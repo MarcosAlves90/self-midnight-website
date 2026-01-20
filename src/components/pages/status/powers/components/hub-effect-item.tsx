@@ -50,13 +50,12 @@ export const HubEffectItem = memo(({
     onUpdateEffectOptions,
     onAddModifier,
     onRemoveModifier,
-    onUpdateModifierOptions,
   } = handlers;
   
-  const { availableExtras, availableFlaws } =
-    overrideHandlers?.availableExtras && overrideHandlers?.availableFlaws
-      ? overrideHandlers
-      : context;
+  const resolvedExtras =
+    overrideHandlers?.availableExtras ?? context.availableExtras;
+  const resolvedFlaws =
+    overrideHandlers?.availableFlaws ?? context.availableFlaws;
 
   const modifiers = useMemo(() => 
     selectedModifierInstances.filter((m) => m.appliesTo?.includes(effect.id)),
@@ -165,8 +164,8 @@ export const HubEffectItem = memo(({
               selectedModifierInstances={selectedModifierInstances}
               onAddModifier={onAddModifier}
               onRemoveModifier={onRemoveModifier}
-              availableExtras={availableExtras}
-              availableFlaws={availableFlaws}
+              availableExtras={resolvedExtras}
+              availableFlaws={resolvedFlaws}
             />
           </div>
         </div>

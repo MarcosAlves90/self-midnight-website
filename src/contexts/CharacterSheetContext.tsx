@@ -68,16 +68,16 @@ const mergeSection = <T,>(
   fieldKey: string,
 ): T => (dirtyFields.has(fieldKey) ? prevSection : serverSection);
 
-const mergeObjectByDirtyKeys = <T extends Record<string, unknown>>(
-  prevSection: T,
-  serverSection: T,
+const mergeObjectByDirtyKeys = (
+  prevSection: Record<string, unknown>,
+  serverSection: Record<string, unknown>,
   dirtyFields: Set<string>,
   prefix: string,
-): T => {
-  const next = { ...serverSection } as T;
+): Record<string, unknown> => {
+  const next: Record<string, unknown> = { ...serverSection };
   Object.keys(prevSection).forEach((k) => {
     if (dirtyFields.has(`${prefix}.${k}`)) {
-      next[k as keyof T] = prevSection[k];
+      next[k] = prevSection[k];
     }
   });
   return next;
@@ -360,13 +360,13 @@ export function CharacterSheetProvider({
           selectedCharacter.identity as Record<string, unknown>,
           dirtyFields,
           "identity",
-        ) as IdentityData,
+        ) as unknown as IdentityData,
         status: mergeObjectByDirtyKeys(
           prev.status as Record<string, unknown>,
           selectedCharacter.status as Record<string, unknown>,
           dirtyFields,
           "status",
-        ) as CharacterDocument["status"],
+        ) as unknown as CharacterDocument["status"],
         defenses: mergeSection(
           prev.defenses,
           selectedCharacter.defenses,
@@ -384,59 +384,6 @@ export function CharacterSheetProvider({
     return state !== null && characterIdRef.current === selectedCharacter.id;
   }, [state, selectedCharacter]);
 
-  const updateState = useCallback(
-    (
-      updates:
-        | Partial<CharacterSheetState>
-        | ((prev: CharacterSheetState) => Partial<CharacterSheetState>),
-    ) => {
-      setState((prev) => {
-        if (!prev) {
-          console.warn("[CharacterSheet] updateState ignorado: state é null");
-          return prev;
-        }
-
-        const nextUpdates =
-          typeof updates === "function" ? updates(prev) : updates;
-
-        // Detecção de mudança real para evitar disparos desnecessários
-        const hasChanges = Object.keys(nextUpdates).some((k) => {
-          const key = k as keyof CharacterSheetState;
-          return hasValueChanged(prev[key], nextUpdates[key]);
-        });
-
-        if (!hasChanges) {
-          return prev;
-        }
-
-        console.debug(
-          "[CharacterSheet] updateState - Iniciando sincronização",
-          {
-            fields: Object.keys(nextUpdates),
-            skillsChanged: !!nextUpdates.skills,
-          },
-        );
-
-        setIsSyncing(true);
-
-        setDirtyFields((d) =>
-          SheetManager.getNewDirtyFields(
-            d,
-            nextUpdates as Record<string, unknown>,
-          ),
-        );
-
-        const nextState = { ...prev, ...nextUpdates };
-        stateRef.current = nextState; // Atualização imediata do ref para evitar lag em chamadas subsequentes
-
-        // Agenda o salvamento
-        scheduleAutoSave(nextUpdates as Partial<CharacterData>);
-
-        return nextState;
-      });
-    },
-    [scheduleAutoSave],
-  );
 
   const updateIdentity = useCallback(
     (
@@ -462,7 +409,10 @@ export function CharacterSheetProvider({
           setDirtyFields,
           setIsSyncing,
           stateRef,
-          (nextIdentity) => ({ ...prev, identity: nextIdentity as IdentityData }),
+          (nextIdentity) => ({
+            ...prev,
+            identity: nextIdentity as unknown as IdentityData,
+          }),
         );
       });
     },

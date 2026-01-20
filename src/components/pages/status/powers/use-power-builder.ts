@@ -178,7 +178,7 @@ export function usePowerBuilder(editingPower?: Power) {
   ]);
 
   const previewPower: Power = useMemo(
-    () => ({
+        pendingImageUrl,
       id: editingPower?.id || "temp-preview-id",
       name: name.trim() || "Novo Poder",
       primaryArrangementName: primaryArrangementName.trim() || undefined,
