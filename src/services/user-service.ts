@@ -109,6 +109,9 @@ export const UserService = {
   ): Promise<void> {
     const auth = getAuth();
     const token = await auth.currentUser?.getIdToken();
+    if (!token) {
+      throw new Error("Usuário não autenticado");
+    }
 
     const response = await fetch(`/api/admin/users/${userId}`, {
       method: "PATCH",
@@ -131,6 +134,9 @@ export const UserService = {
   async deleteUser(userId: string): Promise<void> {
     const auth = getAuth();
     const token = await auth.currentUser?.getIdToken();
+    if (!token) {
+      throw new Error("Usuário não autenticado");
+    }
 
     const response = await fetch(`/api/admin/users/${userId}`, {
       method: "DELETE",

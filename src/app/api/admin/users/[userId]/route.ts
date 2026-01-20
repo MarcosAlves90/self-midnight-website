@@ -36,7 +36,12 @@ export async function PATCH(
 
     // 1. Atualizar Custom Claims e Firestore para Admin
     if (typeof isAdmin === "boolean") {
-      await adminAuth.setCustomUserClaims(userId, { admin: isAdmin });
+      const userRecord = await adminAuth.getUser(userId);
+      const existingClaims = userRecord.customClaims || {};
+      await adminAuth.setCustomUserClaims(userId, {
+        ...existingClaims,
+        admin: isAdmin,
+      });
       updates.isAdmin = isAdmin;
     }
 
@@ -80,11 +85,13 @@ export async function DELETE(
     // 1. Excluir do Firebase Auth
     await adminAuth.deleteUser(userId);
 
-    // 2. Excluir dados do Firestore (Recursivo opcional, aqui via batch simples ou delete doc)
-    // Nota: O ideal seria deletar subcoleções, mas para MVP o doc principal e as
-    // regras de segurança do Firebase impedirão acesso posterior se o Auth sumiu.
-    // Deletamos o documento do usuário.
-    await adminDb.collection("users").doc(userId).delete();
+    // 2. Excluir dados do Firestore (recursivo)
+    const userRef = adminDb.collection("users").doc(userId);
+    if (typeof adminDb.recursiveDelete === "function") {
+      await adminDb.recursiveDelete(userRef);
+    } else {
+      await userRef.delete();
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

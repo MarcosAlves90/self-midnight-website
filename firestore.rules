@@ -7,11 +7,26 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.admin == true;
     }
 
+    // Helper para validar campos atualizáveis pelo próprio usuário
+    function isAllowedUserUpdate(userId) {
+      return request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data).changedKeys().hasOnly([
+          "email",
+          "displayName",
+          "photoURL",
+          "avatar",
+          "updatedAt",
+          "lastSelectedCharacterId"
+        ]);
+    }
+
     // Permitir leitura e escrita apenas para usuários autenticados em seus próprios documentos ou admins
     match /users/{userId} {
       allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
-      allow create: if request.auth != null && request.auth.uid == userId;
-      allow update: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+      allow create: if request.auth != null && request.auth.uid == userId
+        && !("isAdmin" in request.resource.data) && !("disabled" in request.resource.data);
+      allow update: if isAllowedUserUpdate(userId) || isAdmin();
       allow delete: if isAdmin();
 
       // Subcoleção de personagens do usuário

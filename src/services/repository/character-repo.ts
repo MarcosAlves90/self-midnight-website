@@ -367,10 +367,12 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     const payload: Record<string, unknown> = {};
     const updatesRecord = updates as Record<string, unknown>;
 
-    console.debug(
-      "[CharacterRepo] prepareUpdatePayload - Inputs:",
-      Object.keys(updatesRecord),
-    );
+    if (process.env.NODE_ENV === "development") {
+      console.debug(
+        "[CharacterRepo] prepareUpdatePayload - Inputs:",
+        Object.keys(updatesRecord),
+      );
+    }
 
     this.applySerializedPayload(payload, updatesRecord);
     this.applyDirectPayload(payload, updatesRecord);
@@ -390,10 +392,12 @@ export class FirebaseCharacterRepository implements CharacterRepository {
 
     if (updatesRecord.skills) {
       payload.skills = serializeSkills(updatesRecord.skills as Skill[]);
-      console.debug(
-        "[CharacterRepo] Skills serializadas:",
-        (payload.skills as unknown[]).length,
-      );
+      if (process.env.NODE_ENV === "development") {
+        console.debug(
+          "[CharacterRepo] Skills serializadas:",
+          (payload.skills as unknown[]).length,
+        );
+      }
     }
 
     if (updatesRecord.defenses) {
