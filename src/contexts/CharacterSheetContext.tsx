@@ -18,6 +18,126 @@ import type { Attribute } from "@/components/pages/status/attributes-grid/types"
 import type { Skill } from "@/components/pages/status/skills/types";
 import type { Power } from "@/components/pages/status/powers/types";
 import { SheetManager } from "@/services/sheet-manager";
+import { getCheapFingerprint } from "@/lib/utils";
+
+const buildCharacterFingerprint = (data: CharacterDocument): string =>
+  [
+    getCheapFingerprint(data.identity),
+    getCheapFingerprint(data.attributes),
+    getCheapFingerprint(data.skills),
+    getCheapFingerprint(data.powers),
+    getCheapFingerprint(data.status),
+    getCheapFingerprint(data.defenses),
+    getCheapFingerprint(data.customDescriptors),
+  ].join("|");
+
+const hasValueChanged = (prev: unknown, next: unknown): boolean => {
+  if (Object.is(prev, next)) return false;
+  if (prev === undefined || next === undefined) return prev !== next;
+  if (prev === null || next === null) return prev !== next;
+  const prevIsObj = typeof prev === "object";
+  const nextIsObj = typeof next === "object";
+  if (prevIsObj || nextIsObj) {
+    return getCheapFingerprint(prev) !== getCheapFingerprint(next);
+  }
+  return prev !== next;
+};
+
+const pickSectionChanges = <T extends Record<string, unknown>>(
+  prevSection: T,
+  nextUpdates: Partial<T>,
+): { realChanges: Partial<T>; hasChanges: boolean } => {
+  const realChanges: Partial<T> = {};
+  let hasChanges = false;
+
+  Object.keys(nextUpdates).forEach((k) => {
+    const key = k as keyof T;
+    if (hasValueChanged(prevSection[key], nextUpdates[key])) {
+      realChanges[key] = nextUpdates[key];
+      hasChanges = true;
+    }
+  });
+
+  return { realChanges, hasChanges };
+};
+
+const mergeSection = <T,>(
+  prevSection: T,
+  serverSection: T,
+  dirtyFields: Set<string>,
+  fieldKey: string,
+): T => (dirtyFields.has(fieldKey) ? prevSection : serverSection);
+
+const mergeObjectByDirtyKeys = <T extends Record<string, unknown>>(
+  prevSection: T,
+  serverSection: T,
+  dirtyFields: Set<string>,
+  prefix: string,
+): T => {
+  const next = { ...serverSection } as T;
+  Object.keys(prevSection).forEach((k) => {
+    if (dirtyFields.has(`${prefix}.${k}`)) {
+      next[k as keyof T] = prevSection[k];
+    }
+  });
+  return next;
+};
+
+const applySectionUpdate = <T extends Record<string, unknown>>(
+  prevSection: T,
+  nextUpdates: Partial<T>,
+  prefix: string,
+  scheduleAutoSave: (updates: Partial<CharacterData>) => void,
+  setDirtyFields: React.Dispatch<React.SetStateAction<Set<string>>>,
+  setIsSyncing: React.Dispatch<React.SetStateAction<boolean>>,
+  stateRef: React.MutableRefObject<CharacterSheetState | null>,
+  buildNextState: (nextSection: T) => CharacterSheetState,
+): CharacterSheetState => {
+  const { realChanges, hasChanges } = pickSectionChanges(prevSection, nextUpdates);
+  if (!hasChanges) return buildNextState(prevSection);
+
+  setIsSyncing(true);
+  setDirtyFields((d) =>
+    SheetManager.getNewDirtyFields(
+      d,
+      realChanges as Record<string, unknown>,
+      prefix,
+    ),
+  );
+
+  const nextSection = { ...prevSection, ...realChanges } as T;
+  const nextState = buildNextState(nextSection);
+  stateRef.current = nextState;
+  scheduleAutoSave({ [prefix]: nextSection } as Partial<CharacterData>);
+  return nextState;
+};
+
+const applyListSectionUpdate = <T,>(
+  prevSection: T,
+  nextSection: T,
+  key: keyof CharacterSheetState,
+  scheduleAutoSave: (updates: Partial<CharacterData>) => void,
+  setDirtyFields: React.Dispatch<React.SetStateAction<Set<string>>>,
+  setIsSyncing: React.Dispatch<React.SetStateAction<boolean>>,
+  stateRef: React.MutableRefObject<CharacterSheetState | null>,
+  buildNextState: (nextSection: T) => CharacterSheetState,
+): CharacterSheetState => {
+  if (!hasValueChanged(prevSection, nextSection)) {
+    return buildNextState(prevSection);
+  }
+
+  setIsSyncing(true);
+  setDirtyFields((d) => {
+    const next = new Set(d);
+    next.add(String(key));
+    return next;
+  });
+
+  const nextState = buildNextState(nextSection);
+  stateRef.current = nextState;
+  scheduleAutoSave({ [key]: nextSection } as Partial<CharacterData>);
+  return nextState;
+};
 
 interface CharacterSheetState {
   identity: IdentityData;
@@ -188,15 +308,7 @@ export function CharacterSheetProvider({
     }
 
     const idChanged = characterIdRef.current !== selectedCharacter.id;
-    const currentHash = JSON.stringify({
-      identity: selectedCharacter.identity,
-      attributes: selectedCharacter.attributes,
-      skills: selectedCharacter.skills,
-      powers: selectedCharacter.powers,
-      status: selectedCharacter.status,
-      defenses: selectedCharacter.defenses,
-      customDescriptors: selectedCharacter.customDescriptors,
-    });
+    const currentHash = buildCharacterFingerprint(selectedCharacter);
     const dataChanged = lastSyncedRef.current !== currentHash;
 
     if (!idChanged && !dataChanged) return;
@@ -217,49 +329,51 @@ export function CharacterSheetProvider({
         };
       }
 
-      // Mescla apenas campos que não estão sujos localmente
-      const next = { ...prev };
-
-      if (!dirtyFields.has("attributes"))
-        next.attributes = selectedCharacter.attributes;
-
-      // Simplificando: Sincroniza perícias somente se a seção inteira não estiver suja
-      if (!dirtyFields.has("skills")) {
-        next.skills = selectedCharacter.skills;
-      }
-
-      if (!dirtyFields.has("powers")) next.powers = selectedCharacter.powers;
-      if (!dirtyFields.has("customDescriptors"))
-        next.customDescriptors = selectedCharacter.customDescriptors;
-
-      // Identity merge
-      const nextIdentity = { ...selectedCharacter.identity };
-      (Object.keys(prev.identity) as Array<keyof IdentityData>).forEach(
-        (key) => {
-          if (dirtyFields.has(`identity.${key}`)) {
-            Object.assign(nextIdentity, { [key]: prev.identity[key] });
-          }
-        },
-      );
-      next.identity = nextIdentity;
-
-      // Status merge
-      const nextStatus = { ...selectedCharacter.status };
-      (
-        Object.keys(prev.status) as Array<keyof CharacterDocument["status"]>
-      ).forEach((key) => {
-        if (dirtyFields.has(`status.${key}`)) {
-          Object.assign(nextStatus, { [key]: prev.status[key] });
-        }
-      });
-      next.status = nextStatus;
-
-      // Defenses merge
-      if (!dirtyFields.has("defenses")) {
-        next.defenses = selectedCharacter.defenses;
-      }
-
-      return next;
+      return {
+        ...prev,
+        attributes: mergeSection(
+          prev.attributes,
+          selectedCharacter.attributes,
+          dirtyFields,
+          "attributes",
+        ),
+        skills: mergeSection(
+          prev.skills,
+          selectedCharacter.skills,
+          dirtyFields,
+          "skills",
+        ),
+        powers: mergeSection(
+          prev.powers,
+          selectedCharacter.powers,
+          dirtyFields,
+          "powers",
+        ),
+        customDescriptors: mergeSection(
+          prev.customDescriptors,
+          selectedCharacter.customDescriptors,
+          dirtyFields,
+          "customDescriptors",
+        ),
+        identity: mergeObjectByDirtyKeys(
+          prev.identity as Record<string, unknown>,
+          selectedCharacter.identity as Record<string, unknown>,
+          dirtyFields,
+          "identity",
+        ) as IdentityData,
+        status: mergeObjectByDirtyKeys(
+          prev.status as Record<string, unknown>,
+          selectedCharacter.status as Record<string, unknown>,
+          dirtyFields,
+          "status",
+        ) as CharacterDocument["status"],
+        defenses: mergeSection(
+          prev.defenses,
+          selectedCharacter.defenses,
+          dirtyFields,
+          "defenses",
+        ),
+      };
     });
 
     if (idChanged) setDirtyFields(new Set());
@@ -288,9 +402,7 @@ export function CharacterSheetProvider({
         // Detecção de mudança real para evitar disparos desnecessários
         const hasChanges = Object.keys(nextUpdates).some((k) => {
           const key = k as keyof CharacterSheetState;
-          const isDiff =
-            JSON.stringify(nextUpdates[key]) !== JSON.stringify(prev[key]);
-          return isDiff;
+          return hasValueChanged(prev[key], nextUpdates[key]);
         });
 
         if (!hasChanges) {
@@ -307,17 +419,12 @@ export function CharacterSheetProvider({
 
         setIsSyncing(true);
 
-        setDirtyFields((d) => {
-          const n = new Set(d);
-          Object.keys(nextUpdates).forEach((k) => {
-            n.add(k);
-            const val = nextUpdates[k as keyof CharacterSheetState];
-            if (val && typeof val === "object" && !Array.isArray(val)) {
-              Object.keys(val).forEach((subK) => n.add(`${k}.${subK}`));
-            }
-          });
-          return n;
-        });
+        setDirtyFields((d) =>
+          SheetManager.getNewDirtyFields(
+            d,
+            nextUpdates as Record<string, unknown>,
+          ),
+        );
 
         const nextState = { ...prev, ...nextUpdates };
         stateRef.current = nextState; // Atualização imediata do ref para evitar lag em chamadas subsequentes
@@ -342,34 +449,21 @@ export function CharacterSheetProvider({
         const nextIdentityUpdates =
           typeof identity === "function" ? identity(prev.identity) : identity;
 
-        const realChanges: Partial<IdentityData> = {};
-        let hasChanges = false;
-
-        Object.keys(nextIdentityUpdates).forEach((k) => {
-          const key = k as keyof IdentityData;
-          if (SheetManager.hasChanges(prev.identity[key], nextIdentityUpdates[key])) {
-            (realChanges as Record<string, unknown>)[key] =
-              nextIdentityUpdates[key];
-            hasChanges = true;
-          }
-        });
-
-        if (!hasChanges) return prev;
-
         console.debug(
           "[CharacterSheet] updateIdentity - Sincronizando",
-          Object.keys(realChanges),
+          Object.keys(nextIdentityUpdates),
         );
-        setIsSyncing(true);
 
-        const nextIdentity = { ...prev.identity, ...realChanges };
-
-        setDirtyFields((d) => SheetManager.getNewDirtyFields(d, realChanges, "identity"));
-
-        const nextState = { ...prev, identity: nextIdentity };
-        stateRef.current = nextState;
-        scheduleAutoSave({ identity: nextIdentity });
-        return nextState;
+        return applySectionUpdate(
+          prev.identity as Record<string, unknown>,
+          nextIdentityUpdates as Record<string, unknown>,
+          "identity",
+          scheduleAutoSave,
+          setDirtyFields,
+          setIsSyncing,
+          stateRef,
+          (nextIdentity) => ({ ...prev, identity: nextIdentity as IdentityData }),
+        );
       });
     },
     [scheduleAutoSave],
@@ -388,38 +482,142 @@ export function CharacterSheetProvider({
         const nextStatusUpdates =
           typeof status === "function" ? status(prev.status) : status;
 
-        const realChanges: Partial<CharacterSheetState["status"]> = {};
-        let hasChanges = false;
-
-        Object.keys(nextStatusUpdates).forEach((k) => {
-          const key = k as keyof CharacterSheetState["status"];
-          if (nextStatusUpdates[key] !== prev.status[key]) {
-            (realChanges as Record<string, unknown>)[key] =
-              nextStatusUpdates[key];
-            hasChanges = true;
-          }
-        });
-
-        if (!hasChanges) return prev;
-
         console.debug(
           "[CharacterSheet] updateStatus - Sincronizando",
-          Object.keys(realChanges),
+          Object.keys(nextStatusUpdates),
         );
-        setIsSyncing(true);
 
-        const nextStatus = { ...prev.status, ...realChanges };
+        return applySectionUpdate(
+          prev.status as Record<string, unknown>,
+          nextStatusUpdates as Record<string, unknown>,
+          "status",
+          scheduleAutoSave,
+          setDirtyFields,
+          setIsSyncing,
+          stateRef,
+          (nextStatus) => ({
+            ...prev,
+            status: nextStatus as CharacterSheetState["status"],
+          }),
+        );
+      });
+    },
+    [scheduleAutoSave],
+  );
 
-        setDirtyFields((d) => {
-          const n = new Set(d);
-          Object.keys(realChanges).forEach((k) => n.add(`status.${k}`));
-          return n;
-        });
+  const updateAttributes = useCallback(
+    (updater: Attribute[] | ((prev: Attribute[]) => Attribute[])) => {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextAttributes =
+          typeof updater === "function" ? updater(prev.attributes) : updater;
 
-        const nextState = { ...prev, status: nextStatus };
-        stateRef.current = nextState;
-        scheduleAutoSave({ status: nextStatus });
-        return nextState;
+        return applyListSectionUpdate(
+          prev.attributes,
+          nextAttributes,
+          "attributes",
+          scheduleAutoSave,
+          setDirtyFields,
+          setIsSyncing,
+          stateRef,
+          (nextSection) => ({ ...prev, attributes: nextSection }),
+        );
+      });
+    },
+    [scheduleAutoSave],
+  );
+
+  const updateSkills = useCallback(
+    (updater: Skill[] | ((prev: Skill[]) => Skill[])) => {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextSkills =
+          typeof updater === "function" ? updater(prev.skills) : updater;
+
+        return applyListSectionUpdate(
+          prev.skills,
+          nextSkills,
+          "skills",
+          scheduleAutoSave,
+          setDirtyFields,
+          setIsSyncing,
+          stateRef,
+          (nextSection) => ({ ...prev, skills: nextSection }),
+        );
+      });
+    },
+    [scheduleAutoSave],
+  );
+
+  const updatePowers = useCallback(
+    (updater: Power[] | ((prev: Power[]) => Power[])) => {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextPowers =
+          typeof updater === "function" ? updater(prev.powers) : updater;
+
+        return applyListSectionUpdate(
+          prev.powers,
+          nextPowers,
+          "powers",
+          scheduleAutoSave,
+          setDirtyFields,
+          setIsSyncing,
+          stateRef,
+          (nextSection) => ({ ...prev, powers: nextSection }),
+        );
+      });
+    },
+    [scheduleAutoSave],
+  );
+
+  const updateCustomDescriptors = useCallback(
+    (updater: string[] | ((prev: string[]) => string[])) => {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextDescriptors =
+          typeof updater === "function"
+            ? updater(prev.customDescriptors)
+            : updater;
+
+        return applyListSectionUpdate(
+          prev.customDescriptors,
+          nextDescriptors,
+          "customDescriptors",
+          scheduleAutoSave,
+          setDirtyFields,
+          setIsSyncing,
+          stateRef,
+          (nextSection) => ({ ...prev, customDescriptors: nextSection }),
+        );
+      });
+    },
+    [scheduleAutoSave],
+  );
+
+  const updateDefenses = useCallback(
+    (
+      updater:
+        | CharacterDocument["defenses"]
+        | ((
+            prev: CharacterDocument["defenses"] | undefined,
+          ) => CharacterDocument["defenses"] | undefined),
+    ) => {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextDefenses =
+          typeof updater === "function" ? updater(prev.defenses) : updater;
+
+        return applyListSectionUpdate(
+          prev.defenses,
+          nextDefenses,
+          "defenses",
+          scheduleAutoSave,
+          setDirtyFields,
+          setIsSyncing,
+          stateRef,
+          (nextSection) => ({ ...prev, defenses: nextSection }),
+        );
       });
     },
     [scheduleAutoSave],
@@ -445,54 +643,26 @@ export function CharacterSheetProvider({
   const actions = useMemo(
     () => ({
       updateIdentity,
-      updateAttributes: (
-        updater: Attribute[] | ((prev: Attribute[]) => Attribute[]),
-      ) =>
-        updateState((prev) => ({
-          attributes:
-            typeof updater === "function" ? updater(prev.attributes) : updater,
-        })),
-      updateSkills: (updater: Skill[] | ((prev: Skill[]) => Skill[])) =>
-        updateState((prev) => ({
-          skills:
-            typeof updater === "function" ? updater(prev.skills) : updater,
-        })),
-      updatePowers: (updater: Power[] | ((prev: Power[]) => Power[])) =>
-        updateState((prev) => ({
-          powers:
-            typeof updater === "function" ? updater(prev.powers) : updater,
-        })),
+      updateAttributes,
+      updateSkills,
+      updatePowers,
       updateStatus,
-      updateDefenses: (
-        updater:
-          | CharacterDocument["defenses"]
-          | ((
-              prev: CharacterDocument["defenses"] | undefined,
-            ) => CharacterDocument["defenses"] | undefined),
-      ) =>
-        updateState((prev) => ({
-          defenses:
-            typeof updater === "function" ? updater(prev.defenses) : updater,
-        })),
+      updateDefenses,
       markFieldDirty,
-      updateCustomDescriptors: (
-        updater: string[] | ((prev: string[]) => string[]),
-      ) =>
-        updateState((prev) => ({
-          customDescriptors:
-            typeof updater === "function"
-              ? updater(prev.customDescriptors)
-              : updater,
-        })),
+      updateCustomDescriptors,
       saveNow,
       resolveKeepLocal,
       resolveUseServer,
     }),
     [
       updateIdentity,
-      updateState,
+      updateAttributes,
+      updateSkills,
+      updatePowers,
       updateStatus,
       markFieldDirty,
+      updateDefenses,
+      updateCustomDescriptors,
       saveNow,
       resolveKeepLocal,
       resolveUseServer,

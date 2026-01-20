@@ -64,6 +64,17 @@ export const calculatePowerCost = (
   return Math.max(1, effectsCost + flatModifiersTotal);
 };
 
+export const calculatePowerTotalCost = (power: Power): number => {
+  const baseCost = calculatePowerCost(
+    power.effects,
+    power.modifiers,
+    power.effectOptions || {},
+    power.rank,
+  );
+  const alternativesCost = power.alternatives?.length || 0;
+  return baseCost + alternativesCost;
+};
+
 export const filterModifiers = (
   modifiers: Modifier[],
   searchTerm: string,

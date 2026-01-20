@@ -372,55 +372,91 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       Object.keys(updatesRecord),
     );
 
+    this.applySerializedPayload(payload, updatesRecord);
+    this.applyDirectPayload(payload, updatesRecord);
+
+    return payload;
+  }
+
+  private applySerializedPayload(
+    payload: Record<string, unknown>,
+    updatesRecord: Record<string, unknown>,
+  ) {
     if (updatesRecord.attributes) {
       payload.attributes = serializeAttributes(
-        updates.attributes as Attribute[],
+        updatesRecord.attributes as Attribute[],
       );
     }
+
     if (updatesRecord.skills) {
-      payload.skills = serializeSkills(updates.skills as Skill[]);
+      payload.skills = serializeSkills(updatesRecord.skills as Skill[]);
       console.debug(
         "[CharacterRepo] Skills serializadas:",
         (payload.skills as unknown[]).length,
       );
     }
-    if (updatesRecord.defenses) payload.defenses = updates.defenses;
 
+    if (updatesRecord.defenses) {
+      payload.defenses = updatesRecord.defenses;
+    }
+  }
+
+  private applyDirectPayload(
+    payload: Record<string, unknown>,
+    updatesRecord: Record<string, unknown>,
+  ) {
     Object.keys(updatesRecord).forEach((key) => {
       const val = updatesRecord[key];
-      if (val === undefined || key === "attributes" || key === "skills") return;
+      if (
+        val === undefined ||
+        key === "attributes" ||
+        key === "skills" ||
+        key === "defenses"
+      ) {
+        return;
+      }
 
       if (key === "powers" || key === "customDescriptors") {
         payload[key] = this.deepClean(val);
-      } else if (key === "status" && typeof val === "object" && val !== null) {
-        Object.keys(val).forEach((k) => {
-          const subVal = (val as Record<string, unknown>)[k];
-          if (subVal !== undefined) {
-            payload[`status.${k}`] = subVal;
-          }
-        });
-      } else if (
-        key === "identity" &&
-        typeof val === "object" &&
-        val !== null
-      ) {
-        Object.keys(val).forEach((k) => {
-          const subVal = (val as Record<string, unknown>)[k];
-          if (subVal !== undefined) {
-            payload[`identity.${k}`] = subVal;
-          }
-        });
-      } else if (key.includes(".") || key === "heroName") {
-        const targetKey = key === "heroName" ? "identity.heroName" : key;
-        if (val !== undefined) {
-          payload[targetKey] = val;
-        }
-      } else {
-        payload[key] = val;
+        return;
+      }
+
+      if (key === "status" && typeof val === "object" && val !== null) {
+        this.applyNestedPayload(payload, "status", val as Record<string, unknown>);
+        return;
+      }
+
+      if (key === "identity" && typeof val === "object" && val !== null) {
+        this.applyNestedPayload(payload, "identity", val as Record<string, unknown>);
+        return;
+      }
+
+      this.applyGenericPayload(payload, key, val);
+    });
+  }
+
+  private applyNestedPayload(
+    payload: Record<string, unknown>,
+    prefix: "status" | "identity",
+    values: Record<string, unknown>,
+  ) {
+    Object.keys(values).forEach((k) => {
+      const subVal = values[k];
+      if (subVal !== undefined) {
+        payload[`${prefix}.${k}`] = subVal;
       }
     });
+  }
 
-    return payload;
+  private applyGenericPayload(
+    payload: Record<string, unknown>,
+    key: string,
+    val: unknown,
+  ) {
+    const targetKey = key === "heroName" ? "identity.heroName" : key;
+    if (val !== undefined) {
+      payload[targetKey] = val;
+    }
   }
 
   private deepClean(obj: unknown): unknown {

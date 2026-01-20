@@ -3,7 +3,7 @@
 import { useState, useMemo } from "react";
 import Image from "next/image";
 import { ActionType, DurationType, Power, RangeType } from "./types";
-import { calculatePowerCost } from "@/lib/powers/utils";
+import { calculatePowerTotalCost } from "@/lib/powers/utils";
 import { Tip } from "@/components/ui/tip";
 import { 
   ChevronDown, 
@@ -131,15 +131,7 @@ export function PowerCard({
     return [primary, ...alternatives];
   }, [power]);
 
-  const cost = useMemo(() => {
-    const primaryCost = calculatePowerCost(
-      power.effects,
-      power.modifiers,
-      power.effectOptions || {},
-      power.rank,
-    );
-    return primaryCost + (power.alternatives?.length || 0);
-  }, [power]);
+  const cost = useMemo(() => calculatePowerTotalCost(power), [power]);
 
   const globalExtras = power.modifiers.filter(
     (m) =>

@@ -1,3 +1,5 @@
+import { getCheapFingerprint } from "@/lib/utils";
+
 export class SheetManager {
   /**
    * Compara se dois objetos são diferentes de forma eficiente (rasa para campos simples).
@@ -7,7 +9,7 @@ export class SheetManager {
     if (!prev || !next) return true;
     
     // Fallback para objetos complexos
-    return JSON.stringify(prev) !== JSON.stringify(next);
+    return getCheapFingerprint(prev) !== getCheapFingerprint(next);
   }
 
   /**

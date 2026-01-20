@@ -21,7 +21,7 @@ import { EditToggle } from "@/components/ui/edit-toggle";
 import DefenseWarning from "@/components/ui/custom/warning-icon";
 import { rollDice } from "@/lib/dice-system";
 import { DiceIcon } from "@/components/ui/icons/dice-icon";
-import { calculatePowerCost } from "@/lib/powers/utils";
+import { calculatePowerTotalCost } from "@/lib/powers/utils";
 
 interface SingleLimitWarning {
   pair: string;
@@ -262,13 +262,24 @@ export default function AdvancedStatus() {
     setIsEditMode((prev) => !prev);
   }, []);
 
+  const attributesById = useMemo(() => {
+    const map = new Map<string, { value: number; color: string }>();
+    attributes.forEach((attr) => {
+      map.set(attr.id, {
+        value: attr.value ?? 0,
+        color: attr.color ?? "gray",
+      });
+    });
+    return map;
+  }, [attributes]);
+
   const getAttrValue = useCallback(
-    (id: string) => attributes.find((attr) => attr.id === id)?.value ?? 0,
-    [attributes],
+    (id: string) => attributesById.get(id)?.value ?? 0,
+    [attributesById],
   );
   const getAttrColor = useCallback(
-    (id: string) => attributes.find((attr) => attr.id === id)?.color ?? "gray",
-    [attributes],
+    (id: string) => attributesById.get(id)?.color ?? "gray",
+    [attributesById],
   );
 
   // Calculated values
@@ -290,35 +301,48 @@ export default function AdvancedStatus() {
   const vontadeTotal = prontidao + vontadeState.value;
 
   // Calculate spent points (Attributes: 2 per rank, Defenses: 1 per rank, Skills: 1 per 2 ranks)
-  const attributesSpent = attributes.reduce(
-    (acc, attr) => acc + attr.value * 2,
-    0,
+  const attributesSpent = useMemo(
+    () => attributes.reduce((acc, attr) => acc + attr.value * 2, 0),
+    [attributes],
   );
-  const defensesSpent =
-    apararState.value +
-    esquivaState.value +
-    fortitudeState.value +
-    resistenciaState.value +
-    vontadeState.value;
-  const skillsSpent = Math.ceil(
-    skills.reduce((acc, skill) => acc + (skill.value || 0), 0) / 2,
+  const defensesSpent = useMemo(
+    () =>
+      apararState.value +
+      esquivaState.value +
+      fortitudeState.value +
+      resistenciaState.value +
+      vontadeState.value,
+    [
+      apararState.value,
+      esquivaState.value,
+      fortitudeState.value,
+      resistenciaState.value,
+      vontadeState.value,
+    ],
+  );
+  const skillsSpent = useMemo(
+    () =>
+      Math.ceil(
+        skills.reduce((acc, skill) => acc + (skill.value || 0), 0) / 2,
+      ),
+    [skills],
   );
   const powersSpent = useMemo(() => {
     const powers = state?.powers || [];
-    return powers.reduce((acc, power) => {
-      const baseCost = calculatePowerCost(
-        power.effects,
-        power.modifiers,
-        power.effectOptions || {},
-        power.rank,
-      );
-      const alternativesCost = power.alternatives?.length || 0;
-      return acc + baseCost + alternativesCost;
-    }, 0);
+    return powers.reduce(
+      (acc, power) => acc + calculatePowerTotalCost(power),
+      0,
+    );
   }, [state?.powers]);
 
-  const totalSpent = attributesSpent + defensesSpent + skillsSpent + powersSpent;
-  const isOverLimit = totalSpent > totalPowerPoints;
+  const totalSpent = useMemo(
+    () => attributesSpent + defensesSpent + skillsSpent + powersSpent,
+    [attributesSpent, defensesSpent, skillsSpent, powersSpent],
+  );
+  const isOverLimit = useMemo(
+    () => totalSpent > totalPowerPoints,
+    [totalSpent, totalPowerPoints],
+  );
 
   // Defense pair limits validation (each pair cannot exceed 2 × powerLevel)
   const defenseLimit = powerLevel * 2;
