@@ -402,8 +402,8 @@ export function CharacterSheetProvider({
         );
 
         return applySectionUpdate(
-          prev.identity as Record<string, unknown>,
-          nextIdentityUpdates as Record<string, unknown>,
+          prev.identity as unknown as Record<string, unknown>,
+          nextIdentityUpdates as unknown as Record<string, unknown>,
           "identity",
           scheduleAutoSave,
           setDirtyFields,
