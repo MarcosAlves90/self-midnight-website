@@ -70,6 +70,7 @@ export interface EffectOptions {
 export interface Power {
   id: string;
   name: string;
+  primaryArrangementName?: string;
   effects: Effect[];
   rank: number;
   descriptors: string[];

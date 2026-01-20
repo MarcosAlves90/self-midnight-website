@@ -12,11 +12,11 @@ interface ParameterGridProps {
 }
 
 const ParameterItem = ({ label, value }: { label: string; value: string }) => (
-  <div className="bg-zinc-950/20 px-1.5 py-1 border border-white/[0.03] flex items-center justify-between gap-2 overflow-hidden">
+  <div className="bg-zinc-950/20 px-1.5 py-1 border border-white/[0.03] flex items-start gap-2">
     <p className="text-[7px] text-zinc-600 uppercase tracking-widest font-black leading-none shrink-0">
       {label}:
     </p>
-    <p className="text-[9px] font-bold text-blue-400 uppercase leading-none truncate">
+    <p className="text-[9px] font-bold text-blue-400 uppercase leading-snug break-words text-right flex-1">
       {value}
     </p>
   </div>

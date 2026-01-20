@@ -19,6 +19,9 @@ export function usePowerBuilder(editingPower?: Power) {
 
   // Form State
   const [name, setName] = useState(editingPower?.name || "");
+  const [primaryArrangementName, setPrimaryArrangementName] = useState(
+    editingPower?.primaryArrangementName ?? editingPower?.name ?? "",
+  );
   const [selectedEffects, setSelectedEffects] = useState<Effect[]>(
     editingPower?.effects || [],
   );
@@ -181,6 +184,7 @@ export function usePowerBuilder(editingPower?: Power) {
     () => ({
       id: editingPower?.id || "temp-preview-id",
       name: name.trim() || "Novo Poder",
+      primaryArrangementName: primaryArrangementName.trim() || undefined,
       effects: selectedEffects,
       rank,
       descriptors: selectedDescriptors,
@@ -195,6 +199,7 @@ export function usePowerBuilder(editingPower?: Power) {
     [
       editingPower?.id,
       name,
+      primaryArrangementName,
       selectedEffects,
       rank,
       selectedDescriptors,
@@ -241,6 +246,8 @@ export function usePowerBuilder(editingPower?: Power) {
     setStep,
     name,
     setName,
+    primaryArrangementName,
+    setPrimaryArrangementName,
     selectedEffects,
     toggleEffect,
     rank,

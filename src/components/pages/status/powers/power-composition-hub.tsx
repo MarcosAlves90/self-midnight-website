@@ -26,6 +26,8 @@ import { PowerBuilderProvider } from "./context/PowerBuilderContext";
 interface PowerCompositionHubProps {
   name: string;
   onNameChange: (val: string) => void;
+  primaryArrangementName: string;
+  onPrimaryArrangementNameChange: (val: string) => void;
   selectedEffects: Effect[];
   onToggleEffect: (effect: Effect) => void;
   effectOptions: Record<string, EffectOptions>;
@@ -55,6 +57,8 @@ export const PowerCompositionHub = memo(
   ({
     name,
     onNameChange,
+    primaryArrangementName,
+    onPrimaryArrangementNameChange,
     selectedEffects,
     onToggleEffect,
     effectOptions,
@@ -167,8 +171,8 @@ export const PowerCompositionHub = memo(
             <section className="space-y-4">
               <HubArrangementSlot
                 id="primary-arrangement"
-                name={name}
-                onNameChange={onNameChange}
+                name={primaryArrangementName}
+                onNameChange={onPrimaryArrangementNameChange}
                 effects={selectedEffects}
                 modifiers={selectedModifierInstances}
                 effectOptions={effectOptions}

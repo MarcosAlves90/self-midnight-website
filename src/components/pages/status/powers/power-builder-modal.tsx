@@ -27,6 +27,8 @@ function PowerBuilderModalContent({
   const {
     name,
     setName,
+    primaryArrangementName,
+    setPrimaryArrangementName,
     selectedEffects,
     toggleEffect,
     rank,
@@ -135,6 +137,8 @@ function PowerBuilderModalContent({
               <PowerCompositionHub
                 name={name}
                 onNameChange={setName}
+                primaryArrangementName={primaryArrangementName}
+                onPrimaryArrangementNameChange={setPrimaryArrangementName}
                 selectedEffects={selectedEffects}
                 onToggleEffect={toggleEffect}
                 effectOptions={effectOptions}
