@@ -79,14 +79,14 @@ export const HubEffectItem = memo(({
       variant={isExpanded ? "blue" : "default"}
       icon={<Layers className="h-4 w-4" />}
       title={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span>{displayName}</span>
           {effectOptions[effect.id]?.customName && (
             <span className="text-[10px] text-zinc-500 font-medium italic">
               ({effect.name})
             </span>
           )}
-          <span className="text-[9px] font-bold text-zinc-600 px-1.5 py-0.5 bg-white/5 rounded lowercase">
+          <span className="text-[9px] font-bold text-zinc-600 px-2 py-0.5 bg-white/5 rounded-full lowercase">
             {effect.category}
           </span>
         </div>
@@ -116,7 +116,7 @@ export const HubEffectItem = memo(({
         </div>
       }
       actions={
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-4">
           <div className="text-right flex flex-col items-end">
             <div className="flex items-center gap-1">
               <span className="text-sm font-black text-blue-400">
@@ -145,8 +145,8 @@ export const HubEffectItem = memo(({
         </div>
       }
     >
-      <div className="p-2 border-t border-white/5 space-y-6">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <div className="p-3 border-t border-white/5 space-y-6">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
           <div className="space-y-4">
             <QuickEffectOptions
               effect={effect}

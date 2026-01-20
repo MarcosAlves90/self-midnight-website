@@ -55,11 +55,11 @@ export function PowerImageUpload({
       
       <div className="relative group">
         {hasImage ? (
-          <div className={`flex items-center justify-between h-10 px-3 border animate-in fade-in zoom-in-95 duration-200 ${
+          <div className={`flex items-center justify-between h-11 px-3 border animate-in fade-in zoom-in-95 duration-200 ${
             pendingImageFile ? "border-blue-500/30 bg-blue-500/5" : "border-emerald-500/30 bg-emerald-500/5"
           }`}>
             <div className="flex items-center gap-2">
-              <div className={`h-5 w-5 flex items-center justify-center ${
+              <div className={`h-6 w-6 flex items-center justify-center ${
                 pendingImageFile ? "bg-blue-500/20" : "bg-emerald-500/20"
               }`}>
                 {pendingImageFile ? (
@@ -77,7 +77,7 @@ export function PowerImageUpload({
             <div className="flex items-center gap-1">
               <Button
                 variant="ghost"
-                className={`h-7 px-2 text-[9px] font-bold uppercase rounded-none ${
+                className={`h-7 px-2 text-[9px] font-bold uppercase ${
                     pendingImageFile ? "hover:bg-blue-500/10 text-blue-600" : "hover:bg-emerald-500/10 text-emerald-600"
                 }`}
                 onClick={() => fileInputRef.current?.click()}
@@ -87,7 +87,7 @@ export function PowerImageUpload({
               <div className="w-[1px] h-3 bg-white/10" />
               <Button
                 variant="ghost"
-                className="h-7 px-2 text-[9px] font-bold uppercase hover:bg-red-500/10 text-red-500 rounded-none"
+                className="h-7 px-2 text-[9px] font-bold uppercase hover:bg-red-500/10 text-red-500"
                 onClick={removeImage}
               >
                 Remover
@@ -97,7 +97,7 @@ export function PowerImageUpload({
         ) : (
           <div 
             onClick={() => fileInputRef.current?.click()}
-            className="h-10 border border-dashed border-white/10 bg-black/20 flex items-center px-3 gap-3 cursor-pointer hover:bg-black/30 hover:border-blue-500/30 transition-all group"
+            className="h-11 border border-dashed border-white/10 bg-black/20 flex items-center px-3 gap-3 cursor-pointer hover:bg-black/30 hover:border-blue-500/30 transition-all group"
           >
             <Upload className="h-3.5 w-3.5 text-zinc-500 group-hover:text-blue-500" />
             <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest group-hover:text-zinc-300">

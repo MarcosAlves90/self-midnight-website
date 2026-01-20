@@ -33,7 +33,7 @@ export const EffectSelector = memo(
     const categories = EFFECT_CATEGORIES;
 
     return (
-      <div className="flex flex-col h-full bg-background border border-purple-500/20 rounded-xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
+      <div className="flex flex-col h-full bg-background border border-purple-500/20 rounded-2xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
         <div className="p-4 border-b border-border/50 flex items-center justify-between bg-muted/20">
           <div>
             <h3 className="text-sm font-bold uppercase tracking-widest text-purple-400">
@@ -52,7 +52,7 @@ export const EffectSelector = memo(
         </div>
 
         <div className="p-4 space-y-4 flex-1 flex flex-col overflow-hidden">
-          <div className="flex flex-wrap gap-1">
+          <div className="flex gap-2 overflow-x-auto pb-1 custom-scrollbar">
             {categories.map((cat) => (
               <button
                 key={cat.id}
@@ -80,12 +80,13 @@ export const EffectSelector = memo(
             />
           </div>
 
-          <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar space-y-2">
+          <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {filtered.map((effect) => (
               <button
                 key={effect.id}
                 onClick={() => onSelect(effect)}
-                className="w-full p-3 text-left bg-muted/20 hover:bg-purple-500/5 border border-border/30 hover:border-purple-500/30 rounded-lg group transition-all"
+                className="w-full p-3 text-left bg-muted/20 hover:bg-purple-500/5 border border-border/30 hover:border-purple-500/30 rounded-xl group transition-all"
               >
                 <div className="flex items-start justify-between">
                   <div className="space-y-1">
@@ -115,6 +116,7 @@ export const EffectSelector = memo(
                 </div>
               </button>
             ))}
+            </div>
 
             {filtered.length === 0 && (
               <div className="flex flex-col items-center justify-center py-12 text-center space-y-3">

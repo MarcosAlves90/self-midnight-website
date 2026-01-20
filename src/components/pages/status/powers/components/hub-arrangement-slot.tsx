@@ -123,14 +123,14 @@ export const HubArrangementSlot = memo(({
             // Evita abrir/fechar o colapsável ao clicar no input
             onClick={(e) => e.stopPropagation()}
             placeholder="Nome do Arranjo..."
-            className="bg-transparent border-none outline-none focus:ring-0 p-0 m-0 w-full placeholder:text-white/20 hover:text-white transition-colors cursor-text font-black uppercase tracking-tight"
+            className="bg-transparent border-none outline-none focus:ring-0 p-0 m-0 w-full placeholder:text-white/20 hover:text-white transition-colors cursor-text font-black uppercase tracking-tight text-sm"
           />
         </div>
       }
       subtitle={
         <div className="flex items-center gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`text-[10px] ${variant === 'emerald' ? 'text-emerald-400/60' : 'text-blue-400/60'} font-medium`}>
+            <span className={`text-[10px] ${variant === 'emerald' ? 'text-emerald-400/70' : 'text-blue-400/70'} font-semibold`}>
               {effects.length} efeito(s)
             </span>
             {basePowerLimit !== undefined && (
@@ -178,7 +178,7 @@ export const HubArrangementSlot = memo(({
           {effects.length === 0 ? (
             <div 
                 onClick={onAddEffect}
-                className="py-8 border border-dashed border-white/5 flex flex-col items-center justify-center gap-2 hover:bg-white/5 cursor-pointer transition-all"
+                className="py-8 border border-dashed border-white/10 rounded-lg flex flex-col items-center justify-center gap-2 hover:bg-white/5 cursor-pointer transition-all"
             >
                 <Plus className="h-4 w-4 text-zinc-600" />
                 <span className="text-[10px] font-bold text-zinc-600 uppercase tracking-widest">Adicionar Efeito</span>

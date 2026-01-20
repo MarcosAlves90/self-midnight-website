@@ -4,12 +4,15 @@ import { memo, useMemo } from "react";
 import { Power, ModifierInstance, Effect } from "./types";
 import { PowerCard } from "./power-card";
 import { Sparkles } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface PowerBuilderPreviewProps {
   power: Power;
   calculateCost: () => number;
   selectedModifierInstances: ModifierInstance[];
   selectedEffects: Effect[];
+  className?: string;
+  compact?: boolean;
 }
 
 export const PowerBuilderPreview = memo(
@@ -18,6 +21,8 @@ export const PowerBuilderPreview = memo(
     calculateCost,
     selectedModifierInstances,
     selectedEffects,
+    className,
+    compact,
   }: PowerBuilderPreviewProps) => {
     const baseCost = useMemo(() =>
       selectedEffects.reduce((acc: number, e: Effect) => {
@@ -81,8 +86,14 @@ export const PowerBuilderPreview = memo(
     [selectedModifierInstances]);
 
     return (
-      <div className="hidden lg:flex flex-col bg-muted/5 border-border/50">
-        <div className="sticky top-6 space-y-5">
+      <div
+        className={cn(
+          "flex flex-col bg-muted/5 border-border/50",
+          compact ? "rounded-xl" : "",
+          className,
+        )}
+      >
+        <div className={cn("sticky top-6", compact ? "space-y-3" : "space-y-5")}>
           <div>
             <PowerCard
               power={power}
@@ -92,13 +103,18 @@ export const PowerBuilderPreview = memo(
             />
           </div>
 
-          <div className="p-4 bg-background/50 border border-border/50 space-y-4">
-            <h4 className="text-sm font-semibold text-foreground flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-blue-400" />
+          <div
+            className={cn(
+              "bg-background/50 border border-border/50",
+              compact ? "p-3 space-y-3" : "p-4 space-y-4",
+            )}
+          >
+            <h4 className={cn("font-semibold text-foreground flex items-center gap-2", compact ? "text-xs" : "text-sm")}>
+              <Sparkles className={cn("text-blue-400", compact ? "h-3.5 w-3.5" : "h-4 w-4")} />
               Custo Total
             </h4>
 
-            <div className="space-y-2 text-sm">
+            <div className={cn("space-y-2", compact ? "text-xs" : "text-sm")}>
               <div className="flex justify-between text-muted-foreground">
                 <span>Base ({selectedEffects.length} efeitos)</span>
                 <span>
@@ -108,13 +124,13 @@ export const PowerBuilderPreview = memo(
 
               {selectedModifierInstances.length > 0 && (
                 <>
-                  <div className="flex justify-between text-green-400">
+                  <div className="flex justify-between text-emerald-400">
                     <span>Extras (Graduação)</span>
                     <span>
                       +{extrasCost} PP
                     </span>
                   </div>
-                  <div className="flex justify-between text-red-400">
+                  <div className="flex justify-between text-rose-400">
                     <span>Falhas (Graduação)</span>
                     <span>
                       {flawsCost} PP
@@ -130,11 +146,11 @@ export const PowerBuilderPreview = memo(
               )}
             </div>
 
-            <div className="pt-4 border-t border-border/50 flex items-center justify-between">
-              <span className="text-sm font-medium text-muted-foreground">
+            <div className={cn("border-t border-border/50 flex items-center justify-between", compact ? "pt-3" : "pt-4")}>
+              <span className={cn("font-medium text-muted-foreground", compact ? "text-xs" : "text-sm")}>
                 Total Final
               </span>
-              <span className="text-2xl font-bold text-blue-400">
+              <span className={cn("font-bold text-blue-400", compact ? "text-xl" : "text-2xl")}>
                 {calculateCost()} PP
               </span>
             </div>

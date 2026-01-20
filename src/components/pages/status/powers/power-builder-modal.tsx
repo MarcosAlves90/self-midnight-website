@@ -1,7 +1,7 @@
 "use client";
 
-import { memo, useEffect, useState } from "react";
-import { X, Loader2 } from "lucide-react";
+import { memo, useEffect, useRef, useState } from "react";
+import { X, Loader2, ChevronDown } from "lucide-react";
 import { Power } from "./types";
 import { PowerBuilderPreview } from "./power-builder-preview";
 import { usePowerBuilder } from "./use-power-builder";
@@ -24,6 +24,10 @@ function PowerBuilderModalContent({
   const isEditing = !!editingPower;
   const { user } = useAuth();
   const [isSaving, setIsSaving] = useState(false);
+  const [isMobilePreviewOpen, setIsMobilePreviewOpen] = useState(true);
+  const [previewWidth, setPreviewWidth] = useState(360);
+  const [isResizingPreview, setIsResizingPreview] = useState(false);
+  const layoutRef = useRef<HTMLDivElement>(null);
   const {
     name,
     setName,
@@ -65,6 +69,50 @@ function PowerBuilderModalContent({
     window.addEventListener("keydown", handleEsc);
     return () => window.removeEventListener("keydown", handleEsc);
   }, [onClose]);
+
+  useEffect(() => {
+    const originalOverflow = document.body.style.overflow;
+    const originalPaddingRight = document.body.style.paddingRight;
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+
+    document.body.style.overflow = "hidden";
+    if (scrollbarWidth > 0) {
+      document.body.style.paddingRight = `${scrollbarWidth}px`;
+    }
+
+    return () => {
+      document.body.style.overflow = originalOverflow;
+      document.body.style.paddingRight = originalPaddingRight;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isResizingPreview) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const rect = layoutRef.current?.getBoundingClientRect();
+      if (!rect) return;
+
+      const totalWidth = rect.width;
+      const minMain = 420;
+      const minPreview = 260;
+      const maxPreview = Math.max(minPreview, totalWidth - minMain);
+
+      const nextPreview = totalWidth - (e.clientX - rect.left);
+      const clamped = Math.min(Math.max(nextPreview, minPreview), maxPreview);
+      setPreviewWidth(clamped);
+    };
+
+    const handleMouseUp = () => setIsResizingPreview(false);
+
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+    };
+  }, [isResizingPreview]);
 
   const handleSave = async () => {
     if (selectedEffects.length === 0 || !name.trim()) return;
@@ -116,24 +164,24 @@ function PowerBuilderModalContent({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4 animate-in fade-in duration-300"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md p-3 sm:p-4 animate-in fade-in duration-300"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-background w-full max-w-6xl h-[90vh] overflow-hidden flex flex-col ring-1 ring-white/10 relative">
+      <div className="bg-background w-full max-w-6xl h-[92vh] overflow-hidden flex flex-col ring-1 ring-white/10 relative">
         <button
           onClick={onClose}
-          className="absolute top-4 right-2 z-[60] p-2 hover:bg-white/10 text-zinc-500 hover:text-white transition-all border border-white/5 opacity-0 lg:opacity-100"
+          className="absolute top-4 right-3 z-[60] p-2 hover:bg-white/10 text-zinc-500 hover:text-white transition-all border border-white/5 opacity-0 lg:opacity-100"
           title="Fechar (Esc)"
         >
           <X className="h-4 w-4" />
         </button>
 
         {/* Composition Workbench */}
-        <div className="flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-4">
+        <div ref={layoutRef} className="flex-1 overflow-hidden flex flex-col lg:flex-row">
           {/* Main Workspace */}
-          <div className="lg:col-span-3 flex flex-col overflow-hidden border-r border-white/5">
+          <div className="flex flex-col overflow-hidden w-full min-w-0 lg:flex-1 lg:border-r lg:border-white/5">
             <div className="flex-1 overflow-hidden">
               <PowerCompositionHub
                 name={name}
@@ -167,11 +215,40 @@ function PowerBuilderModalContent({
               />
             </div>
 
+            {/* Preview Mobile */}
+            <div className="lg:hidden border-t border-white/5 bg-black/40">
+              <button
+                type="button"
+                onClick={() => setIsMobilePreviewOpen((prev) => !prev)}
+                className="w-full px-3 py-2 flex items-center justify-between hover:bg-white/5 transition-colors"
+              >
+                <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">
+                  Preview Operacional
+                </h3>
+                <ChevronDown
+                  className={`h-4 w-4 text-zinc-500 transition-transform ${
+                    isMobilePreviewOpen ? "rotate-180" : "rotate-0"
+                  }`}
+                />
+              </button>
+              {isMobilePreviewOpen && (
+                <div className="px-3 pb-3">
+                  <PowerBuilderPreview
+                    power={previewPower}
+                    calculateCost={calculateCost}
+                    selectedModifierInstances={selectedModifierInstances}
+                    selectedEffects={selectedEffects}
+                    compact
+                  />
+                </div>
+              )}
+            </div>
+
             {/* Global Actions Bar */}
-            <div className="p-4 bg-black/60 border-t border-white/5 flex items-center justify-between">
+            <div className="p-3 sm:p-4 bg-black/60 border-t border-white/5 flex flex-row items-stretch sm:items-center gap-3 sm:gap-0 sm:justify-between">
               <button
                 onClick={onClose}
-                className="px-6 py-2.5 text-xs font-bold cursor-pointer text-zinc-500 hover:text-white transition-colors"
+                className="px-4 sm:px-6 py-2.5 text-[11px] sm:text-xs font-bold cursor-pointer text-zinc-500 hover:text-white transition-colors"
               >
                 DESCARTAR ALTERAÇÕES
               </button>
@@ -179,7 +256,7 @@ function PowerBuilderModalContent({
               <button
                 onClick={handleSave}
                 disabled={!canProceed() || isSaving}
-                className="px-8 py-2.5 bg-purple-600 cursor-pointer hover:bg-purple-500 disabled:opacity-30 disabled:grayscale text-white text-xs font-black uppercase tracking-widest transition-all shadow-lg shadow-purple-500/20 active:scale-95 flex items-center gap-2"
+                className="px-6 sm:px-8 py-2.5 bg-blue-600 cursor-pointer hover:bg-blue-500 disabled:opacity-30 disabled:grayscale text-white text-[11px] sm:text-xs font-black uppercase tracking-widest transition-all shadow-lg shadow-blue-500/20 active:scale-95 flex items-center justify-center gap-2"
               >
                 {isSaving ? (
                   <>
@@ -193,8 +270,20 @@ function PowerBuilderModalContent({
             </div>
           </div>
 
+          {/* Resizer */}
+          <div className="hidden lg:flex items-stretch">
+            <div
+              onMouseDown={() => setIsResizingPreview(true)}
+              className="w-1 cursor-col-resize bg-white/5 hover:bg-blue-500/40 transition-colors"
+              title="Arraste para ajustar o preview"
+            />
+          </div>
+
           {/* Right Column: Live Context & Preview */}
-          <div className="hidden lg:flex flex-col overflow-hidden bg-muted/50">
+          <div
+            className="hidden lg:flex flex-col overflow-hidden bg-muted/50"
+            style={{ width: previewWidth, flex: "0 0 auto" }}
+          >
             <div className="max-h-16 h-full px-2 flex items-center border-b border-white/5">
               <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">
                 Preview Operacional
@@ -206,6 +295,7 @@ function PowerBuilderModalContent({
                 calculateCost={calculateCost}
                 selectedModifierInstances={selectedModifierInstances}
                 selectedEffects={selectedEffects}
+                className="hidden lg:flex"
               />
             </div>
           </div>
