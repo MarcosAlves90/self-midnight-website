@@ -356,8 +356,8 @@ export function CharacterSheetProvider({
           "customDescriptors",
         ),
         identity: mergeObjectByDirtyKeys(
-          prev.identity as Record<string, unknown>,
-          selectedCharacter.identity as Record<string, unknown>,
+          prev.identity as unknown as Record<string, unknown>,
+          selectedCharacter.identity as unknown as Record<string, unknown>,
           dirtyFields,
           "identity",
         ) as unknown as IdentityData,
