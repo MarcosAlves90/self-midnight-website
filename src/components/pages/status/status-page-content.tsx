@@ -10,7 +10,7 @@ export default function StatusPageContent() {
     <div className="flex flex-col gap-6">
       {/* Main Grid */}
       <div className="flex flex-1 gap-4 pt-0 max-xl:flex-col">
-        <div className="flex flex-col gap-4 max-w-120">
+        <div className="flex flex-col gap-4 xl:max-w-120">
           <AttributesGrid />
           <AdvancedStatus />
         </div>

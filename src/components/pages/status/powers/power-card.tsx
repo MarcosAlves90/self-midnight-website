@@ -133,15 +133,6 @@ export function PowerCard({
 
   const cost = useMemo(() => calculatePowerTotalCost(power), [power]);
 
-  const globalExtras = power.modifiers.filter(
-    (m) =>
-      m.modifier.type === "extra" && (!m.appliesTo || m.appliesTo.length === 0),
-  );
-  const globalFlaws = power.modifiers.filter(
-    (m) =>
-      m.modifier.type === "falha" && (!m.appliesTo || m.appliesTo.length === 0),
-  );
-
   return (
     <div className={cn(
       "group/card relative bg-zinc-900/40 border border-white/5 overflow-hidden transition-all duration-300",
@@ -335,33 +326,6 @@ export function PowerCard({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/5">
-            <div className="flex flex-wrap gap-1">
-              {power.descriptors.map((descriptor, idx) => (
-                <span key={idx} className="text-[8px] font-black uppercase text-zinc-600 tracking-[0.2em]">
-                  #{descriptor}
-                </span>
-              ))}
-            </div>
-            
-            {(globalExtras.length > 0 || globalFlaws.length > 0) && (
-              <div className="flex gap-2">
-                {globalExtras.length > 0 && (
-                  <div className="flex items-center gap-1">
-                    <span className="text-[8px] text-emerald-500/50 font-black">EXTRAS:</span>
-                    <span className="text-[8px] text-emerald-500/80 font-bold">{globalExtras.length}</span>
-                  </div>
-                )}
-                {globalFlaws.length > 0 && (
-                  <div className="flex items-center gap-1">
-                    <span className="text-[8px] text-rose-500/50 font-black">FALHAS:</span>
-                    <span className="text-[8px] text-rose-500/80 font-bold">{globalFlaws.length}</span>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
           {/* Notes */}
           {power.notes && (
             <p className="text-[9px] text-zinc-600 italic border-l border-blue-500/20 pl-2 line-clamp-2">
@@ -369,24 +333,42 @@ export function PowerCard({
             </p>
           )}
 
-          {isEditMode && (
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
-                onClick={(e) => { e.stopPropagation(); onEdit?.(power); }}
-                className="py-1.5 flex items-center justify-center gap-2 text-[9px] font-black uppercase tracking-widest bg-zinc-800 hover:bg-zinc-700 text-zinc-400 transition-all"
-              >
-                <Edit3 className="h-3 w-3" />
-                Edit
-              </button>
-              <button
-                onClick={(e) => { e.stopPropagation(); onDelete(power.id); }}
-                className="py-1.5 flex items-center justify-center gap-2 text-[9px] font-black uppercase tracking-widest bg-rose-900/10 hover:bg-rose-900/20 text-rose-500/70 transition-all"
-              >
-                <Trash2 className="h-3 w-3" />
-                Del
-              </button>
-            </div>
-          )}
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <button
+              disabled={!isEditMode}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (!isEditMode) return;
+                onEdit?.(power);
+              }}
+              className={cn(
+                "py-1.5 flex items-center justify-center gap-2 text-[9px] font-black uppercase tracking-widest transition-all",
+                isEditMode
+                  ? "bg-zinc-800 hover:bg-zinc-700 text-zinc-400"
+                  : "bg-zinc-800/40 text-zinc-600 cursor-not-allowed opacity-60",
+              )}
+            >
+              <Edit3 className="h-3 w-3" />
+              Edit
+            </button>
+            <button
+              disabled={!isEditMode}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (!isEditMode) return;
+                onDelete(power.id);
+              }}
+              className={cn(
+                "py-1.5 flex items-center justify-center gap-2 text-[9px] font-black uppercase tracking-widest transition-all",
+                isEditMode
+                  ? "bg-rose-900/10 hover:bg-rose-900/20 text-rose-500/70"
+                  : "bg-rose-900/5 text-rose-500/40 cursor-not-allowed opacity-60",
+              )}
+            >
+              <Trash2 className="h-3 w-3" />
+              Del
+            </button>
+          </div>
         </div>
       )}
     </div>

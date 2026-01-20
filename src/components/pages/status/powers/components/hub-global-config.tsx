@@ -45,11 +45,11 @@ export const HubGlobalConfig = memo(({
       variant="blue"
       title="Configurações Base"
       subtitle={
-        <div className="flex gap-2 mt-1">
+        <div className="flex gap-2 mt-1 flex-wrap">
           {selectedDescriptors.map((d) => (
             <span
               key={d}
-              className="text-[9px] px-1.5 py-0.5 bg-white/10 rounded-full text-zinc-400 font-bold"
+              className="text-[10px] sm:text-[9px] px-2 py-0.5 bg-white/10 rounded-full text-zinc-400 font-bold"
             >
               {d}
             </span>
@@ -57,7 +57,7 @@ export const HubGlobalConfig = memo(({
         </div>
       }
     >
-      <div className="p-4 pt-0 border-t border-white/5 space-y-4">
+      <div className="p-3 sm:p-4 pt-0 border-t border-white/5 space-y-4">
         <div className="mt-3">
           <PowerImageUpload 
             image={image} 
@@ -68,7 +68,7 @@ export const HubGlobalConfig = memo(({
         </div>
 
         <div className="space-y-2">
-          <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest flex items-center gap-2">
+          <label className="text-[11px] sm:text-[10px] font-black text-zinc-500 uppercase tracking-widest flex items-center gap-2">
             <Tag className="h-3 w-3" /> Descritores Narrativos
           </label>
           <div className="flex flex-wrap gap-1.5">
@@ -76,7 +76,7 @@ export const HubGlobalConfig = memo(({
               <button
                 key={d}
                 onClick={() => onToggleDescriptor(d)}
-                className={`px-2.5 py-0.5 rounded-full text-[9px] font-bold border transition-all ${
+                className={`px-3 py-1 rounded-full text-[10px] sm:text-[9px] font-bold border transition-all ${
                   selectedDescriptors.includes(d)
                     ? "bg-blue-500/20 border-blue-500 text-blue-300"
                     : "bg-white/5 border-white/10 text-zinc-500 hover:border-white/30"
@@ -89,14 +89,14 @@ export const HubGlobalConfig = memo(({
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest flex items-center gap-2">
+          <label className="text-[11px] sm:text-[10px] font-black text-zinc-500 uppercase tracking-widest flex items-center gap-2">
             <BookOpen className="h-3 w-3" /> Notas de Execução
           </label>
           <textarea
             value={notes}
             onChange={(e) => onNotesChange(e.target.value)}
             placeholder="Instruções adicionais ou flavor text..."
-            className="w-full bg-black/40 border border-white/10 p-2.5 text-[11px] min-h-[60px] resize-none focus:border-blue-500/30 transition-colors"
+            className="w-full bg-black/40 border border-white/10 p-3 text-[12px] sm:text-[11px] min-h-[80px] sm:min-h-[60px] resize-none focus:border-blue-500/30 transition-colors"
           />
         </div>
       </div>
