@@ -9,6 +9,8 @@ import { useFieldLocalState } from "@/hooks/use-field-local-state";
 import { useIdentityActions } from "@/contexts/IdentityContext";
 import { useIdentityField } from "@/hooks/use-identity-field";
 
+const HEADER_BORDER_STYLE = { borderColor: "rgba(var(--identity-theme-rgb), 0.5)" };
+
 interface IdentityCardHeaderProps {
   favoriteColor: string;
   onSave: () => void;
@@ -64,13 +66,6 @@ export const IdentityCardHeader: React.FC<IdentityCardHeaderProps> = React.memo(
       fieldConfig,
     );
 
-    const headerStyle = useMemo(
-      () => ({
-        borderColor: `rgba(var(--identity-theme-rgb), 0.5)`,
-      }),
-      [],
-    );
-
     const statusDotStyle = useMemo(
       () => ({
         color: `var(--identity-theme-color, ${favoriteColor})`,
@@ -107,7 +102,7 @@ export const IdentityCardHeader: React.FC<IdentityCardHeaderProps> = React.memo(
     return (
       <div
         className={`${isMobile ? "p-1.5" : "p-2"} border-b-2 bg-gradient-to-b from-slate-900/60 to-transparent flex flex-wrap justify-between items-center gap-2 relative z-10 font-mono ${isMobile ? "text-[10px]" : "text-xs"} transition-colors duration-500`}
-        style={headerStyle}
+        style={HEADER_BORDER_STYLE}
       >
         <div className="flex items-center gap-2 min-w-fit">
           <div

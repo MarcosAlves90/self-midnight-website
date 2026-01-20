@@ -6,6 +6,15 @@ import { useIdentityField } from "@/hooks/use-identity-field";
 import GlitchText from "@/components/ui/custom/glitch-text";
 import { CharacterImage } from "@/components/ui/custom/character-image";
 
+const BORDER_STYLE = { borderColor: "rgba(var(--identity-theme-rgb), 0.5)" };
+const CORNER_STYLE = { borderColor: "rgba(var(--identity-theme-rgb), 0.4)" };
+const SCANLINE_STYLE = {
+  background:
+    "linear-gradient(90deg, transparent, var(--identity-theme-color), transparent)",
+  boxShadow: "0 0 12px var(--identity-theme-color)",
+};
+const HUD_DATA_STYLE = { borderLeftColor: "var(--identity-theme-color)" };
+
 interface ImageAreaProps {
   onImageUpload: () => void;
   onFileSelect: (event: React.ChangeEvent<HTMLInputElement>) => void;
@@ -25,42 +34,30 @@ export const ImageArea: React.FC<ImageAreaProps> = React.memo(
     const imagePosition = useIdentityField("imagePosition") ?? 50;
     const favoriteColor = useIdentityField("favoriteColor") || "#1a1a1a";
 
+    const updateImagePosition = useCallback(
+      (delta: number) => {
+        updateIdentity(
+          "imagePosition",
+          Math.min(100, Math.max(0, imagePosition + delta)),
+        );
+      },
+      [updateIdentity, imagePosition],
+    );
+
     const handleMoveUp = useCallback(
       (e: React.MouseEvent) => {
         e.stopPropagation();
-        updateIdentity("imagePosition", Math.max(0, imagePosition - 5));
+        updateImagePosition(-5);
       },
-      [updateIdentity, imagePosition],
+      [updateImagePosition],
     );
 
     const handleMoveDown = useCallback(
       (e: React.MouseEvent) => {
         e.stopPropagation();
-        updateIdentity("imagePosition", Math.min(100, imagePosition + 5));
+        updateImagePosition(5);
       },
-      [updateIdentity, imagePosition],
-    );
-
-    const containerStyle = useMemo(
-      () => ({
-        borderColor: `rgba(var(--identity-theme-rgb), 0.5)`,
-      }),
-      [],
-    );
-
-    const cornerStyle = useMemo(
-      () => ({
-        borderColor: `rgba(var(--identity-theme-rgb), 0.4)`,
-      }),
-      [],
-    );
-
-    const scanlineStyle = useMemo(
-      () => ({
-        background: `linear-gradient(90deg, transparent, var(--identity-theme-color), transparent)`,
-        boxShadow: `0 0 12px var(--identity-theme-color)`,
-      }),
-      [],
+      [updateImagePosition],
     );
 
     const overlayStyle = useMemo(
@@ -70,17 +67,11 @@ export const ImageArea: React.FC<ImageAreaProps> = React.memo(
       [favoriteColor],
     );
 
-    const hudDataStyle = useMemo(
-      () => ({
-        borderLeftColor: `var(--identity-theme-color)`,
-      }),
-      [],
-    );
 
     return (
       <div
         className={`relative ${isMobile ? "aspect-[3/2]" : "aspect-[4/3]"} w-full bg-muted/60 border-b-4 group overflow-hidden mx-auto transition-colors duration-500`}
-        style={containerStyle}
+        style={BORDER_STYLE}
         role="region"
         aria-label="Área de imagem do perfil"
       >
@@ -88,25 +79,25 @@ export const ImageArea: React.FC<ImageAreaProps> = React.memo(
         <div className="absolute inset-0 pointer-events-none z-10 opacity-60">
           <div
             className="absolute top-3 left-3 w-6 h-6 border-t-2 border-l-2"
-            style={cornerStyle}
+            style={CORNER_STYLE}
           />
           <div
             className="absolute top-3 right-3 w-6 h-6 border-t-2 border-r-2"
-            style={cornerStyle}
+            style={CORNER_STYLE}
           />
           <div
             className="absolute bottom-3 left-3 w-6 h-6 border-b-2 border-l-2"
-            style={cornerStyle}
+            style={CORNER_STYLE}
           />
           <div
             className="absolute bottom-3 right-3 w-6 h-6 border-b-2 border-r-2"
-            style={cornerStyle}
+            style={CORNER_STYLE}
           />
 
           {/* Scanline effect */}
           <div
             className="absolute inset-0 w-full h-[2px] bg-white/20 animate-scan"
-            style={scanlineStyle}
+            style={SCANLINE_STYLE}
           />
         </div>
 
@@ -160,7 +151,7 @@ export const ImageArea: React.FC<ImageAreaProps> = React.memo(
               <div className="absolute bottom-4 left-4 z-20 font-mono text-[9px] text-white font-bold uppercase tracking-widest hide-on-capture drop-shadow-md">
                 <div
                   className="flex items-center gap-2 bg-muted/40 px-2 py-1 backdrop-blur-sm border-l-2"
-                  style={hudDataStyle}
+                  style={HUD_DATA_STYLE}
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
                   LIVE_FEED::POS_{imagePosition}%

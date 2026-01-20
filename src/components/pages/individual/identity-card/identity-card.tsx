@@ -8,6 +8,15 @@ import { useIdentityField } from "@/hooks/use-identity-field";
 import { getOptimalCardBackground } from "@/lib/colors";
 import { useIdentityTheme } from "@/hooks/use-identity-theme";
 
+const CARD_CLIP_PATH =
+  "polygon(0 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%)";
+const CONTENT_CLIP_PATH =
+  "polygon(0 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%)";
+const SEPARATOR_STYLE = {
+  borderColor: "rgba(var(--identity-theme-rgb), 0.3)",
+  color: "rgba(var(--identity-theme-rgb), 0.8)",
+};
+
 interface IdentityCardContainerProps {
   cardRef: React.RefObject<HTMLDivElement | null>;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
@@ -83,28 +92,13 @@ export const IdentityCard: React.FC<IdentityCardContainerProps> = React.memo(
     const favoriteColor = useIdentityField("favoriteColor") || "#1a1a1a";
     useIdentityTheme(favoriteColor);
 
-    const containerStyle = useMemo(
-      () => ({
-        perspective: isMobile ? "none" : "1000px",
-      }),
-      [isMobile],
-    );
-
-    const cardInnerStyle = useMemo(
-      () => ({
-        pointerEvents: "auto" as const,
-      }),
-      [],
-    );
-
     const borderStyle = useMemo(
       () => ({
         backgroundColor: `var(--identity-theme-color, ${favoriteColor})`,
         boxShadow: isMobile
           ? `0 8px 24px rgba(0, 0, 0, 0.5), 0 0 15px rgba(var(--identity-theme-rgb), 0.3)`
           : `0 10px 20px rgba(0, 0, 0, 0.4), 0 0 30px rgba(var(--identity-theme-rgb), 0.2)`,
-        clipPath:
-          "polygon(0 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%)",
+        clipPath: CARD_CLIP_PATH,
       }),
       [isMobile, favoriteColor],
     );
@@ -113,8 +107,7 @@ export const IdentityCard: React.FC<IdentityCardContainerProps> = React.memo(
       () => ({
         borderColor: `rgba(var(--identity-theme-rgb), 0.3)`,
         backgroundColor: `var(--identity-card-bg, ${getOptimalCardBackground(favoriteColor)})`,
-        clipPath:
-          "polygon(0 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%)",
+        clipPath: CONTENT_CLIP_PATH,
       }),
       [favoriteColor],
     );
@@ -128,25 +121,16 @@ export const IdentityCard: React.FC<IdentityCardContainerProps> = React.memo(
       [favoriteColor],
     );
 
-    const separatorStyle = useMemo(
-      () => ({
-        borderColor: `rgba(var(--identity-theme-rgb), 0.3)`,
-        color: `rgba(var(--identity-theme-rgb), 0.8)`,
-      }),
-      [],
-    );
-
     return (
       <div
         className="w-full max-w-[360px] mx-auto lg:max-w-none"
-        style={containerStyle}
+        style={{ perspective: isMobile ? "none" : "1000px" }}
       >
         <div
           ref={cardRef}
           onMouseMove={isMobile ? undefined : handleMouseMove}
           onMouseLeave={isMobile ? undefined : handleMouseLeave}
           className={`relative ${isMobile ? "" : "will-change-transform"}`}
-          style={cardInnerStyle}
           role="region"
           aria-label="Cartão de identidade do personagem"
         >
@@ -179,7 +163,7 @@ export const IdentityCard: React.FC<IdentityCardContainerProps> = React.memo(
 
               <div
                 className={`${isMobile ? "px-2 py-0.5" : "px-3 py-1"} bg-muted/60 border-y flex items-center justify-between gap-2 shadow-sm z-10 font-mono text-[6px] tracking-[0.2em] uppercase`}
-                style={separatorStyle}
+                style={SEPARATOR_STYLE}
               >
                 <div className="flex items-center gap-2">
                   <span className="sys-scan-line">
@@ -225,9 +209,6 @@ export const IdentityCard: React.FC<IdentityCardContainerProps> = React.memo(
             display: inline-block;
             transform-origin: left;
             animation: dash-pulse 2s infinite ease-in-out;
-          }
-          :global(.identity-form-3d) {
-            perspective: 1000px;
           }
         `}</style>
       </div>
