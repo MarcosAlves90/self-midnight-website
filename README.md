@@ -1,36 +1,102 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MidNight Blue — The Mental World (Ano 1)
 
-## Getting Started
+Sistema web de RPG para campanhas de **The Mental World**, com foco em gestão de personagens, dados persistidos na nuvem e experiência imersiva. O app combina **Next.js App Router**, **Firebase** e **Cloudinary** para oferecer fluxos modernos de autenticação, armazenamento e mídia.
 
-First, run the development server:
+## Visão geral
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+O projeto oferece um hub digital para campanhas do universo *MidNight Blue*, incluindo páginas de acesso (login/cadastro), dashboard e módulos de jogo (fichas, status, galeria, loja e notas). A persistência dos dados é feita via Firestore, com uploads de imagens no Cloudinary.
+
+## Principais recursos
+
+- Autenticação com Firebase (client-side)
+- Persistência de dados com Firestore
+- Upload e gerenciamento de imagens via Cloudinary
+- Dashboard com módulos de campanha e status
+- UI moderna com Radix UI + Tailwind CSS
+
+## Stack
+
+- **Next.js 16** (App Router) + **React 19**
+- **TypeScript**
+- **Tailwind CSS 4** + **Radix UI**
+- **Firebase** (Auth/Firestore) + **Firebase Admin** (opcional)
+- **Cloudinary** (uploads e URLs de mídia)
+- **ESLint**, **Prettier** e **Knip**
+
+## Estrutura de pastas (resumo)
+
+- `src/app`: rotas e páginas (App Router)
+- `src/components`: UI e páginas reutilizáveis
+- `src/contexts`: providers e estado global
+- `src/hooks`: hooks customizados de domínio
+- `src/services`: serviços e repositórios
+- `src/lib`: integrações (Firebase, Cloudinary, utils)
+- `src/scripts`: scripts utilitários (Admin)
+
+## Requisitos
+
+- Node.js LTS
+- Conta no Firebase (projeto configurado)
+- Conta no Cloudinary (para uploads de imagem)
+
+## Configuração de ambiente
+
+Crie um arquivo `.env.local` (veja o modelo em `.env.local.example`) e preencha as variáveis:
+
+```env
+# Firebase (Client SDK)
+NEXT_PUBLIC_FIREBASE_API_KEY=
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
+NEXT_PUBLIC_FIREBASE_APP_ID=
+NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID=
+
+# Firebase Admin SDK (opcional, server)
+FIREBASE_PRIVATE_KEY=
+FIREBASE_CLIENT_EMAIL=
+FIREBASE_PROJECT_ID=
+
+# Cloudinary
+NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+CLOUDINARY_UPLOAD_PRESET=
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+> Dica: use `NEXT_PUBLIC_` apenas para variáveis que podem ficar públicas no navegador.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Como rodar
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm install
+npm run dev
+```
 
-## Learn More
+Abra `http://localhost:3000` no navegador.
 
-To learn more about Next.js, take a look at the following resources:
+## Scripts úteis
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `npm run dev` — servidor de desenvolvimento (Turbopack)
+- `npm run build` — build de produção
+- `npm run start` — executar build de produção
+- `npm run lint` — lint (TypeScript/ESLint)
+- `npm run format` — formatação com Prettier
+- `npm run knip` — análise de dependências/arquivos não usados
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Script de administração (Firebase Admin)
 
-## Deploy on Vercel
+Para promover um usuário a administrador, use o script:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+npx tsx src/scripts/set-admin.ts <UID_DO_USUARIO>
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+O script exige as variáveis `FIREBASE_PRIVATE_KEY`, `FIREBASE_CLIENT_EMAIL` e `FIREBASE_PROJECT_ID` configuradas.
+
+## Observações
+
+- O Firebase Admin é opcional e só é inicializado quando as variáveis estiverem presentes.
+- O Cloudinary é necessário para uploads de avatar e imagens de personagens.
