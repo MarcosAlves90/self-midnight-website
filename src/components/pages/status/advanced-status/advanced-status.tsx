@@ -1,5 +1,5 @@
 "use client";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { FormInput } from "@/components/ui/form-input";
 import { Tip } from "@/components/ui/tip";
 import { useAttributesContext } from "@/contexts/AttributesContext";
@@ -21,6 +21,7 @@ import { EditToggle } from "@/components/ui/edit-toggle";
 import DefenseWarning from "@/components/ui/custom/warning-icon";
 import { rollDice } from "@/lib/dice-system";
 import { DiceIcon } from "@/components/ui/icons/dice-icon";
+import { calculatePowerCost } from "@/lib/powers/utils";
 
 interface SingleLimitWarning {
   pair: string;
@@ -218,7 +219,7 @@ export default function AdvancedStatus() {
   const totalPowerPoints = powerLevel * 15 + extraPoints;
 
   // Defense points (persisted via DefensesContext)
-  const { markFieldDirty } = useCharacterSheet();
+  const { markFieldDirty, state } = useCharacterSheet();
   const { defenses, updateDefense } = useDefenses();
 
   const apararState = useEditableValue(
@@ -302,7 +303,21 @@ export default function AdvancedStatus() {
   const skillsSpent = Math.ceil(
     skills.reduce((acc, skill) => acc + (skill.value || 0), 0) / 2,
   );
-  const totalSpent = attributesSpent + defensesSpent + skillsSpent;
+  const powersSpent = useMemo(() => {
+    const powers = state?.powers || [];
+    return powers.reduce((acc, power) => {
+      const baseCost = calculatePowerCost(
+        power.effects,
+        power.modifiers,
+        power.effectOptions || {},
+        power.rank,
+      );
+      const alternativesCost = power.alternatives?.length || 0;
+      return acc + baseCost + alternativesCost;
+    }, 0);
+  }, [state?.powers]);
+
+  const totalSpent = attributesSpent + defensesSpent + skillsSpent + powersSpent;
   const isOverLimit = totalSpent > totalPowerPoints;
 
   // Defense pair limits validation (each pair cannot exceed 2 × powerLevel)
