@@ -46,6 +46,7 @@ function PowerBuilderModalContent({
     addAlternative,
     removeAlternative,
     updateAlternative,
+    swapAlternativeWithPrimary,
     filteredExtras,
     filteredFlaws,
     calculateCost,
@@ -158,6 +159,7 @@ function PowerBuilderModalContent({
                 onAddAlternative={addAlternative}
                 onRemoveAlternative={removeAlternative}
                 onUpdateAlternative={updateAlternative}
+                onSwapAlternativeWithPrimary={swapAlternativeWithPrimary}
                 image={image}
                 onImageChange={setImage}
                 pendingImageFile={pendingImageFile}

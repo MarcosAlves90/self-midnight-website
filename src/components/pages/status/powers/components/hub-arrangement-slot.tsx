@@ -38,6 +38,7 @@ interface HubArrangementSlotProps {
   
   // Optional
   onDelete?: () => void;
+  onSwapWithPrimary?: () => void;
   basePowerLimit?: number;
   
   // State for nested items
@@ -64,6 +65,7 @@ export const HubArrangementSlot = memo(({
   onRemoveModifier,
   onUpdateModifierOptions,
   onDelete,
+  onSwapWithPrimary,
   basePowerLimit,
   expandedIds,
   onToggleExpand,
@@ -98,23 +100,32 @@ export const HubArrangementSlot = memo(({
         </div>
       }
       subtitle={
-        <div className="flex flex-col gap-0.5">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className={`text-[10px] ${variant === 'emerald' ? 'text-emerald-400/60' : 'text-blue-400/60'} font-medium`}>
               {effects.length} efeito(s)
             </span>
             {basePowerLimit !== undefined && (
               <span className="text-[9px] text-zinc-500">• Limite: {basePowerLimit} PP</span>
             )}
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className={`text-[9px] font-bold uppercase tracking-tighter ${isOverLimit ? "text-rose-400" : (variant === 'emerald' ? 'text-emerald-400' : 'text-blue-400')}`}>
-              Custo Interno: {internalCost} PP
+            <span className={`px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-tighter border ${isOverLimit ? "text-rose-400 border-rose-500/20 bg-rose-500/5" : (variant === 'emerald' ? 'text-emerald-400 border-emerald-500/20 bg-emerald-500/5' : 'text-blue-400 border-blue-500/20 bg-blue-500/5')}`}>
+              {internalCost} PP
             </span>
             {isOverLimit && (
-              <span className="flex items-center gap-1 text-[8px] text-rose-400 font-bold uppercase animate-pulse">
-                <AlertTriangle className="h-2.5 w-2.5" /> Excede Limite
+              <span className="flex items-center gap-1 px-1.5 py-0.5 text-[8px] text-rose-400 font-bold uppercase border border-rose-500/20 bg-rose-500/5">
+                <AlertTriangle className="h-2.5 w-2.5" /> Limite
               </span>
+            )}
+            {isOverLimit && onSwapWithPrimary && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSwapWithPrimary();
+                }}
+                className="px-2 py-0.5 text-[8px] font-black uppercase tracking-widest text-emerald-300 border border-emerald-500/20 bg-emerald-500/5 hover:bg-emerald-500/10 transition-colors"
+              >
+                Tornar Principal
+              </button>
             )}
           </div>
         </div>

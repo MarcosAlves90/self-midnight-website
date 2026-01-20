@@ -237,6 +237,50 @@ export function usePowerBuilder(editingPower?: Power) {
     [],
   );
 
+  const swapAlternativeWithPrimary = useCallback(
+    (id: string) => {
+      const target = alternatives.find((alt) => alt.id === id);
+      if (!target) return;
+
+      const previousPrimary = {
+        name: primaryArrangementName,
+        effects: selectedEffects,
+        modifiers: selectedModifierInstances,
+        effectOptions,
+        rank,
+      };
+
+      setSelectedEffects(target.effects || []);
+      setSelectedModifierInstances(target.modifiers || []);
+      setEffectOptions(target.effectOptions || {});
+      setRank(target.rank || 1);
+      setPrimaryArrangementName(target.name || "");
+
+      setAlternatives((prev) =>
+        prev.map((alt) =>
+          alt.id === id
+            ? {
+                ...alt,
+                name: previousPrimary.name,
+                effects: previousPrimary.effects,
+                modifiers: previousPrimary.modifiers,
+                effectOptions: previousPrimary.effectOptions,
+                rank: previousPrimary.rank,
+              }
+            : alt,
+        ),
+      );
+    },
+    [
+      alternatives,
+      primaryArrangementName,
+      selectedEffects,
+      selectedModifierInstances,
+      effectOptions,
+      rank,
+    ],
+  );
+
   const canProceed = useCallback(() => {
     return selectedEffects.length > 0 && !!name.trim();
   }, [selectedEffects.length, name]);
@@ -266,6 +310,7 @@ export function usePowerBuilder(editingPower?: Power) {
     addAlternative,
     removeAlternative,
     updateAlternative,
+    swapAlternativeWithPrimary,
     filteredExtras,
     filteredFlaws,
     calculateCost,

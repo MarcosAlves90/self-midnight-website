@@ -47,6 +47,7 @@ interface PowerCompositionHubProps {
   onAddAlternative: () => void;
   onRemoveAlternative: (id: string) => void;
   onUpdateAlternative: (id: string, updates: Partial<Power>) => void;
+  onSwapAlternativeWithPrimary: (id: string) => void;
   image?: { url: string; publicId: string };
   onImageChange: (image: { url: string; publicId: string } | undefined) => void;
   pendingImageFile?: File;
@@ -78,6 +79,7 @@ export const PowerCompositionHub = memo(
     onAddAlternative,
     onRemoveAlternative,
     onUpdateAlternative,
+    onSwapAlternativeWithPrimary,
     image,
     onImageChange,
     pendingImageFile,
@@ -272,6 +274,7 @@ export const PowerCompositionHub = memo(
                             ),
                         });
                     }}
+                    onSwapWithPrimary={() => onSwapAlternativeWithPrimary(alt.id)}
                     onDelete={() => onRemoveAlternative(alt.id)}
                     basePowerLimit={basePowerCost}
                     expandedIds={expandedIds}
