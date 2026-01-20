@@ -97,7 +97,7 @@ export function PowerImageUpload({
         ) : (
           <div 
             onClick={() => fileInputRef.current?.click()}
-            className="h-11 border border-dashed border-white/10 bg-black/20 flex items-center px-3 gap-3 cursor-pointer hover:bg-black/30 hover:border-blue-500/30 transition-all group"
+            className="h-11 border border-dashed border-white/10 bg-muted/20 flex items-center px-3 gap-3 cursor-pointer hover:bg-muted/30 hover:border-blue-500/30 transition-all group"
           >
             <Upload className="h-3.5 w-3.5 text-zinc-500 group-hover:text-blue-500" />
             <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest group-hover:text-zinc-300">

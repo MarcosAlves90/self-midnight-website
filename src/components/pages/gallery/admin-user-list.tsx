@@ -371,7 +371,7 @@ export const AdminUserList = React.memo(function AdminUserList({
                   </div>
                 )}
                 {u.isAdmin && (
-                  <div className="px-1.5 py-0.5 bg-yellow-600 text-[8px] font-black text-black uppercase shadow-[0_0_10px_rgba(234,179,8,0.3)] animate-pulse">
+                  <div className="px-1.5 py-0.5 bg-yellow-600 text-[8px] font-black text-slate-900 uppercase shadow-[0_0_10px_rgba(234,179,8,0.3)] animate-pulse">
                     Admin
                   </div>
                 )}

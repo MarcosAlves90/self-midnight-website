@@ -109,7 +109,7 @@ export const IdentityCardContent: React.FC<IdentityCardContentProps> =
 
     return (
       <div
-        className={`${isMobile ? "p-2" : "p-3"} flex-1 bg-gradient-to-b from-transparent to-black/60 ${isMobile ? "min-h-[60px]" : "min-h-[90px]"} flex flex-col gap-3 font-mono text-[10px] transition-colors duration-500`}
+        className={`${isMobile ? "p-2" : "p-3"} flex-1 bg-gradient-to-b from-transparent to-slate-900/60 ${isMobile ? "min-h-[60px]" : "min-h-[90px]"} flex flex-col gap-3 font-mono text-[10px] transition-colors duration-500`}
         style={containerStyle}
       >
         <div
@@ -158,7 +158,7 @@ export const IdentityCardContent: React.FC<IdentityCardContentProps> =
               value={value}
               onChange={handleChange}
               onBlur={handleBlur}
-              className="font-mono text-xs h-8 px-2 bg-black/60 border-white/5 focus-visible:ring-1 focus-visible:ring-primary w-full rounded-none border-l-2 transition-all"
+              className="font-mono text-xs h-8 px-2 bg-muted/60 border-white/5 focus-visible:ring-1 focus-visible:ring-primary w-full rounded-none border-l-2 transition-all"
               placeholder="[ENCRYPTED]"
               aria-label="Nome civil verdadeiro"
               style={inputStyle}

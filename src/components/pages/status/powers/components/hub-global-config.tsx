@@ -96,7 +96,7 @@ export const HubGlobalConfig = memo(({
             value={notes}
             onChange={(e) => onNotesChange(e.target.value)}
             placeholder="Instruções adicionais ou flavor text..."
-            className="w-full bg-black/40 border border-white/10 p-3 text-[12px] sm:text-[11px] min-h-[80px] sm:min-h-[60px] resize-none focus:border-blue-500/30 focus:ring-1 focus:ring-blue-500/20 transition-colors"
+            className="w-full bg-muted/40 border border-white/10 p-3 text-[12px] sm:text-[11px] min-h-[80px] sm:min-h-[60px] resize-none focus:border-blue-500/30 focus:ring-1 focus:ring-blue-500/20 transition-colors"
           />
         </div>
       </div>

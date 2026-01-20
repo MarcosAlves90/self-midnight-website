@@ -79,7 +79,7 @@ export const ImageArea: React.FC<ImageAreaProps> = React.memo(
 
     return (
       <div
-        className={`relative ${isMobile ? "aspect-[3/2]" : "aspect-[4/3]"} w-full bg-black/60 border-b-4 group overflow-hidden mx-auto transition-colors duration-500`}
+        className={`relative ${isMobile ? "aspect-[3/2]" : "aspect-[4/3]"} w-full bg-muted/60 border-b-4 group overflow-hidden mx-auto transition-colors duration-500`}
         style={containerStyle}
         role="region"
         aria-label="Área de imagem do perfil"
@@ -159,7 +159,7 @@ export const ImageArea: React.FC<ImageAreaProps> = React.memo(
               {/* HUD Data Overlay */}
               <div className="absolute bottom-4 left-4 z-20 font-mono text-[9px] text-white font-bold uppercase tracking-widest hide-on-capture drop-shadow-md">
                 <div
-                  className="flex items-center gap-2 bg-black/40 px-2 py-1 backdrop-blur-sm border-l-2"
+                  className="flex items-center gap-2 bg-muted/40 px-2 py-1 backdrop-blur-sm border-l-2"
                   style={hudDataStyle}
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
@@ -172,7 +172,7 @@ export const ImageArea: React.FC<ImageAreaProps> = React.memo(
                 <div
                   role="button"
                   onClick={handleMoveUp}
-                  className="p-1.5 bg-black/60 hover:bg-black/80 text-white rounded-t backdrop-blur-sm transition-colors border border-white/10 hover:border-white/30"
+                  className="p-1.5 bg-muted/60 hover:bg-muted/80 text-white rounded-t backdrop-blur-sm transition-colors border border-white/10 hover:border-white/30"
                   aria-label="Mover imagem para cima"
                 >
                   <ChevronUp className="w-4 h-4" />
@@ -180,7 +180,7 @@ export const ImageArea: React.FC<ImageAreaProps> = React.memo(
                 <div
                   role="button"
                   onClick={handleMoveDown}
-                  className="p-1.5 bg-black/60 hover:bg-black/80 text-white rounded-b backdrop-blur-sm transition-colors border border-white/10 hover:border-white/30 border-t-0"
+                  className="p-1.5 bg-muted/60 hover:bg-muted/80 text-white rounded-b backdrop-blur-sm transition-colors border border-white/10 hover:border-white/30 border-t-0"
                   aria-label="Mover imagem para baixo"
                 >
                   <ChevronDown className="w-4 h-4" />
@@ -191,7 +191,7 @@ export const ImageArea: React.FC<ImageAreaProps> = React.memo(
 
           {/* Hover Overlay */}
           {!profileImage && (
-            <div className="absolute inset-0 bg-black/60 opacity-0 group-hover/image:opacity-100 transition-opacity flex items-center justify-center z-20 hide-on-capture">
+            <div className="absolute inset-0 bg-muted/60 opacity-0 group-hover/image:opacity-100 transition-opacity flex items-center justify-center z-20 hide-on-capture">
               <Upload
                 className={`${isMobile ? "w-6 h-6" : "w-8 h-8"} text-white`}
                 aria-hidden="true"
@@ -201,7 +201,7 @@ export const ImageArea: React.FC<ImageAreaProps> = React.memo(
 
           {/* Loading Overlay */}
           {isUploading && (
-            <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] flex items-center justify-center z-40">
+            <div className="absolute inset-0 bg-muted/40 backdrop-blur-[2px] flex items-center justify-center z-40">
               <div className="flex flex-col items-center gap-2">
                 <Loader2 className="w-8 h-8 text-white animate-spin" />
                 <span className="text-[10px] text-white font-mono uppercase tracking-widest">

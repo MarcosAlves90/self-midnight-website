@@ -19,7 +19,7 @@ export function QuickActionLink({
   return (
     <a
       href={href}
-      className="flex items-center gap-3 p-3 rounded-xl border border-primary/10 bg-muted/10 backdrop-blur-sm hover:bg-primary/5 hover:border-primary/40 transition-all group shadow-lg shadow-black/5"
+      className="flex items-center gap-3 p-3 rounded-xl border border-primary/10 bg-muted/10 backdrop-blur-sm hover:bg-primary/5 hover:border-primary/40 transition-all group shadow-lg shadow-slate-900/5"
     >
       <div className="p-2.5 rounded-lg bg-primary/5 border border-primary/10 group-hover:bg-primary/10 group-hover:text-primary group-hover:border-primary/30 transition-all">
         {icon}

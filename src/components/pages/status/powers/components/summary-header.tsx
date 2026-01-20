@@ -14,7 +14,7 @@ interface PowerSummaryHeaderProps {
 export const PowerSummaryHeader = memo(
   ({ name, onNameChange, totalCost, rank }: PowerSummaryHeaderProps) => {
     return (
-      <div className="flex flex-col gap-3 sm:gap-4 border-b border-white/5 sm:max-h-16 sm:h-full px-2 max-sm:py-2 justify-center bg-black/20">
+      <div className="flex flex-col gap-3 sm:gap-4 border-b border-white/5 sm:max-h-16 sm:h-full px-2 max-sm:py-2 justify-center bg-muted/20">
         <div className="flex max-sm:flex-col sm:items-center justify-between gap-2 sm:gap-4">
           <div className="flex-1 flex items-center gap-3">
             <div className="p-2.5 sm:p-3 bg-blue-500/20 border border-blue-500/30 text-blue-400 shadow-lg shadow-blue-500/10">
@@ -31,7 +31,7 @@ export const PowerSummaryHeader = memo(
           </div>
 
           <div className="flex items-center gap-2 max-sm:w-full">
-            <div className="px-3 sm:px-4 py-1.5 bg-black/40 border border-white/10 flex max-sm:justify-between items-center sm:flex-col sm:items-end max-sm:w-full">
+            <div className="px-3 sm:px-4 py-1.5 bg-muted/40 border border-white/10 flex max-sm:justify-between items-center sm:flex-col sm:items-end max-sm:w-full">
               <span className="text-[10px] sm:text-[9px] font-bold text-muted-foreground uppercase tracking-tighter">
                 Custo Total
               </span>

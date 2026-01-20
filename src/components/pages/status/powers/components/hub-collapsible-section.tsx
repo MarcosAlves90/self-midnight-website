@@ -40,7 +40,7 @@ export const HubCollapsibleSection = memo(({
     default: "border-white/5 bg-zinc-900/40 hover:border-white/10",
     blue: "border-blue-500/20 bg-blue-500/[0.03] hover:border-blue-500/40",
     emerald: "border-emerald-500/20 bg-emerald-500/[0.02] hover:border-emerald-500/40",
-    zinc: "border-white/5 bg-black/20"
+    zinc: "border-white/5 bg-muted/20"
   };
 
   const iconVariants = {

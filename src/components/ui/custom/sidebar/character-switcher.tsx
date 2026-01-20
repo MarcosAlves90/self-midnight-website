@@ -231,7 +231,7 @@ const CharacterSwitcherComponent = () => {
                     />
                   )}
                   {isViewingAdminContext && selectedCharacter && (
-                    <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+                    <div className="absolute inset-0 bg-muted/40 flex items-center justify-center">
                       <Eye className="size-4 text-primary animate-pulse" />
                     </div>
                   )}

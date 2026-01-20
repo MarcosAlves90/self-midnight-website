@@ -173,7 +173,7 @@ export const HubArrangementSlot = memo(({
         )
       }
     >
-      <div className="p-4 pt-0 border-t border-white/5 space-y-4 bg-black/20">
+      <div className="p-4 pt-0 border-t border-white/5 space-y-4 bg-muted/20">
         <div className="mt-4 space-y-3">
           {effects.length === 0 ? (
             <div 

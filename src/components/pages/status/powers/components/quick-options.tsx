@@ -31,7 +31,7 @@ export const QuickEffectOptions = memo(
                 onChange={(e) =>
                   onUpdate({ ...options, customName: e.target.value })
                 }
-                className="h-10 bg-black/40 border-white/5 text-sm focus:ring-1 focus:ring-purple-500/50 rounded-none transition-all placeholder:text-white/10"
+                className="h-10 bg-muted/40 border-white/5 text-sm focus:ring-1 focus:ring-purple-500/50 rounded-none transition-all placeholder:text-white/10"
               />
             </div>
             <div className="space-y-1.5">
@@ -47,7 +47,7 @@ export const QuickEffectOptions = memo(
                     e.target.value === "" ? 0 : parseInt(e.target.value);
                   onUpdate({ ...options, rank: val });
                 }}
-                className="h-10 bg-black/40 border-white/5 text-sm rounded-none text-center focus:border-purple-500/50"
+                className="h-10 bg-muted/40 border-white/5 text-sm rounded-none text-center focus:border-purple-500/50"
               />
             </div>
           </div>
@@ -63,7 +63,7 @@ export const QuickEffectOptions = memo(
                 onChange={(e) =>
                   onUpdate({ ...options, action: e.target.value as ActionType })
                 }
-                className="w-full bg-black/40 border border-white/10 p-2 text-xs h-10 outline-none focus:border-purple-500/50 transition-colors"
+                className="w-full bg-muted/40 border border-white/10 p-2 text-xs h-10 outline-none focus:border-purple-500/50 transition-colors"
               >
                 {Object.entries(ACTION_LABELS).map(([val, label]) => (
                   <option key={val} value={val}>
@@ -82,7 +82,7 @@ export const QuickEffectOptions = memo(
                 onChange={(e) =>
                   onUpdate({ ...options, range: e.target.value as RangeType })
                 }
-                className="w-full bg-black/40 border border-white/10 p-2 text-xs h-10 outline-none focus:border-purple-500/50 transition-colors"
+                className="w-full bg-muted/40 border border-white/10 p-2 text-xs h-10 outline-none focus:border-purple-500/50 transition-colors"
               >
                 {Object.entries(RANGE_LABELS).map(([val, label]) => (
                   <option key={val} value={val}>
@@ -101,7 +101,7 @@ export const QuickEffectOptions = memo(
                 onChange={(e) =>
                   onUpdate({ ...options, duration: e.target.value as DurationType })
                 }
-                className="w-full bg-black/40 border border-white/10 p-2 text-xs h-10 outline-none focus:border-purple-500/50 transition-colors"
+                className="w-full bg-muted/40 border border-white/10 p-2 text-xs h-10 outline-none focus:border-purple-500/50 transition-colors"
               >
                 {Object.entries(DURATION_LABELS).map(([val, label]) => (
                   <option key={val} value={val}>
@@ -123,7 +123,7 @@ export const QuickEffectOptions = memo(
               onChange={(e) =>
                 onUpdate({ ...options, description: e.target.value })
               }
-              className="w-full bg-black/40 border border-white/5 p-2.5 text-xs focus:ring-1 focus:ring-purple-500/50 min-h-[80px] resize-none transition-all placeholder:text-white/10"
+              className="w-full bg-muted/40 border border-white/5 p-2.5 text-xs focus:ring-1 focus:ring-purple-500/50 min-h-[80px] resize-none transition-all placeholder:text-white/10"
             />
           </div>
         </div>

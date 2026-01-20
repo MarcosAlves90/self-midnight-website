@@ -1,14 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useTheme } from "next-themes";
 import * as React from "react";
 import {
   BadgeCheck,
   ChevronsUpDown,
   LogOut,
-  Monitor,
-  Moon,
   Infinity,
 } from "lucide-react";
 
@@ -46,7 +43,6 @@ export function NavUser({
   isLoading?: boolean;
 }) {
   const { isMobile } = useSidebar();
-  const { theme, setTheme } = useTheme();
   const { signOut, isAdmin } = useAuth();
   const adminMode = useAdmin();
   const router = useRouter();
@@ -73,13 +69,6 @@ export function NavUser({
     setMounted(true);
   }, []);
 
-  const toggleTheme = () => {
-    if (theme === "black") {
-      setTheme("dark");
-    } else {
-      setTheme("black");
-    }
-  };
 
   async function handleSignOut() {
     try {
@@ -161,13 +150,6 @@ export function NavUser({
                   </div>
                 </div>
               </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuItem onClick={toggleTheme}>
-                  {theme === "black" ? <Monitor /> : <Moon />}
-                  Trocar tema
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
                 {isAdmin && (

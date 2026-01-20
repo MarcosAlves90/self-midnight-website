@@ -106,7 +106,7 @@ export const IdentityCardHeader: React.FC<IdentityCardHeaderProps> = React.memo(
 
     return (
       <div
-        className={`${isMobile ? "p-1.5" : "p-2"} border-b-2 bg-gradient-to-b from-black/60 to-transparent flex flex-wrap justify-between items-center gap-2 relative z-10 font-mono ${isMobile ? "text-[10px]" : "text-xs"} transition-colors duration-500`}
+        className={`${isMobile ? "p-1.5" : "p-2"} border-b-2 bg-gradient-to-b from-slate-900/60 to-transparent flex flex-wrap justify-between items-center gap-2 relative z-10 font-mono ${isMobile ? "text-[10px]" : "text-xs"} transition-colors duration-500`}
         style={headerStyle}
       >
         <div className="flex items-center gap-2 min-w-fit">
@@ -149,7 +149,7 @@ export const IdentityCardHeader: React.FC<IdentityCardHeaderProps> = React.memo(
             value={value}
             onChange={handleChange}
             onBlur={handleBlur}
-            className={`font-mono h-7 px-2 w-full ${isMobile ? "text-[10px]" : "text-xs"} text-right bg-black/60 border-white/10 focus-visible:ring-1 focus-visible:ring-primary rounded-none border-r-2 transition-all`}
+            className={`font-mono h-7 px-2 w-full ${isMobile ? "text-[10px]" : "text-xs"} text-right bg-muted/60 border-white/10 focus-visible:ring-1 focus-visible:ring-primary rounded-none border-r-2 transition-all`}
             placeholder="HERO_NAME"
             aria-label="Nome do herói"
             style={inputStyle}

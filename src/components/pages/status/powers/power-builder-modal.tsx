@@ -164,7 +164,7 @@ function PowerBuilderModalContent({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md p-3 sm:p-4 animate-in fade-in duration-300"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 backdrop-blur-md p-3 sm:p-4 animate-in fade-in duration-300"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -216,7 +216,7 @@ function PowerBuilderModalContent({
             </div>
 
             {/* Preview Mobile */}
-            <div className="lg:hidden border-t border-white/5 bg-black/40">
+            <div className="lg:hidden border-t border-white/5 bg-muted/40">
               <button
                 type="button"
                 onClick={() => setIsMobilePreviewOpen((prev) => !prev)}
@@ -245,7 +245,7 @@ function PowerBuilderModalContent({
             </div>
 
             {/* Global Actions Bar */}
-            <div className="p-3 sm:p-4 bg-black/60 border-t border-white/5 flex flex-row items-stretch sm:items-center gap-3 sm:gap-0 sm:justify-between">
+            <div className="p-3 sm:p-4 bg-muted/60 border-t border-white/5 flex flex-row items-stretch sm:items-center gap-3 sm:gap-0 sm:justify-between">
               <button
                 onClick={onClose}
                 className="px-4 sm:px-6 py-2.5 text-[11px] sm:text-xs font-bold cursor-pointer text-zinc-500 hover:text-white transition-colors"

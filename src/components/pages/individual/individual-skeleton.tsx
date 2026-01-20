@@ -25,7 +25,7 @@ export function IndividualSkeleton() {
                 </div>
 
                 {/* Card Content */}
-                <div className="p-4 space-y-3 bg-black/20">
+                <div className="p-4 space-y-3 bg-muted/20">
                   <div className="space-y-1.5 border-l-2 border-border/30 pl-3">
                     <Skeleton className="h-3 w-16" />
                     <Skeleton className="h-4 w-full" />
@@ -118,7 +118,7 @@ export function IndividualSkeleton() {
             {[...Array(2)].map((_, i) => (
               <div
                 key={i}
-                className="flex gap-3 items-start p-3 border rounded-lg bg-black/10 border-border/10"
+                className="flex gap-3 items-start p-3 border rounded-lg bg-muted/10 border-border/10"
               >
                 <Skeleton className="h-5 w-5 rounded shrink-0" />
                 <div className="flex-1 space-y-2">
@@ -135,7 +135,7 @@ export function IndividualSkeleton() {
             <Skeleton className="h-4 w-4 rounded" />
             <Skeleton className="h-4 w-32" />
           </div>
-          <div className="flex-1 border rounded-md p-4 bg-black/20 border-border/20 space-y-3 min-h-[160px]">
+          <div className="flex-1 border rounded-md p-4 bg-muted/20 border-border/20 space-y-3 min-h-[160px]">
             <Skeleton className="h-3 w-full" />
             <Skeleton className="h-3 w-[90%]" />
             <Skeleton className="h-3 w-[95%]" />

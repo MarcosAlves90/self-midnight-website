@@ -178,7 +178,7 @@ export const IdentityCard: React.FC<IdentityCardContainerProps> = React.memo(
               />
 
               <div
-                className={`${isMobile ? "px-2 py-0.5" : "px-3 py-1"} bg-black/60 border-y flex items-center justify-between gap-2 shadow-sm z-10 font-mono text-[6px] tracking-[0.2em] uppercase`}
+                className={`${isMobile ? "px-2 py-0.5" : "px-3 py-1"} bg-muted/60 border-y flex items-center justify-between gap-2 shadow-sm z-10 font-mono text-[6px] tracking-[0.2em] uppercase`}
                 style={separatorStyle}
               >
                 <div className="flex items-center gap-2">

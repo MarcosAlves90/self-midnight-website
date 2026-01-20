@@ -58,7 +58,6 @@ export default function Home() {
           src="landing-page_vgw7yx.gif"
           alt="Midnight Blue Background"
           intensity={8}
-          overlayType="black"
         />
         <div className="max-w-6xl mx-auto px-6 py-20 relative z-20">
           <div className="grid md:grid-cols-2 gap-12 items-center">
@@ -216,7 +215,7 @@ export default function Home() {
         </div>
       </div>
 
-      <div className="relative z-10 bg-black border-t border-white/10">
+      <div className="relative z-10 bg-background border-t border-white/10">
         <div className="max-w-6xl mx-auto px-6 py-12">
           <div className="grid md:grid-cols-3 gap-8">
             <div className="space-y-4">
