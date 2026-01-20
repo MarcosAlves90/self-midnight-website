@@ -30,15 +30,7 @@ export const EffectSelector = memo(
       });
     }, [search, selectedCategory, excludeIds]);
 
-    const categories: { id: EffectCategory | "todos"; label: string }[] = [
-      { id: "todos", label: "Todos" },
-      { id: "ataque", label: "Ataque" },
-      { id: "controle", label: "Controle" },
-      { id: "defesa", label: "Defesa" },
-      { id: "movimento", label: "Movimento" },
-      { id: "sensorial", label: "Sensorial" },
-      { id: "geral", label: "Geral" },
-    ];
+    const categories = EFFECT_CATEGORIES;
 
     return (
       <div className="flex flex-col h-full bg-background border border-purple-500/20 rounded-xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
@@ -147,3 +139,13 @@ export const EffectSelector = memo(
 );
 
 EffectSelector.displayName = "EffectSelector";
+
+const EFFECT_CATEGORIES: { id: EffectCategory | "todos"; label: string }[] = [
+  { id: "todos", label: "Todos" },
+  { id: "ataque", label: "Ataque" },
+  { id: "controle", label: "Controle" },
+  { id: "defesa", label: "Defesa" },
+  { id: "movimento", label: "Movimento" },
+  { id: "sensorial", label: "Sensorial" },
+  { id: "geral", label: "Geral" },
+];

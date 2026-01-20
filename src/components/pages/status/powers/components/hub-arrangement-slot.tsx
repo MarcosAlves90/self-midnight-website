@@ -80,6 +80,26 @@ export const HubArrangementSlot = memo(({
 
   const isOverLimit = basePowerLimit !== undefined && internalCost > basePowerLimit;
 
+  const overrideHandlers = useMemo(() => ({
+    rank,
+    effectOptions,
+    selectedModifierInstances: modifiers,
+    onToggleEffect: (e: Effect) => onRemoveEffect(e),
+    onUpdateEffectOptions,
+    onAddModifier,
+    onRemoveModifier,
+    onUpdateModifierOptions,
+  }), [
+    rank,
+    effectOptions,
+    modifiers,
+    onRemoveEffect,
+    onUpdateEffectOptions,
+    onAddModifier,
+    onRemoveModifier,
+    onUpdateModifierOptions,
+  ]);
+
   return (
     <HubCollapsibleSection
       id={id}
@@ -162,16 +182,7 @@ export const HubArrangementSlot = memo(({
                 effect={eff}
                 isExpanded={expandedIds.includes(`${id}-${eff.id}`)}
                 onToggle={() => onToggleExpand(`${id}-${eff.id}`)}
-                overrideHandlers={{
-                  rank: rank,
-                  effectOptions: effectOptions,
-                  selectedModifierInstances: modifiers,
-                  onToggleEffect: (e) => onRemoveEffect(e),
-                  onUpdateEffectOptions: onUpdateEffectOptions,
-                  onAddModifier: onAddModifier,
-                  onRemoveModifier: onRemoveModifier,
-                  onUpdateModifierOptions: onUpdateModifierOptions,
-                }}
+                overrideHandlers={overrideHandlers}
               />
             ))
           )}

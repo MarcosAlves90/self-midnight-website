@@ -15,8 +15,6 @@ import {
 import { calculatePowerCost, filterModifiers } from "@/lib/powers/utils";
 
 export function usePowerBuilder(editingPower?: Power) {
-  const [step, setStep] = useState(1);
-
   // Form State
   const [name, setName] = useState(editingPower?.name || "");
   const [primaryArrangementName, setPrimaryArrangementName] = useState(
@@ -43,6 +41,7 @@ export function usePowerBuilder(editingPower?: Power) {
     editingPower?.image,
   );
   const [pendingImageFile, setPendingImageFile] = useState<File | undefined>();
+  const [pendingImageUrl, setPendingImageUrl] = useState<string | undefined>();
 
   // O rank global agora reflete a maior graduação entre os efeitos para compatibilidade
   const maxRank = useMemo(() => {
@@ -127,18 +126,16 @@ export function usePowerBuilder(editingPower?: Power) {
     );
   }, []);
 
-  const updateModifierDescription = useCallback(
-    (instanceId: string, description: string) => {
-      setSelectedModifierInstances((prev) =>
-        prev.map((m) =>
-          m.id === instanceId
-            ? { ...m, customDescription: description || undefined }
-            : m,
-        ),
-      );
-    },
-    [],
-  );
+  useEffect(() => {
+    if (!pendingImageFile) {
+      setPendingImageUrl(undefined);
+      return;
+    }
+
+    const url = URL.createObjectURL(pendingImageFile);
+    setPendingImageUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pendingImageFile]);
 
   const updateModifierOptions = useCallback(
     (instanceId: string, options: Record<string, unknown>) => {
@@ -192,8 +189,8 @@ export function usePowerBuilder(editingPower?: Power) {
       notes: notes.trim() || "",
       effectOptions,
       alternatives,
-      image: pendingImageFile 
-        ? { url: URL.createObjectURL(pendingImageFile), publicId: 'temp' } 
+      image: pendingImageUrl
+        ? { url: pendingImageUrl, publicId: "temp" }
         : image,
     }),
     [
@@ -209,6 +206,7 @@ export function usePowerBuilder(editingPower?: Power) {
       alternatives,
       image,
       pendingImageFile,
+      pendingImageUrl,
     ],
   );
 
@@ -286,8 +284,6 @@ export function usePowerBuilder(editingPower?: Power) {
   }, [selectedEffects.length, name]);
 
   return {
-    step,
-    setStep,
     name,
     setName,
     primaryArrangementName,
@@ -298,7 +294,6 @@ export function usePowerBuilder(editingPower?: Power) {
     selectedModifierInstances,
     addModifierInstance,
     removeModifierInstance,
-    updateModifierDescription,
     updateModifierOptions,
     selectedDescriptors,
     toggleDescriptor,

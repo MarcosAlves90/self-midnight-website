@@ -111,7 +111,23 @@ export const PowerCompositionHub = memo(
       rank,
     ]);
 
-    const totalCost = basePowerCost + (alternatives?.length || 0);
+    const totalCost = useMemo(
+      () => basePowerCost + (alternatives?.length || 0),
+      [basePowerCost, alternatives],
+    );
+
+    const excludeIds = useMemo(() => {
+      if (targetGroup === "primary") {
+        return selectedEffects.map((e) => e.id);
+      }
+
+      const altId = (targetGroup as { alternativeId: string }).alternativeId;
+      return (
+        alternatives
+          .find((a) => a.id === altId)
+          ?.effects.map((e) => e.id) || []
+      );
+    }, [targetGroup, selectedEffects, alternatives]);
 
     const handleEffectSelect = useCallback((effect: Effect) => {
       if (targetGroup === "primary") {
@@ -220,65 +236,19 @@ export const PowerCompositionHub = memo(
 
               <div className="grid grid-cols-1 gap-3">
                 {alternatives.map((alt) => (
-                  <HubArrangementSlot
+                  <AlternativeArrangementSlot
                     key={alt.id}
-                    id={alt.id}
-                    name={alt.name}
-                    onNameChange={(val) => onUpdateAlternative(alt.id, { name: val })}
-                    effects={alt.effects}
-                    modifiers={alt.modifiers || []}
-                    effectOptions={alt.effectOptions || {}}
-                    rank={alt.rank}
-                    variant="emerald"
-                    icon={ArrowRight}
-                    isExpanded={expandedIds.includes(alt.id)}
-                    onToggle={() => toggleExpand(alt.id)}
-                    onAddEffect={() => {
-                      setTargetGroup({ alternativeId: alt.id });
-                      setSelectorOpen(true);
-                    }}
-                    onRemoveEffect={(effect) => {
-                        onUpdateAlternative(alt.id, {
-                            effects: alt.effects.filter((e) => e.id !== effect.id),
-                        });
-                    }}
-                    onUpdateEffectOptions={(effectId, opts) => {
-                        onUpdateAlternative(alt.id, {
-                            effectOptions: {
-                              ...(alt.effectOptions || {}),
-                              [effectId]: opts,
-                            },
-                        });
-                    }}
-                    onAddModifier={(m, effectId) => {
-                        const newId = Math.random().toString(36).substr(2, 9);
-                        const newModifierInstance: ModifierInstance = {
-                            id: newId,
-                            modifierId: m.id,
-                            modifier: m,
-                            appliesTo: [effectId],
-                        };
-                        onUpdateAlternative(alt.id, {
-                            modifiers: [...(alt.modifiers || []), newModifierInstance],
-                        });
-                    }}
-                    onRemoveModifier={(id) => {
-                        onUpdateAlternative(alt.id, {
-                            modifiers: (alt.modifiers || []).filter((m) => m.id !== id),
-                        });
-                    }}
-                    onUpdateModifierOptions={(id, opts) => {
-                        onUpdateAlternative(alt.id, {
-                            modifiers: (alt.modifiers || []).map((m) =>
-                              m.id === id ? { ...m, options: { ...(m.options || {}), ...opts } } : m
-                            ),
-                        });
-                    }}
-                    onSwapWithPrimary={() => onSwapAlternativeWithPrimary(alt.id)}
-                    onDelete={() => onRemoveAlternative(alt.id)}
+                    alt={alt}
                     basePowerLimit={basePowerCost}
                     expandedIds={expandedIds}
                     onToggleExpand={toggleExpand}
+                    onSelectAlternative={(id) => {
+                      setTargetGroup({ alternativeId: id });
+                      setSelectorOpen(true);
+                    }}
+                    onUpdateAlternative={onUpdateAlternative}
+                    onRemoveAlternative={onRemoveAlternative}
+                    onSwapAlternativeWithPrimary={onSwapAlternativeWithPrimary}
                   />
                 ))}
               </div>
@@ -293,13 +263,7 @@ export const PowerCompositionHub = memo(
                 <EffectSelector
                   onClose={() => setSelectorOpen(false)}
                   onSelect={handleEffectSelect}
-                  excludeIds={
-                    targetGroup === "primary"
-                      ? selectedEffects.map((e) => e.id)
-                      : alternatives
-                          .find((a) => a.id === (targetGroup as { alternativeId: string }).alternativeId)
-                          ?.effects.map((e) => e.id) || []
-                  }
+                  excludeIds={excludeIds}
                 />
               </div>
             </div>
@@ -311,3 +275,116 @@ export const PowerCompositionHub = memo(
 );
 
 PowerCompositionHub.displayName = "PowerCompositionHub";
+
+interface AlternativeArrangementSlotProps {
+  alt: Power;
+  basePowerLimit: number;
+  expandedIds: string[];
+  onToggleExpand: (id: string) => void;
+  onSelectAlternative: (id: string) => void;
+  onUpdateAlternative: (id: string, updates: Partial<Power>) => void;
+  onRemoveAlternative: (id: string) => void;
+  onSwapAlternativeWithPrimary: (id: string) => void;
+}
+
+const AlternativeArrangementSlot = memo(
+  ({
+    alt,
+    basePowerLimit,
+    expandedIds,
+    onToggleExpand,
+    onSelectAlternative,
+    onUpdateAlternative,
+    onRemoveAlternative,
+    onSwapAlternativeWithPrimary,
+  }: AlternativeArrangementSlotProps) => {
+    const handleAddEffect = useCallback(() => {
+      onSelectAlternative(alt.id);
+    }, [onSelectAlternative, alt.id]);
+
+    const handleRemoveEffect = useCallback(
+      (effect: Effect) => {
+        onUpdateAlternative(alt.id, {
+          effects: alt.effects.filter((e) => e.id !== effect.id),
+        });
+      },
+      [alt.id, alt.effects, onUpdateAlternative],
+    );
+
+    const handleUpdateEffectOptions = useCallback(
+      (effectId: string, opts: EffectOptions) => {
+        onUpdateAlternative(alt.id, {
+          effectOptions: {
+            ...(alt.effectOptions || {}),
+            [effectId]: opts,
+          },
+        });
+      },
+      [alt.id, alt.effectOptions, onUpdateAlternative],
+    );
+
+    const handleAddModifier = useCallback(
+      (m: Modifier, effectId: string) => {
+        const newModifierInstance: ModifierInstance = {
+          id: crypto.randomUUID(),
+          modifierId: m.id,
+          modifier: m,
+          appliesTo: [effectId],
+        };
+        onUpdateAlternative(alt.id, {
+          modifiers: [...(alt.modifiers || []), newModifierInstance],
+        });
+      },
+      [alt.id, alt.modifiers, onUpdateAlternative],
+    );
+
+    const handleRemoveModifier = useCallback(
+      (id: string) => {
+        onUpdateAlternative(alt.id, {
+          modifiers: (alt.modifiers || []).filter((m) => m.id !== id),
+        });
+      },
+      [alt.id, alt.modifiers, onUpdateAlternative],
+    );
+
+    const handleUpdateModifierOptions = useCallback(
+      (id: string, opts: Record<string, unknown>) => {
+        onUpdateAlternative(alt.id, {
+          modifiers: (alt.modifiers || []).map((m) =>
+            m.id === id ? { ...m, options: { ...(m.options || {}), ...opts } } : m
+          ),
+        });
+      },
+      [alt.id, alt.modifiers, onUpdateAlternative],
+    );
+
+    return (
+      <HubArrangementSlot
+        id={alt.id}
+        name={alt.name}
+        onNameChange={(val) => onUpdateAlternative(alt.id, { name: val })}
+        effects={alt.effects}
+        modifiers={alt.modifiers || []}
+        effectOptions={alt.effectOptions || {}}
+        rank={alt.rank}
+        variant="emerald"
+        icon={ArrowRight}
+        isExpanded={expandedIds.includes(alt.id)}
+        onToggle={() => onToggleExpand(alt.id)}
+        onAddEffect={handleAddEffect}
+        onRemoveEffect={handleRemoveEffect}
+        onUpdateEffectOptions={handleUpdateEffectOptions}
+        onAddModifier={handleAddModifier}
+        onRemoveModifier={handleRemoveModifier}
+        onUpdateModifierOptions={handleUpdateModifierOptions}
+        onSwapWithPrimary={() => onSwapAlternativeWithPrimary(alt.id)}
+        onDelete={() => onRemoveAlternative(alt.id)}
+        basePowerLimit={basePowerLimit}
+        expandedIds={expandedIds}
+        onToggleExpand={onToggleExpand}
+      />
+    );
+  },
+);
+
+AlternativeArrangementSlot.displayName = "AlternativeArrangementSlot";
