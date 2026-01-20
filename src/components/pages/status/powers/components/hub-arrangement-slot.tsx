@@ -40,6 +40,8 @@ interface HubArrangementSlotProps {
   onDelete?: () => void;
   onSwapWithPrimary?: () => void;
   basePowerLimit?: number;
+  availableExtras?: Modifier[];
+  availableFlaws?: Modifier[];
   
   // State for nested items
   expandedIds: string[];
@@ -67,6 +69,8 @@ export const HubArrangementSlot = memo(({
   onDelete,
   onSwapWithPrimary,
   basePowerLimit,
+  availableExtras,
+  availableFlaws,
   expandedIds,
   onToggleExpand,
 }: HubArrangementSlotProps) => {
@@ -89,6 +93,8 @@ export const HubArrangementSlot = memo(({
     onAddModifier,
     onRemoveModifier,
     onUpdateModifierOptions,
+    availableExtras,
+    availableFlaws,
   }), [
     rank,
     effectOptions,
@@ -98,6 +104,8 @@ export const HubArrangementSlot = memo(({
     onAddModifier,
     onRemoveModifier,
     onUpdateModifierOptions,
+    availableExtras,
+    availableFlaws,
   ]);
 
   return (

@@ -27,6 +27,8 @@ interface HubEffectItemProps {
     onAddModifier: (m: Modifier, effectId: string) => void;
     onRemoveModifier: (id: string) => void;
     onUpdateModifierOptions: (id: string, opts: Record<string, unknown>) => void;
+    availableExtras?: Modifier[];
+    availableFlaws?: Modifier[];
   };
 }
 
@@ -51,7 +53,10 @@ export const HubEffectItem = memo(({
     onUpdateModifierOptions,
   } = handlers;
   
-  const { availableExtras, availableFlaws } = context;
+  const { availableExtras, availableFlaws } =
+    overrideHandlers?.availableExtras && overrideHandlers?.availableFlaws
+      ? overrideHandlers
+      : context;
 
   const modifiers = useMemo(() => 
     selectedModifierInstances.filter((m) => m.appliesTo?.includes(effect.id)),
@@ -160,7 +165,6 @@ export const HubEffectItem = memo(({
               selectedModifierInstances={selectedModifierInstances}
               onAddModifier={onAddModifier}
               onRemoveModifier={onRemoveModifier}
-              onUpdateModifierOptions={onUpdateModifierOptions}
               availableExtras={availableExtras}
               availableFlaws={availableFlaws}
             />

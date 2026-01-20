@@ -1,6 +1,6 @@
 "use client";
 
-import { FC, memo, useState, useMemo } from "react";
+import { FC, memo, useState, useMemo, useCallback, useDeferredValue } from "react";
 import { Modifier, ModifierInstance } from "./types";
 import { Tip } from "@/components/ui/tip";
 import { Plus, Trash2, Search } from "lucide-react";
@@ -10,7 +10,6 @@ interface EffectModifierManagerProps {
   selectedModifierInstances: ModifierInstance[];
   onAddModifier: (modifier: Modifier, effectId: string) => void;
   onRemoveModifier: (id: string) => void;
-  onUpdateModifierOptions: (id: string, opts: Record<string, unknown>) => void;
   availableExtras: Modifier[];
   availableFlaws: Modifier[];
 }
@@ -27,32 +26,56 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
     const [isAdding, setIsAdding] = useState(false);
     const [search, setSearch] = useState("");
     const [activeTab, setActiveTab] = useState<"extra" | "falha">("extra");
+    const deferredSearch = useDeferredValue(search);
 
-    const effectModifiers = useMemo(() => {
-      return selectedModifierInstances.filter((inst) => {
+    const effectModifiers = useMemo(() =>
+      selectedModifierInstances.filter((inst) => {
         const targets = inst.appliesTo || inst.modifier.appliesTo;
         if (!targets || targets.length === 0) return false; // Modificadores gerais ficam no Step 3
         return targets.includes(effectId);
-      });
-    }, [selectedModifierInstances, effectId]);
+      }),
+    [selectedModifierInstances, effectId]);
 
-    const { specific, normal } = useMemo(() => {
-      const list = activeTab === "extra" ? availableExtras : availableFlaws;
-      const filtered = list.filter(
+    const searchQuery = useMemo(
+      () => deferredSearch.trim().toLowerCase(),
+      [deferredSearch],
+    );
+
+    const activeList = activeTab === "extra" ? availableExtras : availableFlaws;
+
+    const filteredList = useMemo(() => {
+      if (!searchQuery) return activeList;
+      return activeList.filter(
         (m) =>
-          m.name.toLowerCase().includes(search.toLowerCase()) ||
-          m.description.toLowerCase().includes(search.toLowerCase()),
+          m.name.toLowerCase().includes(searchQuery) ||
+          m.description.toLowerCase().includes(searchQuery),
       );
+    }, [activeList, searchQuery]);
 
-      return {
-        specific: filtered.filter(
-          (m) => m.appliesTo && m.appliesTo.includes(effectId),
-        ),
-        normal: filtered.filter(
-          (m) => !m.appliesTo || !m.appliesTo.includes(effectId),
-        ),
-      };
-    }, [activeTab, availableExtras, availableFlaws, search, effectId]);
+    const specific = useMemo(() =>
+      filteredList.filter((m) => m.appliesTo && m.appliesTo.includes(effectId)),
+    [filteredList, effectId]);
+
+    const normal = useMemo(() =>
+      filteredList.filter((m) => !m.appliesTo || !m.appliesTo.includes(effectId)),
+    [filteredList, effectId]);
+
+    const handleToggleAdding = useCallback(() => {
+      setIsAdding((prev) => !prev);
+    }, []);
+
+    const handleSelectTab = useCallback((tab: "extra" | "falha") => {
+      setActiveTab(tab);
+    }, []);
+
+    const handleSearchChange = useCallback((value: string) => {
+      setSearch(value);
+    }, []);
+
+    const handlePickModifier = useCallback((modifier: Modifier) => {
+      onAddModifier(modifier, effectId);
+      setSearch("");
+    }, [onAddModifier, effectId]);
 
     return (
       <div className="space-y-2">
@@ -61,7 +84,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
             Modificadores do Efeito
           </h5>
           <button
-            onClick={() => setIsAdding(!isAdding)}
+            onClick={handleToggleAdding}
             className={`p-1 transition-colors ${
               isAdding
                 ? "bg-blue-500 text-white"
@@ -76,7 +99,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
           <div className="p-2 bg-background/40 border border-blue-500/20 space-y-2 animate-in fade-in slide-in-from-top-1">
             <div className="flex gap-1">
               <button
-                onClick={() => setActiveTab("extra")}
+                onClick={() => handleSelectTab("extra")}
                 className={`flex-1 py-1 text-[9px] font-bold uppercase tracking-tighter transition-colors ${
                   activeTab === "extra"
                     ? "bg-green-500/20 text-green-400 border border-green-500/30"
@@ -86,7 +109,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
                 Extras
               </button>
               <button
-                onClick={() => setActiveTab("falha")}
+                onClick={() => handleSelectTab("falha")}
                 className={`flex-1 py-1 text-[9px] font-bold uppercase tracking-tighter transition-colors ${
                   activeTab === "falha"
                     ? "bg-red-500/20 text-red-400 border border-red-500/30"
@@ -102,7 +125,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
                 type="text"
                 placeholder="Buscar..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => handleSearchChange(e.target.value)}
                 className="w-full pl-7 pr-2 py-1 bg-background/50 border border-border/30 text-xs focus:outline-none focus:border-blue-500/50"
               />
             </div>
@@ -114,40 +137,13 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
                   </p>
                   <div className="space-y-1">
                     {specific.map((m) => (
-                      <Tip
+                      <ModifierPickButton
                         key={m.id}
-                        content={
-                          <div className="max-w-xs text-[10px]">
-                            {m.description}
-                          </div>
-                        }
-                        side="right"
-                      >
-                        <button
-                          onClick={() => {
-                            onAddModifier(m, effectId);
-                            setSearch("");
-                          }}
-                          className="w-full text-left p-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 transition-all group"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-medium group-hover:text-blue-300 cursor-help underline decoration-dotted underline-offset-2">
-                              {m.name}
-                            </span>
-                            <div className="flex flex-col items-end">
-                              <span
-                                className={`text-[9px] font-mono leading-none ${activeTab === "extra" ? "text-green-400" : "text-red-400"}`}
-                              >
-                                {m.costPerRank > 0 ? "+" : ""}
-                                {m.costPerRank}
-                              </span>
-                              <span className="text-[7px] font-bold opacity-50 text-white">
-                                {m.isFlat ? "PF" : "PP"}
-                              </span>
-                            </div>
-                          </div>
-                        </button>
-                      </Tip>
+                        modifier={m}
+                        onPick={handlePickModifier}
+                        tone={activeTab === "extra" ? "extra" : "falha"}
+                        variant="specific"
+                      />
                     ))}
                   </div>
                 </div>
@@ -160,40 +156,13 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
                   </p>
                   <div className="space-y-1">
                     {normal.map((m) => (
-                      <Tip
+                      <ModifierPickButton
                         key={m.id}
-                        content={
-                          <div className="max-w-xs text-[10px]">
-                            {m.description}
-                          </div>
-                        }
-                        side="right"
-                      >
-                        <button
-                          onClick={() => {
-                            onAddModifier(m, effectId);
-                            setSearch("");
-                          }}
-                          className="w-full text-left p-1.5 bg-muted/20 hover:bg-blue-500/10 border border-transparent hover:border-blue-500/20 transition-all group"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-medium group-hover:text-blue-300 cursor-help underline decoration-dotted underline-offset-2">
-                              {m.name}
-                            </span>
-                            <div className="flex flex-col items-end">
-                              <span
-                                className={`text-[9px] font-mono leading-none ${activeTab === "extra" ? "text-green-400" : "text-red-400"}`}
-                              >
-                                {m.costPerRank > 0 ? "+" : ""}
-                                {m.costPerRank}
-                              </span>
-                              <span className="text-[7px] font-bold opacity-50 text-white">
-                                {m.isFlat ? "PF" : "PP"}
-                              </span>
-                            </div>
-                          </div>
-                        </button>
-                      </Tip>
+                        modifier={m}
+                        onPick={handlePickModifier}
+                        tone={activeTab === "extra" ? "extra" : "falha"}
+                        variant="common"
+                      />
                     ))}
                   </div>
                 </div>
@@ -268,3 +237,53 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
 );
 
 EffectModifierManager.displayName = "EffectModifierManager";
+
+interface ModifierPickButtonProps {
+  modifier: Modifier;
+  onPick: (modifier: Modifier) => void;
+  tone: "extra" | "falha";
+  variant: "specific" | "common";
+}
+
+const ModifierPickButton = memo(
+  ({ modifier, onPick, tone, variant }: ModifierPickButtonProps) => (
+    <Tip
+      content={
+        <div className="max-w-xs text-[10px]">
+          {modifier.description}
+        </div>
+      }
+      side="right"
+    >
+      <button
+        onClick={() => onPick(modifier)}
+        className={
+          variant === "specific"
+            ? "w-full text-left p-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 transition-all group"
+            : "w-full text-left p-1.5 bg-muted/20 hover:bg-blue-500/10 border border-transparent hover:border-blue-500/20 transition-all group"
+        }
+      >
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-medium group-hover:text-blue-300 cursor-help underline decoration-dotted underline-offset-2">
+            {modifier.name}
+          </span>
+          <div className="flex flex-col items-end">
+            <span
+              className={`text-[9px] font-mono leading-none ${
+                tone === "extra" ? "text-green-400" : "text-red-400"
+              }`}
+            >
+              {modifier.costPerRank > 0 ? "+" : ""}
+              {modifier.costPerRank}
+            </span>
+            <span className="text-[7px] font-bold opacity-50 text-white">
+              {modifier.isFlat ? "PF" : "PP"}
+            </span>
+          </div>
+        </div>
+      </button>
+    </Tip>
+  ),
+);
+
+ModifierPickButton.displayName = "ModifierPickButton";

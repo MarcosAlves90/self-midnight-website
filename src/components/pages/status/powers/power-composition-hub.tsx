@@ -18,10 +18,16 @@ import {
   Power,
 } from "./types";
 import { EffectSelector } from "./effect-selector";
-import { calculatePowerCost } from "@/lib/powers/utils";
+import { calculatePowerCost, filterModifiers } from "@/lib/powers/utils";
 import { Button } from "@/components/ui/button";
 import { useCustomDescriptors } from "@/contexts/CustomDescriptorsContext";
 import { PowerBuilderProvider } from "./context/PowerBuilderContext";
+import {
+  COMMON_EXTRAS,
+  COMMON_FLAWS,
+  EFFECT_SPECIFIC_EXTRAS,
+  EFFECT_SPECIFIC_FLAWS,
+} from "@/lib/powers";
 
 interface PowerCompositionHubProps {
   name: string;
@@ -298,6 +304,32 @@ const AlternativeArrangementSlot = memo(
     onRemoveAlternative,
     onSwapAlternativeWithPrimary,
   }: AlternativeArrangementSlotProps) => {
+    const availableExtras = useMemo(() => {
+      const common = filterModifiers(COMMON_EXTRAS, "", alt.effects || []);
+      const specific = filterModifiers(
+        EFFECT_SPECIFIC_EXTRAS || [],
+        "",
+        alt.effects || [],
+      );
+
+      const map = new Map<string, Modifier>();
+      [...common, ...specific].forEach((m) => map.set(m.id, m));
+      return Array.from(map.values());
+    }, [alt.effects]);
+
+    const availableFlaws = useMemo(() => {
+      const common = filterModifiers(COMMON_FLAWS, "", alt.effects || []);
+      const specific = filterModifiers(
+        EFFECT_SPECIFIC_FLAWS || [],
+        "",
+        alt.effects || [],
+      );
+
+      const map = new Map<string, Modifier>();
+      [...common, ...specific].forEach((m) => map.set(m.id, m));
+      return Array.from(map.values());
+    }, [alt.effects]);
+
     const handleAddEffect = useCallback(() => {
       onSelectAlternative(alt.id);
     }, [onSelectAlternative, alt.id]);
@@ -380,6 +412,8 @@ const AlternativeArrangementSlot = memo(
         onSwapWithPrimary={() => onSwapAlternativeWithPrimary(alt.id)}
         onDelete={() => onRemoveAlternative(alt.id)}
         basePowerLimit={basePowerLimit}
+        availableExtras={availableExtras}
+        availableFlaws={availableFlaws}
         expandedIds={expandedIds}
         onToggleExpand={onToggleExpand}
       />
