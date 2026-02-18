@@ -29,6 +29,7 @@ export function AuthPageWrapper({ children }: AuthPageWrapperProps) {
       <ParallaxBackground
         src="https://res.cloudinary.com/dflvo098t/image/upload/login-page_tkiymv.gif"
         alt="Midnight Blue Background"
+        overlayType="blue"
         intensity={8}
       />
 

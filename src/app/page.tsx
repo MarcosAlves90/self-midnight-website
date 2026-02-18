@@ -11,6 +11,7 @@ export default function Home() {
         <ParallaxBackground
           src="midnight-main-menu_bafpwg.gif"
           alt="Midnight Blue Background"
+          overlayType="blue"
           intensity={8}
         />
         <div className="space-y-8 relative z-10">
@@ -57,6 +58,7 @@ export default function Home() {
         <ParallaxBackground
           src="landing-page_vgw7yx.gif"
           alt="Midnight Blue Background"
+          overlayType="black"
           intensity={8}
         />
         <div className="max-w-6xl mx-auto px-6 py-20 relative z-20">
@@ -235,16 +237,16 @@ export default function Home() {
               </h4>
               <div className="space-y-2 text-sm">
                 <div className="text-white/60 hover:text-white cursor-pointer transition-colors">
-                  Dashboard Principal
+                  Página inicial
                 </div>
                 <div className="text-white/60 hover:text-white cursor-pointer transition-colors">
-                  Ficha do Personagem
+                  Login
                 </div>
                 <div className="text-white/60 hover:text-white cursor-pointer transition-colors">
-                  Loja de Equipamentos
+                  Registro
                 </div>
                 <div className="text-white/60 hover:text-white cursor-pointer transition-colors">
-                  Status Mental
+                  Políticas de Privacidade
                 </div>
               </div>
             </div>
@@ -259,7 +261,7 @@ export default function Home() {
                   Status: <span className="text-green-400">Operacional</span>
                 </div>
                 <div className="text-white/60">
-                  Último Sync: 28/06/2025 14:32
+                  Último Sync: 17/02/2026 22:49
                 </div>
                 <div className="text-white/60">Clearance: ÔMEGA</div>
               </div>

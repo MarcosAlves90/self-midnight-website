@@ -70,7 +70,7 @@ interface ParallaxBackgroundProps {
   src: string;
   alt: string;
   intensity?: number;
-  overlayType?: "blue";
+  overlayType?: "blue" | "black";
 }
 
 function ParallaxBackground({
@@ -89,7 +89,7 @@ function ParallaxBackground({
   const overlayClasses =
     overlayType === "blue"
       ? "absolute inset-0 bg-gradient-to-br from-slate-900/40 via-blue-900/30 to-indigo-900/40"
-      : "absolute inset-0 bg-gradient-to-br from-slate-900/40 via-blue-900/30 to-indigo-900/40";
+      : "absolute inset-0 bg-gradient-to-br from-black/40 via-black/10 to-indigo-900/40";
 
   const finalSrc = /^https?:\/\//.test(src) ? src : buildImageUrl(src);
 
