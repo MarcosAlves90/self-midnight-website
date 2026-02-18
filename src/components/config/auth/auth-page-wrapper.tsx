@@ -61,9 +61,12 @@ export function AuthPageWrapper({ children }: AuthPageWrapperProps) {
             Termos de Serviço
           </a>{" "}
           e{" "}
-          <a href="#" className="underline hover:text-white transition-colors">
+          <Link
+            href="/politica-de-privacidade"
+            className="underline hover:text-white transition-colors"
+          >
             Política de Privacidade
-          </a>
+          </Link>
           .
         </FieldDescription>
       </div>
