@@ -71,6 +71,7 @@ interface ParallaxBackgroundProps {
   alt: string;
   intensity?: number;
   overlayType?: "blue" | "black";
+  blurIntensity?: number;
 }
 
 function ParallaxBackground({
@@ -78,6 +79,7 @@ function ParallaxBackground({
   alt,
   intensity = 10,
   overlayType = "blue",
+  blurIntensity = 5,
 }: ParallaxBackgroundProps) {
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
 
@@ -113,7 +115,10 @@ function ParallaxBackground({
         unoptimized={src.endsWith(".gif")}
       />
 
-      <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[5px]"></div>
+      <div
+        className="absolute inset-0 bg-slate-900/60"
+        style={{ backdropFilter: `blur(${blurIntensity}px)` }}
+      ></div>
       <div className={overlayClasses}></div>
     </div>
   );

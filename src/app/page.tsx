@@ -1,3 +1,4 @@
+import Link from "next/link";
 import ParallaxBackground from "@/components/ui/custom/parallax-background";
 import EnterButton from "@/components/ui/custom/enter-button";
 import GlitchText from "@/components/ui/custom/glitch-text";
@@ -235,19 +236,31 @@ export default function Home() {
               <h4 className="text-white text-lg font-[family-name:var(--font-brevis)]">
                 Acesso Rápido
               </h4>
-              <div className="space-y-2 text-sm">
-                <div className="text-white/60 hover:text-white cursor-pointer transition-colors">
+              <div className="space-y-2 text-sm flex flex-col">
+                <Link
+                  href="/"
+                  className="text-white/60 hover:text-white transition-colors"
+                >
                   Página inicial
-                </div>
-                <div className="text-white/60 hover:text-white cursor-pointer transition-colors">
+                </Link>
+                <Link
+                  href="/login"
+                  className="text-white/60 hover:text-white transition-colors"
+                >
                   Login
-                </div>
-                <div className="text-white/60 hover:text-white cursor-pointer transition-colors">
+                </Link>
+                <Link
+                  href="/signup"
+                  className="text-white/60 hover:text-white transition-colors"
+                >
                   Registro
-                </div>
-                <div className="text-white/60 hover:text-white cursor-pointer transition-colors">
-                  Políticas de Privacidade
-                </div>
+                </Link>
+                <Link
+                  href="/politica-de-privacidade"
+                  className="text-white/60 hover:text-white transition-colors"
+                >
+                  Política de Privacidade
+                </Link>
               </div>
             </div>
 
