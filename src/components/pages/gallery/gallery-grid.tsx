@@ -28,11 +28,18 @@ interface GalleryGridProps {
   onCharacterSelect: (char: CharacterDocument) => void;
   onCharacterDelete: (id: string) => void;
   onMoveToFolder: (charId: string, folderId: string | null) => void;
+  onSetAdminHidden: (charId: string, hidden: boolean) => void;
+  onSetFolderAdminHidden: (folderId: string, hidden: boolean) => void;
   deletingId: string | null;
+  isAdmin: boolean;
   isAdminMode: boolean;
   targetUserId: string | null;
   ownUserId: string | null;
   onResetFilters: () => void;
+  folderVisibility: {
+    isHidden: (id: string | null | undefined) => boolean;
+    isHiddenByAncestor: (id: string | null | undefined) => boolean;
+  };
 }
 
 export const GalleryGrid = React.memo(function GalleryGrid({
@@ -45,13 +52,20 @@ export const GalleryGrid = React.memo(function GalleryGrid({
   onCharacterSelect,
   onCharacterDelete,
   onMoveToFolder,
+  onSetAdminHidden,
+  onSetFolderAdminHidden,
   deletingId,
+  isAdmin,
   isAdminMode,
   targetUserId,
   ownUserId,
   onResetFilters,
+  folderVisibility,
 }: GalleryGridProps) {
   const hasItems = folders.length > 0 || characters.length > 0;
+  const canToggleFolderVisibility = Boolean(
+    isAdmin && ownUserId && (!isAdminMode || targetUserId === ownUserId),
+  );
 
   if (!hasItems) {
     return (
@@ -78,18 +92,45 @@ export const GalleryGrid = React.memo(function GalleryGrid({
           onClick={() => onFolderClick(folder.id)}
           onDelete={() => onFolderDelete(folder)}
           onEdit={() => onFolderEdit(folder)}
+          adminHidden={Boolean(folder.adminHidden)}
+          adminHiddenByAncestor={folderVisibility.isHiddenByAncestor(folder.id)}
+          canToggleAdminHidden={canToggleFolderVisibility}
+          onToggleAdminHidden={() =>
+            onSetFolderAdminHidden(folder.id, !folder.adminHidden)
+          }
         />
       ))}
 
       {/* Characters */}
-      {characters.map((character) => (
-        <div key={`char-${character.id}`} className="relative group">
-          <CharacterCard
-            character={character}
-            onSelect={() => onCharacterSelect(character)}
-            onDelete={() => onCharacterDelete(character.id)}
-            isDeleting={deletingId === character.id}
-          />
+      {characters.map((character) => {
+        const folderHidden = folderVisibility.isHidden(
+          character.folderId ?? null,
+        );
+        const isHiddenEffective = Boolean(
+          character.adminHidden || folderHidden,
+        );
+        const hiddenLabel = character.adminHidden
+          ? "Oculta p/ admins"
+          : folderHidden
+            ? "Oculta pela pasta"
+            : null;
+
+        return (
+          <div key={`char-${character.id}`} className="relative group">
+            <CharacterCard
+              character={character}
+              onSelect={() => onCharacterSelect(character)}
+              onDelete={() => onCharacterDelete(character.id)}
+              isDeleting={deletingId === character.id}
+              canToggleAdminHidden={Boolean(
+                isAdmin && ownUserId && character.userId === ownUserId,
+              )}
+              onToggleAdminHidden={() =>
+                onSetAdminHidden(character.id, !character.adminHidden)
+              }
+              hiddenLabel={hiddenLabel}
+              isHiddenEffective={isHiddenEffective}
+            />
 
           {/* Move to Folder Action */}
           {(!isAdminMode || targetUserId === ownUserId) && (
@@ -138,8 +179,9 @@ export const GalleryGrid = React.memo(function GalleryGrid({
               </DropdownMenu>
             </div>
           )}
-        </div>
-      ))}
+          </div>
+        );
+      })}
     </div>
   );
 });

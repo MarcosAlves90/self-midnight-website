@@ -6,6 +6,8 @@ import {
   Trash2,
   ChevronRight,
   Pencil,
+  EyeOff,
+  Eye,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,11 +21,16 @@ interface FolderCardProps {
   folder: {
     id: string;
     name: string;
+    adminHidden?: boolean;
   };
   onClick: () => void;
   onDelete: () => void;
   onEdit?: () => void;
   label?: string;
+  adminHidden?: boolean;
+  adminHiddenByAncestor?: boolean;
+  canToggleAdminHidden?: boolean;
+  onToggleAdminHidden?: () => void;
 }
 
 export function FolderCard({
@@ -32,12 +39,49 @@ export function FolderCard({
   onDelete,
   onEdit,
   label = "Acessar Arquivos",
+  adminHidden = false,
+  adminHiddenByAncestor = false,
+  canToggleAdminHidden = false,
+  onToggleAdminHidden,
 }: FolderCardProps) {
+  const isHiddenEffective = adminHidden || adminHiddenByAncestor;
+  const hiddenLabel = adminHidden
+    ? "Oculta p/ admins"
+    : adminHiddenByAncestor
+      ? "Oculta pela pasta pai"
+      : null;
+
   return (
     <div
       onClick={onClick}
-      className="group relative rounded-lg border border-border bg-card p-4 hover:border-primary/50 transition-all duration-300 flex flex-col gap-3 shadow-md hover:shadow-primary/5 cursor-pointer overflow-hidden"
+      className={`group relative rounded-lg border bg-card p-4 transition-all duration-300 flex flex-col gap-3 shadow-md cursor-pointer overflow-hidden ${
+        isHiddenEffective
+          ? "border-destructive/40 shadow-destructive/10"
+          : "border-border hover:border-primary/50 hover:shadow-primary/5"
+      }`}
     >
+      <div className="flex flex-wrap items-center gap-2 min-h-[28px] pb-1">
+        <span className="text-[7px] font-mono uppercase tracking-[0.3em] text-muted-foreground/70">
+          STATUS
+        </span>
+        <div
+          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[8px] font-bold uppercase tracking-[0.2em] whitespace-nowrap ${
+            isHiddenEffective
+              ? "border-destructive/30 bg-destructive/10 text-destructive"
+              : "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
+          }`}
+        >
+          {isHiddenEffective ? (
+            <EyeOff className="w-3 h-3" />
+          ) : (
+            <Eye className="w-3 h-3" />
+          )}
+          <span className="max-w-[160px] truncate">
+            {isHiddenEffective ? hiddenLabel : "Visível p/ admins"}
+          </span>
+        </div>
+      </div>
+
       {/* Decorative background icon */}
       <FolderIcon className="absolute -right-4 -bottom-4 w-24 h-24 text-primary/5 -rotate-12 group-hover:text-primary/10 transition-colors" />
 
@@ -58,9 +102,27 @@ export function FolderCard({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            {canToggleAdminHidden && onToggleAdminHidden && (
+              <DropdownMenuItem
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onToggleAdminHidden();
+                }}
+              >
+                {adminHidden ? (
+                  <Eye className="w-4 h-4 mr-2" />
+                ) : (
+                  <EyeOff className="w-4 h-4 mr-2" />
+                )}
+                {adminHidden ? "Mostrar para admins" : "Ocultar de admins"}
+              </DropdownMenuItem>
+            )}
             {onEdit && (
               <DropdownMenuItem
-                onSelect={(e) => {
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
                   onEdit();
@@ -72,7 +134,8 @@ export function FolderCard({
             )}
             <DropdownMenuItem
               className="text-destructive focus:text-destructive"
-              onSelect={(e) => {
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
                 onDelete();

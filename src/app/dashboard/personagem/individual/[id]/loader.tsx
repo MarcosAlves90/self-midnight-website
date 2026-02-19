@@ -7,12 +7,14 @@ import { useCharacterPersistence } from "@/hooks/use-character-persistence";
 import { useCharacter } from "@/contexts/CharacterContext";
 import { Individual } from "@/components/pages/individual";
 import { IndividualSkeleton } from "@/components/pages/individual/individual-skeleton";
+import { buildFolderVisibility } from "@/lib/folder-visibility";
 
 export default function Loader({ id }: { id: string }) {
-  const { loading: authLoading } = useAuth();
+  const { loading: authLoading, user, isAdmin } = useAuth();
   const { activeContextId, isAdminRestored } = useAdmin();
 
-  const { loadCharacter } = useCharacterPersistence(activeContextId);
+  const { loadCharacter, loadFoldersList } =
+    useCharacterPersistence(activeContextId);
   const { setSelectedCharacter } = useCharacter();
 
   const [loading, setLoading] = useState(true);
@@ -34,7 +36,27 @@ export default function Loader({ id }: { id: string }) {
       try {
         const char = await loadCharacter(id);
         if (!cancelled) {
+          const isViewingOtherUser =
+            isAdmin && activeContextId && user?.uid
+              ? activeContextId !== user.uid
+              : false;
+
           if (char) {
+            if (isViewingOtherUser && char.adminHidden) {
+              setSelectedCharacter(null);
+              setError("Ficha indisponível");
+              return;
+            }
+
+            if (isViewingOtherUser && char.folderId) {
+              const folders = await loadFoldersList();
+              const visibility = buildFolderVisibility(folders);
+              if (visibility.isHidden(char.folderId)) {
+                setSelectedCharacter(null);
+                setError("Ficha indisponível");
+                return;
+              }
+            }
             // Apenas sincroniza CharacterContext, não IdentityContext
             // Individual vai cuidar de sincronizar para IdentityContext
             setSelectedCharacter(char);
@@ -61,8 +83,11 @@ export default function Loader({ id }: { id: string }) {
     activeContextId,
     authLoading,
     loadCharacter,
+    loadFoldersList,
     setSelectedCharacter,
     isAdminRestored,
+    isAdmin,
+    user?.uid,
   ]);
 
   if (loading) return <IndividualSkeleton />;

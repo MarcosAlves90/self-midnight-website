@@ -74,6 +74,7 @@ export interface CharacterRepository {
     folderId: string | null,
   ) => Promise<void>;
   onFoldersChange: (callback: (folders: Folder[]) => void) => Unsubscribe;
+  setFolderAdminHidden: (folderId: string, hidden: boolean) => Promise<void>;
 }
 
 export class FirebaseCharacterRepository implements CharacterRepository {
@@ -119,6 +120,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       createdAt: data.createdAt ?? now,
       updatedAt: now,
       version: 1,
+      adminHidden: data.adminHidden ?? false,
       identity: normalizeIdentity(data.identity),
       attributes: serializeAttributes(
         (data.attributes as Attribute[]) ?? INITIAL_ATTRIBUTES,
@@ -285,6 +287,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       createdAt: now,
       updatedAt: now,
       parentId,
+      adminHidden: false,
     });
     return id;
   }
@@ -328,6 +331,17 @@ export class FirebaseCharacterRepository implements CharacterRepository {
   ): Promise<void> {
     await updateDoc(this.getDocRef(characterId), {
       folderId,
+      updatedAt: new Date(),
+    });
+  }
+
+  async setFolderAdminHidden(
+    folderId: string,
+    hidden: boolean,
+  ): Promise<void> {
+    const folderRef = doc(this.folderCollection, folderId);
+    await updateDoc(folderRef, {
+      adminHidden: hidden,
       updatedAt: new Date(),
     });
   }

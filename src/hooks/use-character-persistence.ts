@@ -649,6 +649,21 @@ export function useCharacterPersistence(
   );
 
   /**
+   * Oculta/mostra um personagem para outros admins
+   */
+  const setAdminHidden = useCallback(
+    async (characterId: string, hidden: boolean) => {
+      if (!userId) throw new Error("Usuário não autenticado");
+      if (!repoRef.current)
+        repoRef.current = new FirebaseCharacterRepository(userId);
+      return repoRef.current.patchCharacter(characterId, {
+        adminHidden: hidden,
+      });
+    },
+    [userId],
+  );
+
+  /**
    * Escuta mudanças em tempo real nas pastas
    */
   const listenToFolders = useCallback(
@@ -660,6 +675,29 @@ export function useCharacterPersistence(
       if (!repoRef.current)
         repoRef.current = new FirebaseCharacterRepository(userId);
       return repoRef.current.onFoldersChange(callback, onError);
+    },
+    [userId],
+  );
+
+  /**
+   * Lista todas as pastas do usuário
+   */
+  const loadFoldersList = useCallback(async (): Promise<Folder[]> => {
+    if (!userId) throw new Error("Usuário não autenticado");
+    if (!repoRef.current)
+      repoRef.current = new FirebaseCharacterRepository(userId);
+    return repoRef.current.listFolders();
+  }, [userId]);
+
+  /**
+   * Oculta/mostra uma pasta para outros admins
+   */
+  const setFolderAdminHidden = useCallback(
+    async (folderId: string, hidden: boolean) => {
+      if (!userId) throw new Error("Usuário não autenticado");
+      if (!repoRef.current)
+        repoRef.current = new FirebaseCharacterRepository(userId);
+      return repoRef.current.setFolderAdminHidden(folderId, hidden);
     },
     [userId],
   );
@@ -737,5 +775,8 @@ export function useCharacterPersistence(
     deleteFolder,
     moveCharacterToFolder,
     listenToFolders,
+    setAdminHidden,
+    loadFoldersList,
+    setFolderAdminHidden,
   };
 }

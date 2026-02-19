@@ -460,6 +460,8 @@ function RecentDossiersList({
           onSelect={() => onSelect(char)}
           onDelete={() => onDelete(char.id)}
           isDeleting={deletingId === char.id}
+          canToggleAdminHidden={false}
+          onToggleAdminHidden={() => {}}
         />
       ))}
     </div>

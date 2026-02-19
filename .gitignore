@@ -25,6 +25,7 @@
 *.pem
 /.idea/
 .github
+AGENTS.md
 set-admin.ts
 
 # debug

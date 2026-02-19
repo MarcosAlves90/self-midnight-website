@@ -153,6 +153,7 @@ export function mapFirestoreToCharacter(
     createdAt: toDateSafe(data.createdAt),
     updatedAt: toDateSafe(data.updatedAt),
     version: Number((data.version as number) ?? 0),
+    adminHidden: Boolean(data.adminHidden),
     identity,
     attributes: hydrateAttributes(
       (data.attributes as unknown as SavedAttribute[]) || [],
