@@ -83,6 +83,8 @@ export function useGallery() {
     deleteFolder,
     moveCharacterToFolder,
     listenToFolders,
+    setAdminHidden,
+    setFolderAdminHidden,
   } = useCharacterPersistence(activeContextId);
 
   const handleSelectUser = useCallback(
@@ -215,6 +217,28 @@ export function useGallery() {
     [moveCharacterToFolder, patchState],
   );
 
+  const handleSetAdminHidden = useCallback(
+    async (charId: string, hidden: boolean) => {
+      try {
+        await setAdminHidden(charId, hidden);
+      } catch {
+        patchState({ error: "Erro ao atualizar visibilidade" });
+      }
+    },
+    [setAdminHidden, patchState],
+  );
+
+  const handleSetFolderAdminHidden = useCallback(
+    async (folderId: string, hidden: boolean) => {
+      try {
+        await setFolderAdminHidden(folderId, hidden);
+      } catch {
+        patchState({ error: "Erro ao atualizar visibilidade da pasta" });
+      }
+    },
+    [setFolderAdminHidden, patchState],
+  );
+
   return useMemo(
     () => ({
       ...state,
@@ -237,6 +261,8 @@ export function useGallery() {
       handleUpdateFolder,
       handleDeleteFolder,
       handleMoveToFolder,
+      handleSetAdminHidden,
+      handleSetFolderAdminHidden,
       setSearchQuery: (q: string) => patchState({ searchQuery: q }),
       setCurrentFolderId: (id: string | null) =>
         patchState({ currentFolderId: id }),
@@ -272,6 +298,8 @@ export function useGallery() {
       handleUpdateFolder,
       handleDeleteFolder,
       handleMoveToFolder,
+      handleSetAdminHidden,
+      handleSetFolderAdminHidden,
       patchState,
     ],
   );

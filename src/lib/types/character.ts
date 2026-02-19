@@ -24,6 +24,8 @@ export interface CharacterDocument {
   updatedAt: Date;
   /** numeric monotonic version for optimistic locking */
   version: number;
+  /** hidden from other admins */
+  adminHidden?: boolean;
   identity: IdentityData;
   attributes: Attribute[];
   skills: Skill[];
@@ -52,6 +54,7 @@ export interface Folder {
   createdAt: Date;
   updatedAt: Date;
   parentId?: string | null;
+  adminHidden?: boolean;
 }
 
 export type CharacterData = Omit<CharacterDocument, "id">;

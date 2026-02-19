@@ -32,6 +32,7 @@ import { useAdmin } from "@/contexts/AdminContext";
 import { useCharacter } from "@/contexts/CharacterContext";
 import { useCharacterPersistence } from "@/hooks/use-character-persistence";
 import type { CharacterDocument } from "@/lib/types/character";
+import { buildFolderVisibility } from "@/lib/folder-visibility";
 
 // Componente para item de personagem (DRY: elimina duplicação)
 function CharacterDropdownItem({
@@ -99,10 +100,15 @@ const CharacterSwitcherComponent = () => {
   const { selectedCharacter, setSelectedCharacter, activeContextId } =
     characterContext;
 
-  const { listenToCharacters, selectCharacter } =
+  const { listenToCharacters, listenToFolders, selectCharacter } =
     useCharacterPersistence(activeContextId);
 
-  const [characters, setCharacters] = React.useState<CharacterDocument[]>([]);
+  const [charactersRaw, setCharactersRaw] = React.useState<CharacterDocument[]>(
+    [],
+  );
+  const [hiddenFolderIds, setHiddenFolderIds] = React.useState<Set<string>>(
+    new Set(),
+  );
   const [error, setError] = React.useState<string | null>(null);
   const [mounted, setMounted] = React.useState(false);
   const [dropdownOpen, setDropdownOpen] = React.useState(false);
@@ -112,21 +118,31 @@ const CharacterSwitcherComponent = () => {
   }, []);
 
   // Escuta mudanças em tempo real na lista de personagens
+  const hideAdminHidden =
+    isAdminMode && targetUserId && targetUserId !== user?.uid;
+
   React.useEffect(() => {
     if (authLoading) return;
 
     if (!activeContextId) {
-      setCharacters([]);
+      setCharactersRaw([]);
+      setHiddenFolderIds(new Set());
       return;
     }
 
     let unsubscribe: (() => void) | undefined;
+    let unsubscribeFolders: (() => void) | undefined;
 
     // NÃO limpa estado anterior imediatamente para evitar flashes visíveis
     // Apenas se o ID do usuário de fato mudou drasticamente
     try {
+      unsubscribeFolders = listenToFolders((folders) => {
+        const visibility = buildFolderVisibility(folders);
+        setHiddenFolderIds(new Set(visibility.hiddenIds));
+      });
+
       unsubscribe = listenToCharacters((chars) => {
-        setCharacters(chars);
+        setCharactersRaw(chars);
         setError(null);
       });
     } catch (err) {
@@ -138,8 +154,18 @@ const CharacterSwitcherComponent = () => {
       if (unsubscribe) {
         unsubscribe();
       }
+      if (unsubscribeFolders) {
+        unsubscribeFolders();
+      }
     };
-  }, [activeContextId, authLoading, listenToCharacters]);
+  }, [activeContextId, authLoading, listenToCharacters, listenToFolders]);
+
+  const characters = React.useMemo(() => {
+    if (!hideAdminHidden) return charactersRaw;
+    return charactersRaw.filter(
+      (c) => !c.adminHidden && !hiddenFolderIds.has(c.folderId ?? ""),
+    );
+  }, [charactersRaw, hideAdminHidden, hiddenFolderIds]);
 
   const handleSelectCharacter = async (character: CharacterDocument) => {
     setSelectedCharacter(character);

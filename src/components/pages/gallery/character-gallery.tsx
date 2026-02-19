@@ -31,6 +31,7 @@ import { GalleryActions } from "./gallery-actions";
 import { useGallery } from "./use-gallery";
 
 import type { Folder } from "@/lib/types/character";
+import { buildFolderVisibility } from "@/lib/folder-visibility";
 import React from "react";
 
 const CharacterGallery = React.memo(function CharacterGallery() {
@@ -52,6 +53,7 @@ const CharacterGallery = React.memo(function CharacterGallery() {
     folders,
     characters,
     users,
+    isAdmin,
     handleSelectUser,
     handleSelectCharacter,
     handleDeleteCharacter,
@@ -59,6 +61,8 @@ const CharacterGallery = React.memo(function CharacterGallery() {
     handleUpdateFolder,
     handleDeleteFolder,
     handleMoveToFolder,
+    handleSetAdminHidden,
+    handleSetFolderAdminHidden,
     setDialogOpen,
     setFolderDialogOpen,
     setFolderToDelete,
@@ -161,26 +165,64 @@ const CharacterGallery = React.memo(function CharacterGallery() {
     );
   }, [isAdminMode, users, searchQuery]);
 
+  const folderVisibility = useMemo(
+    () => buildFolderVisibility(folders),
+    [folders],
+  );
+
+  const isViewingOtherUser =
+    isAdminMode && targetUserId && targetUserId !== ownUserId;
+
+  // Se a pasta atual estiver oculta para admins, volta para a raiz
+  React.useEffect(() => {
+    if (!isViewingOtherUser) return;
+    if (folderVisibility.isHidden(currentFolderId)) {
+      setCurrentFolderId(null);
+    }
+  }, [isViewingOtherUser, folderVisibility, currentFolderId, setCurrentFolderId]);
+
   const filteredFolders = useMemo(() => {
     if (isAdminMode && !targetUserId) return [];
     const q = searchQuery.toLowerCase();
     return folders.filter(
       (f) =>
+        (!isViewingOtherUser || !folderVisibility.isHidden(f.id)) &&
         f.name.toLowerCase().includes(q) &&
         (f.parentId || null) === currentFolderId,
     );
-  }, [folders, searchQuery, currentFolderId, isAdminMode, targetUserId]);
+  }, [
+    folders,
+    searchQuery,
+    currentFolderId,
+    isAdminMode,
+    targetUserId,
+    ownUserId,
+    folderVisibility,
+  ]);
 
   const filteredCharacters = useMemo(() => {
     if (isAdminMode && !targetUserId) return [];
     const q = searchQuery.toLowerCase();
+    const isViewingOtherUser =
+      isAdminMode && targetUserId && targetUserId !== ownUserId;
     return characters.filter(
       (char) =>
+        (!isViewingOtherUser || !char.adminHidden) &&
+        (!isViewingOtherUser ||
+          !folderVisibility.isHidden(char.folderId ?? null)) &&
         (char.identity.name.toLowerCase().includes(q) ||
           char.identity.heroName.toLowerCase().includes(q)) &&
         (char.folderId || null) === currentFolderId,
     );
-  }, [characters, searchQuery, currentFolderId, isAdminMode, targetUserId]);
+  }, [
+    characters,
+    searchQuery,
+    currentFolderId,
+    isAdminMode,
+    targetUserId,
+    ownUserId,
+    folderVisibility,
+  ]);
 
   const handleUserClick = useCallback(
     (userId: string) => {
@@ -281,7 +323,11 @@ const CharacterGallery = React.memo(function CharacterGallery() {
           onCharacterSelect={handleSelectCharacter}
           onCharacterDelete={handleDeleteCharacter}
           onMoveToFolder={handleMoveToFolder}
+          onSetAdminHidden={handleSetAdminHidden}
+          onSetFolderAdminHidden={handleSetFolderAdminHidden}
+          folderVisibility={folderVisibility}
           deletingId={deletingId}
+          isAdmin={isAdmin}
           isAdminMode={isAdminMode}
           targetUserId={targetUserId}
           ownUserId={ownUserId}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Shield, Trash2, Loader2 } from "lucide-react";
+import { Shield, Trash2, Loader2, Eye, EyeOff } from "lucide-react";
 import { DeleteCharacterDialog } from "./delete-character-dialog";
 import type { CharacterDocument } from "@/lib/types/character";
 import { CharacterImage } from "@/components/ui/custom/character-image";
@@ -11,6 +11,10 @@ interface CharacterCardProps {
   onSelect: () => void;
   onDelete: () => void;
   isDeleting: boolean;
+  canToggleAdminHidden: boolean;
+  onToggleAdminHidden: () => void;
+  hiddenLabel?: string | null;
+  isHiddenEffective?: boolean;
 }
 
 export function CharacterCard({
@@ -18,6 +22,10 @@ export function CharacterCard({
   onSelect,
   onDelete,
   isDeleting,
+  canToggleAdminHidden,
+  onToggleAdminHidden,
+  hiddenLabel,
+  isHiddenEffective = false,
 }: CharacterCardProps) {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const heroName =
@@ -36,8 +44,33 @@ export function CharacterCard({
     <>
       <div
         onClick={onSelect}
-        className="group relative rounded-lg border border-border bg-card overflow-hidden hover:border-primary/50 transition-all duration-300 flex flex-col shadow-md hover:shadow-primary/5 cursor-default"
+        className={`group relative rounded-lg border bg-card overflow-hidden transition-all duration-300 flex flex-col shadow-md cursor-default ${
+          isHiddenEffective
+            ? "border-destructive/40 shadow-destructive/10"
+            : "border-border hover:border-primary/50 hover:shadow-primary/5"
+        }`}
       >
+        <div className="flex flex-wrap items-center gap-2 px-2 pt-2 pb-1 min-h-[28px]">
+          <span className="text-[7px] font-mono uppercase tracking-[0.3em] text-muted-foreground/70">
+            STATUS
+          </span>
+          <div
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[8px] font-bold uppercase tracking-[0.2em] whitespace-nowrap ${
+              isHiddenEffective
+                ? "border-destructive/30 bg-destructive/10 text-destructive"
+                : "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
+            }`}
+          >
+            {isHiddenEffective ? (
+              <EyeOff className="w-3 h-3" />
+            ) : (
+              <Eye className="w-3 h-3" />
+            )}
+            <span className="max-w-[140px] truncate">
+              {isHiddenEffective ? hiddenLabel : "Visível p/ admins"}
+            </span>
+          </div>
+        </div>
         <MugshotArea character={character} heroName={heroName} />
 
         <div className="p-2.5 flex flex-col flex-1 gap-2.5">
@@ -52,6 +85,9 @@ export function CharacterCard({
           <CharacterActions
             isDeleting={isDeleting}
             onDelete={() => setIsDeleteDialogOpen(true)}
+            canToggleAdminHidden={canToggleAdminHidden}
+            adminHidden={Boolean(character.adminHidden)}
+            onToggleAdminHidden={onToggleAdminHidden}
           />
         </div>
 
@@ -202,12 +238,43 @@ function CharacterInfo({
 function CharacterActions({
   isDeleting,
   onDelete,
+  canToggleAdminHidden,
+  adminHidden,
+  onToggleAdminHidden,
 }: {
   isDeleting: boolean;
   onDelete: () => void;
+  canToggleAdminHidden: boolean;
+  adminHidden: boolean;
+  onToggleAdminHidden: () => void;
 }) {
   return (
-    <div className="flex items-center justify-end mt-auto pt-1.5 border-t border-border relative z-10">
+    <div className="flex items-center justify-between gap-2 mt-auto pt-1.5 border-t border-border relative z-10">
+      {canToggleAdminHidden ? (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleAdminHidden();
+          }}
+          className="flex items-center gap-1.5 px-2 py-1 bg-muted/40 hover:bg-muted/70 text-foreground border border-border rounded-md transition-all duration-200"
+          title={
+            adminHidden
+              ? "Mostrar para outros admins"
+              : "Ocultar de outros admins"
+          }
+        >
+          {adminHidden ? (
+            <Eye className="w-3 h-3" />
+          ) : (
+            <EyeOff className="w-3 h-3" />
+          )}
+          <span className="text-[9px] font-bold uppercase">
+            {adminHidden ? "Mostrar" : "Ocultar"}
+          </span>
+        </button>
+      ) : (
+        <span />
+      )}
       <button
         onClick={(e) => {
           e.stopPropagation();
