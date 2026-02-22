@@ -6,6 +6,8 @@ import { DeleteCharacterDialog } from "./delete-character-dialog";
 import type { CharacterDocument } from "@/lib/types/character";
 import { CharacterImage } from "@/components/ui/custom/character-image";
 
+import { cn } from "@/lib/utils";
+
 interface CharacterCardProps {
   character: CharacterDocument;
   onSelect: () => void;
@@ -44,36 +46,39 @@ export function CharacterCard({
     <>
       <div
         onClick={onSelect}
-        className={`group relative rounded-lg border bg-card overflow-hidden transition-all duration-300 flex flex-col shadow-md cursor-default ${
+        className={cn(
+          "group relative rounded-xl border bg-card/50 backdrop-blur-sm overflow-hidden transition-all duration-300 flex flex-col shadow-sm hover:shadow-md cursor-pointer",
           isHiddenEffective
-            ? "border-destructive/40 shadow-destructive/10"
-            : "border-border hover:border-primary/50 hover:shadow-primary/5"
-        }`}
+            ? "border-destructive/30 hover:border-destructive/50"
+            : "border-border/50 hover:border-primary/40"
+        )}
       >
-        <div className="flex flex-wrap items-center gap-2 px-2 pt-2 pb-1 min-h-[28px]">
-          <span className="text-[7px] font-mono uppercase tracking-[0.3em] text-muted-foreground/70">
-            STATUS
-          </span>
+        {/* Decorative background gradient */}
+        <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+
+        <div className="absolute top-2 right-2 z-20 flex flex-col gap-1.5 items-end max-w-[70%]">
           <div
-            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[8px] font-bold uppercase tracking-[0.2em] whitespace-nowrap ${
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider shadow-sm backdrop-blur-md max-w-full",
               isHiddenEffective
-                ? "border-destructive/30 bg-destructive/10 text-destructive"
-                : "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
-            }`}
+                ? "border-destructive/30 bg-destructive/20 text-destructive"
+                : "border-emerald-500/30 bg-emerald-500/20 text-emerald-500"
+            )}
           >
             {isHiddenEffective ? (
-              <EyeOff className="w-3 h-3" />
+              <EyeOff className="w-3 h-3 shrink-0" />
             ) : (
-              <Eye className="w-3 h-3" />
+              <Eye className="w-3 h-3 shrink-0" />
             )}
-            <span className="max-w-[140px] truncate">
+            <span className="truncate">
               {isHiddenEffective ? hiddenLabel : "Visível p/ admins"}
             </span>
           </div>
         </div>
+
         <MugshotArea character={character} heroName={heroName} />
 
-        <div className="p-2.5 flex flex-col flex-1 gap-2.5">
+        <div className="p-3 sm:p-4 flex flex-col flex-1 gap-3 sm:gap-4 relative z-10">
           <CharacterInfo
             heroName={heroName}
             fileId={fileId}
@@ -122,9 +127,9 @@ function MugshotArea({
   heroName: string;
 }) {
   return (
-    <div className="h-40 w-full bg-muted/20 overflow-hidden relative border-b border-border cursor-pointer">
+    <div className="h-48 w-full bg-muted/20 overflow-hidden relative border-b border-border/50">
       {/* Height Scale Visual Effect */}
-      <div className="absolute inset-0 opacity-10 pointer-events-none flex flex-col justify-between py-2 px-1 font-mono">
+      <div className="absolute inset-0 opacity-10 pointer-events-none flex flex-col justify-between py-2 px-1 font-mono z-10">
         {[...Array(8)].map((_, i) => (
           <div
             key={i}
@@ -143,7 +148,7 @@ function MugshotArea({
         imagePosition={character.identity.imagePosition}
         fill
         sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, (max-width: 1536px) 20vw, 16vw"
-        className="grayscale contrast-110 brightness-90 group-hover:grayscale-0 transition-all duration-500"
+        className="grayscale contrast-110 brightness-90 group-hover:grayscale-0 group-hover:scale-105 transition-all duration-700 ease-out"
         fallback={
           <div className="h-full w-full flex items-center justify-center bg-muted/30">
             <span className="text-2xl font-bold text-muted-foreground/20 font-mono">
@@ -153,16 +158,13 @@ function MugshotArea({
         }
       />
 
-      <div className="absolute bottom-0 left-0 right-0 bg-background/80 backdrop-blur-sm py-1 px-2 border-t border-border">
-        <p className="text-[7px] text-center tracking-[0.2em] text-muted-foreground font-bold uppercase">
+      {/* Gradient Overlay */}
+      <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-background/20 to-transparent z-10" />
+
+      <div className="absolute bottom-0 left-0 right-0 py-2 px-3 z-20">
+        <p className="text-[8px] text-center tracking-[0.3em] text-muted-foreground/80 font-bold uppercase">
           SEVASTOPOL / UNIDADE-44 BASILISC
         </p>
-      </div>
-
-      <div className="absolute top-3 left-2 -rotate-12 border-2 border-destructive/40 px-1.5 py-1.5 invert rounded-sm pointer-events-none font-mono flex items-center">
-        <span className="text-[8px] font-black text-destructive/60 tracking-tighter uppercase">
-          Confidencial
-        </span>
       </div>
     </div>
   );
@@ -182,52 +184,51 @@ function CharacterInfo({
   updatedAt: string;
 }) {
   return (
-    <div className="flex flex-col gap-2 cursor-pointer">
-      <div className="flex justify-between items-start gap-2">
+    <div className="flex flex-col gap-3">
+      <div className="flex justify-between items-start gap-2 sm:gap-3">
         <div className="flex-1 min-w-0">
-          <p className="text-[8px] text-primary font-bold uppercase tracking-tight opacity-80">
+          <p className="text-[8px] sm:text-[9px] text-primary font-bold uppercase tracking-widest opacity-80 mb-0.5 truncate">
             Codinome / Alias
           </p>
-          <h3 className="font-bold text-xs leading-tight truncate group-hover:text-primary transition-colors">
+          <h3 className="font-bold text-xs sm:text-sm leading-tight truncate group-hover:text-primary transition-colors">
             {heroName}
           </h3>
         </div>
-        <div className="text-right font-mono">
-          <p className="text-[8px] text-muted-foreground font-bold uppercase tracking-tighter">
+        <div className="text-right font-mono shrink-0">
+          <p className="text-[8px] sm:text-[9px] text-muted-foreground font-bold uppercase tracking-widest mb-0.5">
             ID Arquivo
           </p>
-          <p className="text-[9px] font-bold opacity-80">#{fileId}</p>
+          <p className="text-[9px] sm:text-[10px] font-bold opacity-80">#{fileId}</p>
         </div>
       </div>
 
-      <div className="space-y-1 border-t border-border pt-1.5">
+      <div className="grid grid-cols-1 gap-2 sm:gap-3 border-t border-border/40 pt-2 sm:pt-3">
         <div>
-          <p className="text-[7px] text-muted-foreground uppercase font-bold">
+          <p className="text-[8px] sm:text-[9px] text-muted-foreground uppercase font-bold tracking-wider mb-0.5 truncate">
             Nome do Indivíduo:
           </p>
-          <p className="text-[9px] font-medium truncate">{civilName}</p>
+          <p className="text-[10px] sm:text-[11px] font-medium truncate">{civilName}</p>
         </div>
-        <div className="flex justify-between items-end">
-          <div>
-            <p className="text-[7px] text-muted-foreground uppercase font-bold">
-              Nível de Ameaça:
+        
+        <div>
+          <p className="text-[8px] sm:text-[9px] text-muted-foreground uppercase font-bold tracking-wider mb-0.5 sm:mb-1 truncate">
+            Nível de Ameaça:
+          </p>
+          <div className="flex items-center gap-1.5">
+            <Shield
+              className={cn(
+                "w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0",
+                powerLevel > 10 ? "text-destructive" : "text-primary"
+              )}
+            />
+            <p
+              className={cn(
+                "text-[9px] sm:text-[10px] font-bold tracking-wider truncate",
+                powerLevel > 10 ? "text-destructive" : "text-primary"
+              )}
+            >
+              CLASSE-{powerLevel}
             </p>
-            <div className="flex items-center gap-1">
-              <Shield
-                className={`w-2.5 h-2.5 ${powerLevel > 10 ? "text-destructive" : "text-primary"}`}
-              />
-              <p
-                className={`text-[9px] font-bold ${powerLevel > 10 ? "text-destructive" : "text-primary"}`}
-              >
-                CLASSE-{powerLevel}
-              </p>
-            </div>
-          </div>
-          <div className="text-right">
-            <p className="text-[7px] text-muted-foreground uppercase font-bold">
-              Visto por último:
-            </p>
-            <p className="text-[9px] text-muted-foreground">{updatedAt}</p>
           </div>
         </div>
       </div>
@@ -249,14 +250,14 @@ function CharacterActions({
   onToggleAdminHidden: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2 mt-auto pt-1.5 border-t border-border relative z-10">
+    <div className="flex items-center justify-between gap-2 mt-auto pt-3 border-t border-border/40 relative z-10">
       {canToggleAdminHidden ? (
         <button
           onClick={(e) => {
             e.stopPropagation();
             onToggleAdminHidden();
           }}
-          className="flex items-center gap-1.5 px-2 py-1 bg-muted/40 hover:bg-muted/70 text-foreground border border-border rounded-md transition-all duration-200"
+          className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 bg-muted/30 hover:bg-muted/60 text-foreground border border-border/50 rounded-lg transition-all duration-200 min-w-0"
           title={
             adminHidden
               ? "Mostrar para outros admins"
@@ -264,11 +265,11 @@ function CharacterActions({
           }
         >
           {adminHidden ? (
-            <Eye className="w-3 h-3" />
+            <Eye className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
           ) : (
-            <EyeOff className="w-3 h-3" />
+            <EyeOff className="w-3.5 h-3.5 text-destructive shrink-0" />
           )}
-          <span className="text-[9px] font-bold uppercase">
+          <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider truncate">
             {adminHidden ? "Mostrar" : "Ocultar"}
           </span>
         </button>
@@ -281,14 +282,14 @@ function CharacterActions({
           onDelete();
         }}
         disabled={isDeleting}
-        className="flex items-center gap-1.5 px-2 py-1 bg-destructive/5 hover:bg-destructive/15 text-destructive border border-destructive/20 hover:border-destructive/40 rounded-md transition-all duration-200 disabled:opacity-50 group/del"
+        className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 bg-destructive/5 hover:bg-destructive/10 text-destructive border border-destructive/20 hover:border-destructive/40 rounded-lg transition-all duration-200 disabled:opacity-50 group/del shrink-0"
       >
         {isDeleting ? (
-          <Loader2 className="w-3 h-3 animate-spin" />
+          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
         ) : (
           <>
-            <Trash2 className="w-3 h-3" />
-            <span className="text-[9px] font-bold uppercase">Eliminar</span>
+            <Trash2 className="w-3.5 h-3.5 shrink-0" />
+            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider hidden sm:inline-block">Eliminar</span>
           </>
         )}
       </button>
