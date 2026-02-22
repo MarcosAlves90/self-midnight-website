@@ -25,6 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CharacterCard } from "@/components/pages/gallery/character-card";
 import { NewCharacterDialog } from "@/components/pages/gallery/new-character-dialog";
 import GlitchText from "@/components/ui/custom/glitch-text";
+import { buildFolderVisibility } from "@/lib/folder-visibility";
 
 import { OperationsBulletin } from "@/components/pages/dashboard/operations-bulletin";
 import { QuickActionLink } from "@/components/pages/dashboard/dashboard-cards";
@@ -280,6 +281,7 @@ export default function DashboardPage() {
 
   const {
     characters,
+    folders,
     isLoading,
     dialogOpen,
     setDialogOpen,
@@ -295,6 +297,11 @@ export default function DashboardPage() {
         .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
         .slice(0, RECENT_DOSSIERS_LIMIT),
     [characters],
+  );
+
+  const folderVisibility = useMemo(
+    () => buildFolderVisibility(folders),
+    [folders],
   );
 
   const agentName = user?.displayName?.split(" ")[0] || "OPERACIONAL";
@@ -324,6 +331,7 @@ export default function DashboardPage() {
           <RecentDossiersList
             isLoading={isLoading}
             characters={recentCharacters}
+            folderVisibility={folderVisibility}
             onSelect={handleSelectCharacter}
             onDelete={handleDeleteCharacter}
             deletingId={deletingId}
@@ -403,6 +411,9 @@ function SectionHeader({
 interface RecentDossiersListProps {
   isLoading: boolean;
   characters: CharacterDocument[];
+  folderVisibility: {
+    isHidden: (id: string | null | undefined) => boolean;
+  };
   onSelect: (char: CharacterDocument) => void;
   onDelete: (id: string) => void;
   deletingId: string | null;
@@ -412,6 +423,7 @@ interface RecentDossiersListProps {
 function RecentDossiersList({
   isLoading,
   characters,
+  folderVisibility,
   onSelect,
   onDelete,
   deletingId,
@@ -453,17 +465,29 @@ function RecentDossiersList({
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {characters.map((char) => (
-        <CharacterCard
-          key={char.id}
-          character={char}
-          onSelect={() => onSelect(char)}
-          onDelete={() => onDelete(char.id)}
-          isDeleting={deletingId === char.id}
-          canToggleAdminHidden={false}
-          onToggleAdminHidden={() => {}}
-        />
-      ))}
+      {characters.map((char) => {
+        const folderHidden = folderVisibility.isHidden(char.folderId ?? null);
+        const isHiddenEffective = Boolean(char.adminHidden || folderHidden);
+        const hiddenLabel = char.adminHidden
+          ? "Oculta p/ admins"
+          : folderHidden
+            ? "Oculta pela pasta"
+            : null;
+
+        return (
+          <CharacterCard
+            key={char.id}
+            character={char}
+            onSelect={() => onSelect(char)}
+            onDelete={() => onDelete(char.id)}
+            isDeleting={deletingId === char.id}
+            canToggleAdminHidden={false}
+            onToggleAdminHidden={() => {}}
+            hiddenLabel={hiddenLabel}
+            isHiddenEffective={isHiddenEffective}
+          />
+        );
+      })}
     </div>
   );
 }

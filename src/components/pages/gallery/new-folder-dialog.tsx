@@ -117,14 +117,14 @@ export function NewFolderDialog({
               Identificador da Pasta
             </label>
             <Input
-              placeholder="EX: COLIGAÇÃO MELLÍFERA"
+              placeholder="Ex: Coligação Mellífera"
               value={name}
               onChange={(e) => {
                 setName(e.target.value);
                 setError(null);
               }}
               className={cn(
-                "bg-muted/20 border-primary/10 font-mono uppercase placeholder:opacity-30 focus-visible:ring-primary/30",
+                "bg-muted/20 border-primary/10 placeholder:opacity-30 focus-visible:ring-primary/30",
                 error && "border-destructive/50",
               )}
               autoFocus
