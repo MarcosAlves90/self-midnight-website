@@ -265,7 +265,7 @@ export const PowerCompositionHub = memo(
           {/* Catálogo de Efeitos (Modal) */}
           {selectorOpen && (
             <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-background/70 backdrop-blur-sm animate-in fade-in duration-200">
-              <div className="w-full max-w-lg h-[80vh]">
+              <div className="w-full max-w-4xl h-[85vh]">
                 <EffectSelector
                   onClose={() => setSelectorOpen(false)}
                   onSelect={handleEffectSelect}
