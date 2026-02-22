@@ -367,3 +367,36 @@ export const SENTIDOS_SUBS = [
     tip: "Visão no Escuro (2 graduações): Enxerga na escuridão total como se fosse dia normal.",
   },
 ];
+
+export const AFLICAO_TESTES_RESISTENCIA = [
+  { id: "fortitude", label: "Fortitude" },
+  { id: "vontade", label: "Vontade" },
+] as const;
+
+export const AFLICAO_GRAU_1_CONDICOES = [
+  { id: "tonto", label: "Tonto" },
+  { id: "transe", label: "Em Transe" },
+  { id: "fatigado", label: "Fatigado" },
+  { id: "impedido", label: "Impedido" },
+  { id: "prejudicado", label: "Prejudicado" },
+  { id: "vulneravel", label: "Vulnerável" },
+] as const;
+
+export const AFLICAO_GRAU_2_CONDICOES = [
+  { id: "vulneravel", label: "Vulnerável" },
+  { id: "desabilitado", label: "Desabilitado" },
+  { id: "exausto", label: "Exausto" },
+  { id: "imovel", label: "Imóvel" },
+  { id: "caido", label: "Caído" },
+  { id: "atordoado", label: "Atordoado" },
+  { id: "compulsao", label: "Compulsão" },
+] as const;
+
+export const AFLICAO_GRAU_3_CONDICOES = [
+  { id: "adormecido", label: "Adormecido" },
+  { id: "controlado", label: "Controlado" },
+  { id: "incapacitado", label: "Incapacitado" },
+  { id: "paralisado", label: "Paralisado" },
+  { id: "transformado", label: "Transformado" },
+  { id: "desatento", label: "Desatento" },
+] as const;
