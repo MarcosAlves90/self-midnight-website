@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { Note } from "@/lib/note-service";
 import {
   StickyNote,
@@ -14,10 +15,17 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 interface NoteCardProps {
   note: Note;
@@ -26,6 +34,9 @@ interface NoteCardProps {
 }
 
 export function NoteCard({ note, onClick, onDelete }: NoteCardProps) {
+  const suppressNextCardClickRef = useRef(false);
+  const noteTitle = note.title?.trim() || "Sem título";
+
   const formattedDate = new Intl.DateTimeFormat("pt-BR", {
     day: "2-digit",
     month: "2-digit",
@@ -36,79 +47,129 @@ export function NoteCard({ note, onClick, onDelete }: NoteCardProps) {
     note.updatedAt instanceof Date ? note.updatedAt : new Date(note.updatedAt),
   );
 
+  const stopCardNavigation = (e: {
+    preventDefault?: () => void;
+    stopPropagation: () => void;
+  }) => {
+    suppressNextCardClickRef.current = true;
+    e.preventDefault?.();
+    e.stopPropagation();
+  };
+
+  const handleMenuAction = (action: () => void) => {
+    return (e: { preventDefault?: () => void; stopPropagation: () => void }) => {
+      stopCardNavigation(e);
+      action();
+    };
+  };
+
+  const menuItemBaseClass =
+    "cursor-pointer rounded-md text-sm gap-2 py-2 focus:bg-muted/70";
+
+  const handleCardClick = () => {
+    if (suppressNextCardClickRef.current) {
+      suppressNextCardClickRef.current = false;
+      return;
+    }
+
+    onClick();
+  };
+
   return (
     <div
-      onClick={onClick}
+      onClick={handleCardClick}
       className={cn(
-        "group relative rounded-lg border border-border/40 bg-card/40 backdrop-blur-sm p-4 hover:border-primary/50 transition-all duration-300 flex flex-col gap-3 shadow-md hover:shadow-[0_0_20px_rgba(var(--primary),0.05)] cursor-pointer overflow-hidden h-48",
+        "group relative rounded-xl border bg-card/50 backdrop-blur-sm p-5",
+        "hover:border-primary/50 hover:shadow-[0_0_30px_rgba(var(--primary),0.15)]",
+        "transition-all duration-500 ease-out",
+        "flex flex-col gap-4 cursor-pointer overflow-hidden min-h-[140px] sm:min-h-[160px]"
       )}
     >
       {/* Decorative background icon */}
-      <StickyNote className="absolute -right-4 -bottom-4 w-24 h-24 text-primary/5 -rotate-12 group-hover:text-primary/10 transition-colors pointer-events-none" />
+      <StickyNote className="absolute -right-6 -bottom-6 w-32 h-32 text-primary/[0.03] -rotate-12 group-hover:text-primary/[0.08] group-hover:scale-110 transition-all duration-700 pointer-events-none" />
 
-      <div className="flex justify-between items-start relative z-10">
-        <div className="p-2 rounded-md bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-          <FileText className="w-5 h-5" />
+      <div className="flex justify-between items-start relative z-10 gap-3">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
+          <div className="p-2.5 sm:p-3 rounded-xl bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors duration-500 shrink-0">
+            <FileText className="w-5 h-5 sm:w-6 sm:h-6" />
+          </div>
+
+          <div className="flex flex-col min-w-0 flex-1">
+            <span className="text-[9px] sm:text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70 truncate">
+              Anotação
+            </span>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <h3 className="font-semibold text-sm sm:text-base leading-tight truncate group-hover:text-primary transition-colors">
+                  {noteTitle}
+                </h3>
+              </TooltipTrigger>
+              <TooltipContent side="top" align="start" className="max-w-[280px] break-words">
+                {noteTitle}
+              </TooltipContent>
+            </Tooltip>
+          </div>
         </div>
 
         <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+          <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 rounded-full opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100 transition-all"
+              className="h-8 w-8 rounded-full opacity-100 sm:opacity-0 sm:group-hover:opacity-100 data-[state=open]:opacity-100 transition-all hover:bg-muted/80 data-[state=open]:bg-muted/70 shrink-0"
+              aria-label={`Abrir ações da anotação ${noteTitle}`}
+              onClick={stopCardNavigation}
             >
-              <MoreVertical className="w-4 h-4" />
+              <MoreVertical className="w-4 h-4 text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="w-56 p-1.5">
+            <DropdownMenuLabel className="px-2 pb-1.5 text-[11px] font-semibold text-muted-foreground">
+              Ações da anotação
+            </DropdownMenuLabel>
             <DropdownMenuItem
-              onClick={(e) => {
-                e.stopPropagation();
-                onClick();
-              }}
+              onPointerDown={stopCardNavigation}
+              onSelect={handleMenuAction(onClick)}
+              className={menuItemBaseClass}
             >
-              <ExternalLink className="w-4 h-4 mr-2" />
+              <ExternalLink className="w-4 h-4 text-primary" />
               Abrir Registro
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem
-              className="text-destructive focus:text-destructive"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete();
-              }}
+              className={cn(
+                menuItemBaseClass,
+                "text-destructive focus:text-destructive focus:bg-destructive/10",
+              )}
+              onPointerDown={stopCardNavigation}
+              onSelect={handleMenuAction(onDelete)}
             >
-              <Trash2 className="w-4 h-4 mr-2" />
-              Excluir
+              <Trash2 className="w-4 h-4" />
+              Excluir Anotação
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
 
-      <div className="space-y-1 relative z-10">
-        <div className="flex items-center gap-2">
-          <p className="text-[8px] text-primary font-bold uppercase tracking-tight opacity-80">
-            Memorando / Registro
-          </p>
-          <div className="flex gap-1">
-            <div className="w-1 h-1 rounded-full bg-primary/30 animate-pulse" />
-            <div className="w-1 h-1 rounded-full bg-primary/20" />
-          </div>
-        </div>
-        <h3 className="font-bold text-sm leading-tight truncate group-hover:text-primary transition-colors uppercase italic tracking-tighter">
-          {note.title || "Sem título"}
-        </h3>
-        <p className="text-[10px] text-muted-foreground/80 line-clamp-2 font-mono leading-tight mt-1 opacity-70 group-hover:opacity-100 transition-opacity">
+      <div className="space-y-1 relative z-10 flex-1">
+        <p className="text-xs sm:text-sm text-muted-foreground/80 line-clamp-2 leading-relaxed group-hover:text-muted-foreground transition-colors">
           {note.content || "Nenhum conteúdo registrado..."}
         </p>
       </div>
 
-      <div className="flex items-center justify-between mt-auto pt-2 border-t border-border/20 relative z-10">
-        <div className="flex items-center gap-1.5 text-[9px] font-mono text-muted-foreground uppercase">
-          <Clock className="w-3 h-3" />
-          {formattedDate}
+      <div className="flex items-center justify-between mt-auto pt-3 border-t border-border/40 relative z-10 gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 text-muted-foreground">
+          <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+          <span className="text-[9px] sm:text-[11px] font-medium truncate">
+            {formattedDate}
+          </span>
         </div>
-        <ChevronRight className="w-3 h-3 text-muted-foreground group-hover:text-primary group-hover:translate-x-1 transition-all" />
+        <div className="flex items-center gap-1 text-muted-foreground group-hover:text-primary transition-colors shrink-0">
+          <span className="text-[9px] sm:text-[11px] font-medium uppercase tracking-wider hidden sm:inline-block">
+            Acessar
+          </span>
+          <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 group-hover:translate-x-1 transition-transform" />
+        </div>
       </div>
     </div>
   );
