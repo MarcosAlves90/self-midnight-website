@@ -5,6 +5,7 @@ import { CompreenderOptions } from "./compreender-options";
 import { CaracteristicaOptions } from "./caracteristica-options";
 import { MovimentoOptions } from "./movimento-options";
 import { SentidosOptions } from "./sentidos-options";
+import { AflicaoOptions } from "./aflicao-options";
 
 interface EffectOptionConfig {
   component: FC<{
@@ -18,6 +19,14 @@ interface EffectOptionConfig {
 }
 
 export const EFFECT_OPTIONS_REGISTRY: Record<string, EffectOptionConfig> = {
+  aflicao: {
+    component: AflicaoOptions,
+    title: "Configuração de Aflição",
+    description:
+      "Defina o teste de resistência e as condições aplicadas por grau de falha.",
+    infoTip:
+      "A Aflição exige teste de Fortitude ou Vontade contra CD (Graduação + 10). Configure os efeitos para falha por 1, 2 e 3 graus.",
+  },
   movimento: {
     component: MovimentoOptions,
     title: "Opções de Movimento",

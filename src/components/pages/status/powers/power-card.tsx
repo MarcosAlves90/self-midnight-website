@@ -74,6 +74,32 @@ const SUB_LABEL_MAP: Record<string, string> = {
   temporal: "Tempo",
 };
 
+const AFLICAO_RESISTENCIA_LABELS: Record<string, string> = {
+  fortitude: "Fortitude",
+  vontade: "Vontade",
+};
+
+const AFLICAO_CONDICAO_LABELS: Record<string, string> = {
+  tonto: "Tonto",
+  transe: "Em Transe",
+  fatigado: "Fatigado",
+  impedido: "Impedido",
+  prejudicado: "Prejudicado",
+  vulneravel: "Vulnerável",
+  desabilitado: "Desabilitado",
+  exausto: "Exausto",
+  imovel: "Imóvel",
+  caido: "Caído",
+  atordoado: "Atordoado",
+  compulsao: "Compulsão",
+  adormecido: "Adormecido",
+  controlado: "Controlado",
+  incapacitado: "Incapacitado",
+  paralisado: "Paralisado",
+  transformado: "Transformado",
+  desatento: "Desatento",
+};
+
 export function PowerCard({
   power,
   onDelete,
@@ -239,6 +265,24 @@ export function PowerCard({
                         (m) => m.appliesTo && m.appliesTo.includes(effect.id),
                       );
 
+                      const aflicaoBadges =
+                        effect.id === "aflicao"
+                          ? [
+                              (opts?.aflicaoResistencia as string | undefined)
+                                ? `Res: ${AFLICAO_RESISTENCIA_LABELS[opts.aflicaoResistencia as string] || opts.aflicaoResistencia}`
+                                : null,
+                              (opts?.aflicaoGrau1 as string | undefined)
+                                ? `G1: ${AFLICAO_CONDICAO_LABELS[opts.aflicaoGrau1 as string] || opts.aflicaoGrau1}`
+                                : null,
+                              (opts?.aflicaoGrau2 as string | undefined)
+                                ? `G2: ${AFLICAO_CONDICAO_LABELS[opts.aflicaoGrau2 as string] || opts.aflicaoGrau2}`
+                                : null,
+                              (opts?.aflicaoGrau3 as string | undefined)
+                                ? `G3: ${AFLICAO_CONDICAO_LABELS[opts.aflicaoGrau3 as string] || opts.aflicaoGrau3}`
+                                : null,
+                            ].filter(Boolean)
+                          : [];
+
                       const eAction = opts?.action || effect.action;
                       const eRange = opts?.range || effect.range;
                       const eDuration = opts?.duration || effect.duration;
@@ -295,6 +339,15 @@ export function PowerCard({
                                     className="px-1.5 py-0.5 text-[8px] font-bold bg-zinc-800 text-zinc-500 border border-white/5 uppercase shrink-0"
                                   >
                                     {SUB_LABEL_MAP[key] || key}:{val}
+                                  </span>
+                                ))}
+
+                                {aflicaoBadges.map((label) => (
+                                  <span
+                                    key={`${effect.id}-${label}`}
+                                    className="px-1.5 py-0.5 text-[8px] font-bold bg-blue-500/10 text-blue-300 border border-blue-500/20 uppercase shrink-0"
+                                  >
+                                    {label}
                                   </span>
                                 ))}
                               </div>
