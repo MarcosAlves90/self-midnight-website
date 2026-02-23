@@ -101,4 +101,3 @@ function Textarea({
 }
 
 export { Textarea };
-export default React.memo(Textarea);

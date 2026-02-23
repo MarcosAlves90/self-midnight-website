@@ -1,4 +1,4 @@
-import { Modifier } from "../../components/pages/status/powers/types";
+import { Modifier } from "@/modules/powers/ui/types";
 
 export const COMMON_EXTRAS: Modifier[] = [
   {

@@ -3,7 +3,7 @@
 import AttributesGrid from "@/components/pages/status/attributes-grid";
 import AdvancedStatus from "@/components/pages/status/advanced-status";
 import SkillsList from "@/components/pages/status/skills";
-import PowersSection from "@/components/pages/status/powers";
+import PowersSection from "@/modules/powers/ui";
 
 export default function StatusPageContent() {
   return (

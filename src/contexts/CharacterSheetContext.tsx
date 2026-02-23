@@ -16,7 +16,7 @@ import type { CharacterDocument, CharacterData } from "@/lib/types/character";
 import type { IdentityData } from "./IdentityContext";
 import type { Attribute } from "@/components/pages/status/attributes-grid/types";
 import type { Skill } from "@/components/pages/status/skills/types";
-import type { Power } from "@/components/pages/status/powers/types";
+import type { Power } from "@/modules/powers/ui/types";
 import { SheetManager } from "@/services/sheet-manager";
 import { getCheapFingerprint } from "@/lib/utils";
 

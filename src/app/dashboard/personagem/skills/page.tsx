@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   title: "Skills",
 };
 
-import RequireCharacter from "@/components/config/character/require-character";
+import { RequireCharacter } from "@/components/config/character";
 
 export default function PersonagemSkillsPage() {
   return (

@@ -8,7 +8,7 @@ import { IndividualSkeleton } from "@/components/pages/individual/individual-ske
 import { StatusSkeleton } from "@/components/pages/status/status-skeleton";
 import { NotesSkeleton } from "@/components/pages/notes/notes-skeleton";
 
-export default function RequireCharacter({
+export function RequireCharacter({
   children,
   redirectToSelected = false,
   redirectBase = "/dashboard/personagem/individual",
@@ -70,3 +70,5 @@ export default function RequireCharacter({
 
   return <>{children}</>;
 }
+
+// no default export; consumers should import the named `RequireCharacter`.

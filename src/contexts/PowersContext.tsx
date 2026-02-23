@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import React, { createContext, useContext, useCallback, useMemo } from "react";
-import { Power } from "../components/pages/status/powers/types";
+import { Power } from "@/modules/powers/ui/types";
 import { useCharacterSheet } from "./CharacterSheetContext";
 
 interface PowersContextType {

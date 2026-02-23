@@ -40,7 +40,7 @@ export function GridSkeleton() {
   );
 }
 
-export function GallerySkeleton() {
+function GallerySkeleton() {
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       {/* Header Skeleton */}

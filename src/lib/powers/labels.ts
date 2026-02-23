@@ -2,7 +2,7 @@ import {
   ActionType,
   RangeType,
   DurationType,
-} from "../../components/pages/status/powers/types";
+} from "@/modules/powers/ui/types";
 
 export const ACTION_LABELS: Record<ActionType, string> = {
   padrao: "Padrão",
@@ -28,7 +28,7 @@ export const DURATION_LABELS: Record<DurationType, string> = {
   permanente: "Permanente",
 };
 
-export const ACTION_DESCRIPTIONS: Record<ActionType, string> = {
+const ACTION_DESCRIPTIONS: Record<ActionType, string> = {
   padrao:
     "Usar o efeito exige uma ação padrão, que é a ação principal que você pode realizar em seu turno.",
   movimento:
@@ -40,7 +40,7 @@ export const ACTION_DESCRIPTIONS: Record<ActionType, string> = {
   nenhuma: "O efeito não exige nenhuma ação e está sempre ativo.",
 };
 
-export const RANGE_DESCRIPTIONS: Record<RangeType, string> = {
+const RANGE_DESCRIPTIONS: Record<RangeType, string> = {
   pessoal: "O efeito funciona apenas em você, o usuário.",
   perto: "O efeito pode visar qualquer coisa que você toque.",
   distancia:
@@ -51,7 +51,7 @@ export const RANGE_DESCRIPTIONS: Record<RangeType, string> = {
     "O alcance ou área do efeito é determinado pela graduação do próprio efeito.",
 };
 
-export const DURATION_DESCRIPTIONS: Record<DurationType, string> = {
+const DURATION_DESCRIPTIONS: Record<DurationType, string> = {
   instantaneo:
     "O efeito ocorre e termina no mesmo turno, embora o seu resultado possa permanecer.",
   concentracao: "Você pode manter o efeito usando uma ação padrão todo turno.",

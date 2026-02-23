@@ -23,7 +23,7 @@ export const buildImageUrl = (publicId: string): string => {
   return `https://res.cloudinary.com/${CLOUD_NAME}/image/upload/${publicId}`;
 };
 
-export const normalizeCloudinarySrc = (src?: string): string => {
+const normalizeCloudinarySrc = (src?: string): string => {
   if (!src || typeof src !== "string") return "";
   try {
     const url = new URL(src);

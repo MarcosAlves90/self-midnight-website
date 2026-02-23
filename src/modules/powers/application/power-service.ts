@@ -4,7 +4,7 @@ import type {
   Modifier,
   ModifierInstance,
   Power,
-} from "@/components/pages/status/powers/types";
+} from "@/modules/powers/ui/types";
 import {
   calculatePowerCostDomain,
   calculatePowerTotalCostDomain,

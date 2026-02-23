@@ -1,7 +1,7 @@
 import type { IdentityData } from "@/contexts/IdentityContext";
 import type { Attribute } from "@/components/pages/status/attributes-grid/types";
 import type { Skill } from "@/components/pages/status/skills/types";
-import type { Power } from "@/components/pages/status/powers/types";
+import type { Power } from "@/modules/powers/ui/types";
 
 export interface SavedAttribute {
   id: string;
