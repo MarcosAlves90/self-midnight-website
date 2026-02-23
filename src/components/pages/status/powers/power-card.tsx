@@ -3,7 +3,7 @@
 import { useState, useMemo } from "react";
 import Image from "next/image";
 import { ActionType, DurationType, Power, RangeType } from "./types";
-import { calculatePowerTotalCost } from "@/lib/powers/utils";
+import { calculatePowerTotalCost } from "@/modules/powers";
 import { Tip } from "@/components/ui/tip";
 import { 
   ChevronDown, 

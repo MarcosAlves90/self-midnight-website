@@ -11,7 +11,7 @@ import { HubCollapsibleSection } from "./hub-collapsible-section";
 import { Button } from "@/components/ui/button";
 import { Effect, EffectOptions, Modifier, ModifierInstance } from "../types";
 import { HubEffectItem } from "./hub-effect-item";
-import { calculatePowerCost } from "@/lib/powers/utils";
+import { calculatePowerCost } from "@/modules/powers";
 
 interface HubArrangementSlotProps {
   id: string;

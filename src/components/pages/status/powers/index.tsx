@@ -8,7 +8,7 @@ import { EditToggle } from "@/components/ui/edit-toggle";
 import { Plus, AlertTriangle, Sparkles } from "lucide-react";
 import { useStatusContext } from "@/contexts/StatusContext";
 import { usePowersContext } from "@/contexts/PowersContext";
-import { checkPowerLimit } from "@/lib/powers/utils";
+import { checkPowerLimit } from "@/modules/powers";
 
 export default function PowersSection() {
   const { powerLevel } = useStatusContext();

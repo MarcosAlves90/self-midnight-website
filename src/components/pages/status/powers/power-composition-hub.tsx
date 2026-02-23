@@ -18,7 +18,7 @@ import {
   Power,
 } from "./types";
 import { EffectSelector } from "./effect-selector";
-import { calculatePowerCost, filterModifiers } from "@/lib/powers/utils";
+import { calculatePowerCost, filterModifiers } from "@/modules/powers";
 import { Button } from "@/components/ui/button";
 import { useCustomDescriptors } from "@/contexts/CustomDescriptorsContext";
 import { PowerBuilderProvider } from "./context/PowerBuilderContext";

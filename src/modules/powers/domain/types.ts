@@ -1,0 +1,89 @@
+export type ActionType =
+  | "padrao"
+  | "movimento"
+  | "livre"
+  | "reacao"
+  | "nenhuma";
+
+export type RangeType =
+  | "pessoal"
+  | "perto"
+  | "distancia"
+  | "percepcao"
+  | "graduacao";
+
+export type DurationType =
+  | "instantaneo"
+  | "concentracao"
+  | "sustentado"
+  | "continuo"
+  | "permanente";
+
+export type EffectCategory =
+  | "ataque"
+  | "controle"
+  | "defesa"
+  | "geral"
+  | "movimento"
+  | "sensorial";
+
+export interface Modifier {
+  id: string;
+  name: string;
+  type: "extra" | "falha";
+  costPerRank: number;
+  isFlat?: boolean;
+  description: string;
+  appliesTo?: string[];
+}
+
+export interface ModifierInstance {
+  id: string;
+  modifierId: string;
+  modifier: Modifier;
+  customDescription?: string;
+  options?: Record<string, unknown>;
+  appliesTo?: string[];
+}
+
+export interface Effect {
+  id: string;
+  name: string;
+  baseCost: number;
+  description: string;
+  category: EffectCategory;
+  action: ActionType;
+  range: RangeType;
+  duration: DurationType;
+}
+
+export interface EffectOptions {
+  customName?: string;
+  sub?: string;
+  description?: string;
+  ppCost?: number;
+  rank?: number;
+  action?: ActionType;
+  range?: RangeType;
+  duration?: DurationType;
+  [key: string]: unknown;
+}
+
+export interface PowerImage {
+  url: string;
+  publicId: string;
+}
+
+export interface Power {
+  id: string;
+  name: string;
+  primaryArrangementName?: string;
+  effects: Effect[];
+  rank: number;
+  descriptors: string[];
+  modifiers: ModifierInstance[];
+  notes?: string;
+  effectOptions?: Record<string, EffectOptions>;
+  alternatives?: Power[];
+  image?: PowerImage;
+}
