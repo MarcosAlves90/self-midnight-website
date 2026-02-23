@@ -7,4 +7,4 @@ export * from "./domain/power-validation";
 
 // UI exports
 export { default as PowersSection } from "./ui";
-export * from "./ui/types";
+// (types already come from domain; import from ./ui/types directly if needed)
