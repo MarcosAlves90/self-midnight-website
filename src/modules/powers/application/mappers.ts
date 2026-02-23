@@ -11,19 +11,19 @@ import type {
   Modifier as UiModifier,
   ModifierInstance as UiModifierInstance,
   Power as UiPower,
-} from "@/components/pages/status/powers/types";
+} from "@/modules/powers/ui/types";
 
 /**
  * Nesta etapa os contratos são equivalentes (shape idêntico),
  * então os mapeamentos são identity mappings tipados.
  * Isso cria uma fronteira explícita para futura evolução dos contratos.
  */
-export const toDomainEffect = (effect: UiEffect): DomainEffect => effect;
+const toDomainEffect = (effect: UiEffect): DomainEffect => effect;
 export const toDomainEffectOptions = (
   options: Record<string, UiEffectOptions>,
 ): Record<string, DomainEffectOptions> => options;
-export const toDomainModifier = (modifier: UiModifier): DomainModifier => modifier;
-export const toDomainModifierInstance = (
+const toDomainModifier = (modifier: UiModifier): DomainModifier => modifier;
+const toDomainModifierInstance = (
   instance: UiModifierInstance,
 ): DomainModifierInstance => instance;
 export const toDomainPower = (power: UiPower): DomainPower => power;

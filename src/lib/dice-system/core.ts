@@ -87,7 +87,7 @@ export function rollDice(config: Partial<RollConfig> = {}): DiceResult {
  * // Roll with 1 second delay
  * const result = await rollDiceAsync({ count: 3, faces: 6 }, 1000);
  */
-export async function rollDiceAsync(
+async function rollDiceAsync(
   config: Partial<RollConfig> = {},
   delayMs = 0,
 ): Promise<DiceResult> {
@@ -100,7 +100,7 @@ export async function rollDiceAsync(
 /**
  * Utility functions for dice roll result manipulation and analysis.
  */
-export const DiceUtils = {
+const DiceUtils = {
   /**
    * Calculates the average total from multiple dice results.
    * @param results - Array of dice roll results

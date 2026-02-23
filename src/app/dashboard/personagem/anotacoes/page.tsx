@@ -1,5 +1,5 @@
 import NotesGallery from "@/components/pages/notes/notes-gallery";
-import RequireCharacter from "@/components/config/character/require-character";
+import { RequireCharacter } from "@/components/config/character";
 
 export const metadata = {
   title: "Anotações | Midnight Blue",

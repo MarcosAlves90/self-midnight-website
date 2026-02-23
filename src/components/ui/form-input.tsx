@@ -113,4 +113,3 @@ const FormInput = React.forwardRef<HTMLInputElement, FormInputProps>(
 FormInput.displayName = "FormInput";
 
 export { FormInput };
-export default React.memo(FormInput);

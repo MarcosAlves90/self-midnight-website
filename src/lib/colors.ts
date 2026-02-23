@@ -19,7 +19,7 @@ interface ColorClasses {
   focusBg: string;
 }
 
-export const COLORS: Record<ColorName, ColorClasses> = {
+const COLORS: Record<ColorName, ColorClasses> = {
   red: {
     border: "!border-red-500",
     bg: "!bg-red-500",
@@ -102,7 +102,7 @@ export const hexToRgb = (hex: string): string => {
  * Calcula a luminância relativa de uma cor hex.
  * @returns Valor entre 0 (preto) e 1 (branco)
  */
-export const getLuminance = (hex: string): number => {
+const getLuminance = (hex: string): number => {
   const rgbStr = hexToRgb(hex);
   const rgb = rgbStr.split(", ").map(Number);
   const [r, g, b] = rgb.map((v) => {

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import RequireCharacter from "@/components/config/character/require-character";
+import { RequireCharacter } from "@/components/config/character";
 
 export const metadata: Metadata = {
   title: "Status",

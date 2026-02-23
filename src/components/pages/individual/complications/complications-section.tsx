@@ -90,7 +90,7 @@ const COMPLICATION_PLACEHOLDERS: Record<string, string> = {
   Vício: "Do que o herói depende física ou psicologicamente?",
 };
 
-export const ComplicationsSectionInner: React.FC = () => {
+const ComplicationsSectionInner: React.FC = () => {
   const { updateIdentity } = useIdentityActions();
   const complications = useIdentityField("complications") || [];
   const [selectedType, setSelectedType] = useState(COMPLICATION_TYPES[0]);

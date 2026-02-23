@@ -5,7 +5,7 @@ import {
   collection,
   serverTimestamp,
 } from "firebase/firestore";
-import { Power } from "@/components/pages/status/powers/types";
+import { Power } from "@/modules/powers/ui/types";
 
 const POWERS_COLLECTION = "powers";
 const USERS_COLLECTION = "users";

@@ -37,7 +37,7 @@ interface QueueTask<T = unknown> {
   }>;
 }
 
-export class BackgroundPersistence {
+class BackgroundPersistence {
   private queues = new Map<string, QueueTask[]>();
   private activeCounts = new Map<string, number>();
   private concurrencyPerQueue: number;
