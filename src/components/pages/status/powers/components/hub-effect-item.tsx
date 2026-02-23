@@ -9,7 +9,7 @@ import { HubCollapsibleSection } from "./hub-collapsible-section";
 import { QuickEffectOptions } from "./quick-options";
 import { EffectModifierManager } from "../effect-modifier-manager";
 import { Effect, EffectOptions, Modifier, ModifierInstance } from "../types";
-import { calculatePowerCost } from "@/lib/powers/utils";
+import { calculatePowerCost } from "@/modules/powers";
 import { usePowerBuilderContext } from "../context/PowerBuilderContext";
 
 interface HubEffectItemProps {

@@ -12,7 +12,7 @@ import {
   EFFECT_SPECIFIC_EXTRAS,
   EFFECT_SPECIFIC_FLAWS,
 } from "@/lib/powers";
-import { calculatePowerCost, filterModifiers } from "@/lib/powers/utils";
+import { calculatePowerCost, filterModifiers } from "@/modules/powers";
 
 export function usePowerBuilder(editingPower?: Power) {
   // Form State

@@ -21,7 +21,7 @@ import { EditToggle } from "@/components/ui/edit-toggle";
 import DefenseWarning from "@/components/ui/custom/warning-icon";
 import { rollDice } from "@/lib/dice-system";
 import { DiceIcon } from "@/components/ui/icons/dice-icon";
-import { calculatePowerTotalCost } from "@/lib/powers/utils";
+import { calculatePowerTotalCost } from "@/modules/powers";
 
 interface SingleLimitWarning {
   pair: string;
