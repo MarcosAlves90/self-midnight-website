@@ -32,6 +32,7 @@ O projeto oferece um hub digital para campanhas do universo *MidNight Blue*, inc
 - `src/services`: serviços e repositórios
 - `src/lib`: integrações (Firebase, Cloudinary, utils)
 - `src/scripts`: scripts utilitários (Admin)
+- `firebase`: configurações do Firebase (rules, indexes, hosting)
 
 ## Requisitos
 
@@ -100,3 +101,4 @@ O script exige as variáveis `FIREBASE_PRIVATE_KEY`, `FIREBASE_CLIENT_EMAIL` e `
 
 - O Firebase Admin é opcional e só é inicializado quando as variáveis estiverem presentes.
 - O Cloudinary é necessário para uploads de avatar e imagens de personagens.
+- As configurações do Firebase CLI ficam em `firebase/` (execute o `firebase` a partir dessa pasta).
