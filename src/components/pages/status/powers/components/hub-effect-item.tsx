@@ -6,7 +6,6 @@ import {
   Trash2, 
 } from "lucide-react";
 import { HubCollapsibleSection } from "./hub-collapsible-section";
-import { ModifierTag } from "./modifier-tag";
 import { QuickEffectOptions } from "./quick-options";
 import { EffectModifierManager } from "../effect-modifier-manager";
 import { Effect, EffectOptions, Modifier, ModifierInstance } from "../types";
@@ -56,11 +55,6 @@ export const HubEffectItem = memo(({
     overrideHandlers?.availableExtras ?? context.availableExtras;
   const resolvedFlaws =
     overrideHandlers?.availableFlaws ?? context.availableFlaws;
-
-  const modifiers = useMemo(() => 
-    selectedModifierInstances.filter((m) => m.appliesTo?.includes(effect.id)),
-    [selectedModifierInstances, effect.id]
-  );
   
   const currentEffectCost = useMemo(() => calculatePowerCost(
     [effect],
@@ -89,30 +83,6 @@ export const HubEffectItem = memo(({
           <span className="text-[9px] font-bold text-zinc-600 px-2 py-0.5 bg-white/5 rounded-full lowercase">
             {effect.category}
           </span>
-        </div>
-      }
-      subtitle={
-        <div className="flex gap-1.5 flex-wrap mt-0.5">
-          {modifiers.length > 0 ? (
-            modifiers
-              .slice(0, 3)
-              .map((m) => (
-                <ModifierTag
-                  key={m.id}
-                  modifierInstance={m}
-                  compact
-                />
-              ))
-          ) : (
-            <span className="text-[9px] text-zinc-600 font-medium italic">
-              Sem modificadores aplicados
-            </span>
-          )}
-          {modifiers.length > 3 && (
-            <span className="text-[9px] text-zinc-600 font-bold">
-              +{modifiers.length - 3}
-            </span>
-          )}
         </div>
       }
       actions={
@@ -146,7 +116,7 @@ export const HubEffectItem = memo(({
       }
     >
       <div className="p-3 border-t border-white/5 space-y-6">
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           <div className="space-y-4">
             <QuickEffectOptions
               effect={effect}

@@ -53,8 +53,8 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
 
   return (
     <div className="space-y-2.5">
-      <div className="p-2 rounded-md border border-blue-500/20 bg-blue-500/5">
-        <p className="text-[9px] font-black uppercase tracking-[0.12em] text-blue-300 mb-1.5">
+      <div className="p-2 border border-rose-500/20 bg-rose-500/5">
+        <p className="text-[9px] font-black uppercase tracking-[0.12em] text-rose-300 mb-1.5">
           Teste de Salvamento
         </p>
 
@@ -66,7 +66,7 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
             <select
               value={resistenciaId}
               onChange={(e) => setField("aflicaoResistencia", e.target.value)}
-              className="w-full h-8 px-2 bg-background/50 border border-white/10 text-[11px] text-foreground outline-none focus:border-blue-500/40"
+              className="w-full h-8 px-2 bg-background/50 border border-white/10 text-[11px] text-foreground outline-none focus:border-rose-500/40"
             >
               {AFLICAO_TESTES_RESISTENCIA.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -76,17 +76,17 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
             </select>
           </div>
 
-          <div className="px-2.5 py-1 border border-blue-500/20 bg-blue-500/10 text-right">
-            <p className="text-[8px] uppercase tracking-[0.12em] text-blue-300/80 font-bold">
+          <div className="px-2.5 py-1 border border-rose-500/20 bg-rose-500/10 text-right">
+            <p className="text-[8px] uppercase tracking-[0.12em] text-rose-300/80 font-bold">
               CD
             </p>
-            <p className="text-sm leading-none font-black text-blue-300">
+            <p className="text-sm leading-none font-black text-rose-300">
               {cd}
             </p>
           </div>
         </div>
 
-        <p className="text-[10px] text-blue-100/80 mt-1.5 leading-tight">
+        <p className="text-[10px] text-rose-100/80 mt-1.5 leading-tight">
           {TESTE_LABEL_BY_ID[resistenciaId]} contra CD {cd} (Graduação + 10).
         </p>
       </div>
@@ -99,7 +99,7 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
           return (
             <div
               key={degree.key}
-              className="p-2 rounded border border-white/10 bg-background/30 space-y-1.5"
+              className="p-2 border border-white/10 bg-background/30 space-y-1.5"
             >
               <p className="text-[9px] font-black uppercase tracking-[0.1em] text-zinc-300">
                 {degree.title}
@@ -108,7 +108,7 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
               <select
                 value={selectedValue}
                 onChange={(e) => setField(degree.key, e.target.value)}
-                className="w-full h-7 px-2 bg-background/50 border border-white/10 text-[11px] text-foreground outline-none focus:border-blue-500/40"
+                className="w-full h-7 px-2 bg-background/50 border border-white/10 text-[11px] text-foreground outline-none focus:border-rose-500/40"
               >
                 {degree.options.map((item) => (
                   <option key={item.id} value={item.id}>

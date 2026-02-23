@@ -23,7 +23,7 @@ interface EffectOptionsTemplateProps {
       singular: string;
       plural: string;
     };
-    color: string; // e.g., "purple", "blue", "green"
+    color: string;
     completeLabel: string;
   };
 }
@@ -61,18 +61,20 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
   );
 
   const colorMaps: Record<string, Record<string, string>> = {
-    purple: {
-      bg: "bg-purple-500/10",
-      border: "border-purple-500/40",
-      text: "text-purple-400",
-      textMuted: "text-purple-400/30",
-      textActive: "text-purple-200",
-      btnActive: "bg-purple-500 text-white",
-      btnGhost: "bg-purple-500/10 text-purple-400 hover:bg-purple-500/20",
-      progress: "bg-purple-500/5",
-      icon: "text-purple-400",
-      textHover: "hover:text-purple-400",
-      shadow: "shadow-[0_0_8px_-4px_rgba(168,85,247,0.4)]",
+    indigo: {
+      bg: "bg-indigo-500/10",
+      border: "border-indigo-500/40",
+      text: "text-indigo-400",
+      textMuted: "text-indigo-400/30",
+      textActive: "text-indigo-200",
+      btnActive: "bg-indigo-500 text-white",
+      btnGhost: "bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20",
+      progress: "bg-indigo-500/5",
+      icon: "text-indigo-400",
+      textHover: "hover:text-indigo-400",
+      shadow: "shadow-[0_0_8px_-4px_rgba(99,102,241,0.45)]",
+      borderSoft: "border-indigo-500/15",
+      heading: "text-indigo-200/70",
     },
     blue: {
       bg: "bg-blue-500/10",
@@ -86,6 +88,23 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
       icon: "text-blue-400",
       textHover: "hover:text-blue-400",
       shadow: "shadow-[0_0_8px_-4px_rgba(59,130,246,0.4)]",
+      borderSoft: "border-blue-500/15",
+      heading: "text-blue-200/70",
+    },
+    cyan: {
+      bg: "bg-cyan-500/10",
+      border: "border-cyan-500/40",
+      text: "text-cyan-400",
+      textMuted: "text-cyan-400/30",
+      textActive: "text-cyan-200",
+      btnActive: "bg-cyan-500 text-white",
+      btnGhost: "bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20",
+      progress: "bg-cyan-500/5",
+      icon: "text-cyan-400",
+      textHover: "hover:text-cyan-400",
+      shadow: "shadow-[0_0_8px_-4px_rgba(34,211,238,0.45)]",
+      borderSoft: "border-cyan-500/15",
+      heading: "text-cyan-200/70",
     },
     emerald: {
       bg: "bg-emerald-500/10",
@@ -94,11 +113,28 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
       textMuted: "text-emerald-400/30",
       textActive: "text-emerald-200",
       btnActive: "bg-emerald-500 text-white",
-      btnGhost: "bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20",
+      btnGhost: "bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20",
       progress: "bg-emerald-500/5",
       icon: "text-emerald-400",
       textHover: "hover:text-emerald-400",
-      shadow: "shadow-[0_0_8px_-4px_rgba(16,185,129,0.4)]",
+      shadow: "shadow-[0_0_8px_-4px_rgba(16,185,129,0.45)]",
+      borderSoft: "border-emerald-500/15",
+      heading: "text-emerald-200/70",
+    },
+    violet: {
+      bg: "bg-violet-500/10",
+      border: "border-violet-500/40",
+      text: "text-violet-400",
+      textMuted: "text-violet-400/30",
+      textActive: "text-violet-200",
+      btnActive: "bg-violet-500 text-white",
+      btnGhost: "bg-violet-500/10 text-violet-300 hover:bg-violet-500/20",
+      progress: "bg-violet-500/5",
+      icon: "text-violet-400",
+      textHover: "hover:text-violet-400",
+      shadow: "shadow-[0_0_8px_-4px_rgba(139,92,246,0.45)]",
+      borderSoft: "border-violet-500/15",
+      heading: "text-violet-200/70",
     },
     amber: {
       bg: "bg-amber-500/10",
@@ -107,20 +143,37 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
       textMuted: "text-amber-400/30",
       textActive: "text-amber-200",
       btnActive: "bg-amber-500 text-white",
-      btnGhost: "bg-amber-500/10 text-amber-400 hover:bg-amber-500/20",
+      btnGhost: "bg-amber-500/10 text-amber-300 hover:bg-amber-500/20",
       progress: "bg-amber-500/5",
       icon: "text-amber-400",
       textHover: "hover:text-amber-400",
-      shadow: "shadow-[0_0_8px_-4px_rgba(245,158,11,0.4)]",
+      shadow: "shadow-[0_0_8px_-4px_rgba(245,158,11,0.45)]",
+      borderSoft: "border-amber-500/15",
+      heading: "text-amber-200/70",
+    },
+    rose: {
+      bg: "bg-rose-500/10",
+      border: "border-rose-500/40",
+      text: "text-rose-400",
+      textMuted: "text-rose-400/30",
+      textActive: "text-rose-200",
+      btnActive: "bg-rose-500 text-white",
+      btnGhost: "bg-rose-500/10 text-rose-300 hover:bg-rose-500/20",
+      progress: "bg-rose-500/5",
+      icon: "text-rose-400",
+      textHover: "hover:text-rose-400",
+      shadow: "shadow-[0_0_8px_-4px_rgba(244,63,94,0.45)]",
+      borderSoft: "border-rose-500/15",
+      heading: "text-rose-200/70",
     },
   };
 
-  const theme = colorMaps[config.color] || colorMaps.purple;
+  const theme = colorMaps[config.color] || colorMaps.indigo;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       {/* Header de Distribuição Otimizado */}
-      <div className="relative overflow-hidden bg-background/40 border border-border/40 rounded-lg p-3 group/header">
+      <div className={`relative overflow-hidden bg-background/40 border ${theme.borderSoft} p-2 group/header`}>
         {/* Progressão de Fundo */}
         <div
           className={`absolute inset-y-0 left-0 transition-all duration-500 ease-out ${theme.progress}`}
@@ -129,14 +182,14 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
           }}
         />
 
-        <div className="relative flex items-center justify-between gap-4">
+        <div className="relative flex items-center justify-between gap-2.5">
           <div className="flex flex-col gap-0.5">
-            <h4 className="text-[10px] font-black uppercase tracking-[0.15em] text-muted-foreground/80">
+            <h4 className={`text-[9px] font-black uppercase tracking-[0.12em] ${theme.heading}`}>
               {config.title}
             </h4>
-            <div className="flex items-baseline gap-1.5">
+            <div className="flex items-baseline gap-1">
               <span
-                className={`text-xl font-mono font-bold leading-none ${
+                className={`text-lg font-mono font-bold leading-none ${
                   remainingRanks < 0
                     ? "text-red-400"
                     : remainingRanks === 0
@@ -146,13 +199,13 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
               >
                 {totalSelectedRanks}
               </span>
-              <span className="text-xs text-muted-foreground/60 font-medium">
+              <span className="text-[10px] text-muted-foreground/60 font-medium">
                 /
               </span>
-              <span className="text-sm font-mono text-muted-foreground font-bold">
+              <span className="text-xs font-mono text-muted-foreground font-bold">
                 {rank}
               </span>
-              <span className="text-[10px] text-muted-foreground font-medium ml-1">
+              <span className="text-[9px] text-muted-foreground font-medium ml-0.5">
                 {totalSelectedRanks === 1
                   ? config.unitLabels.singular
                   : config.unitLabels.plural}
@@ -160,23 +213,23 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-col items-end gap-1">
+          <div className="flex flex-col items-end gap-0.5">
             {remainingRanks > 0 ? (
-              <div className="px-2 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 whitespace-nowrap backdrop-blur-sm">
-                <span className="text-[9px] text-amber-400 font-bold flex items-center gap-1">
-                  <span className="h-1 w-1 rounded-full bg-amber-400 animate-pulse" />
+              <div className={`px-1.5 py-0.5 ${theme.bg} border ${theme.border} whitespace-nowrap backdrop-blur-sm`}>
+                <span className={`text-[8px] ${theme.textActive} font-bold flex items-center gap-1`}>
+                  <span className={`h-1 w-1 ${theme.bg} animate-pulse`} />
                   {remainingRanks} {remainingRanks === 1 ? config.unitLabels.singular : config.unitLabels.plural} LIVRES
                 </span>
               </div>
             ) : remainingRanks < 0 ? (
-              <div className="px-2 py-1 rounded-full bg-red-500/10 border border-red-500/20 whitespace-nowrap backdrop-blur-sm">
-                <span className="text-[9px] text-red-400 font-bold">
+              <div className="px-1.5 py-0.5 bg-red-500/10 border border-red-500/20 whitespace-nowrap backdrop-blur-sm">
+                <span className="text-[8px] text-red-400 font-bold">
                   EXCEDIDO ({Math.abs(remainingRanks)})
                 </span>
               </div>
             ) : (
-              <div className="px-2 py-1 rounded-full bg-green-500/10 border border-green-500/20 whitespace-nowrap backdrop-blur-sm">
-                <span className="text-[9px] text-green-400 font-bold flex items-center gap-1 italic uppercase tracking-wider">
+              <div className={`px-1.5 py-0.5 ${theme.bg} border ${theme.border} whitespace-nowrap backdrop-blur-sm`}>
+                <span className={`text-[8px] ${theme.textActive} font-bold flex items-center gap-1 italic uppercase tracking-wider`}>
                   <Check className="h-2.5 w-2.5" />
                   {config.completeLabel}
                 </span>
@@ -186,7 +239,7 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
         {subOptions.map((s) => {
           const currentVal = selections[s.id] || 0;
           const isActive = currentVal > 0;
@@ -194,15 +247,15 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
           return (
             <div
               key={s.id}
-              className={`relative group flex flex-col p-2 rounded-md border transition-all ${
+              className={`relative group flex flex-col p-1.5 border transition-all ${
                 isActive
                   ? `${theme.bg} ${theme.border} ${theme.shadow}`
                   : "bg-background/20 border-border/30 hover:border-border/60"
               }`}
             >
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center justify-between mb-1.5">
                 <span
-                  className={`text-[10px] font-semibold truncate pr-4 ${
+                  className={`text-[9px] font-semibold truncate pr-3 ${
                     isActive ? theme.textActive : "text-muted-foreground"
                   }`}
                 >
@@ -221,7 +274,7 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
               </div>
 
               {s.maxRank > 1 ? (
-                <div className="flex gap-1">
+                <div className="flex gap-0.5">
                   {[...Array(s.maxRank)].map((_, i) => {
                     const level = i + 1;
                     const isSelected = currentVal >= level;
@@ -238,7 +291,7 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
                             currentVal === level ? level - 1 : level,
                           )
                         }
-                        className={`flex-1 h-5 text-[10px] font-bold rounded transition-colors ${
+                        className={`flex-1 h-5 text-[9px] font-bold transition-colors ${
                           isSelected
                             ? theme.btnActive
                             : level <= currentVal + remainingRanks
@@ -255,7 +308,7 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
                 <button
                   onClick={() => updateSelection(s.id, isActive ? 0 : 1)}
                   disabled={!isActive && remainingRanks <= 0}
-                  className={`w-full h-5 text-[9px] font-bold rounded uppercase tracking-tighter transition-colors ${
+                  className={`w-full h-5 text-[8px] font-bold uppercase tracking-tighter transition-colors ${
                     isActive
                       ? theme.btnActive
                       : remainingRanks > 0

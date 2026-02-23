@@ -23,7 +23,7 @@ export const MovimentoOptions: FC<MovimentoOptionsProps> = ({
         singular: "Graduação",
         plural: "Graduações",
       },
-      color: "purple",
+      color: "cyan",
       completeLabel: "Completo",
     }),
     [],

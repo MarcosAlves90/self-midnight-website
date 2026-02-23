@@ -72,17 +72,17 @@ export const CaracteristicaOptions: FC<CaracteristicaOptionsProps> = ({
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       {/* Seletor de Categoria Otimizado */}
-      <div className="flex flex-wrap gap-1 p-1 bg-background/20 rounded-lg border border-border/40">
+      <div className="flex flex-wrap gap-1 p-1 bg-background/20 border border-amber-500/15">
         {CARACTERISTICA_CATEGORIES.map((cat) => (
           <button
             key={cat.id}
             onClick={() => handleCategoryChange(cat.id)}
-            className={`flex-1 px-2 py-1.5 text-[9px] font-black uppercase tracking-tighter rounded transition-all ${
+            className={`flex-1 px-2 py-1 text-[8px] font-black uppercase tracking-tighter transition-all ${
               activeCategory === cat.id
                 ? "bg-amber-500 text-white shadow-sm"
-                : "text-muted-foreground/60 hover:text-white hover:bg-white/5"
+                : "text-muted-foreground/60 hover:text-amber-300 hover:bg-amber-500/10"
             }`}
           >
             {cat.label}
