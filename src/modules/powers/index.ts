@@ -4,3 +4,7 @@ export * from "./application/modifier-filter";
 export * from "./domain/power-cost";
 export * from "./domain/types";
 export * from "./domain/power-validation";
+
+// UI exports
+export { default as PowersSection } from "./ui";
+export * from "./ui/types";
