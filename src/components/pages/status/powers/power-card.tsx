@@ -22,84 +22,6 @@ interface PowerCardProps {
   isEditMode: boolean;
 }
 
-const SUB_LABEL_MAP: Record<string, string> = {
-  "calor-frio": "Calor/Frio",
-  "impedir-movimento": "Impedir Mov",
-  luz: "Luz",
-  visibilidade: "Visib.",
-  FOR: "Força",
-  VIG: "Vigor",
-  AGI: "Agi",
-  DES: "Des",
-  LUT: "Luta",
-  INT: "Int",
-  PRO: "Pront.",
-  PRE: "Pres.",
-  ESQUIVA: "Esq",
-  APARAR: "Apa",
-  FORTITUDE: "Fort",
-  VONTADE: "Vont",
-  INICIATIVA: "Ini",
-  ACRO: "Acro",
-  ATLETISMO: "Atle",
-  COMBATE_DISTANCIA: "Dist.",
-  COMBATE_CORPO_A_CORPO: "C.a.C",
-  ENGANACAO: "Engano",
-  ESPECIALIDADE: "Espec.",
-  FURTIVIDADE: "Furt.",
-  INTIMIDACAO: "Intim.",
-  INTUICAO: "Intu.",
-  INVESTIGACAO: "Inves.",
-  PERCEPCAO: "Perc.",
-  PERSUASAO: "Pers.",
-  PRESTIDIGITACAO: "M.Leves",
-  TECNOLOGIA: "Tecno",
-  TRATAMENTO: "Trat.",
-  VEICULOS: "Veíc.",
-  combate: "Comb.",
-  pericia: "Períc.",
-  sorte: "Sorte",
-  gerais: "Ger.",
-  adaptacao: "Adapt.",
-  "andar-agua": "Água",
-  balancar: "Balanço",
-  deslizar: "Desl.",
-  escalar: "Escal.",
-  estabilidade: "Estab.",
-  dimensional: "Dimens.",
-  permear: "Perm.",
-  "queda-segura": "Queda",
-  "sem-rastros": "S.Rastros",
-  espacial: "Espaço",
-  temporal: "Tempo",
-};
-
-const AFLICAO_RESISTENCIA_LABELS: Record<string, string> = {
-  fortitude: "Fortitude",
-  vontade: "Vontade",
-};
-
-const AFLICAO_CONDICAO_LABELS: Record<string, string> = {
-  tonto: "Tonto",
-  transe: "Em Transe",
-  fatigado: "Fatigado",
-  impedido: "Impedido",
-  prejudicado: "Prejudicado",
-  vulneravel: "Vulnerável",
-  desabilitado: "Desabilitado",
-  exausto: "Exausto",
-  imovel: "Imóvel",
-  caido: "Caído",
-  atordoado: "Atordoado",
-  compulsao: "Compulsão",
-  adormecido: "Adormecido",
-  controlado: "Controlado",
-  incapacitado: "Incapacitado",
-  paralisado: "Paralisado",
-  transformado: "Transformado",
-  desatento: "Desatento",
-};
-
 export function PowerCard({
   power,
   onDelete,
@@ -260,28 +182,9 @@ export function PowerCard({
                       const opts = arrangement.effectOptions?.[effect.id];
                       const effectKey = `${arrangement.id}-${effect.id}`;
 
-                      const selections = (opts?.selections as Record<string, number>) || {};
                       const effectModifiers = arrangement.modifiers.filter(
                         (m) => m.appliesTo && m.appliesTo.includes(effect.id),
                       );
-
-                      const aflicaoBadges =
-                        effect.id === "aflicao"
-                          ? [
-                              (opts?.aflicaoResistencia as string | undefined)
-                                ? `Res: ${AFLICAO_RESISTENCIA_LABELS[opts.aflicaoResistencia as string] || opts.aflicaoResistencia}`
-                                : null,
-                              (opts?.aflicaoGrau1 as string | undefined)
-                                ? `G1: ${AFLICAO_CONDICAO_LABELS[opts.aflicaoGrau1 as string] || opts.aflicaoGrau1}`
-                                : null,
-                              (opts?.aflicaoGrau2 as string | undefined)
-                                ? `G2: ${AFLICAO_CONDICAO_LABELS[opts.aflicaoGrau2 as string] || opts.aflicaoGrau2}`
-                                : null,
-                              (opts?.aflicaoGrau3 as string | undefined)
-                                ? `G3: ${AFLICAO_CONDICAO_LABELS[opts.aflicaoGrau3 as string] || opts.aflicaoGrau3}`
-                                : null,
-                            ].filter(Boolean)
-                          : [];
 
                       const eAction = opts?.action || effect.action;
                       const eRange = opts?.range || effect.range;
@@ -331,26 +234,6 @@ export function PowerCard({
                                 duration={eDuration as DurationType} 
                                 className="grid grid-cols-1 gap-1"
                               />
-                              
-                              <div className="flex flex-wrap gap-1 justify-start">
-                                {Object.entries(selections).slice(0, 3).map(([key, val]) => (
-                                  <span
-                                    key={key}
-                                    className="px-1.5 py-0.5 text-[8px] font-bold bg-zinc-800 text-zinc-500 border border-white/5 uppercase shrink-0"
-                                  >
-                                    {SUB_LABEL_MAP[key] || key}:{val}
-                                  </span>
-                                ))}
-
-                                {aflicaoBadges.map((label) => (
-                                  <span
-                                    key={`${effect.id}-${label}`}
-                                    className="px-1.5 py-0.5 text-[8px] font-bold bg-blue-500/10 text-blue-300 border border-blue-500/20 uppercase shrink-0"
-                                  >
-                                    {label}
-                                  </span>
-                                ))}
-                              </div>
                             </div>
                           )}
 

@@ -23,7 +23,7 @@ export const SentidosOptions: FC<SentidosOptionsProps> = ({
         singular: "Ponto",
         plural: "Pontos",
       },
-      color: "blue",
+      color: "indigo",
       completeLabel: "Calibrado",
     }),
     [],

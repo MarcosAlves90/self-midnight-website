@@ -1,9 +1,9 @@
 "use client";
 
-import { FC, memo, useState, useMemo, useCallback, useDeferredValue } from "react";
+import { FC, memo, useState, useMemo, useCallback, useDeferredValue, useEffect } from "react";
 import { Modifier, ModifierInstance } from "./types";
 import { Tip } from "@/components/ui/tip";
-import { Plus, Trash2, Search } from "lucide-react";
+import { Plus, Trash2, Search, X, ArrowRight } from "lucide-react";
 
 interface EffectModifierManagerProps {
   effectId: string;
@@ -27,6 +27,19 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
     const [search, setSearch] = useState("");
     const [activeTab, setActiveTab] = useState<"extra" | "falha">("extra");
     const deferredSearch = useDeferredValue(search);
+
+    useEffect(() => {
+      if (!isAdding) return;
+
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === "Escape") {
+          setIsAdding(false);
+        }
+      };
+
+      window.addEventListener("keydown", onKeyDown);
+      return () => window.removeEventListener("keydown", onKeyDown);
+    }, [isAdding]);
 
     const effectModifiers = useMemo(() =>
       selectedModifierInstances.filter((inst) => {
@@ -78,41 +91,100 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
     }, [onAddModifier, effectId]);
 
     return (
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <h5 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-            Modificadores do Efeito
-          </h5>
-          <button
-            onClick={handleToggleAdding}
-            className={`p-1 transition-colors ${
-              isAdding
-                ? "bg-blue-500 text-white"
-                : "bg-blue-500/10 text-blue-400 hover:bg-blue-500/20"
-            }`}
-          >
-            <Plus className="h-3 w-3" />
-          </button>
-        </div>
+      <div className="space-y-2.5">
+        <button
+          type="button"
+          onClick={handleToggleAdding}
+          className="w-full h-10 px-3 border border-emerald-500/30 bg-emerald-950/30 hover:bg-emerald-900/40 hover:border-emerald-500/50 text-emerald-200 transition-all flex items-center justify-between group relative overflow-hidden"
+        >
+          <div className="absolute inset-0 bg-gradient-to-r from-emerald-500/0 via-emerald-500/10 to-emerald-500/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000" />
+          <span className="text-[10px] font-black uppercase tracking-[0.1em] flex items-center gap-2 relative z-10">
+            <Plus className="h-4 w-4 text-emerald-400 group-hover:text-emerald-300 transition-colors" />
+            Adicionar Modificadores
+          </span>
+          <span className="text-[9px] text-emerald-400/70 group-hover:text-emerald-300 uppercase tracking-[0.1em] flex items-center gap-1 relative z-10 transition-colors">
+            Abrir
+            <ArrowRight className="h-3 w-3 opacity-0 -ml-2 group-hover:opacity-100 group-hover:ml-0 transition-all" />
+          </span>
+        </button>
 
         {isAdding && (
-          <ModifierPickerPanel
-            activeTab={activeTab}
-            search={search}
-            onSelectTab={handleSelectTab}
-            onSearchChange={handleSearchChange}
-            onPick={handlePickModifier}
-            specific={specific}
-            normal={normal}
-          />
-        )}
+          <div
+            className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIsAdding(false);
+            }}
+          >
+            <div className="w-full max-w-5xl max-h-[90vh] overflow-hidden border border-emerald-500/30 bg-zinc-950 shadow-2xl flex flex-col animate-in zoom-in-95 duration-200">
+              <div className="h-12 px-4 border-b border-emerald-500/20 bg-emerald-950/20 flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2.5">
+                  <div className="h-6 w-6 rounded-none bg-emerald-950/50 flex items-center justify-center border border-emerald-500/30">
+                    <Plus className="h-3.5 w-3.5 text-emerald-400" />
+                  </div>
+                  <div>
+                    <h4 className="text-[11px] font-black uppercase tracking-[0.12em] text-emerald-100 leading-none">
+                      Adicionar Modificadores
+                    </h4>
+                  </div>
+                </div>
 
-        {/* List of active modifiers */}
-        <SelectedModifiersList
-          modifiers={effectModifiers}
-          onRemove={onRemoveModifier}
-          showEmpty={!isAdding}
-        />
+                <button
+                  type="button"
+                  onClick={() => setIsAdding(false)}
+                  className="h-7 w-7 border border-emerald-500/30 bg-emerald-950/30 text-emerald-400 hover:text-emerald-100 hover:bg-emerald-900/50 hover:border-emerald-500/50 transition-all flex items-center justify-center"
+                  aria-label="Fechar"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="p-4 sm:p-6 overflow-y-auto custom-scrollbar bg-gradient-to-b from-zinc-950 to-emerald-950/10">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Coluna da Esquerda: Catálogo */}
+                  <ModifierPickerPanel
+                    activeTab={activeTab}
+                    search={search}
+                    onSelectTab={handleSelectTab}
+                    onSearchChange={handleSearchChange}
+                    onPick={handlePickModifier}
+                    specific={specific}
+                    normal={normal}
+                  />
+
+                  {/* Coluna da Direita: Modificadores Selecionados */}
+                  <div className="space-y-4">
+                    <div className="space-y-1.5 border-b border-emerald-500/20 pb-4">
+                      <h5 className="text-[11px] font-black uppercase tracking-[0.15em] text-emerald-100 flex items-center gap-2">
+                        <span className="w-1 h-3 bg-emerald-500 inline-block"></span>
+                        Modificadores Ativos
+                      </h5>
+                      <p className="text-[10px] text-emerald-200/60 leading-relaxed max-w-2xl pl-3 border-l border-emerald-500/20">
+                        Modificadores que estão aplicados a este efeito.
+                      </p>
+                    </div>
+                    <div className="bg-background/40 border border-emerald-500/20 p-3 min-h-[200px]">
+                      <SelectedModifiersList
+                        modifiers={effectModifiers}
+                        onRemove={onRemoveModifier}
+                        showEmpty={true}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 border-t border-emerald-500/20 bg-emerald-950/20 flex justify-end shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsAdding(false)}
+                  className="h-9 px-6 bg-emerald-500 hover:bg-emerald-400 text-white text-[10px] font-black uppercase tracking-[0.1em] transition-colors flex items-center gap-2"
+                >
+                  Concluir
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   },
@@ -141,24 +213,24 @@ const ModifierPickButton = memo(
         onClick={() => onPick(modifier)}
         className={
           variant === "specific"
-            ? "w-full text-left p-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 transition-all group"
-            : "w-full text-left p-1.5 bg-muted/20 hover:bg-blue-500/10 border border-transparent hover:border-blue-500/20 transition-all group"
+            ? "w-full text-left p-2 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 transition-all group"
+            : "w-full text-left p-2 bg-muted/20 hover:bg-emerald-500/10 border border-transparent hover:border-emerald-500/20 transition-all group"
         }
       >
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-medium group-hover:text-blue-300 cursor-help underline decoration-dotted underline-offset-2">
+          <span className="text-[11px] font-black uppercase tracking-widest group-hover:text-emerald-300 cursor-help underline decoration-dotted underline-offset-2">
             {modifier.name}
           </span>
           <div className="flex flex-col items-end">
             <span
-              className={`text-[9px] font-mono leading-none ${
-                tone === "extra" ? "text-green-400" : "text-red-400"
+              className={`text-[10px] font-mono font-black leading-none ${
+                tone === "extra" ? "text-emerald-400" : "text-rose-400"
               }`}
             >
               {modifier.costPerRank > 0 ? "+" : ""}
               {modifier.costPerRank}
             </span>
-            <span className="text-[7px] font-bold opacity-50 text-white">
+            <span className="text-[8px] font-black uppercase tracking-widest opacity-50 text-white">
               {modifier.isFlat ? "PF" : "PP"}
             </span>
           </div>
@@ -190,83 +262,95 @@ const ModifierPickerPanel = memo(
     onSearchChange,
     onPick,
   }: ModifierPickerPanelProps) => (
-    <div className="p-2 bg-background/40 border border-blue-500/20 space-y-2 animate-in fade-in slide-in-from-top-1">
-      <div className="flex gap-1">
-        <button
-          onClick={() => onSelectTab("extra")}
-          className={`flex-1 py-1 text-[9px] font-bold uppercase tracking-tighter transition-colors ${
-            activeTab === "extra"
-              ? "bg-green-500/20 text-green-400 border border-green-500/30"
-              : "bg-muted/20 text-muted-foreground border border-transparent"
-          }`}
-        >
-          Extras
-        </button>
-        <button
-          onClick={() => onSelectTab("falha")}
-          className={`flex-1 py-1 text-[9px] font-bold uppercase tracking-tighter transition-colors ${
-            activeTab === "falha"
-              ? "bg-red-500/20 text-red-400 border border-red-500/30"
-              : "bg-muted/20 text-muted-foreground border border-transparent"
-          }`}
-        >
-          Falhas
-        </button>
+    <div className="space-y-4">
+      <div className="space-y-1.5 border-b border-emerald-500/20 pb-4">
+        <h5 className="text-[11px] font-black uppercase tracking-[0.15em] text-emerald-100 flex items-center gap-2">
+          <span className="w-1 h-3 bg-emerald-500 inline-block"></span>
+          Catálogo de Modificadores
+        </h5>
+        <p className="text-[10px] text-emerald-200/60 leading-relaxed max-w-2xl pl-3 border-l border-emerald-500/20">
+          Selecione extras para melhorar o efeito ou falhas para reduzir seu custo.
+        </p>
       </div>
-      <div className="relative">
-        <Search className="absolute left-2 top-1.5 h-3 w-3 text-muted-foreground" />
-        <input
-          type="text"
-          placeholder="Buscar..."
-          value={search}
-          onChange={(e) => onSearchChange(e.target.value)}
-          className="w-full pl-7 pr-2 py-1 bg-background/50 border border-border/30 text-xs focus:outline-none focus:border-blue-500/50"
-        />
-      </div>
-      <div className="max-h-48 overflow-y-auto space-y-3 pr-1 custom-scrollbar">
-        {specific.length > 0 && (
-          <div className="space-y-1">
-            <p className="text-[9px] text-blue-400 font-bold uppercase tracking-tighter px-1">
-              Específicos do Efeito
-            </p>
-            <div className="space-y-1">
-              {specific.map((m) => (
-                <ModifierPickButton
-                  key={m.id}
-                  modifier={m}
-                  onPick={onPick}
-                  tone={activeTab === "extra" ? "extra" : "falha"}
-                  variant="specific"
-                />
-              ))}
-            </div>
-          </div>
-        )}
 
-        {normal.length > 0 && (
-          <div className="space-y-1">
-            <p className="text-[9px] text-muted-foreground font-bold uppercase tracking-tighter px-1 pt-1">
-              Modificadores Comuns
-            </p>
-            <div className="space-y-1">
-              {normal.map((m) => (
-                <ModifierPickButton
-                  key={m.id}
-                  modifier={m}
-                  onPick={onPick}
-                  tone={activeTab === "extra" ? "extra" : "falha"}
-                  variant="common"
-                />
-              ))}
+      <div className="p-3 bg-background/40 border border-emerald-500/20 space-y-3">
+        <div className="flex gap-1">
+          <button
+            onClick={() => onSelectTab("extra")}
+            className={`flex-1 py-1.5 text-[10px] font-black uppercase tracking-widest transition-colors ${
+              activeTab === "extra"
+                ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                : "bg-muted/20 text-muted-foreground border border-transparent hover:bg-muted/30"
+            }`}
+          >
+            Extras
+          </button>
+          <button
+            onClick={() => onSelectTab("falha")}
+            className={`flex-1 py-1.5 text-[10px] font-black uppercase tracking-widest transition-colors ${
+              activeTab === "falha"
+                ? "bg-rose-500/20 text-rose-400 border border-rose-500/30"
+                : "bg-muted/20 text-muted-foreground border border-transparent hover:bg-muted/30"
+            }`}
+          >
+            Falhas
+          </button>
+        </div>
+        <div className="relative">
+          <Search className="absolute left-2.5 top-2 h-4 w-4 text-muted-foreground" />
+          <input
+            type="text"
+            placeholder="Buscar modificador..."
+            value={search}
+            onChange={(e) => onSearchChange(e.target.value)}
+            className="w-full pl-8 pr-3 py-1.5 bg-background/50 border border-border/30 text-xs focus:outline-none focus:border-emerald-500/50 transition-colors"
+          />
+        </div>
+        <div className="max-h-64 overflow-y-auto space-y-4 pr-1 custom-scrollbar">
+          {specific.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[10px] text-emerald-400 font-black uppercase tracking-widest px-1">
+                Específicos do Efeito
+              </p>
+              <div className="space-y-1">
+                {specific.map((m) => (
+                  <ModifierPickButton
+                    key={m.id}
+                    modifier={m}
+                    onPick={onPick}
+                    tone={activeTab === "extra" ? "extra" : "falha"}
+                    variant="specific"
+                  />
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {specific.length === 0 && normal.length === 0 && (
-          <div className="text-center py-4 text-[10px] text-muted-foreground">
-            Nenhum modificador encontrado
-          </div>
-        )}
+          {normal.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[10px] text-muted-foreground font-black uppercase tracking-widest px-1 pt-2">
+                Modificadores Comuns
+              </p>
+              <div className="space-y-1">
+                {normal.map((m) => (
+                  <ModifierPickButton
+                    key={m.id}
+                    modifier={m}
+                    onPick={onPick}
+                    tone={activeTab === "extra" ? "extra" : "falha"}
+                    variant="common"
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {specific.length === 0 && normal.length === 0 && (
+            <div className="text-center py-6 text-[11px] font-medium text-muted-foreground">
+              Nenhum modificador encontrado
+            </div>
+          )}
+        </div>
       </div>
     </div>
   ),

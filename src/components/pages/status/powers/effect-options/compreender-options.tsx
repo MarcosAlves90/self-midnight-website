@@ -23,7 +23,7 @@ export const CompreenderOptions: FC<CompreenderOptionsProps> = ({
         singular: "Graduação",
         plural: "Graduações",
       },
-      color: "purple",
+      color: "violet",
       completeLabel: "Totalizado",
     }),
     [],
