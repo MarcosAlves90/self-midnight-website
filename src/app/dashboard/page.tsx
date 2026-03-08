@@ -107,14 +107,14 @@ function DashboardBackground({ display }: { display: string }) {
       <div className="absolute top-0 right-0 text-[15vw] font-black tracking-tighter text-primary/5 select-none leading-none uppercase italic transition-all duration-1000">
         {display}
       </div>
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:60px_60px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_0%,#000_70%,transparent_100%)]" />
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-size-[60px_60px] mask-[radial-gradient(ellipse_80%_50%_at_50%_0%,#000_70%,transparent_100%)]" />
     </div>
   );
 }
 
 function ScanlineOverlay() {
   return (
-    <div className="pointer-events-none fixed inset-0 z-50 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.05)_50%),linear-gradient(90deg,rgba(255,0,0,0.01),rgba(0,255,0,0.005),rgba(0,0,255,0.01))] bg-[size:100%_4px,3px_100%] opacity-20" />
+    <div className="pointer-events-none fixed inset-0 z-50 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.05)_50%),linear-gradient(90deg,rgba(255,0,0,0.01),rgba(0,255,0,0.005),rgba(0,0,255,0.01))] bg-size-[100%_4px,3px_100%] opacity-20" />
   );
 }
 
@@ -176,7 +176,7 @@ function HeroSection({
 
   return (
     <div className="relative h-full overflow-hidden bg-muted/10 backdrop-blur-md border border-primary/10 p-6 md:p-10 shadow-2xl shadow-primary/5 group">
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:32px_32px] opacity-50 pointer-events-none" />
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-size-[32px_32px] opacity-50 pointer-events-none" />
 
       {/* Decorative corner elements */}
       <div className="absolute top-0 left-0 w-16 h-16 border-t-2 border-l-2 border-primary/20 group-hover:border-primary/40 transition-colors" />
@@ -432,7 +432,7 @@ function RecentDossiersList({
     return (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {[1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-[300px] rounded-xl" />
+          <Skeleton key={i} className="h-75 rounded-xl" />
         ))}
       </div>
     );

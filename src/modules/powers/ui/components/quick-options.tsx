@@ -56,12 +56,12 @@ export const QuickEffectOptions = memo(
           onClick={() => setIsBaseOpen(true)}
           className="w-full h-10 px-3 border border-indigo-500/30 bg-indigo-950/30 hover:bg-indigo-900/40 hover:border-indigo-500/50 text-indigo-200 transition-all flex items-center justify-between group relative overflow-hidden"
         >
-          <div className="absolute inset-0 bg-gradient-to-r from-indigo-500/0 via-indigo-500/10 to-indigo-500/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000" />
-          <span className="text-[10px] font-black uppercase tracking-[0.1em] flex items-center gap-2 relative z-10">
+          <div className="absolute inset-0 bg-linear-to-r from-indigo-500/0 via-indigo-500/10 to-indigo-500/0 -translate-x-full group-hover:translate-x-full transition-transform duration-1000" />
+          <span className="text-[10px] font-black uppercase tracking-widest flex items-center gap-2 relative z-10">
             <Settings2 className="h-4 w-4 text-indigo-400 group-hover:text-indigo-300 transition-colors" />
             Configuração do Efeito
           </span>
-          <span className="text-[9px] text-indigo-400/70 group-hover:text-indigo-300 uppercase tracking-[0.1em] flex items-center gap-1 relative z-10 transition-colors">
+          <span className="text-[9px] text-indigo-400/70 group-hover:text-indigo-300 uppercase tracking-widest flex items-center gap-1 relative z-10 transition-colors">
             Abrir
             <ArrowRight className="h-3 w-3 opacity-0 -ml-2 group-hover:opacity-100 group-hover:ml-0 transition-all" />
           </span>
@@ -69,7 +69,7 @@ export const QuickEffectOptions = memo(
 
         {isClient && isBaseOpen && createPortal(
           <div
-            className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200"
+            className="fixed inset-0 z-120 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200"
             onClick={(e) => {
               if (e.target === e.currentTarget) setIsBaseOpen(false);
             }}
@@ -97,7 +97,7 @@ export const QuickEffectOptions = memo(
                 </button>
               </div>
 
-              <div className="p-4 sm:p-6 overflow-y-auto custom-scrollbar bg-gradient-to-b from-zinc-950 to-indigo-950/10">
+              <div className="p-4 sm:p-6 overflow-y-auto custom-scrollbar bg-linear-to-b from-zinc-950 to-indigo-950/10">
                 <div className="space-y-6">
                   <div className="space-y-1.5 border-b border-indigo-500/20 pb-4">
                     <h5 className="text-[11px] font-black uppercase tracking-[0.15em] text-indigo-100 flex items-center gap-2">
@@ -113,7 +113,7 @@ export const QuickEffectOptions = memo(
                     {/* Nome e Graduação na mesma linha */}
                     <div className="grid grid-cols-1 sm:grid-cols-[1fr_90px] gap-4">
                       <div className="space-y-1.5">
-                        <label className="text-[9px] font-black text-indigo-200/70 uppercase tracking-[0.1em]">
+                        <label className="text-[9px] font-black text-indigo-200/70 uppercase tracking-widest">
                           Nome do Efeito Individual
                         </label>
                         <FormInput
@@ -126,7 +126,7 @@ export const QuickEffectOptions = memo(
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <label className="text-[9px] font-black text-indigo-200/70 uppercase tracking-[0.1em]">
+                        <label className="text-[9px] font-black text-indigo-200/70 uppercase tracking-widest">
                           Ranks
                         </label>
                         <FormInput
@@ -146,7 +146,7 @@ export const QuickEffectOptions = memo(
                     {/* Novos Selects de Ação, Alcance e Duração por Efeito */}
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 py-4 border-y border-indigo-500/10">
                       <div className="space-y-1.5">
-                        <label className="text-[9px] font-black text-indigo-200/70 uppercase tracking-[0.1em] flex items-center gap-1.5">
+                        <label className="text-[9px] font-black text-indigo-200/70 uppercase tracking-widest flex items-center gap-1.5">
                           <Zap className="h-3 w-3" /> Ação
                         </label>
                         <select
@@ -165,7 +165,7 @@ export const QuickEffectOptions = memo(
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="text-[9px] font-black text-indigo-200/70 uppercase tracking-[0.1em] flex items-center gap-1.5">
+                        <label className="text-[9px] font-black text-indigo-200/70 uppercase tracking-widest flex items-center gap-1.5">
                           <ArrowRight className="h-3 w-3" /> Alcance
                         </label>
                         <select
@@ -184,7 +184,7 @@ export const QuickEffectOptions = memo(
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="text-[9px] font-black text-indigo-200/70 uppercase tracking-[0.1em] flex items-center gap-1.5">
+                        <label className="text-[9px] font-black text-indigo-200/70 uppercase tracking-widest flex items-center gap-1.5">
                           <Settings2 className="h-3 w-3" /> Duração
                         </label>
                         <select
@@ -205,7 +205,7 @@ export const QuickEffectOptions = memo(
 
                     {/* Descrição Narrativa abaixo */}
                     <div className="space-y-1.5">
-                      <label className="text-[9px] font-black text-indigo-200/70 uppercase tracking-[0.1em]">
+                      <label className="text-[9px] font-black text-indigo-200/70 uppercase tracking-widest">
                         Descrição Narrativa
                       </label>
                       <textarea
@@ -214,7 +214,7 @@ export const QuickEffectOptions = memo(
                         onChange={(e) =>
                           onUpdate({ ...options, description: e.target.value })
                         }
-                        className="w-full bg-background/50 border border-indigo-500/20 p-3 text-[11px] focus:ring-1 focus:ring-indigo-500/40 min-h-[80px] resize-none transition-all placeholder:text-white/10"
+                        className="w-full bg-background/50 border border-indigo-500/20 p-3 text-[11px] focus:ring-1 focus:ring-indigo-500/40 min-h-20 resize-none transition-all placeholder:text-white/10"
                       />
                     </div>
                   </div>
@@ -225,7 +225,7 @@ export const QuickEffectOptions = memo(
                 <button
                   type="button"
                   onClick={() => setIsBaseOpen(false)}
-                  className="h-9 px-6 bg-indigo-500 hover:bg-indigo-400 text-white text-[10px] font-black uppercase tracking-[0.1em] transition-colors flex items-center gap-2"
+                  className="h-9 px-6 bg-indigo-500 hover:bg-indigo-400 text-white text-[10px] font-black uppercase tracking-widest transition-colors flex items-center gap-2"
                 >
                   Concluir
                 </button>
@@ -241,12 +241,12 @@ export const QuickEffectOptions = memo(
             onClick={() => setIsSpecificModalOpen(true)}
             className="w-full h-10 px-3 border border-zinc-700/50 bg-zinc-900/50 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-200 transition-all flex items-center justify-between group relative overflow-hidden"
           >
-            <div className="absolute inset-0 bg-gradient-to-r from-zinc-800/0 via-zinc-700/10 to-zinc-800/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000" />
-            <span className="text-[10px] font-black uppercase tracking-[0.1em] flex items-center gap-2 relative z-10">
+            <div className="absolute inset-0 bg-linear-to-r from-zinc-800/0 via-zinc-700/10 to-zinc-800/0 -translate-x-full group-hover:translate-x-full transition-transform duration-1000" />
+            <span className="text-[10px] font-black uppercase tracking-widest flex items-center gap-2 relative z-10">
               <SlidersHorizontal className="h-4 w-4 text-zinc-400 group-hover:text-zinc-200 transition-colors" />
               Configurações Específicas
             </span>
-            <span className="text-[9px] text-zinc-500 group-hover:text-zinc-400 uppercase tracking-[0.1em] flex items-center gap-1 relative z-10 transition-colors">
+            <span className="text-[9px] text-zinc-500 group-hover:text-zinc-400 uppercase tracking-widest flex items-center gap-1 relative z-10 transition-colors">
               Abrir
               <ArrowRight className="h-3 w-3 opacity-0 -ml-2 group-hover:opacity-100 group-hover:ml-0 transition-all" />
             </span>
@@ -255,7 +255,7 @@ export const QuickEffectOptions = memo(
 
         {isClient && isSpecificModalOpen && hasSpecificOptions && createPortal(
           <div
-            className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200"
+            className="fixed inset-0 z-120 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200"
             onClick={(e) => {
               if (e.target === e.currentTarget) setIsSpecificModalOpen(false);
             }}
@@ -283,7 +283,7 @@ export const QuickEffectOptions = memo(
                 </button>
               </div>
 
-              <div className="p-4 sm:p-6 overflow-y-auto custom-scrollbar bg-gradient-to-b from-zinc-950 to-zinc-900/20">
+              <div className="p-4 sm:p-6 overflow-y-auto custom-scrollbar bg-linear-to-b from-zinc-950 to-zinc-900/20">
                 <EffectSpecificOptions
                   effectId={effect.id}
                   options={options}
@@ -296,7 +296,7 @@ export const QuickEffectOptions = memo(
                 <button
                   type="button"
                   onClick={() => setIsSpecificModalOpen(false)}
-                  className="h-9 px-6 bg-zinc-100 hover:bg-white text-zinc-950 text-[10px] font-black uppercase tracking-[0.1em] transition-colors flex items-center gap-2"
+                  className="h-9 px-6 bg-zinc-100 hover:bg-white text-zinc-950 text-[10px] font-black uppercase tracking-widest transition-colors flex items-center gap-2"
                 >
                   Concluir
                 </button>
