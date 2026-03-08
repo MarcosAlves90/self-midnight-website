@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useRef, useEffect } from "react";
 import {
   Dialog,
   DialogContent,
@@ -23,6 +24,15 @@ export function NewCharacterDialog({
   onCharacterCreated,
 }: NewCharacterDialogProps) {
   const router = useRouter();
+  const randomRef = useRef<string>(
+    Math.random().toString(36).substring(2, 6).toUpperCase(),
+  );
+
+  useEffect(() => {
+    if (open) {
+      randomRef.current = Math.random().toString(36).substring(2, 6).toUpperCase();
+    }
+  }, [open]);
 
   const handleSuccess = (characterId: string) => {
     onOpenChange(false);
@@ -69,7 +79,7 @@ export function NewCharacterDialog({
             Status: Aguardando Entrada de Dados
           </span>
           <span className="text-[8px] font-mono uppercase tracking-tighter">
-            Ref: REG-{Math.random().toString(36).substring(2, 6).toUpperCase()}
+            Ref: REG-{randomRef}
           </span>
         </div>
       </DialogContent>

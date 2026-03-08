@@ -70,16 +70,15 @@ function useBackgroundRotation(texts: string[], intervalMs = 5000) {
  * Hook para simular dados dinâmicos de um terminal operacional.
  */
 function useTerminalStatus() {
-  const [status, setStatus] = useState({
+  const [status, setStatus] = useState(() => ({
     latency: 14,
     encryption: "AES-256",
-    terminalId: "",
-  });
+    terminalId: Math.random().toString(36).substring(7).toUpperCase(),
+  }));
 
   useEffect(() => {
     const generateId = () =>
       Math.random().toString(36).substring(7).toUpperCase();
-    setStatus((prev) => ({ ...prev, terminalId: generateId() }));
 
     const interval = setInterval(() => {
       setStatus((prev) => ({
@@ -98,7 +97,7 @@ function useTerminalStatus() {
   }, []);
 
   return status;
-}
+} 
 
 // --- Sub-components ---
 

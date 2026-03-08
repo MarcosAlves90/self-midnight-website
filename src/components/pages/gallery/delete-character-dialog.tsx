@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -26,10 +26,14 @@ export function DeleteCharacterDialog({
   heroName,
   isDeleting = false,
 }: DeleteCharacterDialogProps) {
-  const [refId, setRefId] = useState("");
+  const refId = useRef<string>(
+    Math.random().toString(36).substring(2, 6).toUpperCase(),
+  );
 
   useEffect(() => {
-    setRefId(Math.random().toString(36).substring(2, 6).toUpperCase());
+    if (open) {
+      refId.current = Math.random().toString(36).substring(2, 6).toUpperCase();
+    }
   }, [open]);
 
   return (

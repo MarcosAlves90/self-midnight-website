@@ -18,12 +18,15 @@ export function useEditableValue(
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const lastEmittedValueRef = useRef(initialValue);
 
-  // Sincroniza com valor externoapenas se não houver edição local ativa
+  // Sincroniza com valor externo apenas se não houver edição local ativa
   useEffect(() => {
     if (!isDirtyRef.current || initialValue !== lastEmittedValueRef.current) {
-      setValue(initialValue);
-      setInputValue(initialValue.toString());
-      lastEmittedValueRef.current = initialValue;
+      const id = setTimeout(() => {
+        setValue(initialValue);
+        setInputValue(initialValue.toString());
+        lastEmittedValueRef.current = initialValue;
+      }, 0);
+      return () => clearTimeout(id);
     }
   }, [initialValue]);
 

@@ -180,6 +180,9 @@ export default function AdvancedStatus() {
   const { powerLevel, updatePowerLevel, extraPoints, updateExtraPoints } =
     useStatusContext();
 
+  const { markFieldDirty, state } = useCharacterSheet();
+  const { defenses, updateDefense } = useDefenses();
+
   const [isEditMode, setIsEditMode] = useState(false);
 
   // Editable values
@@ -218,9 +221,6 @@ export default function AdvancedStatus() {
 
   const totalPowerPoints = powerLevel * 15 + extraPoints;
 
-  // Defense points (persisted via DefensesContext)
-  const { markFieldDirty, state } = useCharacterSheet();
-  const { defenses, updateDefense } = useDefenses();
 
   const apararState = useEditableValue(
     defenses.aparar,

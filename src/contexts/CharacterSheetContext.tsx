@@ -290,7 +290,7 @@ export function CharacterSheetProvider({
     setConflict(null);
   }, [conflict]);
 
-  const characterIdRef = useRef<string | null>(null);
+  const [loadedCharacterId, setLoadedCharacterId] = useState<string | null>(null);
   const lastSyncedRef = useRef<string | null>(null);
   const stateRef = useRef<CharacterSheetState | null>(null);
 
@@ -301,19 +301,20 @@ export function CharacterSheetProvider({
   // Initialize and sync state from selectedCharacter
   useEffect(() => {
     if (!selectedCharacter) {
-      setState(null);
-      characterIdRef.current = null;
+      setLoadedCharacterId(null);
       lastSyncedRef.current = null;
+      // schedule state reset to avoid synchronous setState in effect
+      setTimeout(() => setState(null), 0);
       return;
     }
 
-    const idChanged = characterIdRef.current !== selectedCharacter.id;
+    const idChanged = loadedCharacterId !== selectedCharacter.id;
     const currentHash = buildCharacterFingerprint(selectedCharacter);
     const dataChanged = lastSyncedRef.current !== currentHash;
 
     if (!idChanged && !dataChanged) return;
 
-    characterIdRef.current = selectedCharacter.id;
+    setLoadedCharacterId(selectedCharacter.id);
     lastSyncedRef.current = currentHash;
 
     setState((prev) => {
@@ -377,12 +378,12 @@ export function CharacterSheetProvider({
     });
 
     if (idChanged) setDirtyFields(new Set());
-  }, [selectedCharacter, dirtyFields]);
+  }, [selectedCharacter, dirtyFields, loadedCharacterId]);
 
   const isReady = useMemo(() => {
     if (!selectedCharacter) return false;
-    return state !== null && characterIdRef.current === selectedCharacter.id;
-  }, [state, selectedCharacter]);
+    return state !== null && loadedCharacterId === selectedCharacter.id;
+  }, [state, selectedCharacter, loadedCharacterId]);
 
 
   const updateIdentity = useCallback(
