@@ -196,10 +196,9 @@ const CharacterGallery = React.memo(function CharacterGallery() {
     currentFolderId,
     isAdminMode,
     targetUserId,
-    ownUserId,
     folderVisibility,
+    isViewingOtherUser,
   ]);
-
   const filteredCharacters = useMemo(() => {
     if (isAdminMode && !targetUserId) return [];
     const q = searchQuery.toLowerCase();

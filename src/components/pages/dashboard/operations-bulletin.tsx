@@ -35,14 +35,14 @@ export function OperationsBulletin({
   const [news2, setNews2] = useState<NewsItem>(INITIAL_NEWS_2);
   const [fade1, setFade1] = useState(true);
   const [fade2, setFade2] = useState(true);
-  const [terminalId, setTerminalId] = useState("SEV-000-INF");
+  const [terminalId, setTerminalId] = useState(() =>
+    `SEV-${Math.floor(100 + Math.random() * 900)}-INF`,
+  );
 
   const news1Ref = useRef<NewsItem>(INITIAL_NEWS_1);
   const news2Ref = useRef<NewsItem>(INITIAL_NEWS_2);
 
   useEffect(() => {
-    setTerminalId(`SEV-${Math.floor(100 + Math.random() * 900)}-INF`);
-
     const interval1 = setInterval(() => {
       setFade1(false);
       setTimeout(() => {

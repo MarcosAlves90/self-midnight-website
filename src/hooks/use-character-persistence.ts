@@ -46,11 +46,15 @@ export function useCharacterPersistence(
     | null
   >(null);
 
-  // Initialize repo immediately when userId is available, and recreate if userId changes
-  if (userId && (!repoRef.current || repoRef.current.userId !== userId)) {
-    repoRef.current = new FirebaseCharacterRepository(userId);
-    persistenceManagerRef.current = new PersistenceManager(userId);
-  }
+  // Initialize repo when userId changes
+  useEffect(() => {
+    if (userId) {
+      if (!repoRef.current || repoRef.current.userId !== userId) {
+        repoRef.current = new FirebaseCharacterRepository(userId);
+        persistenceManagerRef.current = new PersistenceManager(userId);
+      }
+    }
+  }, [userId]);
 
   useEffect(() => {
     // instantiate autosave service when userId/characterId available

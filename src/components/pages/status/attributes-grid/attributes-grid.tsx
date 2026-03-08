@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState, useEffect, useCallback } from "react";
+import { memo, useRef, useEffect, useCallback } from "react";
 import { Lock } from "lucide-react";
 import { EditToggle } from "@/components/ui/edit-toggle";
 import { Tip } from "@/components/ui/tip";
@@ -20,11 +20,11 @@ const AttributesGrid = memo(function AttributesGrid({
   | "onBiotypesChange"
 > = {}) {
   const [isEditMode, setIsEditMode] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const mountedRef = useRef(false);
   const { attributes, updateAttributes } = useAttributesContext();
 
   useEffect(() => {
-    setMounted(true);
+    mountedRef.current = true;
   }, []);
 
   const isEditable = editable && isEditMode && !disabled;
@@ -76,18 +76,8 @@ const AttributesGrid = memo(function AttributesGrid({
     </div>
   );
 
-  if (!mounted) {
-    return (
-      <div className="bg-muted/50 rounded-none p-6 border border-white/5">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-semibold">Atributos</h3>
-          <div className="p-2 rounded bg-muted-foreground/20 text-muted-foreground">
-            <Lock className="w-4 h-4" />
-          </div>
-        </div>
-        {renderCards(true)}
-      </div>
-    );
+  if (!mountedRef.current) {
+    return null;
   }
 
   return (

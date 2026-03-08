@@ -39,7 +39,6 @@ export const StatField: React.FC<StatFieldProps> = ({
     (v: string) => {
       if (fieldKey) {
         // The typed mapping from field -> value is dynamic here; cast safely and keep the rule narrow
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         updateIdentity(fieldKey as any, v as any);
       } else if (parentOnChange) {
         parentOnChange(v);

@@ -20,12 +20,9 @@ export const QuickEffectOptions = memo(
   ({ effect, options, rank, onUpdate }: QuickEffectOptionsProps) => {
     const [isBaseOpen, setIsBaseOpen] = useState(false);
     const [isSpecificModalOpen, setIsSpecificModalOpen] = useState(false);
-    const [isClient, setIsClient] = useState(false);
+    const isClient = typeof window !== "undefined";
     const hasSpecificOptions = !!EFFECT_OPTIONS_REGISTRY[effect.id]?.component;
 
-    useEffect(() => {
-      setIsClient(true);
-    }, []);
 
     useEffect(() => {
       if (!isSpecificModalOpen && !isBaseOpen) return;

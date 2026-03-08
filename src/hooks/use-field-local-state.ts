@@ -34,8 +34,11 @@ export function useFieldLocalState(
   useEffect(() => {
     const ext = String(externalValue ?? "");
     if (!isDirtyRef.current || lastCommittedValueRef.current !== ext) {
-      setValue(ext);
-      lastCommittedValueRef.current = ext;
+      const id = setTimeout(() => {
+        setValue(ext);
+        lastCommittedValueRef.current = ext;
+      }, 0);
+      return () => clearTimeout(id);
     }
   }, [externalValue]);
 

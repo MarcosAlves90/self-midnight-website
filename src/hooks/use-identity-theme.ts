@@ -11,11 +11,6 @@ import {
  * Centraliza a lógica de cores para garantir consistência entre o Card e o ColorPicker.
  */
 export function useIdentityTheme(color: string) {
-  useEffect(() => {
-    if (!color) return;
-    updateThemeVariables(color);
-  }, [color]);
-
   const updateThemeVariables = (newColor: string) => {
     const root = document.documentElement;
     const contrastText = getContrastColor(newColor);
@@ -30,6 +25,11 @@ export function useIdentityTheme(color: string) {
     root.style.setProperty("--identity-contrast-text", contrastText);
     root.style.setProperty("--identity-accent-color", accentColor);
   };
+
+  useEffect(() => {
+    if (!color) return;
+    updateThemeVariables(color);
+  }, [color]);
 
   return { updateThemeImmediately: updateThemeVariables };
 }

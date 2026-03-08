@@ -17,12 +17,15 @@ export function useIdentityField<
 
   useEffect(() => {
     // sync once in case initial value changed before mount
-    setValue(getCurrent());
+    const id = setTimeout(() => setValue(getCurrent()), 0);
     // Subscribe to field updates
     const unsub = actions.subscribeToField(String(field), () => {
       setValue(getCurrent());
     });
-    return unsub;
+    return () => {
+      clearTimeout(id);
+      unsub();
+    };
   }, [actions, field, getCurrent]);
 
   return value;
