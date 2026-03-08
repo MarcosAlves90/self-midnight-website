@@ -167,7 +167,7 @@ export function OperationsBulletin({
           Boletim de Operações
         </CardTitle>
       </CardHeader>
-      <CardContent className="min-h-[150px] flex flex-col px-4 pb-4">
+      <CardContent className="min-h-37.5 flex flex-col px-4 pb-4">
         {content}
 
         <div className="pt-3 mt-4 border-t border-primary/10">

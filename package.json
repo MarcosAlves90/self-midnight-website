@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint --ext .ts,.tsx --max-warnings=0 src",
     "format": "prettier --write .",
-    "knip": "knip"
+    "knip": "knip",
+    "type": "tsc --noEmit"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.15",

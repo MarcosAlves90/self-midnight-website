@@ -1,11 +1,10 @@
 "use client";
 
-import { memo, useRef, useEffect, useCallback } from "react";
-import { Lock } from "lucide-react";
+import { memo, useCallback, useState } from "react";
 import { EditToggle } from "@/components/ui/edit-toggle";
 import { Tip } from "@/components/ui/tip";
 import { AttributeCard } from "./attribute-card";
-import { AttributesGridProps, Attribute } from "./types";
+import { type AttributesGridProps, type Attribute } from "./types";
 import { DEFAULT_INPUT_LIMITS, INITIAL_ATTRIBUTES } from "./constants";
 import { useAttributesContext } from "@/contexts/AttributesContext";
 
@@ -20,12 +19,7 @@ const AttributesGrid = memo(function AttributesGrid({
   | "onBiotypesChange"
 > = {}) {
   const [isEditMode, setIsEditMode] = useState(false);
-  const mountedRef = useRef(false);
   const { attributes, updateAttributes } = useAttributesContext();
-
-  useEffect(() => {
-    mountedRef.current = true;
-  }, []);
 
   const isEditable = editable && isEditMode && !disabled;
 
@@ -76,10 +70,6 @@ const AttributesGrid = memo(function AttributesGrid({
     </div>
   );
 
-  if (!mountedRef.current) {
-    return null;
-  }
-
   return (
     <div className="bg-muted/50 rounded-none p-6 border border-white/5">
       <div className="flex items-center justify-between mb-4">
@@ -101,8 +91,8 @@ const AttributesGrid = memo(function AttributesGrid({
             Atributos
           </h3>
         </Tip>
-        <EditToggle 
-          isActive={isEditMode} 
+        <EditToggle
+          isActive={isEditMode}
           onToggle={toggleEditMode}
           activeTitle="Desativar modo de edição"
           inactiveTitle="Ativar modo de edição"

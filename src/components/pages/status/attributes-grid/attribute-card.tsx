@@ -124,7 +124,7 @@ export const AttributeCard = memo(function AttributeCard({
       className={`bg-muted/50 p-2 border-l-2 ${colorClasses.border} ${disabled ? "opacity-50 cursor-not-allowed" : ""} relative flex items-center justify-between gap-2`}
     >
       <div className="flex items-center gap-2">
-        <div className="flex flex-col min-w-[3rem]">
+        <div className="flex flex-col min-w-12">
           {description ? (
             <Tip
               content={<div className="max-w-xs text-xs">{description}</div>}
@@ -145,7 +145,7 @@ export const AttributeCard = memo(function AttributeCard({
       </div>
 
       <div className="flex items-center gap-3">
-        <div className="text-xl font-bold min-w-[1.5rem] text-center">
+        <div className="text-xl font-bold min-w-6 text-center">
           {total}
         </div>
 

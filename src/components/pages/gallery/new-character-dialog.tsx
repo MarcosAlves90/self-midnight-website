@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useEffect } from "react";
+import { useId, useMemo } from "react";
 import {
   Dialog,
   DialogContent,
@@ -24,15 +24,16 @@ export function NewCharacterDialog({
   onCharacterCreated,
 }: NewCharacterDialogProps) {
   const router = useRouter();
-  const randomRef = useRef<string>(
-    Math.random().toString(36).substring(2, 6).toUpperCase(),
+  const dialogId = useId();
+  const randomRef = useMemo(
+    () =>
+      dialogId
+        .replace(/[^a-zA-Z0-9]/g, "")
+        .slice(-4)
+        .padStart(4, "0")
+        .toUpperCase(),
+    [dialogId],
   );
-
-  useEffect(() => {
-    if (open) {
-      randomRef.current = Math.random().toString(36).substring(2, 6).toUpperCase();
-    }
-  }, [open]);
 
   const handleSuccess = (characterId: string) => {
     onOpenChange(false);
@@ -47,7 +48,7 @@ export function NewCharacterDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="sm:max-w-[450px] p-0 overflow-hidden border-primary/20 bg-card"
+        className="sm:max-w-112.5 p-0 overflow-hidden border-primary/20 bg-card"
         onCloseAutoFocus={(e) => e.preventDefault()}
       >
         <div className="absolute top-0 left-0 w-full h-1 bg-primary/50" />

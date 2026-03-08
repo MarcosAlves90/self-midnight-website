@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useId, useMemo } from "react";
 import {
   Dialog,
   DialogContent,
@@ -26,20 +26,21 @@ export function DeleteCharacterDialog({
   heroName,
   isDeleting = false,
 }: DeleteCharacterDialogProps) {
-  const refId = useRef<string>(
-    Math.random().toString(36).substring(2, 6).toUpperCase(),
+  const dialogId = useId();
+  const refId = useMemo(
+    () =>
+      dialogId
+        .replace(/[^a-zA-Z0-9]/g, "")
+        .slice(-4)
+        .padStart(4, "0")
+        .toUpperCase(),
+    [dialogId],
   );
-
-  useEffect(() => {
-    if (open) {
-      refId.current = Math.random().toString(36).substring(2, 6).toUpperCase();
-    }
-  }, [open]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="sm:max-w-[400px] p-0 overflow-hidden border-destructive/20 bg-card"
+        className="sm:max-w-100 p-0 overflow-hidden border-destructive/20 bg-card"
         onCloseAutoFocus={(e) => e.preventDefault()}
       >
         <div className="absolute top-0 left-0 w-full h-1 bg-destructive/50" />
@@ -64,7 +65,7 @@ export function DeleteCharacterDialog({
         <div className="p-6 pt-4 space-y-4">
           <div className="bg-muted/30 rounded border border-destructive/20 p-4">
             <div className="flex items-start gap-3">
-              <Trash2 className="w-5 h-5 text-destructive mt-0.5 flex-shrink-0" />
+              <Trash2 className="w-5 h-5 text-destructive mt-0.5 shrink-0" />
               <div className="space-y-1">
                 <p className="text-sm font-mono font-bold uppercase text-foreground">
                   [{heroName}]
