@@ -107,7 +107,14 @@ export function PowerCard({
               src={power.image.url} 
               alt={power.name}
               fill
-              className="w-full h-full object-cover transition-transform duration-700 group-hover/card:scale-105 opacity-60"
+              className={cn(
+                "w-full h-full object-cover transition-transform duration-700 group-hover/card:scale-105 opacity-60",
+                power.image.position === "top" && "object-top",
+                power.image.position === "bottom" && "object-bottom",
+                power.image.position === "left" && "object-left",
+                power.image.position === "right" && "object-right",
+                (!power.image.position || power.image.position === "center") && "object-center"
+              )}
             />
           ) : viewMode === "blocos" && (
             <div className="absolute inset-0 flex items-center justify-center opacity-10">
