@@ -37,8 +37,8 @@ export function usePowerBuilder(editingPower?: Power) {
   const [alternatives, setAlternatives] = useState<Power[]>(
     editingPower?.alternatives || [],
   );
-  const [image, setImage] = useState<{ url: string; publicId: string } | undefined>(
-    editingPower?.image,
+  const [image, setImage] = useState<{ url: string; publicId: string; position?: "top" | "center" | "bottom" | "left" | "right" } | undefined>(
+    editingPower?.image as any,
   );
   const [pendingImageFile, setPendingImageFile] = useState<File | undefined>();
   const [pendingImageUrl, setPendingImageUrl] = useState<string | undefined>();
@@ -190,7 +190,7 @@ export function usePowerBuilder(editingPower?: Power) {
       effectOptions,
       alternatives,
       image: pendingImageUrl
-        ? { url: pendingImageUrl, publicId: "temp" }
+        ? { url: pendingImageUrl, publicId: "temp", position: image?.position as any }
         : image,
     }),
     [

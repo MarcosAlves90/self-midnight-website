@@ -84,5 +84,6 @@ export interface Power {
   image?: {
     url: string;
     publicId: string;
+    position?: "top" | "center" | "bottom" | "left" | "right";
   };
 }

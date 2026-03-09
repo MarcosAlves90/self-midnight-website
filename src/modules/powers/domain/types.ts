@@ -72,6 +72,7 @@ export interface EffectOptions {
 export interface PowerImage {
   url: string;
   publicId: string;
+  position?: "top" | "center" | "bottom" | "left" | "right";
 }
 
 export interface Power {

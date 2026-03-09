@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useRef } from "react";
-import { Upload, Image as ImageIcon, Check } from "lucide-react";
+import { Upload, Image as ImageIcon, Check, AlignVerticalSpaceAround, ArrowUpToLine, ArrowDownToLine, MoveHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
 
+type ImagePosition = "top" | "center" | "bottom" | "left" | "right";
+
 interface PowerImageUploadProps {
-  image?: { url: string; publicId: string };
-  onImageChange: (image: { url: string; publicId: string } | undefined) => void;
+  image?: { url: string; publicId: string; position?: ImagePosition };
+  onImageChange: (image: { url: string; publicId: string; position?: ImagePosition } | undefined) => void;
   pendingImageFile?: File;
   onPendingImageChange: (file: File | undefined) => void;
 }
@@ -45,7 +47,17 @@ export function PowerImageUpload({
     onPendingImageChange(undefined);
   };
 
+  const setPosition = (pos: ImagePosition) => {
+    if (image) {
+      onImageChange({ ...image, position: pos });
+    } else if (pendingImageFile) {
+      // Create a dummy image state just to hold position until upload
+      onImageChange({ url: "", publicId: "pending", position: pos });
+    }
+  };
+
   const hasImage = !!image || !!pendingImageFile;
+  const currentPosition = image?.position || "center";
 
   return (
     <div className="space-y-2">
@@ -53,9 +65,10 @@ export function PowerImageUpload({
         <ImageIcon className="h-3 w-3" /> Imagem de Capa
       </label>
       
-      <div className="relative group">
+      <div className="relative group space-y-2">
         {hasImage ? (
-          <div className={`flex items-center justify-between h-11 px-3 border animate-in fade-in zoom-in-95 duration-200 ${
+          <>
+            <div className={`flex items-center justify-between h-11 px-3 border animate-in fade-in zoom-in-95 duration-200 ${
             pendingImageFile ? "border-blue-500/30 bg-blue-500/5" : "border-emerald-500/30 bg-emerald-500/5"
           }`}>
             <div className="flex items-center gap-2">
@@ -84,7 +97,7 @@ export function PowerImageUpload({
               >
                 Trocar
               </Button>
-              <div className="w-[1px] h-3 bg-white/10" />
+              <div className="w-px h-3 bg-white/10" />
               <Button
                 variant="ghost"
                 className="h-7 px-2 text-[9px] font-bold uppercase hover:bg-red-500/10 text-red-500"
@@ -94,6 +107,59 @@ export function PowerImageUpload({
               </Button>
             </div>
           </div>
+          
+          <div className="flex items-center gap-1.5 p-1.5 bg-white/5 border border-white/10">
+            <span className="text-[9px] text-zinc-500 uppercase font-black tracking-widest px-2 mr-1">
+              Foco Visual:
+            </span>
+            <Button
+              variant="ghost"
+              type="button"
+              className={`h-7 px-2 rounded-none ${currentPosition === "top" ? "bg-zinc-700/50 text-white" : "text-zinc-500"}`}
+              onClick={() => setPosition("top")}
+              title="Cima"
+            >
+              <ArrowUpToLine className="h-3 w-3" />
+            </Button>
+            <Button
+              variant="ghost"
+              type="button"
+              className={`h-7 px-2 rounded-none ${currentPosition === "center" ? "bg-zinc-700/50 text-white" : "text-zinc-500"}`}
+              onClick={() => setPosition("center")}
+              title="Centro"
+            >
+              <AlignVerticalSpaceAround className="h-3 w-3" />
+            </Button>
+            <Button
+              variant="ghost"
+              type="button"
+              className={`h-7 px-2 rounded-none ${currentPosition === "bottom" ? "bg-zinc-700/50 text-white" : "text-zinc-500"}`}
+              onClick={() => setPosition("bottom")}
+              title="Baixo"
+            >
+              <ArrowDownToLine className="h-3 w-3" />
+            </Button>
+            <div className="w-px h-4 bg-white/10 mx-1" />
+            <Button
+              variant="ghost"
+              type="button"
+              className={`h-7 px-2 rounded-none ${currentPosition === "left" ? "bg-zinc-700/50 text-white" : "text-zinc-500"}`}
+              onClick={() => setPosition("left")}
+              title="Esquerda"
+            >
+              <MoveHorizontal className="h-3 w-3 -scale-x-100" />
+            </Button>
+            <Button
+              variant="ghost"
+              type="button"
+              className={`h-7 px-2 rounded-none ${currentPosition === "right" ? "bg-zinc-700/50 text-white" : "text-zinc-500"}`}
+              onClick={() => setPosition("right")}
+              title="Direita"
+            >
+              <MoveHorizontal className="h-3 w-3" />
+            </Button>
+          </div>
+          </>
         ) : (
           <div 
             onClick={() => fileInputRef.current?.click()}

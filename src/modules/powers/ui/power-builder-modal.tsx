@@ -129,7 +129,7 @@ function PowerBuilderModalContent({
           editingPower?.image?.publicId
         );
         if (uploadResult) {
-          finalImage = uploadResult;
+          finalImage = { ...uploadResult, position: image?.position as any };
         }
       } 
       // Se não há novo arquivo, mas o usuário removeu a imagem existente
@@ -172,7 +172,7 @@ function PowerBuilderModalContent({
       <div className="bg-background w-full max-w-6xl h-[92vh] overflow-hidden flex flex-col ring-1 ring-white/10 relative">
         <button
           onClick={onClose}
-          className="absolute top-4 right-3 z-[60] p-2 hover:bg-white/10 text-zinc-500 hover:text-white transition-all border border-white/5 opacity-0 lg:opacity-100"
+          className="absolute top-4 right-3 z-60 p-2 hover:bg-white/10 text-zinc-500 hover:text-white transition-all border border-white/5 opacity-0 lg:opacity-100"
           title="Fechar (Esc)"
         >
           <X className="h-4 w-4" />
