@@ -480,7 +480,7 @@ export const PowerCompositionHub = memo(
           </div>
 
           {selectorOpen && (
-            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-background/70 backdrop-blur-sm animate-in fade-in duration-200">
+            <div className="fixed inset-0 z-100 flex items-center justify-center p-4 bg-background/70 backdrop-blur-sm animate-in fade-in duration-200">
               <div className="w-full max-w-4xl h-[85vh]">
                 <EffectSelector
                   onClose={() => setSelectorOpen(false)}

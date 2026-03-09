@@ -97,12 +97,12 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
           onClick={handleToggleAdding}
           className="w-full h-10 px-3 border border-emerald-500/30 bg-emerald-950/30 hover:bg-emerald-900/40 hover:border-emerald-500/50 text-emerald-200 transition-all flex items-center justify-between group relative overflow-hidden"
         >
-          <div className="absolute inset-0 bg-gradient-to-r from-emerald-500/0 via-emerald-500/10 to-emerald-500/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000" />
-          <span className="text-[10px] font-black uppercase tracking-[0.1em] flex items-center gap-2 relative z-10">
+          <div className="absolute inset-0 bg-linear-to-r from-emerald-500/0 via-emerald-500/10 to-emerald-500/0 -translate-x-full group-hover:translate-x-full transition-transform duration-1000" />
+          <span className="text-[10px] font-black uppercase tracking-widest flex items-center gap-2 relative z-10">
             <Plus className="h-4 w-4 text-emerald-400 group-hover:text-emerald-300 transition-colors" />
             Adicionar Modificadores
           </span>
-          <span className="text-[9px] text-emerald-400/70 group-hover:text-emerald-300 uppercase tracking-[0.1em] flex items-center gap-1 relative z-10 transition-colors">
+          <span className="text-[9px] text-emerald-400/70 group-hover:text-emerald-300 uppercase tracking-widest flex items-center gap-1 relative z-10 transition-colors">
             Abrir
             <ArrowRight className="h-3 w-3 opacity-0 -ml-2 group-hover:opacity-100 group-hover:ml-0 transition-all" />
           </span>
@@ -110,7 +110,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
 
         {isAdding && (
           <div
-            className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200"
+            className="fixed inset-0 z-120 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200"
             onClick={(e) => {
               if (e.target === e.currentTarget) setIsAdding(false);
             }}
@@ -138,7 +138,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
                 </button>
               </div>
 
-              <div className="p-4 sm:p-6 overflow-y-auto custom-scrollbar bg-gradient-to-b from-zinc-950 to-emerald-950/10">
+              <div className="p-4 sm:p-6 overflow-y-auto custom-scrollbar bg-linear-to-b from-zinc-950 to-emerald-950/10">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   {/* Coluna da Esquerda: Catálogo */}
                   <ModifierPickerPanel
@@ -162,7 +162,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
                         Modificadores que estão aplicados a este efeito.
                       </p>
                     </div>
-                    <div className="bg-background/40 border border-emerald-500/20 p-3 min-h-[200px]">
+                    <div className="bg-background/40 border border-emerald-500/20 p-3 min-h-50">
                       <SelectedModifiersList
                         modifiers={effectModifiers}
                         onRemove={onRemoveModifier}
@@ -177,7 +177,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
                 <button
                   type="button"
                   onClick={() => setIsAdding(false)}
-                  className="h-9 px-6 bg-emerald-500 hover:bg-emerald-400 text-white text-[10px] font-black uppercase tracking-[0.1em] transition-colors flex items-center gap-2"
+                  className="h-9 px-6 bg-emerald-500 hover:bg-emerald-400 text-white text-[10px] font-black uppercase tracking-widest transition-colors flex items-center gap-2"
                 >
                   Concluir
                 </button>
@@ -372,10 +372,10 @@ const SelectedModifiersList = memo(
         return (
           <div
             key={inst.id}
-            className={`flex items-center justify-between gap-3 p-2-lg border transition-all hover:bg-white/[0.02] ${
+            className={`flex items-center justify-between gap-3 p-2-lg border transition-all hover:bg-white/2 ${
               isExtra
-                ? "border-emerald-500/20 bg-emerald-500/[0.03]"
-                : "border-rose-500/20 bg-rose-500/[0.03]"
+                ? "border-emerald-500/20 bg-emerald-500/3"
+                : "border-rose-500/20 bg-rose-500/3"
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
@@ -413,7 +413,7 @@ const SelectedModifiersList = memo(
         );
       })}
       {modifiers.length === 0 && showEmpty && (
-        <div className="flex flex-col items-center justify-center py-6 px-4 bg-white/[0.02] border border-dashed border-white/5 opacity-40">
+        <div className="flex flex-col items-center justify-center py-6 px-4 bg-white/2 border border-dashed border-white/5 opacity-40">
           <Plus className="h-4 w-4 mb-2 text-zinc-500" />
           <p className="text-[9px] text-zinc-500 font-bold uppercase tracking-widest">
             Ajuste o efeito com modificadores
