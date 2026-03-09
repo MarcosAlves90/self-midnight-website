@@ -134,7 +134,7 @@ function SkillsList({
               Injetar
             </button>
           </DialogTrigger>
-          <DialogContent className="sm:max-w-[425px]">
+          <DialogContent className="sm:max-w-106.25">
             <DialogHeader>
               <DialogTitle>Nova Especialização</DialogTitle>
             </DialogHeader>
@@ -190,7 +190,7 @@ function SkillsList({
   );
 
   const renderSortDropdown = () => (
-    <div className="relative group min-w-[140px]">
+    <div className="relative group min-w-35">
       <select
         id="skill-sort"
         name="skill-sort"
