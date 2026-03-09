@@ -1,14 +1,17 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { Power } from "./types";
 import { PowerCard } from "./power-card";
 import { PowerBuilderModal } from "./power-builder-modal";
 import { EditToggle } from "@/components/ui/edit-toggle";
-import { Plus, AlertTriangle, Sparkles } from "lucide-react";
+import { Plus, AlertTriangle, Sparkles, LayoutGrid, LayoutList, List } from "lucide-react";
 import { useStatusContext } from "@/contexts/StatusContext";
 import { usePowersContext } from "@/contexts/PowersContext";
 import { checkPowerLimit } from "@/modules/powers";
+import { cn } from "@/lib/utils";
+
+export type ViewMode = "blocos" | "estendido" | "lista";
 
 export default function PowersSection() {
   const { powerLevel } = useStatusContext();
@@ -16,6 +19,22 @@ export default function PowersSection() {
   const [isEditMode, setIsEditMode] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingPower, setEditingPower] = useState<Power | undefined>();
+  const [viewMode, setViewMode] = useState<ViewMode>("estendido");
+
+  // Load from localStorage on mount
+  useEffect(() => {
+    const saved = localStorage.getItem("powers:viewMode");
+    if (saved === "blocos" || saved === "estendido" || saved === "lista") {
+      // eslint-disable-next-line
+      setViewMode(saved);
+    }
+  }, []);
+
+  // Save to localStorage when changed
+  const handleViewModeChange = (mode: ViewMode) => {
+    setViewMode(mode);
+    localStorage.setItem("powers:viewMode", mode);
+  };
 
   const toggleEditMode = useCallback(() => {
     setIsEditMode((prev) => !prev);
@@ -57,6 +76,40 @@ export default function PowersSection() {
         </h2>
         
         <div className="flex items-center gap-2">
+          {/* View Mode Toggle */}
+          <div className="flex items-center bg-zinc-900/50 p-1 border border-white/5">
+            <button
+              onClick={() => handleViewModeChange("blocos")}
+              className={cn(
+                "p-1.5 transition-all",
+                viewMode === "blocos" ? "bg-white/10 text-white" : "text-zinc-500 hover:text-zinc-300"
+              )}
+              title="Visão em Blocos"
+            >
+              <LayoutGrid className="h-4 w-4" />
+            </button>
+            <button
+              onClick={() => handleViewModeChange("estendido")}
+              className={cn(
+                "p-1.5 transition-all",
+                viewMode === "estendido" ? "bg-white/10 text-white" : "text-zinc-500 hover:text-zinc-300"
+              )}
+              title="Visão Estendida"
+            >
+              <LayoutList className="h-4 w-4" />
+            </button>
+            <button
+              onClick={() => handleViewModeChange("lista")}
+              className={cn(
+                "p-1.5 transition-all",
+                viewMode === "lista" ? "bg-white/10 text-white" : "text-zinc-500 hover:text-zinc-300"
+              )}
+              title="Visão em Lista"
+            >
+              <List className="h-4 w-4" />
+            </button>
+          </div>
+
           {isEditMode && (
             <button
               onClick={() => setIsModalOpen(true)}
@@ -91,7 +144,12 @@ export default function PowersSection() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3">
+      <div className={cn(
+        "grid gap-3",
+        viewMode === "blocos" && "grid-cols-2 md:grid-cols-3",
+        viewMode === "estendido" && "grid-cols-1",
+        viewMode === "lista" && "grid-cols-1 gap-1"
+      )}>
         {powers.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 px-4 border border-dashed border-white/5 bg-zinc-900/20 backdrop-blur-sm rounded-lg">
             <Sparkles className="h-8 w-8 text-zinc-700 mb-3" />
@@ -107,6 +165,7 @@ export default function PowersSection() {
               onDelete={handleDeletePower}
               onEdit={handleEditPower}
               isEditMode={isEditMode}
+              viewMode={viewMode}
             />
           ))
         )}
