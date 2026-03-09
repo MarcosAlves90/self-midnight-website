@@ -49,6 +49,7 @@ export const HubEffectItem = memo(({
     onUpdateEffectOptions,
     onAddModifier,
     onRemoveModifier,
+    onUpdateModifierOptions,
   } = handlers;
   
   const resolvedExtras =
@@ -134,6 +135,7 @@ export const HubEffectItem = memo(({
               selectedModifierInstances={selectedModifierInstances}
               onAddModifier={onAddModifier}
               onRemoveModifier={onRemoveModifier}
+              onUpdateModifierOptions={onUpdateModifierOptions}
               availableExtras={resolvedExtras}
               availableFlaws={resolvedFlaws}
             />

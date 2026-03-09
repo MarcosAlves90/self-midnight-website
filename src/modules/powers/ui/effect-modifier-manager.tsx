@@ -3,16 +3,22 @@
 import { FC, memo, useState, useMemo, useCallback, useDeferredValue, useEffect } from "react";
 import { Modifier, ModifierInstance } from "./types";
 import { Tip } from "@/components/ui/tip";
-import { Plus, Trash2, Search, X, ArrowRight } from "lucide-react";
+import { Plus, Trash2, Search, X, ArrowRight, Minus } from "lucide-react";
 
 interface EffectModifierManagerProps {
   effectId: string;
   selectedModifierInstances: ModifierInstance[];
   onAddModifier: (modifier: Modifier, effectId: string) => void;
   onRemoveModifier: (id: string) => void;
+  onUpdateModifierOptions: (id: string, opts: Record<string, unknown>) => void;
   availableExtras: Modifier[];
   availableFlaws: Modifier[];
 }
+
+type IndexedModifier = Modifier & {
+  searchName: string;
+  searchDescription: string;
+};
 
 export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
   ({
@@ -20,6 +26,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
     selectedModifierInstances,
     onAddModifier,
     onRemoveModifier,
+    onUpdateModifierOptions,
     availableExtras,
     availableFlaws,
   }) => {
@@ -27,6 +34,26 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
     const [search, setSearch] = useState("");
     const [activeTab, setActiveTab] = useState<"extra" | "falha">("extra");
     const deferredSearch = useDeferredValue(search);
+
+    const indexedExtras = useMemo<IndexedModifier[]>(
+      () =>
+        availableExtras.map((modifier) => ({
+          ...modifier,
+          searchName: modifier.name.toLowerCase(),
+          searchDescription: modifier.description.toLowerCase(),
+        })),
+      [availableExtras],
+    );
+
+    const indexedFlaws = useMemo<IndexedModifier[]>(
+      () =>
+        availableFlaws.map((modifier) => ({
+          ...modifier,
+          searchName: modifier.name.toLowerCase(),
+          searchDescription: modifier.description.toLowerCase(),
+        })),
+      [availableFlaws],
+    );
 
     useEffect(() => {
       if (!isAdding) return;
@@ -41,6 +68,10 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
       return () => window.removeEventListener("keydown", onKeyDown);
     }, [isAdding]);
 
+    const handleCloseAdding = useCallback(() => {
+      setIsAdding(false);
+    }, []);
+
     const effectModifiers = useMemo(() =>
       selectedModifierInstances.filter((inst) => {
         const targets = inst.appliesTo || inst.modifier.appliesTo;
@@ -54,24 +85,32 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
       [deferredSearch],
     );
 
-    const activeList = activeTab === "extra" ? availableExtras : availableFlaws;
+    const activeList = activeTab === "extra" ? indexedExtras : indexedFlaws;
 
-    const filteredList = useMemo(() => {
-      if (!searchQuery) return activeList;
-      return activeList.filter(
-        (m) =>
-          m.name.toLowerCase().includes(searchQuery) ||
-          m.description.toLowerCase().includes(searchQuery),
-      );
-    }, [activeList, searchQuery]);
+    const partitionedModifiers = useMemo(() => {
+      const specific: Modifier[] = [];
+      const normal: Modifier[] = [];
 
-    const specific = useMemo(() =>
-      filteredList.filter((m) => m.appliesTo && m.appliesTo.includes(effectId)),
-    [filteredList, effectId]);
+      for (const modifier of activeList) {
+        const matchesSearch =
+          !searchQuery ||
+          modifier.searchName.includes(searchQuery) ||
+          modifier.searchDescription.includes(searchQuery);
 
-    const normal = useMemo(() =>
-      filteredList.filter((m) => !m.appliesTo || !m.appliesTo.includes(effectId)),
-    [filteredList, effectId]);
+        if (!matchesSearch) continue;
+
+        if (modifier.appliesTo?.includes(effectId)) {
+          specific.push(modifier);
+          continue;
+        }
+
+        normal.push(modifier);
+      }
+
+      return { specific, normal };
+    }, [activeList, effectId, searchQuery]);
+
+    const { specific, normal } = partitionedModifiers;
 
     const handleToggleAdding = useCallback(() => {
       setIsAdding((prev) => !prev);
@@ -112,7 +151,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
           <div
             className="fixed inset-0 z-120 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200"
             onClick={(e) => {
-              if (e.target === e.currentTarget) setIsAdding(false);
+              if (e.target === e.currentTarget) handleCloseAdding();
             }}
           >
             <div className="w-full max-w-5xl max-h-[90vh] overflow-hidden border border-emerald-500/30 bg-zinc-950 shadow-2xl flex flex-col animate-in zoom-in-95 duration-200">
@@ -130,7 +169,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
 
                 <button
                   type="button"
-                  onClick={() => setIsAdding(false)}
+                  onClick={handleCloseAdding}
                   className="h-7 w-7 border border-emerald-500/30 bg-emerald-950/30 text-emerald-400 hover:text-emerald-100 hover:bg-emerald-900/50 hover:border-emerald-500/50 transition-all flex items-center justify-center"
                   aria-label="Fechar"
                 >
@@ -166,6 +205,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
                       <SelectedModifiersList
                         modifiers={effectModifiers}
                         onRemove={onRemoveModifier}
+                        onUpdateModifierOptions={onUpdateModifierOptions}
                         showEmpty={true}
                       />
                     </div>
@@ -176,7 +216,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
               <div className="p-4 border-t border-emerald-500/20 bg-emerald-950/20 flex justify-end shrink-0">
                 <button
                   type="button"
-                  onClick={() => setIsAdding(false)}
+                  onClick={handleCloseAdding}
                   className="h-9 px-6 bg-emerald-500 hover:bg-emerald-400 text-white text-[10px] font-black uppercase tracking-widest transition-colors flex items-center gap-2"
                 >
                   Concluir
@@ -361,57 +401,123 @@ ModifierPickerPanel.displayName = "ModifierPickerPanel";
 interface SelectedModifiersListProps {
   modifiers: ModifierInstance[];
   onRemove: (id: string) => void;
+  onUpdateModifierOptions: (id: string, opts: Record<string, unknown>) => void;
   showEmpty: boolean;
 }
 
-const SelectedModifiersList = memo(
-  ({ modifiers, onRemove, showEmpty }: SelectedModifiersListProps) => (
-    <div className="grid grid-cols-1 gap-1.5">
-      {modifiers.map((inst) => {
-        const isExtra = inst.modifier.type === "extra";
-        return (
-          <div
-            key={inst.id}
-            className={`flex items-center justify-between gap-3 p-2-lg border transition-all hover:bg-white/2 ${
-              isExtra
-                ? "border-emerald-500/20 bg-emerald-500/3"
-                : "border-rose-500/20 bg-rose-500/3"
-            }`}
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div
-                className={`w-1 h-4-full shadow-[0_0_8px] ${isExtra ? "bg-emerald-500 shadow-emerald-500/50" : "bg-rose-500 shadow-rose-500/50"}`}
-              />
-              <div className="flex flex-col min-w-0">
-                <span className="text-[10px] font-black uppercase tracking-tight truncate text-zinc-200">
-                  {inst.modifier.name}
-                </span>
-                <span className="text-[8px] text-zinc-500 font-medium truncate uppercase">
-                  {inst.modifier.isFlat
-                    ? "PF (Ponto Fixo)"
-                    : "PP (Por Graduação)"}
-                </span>
-              </div>
-            </div>
+interface SelectedModifierRowProps {
+  inst: ModifierInstance;
+  onRemove: (id: string) => void;
+  onUpdateModifierOptions: (id: string, opts: Record<string, unknown>) => void;
+}
 
-            <div className="flex items-center gap-3">
-              <span
-                className={`text-[10px] font-mono font-black ${isExtra ? "text-emerald-400" : "text-rose-400"}`}
-              >
-                {inst.modifier.costPerRank > 0 ? "+" : ""}
-                {inst.modifier.costPerRank}
-              </span>
-              <div className="w-px h-4 bg-white/5" />
+const SelectedModifierRow = memo(
+  ({ inst, onRemove, onUpdateModifierOptions }: SelectedModifierRowProps) => {
+    const isExtra = inst.modifier.type === "extra";
+    const isPerRank = !inst.modifier.isFlat;
+    const modifierRank = Math.max(1, Number(inst.options?.rank ?? 1) || 1);
+    const displayedCost = inst.modifier.costPerRank * modifierRank;
+
+    const handleDecrease = useCallback(() => {
+      onUpdateModifierOptions(inst.id, {
+        ...(inst.options || {}),
+        rank: Math.max(1, modifierRank - 1),
+      });
+    }, [inst.id, inst.options, modifierRank, onUpdateModifierOptions]);
+
+    const handleIncrease = useCallback(() => {
+      onUpdateModifierOptions(inst.id, {
+        ...(inst.options || {}),
+        rank: modifierRank + 1,
+      });
+    }, [inst.id, inst.options, modifierRank, onUpdateModifierOptions]);
+
+    const handleRemove = useCallback(() => {
+      onRemove(inst.id);
+    }, [inst.id, onRemove]);
+
+    return (
+      <div
+        className={`flex items-center justify-between gap-3 p-2-lg border transition-all hover:bg-white/2 ${
+          isExtra
+            ? "border-emerald-500/20 bg-emerald-500/3"
+            : "border-rose-500/20 bg-rose-500/3"
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-1 h-4-full shadow-[0_0_8px] ${isExtra ? "bg-emerald-500 shadow-emerald-500/50" : "bg-rose-500 shadow-rose-500/50"}`}
+          />
+          <div className="flex flex-col min-w-0">
+            <span className="text-[10px] font-black uppercase tracking-tight truncate text-zinc-200">
+              {inst.modifier.name}
+            </span>
+            <span className="text-[8px] text-zinc-500 font-medium truncate uppercase">
+              {inst.modifier.isFlat
+                ? "PF (Ponto Fixo)"
+                : "PP (Por Graduação)"}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3">
+          {isPerRank && (
+            <div className="flex items-center gap-1 border border-white/10 bg-black/20 px-1 py-0.5">
               <button
-                onClick={() => onRemove(inst.id)}
-                className="p-1 text-zinc-600 hover:text-rose-400 hover:bg-rose-500/10 transition-all"
+                type="button"
+                onClick={handleDecrease}
+                disabled={modifierRank <= 1}
+                className="flex h-5 w-5 items-center justify-center text-zinc-500 transition-colors hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-30"
+                aria-label="Diminuir graduação do modificador"
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Minus className="h-3 w-3" />
+              </button>
+              <span className="min-w-7 text-center text-[9px] font-black uppercase tracking-widest text-zinc-300">
+                G {modifierRank}
+              </span>
+              <button
+                type="button"
+                onClick={handleIncrease}
+                className="flex h-5 w-5 items-center justify-center text-zinc-500 transition-colors hover:text-zinc-200"
+                aria-label="Aumentar graduação do modificador"
+              >
+                <Plus className="h-3 w-3" />
               </button>
             </div>
-          </div>
-        );
-      })}
+          )}
+          <span
+            className={`text-[10px] font-mono font-black ${isExtra ? "text-emerald-400" : "text-rose-400"}`}
+          >
+            {displayedCost > 0 ? "+" : ""}
+            {displayedCost}
+          </span>
+          <div className="w-px h-4 bg-white/5" />
+          <button
+            type="button"
+            onClick={handleRemove}
+            className="p-1 text-zinc-600 hover:text-rose-400 hover:bg-rose-500/10 transition-all"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+  },
+);
+
+SelectedModifierRow.displayName = "SelectedModifierRow";
+
+const SelectedModifiersList = memo(
+  ({ modifiers, onRemove, onUpdateModifierOptions, showEmpty }: SelectedModifiersListProps) => (
+    <div className="grid grid-cols-1 gap-1.5">
+      {modifiers.map((inst) => (
+        <SelectedModifierRow
+          key={inst.id}
+          inst={inst}
+          onRemove={onRemove}
+          onUpdateModifierOptions={onUpdateModifierOptions}
+        />
+      ))}
       {modifiers.length === 0 && showEmpty && (
         <div className="flex flex-col items-center justify-center py-6 px-4 bg-white/2 border border-dashed border-white/5 opacity-40">
           <Plus className="h-4 w-4 mb-2 text-zinc-500" />
