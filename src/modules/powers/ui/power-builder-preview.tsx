@@ -39,19 +39,10 @@ export const PowerBuilderPreview = memo(
         .reduce((acc, m) => {
           const costPerRank =
             (m.options?.costPerRank as number) ?? m.modifier.costPerRank;
-          const affectedEffects = selectedEffects.filter(
-            (e) =>
-              !m.appliesTo ||
-              m.appliesTo.length === 0 ||
-              m.appliesTo.includes(e.id),
-          );
-          const totalRanks = affectedEffects.reduce(
-            (sum, e) => sum + (power.effectOptions?.[e.id]?.rank ?? 1),
-            0,
-          );
-          return acc + costPerRank * totalRanks;
+          const modifierRank = Math.max(1, Number(m.options?.rank ?? 1) || 1);
+          return acc + costPerRank * modifierRank;
         }, 0),
-    [power.effectOptions, selectedEffects, selectedModifierInstances]);
+    [selectedModifierInstances]);
 
     const flawsCost = useMemo(() =>
       selectedModifierInstances
@@ -59,19 +50,10 @@ export const PowerBuilderPreview = memo(
         .reduce((acc, m) => {
           const costPerRank =
             (m.options?.costPerRank as number) ?? m.modifier.costPerRank;
-          const affectedEffects = selectedEffects.filter(
-            (e) =>
-              !m.appliesTo ||
-              m.appliesTo.length === 0 ||
-              m.appliesTo.includes(e.id),
-          );
-          const totalRanks = affectedEffects.reduce(
-            (sum, e) => sum + (power.effectOptions?.[e.id]?.rank ?? 1),
-            0,
-          );
-          return acc + costPerRank * totalRanks;
+          const modifierRank = Math.max(1, Number(m.options?.rank ?? 1) || 1);
+          return acc + costPerRank * modifierRank;
         }, 0),
-    [power.effectOptions, selectedEffects, selectedModifierInstances]);
+    [selectedModifierInstances]);
 
     const flatCost = useMemo(() =>
       selectedModifierInstances

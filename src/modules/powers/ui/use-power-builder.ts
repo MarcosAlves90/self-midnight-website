@@ -113,6 +113,7 @@ export function usePowerBuilder(editingPower?: Power) {
         modifierId: modifier.id,
         modifier,
         customDescription: undefined,
+        options: modifier.isFlat ? undefined : { rank: 1 },
         appliesTo: effectId ? [effectId] : undefined,
       };
       setSelectedModifierInstances((prev) => [...prev, newInstance]);

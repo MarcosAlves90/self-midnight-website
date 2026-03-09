@@ -586,6 +586,7 @@ const AlternativeSlotCard = memo(
           id: crypto.randomUUID(),
           modifierId: m.id,
           modifier: m,
+          options: m.isFlat ? undefined : { rank: 1 },
           appliesTo: [effectId],
         };
         onUpdateAlternative(alt.id, {

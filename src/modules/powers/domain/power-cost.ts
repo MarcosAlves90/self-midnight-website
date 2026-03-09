@@ -14,7 +14,7 @@ export const calculatePowerCostDomain = (
     const effectBaseCost =
       typeof opts.ppCost === "number" ? opts.ppCost : effect.baseCost;
 
-    const costPerRankFromModifiers = selectedModifierInstances
+    const modifiersTotal = selectedModifierInstances
       .filter((inst) => {
         if (inst.modifier.isFlat) return false;
 
@@ -23,23 +23,28 @@ export const calculatePowerCostDomain = (
         return targets.includes(effect.id);
       })
       .reduce((sum, inst) => {
+        const modifierRank = Math.max(
+          1,
+          Number(inst.options?.rank ?? 1) || 1,
+        );
+
         return (
           sum +
-          ((inst.options?.costPerRank as number) ?? inst.modifier.costPerRank)
+          (((inst.options?.costPerRank as number) ?? inst.modifier.costPerRank) *
+            modifierRank)
         );
       }, 0);
 
-    const totalCostPerRank = effectBaseCost + costPerRankFromModifiers;
-    let effectTotal = 0;
+    let effectBaseTotal = 0;
 
-    if (totalCostPerRank <= 0) {
-      const ranksPerPoint = Math.min(5, Math.abs(totalCostPerRank - 1) + 1);
-      effectTotal = Math.ceil(effectRank / ranksPerPoint);
+    if (effectBaseCost <= 0) {
+      const ranksPerPoint = Math.min(5, Math.abs(effectBaseCost - 1) + 1);
+      effectBaseTotal = Math.ceil(effectRank / ranksPerPoint);
     } else {
-      effectTotal = Math.ceil(totalCostPerRank * effectRank);
+      effectBaseTotal = Math.ceil(effectBaseCost * effectRank);
     }
 
-    return acc + effectTotal;
+    return acc + effectBaseTotal + modifiersTotal;
   }, 0);
 
   const flatModifiersTotal = selectedModifierInstances
