@@ -1,17 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { FileQuestion, ArrowLeft, Terminal, Home } from "lucide-react";
 import GlitchText from "@/components/ui/custom/glitch-text";
 import { Button } from "@/components/ui/button";
-import { FileQuestion, ArrowLeft, Terminal, Home } from "lucide-react";
 
 export default function NotFound() {
   const router = useRouter();
-  const [errorId, setErrorId] = useState<string>(() =>
-    Math.random().toString(36).substring(7).toUpperCase(),
-  );
+  const [errorId, setErrorId] = useState<string>("-------");
+
+  useEffect(() => {
+    const id = Math.random().toString(36).substring(2, 8).toUpperCase();
+    setErrorId(id);
+  }, []);
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-background overflow-hidden p-6 text-center">
@@ -82,7 +85,7 @@ export default function NotFound() {
         <div className="flex flex-col items-center gap-2 opacity-40">
           <div className="h-px w-24 bg-linear-to-r from-transparent via-primary to-transparent" />
           <div className="font-mono text-[10px] uppercase tracking-[0.3em]">
-            Status: 404_NOT_FOUND // ID: {errorId || "-------"}
+            Status: 404_NOT_FOUND // ID: {errorId}
           </div>
         </div>
       </div>

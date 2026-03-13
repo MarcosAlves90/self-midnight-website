@@ -7,6 +7,8 @@ import "react-toastify/dist/ReactToastify.css";
 import "./globals.css";
 import { AppProviders } from "../contexts/Providers";
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
@@ -34,6 +36,18 @@ export const metadata: Metadata = {
   },
   description:
     "Plataforma de fichas de RPG para o sistema de The Mental World.",
+  metadataBase: new URL(siteUrl),
+  openGraph: {
+    title: "MidNight",
+    description:
+      "Plataforma de fichas de RPG para o sistema de The Mental World.",
+    siteName: "MidNight",
+    images: [{ url: "/og" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: ["/og"],
+  },
 };
 
 export default function RootLayout({
