@@ -8,7 +8,10 @@ import "./globals.css";
 import { AppProviders } from "../contexts/Providers";
 import { buildSocialMetadata } from "@/lib/metadata/og";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined) ??
+  "http://localhost:3000";
 const defaultTitle = "MidNight";
 const defaultDescription =
   "Plataforma de fichas de RPG para o sistema de The Mental World.";
