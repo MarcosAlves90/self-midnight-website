@@ -2,13 +2,18 @@ import { Sidebar } from "@/components/ui/custom/sidebar";
 import { DashboardHeader } from "@/components/dashboard-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import type { Metadata } from "next";
+import { buildSocialMetadata } from "@/lib/metadata/og";
+
+const title = "Dashboard";
+const description = "Painel de controle do MidNight Blue.";
 
 export const metadata: Metadata = {
   title: {
-    template: "%s | Midnight Blue",
-    default: "Dashboard",
+    template: "%s | MidNight Blue",
+    default: title,
   },
-  description: "Painel de controle do Midnight Blue",
+  description,
+  ...buildSocialMetadata({ title, description }),
 };
 
 interface DashboardLayoutProps {

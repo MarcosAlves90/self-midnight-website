@@ -1,7 +1,14 @@
 import type { Metadata } from "next";
+import { buildSocialMetadata } from "@/lib/metadata/og";
+
+const title = "Loja";
+const description =
+  "Explore diferentes estabelecimentos para equipamentos e serviços.";
 
 export const metadata: Metadata = {
-  title: "Loja",
+  title,
+  description,
+  ...buildSocialMetadata({ title, description }),
 };
 
 export default function LojaPage() {

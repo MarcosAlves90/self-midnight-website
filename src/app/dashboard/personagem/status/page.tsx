@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
 import { RequireCharacter } from "@/components/config/character";
+import { buildSocialMetadata } from "@/lib/metadata/og";
+
+const title = "Status";
+const description = "Acompanhe condições físicas e capacidades operacionais.";
 
 export const metadata: Metadata = {
-  title: "Status",
+  title,
+  description,
+  ...buildSocialMetadata({ title, description }),
 };
 
 export default function StatusIndexPage() {

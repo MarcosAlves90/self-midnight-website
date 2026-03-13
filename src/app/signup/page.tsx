@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
 import { Signup } from "@/components/pages/signup";
 import { AuthPageWrapper } from "@/components/config/auth/auth-page-wrapper";
+import { buildSocialMetadata } from "@/lib/metadata/og";
+
+const title = "Cadastro";
+const description = "Crie sua conta para começar sua jornada em MidNight.";
 
 export const metadata: Metadata = {
-  title: "Cadastro",
-  description: "Crie sua conta para começar sua jornada em MidNight.",
+  title,
+  description,
+  ...buildSocialMetadata({ title, description }),
 };
 
 export default function SignupPage() {
