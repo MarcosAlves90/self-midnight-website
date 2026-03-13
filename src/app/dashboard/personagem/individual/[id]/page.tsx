@@ -1,7 +1,14 @@
 import Loader from "./loader";
+import type { Metadata } from "next";
+import { buildSocialMetadata } from "@/lib/metadata/og";
 
-export const metadata = {
-  title: "Identidade",
+const title = "Identidade";
+const description = "Identificação civil e dados pessoais do personagem.";
+
+export const metadata: Metadata = {
+  title,
+  description,
+  ...buildSocialMetadata({ title, description }),
 };
 
 export default async function PersonagemByIdPage({

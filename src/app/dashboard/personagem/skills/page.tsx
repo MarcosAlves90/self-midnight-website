@@ -1,12 +1,17 @@
 import type { Metadata } from "next";
 import SkillsList from "@/components/pages/status/skills";
 import AttributesGrid from "@/components/pages/status/attributes-grid/attributes-grid";
+import { RequireCharacter } from "@/components/config/character";
+import { buildSocialMetadata } from "@/lib/metadata/og";
+
+const title = "Skills";
+const description = "Gerencie perícias e atributos do personagem.";
 
 export const metadata: Metadata = {
-  title: "Skills",
+  title,
+  description,
+  ...buildSocialMetadata({ title, description }),
 };
-
-import { RequireCharacter } from "@/components/config/character";
 
 export default function PersonagemSkillsPage() {
   return (

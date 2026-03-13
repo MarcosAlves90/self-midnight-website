@@ -1,6 +1,8 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import ParallaxBackground from "@/components/ui/custom/parallax-background";
 import GlitchText from "@/components/ui/custom/glitch-text";
+import { buildSocialMetadata } from "@/lib/metadata/og";
 
 type PolicySection = {
   id: string;
@@ -177,10 +179,14 @@ function HighlightCard({ title, description }: Highlight) {
   );
 }
 
-export const metadata = {
-  title: "Política de Privacidade",
-  description:
-    "Saiba como a MidNight Blue aplica protocolos de segurança e privacidade de dados para proteger sua experiência.",
+const title = "Política de Privacidade";
+const description =
+  "Saiba como a MidNight Blue aplica protocolos de segurança e privacidade de dados para proteger sua experiência.";
+
+export const metadata: Metadata = {
+  title,
+  description,
+  ...buildSocialMetadata({ title, description }),
 };
 
 export default function PrivacyPolicyPage() {

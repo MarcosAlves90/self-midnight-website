@@ -1,9 +1,14 @@
-import { Metadata } from "next";
+import type { Metadata } from "next";
 import { Settings } from "@/components/pages/account";
+import { buildSocialMetadata } from "@/lib/metadata/og";
+
+const title = "Configurações da Conta";
+const description = "Gerencie suas informações de perfil e segurança.";
 
 export const metadata: Metadata = {
-  title: "Configurações da Conta",
-  description: "Gerencie suas informações de perfil e segurança.",
+  title,
+  description,
+  ...buildSocialMetadata({ title, description }),
 };
 
 export default function AccountPage() {

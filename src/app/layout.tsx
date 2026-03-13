@@ -6,8 +6,16 @@ import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "./globals.css";
 import { AppProviders } from "../contexts/Providers";
+import { buildSocialMetadata } from "@/lib/metadata/og";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+const defaultTitle = "MidNight";
+const defaultDescription =
+  "Plataforma de fichas de RPG para o sistema de The Mental World.";
+const socialMetadata = buildSocialMetadata({
+  title: defaultTitle,
+  description: defaultDescription,
+});
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -31,23 +39,12 @@ const futuraProBook = localFont({
 
 export const metadata: Metadata = {
   title: {
-    default: "MidNight",
-    template: "%s - MidNight",
+    default: defaultTitle,
+    template: `%s - ${defaultTitle}`,
   },
-  description:
-    "Plataforma de fichas de RPG para o sistema de The Mental World.",
+  description: defaultDescription,
   metadataBase: new URL(siteUrl),
-  openGraph: {
-    title: "MidNight",
-    description:
-      "Plataforma de fichas de RPG para o sistema de The Mental World.",
-    siteName: "MidNight",
-    images: [{ url: "/og" }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    images: ["/og"],
-  },
+  ...socialMetadata,
 };
 
 export default function RootLayout({

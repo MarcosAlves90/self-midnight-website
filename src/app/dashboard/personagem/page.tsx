@@ -1,8 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { buildSocialMetadata } from "@/lib/metadata/og";
+
+const title = "Personagem";
+const description =
+  "Dossiê completo e gestão de dados operacionais do indivíduo.";
 
 export const metadata: Metadata = {
-  title: "Personagem",
+  title,
+  description,
+  ...buildSocialMetadata({ title, description }),
 };
 
 export default function PersonagemPage() {
