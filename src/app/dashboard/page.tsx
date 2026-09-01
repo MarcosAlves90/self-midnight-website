@@ -36,7 +36,15 @@ const NewCharacterDialog = dynamic(
     import("@/components/pages/gallery/new-character-dialog").then(
       (module) => ({ default: module.NewCharacterDialog }),
     ),
-  { ssr: false, loading: () => null },
+  {
+    ssr: false,
+    loading: () => (
+      <Skeleton
+        className="h-10 w-full"
+        aria-label="Carregando novo personagem"
+      />
+    ),
+  },
 );
 
 // --- Constants & Configuration ---
