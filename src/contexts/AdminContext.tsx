@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useAuth } from "./AuthContext";
-import { UserService, type UserProfile } from "@/services/user-service";
+import type { UserProfile } from "@/services/user-service";
 
 type AdminContextValue = {
   isAdminMode: boolean;
@@ -84,6 +84,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     if (!isAdmin) return;
     setIsLoadingUsers(true);
     try {
+      const { UserService } = await import("@/services/user-service");
       const allUsers = await UserService.listAllUsers();
       setUsers(allUsers);
     } catch (err) {
@@ -103,6 +104,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const updateUserSettings = React.useCallback(
     async (userId: string, data: { isAdmin?: boolean; disabled?: boolean }) => {
       try {
+        const { UserService } = await import("@/services/user-service");
         await UserService.updateAdminSettings(userId, data);
         setUsers((prev) =>
           prev.map((u) => (u.id === userId ? { ...u, ...data } : u)),
@@ -118,6 +120,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const deleteUser = React.useCallback(
     async (userId: string) => {
       try {
+        const { UserService } = await import("@/services/user-service");
         await UserService.deleteUser(userId);
         setUsers((prev) => prev.filter((u) => u.id !== userId));
         if (targetUserId === userId) {

@@ -14,6 +14,7 @@ export default function Home() {
           alt="Midnight Blue Background"
           overlayType="blue"
           intensity={8}
+          priority
         />
         <div className="space-y-8 relative z-10">
           <h2 className="text-white/90 text-base md:text-lg lg:text-xl tracking-[0.2em] font-[family-name:var(--font-futura-pro-book)] uppercase font-bold">

@@ -181,7 +181,7 @@ export const AdminUserList = React.memo(function AdminUserList({
             key={`user-${u.id}`}
             onClick={() => onUserClick(u.id)}
             className={cn(
-              "group relative border bg-card p-4 transition-all duration-300 flex flex-col gap-3 shadow-md cursor-pointer overflow-hidden",
+              "mobile-deferred-card group relative border bg-card p-4 transition-all duration-300 flex flex-col gap-3 shadow-md cursor-pointer overflow-hidden",
               isSelected
                 ? "border-primary bg-primary/5 ring-1 ring-primary"
                 : "border-border hover:border-primary/50 hover:shadow-primary/5",
@@ -192,7 +192,7 @@ export const AdminUserList = React.memo(function AdminUserList({
           >
             {/* Admin Glow Effect */}
             {u.isAdmin && (
-              <div className="absolute inset-0 bg-yellow-500/5 pointer-events-none mix-blend-overlay animate-pulse duration-[3000ms]" />
+              <div className="mobile-static-decoration absolute inset-0 bg-yellow-500/5 pointer-events-none mix-blend-overlay animate-pulse duration-[3000ms]" />
             )}
 
             {/* Frozen Frost Effect */}
@@ -204,7 +204,7 @@ export const AdminUserList = React.memo(function AdminUserList({
             <div className="absolute top-0 right-0 w-8 h-8 opacity-20 pointer-events-none overflow-hidden">
               <div
                 className={cn(
-                  "absolute top-0 right-0 w-full h-[1px] animate-pulse",
+                  "mobile-static-decoration absolute top-0 right-0 w-full h-[1px] animate-pulse",
                   u.isAdmin
                     ? "bg-yellow-500"
                     : u.disabled
@@ -214,7 +214,7 @@ export const AdminUserList = React.memo(function AdminUserList({
               />
               <div
                 className={cn(
-                  "absolute top-0 right-0 w-[1px] h-full animate-pulse",
+                  "mobile-static-decoration absolute top-0 right-0 w-[1px] h-full animate-pulse",
                   u.isAdmin
                     ? "bg-yellow-500"
                     : u.disabled
@@ -367,7 +367,7 @@ export const AdminUserList = React.memo(function AdminUserList({
                   </div>
                 )}
                 {u.isAdmin && (
-                  <div className="px-1.5 py-0.5 bg-yellow-600 text-[8px] font-black text-slate-900 uppercase shadow-[0_0_10px_rgba(234,179,8,0.3)] animate-pulse">
+                  <div className="mobile-static-decoration px-1.5 py-0.5 bg-yellow-600 text-[8px] font-black text-slate-900 uppercase shadow-[0_0_10px_rgba(234,179,8,0.3)] animate-pulse">
                     Admin
                   </div>
                 )}
@@ -388,7 +388,7 @@ export const AdminUserList = React.memo(function AdminUserList({
               <div className="flex items-center gap-1.5 opacity-60">
                 <div
                   className={cn(
-                    "w-1.5 h-1.5 rounded-full animate-pulse",
+                    "mobile-static-decoration w-1.5 h-1.5 rounded-full animate-pulse",
                     u.isAdmin
                       ? "bg-yellow-500"
                       : u.disabled

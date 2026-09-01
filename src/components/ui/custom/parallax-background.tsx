@@ -72,6 +72,7 @@ interface ParallaxBackgroundProps {
   intensity?: number;
   overlayType?: "blue" | "black";
   blurIntensity?: number;
+  priority?: boolean;
 }
 
 function ParallaxBackground({
@@ -80,10 +81,17 @@ function ParallaxBackground({
   intensity = 10,
   overlayType = "blue",
   blurIntensity = 5,
+  priority = false,
 }: ParallaxBackgroundProps) {
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
 
   useEffect(() => {
+    const canUseParallax = window.matchMedia(
+      "(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)",
+    ).matches;
+
+    if (!canUseParallax) return;
+
     const cleanup = addMouseListener(setMousePosition);
     return cleanup;
   }, []);
@@ -94,29 +102,45 @@ function ParallaxBackground({
       : "absolute inset-0 bg-gradient-to-br from-black/40 via-black/10 to-indigo-900/40";
 
   const finalSrc = /^https?:\/\//.test(src) ? src : buildImageUrl(src);
+  const isAnimatedImage = /\.gif(?:$|\?)/i.test(src);
+  const staticSrc =
+    isAnimatedImage && finalSrc.includes("/image/upload/")
+      ? finalSrc.replace(
+          "/image/upload/",
+          "/image/upload/f_jpg,q_auto,w_768,pg_1/",
+        )
+      : finalSrc;
 
   return (
     <div
-      className="absolute inset-0 transition-transform duration-700 ease-out"
+      className="parallax-layer absolute inset-0 transition-transform duration-700 ease-out"
       style={{
         transform: `translate(${-mousePosition.x * intensity}px, ${-mousePosition.y * intensity}px) scale(1.05)`,
         willChange: "transform",
       }}
     >
-      <Image
-        src={finalSrc}
-        alt={alt}
-        fill
-        className="object-cover"
-        style={{ imageRendering: "pixelated" }}
-        priority
-        sizes="100vw"
-        quality={85}
-        unoptimized={src.endsWith(".gif")}
-      />
+      <picture>
+        {isAnimatedImage && staticSrc !== finalSrc && (
+          <source
+            media="(max-width: 768px), (prefers-reduced-motion: reduce)"
+            srcSet={staticSrc}
+          />
+        )}
+        <Image
+          src={finalSrc}
+          alt={alt}
+          fill
+          className="object-cover"
+          style={{ imageRendering: "pixelated" }}
+          priority={priority}
+          sizes="100vw"
+          quality={75}
+          unoptimized={isAnimatedImage}
+        />
+      </picture>
 
       <div
-        className="absolute inset-0 bg-slate-900/60"
+        className="parallax-background-blur absolute inset-0 bg-slate-900/60"
         style={{ backdropFilter: `blur(${blurIntensity}px)` }}
       ></div>
       <div className={overlayClasses}></div>

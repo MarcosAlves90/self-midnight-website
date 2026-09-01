@@ -1,15 +1,102 @@
 "use client";
 
-import { BiometricData } from "@/components/pages/individual/biometric-data";
-import { PersonalData } from "@/components/pages/individual/personal-data";
-import { ConfidentialFileSection } from "@/components/pages/individual/confidential-file";
-import { HistorySection } from "@/components/pages/individual/history-data";
-import { ComplicationsSection } from "@/components/pages/individual/complications";
+import dynamic from "next/dynamic";
+import React, { useEffect, useRef, useState } from "react";
 
-export {
-  BiometricData as BiometricDataLazy,
-  PersonalData as PersonalDataLazy,
-  ConfidentialFileSection as ConfidentialFileLazy,
-  HistorySection as HistoryLazy,
-  ComplicationsSection as ComplicationsLazy,
-};
+const SectionFallback = () => (
+  <div
+    className="min-h-32 animate-pulse rounded-lg border border-border/40 bg-muted/10"
+    aria-hidden="true"
+  />
+);
+
+const BiometricData = dynamic(
+  () =>
+    import("@/components/pages/individual/biometric-data").then(
+      (module) => module.BiometricData,
+    ),
+  { ssr: false, loading: SectionFallback },
+);
+const PersonalData = dynamic(
+  () =>
+    import("@/components/pages/individual/personal-data").then(
+      (module) => module.PersonalData,
+    ),
+  { ssr: false, loading: SectionFallback },
+);
+const ConfidentialFileSection = dynamic(
+  () =>
+    import("@/components/pages/individual/confidential-file").then(
+      (module) => module.ConfidentialFileSection,
+    ),
+  { ssr: false, loading: SectionFallback },
+);
+const HistorySection = dynamic(
+  () =>
+    import("@/components/pages/individual/history-data").then(
+      (module) => module.HistorySection,
+    ),
+  { ssr: false, loading: SectionFallback },
+);
+const ComplicationsSection = dynamic(
+  () =>
+    import("@/components/pages/individual/complications").then(
+      (module) => module.ComplicationsSection,
+    ),
+  { ssr: false, loading: SectionFallback },
+);
+
+function DeferredSection({
+  Component,
+}: {
+  Component: React.ComponentType;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [shouldRender, setShouldRender] = useState(
+    () =>
+      typeof window === "undefined" || !("IntersectionObserver" in window),
+  );
+
+  useEffect(() => {
+    const element = containerRef.current;
+    if (!element) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        setShouldRender(true);
+        observer.disconnect();
+      },
+      { rootMargin: "400px 0px" },
+    );
+
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={containerRef} aria-busy={!shouldRender}>
+      {shouldRender ? <Component /> : <SectionFallback />}
+    </div>
+  );
+}
+
+export function BiometricDataLazy() {
+  return <DeferredSection Component={BiometricData} />;
+}
+
+export function PersonalDataLazy() {
+  return <DeferredSection Component={PersonalData} />;
+}
+
+export function ConfidentialFileLazy() {
+  return <DeferredSection Component={ConfidentialFileSection} />;
+}
+
+export function HistoryLazy() {
+  return <DeferredSection Component={HistorySection} />;
+}
+
+export function ComplicationsLazy() {
+  return <DeferredSection Component={ComplicationsSection} />;
+}

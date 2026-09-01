@@ -23,7 +23,7 @@ import { FormInput } from "@/components/ui/form-input";
 import { authSuccess, authError } from "@/lib/toast";
 import { getFirebaseErrorMessage } from "@/lib/firebase-errors";
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
-import { getClientAuth } from "@/lib/firebase";
+import { getClientAuth } from "@/lib/firebase-auth";
 
 export default function SignupForm({
   className,

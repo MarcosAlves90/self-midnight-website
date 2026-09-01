@@ -2,8 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { getClientAuth } from "@/lib/firebase";
-import { onAuthStateChanged } from "firebase/auth";
+import { useAuth } from "@/contexts/AuthContext";
 
 export default function RequireAuth({
   children,
@@ -11,17 +10,11 @@ export default function RequireAuth({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const { loading, user } = useAuth();
 
   React.useEffect(() => {
-    const auth = getClientAuth();
-    const unsub = onAuthStateChanged(auth, (user) => {
-      if (!user) {
-        router.replace("/login");
-      }
-    });
-
-    return () => unsub();
-  }, [router]);
+    if (!loading && !user) router.replace("/login");
+  }, [loading, router, user]);
 
   return <>{children}</>;
 }

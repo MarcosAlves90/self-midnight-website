@@ -1,5 +1,40 @@
 import { useState, useCallback } from "react";
-import { Note, NoteFolder, noteService } from "@/lib/note-service";
+import type { Note, NoteFolder } from "@/lib/note-service";
+
+type NoteService = typeof import("@/lib/note-service").noteService;
+type Unsubscribe = () => void;
+
+let noteServicePromise: Promise<NoteService> | null = null;
+
+function getNoteService(): Promise<NoteService> {
+  if (!noteServicePromise) {
+    noteServicePromise = import("@/lib/note-service").then(
+      ({ noteService }) => noteService,
+    );
+  }
+
+  return noteServicePromise;
+}
+
+function subscribeToNotes(
+  setup: (service: NoteService) => Unsubscribe,
+): Unsubscribe {
+  let active = true;
+  let unsubscribe: Unsubscribe = () => {};
+
+  void getNoteService()
+    .then((service) => {
+      if (active) unsubscribe = setup(service);
+    })
+    .catch((error: unknown) => {
+      console.error("Erro ao inicializar serviço de anotações:", error);
+    });
+
+  return () => {
+    active = false;
+    unsubscribe();
+  };
+}
 
 export function useNotesState() {
   const [notes, setNotes] = useState<Note[]>([]);
@@ -63,7 +98,9 @@ export function useNotesActions(
   const listenToNotes = useCallback(
     (callback: (notes: Note[]) => void) => {
       if (!userId || !characterId) return () => {};
-      return noteService.listenToNotes(userId, characterId, callback);
+      return subscribeToNotes((service) =>
+        service.listenToNotes(userId, characterId, callback),
+      );
     },
     [userId, characterId],
   );
@@ -71,7 +108,9 @@ export function useNotesActions(
   const listenToFolders = useCallback(
     (callback: (folders: NoteFolder[]) => void) => {
       if (!userId || !characterId) return () => {};
-      return noteService.listenToFolders(userId, characterId, callback);
+      return subscribeToNotes((service) =>
+        service.listenToFolders(userId, characterId, callback),
+      );
     },
     [userId, characterId],
   );
@@ -83,7 +122,8 @@ export function useNotesActions(
   ) => {
     if (!userId || !characterId) return;
     try {
-      await noteService.createNote(userId, characterId, {
+      const service = await getNoteService();
+      await service.createNote(userId, characterId, {
         title,
         content,
         folderId,
@@ -98,7 +138,8 @@ export function useNotesActions(
   const handleUpdateNote = async (noteId: string, updates: Partial<Note>) => {
     if (!userId) return;
     try {
-      await noteService.updateNote(userId, noteId, updates);
+      const service = await getNoteService();
+      await service.updateNote(userId, noteId, updates);
     } catch (err) {
       console.error("Erro ao atualizar nota:", err);
       setError("Erro ao atualizar nota");
@@ -108,7 +149,8 @@ export function useNotesActions(
   const handleDeleteNote = async (noteId: string) => {
     if (!userId) return;
     try {
-      await noteService.deleteNote(userId, noteId);
+      const service = await getNoteService();
+      await service.deleteNote(userId, noteId);
     } catch (err) {
       console.error("Erro ao deletar nota:", err);
       setError("Erro ao deletar nota");
@@ -118,7 +160,8 @@ export function useNotesActions(
   const handleCreateFolder = async (name: string, parentId: string | null) => {
     if (!userId || !characterId) return;
     try {
-      await noteService.createFolder(userId, characterId, name, parentId);
+      const service = await getNoteService();
+      await service.createFolder(userId, characterId, name, parentId);
       setFolderDialogOpen(false);
     } catch (err) {
       console.error("Erro ao criar pasta:", err);
@@ -129,7 +172,8 @@ export function useNotesActions(
   const handleUpdateFolder = async (folderId: string, name: string) => {
     if (!userId) return;
     try {
-      await noteService.updateFolder(userId, folderId, name);
+      const service = await getNoteService();
+      await service.updateFolder(userId, folderId, name);
       state.setFolderToEdit(null);
       setFolderDialogOpen(false);
     } catch (err) {
@@ -141,7 +185,8 @@ export function useNotesActions(
   const handleDeleteFolder = async (folderId: string) => {
     if (!userId) return;
     try {
-      await noteService.deleteFolder(userId, folderId);
+      const service = await getNoteService();
+      await service.deleteFolder(userId, folderId);
     } catch (err) {
       console.error("Erro ao deletar pasta:", err);
       setError("Erro ao deletar pasta");
@@ -151,7 +196,8 @@ export function useNotesActions(
   const handleMoveNote = async (noteId: string, folderId: string | null) => {
     if (!userId) return;
     try {
-      await noteService.moveNoteToFolder(userId, noteId, folderId);
+      const service = await getNoteService();
+      await service.moveNoteToFolder(userId, noteId, folderId);
     } catch (err) {
       console.error("Erro ao mover nota:", err);
       setError("Erro ao mover nota");

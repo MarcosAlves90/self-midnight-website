@@ -96,7 +96,7 @@ export const ImageArea: React.FC<ImageAreaProps> = React.memo(
 
           {/* Scanline effect */}
           <div
-            className="absolute inset-0 w-full h-[2px] bg-white/20 animate-scan"
+            className="identity-scanline absolute inset-0 w-full h-[2px] bg-white/20 animate-scan"
             style={SCANLINE_STYLE}
           />
         </div>

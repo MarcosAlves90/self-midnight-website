@@ -12,7 +12,7 @@ import type { CharacterDocument } from "@/lib/types/character";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdmin } from "@/contexts/AdminContext";
 import { useCharacterPersistence } from "@/hooks/use-character-persistence";
-import { FirebaseCharacterRepository } from "@/services/repository/character-repo";
+import { LazyCharacterRepository } from "@/services/repository/lazy-character-repo";
 import { CharacterStorageService } from "@/services/character-storage";
 import { CharacterResolver } from "@/services/character-resolver";
 
@@ -46,7 +46,7 @@ export function CharacterProvider({ children }: { children: React.ReactNode }) {
   // Instância do repositório garantida para o usuário ativo (Observer Pattern)
   const repo = useMemo(
     () =>
-      activeContextId ? new FirebaseCharacterRepository(activeContextId) : null,
+      activeContextId ? new LazyCharacterRepository(activeContextId) : null,
     [activeContextId],
   );
 

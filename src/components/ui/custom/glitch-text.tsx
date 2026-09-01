@@ -103,7 +103,13 @@ const GlitchText = memo(
     ]);
 
     useEffect(() => {
-      if (!enabled) {
+      const canAnimate =
+        typeof window !== "undefined" &&
+        window.matchMedia(
+          "(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)",
+        ).matches;
+
+      if (!enabled || !canAnimate) {
         cleanup();
         if (spanRef.current) {
           spanRef.current.textContent = children;

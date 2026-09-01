@@ -1,5 +1,5 @@
 import { useCallback, useRef, useEffect } from "react";
-import { FirebaseCharacterRepository } from "@/services/repository/character-repo";
+import { LazyCharacterRepository } from "@/services/repository/lazy-character-repo";
 import type {
   CharacterDocument,
   CharacterData,
@@ -12,16 +12,16 @@ import { measureAndWarn } from "@/lib/perf-utils";
 import { getCheapFingerprint } from "@/lib/utils";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 
-type RepositoryRef = { current: FirebaseCharacterRepository | null };
+type RepositoryRef = { current: LazyCharacterRepository | null };
 
 function ensureRepository(
   repositoryRef: RepositoryRef,
   userId: string,
-): FirebaseCharacterRepository {
+): LazyCharacterRepository {
   const currentRepository = repositoryRef.current;
   if (currentRepository?.userId === userId) return currentRepository;
 
-  const nextRepository = new FirebaseCharacterRepository(userId);
+  const nextRepository = new LazyCharacterRepository(userId);
   repositoryRef.current = nextRepository;
   return nextRepository;
 }
@@ -42,7 +42,7 @@ export function useCharacterPersistence(
   const autoSaveServiceRef = useRef<AutoSaveService<
     Partial<CharacterData>
   > | null>(null);
-  const repoRef = useRef<FirebaseCharacterRepository | null>(null);
+  const repoRef = useRef<LazyCharacterRepository | null>(null);
 
   // Callback ref for notifying when save succeeds (used by IdentityContext to clear dirtyFields)
   const onSaveSuccessRef = useRef<((savedFields: string[]) => void) | null>(
