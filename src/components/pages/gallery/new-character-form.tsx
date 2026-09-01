@@ -9,8 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Loader2, User, Fingerprint, AlertCircle } from "lucide-react";
 import type { CharacterData } from "@/lib/types/character";
 import { cn } from "@/lib/utils";
-import { INITIAL_ATTRIBUTES } from "@/components/pages/status/attributes-grid/constants";
-import { INITIAL_SKILLS } from "@/components/pages/status/skills/constants";
+import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
+import { INITIAL_SKILLS } from "@/lib/character/skills";
 
 const INITIAL_CHARACTER_NAME = "";
 

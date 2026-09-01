@@ -1,12 +1,11 @@
 ﻿"use client";
 import React, { createContext, useContext, useCallback, useMemo } from "react";
-import { Skill } from "../components/pages/status/skills/types";
-import { INITIAL_SKILLS } from "../components/pages/status/skills/constants";
+import type { Skill } from "@/lib/types/character";
+import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { useCharacterSheet } from "./CharacterSheetContext";
 
 interface SkillsContextType {
   skills: Skill[];
-  setSkills: React.Dispatch<React.SetStateAction<Skill[]>>;
   updateSkills: (action: React.SetStateAction<Skill[]>) => void;
   updateSkill: (id: string, field: "value" | "others", value: number) => void;
   addSpecialization: (templateId: string, name: string) => void;
@@ -80,7 +79,6 @@ export const SkillsProvider: React.FC<{ children: React.ReactNode }> = ({
   const value = useMemo(
     () => ({
       skills,
-      setSkills: () => {}, // No longer used directly
       updateSkills,
       updateSkill,
       addSpecialization,

@@ -1,7 +1,65 @@
-import type { IdentityData } from "@/contexts/IdentityContext";
-import type { Attribute } from "@/components/pages/status/attributes-grid/types";
-import type { Skill } from "@/components/pages/status/skills/types";
-import type { Power } from "@/modules/powers/ui/types";
+import type { Power } from "@/modules/powers/domain/types";
+
+export interface Complication {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface IdentityData {
+  name: string;
+  heroName: string;
+  alternateIdentity: string;
+  gender: string;
+  age: string;
+  height: string;
+  weight: string;
+  eyes: string;
+  hair: string;
+  groupAffiliation: string;
+  baseOfOperations: string;
+  powerOrigin: string;
+  motivation: string;
+  placeOfBirth: string;
+  occupation: string;
+  favoriteColor: string;
+  profileImage?: string;
+  imagePosition?: number;
+  history: string;
+  complications: Complication[];
+}
+
+export type IdentityTextField = {
+  [K in keyof IdentityData]-?: IdentityData[K] extends string | undefined
+    ? K
+    : never;
+}[keyof IdentityData];
+
+export interface Attribute {
+  id: string;
+  name: string;
+  abbreviation: string;
+  color: string;
+  value: number;
+  bonus?: number;
+  type: "attribute";
+  description?: string;
+}
+
+export interface Skill {
+  id: string;
+  name: string;
+  attribute: string;
+  abbreviation?: string;
+  value?: number;
+  others?: number;
+  description?: string;
+  onlyTrained?: boolean;
+  action?: string;
+  isTemplate?: boolean;
+  parentId?: string;
+  specialization?: string;
+}
 
 export interface SavedAttribute {
   id: string;

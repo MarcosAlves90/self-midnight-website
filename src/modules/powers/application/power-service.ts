@@ -4,20 +4,13 @@ import type {
   Modifier,
   ModifierInstance,
   Power,
-} from "@/modules/powers/ui/types";
+} from "../domain/types";
 import {
   calculatePowerCostDomain,
   calculatePowerTotalCostDomain,
 } from "../domain/power-cost";
 import { checkPowerLimitDomain } from "../domain/power-validation";
 import { filterModifiersForEffects } from "./modifier-filter";
-import {
-  toDomainEffectOptions,
-  toDomainEffects,
-  toDomainModifierInstances,
-  toDomainModifiers,
-  toDomainPower,
-} from "./mappers";
 
 export const calculatePowerCost = (
   selectedEffects: Effect[],
@@ -26,15 +19,15 @@ export const calculatePowerCost = (
   fallbackRank: number = 1,
 ): number => {
   return calculatePowerCostDomain(
-    toDomainEffects(selectedEffects),
-    toDomainModifierInstances(selectedModifierInstances),
-    toDomainEffectOptions(effectOptions),
+    selectedEffects,
+    selectedModifierInstances,
+    effectOptions,
     fallbackRank,
   );
 };
 
 export const calculatePowerTotalCost = (power: Power): number => {
-  return calculatePowerTotalCostDomain(toDomainPower(power));
+  return calculatePowerTotalCostDomain(power);
 };
 
 export const filterModifiers = (
@@ -42,13 +35,9 @@ export const filterModifiers = (
   searchTerm: string,
   selectedEffects: Effect[],
 ): Modifier[] => {
-  return filterModifiersForEffects(
-    toDomainModifiers(modifiers),
-    searchTerm,
-    toDomainEffects(selectedEffects),
-  );
+  return filterModifiersForEffects(modifiers, searchTerm, selectedEffects);
 };
 
 export const checkPowerLimit = (power: Power, powerLevel: number): boolean => {
-  return checkPowerLimitDomain(toDomainPower(power), powerLevel);
+  return checkPowerLimitDomain(power, powerLevel);
 };

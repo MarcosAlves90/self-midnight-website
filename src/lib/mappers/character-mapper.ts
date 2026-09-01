@@ -1,14 +1,14 @@
-import type { IdentityData } from "@/contexts/IdentityContext";
-import type { Attribute } from "@/components/pages/status/attributes-grid/types";
-import type { Skill } from "@/components/pages/status/skills/types";
-import type { Power } from "@/modules/powers/ui/types";
-import { INITIAL_ATTRIBUTES } from "@/components/pages/status/attributes-grid/constants";
-import { INITIAL_SKILLS } from "@/components/pages/status/skills/constants";
+import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
+import { INITIAL_SKILLS } from "@/lib/character/skills";
 import type {
+  Attribute,
   CharacterDocument,
+  IdentityData,
   SavedAttribute,
   SavedSkill,
+  Skill,
 } from "@/lib/types/character";
+import type { Power } from "@/modules/powers/domain/types";
 
 /**
  * Converte valores do Firestore (que podem ser Timestamps) para objetos Date.

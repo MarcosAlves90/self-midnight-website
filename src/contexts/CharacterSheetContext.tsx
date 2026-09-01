@@ -12,11 +12,14 @@ import React, {
 import { useAuth } from "./AuthContext";
 import { useCharacter } from "./CharacterContext";
 import { useCharacterPersistence } from "@/hooks/use-character-persistence";
-import type { CharacterDocument, CharacterData } from "@/lib/types/character";
-import type { IdentityData } from "./IdentityContext";
-import type { Attribute } from "@/components/pages/status/attributes-grid/types";
-import type { Skill } from "@/components/pages/status/skills/types";
-import type { Power } from "@/modules/powers/ui/types";
+import type {
+  Attribute,
+  CharacterDocument,
+  CharacterData,
+  IdentityData,
+  Skill,
+} from "@/lib/types/character";
+import type { Power } from "@/modules/powers/domain/types";
 import { SheetManager } from "@/services/sheet-manager";
 import { getCheapFingerprint } from "@/lib/utils";
 
@@ -93,7 +96,10 @@ const applySectionUpdate = <T extends Record<string, unknown>>(
   stateRef: React.MutableRefObject<CharacterSheetState | null>,
   buildNextState: (nextSection: T) => CharacterSheetState,
 ): CharacterSheetState => {
-  const { realChanges, hasChanges } = pickSectionChanges(prevSection, nextUpdates);
+  const { realChanges, hasChanges } = pickSectionChanges(
+    prevSection,
+    nextUpdates,
+  );
   if (!hasChanges) return buildNextState(prevSection);
 
   setIsSyncing(true);
@@ -290,7 +296,9 @@ export function CharacterSheetProvider({
     setConflict(null);
   }, [conflict]);
 
-  const [loadedCharacterId, setLoadedCharacterId] = useState<string | null>(null);
+  const [loadedCharacterId, setLoadedCharacterId] = useState<string | null>(
+    null,
+  );
   const lastSyncedRef = useRef<string | null>(null);
   const stateRef = useRef<CharacterSheetState | null>(null);
 
@@ -389,7 +397,6 @@ export function CharacterSheetProvider({
     if (!selectedCharacter) return false;
     return state !== null && loadedCharacterId === selectedCharacter.id;
   }, [state, selectedCharacter, loadedCharacterId]);
-
 
   const updateIdentity = useCallback(
     (

@@ -1,6 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { getInputLimits } from "@/components/pages/status/attributes-grid/constants";
-import type { EditableValueHook } from "@/components/pages/status/attributes-grid/types";
+import { getInputLimits } from "@/lib/character/attributes";
 
 export function useEditableValue(
   initialValue: number,
@@ -9,7 +8,7 @@ export function useEditableValue(
   customLimits?: { MIN_VALUE?: number; MAX_VALUE?: number },
   onDirty?: () => void,
   debounceMs = 500,
-): EditableValueHook {
+) {
   const [value, setValue] = useState(initialValue);
   const [inputValue, setInputValue] = useState(initialValue.toString());
   const limits = getInputLimits(customLimits);

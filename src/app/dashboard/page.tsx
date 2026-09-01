@@ -97,7 +97,7 @@ function useTerminalStatus() {
   }, []);
 
   return status;
-} 
+}
 
 // --- Sub-components ---
 
@@ -343,11 +343,7 @@ export default function DashboardPage() {
         </aside>
       </div>
 
-      <NewCharacterDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        onCharacterCreated={() => {}}
-      />
+      <NewCharacterDialog open={dialogOpen} onOpenChange={setDialogOpen} />
     </div>
   );
 }
@@ -481,7 +477,6 @@ function RecentDossiersList({
             onDelete={() => onDelete(char.id)}
             isDeleting={deletingId === char.id}
             canToggleAdminHidden={false}
-            onToggleAdminHidden={() => {}}
             hiddenLabel={hiddenLabel}
             isHiddenEffective={isHiddenEffective}
           />

@@ -1,12 +1,11 @@
 ﻿"use client";
 
 import React, { createContext, useContext, useCallback, useMemo } from "react";
-import { Power } from "@/modules/powers/ui/types";
+import type { Power } from "@/modules/powers/domain/types";
 import { useCharacterSheet } from "./CharacterSheetContext";
 
 interface PowersContextType {
   powers: Power[];
-  setPowers: React.Dispatch<React.SetStateAction<Power[]>>;
   updatePowers: (action: React.SetStateAction<Power[]>) => void;
   addPower: (power: Power) => void;
   updatePower: (power: Power) => void;
@@ -43,15 +42,16 @@ export const PowersProvider: React.FC<{ children: React.ReactNode }> = ({
       // Garantir que o ID é único e não é um ID temporário
       const cleanPower = {
         ...power,
-        id: (power.id === "preview" || power.id === "temp-preview-id" || !power.id)
-          ? crypto.randomUUID()
-          : power.id
+        id:
+          power.id === "preview" || power.id === "temp-preview-id" || !power.id
+            ? crypto.randomUUID()
+            : power.id,
       };
-      
+
       updatePowers((prev) => {
         // Evitar duplicatas exatas de ID se o usuário salvar várias vezes rápido
-        if (prev.some(p => p.id === cleanPower.id)) {
-          return prev.map(p => p.id === cleanPower.id ? cleanPower : p);
+        if (prev.some((p) => p.id === cleanPower.id)) {
+          return prev.map((p) => (p.id === cleanPower.id ? cleanPower : p));
         }
         return [...prev, cleanPower];
       });
@@ -79,7 +79,6 @@ export const PowersProvider: React.FC<{ children: React.ReactNode }> = ({
   const value = useMemo(
     () => ({
       powers,
-      setPowers: () => {}, // No longer used directly
       updatePowers,
       addPower,
       updatePower,

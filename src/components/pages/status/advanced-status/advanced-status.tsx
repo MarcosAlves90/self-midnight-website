@@ -8,15 +8,7 @@ import { useStatusContext } from "@/contexts/StatusContext";
 import { useDefenses } from "@/contexts/DefensesContext";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import { useEditableValue } from "@/hooks/use-editable-value";
-import {
-  Shield,
-  Star,
-  Move,
-  Zap,
-  Plus,
-  Minus,
-  RotateCcw,
-} from "lucide-react";
+import { Shield, Star, Move, Zap, Plus, Minus, RotateCcw } from "lucide-react";
 import { EditToggle } from "@/components/ui/edit-toggle";
 import DefenseWarning from "@/components/ui/custom/warning-icon";
 import { rollDice } from "@/lib/dice-system";
@@ -193,7 +185,12 @@ export default function AdvancedStatus() {
     { MIN_VALUE: 1 },
     () => markFieldDirty("status"),
   );
-  const deslocamentoState = useEditableValue(8, () => {}, !isEditMode); // Keeping it local for now as it's not in context
+  const [deslocamento, setDeslocamento] = useState(8);
+  const deslocamentoState = useEditableValue(
+    deslocamento,
+    setDeslocamento,
+    !isEditMode,
+  );
 
   const handleAddPoint = () => {
     if (extraPoints >= 14) {
@@ -220,7 +217,6 @@ export default function AdvancedStatus() {
   };
 
   const totalPowerPoints = powerLevel * 15 + extraPoints;
-
 
   const apararState = useEditableValue(
     defenses.aparar,
@@ -322,9 +318,7 @@ export default function AdvancedStatus() {
   );
   const skillsSpent = useMemo(
     () =>
-      Math.ceil(
-        skills.reduce((acc, skill) => acc + (skill.value || 0), 0) / 2,
-      ),
+      Math.ceil(skills.reduce((acc, skill) => acc + (skill.value || 0), 0) / 2),
     [skills],
   );
   const powersSpent = useMemo(() => {
@@ -381,8 +375,8 @@ export default function AdvancedStatus() {
     <div className="bg-muted/50 rounded-none p-6 border border-white/5 space-y-4">
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-lg font-semibold">Progressão</h2>
-        <EditToggle 
-          isActive={isEditMode} 
+        <EditToggle
+          isActive={isEditMode}
           onToggle={toggleEditMode}
           activeTitle="Desativar modo de edição"
           inactiveTitle="Ativar modo de edição"

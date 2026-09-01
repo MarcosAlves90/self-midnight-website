@@ -1,12 +1,11 @@
 ﻿"use client";
 import React, { createContext, useContext, useCallback, useMemo } from "react";
-import { Attribute } from "../components/pages/status/attributes-grid/types";
-import { INITIAL_ATTRIBUTES } from "../components/pages/status/attributes-grid/constants";
+import type { Attribute } from "@/lib/types/character";
+import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { useCharacterSheet } from "./CharacterSheetContext";
 
 interface AttributesContextType {
   attributes: Attribute[];
-  setAttributes: React.Dispatch<React.SetStateAction<Attribute[]>>;
   updateAttributes: (action: React.SetStateAction<Attribute[]>) => void;
   resetAttributes: () => void;
   isSyncing: boolean;
@@ -45,7 +44,6 @@ export const AttributesProvider: React.FC<{ children: React.ReactNode }> = ({
   const value = useMemo(
     () => ({
       attributes,
-      setAttributes: () => {}, // No longer used directly
       updateAttributes,
       resetAttributes,
       isSyncing,

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { adminAuth, adminDb, verifyIdToken } from "@/lib/firebaseAdmin";
+import { getAdminAuth, getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 
 /**
  * Helper para validar se o requisitante é ADMIN
@@ -31,6 +31,8 @@ export async function PATCH(
   }
 
   try {
+    const adminAuth = getAdminAuth();
+    const adminDb = getAdminDb();
     const { isAdmin, disabled } = await req.json();
     const updates: Record<string, boolean> = {};
 
@@ -82,6 +84,8 @@ export async function DELETE(
   }
 
   try {
+    const adminAuth = getAdminAuth();
+    const adminDb = getAdminDb();
     // 1. Excluir do Firebase Auth
     await adminAuth.deleteUser(userId);
 

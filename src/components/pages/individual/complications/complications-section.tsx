@@ -11,7 +11,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { FormInput } from "@/components/ui/form-input";
 import { Tip } from "@/components/ui/tip";
-import { Complication, useIdentityActions } from "@/contexts/IdentityContext";
+import { useIdentityActions } from "@/contexts/IdentityContext";
+import type { Complication } from "@/lib/types/character";
 import { useIdentityField } from "@/hooks/use-identity-field";
 import { cn } from "@/lib/utils";
 

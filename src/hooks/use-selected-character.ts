@@ -1,27 +1,13 @@
 import { useCharacter } from "@/contexts/CharacterContext";
-import { useIdentityActions } from "@/contexts/IdentityContext";
-import { useEffect } from "react";
 
-/**
- * Hook que retorna a ficha selecionada do contexto.
- * Simples e direto, evitando duplicação de estado.
- */
+/** Retorna a ficha selecionada e um erro explícito quando não há seleção. */
 export function useSelectedCharacter() {
-  const { selectedCharacter, isLoading: contextLoading } = useCharacter();
-  const { setCurrentCharacterId } = useIdentityActions();
-
-  useEffect(() => {
-    if (selectedCharacter?.id) {
-      setCurrentCharacterId?.(selectedCharacter.id);
-    }
-  }, [selectedCharacter?.id, setCurrentCharacterId]);
+  const { selectedCharacter, isLoading } = useCharacter();
 
   return {
     character: selectedCharacter,
-    isLoading: contextLoading,
+    isLoading,
     error:
-      !selectedCharacter && !contextLoading
-        ? "Nenhuma ficha selecionada"
-        : null,
+      !selectedCharacter && !isLoading ? "Nenhuma ficha selecionada" : null,
   };
 }

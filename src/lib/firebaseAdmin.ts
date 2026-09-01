@@ -2,34 +2,37 @@ import admin from "firebase-admin";
 
 // Variáveis esperadas: FIREBASE_PRIVATE_KEY, FIREBASE_CLIENT_EMAIL, FIREBASE_PROJECT_ID
 
-const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n");
+function getAdminApp() {
+  if (admin.apps.length) return admin.app();
 
-if (!admin.apps.length) {
+  const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n");
   if (
     !process.env.FIREBASE_CLIENT_EMAIL ||
     !process.env.FIREBASE_PROJECT_ID ||
     !privateKey
   ) {
-    // Não inicializa em ambiente sem chave — útil para dev sem Admin
-    // Isso evita erros em ambientes onde Admin não foi configurado
-    console.warn(
+    throw new Error(
       "Firebase Admin não inicializado: faltam variáveis de ambiente",
     );
-  } else {
-    admin.initializeApp({
-      credential: admin.credential.cert({
-        projectId: process.env.FIREBASE_PROJECT_ID,
-        clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-        privateKey,
-      }),
-    });
   }
+
+  return admin.initializeApp({
+    credential: admin.credential.cert({
+      projectId: process.env.FIREBASE_PROJECT_ID,
+      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+      privateKey,
+    }),
+  });
 }
 
-export const adminAuth = admin.auth();
-export const adminDb = admin.firestore();
+export function getAdminAuth() {
+  return getAdminApp().auth();
+}
+
+export function getAdminDb() {
+  return getAdminApp().firestore();
+}
 
 export async function verifyIdToken(idToken: string) {
-  if (!adminAuth) throw new Error("Firebase Admin não inicializado");
-  return adminAuth.verifyIdToken(idToken);
+  return getAdminAuth().verifyIdToken(idToken);
 }

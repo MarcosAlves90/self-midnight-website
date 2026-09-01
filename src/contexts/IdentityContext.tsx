@@ -8,36 +8,14 @@ import React, {
   useMemo,
 } from "react";
 import { useCharacterSheet } from "./CharacterSheetContext";
-import type { CharacterDocument, CharacterData } from "@/lib/types/character";
+import type {
+  CharacterData,
+  CharacterDocument,
+  Complication,
+  IdentityData,
+} from "@/lib/types/character";
 
-export interface IdentityData {
-  name: string;
-  heroName: string;
-  alternateIdentity: string;
-  gender: string;
-  age: string;
-  height: string;
-  weight: string;
-  eyes: string;
-  hair: string;
-  groupAffiliation: string;
-  baseOfOperations: string;
-  powerOrigin: string;
-  motivation: string;
-  placeOfBirth: string;
-  occupation: string;
-  favoriteColor: string;
-  profileImage?: string;
-  imagePosition?: number;
-  history: string;
-  complications: Complication[];
-}
-
-export interface Complication {
-  id: string;
-  name: string;
-  description: string;
-}
+export type { Complication, IdentityData } from "@/lib/types/character";
 
 const INITIAL_IDENTITY: IdentityData = {
   name: "",
@@ -68,14 +46,9 @@ interface IdentityContextType {
     field: K,
     value: IdentityData[K],
   ) => void;
-  setIdentity: React.Dispatch<React.SetStateAction<IdentityData>>;
-  currentCharacterId?: string | null;
-  setCurrentCharacterId: (id: string | null) => void;
-  saveIdentityNow: () => Promise<void>;
   /** Tracking of per-field dirty state (local edits not yet acknowledged) */
   dirtyFields: Set<string>;
   markFieldDirty: (field: string) => void;
-  markFieldsSaved: (fields: string[]) => void;
   hasLocalChanges: boolean;
   isSyncing: boolean;
   isReady: boolean;
@@ -87,8 +60,6 @@ interface IdentityContextType {
   };
   resolveKeepLocal: () => Promise<void>;
   resolveUseServer: () => void;
-  openConflictModal: () => void;
-  closeConflictModal: () => void;
   subscribeToField: (field: string, cb: () => void) => () => void;
   getField: <K extends keyof IdentityData>(field: K) => IdentityData[K];
 }
@@ -100,15 +71,9 @@ const IdentityContext = createContext<IdentityContextType | undefined>(
 type IdentityActions = Pick<
   IdentityContextType,
   | "updateIdentity"
-  | "setIdentity"
-  | "setCurrentCharacterId"
-  | "saveIdentityNow"
   | "markFieldDirty"
-  | "markFieldsSaved"
   | "resolveKeepLocal"
   | "resolveUseServer"
-  | "openConflictModal"
-  | "closeConflictModal"
   | "subscribeToField"
   | "getField"
 >;
@@ -136,7 +101,6 @@ export const IdentityProvider: React.FC<{ children: React.ReactNode }> = ({
     conflict,
     resolveKeepLocal,
     resolveUseServer,
-    saveNow,
     markFieldDirty,
   } = useCharacterSheet();
 
@@ -192,37 +156,26 @@ export const IdentityProvider: React.FC<{ children: React.ReactNode }> = ({
     [updateIdentitySheet],
   );
 
-  const markFieldsSaved = useCallback(() => {}, []);
-
   const contextValue = useMemo(
     () => ({
       identity,
       updateIdentity,
-      setIdentity: () => {},
-      currentCharacterId: null,
-      setCurrentCharacterId: () => {},
-      saveIdentityNow: saveNow,
       dirtyFields,
       markFieldDirty,
-      markFieldsSaved,
       hasLocalChanges,
       isSyncing,
       isReady,
       conflict,
       resolveKeepLocal,
       resolveUseServer,
-      openConflictModal: () => {},
-      closeConflictModal: () => {},
       subscribeToField,
       getField,
     }),
     [
       identity,
       updateIdentity,
-      saveNow,
       dirtyFields,
       markFieldDirty,
-      markFieldsSaved,
       hasLocalChanges,
       isSyncing,
       isReady,
@@ -237,23 +190,15 @@ export const IdentityProvider: React.FC<{ children: React.ReactNode }> = ({
   const actionsValue: IdentityActions = useMemo(
     () => ({
       updateIdentity,
-      setIdentity: () => {},
-      setCurrentCharacterId: () => {},
-      saveIdentityNow: saveNow,
       markFieldDirty,
-      markFieldsSaved,
       resolveKeepLocal,
       resolveUseServer,
-      openConflictModal: () => {},
-      closeConflictModal: () => {},
       subscribeToField,
       getField,
     }),
     [
       updateIdentity,
-      saveNow,
       markFieldDirty,
-      markFieldsSaved,
       resolveKeepLocal,
       resolveUseServer,
       subscribeToField,

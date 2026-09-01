@@ -21,7 +21,6 @@ export class AutoSaveService<
   private handler: AutoSaveHandler<T>;
   private debounceMs: number;
   private timeoutId: ReturnType<typeof setTimeout> | null = null;
-  private executionTimeoutId: ReturnType<typeof setTimeout> | null = null;
   private inFlight = false;
   private pendingObj: T | null = null;
   private opts: AutoSaveOptions;
@@ -38,34 +37,7 @@ export class AutoSaveService<
    */
   schedule(data: T) {
     // Merge new data with existing pending data to avoid losing updates
-    if (!this.pendingObj) {
-      this.pendingObj = { ...data };
-    } else {
-      // Deep merge for identity and status, shallow for others
-      const merged = { ...this.pendingObj };
-
-      Object.keys(data).forEach((key) => {
-        const val = data[key];
-        const existing = merged[key];
-
-        if (
-          (key === "identity" || key === "status") &&
-          typeof val === "object" &&
-          val !== null &&
-          typeof existing === "object" &&
-          existing !== null
-        ) {
-          merged[key as keyof T] = {
-            ...(existing as Record<string, unknown>),
-            ...(val as Record<string, unknown>),
-          } as T[keyof T];
-        } else {
-          merged[key as keyof T] = val as T[keyof T];
-        }
-      });
-
-      this.pendingObj = merged;
-    }
+    this.pendingObj = this.mergeData(this.pendingObj, data);
 
     // Clear previous debounce timeout
     if (this.timeoutId) clearTimeout(this.timeoutId);
@@ -113,14 +85,17 @@ export class AutoSaveService<
   }
 
   private mergePending(data: T) {
-    if (!this.pendingObj) {
-      this.pendingObj = { ...data };
-      return;
-    }
+    this.pendingObj = this.pendingObj
+      ? this.mergeData(data, this.pendingObj)
+      : { ...data };
+  }
 
-    const merged = { ...data };
-    Object.keys(this.pendingObj).forEach((key) => {
-      const val = this.pendingObj![key];
+  private mergeData(base: T | null, updates: T): T {
+    if (!base) return { ...updates };
+
+    const merged = { ...base };
+    Object.keys(updates).forEach((key) => {
+      const val = updates[key];
       const existing = merged[key];
 
       if (
@@ -138,7 +113,7 @@ export class AutoSaveService<
         merged[key as keyof T] = val as T[keyof T];
       }
     });
-    this.pendingObj = merged;
+    return merged;
   }
 
   /**
@@ -149,11 +124,6 @@ export class AutoSaveService<
       clearTimeout(this.timeoutId);
       this.timeoutId = null;
     }
-    if (this.executionTimeoutId) {
-      clearTimeout(this.executionTimeoutId);
-      this.executionTimeoutId = null;
-    }
-
     // Execute once more if pending
     if (this.pendingObj) {
       const toSave = this.pendingObj;

@@ -1,10 +1,9 @@
 import { useEffect, useState, useCallback } from "react";
 import { useIdentityActions } from "@/contexts/IdentityContext";
+import type { IdentityData } from "@/lib/types/character";
 
 // Hook to subscribe to a single identity field, avoiding re-renders when unrelated fields change.
-export function useIdentityField<
-  K extends keyof import("@/contexts/IdentityContext").IdentityData,
->(field: K) {
+export function useIdentityField<K extends keyof IdentityData>(field: K) {
   const actions = useIdentityActions();
 
   // read initial value directly from actions.getField (which reads current ref)
