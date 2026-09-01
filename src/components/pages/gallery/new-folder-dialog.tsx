@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Folder } from "@/lib/types/character";
+import { useStableId } from "@/hooks/use-stable-id";
 
 interface NewFolderDialogProps {
   open: boolean;
@@ -36,6 +37,7 @@ export function NewFolderDialog({
   parentId,
   folderToEdit,
 }: NewFolderDialogProps) {
+  const referenceId = useStableId(4);
   const [name, setName] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -172,7 +174,7 @@ export function NewFolderDialog({
             Indexação: Automática
           </span>
           <span className="text-[8px] font-mono uppercase tracking-tighter">
-            Ref: DIR-{Math.random().toString(36).substring(2, 6).toUpperCase()}
+            Ref: DIR-{referenceId}
           </span>
         </div>
       </DialogContent>

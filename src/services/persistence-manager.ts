@@ -96,8 +96,9 @@ export class PersistenceManager {
         unknown
       >;
       Object.keys(identityFields).forEach((key) => {
-        if (!savedFields.includes(key)) {
-          savedFields.push(key);
+        const field = `identity.${key}`;
+        if (!savedFields.includes(field)) {
+          savedFields.push(field);
         }
       });
     }

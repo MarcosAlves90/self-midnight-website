@@ -54,11 +54,9 @@ export interface ActionItem {
 /**
  * Configuração do motor de geração.
  */
-export interface NewsConfig {
+interface NewsConfig {
   glitchChance: number;
   memorySize: number;
-  weights: Record<NewsType, number>;
-  onGenerate?: (item: NewsItem) => void;
 }
 
 // --- DADOS EXPANDIDOS (LORE IMERSIVO) ---
@@ -493,7 +491,6 @@ class NewsGeneratorEngine {
   private config: NewsConfig = {
     glitchChance: 0.15,
     memorySize: 10,
-    weights: { info: 0.5, warning: 0.3, alert: 0.15, emergency: 0.05 },
   };
 
   /**
@@ -502,7 +499,7 @@ class NewsGeneratorEngine {
   private seededRandom(seed: number) {
     const m = 2 ** 35 - 31;
     const a = 185852;
-    let s = seed % m;
+    let s = ((seed % m) + m) % m;
     return () => (s = (s * a) % m) / m;
   }
 
@@ -521,16 +518,6 @@ class NewsGeneratorEngine {
 
   public getVerb(subject: GrammaticalItem, action: ActionItem) {
     return subject.number === "S" ? action.singular : action.plural;
-  }
-
-  public getArticle(item: GrammaticalItem, definite = true) {
-    if (definite) {
-      if (item.gender === "M") return item.number === "S" ? "o" : "os";
-      return item.number === "S" ? "a" : "as";
-    } else {
-      if (item.gender === "M") return item.number === "S" ? "um" : "uns";
-      return item.number === "S" ? "uma" : "umas";
-    }
   }
 
   /**
@@ -553,22 +540,25 @@ class NewsGeneratorEngine {
     const random = seed !== undefined ? this.seededRandom(seed) : Math.random;
     const rand = <T>(arr: T[]) => arr[Math.floor(random() * arr.length)];
 
-    // Seleção de tipo baseada em peso
+    // Seleção de tipo baseada em probabilidades fixas.
     const typeRoll = random();
     let type: NewsType = "info";
     if (typeRoll > 0.95) type = "emergency";
     else if (typeRoll > 0.8) type = "alert";
     else if (typeRoll > 0.5) type = "warning";
 
-    // Evitar repetição excessiva usando memória
+    // Uma seed deve produzir o mesmo item independentemente das chamadas anteriores.
+    const memory = seed === undefined ? this.memory : [];
     let loc = rand(LOCATIONS);
     let attempts = 0;
-    while (this.memory.includes(loc.text) && attempts < 5) {
+    while (memory.includes(loc.text) && attempts < 5) {
       loc = rand(LOCATIONS);
       attempts++;
     }
-    this.memory.push(loc.text);
-    if (this.memory.length > this.config.memorySize) this.memory.shift();
+    memory.push(loc.text);
+    if (seed === undefined && memory.length > this.config.memorySize) {
+      memory.shift();
+    }
 
     const ent = rand(ENTITIES);
     const sub = rand(SUBJECTS);
@@ -725,10 +715,6 @@ class NewsGeneratorEngine {
     if (isGlitched) {
       item.content = this.applyGlitch(item.content, random);
       item.title = this.applyGlitch(item.title, random);
-    }
-
-    if (this.config.onGenerate) {
-      this.config.onGenerate(item);
     }
 
     return item;

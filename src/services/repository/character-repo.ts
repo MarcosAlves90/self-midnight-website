@@ -53,6 +53,7 @@ export interface CharacterRepository {
   // Listeners
   onCharactersChange: (
     callback: (characters: CharacterDocument[]) => void,
+    onError?: (error: Error) => void,
   ) => Unsubscribe;
   onCharacterChange: (
     characterId: string,
@@ -72,7 +73,10 @@ export interface CharacterRepository {
     characterId: string,
     folderId: string | null,
   ) => Promise<void>;
-  onFoldersChange: (callback: (folders: Folder[]) => void) => Unsubscribe;
+  onFoldersChange: (
+    callback: (folders: Folder[]) => void,
+    onError?: (error: Error) => void,
+  ) => Unsubscribe;
   setFolderAdminHidden: (folderId: string, hidden: boolean) => Promise<void>;
 }
 
@@ -503,7 +507,4 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     return cleaned;
   }
 
-  listenToFolders(callback: (folders: Folder[]) => void): Unsubscribe {
-    return this.onFoldersChange(callback);
-  }
 }

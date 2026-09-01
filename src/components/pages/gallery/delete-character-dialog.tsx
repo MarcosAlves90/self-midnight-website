@@ -1,6 +1,5 @@
 "use client";
 
-import { useId, useMemo } from "react";
 import {
   Dialog,
   DialogContent,
@@ -10,6 +9,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Trash2, ShieldAlert } from "lucide-react";
+import { useStableId } from "@/hooks/use-stable-id";
 
 interface DeleteCharacterDialogProps {
   open: boolean;
@@ -26,16 +26,7 @@ export function DeleteCharacterDialog({
   heroName,
   isDeleting = false,
 }: DeleteCharacterDialogProps) {
-  const dialogId = useId();
-  const refId = useMemo(
-    () =>
-      dialogId
-        .replace(/[^a-zA-Z0-9]/g, "")
-        .slice(-4)
-        .padStart(4, "0")
-        .toUpperCase(),
-    [dialogId],
-  );
+  const refId = useStableId(4);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

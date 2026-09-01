@@ -269,7 +269,7 @@ export function CharacterSheetProvider({
       setOnSaveSuccess(null);
       setOnSaveError(null);
     };
-  }, [setOnSaveSuccess, setOnSaveError, dirtyFields]);
+  }, [setOnSaveSuccess, setOnSaveError]);
 
   const resolveKeepLocal = useCallback(async () => {
     if (!conflict || !selectedCharacter?.id) return;
@@ -311,11 +311,11 @@ export function CharacterSheetProvider({
     if (!selectedCharacter) {
       lastSyncedRef.current = null;
       // schedule state resets to avoid cascading renders
-      setTimeout(() => {
+      const resetTimeout = setTimeout(() => {
         setLoadedCharacterId(null);
         setState(null);
       }, 0);
-      return;
+      return () => clearTimeout(resetTimeout);
     }
 
     const idChanged = loadedCharacterId !== selectedCharacter.id;
@@ -325,7 +325,7 @@ export function CharacterSheetProvider({
     if (!idChanged && !dataChanged) return;
 
     // batch updates asynchronously to avoid lint rule
-    setTimeout(() => {
+    const syncTimeout = setTimeout(() => {
       setLoadedCharacterId(selectedCharacter.id);
       lastSyncedRef.current = currentHash;
 
@@ -391,6 +391,8 @@ export function CharacterSheetProvider({
 
       if (idChanged) setDirtyFields(new Set());
     }, 0);
+
+    return () => clearTimeout(syncTimeout);
   }, [selectedCharacter, dirtyFields, loadedCharacterId]);
 
   const isReady = useMemo(() => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useId, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import {
   Users,
@@ -26,6 +26,7 @@ import { CharacterCard } from "@/components/pages/gallery/character-card";
 import { NewCharacterDialog } from "@/components/pages/gallery/new-character-dialog";
 import GlitchText from "@/components/ui/custom/glitch-text";
 import { buildFolderVisibility } from "@/lib/folder-visibility";
+import { useStableId } from "@/hooks/use-stable-id";
 
 import { OperationsBulletin } from "@/components/pages/dashboard/operations-bulletin";
 import { QuickActionLink } from "@/components/pages/dashboard/dashboard-cards";
@@ -70,10 +71,11 @@ function useBackgroundRotation(texts: string[], intervalMs = 5000) {
  * Hook para simular dados dinâmicos de um terminal operacional.
  */
 function useTerminalStatus() {
+  const terminalIdSeed = useStableId(8);
   const [status, setStatus] = useState(() => ({
     latency: 14,
     encryption: "AES-256",
-    terminalId: Math.random().toString(36).substring(7).toUpperCase(),
+    terminalId: terminalIdSeed,
   }));
 
   useEffect(() => {

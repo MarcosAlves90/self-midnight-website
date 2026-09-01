@@ -11,6 +11,7 @@ import type { CharacterData } from "@/lib/types/character";
 import { cn } from "@/lib/utils";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
+import { useStableId } from "@/hooks/use-stable-id";
 
 const INITIAL_CHARACTER_NAME = "";
 
@@ -25,6 +26,7 @@ export function NewCharacterForm({
 }: NewCharacterFormProps) {
   const router = useRouter();
   const { activeContextId } = useAdmin();
+  const referenceId = useStableId(8);
 
   // Usamos activeContextId para garantir que a ficha seja criada no contexto correto (Admin ou Próprio)
   const { createCharacter, selectCharacter } =
@@ -247,7 +249,7 @@ export function NewCharacterForm({
           Status: Pendente de Aprovação
         </span>
         <span className="text-[8px] font-mono uppercase tracking-tighter">
-          Ref: {Math.random().toString(36).substring(2, 10).toUpperCase()}
+          Ref: {referenceId}
         </span>
       </div>
     </form>
