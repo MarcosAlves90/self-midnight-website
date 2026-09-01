@@ -1,9 +1,10 @@
 "use client";
 
-import { Suspense, lazy, useCallback, useMemo } from "react";
+import { lazy, useCallback, useMemo } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 
 import { GalleryLayout } from "@/components/ui/custom/gallery-layout";
+import { GalleryDialogBoundary } from "./gallery-dialog-boundary";
 // Consider lazy loading dialogs for better initial bundle size and performance
 const NewCharacterDialog = lazy(() =>
   import("./new-character-dialog").then((m) => ({
@@ -235,6 +236,11 @@ const CharacterGallery = React.memo(function CharacterGallery() {
 
   const isShowingUserList = isAdminMode && !targetUserId;
   const isGalleryEmpty = characters.length === 0 && folders.length === 0;
+  const dialogLoadingLabel = dialogOpen
+    ? "Carregando nova ficha"
+    : folderDialogOpen
+      ? "Carregando pasta"
+      : "Carregando diálogo";
 
   return (
     <GalleryLayout
@@ -256,7 +262,7 @@ const CharacterGallery = React.memo(function CharacterGallery() {
         />
       }
     >
-      <Suspense fallback={null}>
+      <GalleryDialogBoundary label={dialogLoadingLabel}>
         <Dialogs
           dialogOpen={dialogOpen}
           folderDialogOpen={folderDialogOpen}
@@ -274,7 +280,7 @@ const CharacterGallery = React.memo(function CharacterGallery() {
           handleDeleteFolder={handleDeleteFolder}
           setCurrentFolderId={setCurrentFolderId}
         />
-      </Suspense>
+      </GalleryDialogBoundary>
 
       {isLoading ? (
         <LoadingState />
@@ -462,26 +468,32 @@ const Dialogs = React.memo(function Dialogs({
 
   return (
     <>
-      <NewCharacterDialog
-        open={dialogOpen}
-        onOpenChange={onNewCharacterOpenChange}
-      />
+      {dialogOpen ? (
+        <NewCharacterDialog
+          open
+          onOpenChange={onNewCharacterOpenChange}
+        />
+      ) : null}
 
-      <NewFolderDialog
-        open={folderDialogOpen}
-        onOpenChange={onNewFolderOpenChange}
-        onCreate={handleCreateFolder}
-        onUpdate={handleUpdateFolder}
-        parentId={currentFolderId}
-        folderToEdit={folderToEdit}
-      />
+      {folderDialogOpen ? (
+        <NewFolderDialog
+          open
+          onOpenChange={onNewFolderOpenChange}
+          onCreate={handleCreateFolder}
+          onUpdate={handleUpdateFolder}
+          parentId={currentFolderId}
+          folderToEdit={folderToEdit}
+        />
+      ) : null}
 
-      <DeleteFolderDialog
-        open={deleteFolderDialogOpen}
-        folderName={folderToDelete?.name || ""}
-        onOpenChange={onDeleteFolderOpenChange}
-        onConfirm={onConfirmDelete}
-      />
+      {deleteFolderDialogOpen ? (
+        <DeleteFolderDialog
+          open
+          folderName={folderToDelete?.name || ""}
+          onOpenChange={onDeleteFolderOpenChange}
+          onConfirm={onConfirmDelete}
+        />
+      ) : null}
     </>
   );
 });
