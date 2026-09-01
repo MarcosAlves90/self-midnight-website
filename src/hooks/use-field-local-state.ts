@@ -73,7 +73,7 @@ export function useFieldLocalState(
       timeoutRef.current = window.setTimeout(() => {
         timeoutRef.current = undefined;
         commit(v);
-      }, debounceMs) as unknown as number;
+      }, debounceMs);
     },
     [debounceMs, commit],
   );

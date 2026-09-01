@@ -373,36 +373,82 @@ const Dialogs = React.memo(function Dialogs({
   handleDeleteFolder: (folderId: string) => Promise<void>;
   setCurrentFolderId: (id: string | null) => void;
 }) {
+  type DialogKey = "character" | "folder" | "delete";
+  const closeTimersRef = React.useRef<
+    Record<DialogKey, ReturnType<typeof setTimeout> | null>
+  >({
+    character: null,
+    folder: null,
+    delete: null,
+  });
+
+  const clearCloseTimer = useCallback((key: DialogKey) => {
+    const timer = closeTimersRef.current[key];
+    if (timer !== null) {
+      clearTimeout(timer);
+      closeTimersRef.current[key] = null;
+    }
+  }, []);
+
+  const deferClose = useCallback(
+    (key: DialogKey, callback: () => void) => {
+      clearCloseTimer(key);
+      closeTimersRef.current[key] = setTimeout(() => {
+        closeTimersRef.current[key] = null;
+        callback();
+      }, 0);
+    },
+    [clearCloseTimer],
+  );
+
+  React.useEffect(() => {
+    const timers = closeTimersRef.current;
+    return () => {
+      Object.values(timers).forEach((timer) => {
+        if (timer !== null) clearTimeout(timer);
+      });
+    };
+  }, []);
+
   const onNewCharacterOpenChange = useCallback(
     (open: boolean) => {
-      if (!open) setTimeout(() => setDialogOpen(false), 0);
-      else setDialogOpen(true);
+      if (!open) deferClose("character", () => setDialogOpen(false));
+      else {
+        clearCloseTimer("character");
+        setDialogOpen(true);
+      }
     },
-    [setDialogOpen],
+    [clearCloseTimer, deferClose, setDialogOpen],
   );
 
   const onNewFolderOpenChange = useCallback(
     (open: boolean) => {
       if (!open) {
-        setTimeout(() => {
+        deferClose("folder", () => {
           setFolderDialogOpen(false);
           setFolderToEdit(null);
-        }, 0);
-      } else setFolderDialogOpen(true);
+        });
+      } else {
+        clearCloseTimer("folder");
+        setFolderDialogOpen(true);
+      }
     },
-    [setFolderDialogOpen, setFolderToEdit],
+    [clearCloseTimer, deferClose, setFolderDialogOpen, setFolderToEdit],
   );
 
   const onDeleteFolderOpenChange = useCallback(
     (open: boolean) => {
       if (!open) {
-        setTimeout(() => {
+        deferClose("delete", () => {
           setDeleteFolderDialogOpen(false);
           setFolderToDelete(null);
-        }, 0);
-      } else setDeleteFolderDialogOpen(true);
+        });
+      } else {
+        clearCloseTimer("delete");
+        setDeleteFolderDialogOpen(true);
+      }
     },
-    [setDeleteFolderDialogOpen, setFolderToDelete],
+    [clearCloseTimer, deferClose, setDeleteFolderDialogOpen, setFolderToDelete],
   );
 
   const onConfirmDelete = useCallback(async () => {

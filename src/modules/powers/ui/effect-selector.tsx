@@ -17,6 +17,7 @@ import {
   Info,
   SlidersHorizontal
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface EffectSelectorProps {
@@ -31,7 +32,7 @@ type IndexedEffect = Effect & {
   searchDescription: string;
 };
 
-const CATEGORY_ICONS: Record<string, any> = {
+const CATEGORY_ICONS: Record<SelectorCategory, LucideIcon> = {
   todos: Layers,
   ataque: Crosshair,
   controle: Zap,
@@ -123,7 +124,7 @@ const EffectListCard = memo(function EffectListCard({
   effect: Effect;
   onSelect: (effect: Effect) => void;
 }) {
-  const CategoryIcon = CATEGORY_ICONS[effect.category] || Sparkles;
+  const CategoryIcon = CATEGORY_ICONS[effect.category];
 
   return (
     <button
@@ -295,7 +296,7 @@ export const EffectSelector = memo(
                 )}
               </div>
             </div>
-            
+
             <div className="custom-scrollbar flex flex-row gap-2 overflow-x-auto px-4 py-4 md:flex-1 md:flex-col md:overflow-y-auto">
               {EFFECT_CATEGORIES.map((category) => (
                 <CategoryButton

@@ -63,13 +63,27 @@ function TooltipTrigger({
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
   const context = React.useContext(TooltipContext);
-  const timerRef = React.useRef<NodeJS.Timeout | null>(null);
+  const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const isLongPressRef = React.useRef(false);
+
+  React.useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+      if (closeTimerRef.current !== null) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
 
   const handlePointerDown = (e: React.PointerEvent) => {
     // Apenas para dispositivos touch
     if (e.pointerType !== "touch") return;
 
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
     isLongPressRef.current = false;
     timerRef.current = setTimeout(() => {
       isLongPressRef.current = true;
@@ -83,24 +97,29 @@ function TooltipTrigger({
   };
 
   const handlePointerUp = () => {
-    if (timerRef.current) {
+    if (timerRef.current !== null) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
 
     if (isLongPressRef.current) {
       // Se foi um long press, fechamos após um tempo para permitir a leitura
-      setTimeout(() => {
+      closeTimerRef.current = setTimeout(() => {
         context?.setOpen(false);
         isLongPressRef.current = false;
+        closeTimerRef.current = null;
       }, 1500);
     }
   };
 
   const handlePointerCancel = () => {
-    if (timerRef.current) {
+    if (timerRef.current !== null) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
+    }
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
     }
     if (isLongPressRef.current) {
       context?.setOpen(false);
