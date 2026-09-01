@@ -106,9 +106,11 @@ git commit -m "test(dashboard): specify stable page provider routing"
 - Modify: `src/contexts/IndividualProviders.tsx`
 - Modify: `src/contexts/SkillsProviders.tsx`
 - Modify: `src/contexts/StatusProviders.tsx`
+- Modify: `src/app/dashboard/page.tsx`
 - Create: `src/components/dashboard-page-skeleton.tsx`
 - Create: `src/app/dashboard/loading.tsx`
 - Test: `src/contexts/dashboard-runtime-routing.test.ts`
+- Test: `src/components/dashboard-page-skeleton.test.tsx`
 
 **Interfaces:**
 - Consumes `getDashboardPageKind` and `DashboardPageKind` from Task 1.
@@ -121,7 +123,32 @@ Run: `npx vitest run src/contexts/dashboard-runtime-routing.test.ts`
 
 Expected: PASS. Keep this as the red-green checkpoint from Task 1 before modifying production composition.
 
-- [ ] **Step 2: Move the persistent provider boundary into the dashboard layout**
+- [ ] **Step 2: Write the failing skeleton render test**
+
+Create `src/components/dashboard-page-skeleton.test.tsx` using React's server renderer and Vitest:
+
+```tsx
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { DashboardPageSkeleton } from "./dashboard-page-skeleton";
+
+describe("DashboardPageSkeleton", () => {
+  it("renders an accessible, non-empty page loading state", () => {
+    const markup = renderToStaticMarkup(<DashboardPageSkeleton />);
+
+    expect(markup).toContain('aria-label="Carregando página"');
+    expect((markup.match(/data-slot="skeleton"/g) ?? []).length).toBeGreaterThanOrEqual(4);
+  });
+});
+```
+
+- [ ] **Step 3: Run the focused skeleton test to verify it fails**
+
+Run: `npx vitest run src/components/dashboard-page-skeleton.test.tsx`
+
+Expected: FAIL because `src/components/dashboard-page-skeleton.tsx` does not exist yet. This is the required RED checkpoint for the new loading UI.
+
+- [ ] **Step 4: Move the persistent provider boundary into the dashboard layout**
 
 Update `src/app/dashboard/layout.tsx` so the tree has this shape:
 
@@ -143,7 +170,7 @@ Update `src/app/dashboard/layout.tsx` so the tree has this shape:
 
 Keep existing metadata, imports, and navigation behavior unchanged. The important invariant is that `Sidebar`, `SidebarProvider`, and `DashboardHeader` are not children of the route-specific dynamic provider.
 
-- [ ] **Step 3: Make route-specific dynamic loading visible and base routes stable**
+- [ ] **Step 5: Make route-specific dynamic loading visible and base routes stable**
 
 Update `src/contexts/DashboardRuntimeProviders.tsx` to:
 
@@ -155,31 +182,36 @@ Update `src/contexts/DashboardRuntimeProviders.tsx` to:
 
 The specialized dynamic imports must remain lazy so routes that do not need sheet contexts do not pay for those modules.
 
-- [ ] **Step 4: Remove duplicate character/admin provider trees**
+- [ ] **Step 6: Remove duplicate character/admin provider trees**
 
 In `IndividualProviders.tsx`, `SkillsProviders.tsx`, and `StatusProviders.tsx`, remove the `CharacterProviders` import and its outer JSX wrapper. Preserve each file’s existing specialized provider nesting inside the `children` boundary. This leaves one `CharacterProviders` instance in the layout and keeps all existing sheet/status/skills context dependencies available below it.
 
-- [ ] **Step 5: Add the shared page skeleton and App Router fallback**
+- [ ] **Step 7: Add the shared page skeleton and App Router fallback**
 
 Create `src/components/dashboard-page-skeleton.tsx` using the existing `Skeleton` component. It must render a non-empty, responsive page-shaped placeholder with a heading bar and multiple content blocks, and include an accessible loading label such as `aria-label="Carregando página"`.
 
 Create `src/app/dashboard/loading.tsx` that returns `<DashboardPageSkeleton />`. Do not put the sidebar in this fallback; the persistent dashboard layout owns it and must remain visible while the page segment changes.
 
-- [ ] **Step 6: Run focused and full tests**
+- [ ] **Step 8: Replace the remaining null lazy-dialog fallback**
+
+In `src/app/dashboard/page.tsx`, keep `NewCharacterDialog` dynamically imported but replace its `loading: () => null` option with the existing `Skeleton` component. Use a compact, localized placeholder with `aria-label="Carregando novo personagem"`; this fallback is for the dialog chunk after `dialogOpen` becomes true and must not replace the whole page.
+
+- [ ] **Step 9: Run focused and full tests**
 
 Run:
 
 ```bash
 npx vitest run src/contexts/dashboard-runtime-routing.test.ts
+npx vitest run src/components/dashboard-page-skeleton.test.tsx
 npm test
 ```
 
-Expected: the focused routing test and the full existing suite pass with zero failures.
+Expected: the focused routing and skeleton tests and the full existing suite pass with zero failures.
 
-- [ ] **Step 7: Commit the shell and loading behavior**
+- [ ] **Step 10: Commit the shell and loading behavior**
 
 ```bash
-git add src/app/dashboard/layout.tsx src/app/dashboard/loading.tsx src/contexts/DashboardRuntimeProviders.tsx src/contexts/IndividualProviders.tsx src/contexts/SkillsProviders.tsx src/contexts/StatusProviders.tsx src/components/dashboard-page-skeleton.tsx
+git add src/app/dashboard/layout.tsx src/app/dashboard/loading.tsx src/app/dashboard/page.tsx src/contexts/DashboardRuntimeProviders.tsx src/contexts/IndividualProviders.tsx src/contexts/SkillsProviders.tsx src/contexts/StatusProviders.tsx src/components/dashboard-page-skeleton.tsx src/components/dashboard-page-skeleton.test.tsx
 git commit -m "fix(dashboard): preserve shell during page loading"
 ```
 
@@ -217,4 +249,3 @@ Report each result separately. If the repository-wide coverage threshold remains
 - [ ] **Step 3: Inspect the final diff for scope and invariants**
 
 Confirm the final diff only changes the dashboard loading boundary, provider composition, routing contract, and loading UI; confirm no hard-navigation API was introduced and that `CharacterProviders` is mounted once in the dashboard tree.
-
