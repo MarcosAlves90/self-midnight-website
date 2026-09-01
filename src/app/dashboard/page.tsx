@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import {
   Users,
   PlusCircle,
@@ -23,13 +24,20 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CharacterCard } from "@/components/pages/gallery/character-card";
-import { NewCharacterDialog } from "@/components/pages/gallery/new-character-dialog";
 import GlitchText from "@/components/ui/custom/glitch-text";
 import { buildFolderVisibility } from "@/lib/folder-visibility";
 import { useStableId } from "@/hooks/use-stable-id";
 
 import { OperationsBulletin } from "@/components/pages/dashboard/operations-bulletin";
 import { QuickActionLink } from "@/components/pages/dashboard/dashboard-cards";
+
+const NewCharacterDialog = dynamic(
+  () =>
+    import("@/components/pages/gallery/new-character-dialog").then(
+      (module) => ({ default: module.NewCharacterDialog }),
+    ),
+  { ssr: false, loading: () => null },
+);
 
 // --- Constants & Configuration ---
 
@@ -133,7 +141,7 @@ function HeroBadges() {
         label="Infinity Corp Uplink"
         color="indigo"
       />
-      <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-green-500/10 border border-green-500/20 text-green-400 text-[10px] font-bold tracking-wider uppercase animate-pulse">
+      <div className="mobile-static-decoration flex items-center gap-1.5 px-3 py-1 rounded-full bg-green-500/10 border border-green-500/20 text-green-400 text-[10px] font-bold tracking-wider uppercase animate-pulse">
         <Activity className="h-3 w-3" /> Sincronizado
       </div>
     </div>
@@ -239,7 +247,7 @@ function HeroSection({
       </div>
 
       {/* Background elements for Hero */}
-      <div className="absolute top-0 right-0 -mt-20 -mr-20 h-80 w-80 rounded-full bg-primary/10 blur-[100px] animate-pulse" />
+      <div className="mobile-static-decoration absolute top-0 right-0 -mt-20 -mr-20 h-80 w-80 rounded-full bg-primary/10 blur-[100px] animate-pulse" />
       <div className="absolute bottom-0 right-0 -mb-20 -mr-20 h-96 w-96 rounded-full bg-primary/5 blur-[120px]" />
 
       <div className="absolute top-1/2 right-12 -translate-y-1/2 hidden lg:block opacity-[0.03] group-hover:opacity-[0.07] transition-opacity duration-700">
@@ -345,7 +353,9 @@ export default function DashboardPage() {
         </aside>
       </div>
 
-      <NewCharacterDialog open={dialogOpen} onOpenChange={setDialogOpen} />
+      {dialogOpen ? (
+        <NewCharacterDialog open={dialogOpen} onOpenChange={setDialogOpen} />
+      ) : null}
     </div>
   );
 }
@@ -439,7 +449,7 @@ function RecentDossiersList({
   if (characters.length === 0) {
     return (
       <Card className="flex flex-col items-center justify-center p-12 text-center border-dashed bg-muted/5 border-primary/20 rounded-2xl">
-        <div className="rounded-full bg-primary/5 p-6 mb-6 border border-primary/10 animate-pulse">
+        <div className="mobile-static-decoration rounded-full bg-primary/5 p-6 mb-6 border border-primary/10 animate-pulse">
           <Users className="h-10 w-10 text-primary/60" />
         </div>
         <h3 className="text-xl font-black uppercase tracking-tighter italic mb-2">

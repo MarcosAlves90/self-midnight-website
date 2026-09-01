@@ -89,7 +89,7 @@ export function PowerCard({
   return (
     <div
       className={cn(
-        "group/card relative bg-zinc-900/40 border overflow-hidden transition-all duration-300",
+        "mobile-deferred-card group/card relative bg-zinc-900/40 border overflow-hidden transition-all duration-300",
         viewMode === "lista" ? "border-white/5" : "border-white/5",
         isExpanded ? "ring-1 ring-blue-500/30" : "hover:border-blue-500/20",
       )}
@@ -117,6 +117,8 @@ export function PowerCard({
               src={power.image.url}
               alt={power.name}
               fill
+              sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw"
+              quality={70}
               className={cn(
                 "w-full h-full object-cover transition-transform duration-700 group-hover/card:scale-105 opacity-60",
                 power.image.position === "top" && "object-top",

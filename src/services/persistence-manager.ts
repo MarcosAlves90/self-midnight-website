@@ -1,4 +1,4 @@
-import { FirebaseCharacterRepository } from "@/services/repository/character-repo";
+import { LazyCharacterRepository } from "@/services/repository/lazy-character-repo";
 import { backgroundPersistence } from "@/services/background-persistence";
 import { getCheapFingerprint } from "@/lib/utils";
 import type { CharacterData, CharacterDocument } from "@/lib/types/character";
@@ -13,10 +13,10 @@ export interface PersistenceResult {
  * Isola a lógica de fila (background persistence), tratamento de conflitos e retentativas.
  */
 export class PersistenceManager {
-  private repo: FirebaseCharacterRepository;
+  private repo: LazyCharacterRepository;
 
   constructor(userId: string) {
-    this.repo = new FirebaseCharacterRepository(userId);
+    this.repo = new LazyCharacterRepository(userId);
   }
 
   /**

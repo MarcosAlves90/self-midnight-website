@@ -1,12 +1,20 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { Shield, Trash2, Loader2, Eye, EyeOff } from "lucide-react";
-import { DeleteCharacterDialog } from "./delete-character-dialog";
 import type { CharacterDocument } from "@/lib/types/character";
 import { CharacterImage } from "@/components/ui/custom/character-image";
 
 import { cn } from "@/lib/utils";
+
+const DeleteCharacterDialog = dynamic(
+  () =>
+    import("./delete-character-dialog").then(
+      (module) => module.DeleteCharacterDialog,
+    ),
+  { ssr: false, loading: () => null },
+);
 
 interface CharacterCardProps {
   character: CharacterDocument;
@@ -47,7 +55,7 @@ export function CharacterCard({
       <div
         onClick={onSelect}
         className={cn(
-          "group relative rounded-xl border bg-card/50 backdrop-blur-sm overflow-hidden transition-all duration-300 flex flex-col shadow-sm hover:shadow-md cursor-pointer",
+          "mobile-deferred-card group relative rounded-xl border bg-card/50 backdrop-blur-sm overflow-hidden transition-all duration-300 flex flex-col shadow-sm hover:shadow-md cursor-pointer",
           isHiddenEffective
             ? "border-destructive/30 hover:border-destructive/50"
             : "border-border/50 hover:border-primary/40",
@@ -108,13 +116,15 @@ export function CharacterCard({
         />
       </div>
 
-      <DeleteCharacterDialog
-        open={isDeleteDialogOpen}
-        onOpenChange={setIsDeleteDialogOpen}
-        onConfirm={onDelete}
-        heroName={heroName}
-        isDeleting={isDeleting}
-      />
+      {isDeleteDialogOpen && (
+        <DeleteCharacterDialog
+          open
+          onOpenChange={setIsDeleteDialogOpen}
+          onConfirm={onDelete}
+          heroName={heroName}
+          isDeleting={isDeleting}
+        />
+      )}
     </>
   );
 }

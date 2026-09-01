@@ -31,6 +31,17 @@ export function useGlitchColor({
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
 
+    const canAnimate =
+      typeof window !== "undefined" &&
+      window.matchMedia(
+        "(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)",
+      ).matches;
+
+    if (!canAnimate) {
+      cleanup();
+      return cleanup;
+    }
+
     intervalRef.current = setInterval(() => {
       if (Math.random() < glitchChance) {
         setCurrentColor(glitchColor);

@@ -37,7 +37,7 @@ import {
 import { FormInput } from "@/components/ui/form-input";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { getClientAuth } from "@/lib/firebase";
+import { getClientAuth } from "@/lib/firebase-auth";
 import { sendEmailVerification, updateProfile } from "firebase/auth";
 import { useAuth } from "@/contexts/AuthContext";
 import { authSuccess, authError, authInfo } from "@/lib/toast";

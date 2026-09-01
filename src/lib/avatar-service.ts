@@ -8,7 +8,6 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { authError } from "@/lib/toast";
-import { extractPublicIdFromUrl } from "./cloudinary.config";
 
 /**
  * Inicializa documento do usuário no Firestore se não existir
@@ -99,5 +98,3 @@ export async function saveAvatarToFirebase(
     return false;
   }
 }
-
-export { extractPublicIdFromUrl };

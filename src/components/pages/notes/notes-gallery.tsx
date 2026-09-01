@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -8,12 +9,28 @@ import { useNotesState, useNotesActions } from "./use-notes";
 import { useSelectedCharacter } from "@/hooks/use-selected-character";
 import { NoteCard } from "./note-card";
 import { FolderCard } from "@/components/ui/custom/folder-card";
-import { NewNoteDialog } from "./new-note-dialog";
-import { NewFolderDialog } from "./new-folder-dialog";
-import { DeleteFolderDialog } from "./delete-folder-dialog";
-import { NoteEditorDialog } from "./note-editor-dialog";
 import { GalleryLayout } from "@/components/ui/custom/gallery-layout";
 import { NotesSkeleton } from "./notes-skeleton";
+
+const NewNoteDialog = dynamic(
+  () => import("./new-note-dialog").then((module) => module.NewNoteDialog),
+  { ssr: false, loading: () => null },
+);
+const NewFolderDialog = dynamic(
+  () => import("./new-folder-dialog").then((module) => module.NewFolderDialog),
+  { ssr: false, loading: () => null },
+);
+const DeleteFolderDialog = dynamic(
+  () =>
+    import("./delete-folder-dialog").then(
+      (module) => module.DeleteFolderDialog,
+    ),
+  { ssr: false, loading: () => null },
+);
+const NoteEditorDialog = dynamic(
+  () => import("./note-editor-dialog").then((module) => module.NoteEditorDialog),
+  { ssr: false, loading: () => null },
+);
 
 export default function NotesGallery() {
   const { user } = useAuth();
@@ -202,46 +219,52 @@ export default function NotesGallery() {
         </>
       }
     >
-      <NewNoteDialog
-        open={noteDialogOpen}
-        onOpenChange={setNoteDialogOpen}
-        onCreate={handleCreateNote}
-        currentFolderId={currentFolderId}
-      />
+      {noteDialogOpen && (
+        <NewNoteDialog
+          open
+          onOpenChange={setNoteDialogOpen}
+          onCreate={handleCreateNote}
+          currentFolderId={currentFolderId}
+        />
+      )}
 
-      <NewFolderDialog
-        open={folderDialogOpen}
-        onOpenChange={(open) => {
-          setFolderDialogOpen(open);
-          if (!open) setFolderToEdit(null);
-        }}
-        onCreate={handleCreateFolder}
-        onUpdate={handleUpdateFolder}
-        parentId={currentFolderId}
-        folderToEdit={folderToEdit}
-      />
+      {folderDialogOpen && (
+        <NewFolderDialog
+          open
+          onOpenChange={(open) => {
+            setFolderDialogOpen(open);
+            if (!open) setFolderToEdit(null);
+          }}
+          onCreate={handleCreateFolder}
+          onUpdate={handleUpdateFolder}
+          parentId={currentFolderId}
+          folderToEdit={folderToEdit}
+        />
+      )}
 
-      <DeleteFolderDialog
-        open={deleteFolderDialogOpen}
-        folderName={folderToDelete?.name || ""}
-        onOpenChange={setDeleteFolderDialogOpen}
-        onConfirm={async () => {
-          if (folderToDelete) {
+      {deleteFolderDialogOpen && folderToDelete && (
+        <DeleteFolderDialog
+          open
+          folderName={folderToDelete.name}
+          onOpenChange={setDeleteFolderDialogOpen}
+          onConfirm={async () => {
             await handleDeleteFolder(folderToDelete.id);
             if (currentFolderId === folderToDelete.id) {
               setCurrentFolderId(folderToDelete.parentId || null);
             }
-          }
-        }}
-      />
+          }}
+        />
+      )}
 
-      <NoteEditorDialog
-        note={selectedNote}
-        open={editorOpen}
-        onOpenChange={setEditorOpen}
-        onSave={handleUpdateNote}
-        onDelete={handleDeleteNote}
-      />
+      {editorOpen && selectedNote && (
+        <NoteEditorDialog
+          note={selectedNote}
+          open
+          onOpenChange={setEditorOpen}
+          onSave={handleUpdateNote}
+          onDelete={handleDeleteNote}
+        />
+      )}
 
       {state.error && (
         <div className="p-4 border border-destructive/50 bg-destructive/10 text-destructive rounded-lg text-sm font-mono">

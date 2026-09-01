@@ -1,10 +1,7 @@
 import { useState, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { authError, authSuccess } from "@/lib/toast";
-import {
-  saveAvatarToFirebase,
-  extractPublicIdFromUrl as extractPublicId,
-} from "@/lib/avatar-service";
+import { extractPublicIdFromUrl as extractPublicId } from "@/lib/cloudinary.config";
 
 interface AvatarUploadResult {
   secure_url: string;
@@ -162,6 +159,7 @@ export function useAvatarUpload(): UseAvatarUploadReturn {
           throw new Error("Usuário não autenticado");
         }
 
+        const { saveAvatarToFirebase } = await import("@/lib/avatar-service");
         const firebaseSaved = await saveAvatarToFirebase(
           user.uid,
           data.result.secure_url,

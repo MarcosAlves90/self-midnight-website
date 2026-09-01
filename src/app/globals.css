@@ -1,6 +1,37 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+@media (max-width: 768px), (prefers-reduced-motion: reduce) {
+  .parallax-layer {
+    transition: none !important;
+    will-change: auto !important;
+  }
+
+  .parallax-background-blur {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .mobile-deferred-card {
+    content-visibility: auto;
+    contain-intrinsic-size: 0 22rem;
+  }
+
+  .mobile-deferred-card,
+  .mobile-deferred-card [class*="backdrop-blur"] {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .mobile-static-decoration {
+    animation: none !important;
+  }
+
+  .identity-scanline {
+    display: none;
+  }
+}
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {

@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import localFont from "next/font/local";
 import { ThemeProvider } from "next-themes";
-import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "./globals.css";
-import { AppProviders } from "../contexts/Providers";
+import { RootProviders } from "../contexts/Providers";
+import { AppToastContainer } from "@/components/ui/app-toast-container";
 import { buildSocialMetadata } from "@/lib/metadata/og";
 
 const siteUrl =
@@ -60,7 +60,7 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${brevis.variable} ${futuraProBook.variable} antialiased`}
       >
-        <AppProviders>
+        <RootProviders>
           <ThemeProvider
             attribute="class"
             defaultTheme="dark"
@@ -69,10 +69,10 @@ export default function RootLayout({
           >
             <div className="relative min-h-screen">
               {children}
-              <ToastContainer limit={5} />
+              <AppToastContainer />
             </div>
           </ThemeProvider>
-        </AppProviders>
+        </RootProviders>
       </body>
     </html>
   );

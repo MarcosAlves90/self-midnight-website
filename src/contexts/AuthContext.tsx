@@ -1,10 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { getClientAuth } from "@/lib/firebase";
+import { getClientAuth } from "@/lib/firebase-auth";
 import type { User } from "firebase/auth";
 import { onAuthStateChanged, signOut as firebaseSignOut } from "firebase/auth";
-import { UserService } from "@/services/user-service";
 
 type AuthContextValue = {
   user: User | null;
@@ -30,7 +29,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (u) {
         // Sincroniza perfil em background
-        UserService.syncUserProfile(u).catch(console.error);
+        import("@/services/user-service")
+          .then(({ UserService }) => UserService.syncUserProfile(u))
+          .catch(console.error);
 
         // Verifica claims de admin (forçando refresh para detectar mudanças imediatas)
         try {

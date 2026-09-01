@@ -1,11 +1,10 @@
 "use client";
 import Link from "next/link";
-import * as React from "react";
-import { getClientAuth } from "@/lib/firebase";
-import { onAuthStateChanged } from "firebase/auth";
+import { useAuth } from "@/contexts/AuthContext";
 
 export default function EnterButton() {
-  const [href, setHref] = React.useState<string>("/login");
+  const { user } = useAuth();
+  const href = user ? "/dashboard" : "/login";
 
   const playClickSound = () => {
     const audio = new Audio("/click-mainpage-button.mp3");
@@ -13,14 +12,6 @@ export default function EnterButton() {
       console.log("Erro ao reproduzir o som:", error);
     });
   };
-
-  React.useEffect(() => {
-    const auth = getClientAuth();
-    const unsub = onAuthStateChanged(auth, (user) => {
-      setHref(user ? "/dashboard" : "/login");
-    });
-    return () => unsub();
-  }, []);
 
   return (
     <Link href={href}>

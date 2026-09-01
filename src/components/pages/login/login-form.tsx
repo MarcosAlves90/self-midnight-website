@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -28,8 +29,15 @@ import {
   signInWithPopup,
   GoogleAuthProvider,
 } from "firebase/auth";
-import { getClientAuth } from "@/lib/firebase";
-import { ForgotPasswordDialog } from "./forgot-password-dialog";
+import { getClientAuth } from "@/lib/firebase-auth";
+
+const ForgotPasswordDialog = dynamic(
+  () =>
+    import("./forgot-password-dialog").then((module) => ({
+      default: module.ForgotPasswordDialog,
+    })),
+  { ssr: false, loading: () => null },
+);
 
 export default function LoginForm({
   className,
@@ -39,6 +47,7 @@ export default function LoginForm({
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [loading, setLoading] = React.useState(false);
+  const [forgotPasswordOpen, setForgotPasswordOpen] = React.useState(false);
 
   async function handleEmailLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -115,7 +124,13 @@ export default function LoginForm({
               <Field>
                 <div className="flex items-center">
                   <FieldLabel htmlFor="password">Senha</FieldLabel>
-                  <ForgotPasswordDialog />
+                  <button
+                    type="button"
+                    className="ml-auto text-sm underline-offset-4 hover:underline"
+                    onClick={() => setForgotPasswordOpen(true)}
+                  >
+                    Esqueceu sua senha?
+                  </button>
                 </div>
                 <PasswordInput
                   id="password"
@@ -137,6 +152,12 @@ export default function LoginForm({
           </form>
         </CardContent>
       </Card>
+      {forgotPasswordOpen ? (
+        <ForgotPasswordDialog
+          open={forgotPasswordOpen}
+          onOpenChange={setForgotPasswordOpen}
+        />
+      ) : null}
     </div>
   );
 }

@@ -76,7 +76,7 @@ export function FolderCard({
     <div
       onClick={onClick}
       className={cn(
-        "group relative rounded-xl border bg-card/50 backdrop-blur-sm p-5 transition-all duration-300 flex flex-col gap-4 shadow-sm hover:shadow-md cursor-pointer overflow-hidden",
+        "mobile-deferred-card group relative rounded-xl border bg-card/50 backdrop-blur-sm p-5 transition-all duration-300 flex flex-col gap-4 shadow-sm hover:shadow-md cursor-pointer overflow-hidden",
         isHiddenEffective
           ? "border-destructive/30 hover:border-destructive/50"
           : "border-border/50 hover:border-primary/40"

@@ -199,6 +199,7 @@ export default function PrivacyPolicyPage() {
             alt="Midnight Blue Background"
             blurIntensity={3}
             intensity={8}
+            priority
           />
           <div className="relative z-10 w-full max-w-6xl mx-auto px-6 py-24">
             <div className="max-w-3xl space-y-6">

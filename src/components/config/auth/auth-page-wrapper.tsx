@@ -31,6 +31,7 @@ export function AuthPageWrapper({ children }: AuthPageWrapperProps) {
         alt="Midnight Blue Background"
         overlayType="blue"
         intensity={8}
+        priority
       />
 
       {/* Botão Voltar */}
