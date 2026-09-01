@@ -1,7 +1,6 @@
 "use client";
 
 import { AttributesProvider } from "./AttributesContext";
-import { CharacterProviders } from "./CharacterProviders";
 import { CharacterSheetProvider } from "./CharacterSheetContext";
 import { CustomDescriptorsProvider } from "./CustomDescriptorsContext";
 import { DefensesProvider } from "./DefensesContext";
@@ -15,20 +14,18 @@ export function StatusProviders({
   children: React.ReactNode;
 }) {
   return (
-    <CharacterProviders>
-      <CharacterSheetProvider>
-        <CustomDescriptorsProvider>
-          <StatusProvider>
-            <DefensesProvider>
-              <PowersProvider>
-                <AttributesProvider>
-                  <SkillsProvider>{children}</SkillsProvider>
-                </AttributesProvider>
-              </PowersProvider>
-            </DefensesProvider>
-          </StatusProvider>
-        </CustomDescriptorsProvider>
-      </CharacterSheetProvider>
-    </CharacterProviders>
+    <CharacterSheetProvider>
+      <CustomDescriptorsProvider>
+        <StatusProvider>
+          <DefensesProvider>
+            <PowersProvider>
+              <AttributesProvider>
+                <SkillsProvider>{children}</SkillsProvider>
+              </AttributesProvider>
+            </PowersProvider>
+          </DefensesProvider>
+        </StatusProvider>
+      </CustomDescriptorsProvider>
+    </CharacterSheetProvider>
   );
 }

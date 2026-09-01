@@ -4,6 +4,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import type { Metadata } from "next";
 import { buildSocialMetadata } from "@/lib/metadata/og";
 import { DashboardRuntimeProviders } from "@/contexts/DashboardRuntimeProviders";
+import { CharacterProviders } from "@/contexts/CharacterProviders";
 
 const title = "Dashboard";
 const description = "Painel de controle do MidNight Blue.";
@@ -25,16 +26,18 @@ import RequireAuth from "@/components/config/auth/require-auth";
 
 export default function DashboardLayout({ children }: DashboardLayoutProps) {
   return (
-    <DashboardRuntimeProviders>
+    <CharacterProviders>
       <SidebarProvider defaultOpen>
         <Sidebar />
         <SidebarInset>
           <DashboardHeader />
           <div className="flex flex-1 flex-col gap-4 p-4 pt-0">
-            <RequireAuth>{children}</RequireAuth>
+            <RequireAuth>
+              <DashboardRuntimeProviders>{children}</DashboardRuntimeProviders>
+            </RequireAuth>
           </div>
         </SidebarInset>
       </SidebarProvider>
-    </DashboardRuntimeProviders>
+    </CharacterProviders>
   );
 }
