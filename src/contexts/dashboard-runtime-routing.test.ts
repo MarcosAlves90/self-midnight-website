@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { getDashboardPageKind } from "./dashboard-runtime-routing";
+
+describe("getDashboardPageKind", () => {
+  it("keeps regular dashboard routes in the stable base provider", () => {
+    expect(getDashboardPageKind("/dashboard")).toBe("base");
+    expect(getDashboardPageKind("/dashboard/galeria")).toBe("base");
+    expect(getDashboardPageKind("/dashboard/personagem/novo")).toBe("base");
+  });
+
+  it("selects the individual provider for individual character pages", () => {
+    expect(getDashboardPageKind("/dashboard/personagem/individual")).toBe(
+      "individual",
+    );
+    expect(
+      getDashboardPageKind("/dashboard/personagem/individual/character-1"),
+    ).toBe("individual");
+  });
+
+  it("selects the status provider for status character pages", () => {
+    expect(getDashboardPageKind("/dashboard/personagem/status")).toBe(
+      "status",
+    );
+    expect(
+      getDashboardPageKind("/dashboard/personagem/status/character-1"),
+    ).toBe("status");
+  });
+
+  it("selects the skills provider only for skills pages", () => {
+    expect(getDashboardPageKind("/dashboard/personagem/skills")).toBe(
+      "skills",
+    );
+  });
+});
