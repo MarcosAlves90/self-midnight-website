@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  memo,
   useEffect,
   useRef,
   useState,
@@ -34,7 +35,7 @@ const INITIAL_NEWS_2: NewsItem = {
   source: "INF_LINK",
 };
 
-export function OperationsBulletin({
+export const OperationsBulletin = memo(function OperationsBulletin({
   embedded = false,
 }: {
   embedded?: boolean;
@@ -198,4 +199,4 @@ export function OperationsBulletin({
       </CardContent>
     </Card>
   );
-}
+});

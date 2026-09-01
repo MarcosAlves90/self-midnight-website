@@ -1,5 +1,4 @@
 import NotesGallery from "@/components/pages/notes/notes-gallery";
-import { RequireCharacter } from "@/components/config/character";
 import type { Metadata } from "next";
 import { buildSocialMetadata } from "@/lib/metadata/og";
 
@@ -13,9 +12,5 @@ export const metadata: Metadata = {
 };
 
 export default function NotesPage() {
-  return (
-    <RequireCharacter>
-      <NotesGallery />
-    </RequireCharacter>
-  );
+  return <NotesGallery />;
 }
