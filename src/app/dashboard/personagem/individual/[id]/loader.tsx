@@ -8,6 +8,7 @@ import { useCharacter } from "@/contexts/CharacterContext";
 import { Individual } from "@/components/pages/individual";
 import { IndividualSkeleton } from "@/components/pages/individual/individual-skeleton";
 import { buildFolderVisibility } from "@/lib/folder-visibility";
+import { canReuseSelectedCharacter } from "@/lib/character-route";
 
 export default function Loader({ id }: { id: string }) {
   const { loading: authLoading, user, isAdmin } = useAuth();
@@ -15,14 +16,37 @@ export default function Loader({ id }: { id: string }) {
 
   const { loadCharacter, loadFoldersList } =
     useCharacterPersistence(activeContextId);
-  const { setSelectedCharacter } = useCharacter();
+  const { selectedCharacter, setSelectedCharacter } = useCharacter();
+  const selectedCharacterId = selectedCharacter?.id;
+  const selectedCharacterUserId = selectedCharacter?.userId;
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () =>
+      !canReuseSelectedCharacter(
+        selectedCharacterId,
+        selectedCharacterUserId,
+        id,
+        activeContextId,
+      ),
+  );
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     // Aguarda o carregamento do Auth e a restauração do estado Admin para evitar race conditions no F5
     if (authLoading || !isAdminRestored) return;
+
+    if (
+      canReuseSelectedCharacter(
+        selectedCharacterId,
+        selectedCharacterUserId,
+        id,
+        activeContextId,
+      )
+    ) {
+      setError(null);
+      setLoading(false);
+      return;
+    }
 
     let cancelled = false;
     const load = async () => {
@@ -88,6 +112,8 @@ export default function Loader({ id }: { id: string }) {
     isAdminRestored,
     isAdmin,
     user?.uid,
+    selectedCharacterId,
+    selectedCharacterUserId,
   ]);
 
   if (loading) return <IndividualSkeleton />;

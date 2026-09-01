@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, useMemo } from "react";
+import { memo, useCallback, useEffect, useId, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
@@ -119,7 +119,11 @@ function useTerminalStatus() {
 
 // --- Sub-components ---
 
-function DashboardBackground({ display }: { display: string }) {
+const DashboardBackground = memo(function DashboardBackground({
+  display,
+}: {
+  display: string;
+}) {
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none opacity-10 -z-10">
       <div className="absolute top-0 right-0 text-[15vw] font-black tracking-tighter text-primary/5 select-none leading-none uppercase italic transition-all duration-1000">
@@ -128,15 +132,15 @@ function DashboardBackground({ display }: { display: string }) {
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-size-[60px_60px] mask-[radial-gradient(ellipse_80%_50%_at_50%_0%,#000_70%,transparent_100%)]" />
     </div>
   );
-}
+});
 
-function ScanlineOverlay() {
+const ScanlineOverlay = memo(function ScanlineOverlay() {
   return (
     <div className="pointer-events-none fixed inset-0 z-50 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.05)_50%),linear-gradient(90deg,rgba(255,0,0,0.01),rgba(0,255,0,0.005),rgba(0,0,255,0.01))] bg-size-[100%_4px,3px_100%] opacity-20" />
   );
-}
+});
 
-function HeroBadges() {
+const HeroBadges = memo(function HeroBadges() {
   return (
     <div className="flex flex-wrap gap-2">
       <Badge
@@ -154,7 +158,7 @@ function HeroBadges() {
       </div>
     </div>
   );
-}
+});
 
 function TerminalStatusBar({
   latency,
@@ -179,16 +183,14 @@ function TerminalStatusBar({
   );
 }
 
-function HeroSection({
+const HeroSection = memo(function HeroSection({
   agentName,
   onNewCharacter,
   onViewGallery,
-  bulletin,
 }: {
   agentName: string;
   onNewCharacter: () => void;
   onViewGallery: () => void;
-  bulletin?: React.ReactNode;
 }) {
   const status = useTerminalStatus();
 
@@ -243,15 +245,13 @@ function HeroSection({
           </div>
         </div>
 
-        {bulletin && (
-          <div className="lg:col-span-5 h-full flex flex-col justify-center">
-            <div className="relative">
-              {/* Subtle glow behind bulletin */}
-              <div className="absolute inset-0 bg-primary/5 blur-2xl rounded-3xl -z-10" />
-              {bulletin}
-            </div>
+        <div className="lg:col-span-5 h-full flex flex-col justify-center">
+          <div className="relative">
+            {/* Subtle glow behind bulletin */}
+            <div className="absolute inset-0 bg-primary/5 blur-2xl rounded-3xl -z-10" />
+            <OperationsBulletin embedded />
           </div>
-        )}
+        </div>
       </div>
 
       {/* Background elements for Hero */}
@@ -265,9 +265,9 @@ function HeroSection({
       <TerminalStatusBar {...status} />
     </div>
   );
-}
+});
 
-function ProtocolSection() {
+const ProtocolSection = memo(function ProtocolSection() {
   return (
     <div className="space-y-3">
       <h2 className="text-xl font-black tracking-tighter uppercase italic opacity-80">
@@ -289,7 +289,7 @@ function ProtocolSection() {
       </div>
     </div>
   );
-}
+});
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -322,6 +322,14 @@ export default function DashboardPage() {
   );
 
   const agentName = user?.displayName?.split(" ")[0] || "OPERACIONAL";
+  const handleNewCharacter = useCallback(
+    () => setDialogOpen(true),
+    [setDialogOpen],
+  );
+  const handleViewGallery = useCallback(
+    () => router.push("/dashboard/galeria"),
+    [router],
+  );
 
   return (
     <div className="relative min-h-screen space-y-6 pb-10 animate-in fade-in duration-700 overflow-hidden">
@@ -331,9 +339,8 @@ export default function DashboardPage() {
       <div className="grid gap-6 items-stretch">
         <HeroSection
           agentName={agentName}
-          onNewCharacter={() => setDialogOpen(true)}
-          onViewGallery={() => router.push("/dashboard/galeria")}
-          bulletin={<OperationsBulletin embedded />}
+          onNewCharacter={handleNewCharacter}
+          onViewGallery={handleViewGallery}
         />
       </div>
 
@@ -342,7 +349,7 @@ export default function DashboardPage() {
           <SectionHeader
             title="Dossiês Recentes"
             actionLabel="Ver todos"
-            onAction={() => router.push("/dashboard/galeria")}
+            onAction={handleViewGallery}
           />
 
           <RecentDossiersList
@@ -352,7 +359,7 @@ export default function DashboardPage() {
             onSelect={handleSelectCharacter}
             onDelete={handleDeleteCharacter}
             deletingId={deletingId}
-            onStartFirstRecord={() => setDialogOpen(true)}
+            onStartFirstRecord={handleNewCharacter}
           />
         </section>
 
@@ -392,7 +399,7 @@ function Badge({
   );
 }
 
-function SectionHeader({
+const SectionHeader = memo(function SectionHeader({
   title,
   actionLabel,
   onAction,
@@ -421,7 +428,7 @@ function SectionHeader({
       </Button>
     </div>
   );
-}
+});
 
 interface RecentDossiersListProps {
   isLoading: boolean;
@@ -435,7 +442,7 @@ interface RecentDossiersListProps {
   onStartFirstRecord: () => void;
 }
 
-function RecentDossiersList({
+const RecentDossiersList = memo(function RecentDossiersList({
   isLoading,
   characters,
   folderVisibility,
@@ -504,4 +511,4 @@ function RecentDossiersList({
       })}
     </div>
   );
-}
+});

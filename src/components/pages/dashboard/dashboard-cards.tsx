@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 
 interface QuickActionLinkProps {
@@ -10,14 +11,14 @@ interface QuickActionLinkProps {
   description: string;
 }
 
-export function QuickActionLink({
+export const QuickActionLink = React.memo(function QuickActionLink({
   href,
   icon,
   title,
   description,
 }: QuickActionLinkProps) {
   return (
-    <a
+    <Link
       href={href}
       className="flex items-center gap-3 p-3 rounded-xl border border-primary/10 bg-muted/10 backdrop-blur-sm hover:bg-primary/5 hover:border-primary/40 transition-all group shadow-lg shadow-slate-900/5"
     >
@@ -35,6 +36,6 @@ export function QuickActionLink({
       <div className="p-1 rounded-full bg-primary/5 group-hover:bg-primary/20 transition-all">
         <ChevronRight className="h-3 w-3 text-muted-foreground group-hover:text-primary transition-all group-hover:translate-x-0.5" />
       </div>
-    </a>
+    </Link>
   );
-}
+});

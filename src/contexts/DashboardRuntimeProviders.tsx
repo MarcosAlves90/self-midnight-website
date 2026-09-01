@@ -15,6 +15,13 @@ const IndividualProviders = dynamic(
     ),
   { loading: () => <DashboardPageSkeleton /> },
 );
+const CharacterSheetRuntimeProvider = dynamic(
+  () =>
+    import("./CharacterSheetRuntimeProvider").then(
+      (module) => module.CharacterSheetRuntimeProvider,
+    ),
+  { loading: () => <DashboardPageSkeleton /> },
+);
 const SkillsProviders = dynamic(
   () => import("./SkillsProviders").then((module) => module.SkillsProviders),
   { loading: () => <DashboardPageSkeleton /> },
@@ -28,7 +35,10 @@ function BaseProviders({ children }: { children: React.ReactNode }) {
   return children;
 }
 
-const providers: Record<DashboardPageKind, React.ComponentType<{ children: React.ReactNode }>> = {
+const providers: Record<
+  DashboardPageKind,
+  React.ComponentType<{ children: React.ReactNode }>
+> = {
   base: BaseProviders,
   individual: IndividualProviders,
   status: StatusProviders,
@@ -42,5 +52,11 @@ export function DashboardRuntimeProviders({
 }) {
   const Providers = providers[getDashboardPageKind(usePathname() || "")];
 
-  return <Providers>{children}</Providers>;
+  if (Providers === BaseProviders) return children;
+
+  return (
+    <CharacterSheetRuntimeProvider>
+      <Providers>{children}</Providers>
+    </CharacterSheetRuntimeProvider>
+  );
 }

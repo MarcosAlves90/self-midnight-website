@@ -8,6 +8,7 @@ import { useCharacter } from "@/contexts/CharacterContext";
 import Status from "@/components/pages/status/status";
 import { StatusSkeleton } from "@/components/pages/status/status-skeleton";
 import { buildFolderVisibility } from "@/lib/folder-visibility";
+import { canReuseSelectedCharacter } from "@/lib/character-route";
 
 export default function Loader({ id }: { id: string }) {
   const { loading: authLoading, user, isAdmin } = useAuth();
@@ -15,13 +16,36 @@ export default function Loader({ id }: { id: string }) {
 
   const { loadCharacter, loadFoldersList } =
     useCharacterPersistence(activeContextId);
-  const { setSelectedCharacter } = useCharacter();
+  const { selectedCharacter, setSelectedCharacter } = useCharacter();
+  const selectedCharacterId = selectedCharacter?.id;
+  const selectedCharacterUserId = selectedCharacter?.userId;
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () =>
+      !canReuseSelectedCharacter(
+        selectedCharacterId,
+        selectedCharacterUserId,
+        id,
+        activeContextId,
+      ),
+  );
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (authLoading) return;
+
+    if (
+      canReuseSelectedCharacter(
+        selectedCharacterId,
+        selectedCharacterUserId,
+        id,
+        activeContextId,
+      )
+    ) {
+      setError(null);
+      setLoading(false);
+      return;
+    }
 
     let cancelled = false;
     const load = async () => {
@@ -82,6 +106,8 @@ export default function Loader({ id }: { id: string }) {
     setSelectedCharacter,
     isAdmin,
     user?.uid,
+    selectedCharacterId,
+    selectedCharacterUserId,
   ]);
 
   if (loading) return <StatusSkeleton />;
