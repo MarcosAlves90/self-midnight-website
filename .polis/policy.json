@@ -1,0 +1,201 @@
+{
+  "schema_version": 3,
+  "gates": [
+    {
+      "id": "test.complete",
+      "mode": "command",
+      "command": {
+        "argv": [
+          "npm",
+          "test"
+        ],
+        "cwd": ".",
+        "timeout_seconds": 1200,
+        "environment": {
+          "mode": "clean",
+          "pass": [
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "TMP",
+            "TEMP",
+            "SystemRoot",
+            "COMSPEC",
+            "PATHEXT",
+            "USERPROFILE",
+            "LOCALAPPDATA"
+          ]
+        }
+      }
+    },
+    {
+      "id": "coverage",
+      "mode": "coverage",
+      "command": {
+        "argv": [
+          "npm",
+          "run",
+          "test:coverage"
+        ],
+        "cwd": ".",
+        "timeout_seconds": 1200,
+        "environment": {
+          "mode": "clean",
+          "pass": [
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "TMP",
+            "TEMP",
+            "SystemRoot",
+            "COMSPEC",
+            "PATHEXT",
+            "USERPROFILE",
+            "LOCALAPPDATA"
+          ]
+        }
+      },
+      "adapter": "lcov-v1",
+      "report": "coverage/lcov.info",
+      "operator": ">",
+      "threshold_percent": 80
+    },
+    {
+      "id": "lint",
+      "mode": "command",
+      "command": {
+        "argv": [
+          "npm",
+          "run",
+          "lint"
+        ],
+        "cwd": ".",
+        "timeout_seconds": 1200,
+        "environment": {
+          "mode": "clean",
+          "pass": [
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "TMP",
+            "TEMP",
+            "SystemRoot",
+            "COMSPEC",
+            "PATHEXT",
+            "USERPROFILE",
+            "LOCALAPPDATA"
+          ]
+        }
+      }
+    },
+    {
+      "id": "typecheck",
+      "mode": "command",
+      "command": {
+        "argv": [
+          "npm",
+          "run",
+          "type"
+        ],
+        "cwd": ".",
+        "timeout_seconds": 1200,
+        "environment": {
+          "mode": "clean",
+          "pass": [
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "TMP",
+            "TEMP",
+            "SystemRoot",
+            "COMSPEC",
+            "PATHEXT",
+            "USERPROFILE",
+            "LOCALAPPDATA"
+          ]
+        }
+      }
+    },
+    {
+      "id": "build",
+      "mode": "command",
+      "command": {
+        "argv": [
+          "npm",
+          "run",
+          "build"
+        ],
+        "cwd": ".",
+        "timeout_seconds": 1200,
+        "environment": {
+          "mode": "clean",
+          "pass": [
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "TMP",
+            "TEMP",
+            "SystemRoot",
+            "COMSPEC",
+            "PATHEXT",
+            "USERPROFILE",
+            "LOCALAPPDATA"
+          ]
+        }
+      }
+    },
+    {
+      "id": "smoke",
+      "mode": "not_applicable",
+      "reason": "project has no explicit smoke-test command"
+    },
+    {
+      "id": "compatibility",
+      "mode": "not_applicable",
+      "reason": "project has no explicit compatibility validation command"
+    },
+    {
+      "id": "dependency",
+      "mode": "command",
+      "command": {
+        "argv": [
+          "npm",
+          "run",
+          "knip"
+        ],
+        "cwd": ".",
+        "timeout_seconds": 1200,
+        "environment": {
+          "mode": "clean",
+          "pass": [
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "TMP",
+            "TEMP",
+            "SystemRoot",
+            "COMSPEC",
+            "PATHEXT",
+            "USERPROFILE",
+            "LOCALAPPDATA"
+          ]
+        }
+      }
+    },
+    {
+      "id": "migration",
+      "mode": "not_applicable",
+      "reason": "project has no migration validation command"
+    },
+    {
+      "id": "security",
+      "mode": "not_applicable",
+      "reason": "project has no explicit security validation command"
+    },
+    {
+      "id": "platform",
+      "mode": "not_applicable",
+      "reason": "project has no explicit platform validation command"
+    }
+  ]
+}
