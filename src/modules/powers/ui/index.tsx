@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import { Power } from "./types";
 import { PowerCard } from "./power-card";
 import { PowerBuilderModal } from "./power-builder-modal";
@@ -19,16 +19,14 @@ export default function PowersSection() {
   const [isEditMode, setIsEditMode] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingPower, setEditingPower] = useState<Power | undefined>();
-  const [viewMode, setViewMode] = useState<ViewMode>("estendido");
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
+    if (typeof window === "undefined") return "estendido";
 
-  // Load from localStorage on mount
-  useEffect(() => {
     const saved = localStorage.getItem("powers:viewMode");
-    if (saved === "blocos" || saved === "estendido" || saved === "lista") {
-      // eslint-disable-next-line
-      setViewMode(saved);
-    }
-  }, []);
+    return saved === "blocos" || saved === "estendido" || saved === "lista"
+      ? saved
+      : "estendido";
+  });
 
   // Save to localStorage when changed
   const handleViewModeChange = (mode: ViewMode) => {

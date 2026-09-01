@@ -47,6 +47,7 @@ import { calculatePasswordStrength } from "@/lib/password-utils";
 export default function AccountSettingsForm() {
   const { user, refreshUser } = useAuth();
   const { uploading: uploadingAvatar, uploadAvatar } = useAvatarUpload();
+  const mockTimersRef = React.useRef(new Set<ReturnType<typeof setTimeout>>());
 
   // Estados locais para formulário
   const [name, setName] = React.useState(user?.displayName || "");
@@ -76,6 +77,22 @@ export default function AccountSettingsForm() {
       setAvatarPreview(user.photoURL || null);
     }
   }, [user]);
+
+  const scheduleMockAction = React.useCallback((action: () => void) => {
+    const timer = setTimeout(() => {
+      mockTimersRef.current.delete(timer);
+      action();
+    }, 800);
+    mockTimersRef.current.add(timer);
+  }, []);
+
+  React.useEffect(() => {
+    const timers = mockTimersRef.current;
+    return () => {
+      timers.forEach((timer) => clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
 
   const sendVerificationEmail = React.useCallback(async () => {
     if (!user || !user.email) return authError("Usuário não autenticado");
@@ -172,12 +189,12 @@ export default function AccountSettingsForm() {
       return;
     }
     // mock update
-    setTimeout(() => {
+    scheduleMockAction(() => {
       setNewPassword("");
       setConfirmPassword("");
       setCurrentPassword("");
       authSuccess("Senha atualizada com sucesso!");
-    }, 800);
+    });
   }
 
   function copyEmail() {
@@ -252,10 +269,10 @@ export default function AccountSettingsForm() {
 
   function confirmDelete() {
     // mock delete
-    setTimeout(() => {
+    scheduleMockAction(() => {
       setDeleteOpen(false);
       authSuccess("Conta excluída (mock). Obrigado por testar.");
-    }, 800);
+    });
   }
 
   return (

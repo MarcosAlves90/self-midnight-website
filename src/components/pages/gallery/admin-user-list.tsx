@@ -39,7 +39,10 @@ export const AdminUserList = React.memo(function AdminUserList({
 }: AdminUserListProps) {
   const { updateUserSettings, deleteUser } = useAdmin();
 
-  const handleToggleAdmin = async (e: React.MouseEvent, user: UserProfile) => {
+  const handleToggleAdmin = async (
+    e: React.SyntheticEvent,
+    user: UserProfile,
+  ) => {
     e.stopPropagation();
     try {
       await updateUserSettings(user.id, { isAdmin: !user.isAdmin });
@@ -53,7 +56,10 @@ export const AdminUserList = React.memo(function AdminUserList({
     }
   };
 
-  const handleToggleFreeze = async (e: React.MouseEvent, user: UserProfile) => {
+  const handleToggleFreeze = async (
+    e: React.SyntheticEvent,
+    user: UserProfile,
+  ) => {
     e.stopPropagation();
     try {
       await updateUserSettings(user.id, { disabled: !user.disabled });
@@ -63,7 +69,7 @@ export const AdminUserList = React.memo(function AdminUserList({
     }
   };
 
-  const handleDelete = async (e: React.MouseEvent, user: UserProfile) => {
+  const handleDelete = async (e: React.SyntheticEvent, user: UserProfile) => {
     e.stopPropagation();
     if (
       !confirm(
@@ -328,11 +334,7 @@ export const AdminUserList = React.memo(function AdminUserList({
                   <DropdownMenuContent align="end" className="w-48">
                     <DropdownMenuLabel>Ações Administrativas</DropdownMenuLabel>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      onClick={(e) =>
-                        handleToggleAdmin(e as unknown as React.MouseEvent, u)
-                      }
-                    >
+                    <DropdownMenuItem onClick={(e) => handleToggleAdmin(e, u)}>
                       {u.isAdmin ? (
                         <ShieldAlert className="w-4 h-4 mr-2" />
                       ) : (
@@ -340,19 +342,13 @@ export const AdminUserList = React.memo(function AdminUserList({
                       )}
                       {u.isAdmin ? "Remover Admin" : "Tornar Admin"}
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={(e) =>
-                        handleToggleFreeze(e as unknown as React.MouseEvent, u)
-                      }
-                    >
+                    <DropdownMenuItem onClick={(e) => handleToggleFreeze(e, u)}>
                       <Snowflake className="w-4 h-4 mr-2" />
                       {u.disabled ? "Descongelar Conta" : "Congelar Conta"}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
-                      onClick={(e) =>
-                        handleDelete(e as unknown as React.MouseEvent, u)
-                      }
+                      onClick={(e) => handleDelete(e, u)}
                       className="text-red-500 focus:text-red-500"
                     >
                       <Trash2 className="w-4 h-4 mr-2" />
