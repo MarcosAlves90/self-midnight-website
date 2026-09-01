@@ -12,13 +12,26 @@ import { measureAndWarn } from "@/lib/perf-utils";
 import { getCheapFingerprint } from "@/lib/utils";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 
+type RepositoryRef = { current: FirebaseCharacterRepository | null };
+
+function ensureRepository(
+  repositoryRef: RepositoryRef,
+  userId: string,
+): FirebaseCharacterRepository {
+  const currentRepository = repositoryRef.current;
+  if (currentRepository?.userId === userId) return currentRepository;
+
+  const nextRepository = new FirebaseCharacterRepository(userId);
+  repositoryRef.current = nextRepository;
+  return nextRepository;
+}
+
 export function useCharacterPersistence(
   userId: string | null,
   characterId?: string,
 ) {
   // Store last saved fingerprint to avoid repeated stringify costs
   const lastSavedDataRef = useRef<string | null>(null);
-  const pendingObjRef = useRef<Partial<CharacterData> | null>(null);
 
   // Track all fields that have been scheduled for saving (accumulated across multiple rapid edits)
   // This ensures we clear all dirtyFields even when AutoSaveService coalesces multiple saves
@@ -49,32 +62,43 @@ export function useCharacterPersistence(
   // Initialize repo when userId changes
   useEffect(() => {
     if (userId) {
-      if (!repoRef.current || repoRef.current.userId !== userId) {
-        repoRef.current = new FirebaseCharacterRepository(userId);
-        persistenceManagerRef.current = new PersistenceManager(userId);
-      }
+      ensureRepository(repoRef, userId);
+      persistenceManagerRef.current = new PersistenceManager(userId);
     }
   }, [userId]);
 
   useEffect(() => {
+    let isActive = true;
+    let activeAutoSaveService: AutoSaveService<Partial<CharacterData>> | null =
+      null;
+
     // instantiate autosave service when userId/characterId available
-    if (userId && characterId && repoRef.current) {
+    if (userId && characterId) {
+      ensureRepository(repoRef, userId);
       // Reset fingerprint when characterId changes to avoid false positives
       lastSavedDataRef.current = null;
-      pendingObjRef.current = null;
       pendingFieldsRef.current = new Set();
+      const persistenceManager =
+        persistenceManagerRef.current ?? new PersistenceManager(userId);
+      persistenceManagerRef.current = persistenceManager;
+      const servicePendingFields = pendingFieldsRef.current;
+      let attemptedData: Partial<CharacterData> | null = null;
+      let attemptedBatchFields = new Set<string>();
 
-      autoSaveServiceRef.current = new AutoSaveService(
+      activeAutoSaveService = new AutoSaveService(
         async (data) => {
-          if (!persistenceManagerRef.current)
-            throw new Error("PersistenceManager not initialized");
+          attemptedData = data;
 
           // Capturamos os campos que estão sendo salvos NESTE lote para limpar apenas eles no sucesso.
           // Isso evita limpar campos que foram modificados enquanto o salvamento estava em voo.
-          const currentBatchFields = new Set(pendingFieldsRef.current);
+          const currentBatchFields = new Set(servicePendingFields);
+          currentBatchFields.forEach((field) =>
+            servicePendingFields.delete(field),
+          );
+          attemptedBatchFields = currentBatchFields;
 
           // Delegate complex save logic to PersistenceManager
-          const result = await persistenceManagerRef.current.save(
+          const result = await persistenceManager.save(
             characterId,
             data,
             currentBatchFields,
@@ -84,6 +108,8 @@ export function useCharacterPersistence(
         {
           debounceMs: 3000,
           onSuccess: (result?: unknown) => {
+            if (!isActive) return;
+
             let batchFields: string[] = [];
             let fingerprint: string | null = null;
 
@@ -98,12 +124,10 @@ export function useCharacterPersistence(
 
             if (fingerprint) {
               lastSavedDataRef.current = fingerprint;
-              pendingObjRef.current = null;
             }
 
-            // Removemos do pendingFieldsRef APENAS os campos que acabamos de salvar com sucesso.
-            // Se o usuário digitou algo novo no mesmo campo enquanto salvava, o campo continuará no set.
-            batchFields.forEach((f) => pendingFieldsRef.current.delete(f));
+            // Fields scheduled while the save was in flight remain pending.
+            attemptedBatchFields = new Set();
 
             console.debug("[auto-save] success (service)", {
               userId,
@@ -125,9 +149,13 @@ export function useCharacterPersistence(
             }
           },
           onError: (err: unknown) => {
-            // On error, reset fingerprint to allow retry
-            // BUT keep pendingFieldsRef so fields can be retried
+            if (!isActive) return;
+
+            // On error, reset the fingerprint and re-add this batch for retry.
             lastSavedDataRef.current = null;
+            attemptedBatchFields.forEach((field) =>
+              servicePendingFields.add(field),
+            );
 
             const maybeConflict = (
               err as Error & { conflict?: CharacterDocument }
@@ -139,7 +167,7 @@ export function useCharacterPersistence(
                 onSaveErrorRef.current?.({
                   type: "conflict",
                   server: maybeConflict,
-                  attempted: pendingObjRef.current ?? undefined,
+                  attempted: attemptedData ?? undefined,
                 });
               } catch (e) {
                 console.error(
@@ -149,7 +177,7 @@ export function useCharacterPersistence(
               }
             } else {
               console.error("[auto-save] error (service)", err, {
-                pendingFields: Array.from(pendingFieldsRef.current),
+                pendingFields: Array.from(servicePendingFields),
               });
               try {
                 onSaveErrorRef.current?.({ type: "error", error: err });
@@ -167,18 +195,20 @@ export function useCharacterPersistence(
           },
         },
       );
+      autoSaveServiceRef.current = activeAutoSaveService;
     } else {
       autoSaveServiceRef.current = null;
       // Reset fingerprint when no character is selected
       lastSavedDataRef.current = null;
-      pendingObjRef.current = null;
       pendingFieldsRef.current = new Set();
     }
 
     return () => {
+      isActive = false;
+
       // Flush any pending changes when the character context changes
-      if (autoSaveServiceRef.current) {
-        autoSaveServiceRef.current.flush().catch((err) => {
+      if (activeAutoSaveService) {
+        activeAutoSaveService.flush().catch((err) => {
           console.debug("[auto-save] suppress flush error on unmount", err);
         });
       }
@@ -219,26 +249,6 @@ export function useCharacterPersistence(
         return;
       }
 
-      // Store pending data (fingerprint will be updated in onSuccess after save completes)
-      if (!pendingObjRef.current) {
-        pendingObjRef.current = { ...data };
-      } else {
-        pendingObjRef.current = { ...pendingObjRef.current, ...data };
-        // Deep merge for identity and status if needed
-        if (data.identity && pendingObjRef.current.identity) {
-          pendingObjRef.current.identity = {
-            ...pendingObjRef.current.identity,
-            ...data.identity,
-          };
-        }
-        if (data.status && pendingObjRef.current.status) {
-          pendingObjRef.current.status = {
-            ...pendingObjRef.current.status,
-            ...data.status,
-          };
-        }
-      }
-
       // Accumulate fields that are being scheduled for saving
       if (data.identity && typeof data.identity === "object") {
         const identityFields = data.identity as unknown as Record<
@@ -269,9 +279,7 @@ export function useCharacterPersistence(
         autoSaveServiceRef.current.schedule(data);
         console.debug("[scheduleAutoSave] Scheduled", {
           fingerprint,
-          hasPending: !!pendingObjRef.current,
           pendingFields: Array.from(pendingFieldsRef.current),
-          pendingObj: pendingObjRef.current,
         });
       } else {
         console.warn("[scheduleAutoSave] AutoSaveService not initialized", {
@@ -289,10 +297,10 @@ export function useCharacterPersistence(
   const createCharacter = useCallback(
     async (data: CharacterData, newCharacterId?: string): Promise<string> => {
       if (!userId) throw new Error("Usuário não autenticado");
-      if (!repoRef.current) {
-        repoRef.current = new FirebaseCharacterRepository(userId);
-      }
-      return repoRef.current.saveCharacter(data, newCharacterId);
+      return ensureRepository(repoRef, userId).saveCharacter(
+        data,
+        newCharacterId,
+      );
     },
     [userId],
   );
@@ -317,10 +325,7 @@ export function useCharacterPersistence(
         charId,
         forceFresh: options?.forceFresh,
       });
-
-      if (!repoRef.current) {
-        repoRef.current = new FirebaseCharacterRepository(userId);
-      }
+      const repository = ensureRepository(repoRef, userId);
 
       const perfKey = `loadCharacter:${charId}`;
       try {
@@ -335,7 +340,7 @@ export function useCharacterPersistence(
       // Se forceFresh, pula localStorage e busca direto do Firebase
       if (options?.forceFresh) {
         try {
-          const fresh = await repoRef.current.getCharacter(charId);
+          const fresh = await repository.getCharacter(charId);
           if (fresh) {
             try {
               setItemAsync(localStorageKey, fresh);
@@ -387,7 +392,7 @@ export function useCharacterPersistence(
             );
 
             // Fetch fresh data (non-blocking but we'll wait a bit for it)
-            const freshPromise = repoRef.current
+            const freshPromise = repository
               .getCharacter(charId)
               .catch(() => null);
 
@@ -434,7 +439,7 @@ export function useCharacterPersistence(
             // Data is fresh, return immediately and update in background
             (async () => {
               try {
-                const fresh = await repoRef.current?.getCharacter(charId);
+                const fresh = await repository.getCharacter(charId);
                 if (fresh) {
                   try {
                     setItemAsync(localStorageKey, fresh);
@@ -460,9 +465,7 @@ export function useCharacterPersistence(
       // No localStorage data, fetch from cache/network
       let res: CharacterDocument | null = null;
       try {
-        if (!repoRef.current)
-          repoRef.current = new FirebaseCharacterRepository(userId);
-        res = await repoRef.current.getCharacter(charId);
+        res = await repository.getCharacter(charId);
       } catch {
         // ignore
       }
@@ -496,9 +499,7 @@ export function useCharacterPersistence(
     CharacterDocument[]
   > => {
     if (!userId) throw new Error("Usuário não autenticado");
-    if (!repoRef.current)
-      repoRef.current = new FirebaseCharacterRepository(userId);
-    return repoRef.current.listCharacters();
+    return ensureRepository(repoRef, userId).listCharacters();
   }, [userId]);
 
   /**
@@ -512,10 +513,9 @@ export function useCharacterPersistence(
       if (!userId || !characterId) throw new Error("Dados incompletos");
 
       console.debug("[saveImmediately] start", { userId, characterId });
-      if (!repoRef.current)
-        repoRef.current = new FirebaseCharacterRepository(userId);
+      const repository = ensureRepository(repoRef, userId);
 
-      const res = await repoRef.current.updateCharacter(characterId, updates, {
+      const res = await repository.updateCharacter(characterId, updates, {
         baseVersion: options?.baseVersion,
       });
 
@@ -528,7 +528,6 @@ export function useCharacterPersistence(
       // Clear pending state since we just saved
       const fingerprint = getCheapFingerprint(updates);
       lastSavedDataRef.current = fingerprint;
-      pendingObjRef.current = null;
 
       console.debug("[saveImmediately] done", { userId, characterId });
       return res;
@@ -542,9 +541,7 @@ export function useCharacterPersistence(
   const removeCharacter = useCallback(
     async (charId: string) => {
       if (!userId) throw new Error("Usuário não autenticado");
-      if (!repoRef.current)
-        repoRef.current = new FirebaseCharacterRepository(userId);
-      return repoRef.current.deleteCharacter(charId);
+      return ensureRepository(repoRef, userId).deleteCharacter(charId);
     },
     [userId],
   );
@@ -555,9 +552,7 @@ export function useCharacterPersistence(
   const selectCharacter = useCallback(
     async (charId: string) => {
       if (!userId) throw new Error("Usuário não autenticado");
-      if (!repoRef.current)
-        repoRef.current = new FirebaseCharacterRepository(userId);
-      return repoRef.current.setLastSelectedCharacter(charId);
+      return ensureRepository(repoRef, userId).setLastSelectedCharacter(charId);
     },
     [userId],
   );
@@ -567,9 +562,7 @@ export function useCharacterPersistence(
    */
   const getLastSelectedId = useCallback(async () => {
     if (!userId) throw new Error("Usuário não autenticado");
-    if (!repoRef.current)
-      repoRef.current = new FirebaseCharacterRepository(userId);
-    return repoRef.current.getLastSelectedCharacterId();
+    return ensureRepository(repoRef, userId).getLastSelectedCharacterId();
   }, [userId]);
 
   /**
@@ -577,11 +570,10 @@ export function useCharacterPersistence(
    */
   const loadLastSelected = useCallback(async () => {
     if (!userId) return null;
-    if (!repoRef.current)
-      repoRef.current = new FirebaseCharacterRepository(userId);
-    const id = await repoRef.current.getLastSelectedCharacterId();
+    const repository = ensureRepository(repoRef, userId);
+    const id = await repository.getLastSelectedCharacterId();
     if (!id) return null;
-    return repoRef.current.getCharacter(id);
+    return repository.getCharacter(id);
   }, [userId]);
 
   /**
@@ -593,9 +585,10 @@ export function useCharacterPersistence(
       onError?: (error: Error) => void,
     ) => {
       if (!userId) throw new Error("Usuário não autenticado");
-      if (!repoRef.current)
-        repoRef.current = new FirebaseCharacterRepository(userId);
-      return repoRef.current.onCharactersChange(callback, onError);
+      return ensureRepository(repoRef, userId).onCharactersChange(
+        callback,
+        onError,
+      );
     },
     [userId],
   );
@@ -606,9 +599,7 @@ export function useCharacterPersistence(
   const createFolder = useCallback(
     async (name: string, parentId: string | null = null) => {
       if (!userId) throw new Error("Usuário não autenticado");
-      if (!repoRef.current)
-        repoRef.current = new FirebaseCharacterRepository(userId);
-      return repoRef.current.createFolder(name, parentId);
+      return ensureRepository(repoRef, userId).createFolder(name, parentId);
     },
     [userId],
   );
@@ -619,9 +610,7 @@ export function useCharacterPersistence(
   const deleteFolder = useCallback(
     async (folderId: string) => {
       if (!userId) throw new Error("Usuário não autenticado");
-      if (!repoRef.current)
-        repoRef.current = new FirebaseCharacterRepository(userId);
-      return repoRef.current.deleteFolder(folderId);
+      return ensureRepository(repoRef, userId).deleteFolder(folderId);
     },
     [userId],
   );
@@ -632,9 +621,7 @@ export function useCharacterPersistence(
   const updateFolder = useCallback(
     async (folderId: string, name: string) => {
       if (!userId) throw new Error("Usuário não autenticado");
-      if (!repoRef.current)
-        repoRef.current = new FirebaseCharacterRepository(userId);
-      return repoRef.current.updateFolder(folderId, name);
+      return ensureRepository(repoRef, userId).updateFolder(folderId, name);
     },
     [userId],
   );
@@ -645,9 +632,10 @@ export function useCharacterPersistence(
   const moveCharacterToFolder = useCallback(
     async (characterId: string, folderId: string | null) => {
       if (!userId) throw new Error("Usuário não autenticado");
-      if (!repoRef.current)
-        repoRef.current = new FirebaseCharacterRepository(userId);
-      return repoRef.current.moveCharacterToFolder(characterId, folderId);
+      return ensureRepository(repoRef, userId).moveCharacterToFolder(
+        characterId,
+        folderId,
+      );
     },
     [userId],
   );
@@ -658,9 +646,7 @@ export function useCharacterPersistence(
   const setAdminHidden = useCallback(
     async (characterId: string, hidden: boolean) => {
       if (!userId) throw new Error("Usuário não autenticado");
-      if (!repoRef.current)
-        repoRef.current = new FirebaseCharacterRepository(userId);
-      return repoRef.current.patchCharacter(characterId, {
+      return ensureRepository(repoRef, userId).patchCharacter(characterId, {
         adminHidden: hidden,
       });
     },
@@ -676,9 +662,10 @@ export function useCharacterPersistence(
       onError?: (error: Error) => void,
     ) => {
       if (!userId) return () => {};
-      if (!repoRef.current)
-        repoRef.current = new FirebaseCharacterRepository(userId);
-      return repoRef.current.onFoldersChange(callback, onError);
+      return ensureRepository(repoRef, userId).onFoldersChange(
+        callback,
+        onError,
+      );
     },
     [userId],
   );
@@ -688,9 +675,7 @@ export function useCharacterPersistence(
    */
   const loadFoldersList = useCallback(async (): Promise<Folder[]> => {
     if (!userId) throw new Error("Usuário não autenticado");
-    if (!repoRef.current)
-      repoRef.current = new FirebaseCharacterRepository(userId);
-    return repoRef.current.listFolders();
+    return ensureRepository(repoRef, userId).listFolders();
   }, [userId]);
 
   /**
@@ -699,9 +684,10 @@ export function useCharacterPersistence(
   const setFolderAdminHidden = useCallback(
     async (folderId: string, hidden: boolean) => {
       if (!userId) throw new Error("Usuário não autenticado");
-      if (!repoRef.current)
-        repoRef.current = new FirebaseCharacterRepository(userId);
-      return repoRef.current.setFolderAdminHidden(folderId, hidden);
+      return ensureRepository(repoRef, userId).setFolderAdminHidden(
+        folderId,
+        hidden,
+      );
     },
     [userId],
   );

@@ -1,19 +1,15 @@
 "use client";
 
-import { useId } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FileQuestion, ArrowLeft, Terminal, Home } from "lucide-react";
 import GlitchText from "@/components/ui/custom/glitch-text";
 import { Button } from "@/components/ui/button";
+import { useStableId } from "@/hooks/use-stable-id";
 
 export default function NotFound() {
   const router = useRouter();
-  const errorId = useId()
-    .replace(/[^a-z0-9]/gi, "")
-    .slice(-6)
-    .toUpperCase()
-    .padStart(6, "0");
+  const errorId = useStableId();
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-background overflow-hidden p-6 text-center">

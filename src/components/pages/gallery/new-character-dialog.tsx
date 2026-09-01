@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useMemo } from "react";
 import {
   Dialog,
   DialogContent,
@@ -11,6 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { NewCharacterForm } from "@/components/pages/gallery/new-character-form";
 import { Shield } from "lucide-react";
+import { useStableId } from "@/hooks/use-stable-id";
 
 interface NewCharacterDialogProps {
   open: boolean;
@@ -24,16 +24,7 @@ export function NewCharacterDialog({
   onCharacterCreated,
 }: NewCharacterDialogProps) {
   const router = useRouter();
-  const dialogId = useId();
-  const randomRef = useMemo(
-    () =>
-      dialogId
-        .replace(/[^a-zA-Z0-9]/g, "")
-        .slice(-4)
-        .padStart(4, "0")
-        .toUpperCase(),
-    [dialogId],
-  );
+  const referenceId = useStableId(4);
 
   const handleSuccess = (characterId: string) => {
     onOpenChange(false);
@@ -80,7 +71,7 @@ export function NewCharacterDialog({
             Status: Aguardando Entrada de Dados
           </span>
           <span className="text-[8px] font-mono uppercase tracking-tighter">
-            Ref: REG-{randomRef}
+            Ref: REG-{referenceId}
           </span>
         </div>
       </DialogContent>

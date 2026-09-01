@@ -1,10 +1,18 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+} from "react";
 import { AlertTriangle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { NewsItem, generateNewsItem } from "@/lib/news-service";
+import { useStableId } from "@/hooks/use-stable-id";
 
 const INITIAL_NEWS_1: NewsItem = {
   title: "SISTEMA INICIALIZADO",
@@ -35,43 +43,51 @@ export function OperationsBulletin({
   const [news2, setNews2] = useState<NewsItem>(INITIAL_NEWS_2);
   const [fade1, setFade1] = useState(true);
   const [fade2, setFade2] = useState(true);
-  const [terminalId, setTerminalId] = useState(() =>
-    `SEV-${Math.floor(100 + Math.random() * 900)}-INF`,
-  );
+  const terminalIdSeed = useStableId(3);
+  const terminalId = `SEV-${terminalIdSeed}-INF`;
 
   const news1Ref = useRef<NewsItem>(INITIAL_NEWS_1);
   const news2Ref = useRef<NewsItem>(INITIAL_NEWS_2);
 
   useEffect(() => {
-    const interval1 = setInterval(() => {
-      setFade1(false);
-      setTimeout(() => {
-        let next = generateNewsItem();
-        while (next.content === news2Ref.current?.content) {
-          next = generateNewsItem();
-        }
-        news1Ref.current = next;
-        setNews1(next);
-        setFade1(true);
-      }, 500);
-    }, 5000);
+    const pendingTimeouts = new Set<ReturnType<typeof setTimeout>>();
 
-    const interval2 = setInterval(() => {
-      setFade2(false);
-      setTimeout(() => {
+    const scheduleNewsUpdate = (
+      setFade: Dispatch<SetStateAction<boolean>>,
+      setNews: Dispatch<SetStateAction<NewsItem>>,
+      ownRef: MutableRefObject<NewsItem>,
+      otherRef: MutableRefObject<NewsItem>,
+    ) => {
+      setFade(false);
+      const timeout = setTimeout(() => {
+        pendingTimeouts.delete(timeout);
+
         let next = generateNewsItem();
-        while (next.content === news1Ref.current?.content) {
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          if (next.content !== otherRef.current.content) break;
           next = generateNewsItem();
         }
-        news2Ref.current = next;
-        setNews2(next);
-        setFade2(true);
+
+        ownRef.current = next;
+        setNews(next);
+        setFade(true);
       }, 500);
-    }, 8500);
+      pendingTimeouts.add(timeout);
+    };
+
+    const interval1 = setInterval(
+      () => scheduleNewsUpdate(setFade1, setNews1, news1Ref, news2Ref),
+      5000,
+    );
+    const interval2 = setInterval(
+      () => scheduleNewsUpdate(setFade2, setNews2, news2Ref, news1Ref),
+      8500,
+    );
 
     return () => {
       clearInterval(interval1);
       clearInterval(interval2);
+      pendingTimeouts.forEach(clearTimeout);
     };
   }, []);
 

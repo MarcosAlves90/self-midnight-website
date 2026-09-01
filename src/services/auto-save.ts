@@ -22,6 +22,7 @@ export class AutoSaveService<
   private debounceMs: number;
   private timeoutId: ReturnType<typeof setTimeout> | null = null;
   private inFlight = false;
+  private inFlightPromise: Promise<void> | null = null;
   private pendingObj: T | null = null;
   private opts: AutoSaveOptions;
 
@@ -53,35 +54,41 @@ export class AutoSaveService<
    * Internal: execute save in background (non-blocking)
    * Runs async work without awaiting in sync context
    */
-  private async executeInBackground() {
+  private executeInBackground(): Promise<void> {
     // If already executing or nothing to save, skip
-    if (this.inFlight || !this.pendingObj) return;
+    if (this.inFlight || !this.pendingObj) return Promise.resolve();
 
     const toSave = { ...this.pendingObj };
     this.pendingObj = null;
     this.inFlight = true;
 
-    try {
-      // Pequeno atraso para garantir que não estamos bloqueando a thread principal de UI
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      const result = await this.handler(toSave);
-      this.opts.onSuccess?.(result);
-    } catch (err) {
-      // Se falhar, tentamos reintegrar o que não foi salvo ao pendingObj
-      // para que a próxima tentativa inclua esses dados.
-      this.mergePending(toSave);
-      this.opts.onError?.(err);
-    } finally {
-      this.inFlight = false;
+    const execution = (async () => {
+      try {
+        // Pequeno atraso para garantir que não estamos bloqueando a thread principal de UI
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const result = await this.handler(toSave);
+        this.opts.onSuccess?.(result);
+      } catch (err) {
+        // Se falhar, tentamos reintegrar o que não foi salvo ao pendingObj
+        // para que a próxima tentativa inclua esses dados.
+        this.mergePending(toSave);
+        this.opts.onError?.(err);
+      } finally {
+        this.inFlight = false;
+        this.inFlightPromise = null;
 
-      // If new pending data arrived during save, schedule another one
-      if (this.pendingObj && !this.timeoutId) {
-        this.timeoutId = setTimeout(() => {
-          this.timeoutId = null;
-          void this.executeInBackground();
-        }, this.debounceMs);
+        // If new pending data arrived during save, schedule another one
+        if (this.pendingObj && !this.timeoutId) {
+          this.timeoutId = setTimeout(() => {
+            this.timeoutId = null;
+            void this.executeInBackground();
+          }, this.debounceMs);
+        }
       }
-    }
+    })();
+
+    this.inFlightPromise = execution;
+    return execution;
   }
 
   private mergePending(data: T) {
@@ -124,20 +131,18 @@ export class AutoSaveService<
       clearTimeout(this.timeoutId);
       this.timeoutId = null;
     }
-    // Execute once more if pending
-    if (this.pendingObj) {
-      const toSave = this.pendingObj;
-      this.pendingObj = null;
-      this.inFlight = true;
-      try {
-        const result = await this.handler(toSave);
-        this.opts.onSuccess?.(result);
-      } catch (err) {
-        this.opts.onError?.(err);
-      } finally {
-        this.inFlight = false;
-      }
+
+    // Wait for an active save before flushing newer pending data.
+    if (this.inFlightPromise) await this.inFlightPromise;
+
+    if (this.timeoutId) {
+      clearTimeout(this.timeoutId);
+      this.timeoutId = null;
     }
+
+    // Execute once more if pending. executeInBackground also preserves the
+    // pending data when the handler fails, allowing the normal retry schedule.
+    if (this.pendingObj) await this.executeInBackground();
   }
 
   get isInFlight() {

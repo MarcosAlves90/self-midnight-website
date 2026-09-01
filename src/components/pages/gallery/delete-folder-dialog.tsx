@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Loader2, Folder, Trash2 } from "lucide-react";
+import { useStableId } from "@/hooks/use-stable-id";
 
 interface DeleteFolderDialogProps {
   open: boolean;
@@ -24,6 +25,7 @@ export function DeleteFolderDialog({
   onOpenChange,
   onConfirm,
 }: DeleteFolderDialogProps) {
+  const referenceId = useStableId(4);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -134,7 +136,7 @@ export function DeleteFolderDialog({
             Status: Aguardando Confirmação
           </span>
           <span className="text-[8px] font-mono uppercase tracking-tighter">
-            Ref: DEL-{Math.random().toString(36).substring(2, 6).toUpperCase()}
+            Ref: DEL-{referenceId}
           </span>
         </div>
       </DialogContent>
