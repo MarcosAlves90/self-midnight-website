@@ -2,7 +2,6 @@
 
 import { CharacterSheetProvider } from "./CharacterSheetContext";
 import { IdentityProvider } from "./IdentityContext";
-import { CharacterProviders } from "./CharacterProviders";
 
 export function IndividualProviders({
   children,
@@ -10,10 +9,8 @@ export function IndividualProviders({
   children: React.ReactNode;
 }) {
   return (
-    <CharacterProviders>
-      <CharacterSheetProvider>
-        <IdentityProvider>{children}</IdentityProvider>
-      </CharacterSheetProvider>
-    </CharacterProviders>
+    <CharacterSheetProvider>
+      <IdentityProvider>{children}</IdentityProvider>
+    </CharacterSheetProvider>
   );
 }
