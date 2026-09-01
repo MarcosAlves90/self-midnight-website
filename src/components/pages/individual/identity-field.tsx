@@ -4,16 +4,14 @@ import React from "react";
 import { FormInput } from "@/components/ui/form-input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tip } from "@/components/ui/tip";
-import {
-  useIdentityActions,
-  type IdentityData,
-} from "@/contexts/IdentityContext";
+import { useIdentityActions } from "@/contexts/IdentityContext";
+import type { IdentityTextField } from "@/lib/types/character";
 import { useFieldLocalState } from "@/hooks/use-field-local-state";
 import { useIdentityField } from "@/hooks/use-identity-field";
 import { cn } from "@/lib/utils";
 
 interface IdentityFieldProps {
-  field: keyof IdentityData;
+  field: IdentityTextField;
   label: string;
   icon?: React.ReactNode;
   placeholder?: string;
@@ -45,7 +43,7 @@ export const IdentityField = React.memo(
     const extValue = useIdentityField(field);
 
     const { value, handleChange, handleBlur } = useFieldLocalState(
-      (extValue as string) || "",
+      String(extValue ?? ""),
       (v: string) => updateIdentity(field, v),
       {
         debounceMs,

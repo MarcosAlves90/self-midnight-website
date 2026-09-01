@@ -3,8 +3,9 @@
 import React, { useRef, useCallback } from "react";
 import { captureElementAsPng } from "@/lib/image-utils";
 import { useIdentityContext } from "@/contexts/IdentityContext";
+import { useCharacter } from "@/contexts/CharacterContext";
+import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import { useCharacterUpload } from "@/hooks/use-character-upload";
-import { useCharacterSync } from "@/hooks/use-character-sync";
 import { IdentityCard } from "@/components/pages/individual/identity-card";
 import {
   BiometricDataLazy,
@@ -18,7 +19,11 @@ import { IndividualSkeleton } from "./individual-skeleton";
 
 export default function Individual() {
   const { identity, updateIdentity } = useIdentityContext();
-  const { isLoading, error } = useCharacterSync();
+  const { selectedCharacter, isLoading: contextLoading } = useCharacter();
+  const { isReady } = useCharacterSheet();
+  const isLoading = contextLoading || (!!selectedCharacter && !isReady);
+  const error =
+    !selectedCharacter && !contextLoading ? "Nenhuma ficha selecionada" : null;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
 

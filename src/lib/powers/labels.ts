@@ -2,7 +2,7 @@ import {
   ActionType,
   RangeType,
   DurationType,
-} from "@/modules/powers/ui/types";
+} from "@/modules/powers/domain/types";
 
 export const ACTION_LABELS: Record<ActionType, string> = {
   padrao: "Padrão",

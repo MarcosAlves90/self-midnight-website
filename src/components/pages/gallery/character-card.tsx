@@ -14,7 +14,7 @@ interface CharacterCardProps {
   onDelete: () => void;
   isDeleting: boolean;
   canToggleAdminHidden: boolean;
-  onToggleAdminHidden: () => void;
+  onToggleAdminHidden?: () => void;
   hiddenLabel?: string | null;
   isHiddenEffective?: boolean;
 }
@@ -50,7 +50,7 @@ export function CharacterCard({
           "group relative rounded-xl border bg-card/50 backdrop-blur-sm overflow-hidden transition-all duration-300 flex flex-col shadow-sm hover:shadow-md cursor-pointer",
           isHiddenEffective
             ? "border-destructive/30 hover:border-destructive/50"
-            : "border-border/50 hover:border-primary/40"
+            : "border-border/50 hover:border-primary/40",
         )}
       >
         {/* Decorative background gradient */}
@@ -62,7 +62,7 @@ export function CharacterCard({
               "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider shadow-sm backdrop-blur-md max-w-full",
               isHiddenEffective
                 ? "border-destructive/30 bg-destructive/20 text-destructive"
-                : "border-emerald-500/30 bg-emerald-500/20 text-emerald-500"
+                : "border-emerald-500/30 bg-emerald-500/20 text-emerald-500",
             )}
           >
             {isHiddenEffective ? (
@@ -198,7 +198,9 @@ function CharacterInfo({
           <p className="text-[8px] sm:text-[9px] text-muted-foreground font-bold uppercase tracking-widest mb-0.5">
             ID Arquivo
           </p>
-          <p className="text-[9px] sm:text-[10px] font-bold opacity-80">#{fileId}</p>
+          <p className="text-[9px] sm:text-[10px] font-bold opacity-80">
+            #{fileId}
+          </p>
         </div>
       </div>
 
@@ -207,9 +209,11 @@ function CharacterInfo({
           <p className="text-[8px] sm:text-[9px] text-muted-foreground uppercase font-bold tracking-wider mb-0.5 truncate">
             Nome do Indivíduo:
           </p>
-          <p className="text-[10px] sm:text-[11px] font-medium truncate">{civilName}</p>
+          <p className="text-[10px] sm:text-[11px] font-medium truncate">
+            {civilName}
+          </p>
         </div>
-        
+
         <div>
           <p className="text-[8px] sm:text-[9px] text-muted-foreground uppercase font-bold tracking-wider mb-0.5 sm:mb-1 truncate">
             Nível de Ameaça:
@@ -218,13 +222,13 @@ function CharacterInfo({
             <Shield
               className={cn(
                 "w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0",
-                powerLevel > 10 ? "text-destructive" : "text-primary"
+                powerLevel > 10 ? "text-destructive" : "text-primary",
               )}
             />
             <p
               className={cn(
                 "text-[9px] sm:text-[10px] font-bold tracking-wider truncate",
-                powerLevel > 10 ? "text-destructive" : "text-primary"
+                powerLevel > 10 ? "text-destructive" : "text-primary",
               )}
             >
               CLASSE-{powerLevel}
@@ -247,11 +251,11 @@ function CharacterActions({
   onDelete: () => void;
   canToggleAdminHidden: boolean;
   adminHidden: boolean;
-  onToggleAdminHidden: () => void;
+  onToggleAdminHidden?: () => void;
 }) {
   return (
     <div className="flex items-center justify-between gap-2 mt-auto pt-3 border-t border-border/40 relative z-10">
-      {canToggleAdminHidden ? (
+      {canToggleAdminHidden && onToggleAdminHidden ? (
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -289,7 +293,9 @@ function CharacterActions({
         ) : (
           <>
             <Trash2 className="w-3.5 h-3.5 shrink-0" />
-            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider hidden sm:inline-block">Eliminar</span>
+            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider hidden sm:inline-block">
+              Eliminar
+            </span>
           </>
         )}
       </button>

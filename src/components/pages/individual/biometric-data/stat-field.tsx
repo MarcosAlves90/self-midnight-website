@@ -4,6 +4,7 @@ import { Tip } from "@/components/ui/tip";
 import { useFieldLocalState } from "@/hooks/use-field-local-state";
 import { useIdentityField } from "@/hooks/use-identity-field";
 import { useIdentityActions } from "@/contexts/IdentityContext";
+import type { IdentityTextField } from "@/lib/types/character";
 
 interface StatFieldProps {
   icon: React.ReactNode;
@@ -11,7 +12,7 @@ interface StatFieldProps {
   value?: string;
   onChange?: (value: string) => void;
   /** Optional key name to identify the field for dirty tracking */
-  fieldKey?: keyof import("@/contexts/IdentityContext").IdentityData;
+  fieldKey?: IdentityTextField;
   placeholder?: string;
   required?: boolean;
   description?: string;
@@ -30,16 +31,14 @@ export const StatField: React.FC<StatFieldProps> = ({
   const { markFieldDirty, updateIdentity } = useIdentityActions();
 
   // Always call the hook to satisfy rules-of-hooks; if no `fieldKey` is provided we ignore the subscribed value
-  const _subscribedValue = useIdentityField(
-    fieldKey as keyof import("@/contexts/IdentityContext").IdentityData,
-  );
+  const _subscribedValue = useIdentityField(fieldKey as IdentityTextField);
   const extValue = fieldKey ? (_subscribedValue as unknown as string) : value;
 
   const commit = React.useCallback(
     (v: string) => {
       if (fieldKey) {
         // The typed mapping from field -> value is dynamic here; cast safely and keep the rule narrow
-        updateIdentity(fieldKey as any, v as any);
+        updateIdentity(fieldKey, v);
       } else if (parentOnChange) {
         parentOnChange(v);
       }

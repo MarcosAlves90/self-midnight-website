@@ -1,4 +1,4 @@
-import { Modifier } from "@/modules/powers/ui/types";
+import type { Modifier } from "@/modules/powers/domain/types";
 
 export const COMMON_EXTRAS: Modifier[] = [
   {
@@ -49,7 +49,8 @@ export const COMMON_EXTRAS: Modifier[] = [
     type: "extra",
     costPerRank: 1,
     isFlat: true,
-    description: "Dobra o alcance à distância por graduação. (+1 PF por graduação)",
+    description:
+      "Dobra o alcance à distância por graduação. (+1 PF por graduação)",
   },
   {
     id: "area",
@@ -97,8 +98,7 @@ export const COMMON_EXTRAS: Modifier[] = [
     type: "extra",
     costPerRank: 1,
     isFlat: true,
-    description:
-      "O efeito funciona em alvos em outras dimensões. (+1 a +3 PF)",
+    description: "O efeito funciona em alvos em outras dimensões. (+1 a +3 PF)",
   },
   {
     id: "distancia-aumentada",
@@ -194,7 +194,8 @@ export const COMMON_EXTRAS: Modifier[] = [
     type: "extra",
     costPerRank: 1,
     isFlat: true,
-    description: "Efeito atravessa Resistência Impenetrável. (+1 PF por graduação)",
+    description:
+      "Efeito atravessa Resistência Impenetrável. (+1 PF por graduação)",
   },
   {
     id: "preciso",
@@ -209,8 +210,7 @@ export const COMMON_EXTRAS: Modifier[] = [
     name: "Reação",
     type: "extra",
     costPerRank: 1,
-    description:
-      "A ação exigida pelo efeito muda para reação. (+1 a +3 PP)",
+    description: "A ação exigida pelo efeito muda para reação. (+1 a +3 PP)",
   },
   {
     id: "resistencia-alternativa",
@@ -295,8 +295,7 @@ export const COMMON_FLAWS: Modifier[] = [
     name: "Ação Aumentada",
     type: "falha",
     costPerRank: -1,
-    description:
-      "Aumenta a ação exigida para usar o efeito. (–1 a –3 PP)",
+    description: "Aumenta a ação exigida para usar o efeito. (–1 a –3 PP)",
   },
   {
     id: "alcance-diminuido",
@@ -336,8 +335,7 @@ export const COMMON_FLAWS: Modifier[] = [
     name: "Cansativo",
     type: "falha",
     costPerRank: -1,
-    description:
-      "Efeito causa um nível de fatiga quando usado. (–1 PP)",
+    description: "Efeito causa um nível de fatiga quando usado. (–1 PP)",
   },
   {
     id: "concentracao",
@@ -360,16 +358,14 @@ export const COMMON_FLAWS: Modifier[] = [
     name: "Dissipação",
     type: "falha",
     costPerRank: -1,
-    description:
-      "O efeito perde 1 graduação cada vez que é usado. (–1 PP)",
+    description: "O efeito perde 1 graduação cada vez que é usado. (–1 PP)",
   },
   {
     id: "distracao",
     name: "Distração",
     type: "falha",
     costPerRank: -1,
-    description:
-      "Você fica vulnerável enquanto usa o efeito. (–1 PP)",
+    description: "Você fica vulnerável enquanto usa o efeito. (–1 PP)",
   },
   {
     id: "efeito-colateral",
@@ -606,7 +602,8 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
     type: "extra",
     costPerRank: 1,
     appliesTo: ["aflicao"],
-    description: "Aflição impõe condições adicionais por grau de sucesso. (+1 PP)",
+    description:
+      "Aflição impõe condições adicionais por grau de sucesso. (+1 PP)",
   },
   {
     id: "concentracao-aflicao",
@@ -754,7 +751,8 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
     type: "extra",
     costPerRank: 1,
     appliesTo: ["criar"],
-    description: "Permite mover objetos criados usando a graduação de Criar. (+1 PP)",
+    description:
+      "Permite mover objetos criados usando a graduação de Criar. (+1 PP)",
   },
   {
     id: "mudar-direcao-velocidade",
@@ -827,7 +825,8 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
     type: "extra",
     costPerRank: 1,
     appliesTo: ["sentidos"],
-    description: "Este extra se aplica apenas a Sentidos que Afetam Outros, estendendo a distância na qual você pode conceder seus benefícios. (+1 PP)",
+    description:
+      "Este extra se aplica apenas a Sentidos que Afetam Outros, estendendo a distância na qual você pode conceder seus benefícios. (+1 PP)",
   },
   {
     id: "afeta-outros-sentidos",
@@ -835,7 +834,8 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
     type: "extra",
     costPerRank: 1,
     appliesTo: ["sentidos"],
-    description: "Você pode conceder os benefícios de um ou mais Sentidos a outro personagem. (+1 PP/graduação)",
+    description:
+      "Você pode conceder os benefícios de um ou mais Sentidos a outro personagem. (+1 PP/graduação)",
   },
   {
     id: "area-sentidos",
@@ -843,7 +843,8 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
     type: "extra",
     costPerRank: 1,
     appliesTo: ["sentidos"],
-    description: "Este extra se aplica apenas a Sentidos que Afetam Outros para estender seus benefícios a todos na área. (+1 PP/graduação)",
+    description:
+      "Este extra se aplica apenas a Sentidos que Afetam Outros para estender seus benefícios a todos na área. (+1 PP/graduação)",
   },
   {
     id: "dimensional-sentidos",
@@ -852,7 +853,8 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
     costPerRank: 1,
     isFlat: true,
     appliesTo: ["sentidos"],
-    description: "Permite estender seus sentidos a outras dimensões. (+1 PF/graduação)",
+    description:
+      "Permite estender seus sentidos a outras dimensões. (+1 PF/graduação)",
   },
   {
     id: "inato-sentidos",
@@ -861,10 +863,10 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
     costPerRank: 1,
     isFlat: true,
     appliesTo: ["sentidos"],
-    description: "Os Sentidos podem ser Inatos, mas não evita que efeitos sensoriais os desabilite. (+1 PF)",
+    description:
+      "Os Sentidos podem ser Inatos, mas não evita que efeitos sensoriais os desabilite. (+1 PF)",
   },
 ];
-
 
 export const EFFECT_SPECIFIC_FLAWS: Modifier[] = [
   {
@@ -955,7 +957,8 @@ export const EFFECT_SPECIFIC_FLAWS: Modifier[] = [
     type: "falha",
     costPerRank: -1,
     appliesTo: ["sentidos"],
-    description: "Sua percepção é inconstante; pode não funcionar ou fornecer informação errada. (–1 PP)",
+    description:
+      "Sua percepção é inconstante; pode não funcionar ou fornecer informação errada. (–1 PP)",
   },
   {
     id: "limitado-sentidos",
@@ -963,7 +966,8 @@ export const EFFECT_SPECIFIC_FLAWS: Modifier[] = [
     type: "falha",
     costPerRank: -1,
     appliesTo: ["sentidos"],
-    description: "Sentidos limitados a sentir apenas algumas coisas ou funcionar apenas sob certas circunstâncias. (–1 PP)",
+    description:
+      "Sentidos limitados a sentir apenas algumas coisas ou funcionar apenas sob certas circunstâncias. (–1 PP)",
   },
   {
     id: "perceptivel-sentidos",
@@ -972,6 +976,7 @@ export const EFFECT_SPECIFIC_FLAWS: Modifier[] = [
     costPerRank: -1,
     isFlat: true,
     appliesTo: ["sentidos"],
-    description: "Sentidos especialmente perceptíveis (olhos brilham, vibração, energia, etc.). (–1 PF)",
+    description:
+      "Sentidos especialmente perceptíveis (olhos brilham, vibração, energia, etc.). (–1 PF)",
   },
 ];

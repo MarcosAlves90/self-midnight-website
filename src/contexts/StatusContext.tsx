@@ -4,10 +4,8 @@ import { useCharacterSheet } from "./CharacterSheetContext";
 
 interface StatusContextType {
   powerLevel: number;
-  setPowerLevel: (level: number) => void;
   updatePowerLevel: (level: number) => void;
   extraPoints: number;
-  setExtraPoints: (points: number) => void;
   updateExtraPoints: (points: number) => void;
   isSyncing: boolean;
   dirtyFields: Set<string>;
@@ -54,10 +52,8 @@ export const StatusProvider: React.FC<{ children: React.ReactNode }> = ({
   const value = useMemo(
     () => ({
       powerLevel,
-      setPowerLevel: () => {},
       updatePowerLevel,
       extraPoints,
-      setExtraPoints: () => {},
       updateExtraPoints,
       isSyncing,
       dirtyFields,

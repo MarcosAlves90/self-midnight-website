@@ -5,7 +5,7 @@ import { ChevronDown, Search, X, Plus } from "lucide-react";
 import { EditToggle } from "@/components/ui/edit-toggle";
 import SkillCard from "./skill-card";
 import { useSkillsContext } from "@/contexts/SkillsContext";
-import { INITIAL_SKILLS } from "./constants";
+import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -180,8 +180,8 @@ function SkillsList({
         </Dialog>
       )}
 
-      <EditToggle 
-        isActive={isEditMode} 
+      <EditToggle
+        isActive={isEditMode}
         onToggle={toggleEditMode}
         activeTitle="Desativar modo de edição"
         inactiveTitle="Ativar modo de edição"
@@ -253,10 +253,8 @@ function SkillsList({
   return (
     <div className="overflow-x-auto">
       <div className="flex items-center justify-between mb-2 gap-3">
-        <h2 className="text-lg font-semibold">
-          Perícias
-        </h2>
-        
+        <h2 className="text-lg font-semibold">Perícias</h2>
+
         <div className="flex items-center gap-2">
           <button
             onClick={() => setIsControlsOpen(!isControlsOpen)}
@@ -264,7 +262,7 @@ function SkillsList({
               "p-2 border transition-all duration-300",
               isControlsOpen || searchTerm
                 ? "bg-blue-500/10 border-blue-500/50 text-blue-400"
-                : "bg-zinc-900/50 text-zinc-500 border-white/5 hover:border-white/10"
+                : "bg-zinc-900/50 text-zinc-500 border-white/5 hover:border-white/10",
             )}
             title="Filtrar e Buscar"
           >

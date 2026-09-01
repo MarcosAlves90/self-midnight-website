@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { buildOgImageUrl, buildSocialMetadata } from "./og";
 
+function firstImageUrl(images: unknown): string | undefined {
+  if (Array.isArray(images)) return firstImageUrl(images[0]);
+  if (typeof images === "string") return images;
+  if (
+    images &&
+    typeof images === "object" &&
+    "url" in images &&
+    typeof images.url === "string"
+  ) {
+    return images.url;
+  }
+  return undefined;
+}
+
 describe("buildOgImageUrl", () => {
   it("builds a query string with title and subtitle", () => {
     const url = buildOgImageUrl({
@@ -18,9 +32,7 @@ describe("buildOgImageUrl", () => {
       badge: "Alpha",
     });
 
-    expect(url).toBe(
-      "/og?title=Login&subtitle=Acesse+sua+conta&badge=Alpha",
-    );
+    expect(url).toBe("/og?title=Login&subtitle=Acesse+sua+conta&badge=Alpha");
   });
 });
 
@@ -38,7 +50,10 @@ describe("buildSocialMetadata", () => {
     expect(metadata.openGraph?.description).toBe(
       "Painel de controle do MidNight Blue.",
     );
-    expect(metadata.openGraph?.images?.[0]?.url).toBe(expectedUrl);
-    expect(metadata.twitter?.images?.[0]).toBe(expectedUrl);
+    const openGraphImages = metadata.openGraph?.images;
+    const twitterImages = metadata.twitter?.images;
+
+    expect(firstImageUrl(openGraphImages)).toBe(expectedUrl);
+    expect(firstImageUrl(twitterImages)).toBe(expectedUrl);
   });
 });

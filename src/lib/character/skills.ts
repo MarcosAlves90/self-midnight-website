@@ -1,4 +1,4 @@
-import type { Skill } from "./types";
+import type { Skill } from "@/lib/types/character";
 
 // Lista de perícias - por enquanto, apenas mapeadas para atributos (sem categorias)
 export const INITIAL_SKILLS: Skill[] = [

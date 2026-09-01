@@ -73,7 +73,8 @@ function PowerBuilderModalContent({
   useEffect(() => {
     const originalOverflow = document.body.style.overflow;
     const originalPaddingRight = document.body.style.paddingRight;
-    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+    const scrollbarWidth =
+      window.innerWidth - document.documentElement.clientWidth;
 
     document.body.style.overflow = "hidden";
     if (scrollbarWidth > 0) {
@@ -116,7 +117,7 @@ function PowerBuilderModalContent({
 
   const handleSave = async () => {
     if (selectedEffects.length === 0 || !name.trim()) return;
-    
+
     setIsSaving(true);
     try {
       let finalImage = image;
@@ -126,12 +127,12 @@ function PowerBuilderModalContent({
       if (pendingImageFile) {
         const uploadResult = await PowerService.uploadPowerCover(
           pendingImageFile,
-          editingPower?.image?.publicId
+          editingPower?.image?.publicId,
         );
         if (uploadResult) {
-          finalImage = { ...uploadResult, position: image?.position as any };
+          finalImage = { ...uploadResult, position: image?.position };
         }
-      } 
+      }
       // Se não há novo arquivo, mas o usuário removeu a imagem existente
       else if (!image && editingPower?.image?.publicId) {
         await PowerService.rollbackImage(editingPower.image.publicId);
@@ -141,14 +142,20 @@ function PowerBuilderModalContent({
       const powerToSave: Power = {
         ...previewPower,
         id: editingPower?.id || crypto.randomUUID(),
-        image: finalImage
+        image: finalImage,
       };
 
       // 3. Se o usuário está logado, tenta salvar na biblioteca
       if (user) {
-        const result = await PowerService.savePowerToLibrary(user.uid, powerToSave);
+        const result = await PowerService.savePowerToLibrary(
+          user.uid,
+          powerToSave,
+        );
         if (!result.success) {
-          console.warn("Poder salvo na ficha, mas falhou ao salvar na biblioteca:", result.error);
+          console.warn(
+            "Poder salvo na ficha, mas falhou ao salvar na biblioteca:",
+            result.error,
+          );
         }
       }
 
@@ -179,7 +186,10 @@ function PowerBuilderModalContent({
         </button>
 
         {/* Composition Workbench */}
-        <div ref={layoutRef} className="flex-1 overflow-hidden flex flex-col lg:flex-row">
+        <div
+          ref={layoutRef}
+          className="flex-1 overflow-hidden flex flex-col lg:flex-row"
+        >
           {/* Main Workspace */}
           <div className="flex flex-col overflow-hidden w-full min-w-0 lg:flex-1 lg:border-r lg:border-white/5">
             <div className="flex-1 overflow-hidden">
@@ -263,8 +273,10 @@ function PowerBuilderModalContent({
                     <Loader2 className="h-3 w-3 animate-spin" />
                     Salvando...
                   </>
+                ) : isEditing ? (
+                  "Atualizar Poder"
                 ) : (
-                  isEditing ? "Atualizar Poder" : "Finalizar Construção"
+                  "Finalizar Construção"
                 )}
               </button>
             </div>

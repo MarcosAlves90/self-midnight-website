@@ -1,11 +1,6 @@
 import { db } from "@/lib/firebase";
-import {
-  doc,
-  setDoc,
-  collection,
-  serverTimestamp,
-} from "firebase/firestore";
-import { Power } from "@/modules/powers/ui/types";
+import { doc, setDoc, collection, serverTimestamp } from "firebase/firestore";
+import type { Power } from "@/modules/powers/domain/types";
 
 const POWERS_COLLECTION = "powers";
 const USERS_COLLECTION = "users";
@@ -38,7 +33,9 @@ export class PowerService {
         const duration = opts?.duration || effect.duration;
 
         if (!action || !range || !duration) {
-          throw new Error(`Efeito ${effect.name} está incompleto (falta ação/alcance/duração).`);
+          throw new Error(
+            `Efeito ${effect.name} está incompleto (falta ação/alcance/duração).`,
+          );
         }
       }
 
@@ -46,25 +43,25 @@ export class PowerService {
         db,
         USERS_COLLECTION,
         userId,
-        POWERS_COLLECTION
+        POWERS_COLLECTION,
       );
-      
+
       const powerId = power.id || crypto.randomUUID();
       const powerRef = doc(userPowersRef, powerId);
 
       // Limpar campos undefined para o Firestore de forma segura
       const cleanData = (data: unknown): unknown => {
         if (data === null || typeof data !== "object") return data;
-        
+
         // Mantém objetos especiais (Dates, Firestore FieldValues)
         if (data.constructor !== Object && !Array.isArray(data)) return data;
 
         if (Array.isArray(data)) return data.map(cleanData);
-        
+
         const cleaned: Record<string, unknown> = {};
         const obj = data as Record<string, unknown>;
-        
-        Object.keys(obj).forEach(key => {
+
+        Object.keys(obj).forEach((key) => {
           if (obj[key] !== undefined) {
             cleaned[key] = cleanData(obj[key]);
           }
@@ -83,9 +80,9 @@ export class PowerService {
       return { success: true, powerId };
     } catch (error) {
       console.error("Erro ao salvar poder na biblioteca:", error);
-      return { 
-        success: false, 
-        error: error instanceof Error ? error.message : "Erro desconhecido" 
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Erro desconhecido",
       };
     }
   }
@@ -110,7 +107,7 @@ export class PowerService {
    */
   static async uploadPowerCover(
     file: File,
-    previousPublicId?: string
+    previousPublicId?: string,
   ): Promise<{ url: string; publicId: string } | null> {
     try {
       // 1. Converter arquivo para base64

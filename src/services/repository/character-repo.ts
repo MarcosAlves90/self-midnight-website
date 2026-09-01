@@ -27,10 +27,9 @@ import {
   mapFirestoreToCharacter,
   toDateSafe,
 } from "@/lib/mappers/character-mapper";
-import { INITIAL_ATTRIBUTES } from "@/components/pages/status/attributes-grid/constants";
-import { INITIAL_SKILLS } from "@/components/pages/status/skills/constants";
-import type { Attribute } from "@/components/pages/status/attributes-grid/types";
-import type { Skill } from "@/components/pages/status/skills/types";
+import type { Attribute, Skill } from "@/lib/types/character";
+import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
+import { INITIAL_SKILLS } from "@/lib/character/skills";
 
 const USERS_COLLECTION = "users";
 const CHARACTERS_SUBCOLLECTION = "characters";
@@ -335,10 +334,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     });
   }
 
-  async setFolderAdminHidden(
-    folderId: string,
-    hidden: boolean,
-  ): Promise<void> {
+  async setFolderAdminHidden(folderId: string, hidden: boolean): Promise<void> {
     const folderRef = doc(this.folderCollection, folderId);
     await updateDoc(folderRef, {
       adminHidden: hidden,
@@ -440,12 +436,20 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       }
 
       if (key === "status" && typeof val === "object" && val !== null) {
-        this.applyNestedPayload(payload, "status", val as Record<string, unknown>);
+        this.applyNestedPayload(
+          payload,
+          "status",
+          val as Record<string, unknown>,
+        );
         return;
       }
 
       if (key === "identity" && typeof val === "object" && val !== null) {
-        this.applyNestedPayload(payload, "identity", val as Record<string, unknown>);
+        this.applyNestedPayload(
+          payload,
+          "identity",
+          val as Record<string, unknown>,
+        );
         return;
       }
 
@@ -479,7 +483,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
 
   private deepClean(obj: unknown): unknown {
     if (obj === null || typeof obj !== "object") return obj;
-    
+
     // Não recursivo para objetos especiais (Firestore FieldValues, Dates, etc)
     if (obj.constructor !== Object && !Array.isArray(obj)) return obj;
 

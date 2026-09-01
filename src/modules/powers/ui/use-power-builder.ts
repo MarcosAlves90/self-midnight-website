@@ -5,6 +5,7 @@ import {
   Modifier,
   ModifierInstance,
   EffectOptions,
+  PowerImage,
 } from "./types";
 import {
   COMMON_EXTRAS,
@@ -37,8 +38,8 @@ export function usePowerBuilder(editingPower?: Power) {
   const [alternatives, setAlternatives] = useState<Power[]>(
     editingPower?.alternatives || [],
   );
-  const [image, setImage] = useState<{ url: string; publicId: string; position?: "top" | "center" | "bottom" | "left" | "right" } | undefined>(
-    editingPower?.image as any,
+  const [image, setImage] = useState<PowerImage | undefined>(
+    editingPower?.image,
   );
   const [pendingImageFile, setPendingImageFile] = useState<File | undefined>();
   const [pendingImageUrl, setPendingImageUrl] = useState<string | undefined>();
@@ -191,7 +192,7 @@ export function usePowerBuilder(editingPower?: Power) {
       effectOptions,
       alternatives,
       image: pendingImageUrl
-        ? { url: pendingImageUrl, publicId: "temp", position: image?.position as any }
+        ? { url: pendingImageUrl, publicId: "temp", position: image?.position }
         : image,
     }),
     [

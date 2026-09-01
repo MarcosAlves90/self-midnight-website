@@ -1,4 +1,4 @@
-import { Attribute } from "./types";
+import type { Attribute } from "@/lib/types/character";
 
 export const INITIAL_ATTRIBUTES: Attribute[] = [
   {

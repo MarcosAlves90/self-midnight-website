@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useId } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FileQuestion, ArrowLeft, Terminal, Home } from "lucide-react";
@@ -9,12 +9,11 @@ import { Button } from "@/components/ui/button";
 
 export default function NotFound() {
   const router = useRouter();
-  const [errorId, setErrorId] = useState<string>("-------");
-
-  useEffect(() => {
-    const id = Math.random().toString(36).substring(2, 8).toUpperCase();
-    setErrorId(id);
-  }, []);
+  const errorId = useId()
+    .replace(/[^a-z0-9]/gi, "")
+    .slice(-6)
+    .toUpperCase()
+    .padStart(6, "0");
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-background overflow-hidden p-6 text-center">

@@ -24,48 +24,55 @@ export const PowerBuilderPreview = memo(
     className,
     compact,
   }: PowerBuilderPreviewProps) => {
-    const baseCost = useMemo(() =>
-      selectedEffects.reduce((acc: number, e: Effect) => {
-        const opts = power.effectOptions?.[e.id];
-        const r = opts?.rank ?? 1;
-        const b = opts?.ppCost ?? e.baseCost;
-        return acc + r * b;
-      }, 0),
-    [power.effectOptions, selectedEffects]);
-
-    const extrasCost = useMemo(() =>
-      selectedModifierInstances
-        .filter((m) => m.modifier.type === "extra" && !m.modifier.isFlat)
-        .reduce((acc, m) => {
-          const costPerRank =
-            (m.options?.costPerRank as number) ?? m.modifier.costPerRank;
-          const modifierRank = Math.max(1, Number(m.options?.rank ?? 1) || 1);
-          return acc + costPerRank * modifierRank;
+    const baseCost = useMemo(
+      () =>
+        selectedEffects.reduce((acc: number, e: Effect) => {
+          const opts = power.effectOptions?.[e.id];
+          const r = opts?.rank ?? 1;
+          const b = opts?.ppCost ?? e.baseCost;
+          return acc + r * b;
         }, 0),
-    [selectedModifierInstances]);
+      [power.effectOptions, selectedEffects],
+    );
 
-    const flawsCost = useMemo(() =>
-      selectedModifierInstances
-        .filter((m) => m.modifier.type === "falha" && !m.modifier.isFlat)
-        .reduce((acc, m) => {
-          const costPerRank =
-            (m.options?.costPerRank as number) ?? m.modifier.costPerRank;
-          const modifierRank = Math.max(1, Number(m.options?.rank ?? 1) || 1);
-          return acc + costPerRank * modifierRank;
-        }, 0),
-    [selectedModifierInstances]);
+    const extrasCost = useMemo(
+      () =>
+        selectedModifierInstances
+          .filter((m) => m.modifier.type === "extra" && !m.modifier.isFlat)
+          .reduce((acc, m) => {
+            const costPerRank =
+              (m.options?.costPerRank as number) ?? m.modifier.costPerRank;
+            const modifierRank = Math.max(1, Number(m.options?.rank ?? 1) || 1);
+            return acc + costPerRank * modifierRank;
+          }, 0),
+      [selectedModifierInstances],
+    );
 
-    const flatCost = useMemo(() =>
-      selectedModifierInstances
-        .filter((m) => m.modifier.isFlat)
-        .reduce(
-          (acc, m) =>
-            acc +
-            ((m.options?.costPerRank as number) ??
-              m.modifier.costPerRank),
-          0,
-        ),
-    [selectedModifierInstances]);
+    const flawsCost = useMemo(
+      () =>
+        selectedModifierInstances
+          .filter((m) => m.modifier.type === "falha" && !m.modifier.isFlat)
+          .reduce((acc, m) => {
+            const costPerRank =
+              (m.options?.costPerRank as number) ?? m.modifier.costPerRank;
+            const modifierRank = Math.max(1, Number(m.options?.rank ?? 1) || 1);
+            return acc + costPerRank * modifierRank;
+          }, 0),
+      [selectedModifierInstances],
+    );
+
+    const flatCost = useMemo(
+      () =>
+        selectedModifierInstances
+          .filter((m) => m.modifier.isFlat)
+          .reduce(
+            (acc, m) =>
+              acc +
+              ((m.options?.costPerRank as number) ?? m.modifier.costPerRank),
+            0,
+          ),
+      [selectedModifierInstances],
+    );
 
     return (
       <div
@@ -75,14 +82,11 @@ export const PowerBuilderPreview = memo(
           className,
         )}
       >
-        <div className={cn("sticky top-6", compact ? "space-y-3" : "space-y-5")}>
+        <div
+          className={cn("sticky top-6", compact ? "space-y-3" : "space-y-5")}
+        >
           <div>
-            <PowerCard
-              power={power}
-              isEditMode={false}
-              onDelete={() => {}}
-              onEdit={() => {}}
-            />
+            <PowerCard power={power} isEditMode={false} />
           </div>
 
           <div
@@ -91,48 +95,65 @@ export const PowerBuilderPreview = memo(
               compact ? "p-3 space-y-3" : "p-4 space-y-4",
             )}
           >
-            <h4 className={cn("font-semibold text-foreground flex items-center gap-2", compact ? "text-xs" : "text-sm")}>
-              <Sparkles className={cn("text-blue-400", compact ? "h-3.5 w-3.5" : "h-4 w-4")} />
+            <h4
+              className={cn(
+                "font-semibold text-foreground flex items-center gap-2",
+                compact ? "text-xs" : "text-sm",
+              )}
+            >
+              <Sparkles
+                className={cn(
+                  "text-blue-400",
+                  compact ? "h-3.5 w-3.5" : "h-4 w-4",
+                )}
+              />
               Custo Total
             </h4>
 
             <div className={cn("space-y-2", compact ? "text-xs" : "text-sm")}>
               <div className="flex justify-between text-muted-foreground">
                 <span>Base ({selectedEffects.length} efeitos)</span>
-                <span>
-                  {baseCost} PP
-                </span>
+                <span>{baseCost} PP</span>
               </div>
 
               {selectedModifierInstances.length > 0 && (
                 <>
                   <div className="flex justify-between text-emerald-400">
                     <span>Extras (Graduação)</span>
-                    <span>
-                      +{extrasCost} PP
-                    </span>
+                    <span>+{extrasCost} PP</span>
                   </div>
                   <div className="flex justify-between text-rose-400">
                     <span>Falhas (Graduação)</span>
-                    <span>
-                      {flawsCost} PP
-                    </span>
+                    <span>{flawsCost} PP</span>
                   </div>
                   <div className="flex justify-between text-blue-400 border-t border-border/50 pt-1 mt-1">
                     <span>Modificadores Fixos</span>
-                    <span>
-                      {flatCost} PP
-                    </span>
+                    <span>{flatCost} PP</span>
                   </div>
                 </>
               )}
             </div>
 
-            <div className={cn("border-t border-border/50 flex items-center justify-between", compact ? "pt-3" : "pt-4")}>
-              <span className={cn("font-medium text-muted-foreground", compact ? "text-xs" : "text-sm")}>
+            <div
+              className={cn(
+                "border-t border-border/50 flex items-center justify-between",
+                compact ? "pt-3" : "pt-4",
+              )}
+            >
+              <span
+                className={cn(
+                  "font-medium text-muted-foreground",
+                  compact ? "text-xs" : "text-sm",
+                )}
+              >
                 Total Final
               </span>
-              <span className={cn("font-bold text-blue-400", compact ? "text-xl" : "text-2xl")}>
+              <span
+                className={cn(
+                  "font-bold text-blue-400",
+                  compact ? "text-xl" : "text-2xl",
+                )}
+              >
                 {calculateCost()} PP
               </span>
             </div>

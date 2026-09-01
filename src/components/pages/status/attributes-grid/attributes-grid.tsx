@@ -5,7 +5,10 @@ import { EditToggle } from "@/components/ui/edit-toggle";
 import { Tip } from "@/components/ui/tip";
 import { AttributeCard } from "./attribute-card";
 import { type AttributesGridProps, type Attribute } from "./types";
-import { DEFAULT_INPUT_LIMITS, INITIAL_ATTRIBUTES } from "./constants";
+import {
+  DEFAULT_INPUT_LIMITS,
+  INITIAL_ATTRIBUTES,
+} from "@/lib/character/attributes";
 import { useAttributesContext } from "@/contexts/AttributesContext";
 
 const AttributesGrid = memo(function AttributesGrid({

@@ -1,4 +1,4 @@
-import { Effect } from "@/modules/powers/ui/types";
+import type { Effect } from "@/modules/powers/domain/types";
 
 export const EFFECTS: Effect[] = [
   {
