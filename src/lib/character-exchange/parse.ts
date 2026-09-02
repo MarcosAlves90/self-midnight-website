@@ -12,9 +12,6 @@ export function parseCharacterPack(source: string): CharacterPackParseResult {
   const normalized = source.replace(/^\uFEFF/, "").trim();
   const fenced = /^```json\s*\n([\s\S]*?)\n?```$/i.exec(normalized);
   const json = fenced ? fenced[1] : normalized;
-  if (normalized.includes("```") && !fenced) {
-    return { ok: false, errors: [{ path: "$", message: "use apenas um bloco JSON sem texto adicional" }] };
-  }
   try {
     const validation = validateCharacterPack(migrateCharacterPack(JSON.parse(json)));
     if (!validation.ok) return validation;
