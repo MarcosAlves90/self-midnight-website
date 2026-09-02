@@ -194,9 +194,9 @@ export default function NotesGallery() {
             </span>
           </p>
         ) : (
-          <p className="flex items-center gap-2">
+          <div className="flex items-center gap-2">
             Notas de <Skeleton className="h-4 w-32" />
-          </p>
+          </div>
         )
       }
       searchPlaceholder="Pesquisar em notas..."

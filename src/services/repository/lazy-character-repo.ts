@@ -5,6 +5,8 @@ import type {
   UpdateResult,
 } from "@/lib/types/character";
 import type { CharacterRepository } from "./character-repo";
+import { isLocalMode } from "@/lib/runtime-mode";
+import { LocalCharacterRepository } from "./local-character-repo";
 
 type Unsubscribe = () => void;
 
@@ -22,10 +24,12 @@ export class LazyCharacterRepository implements CharacterRepository {
 
   private getRepository(): Promise<CharacterRepository> {
     if (!this.repositoryPromise) {
-      this.repositoryPromise = import("./character-repo").then(
-        ({ FirebaseCharacterRepository }) =>
-          new FirebaseCharacterRepository(this.userId),
-      );
+      this.repositoryPromise = isLocalMode
+        ? Promise.resolve(new LocalCharacterRepository(this.userId))
+        : import("./character-repo").then(
+            ({ FirebaseCharacterRepository }) =>
+              new FirebaseCharacterRepository(this.userId),
+          );
     }
 
     return this.repositoryPromise;
