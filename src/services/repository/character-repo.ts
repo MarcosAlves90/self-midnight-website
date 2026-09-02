@@ -29,6 +29,10 @@ import {
   toDateSafe,
 } from "@/lib/mappers/character-mapper";
 import type { Attribute, Skill } from "@/lib/types/character";
+import type {
+  CharacterImportPlan,
+  CharacterImportResult,
+} from "@/lib/character-exchange";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 
@@ -84,6 +88,9 @@ export interface CharacterRepository {
     onError?: (error: Error) => void,
   ) => Unsubscribe;
   setFolderAdminHidden: (folderId: string, hidden: boolean) => Promise<void>;
+  importCharacterPack: (
+    plan: CharacterImportPlan,
+  ) => Promise<CharacterImportResult>;
 }
 
 export class FirebaseCharacterRepository implements CharacterRepository {
@@ -121,35 +128,78 @@ export class FirebaseCharacterRepository implements CharacterRepository {
   ): Promise<string> {
     const id = characterId ?? doc(this.characterCollection).id;
     const docRef = this.getDocRef(id);
-    const now = new Date();
-
-    const payload = {
-      id,
-      userId: this.userId,
-      createdAt: data.createdAt ?? now,
-      updatedAt: now,
-      version: 1,
-      adminHidden: data.adminHidden ?? false,
-      identity: normalizeIdentity(data.identity),
-      attributes: serializeAttributes(
-        (data.attributes as Attribute[]) ?? INITIAL_ATTRIBUTES,
-      ),
-      skills: serializeSkills((data.skills as Skill[]) ?? INITIAL_SKILLS),
-      powers: data.powers ?? [],
-      status: data.status ?? { powerLevel: 10, extraPoints: 0 },
-      defenses: data.defenses ?? {
-        aparar: 0,
-        esquiva: 0,
-        fortitude: 0,
-        resistencia: 0,
-        vontade: 0,
-      },
-      customDescriptors: data.customDescriptors ?? [],
-      folderId: data.folderId ?? null,
-    };
+    const payload = this.prepareCharacterPayload(data, id);
 
     await setDoc(docRef, payload);
     return id;
+  }
+
+  async importCharacterPack(
+    plan: CharacterImportPlan,
+  ): Promise<CharacterImportResult> {
+    const { writeBatch } = await import("firebase/firestore");
+    const now = new Date();
+    const folderRefs = new Map(
+      plan.folders.map((folder) => {
+        const ref = doc(this.folderCollection);
+        return [folder.key, { id: ref.id, ref }];
+      }),
+    );
+    const characterRefs = plan.characters.map(() =>
+      doc(this.characterCollection),
+    );
+    const orderedFolders = this.orderImportFolders(plan, folderRefs);
+    const preparedFolders = orderedFolders.map((folder) => {
+      const current = folderRefs.get(folder.key);
+      if (!current) throw new Error("Invalid import plan folder key");
+      const parentId = folder.parentKey
+        ? folderRefs.get(folder.parentKey)?.id
+        : null;
+      if (folder.parentKey && !parentId)
+        throw new Error("Invalid import plan folder hierarchy");
+      return {
+        ref: current.ref,
+        payload: {
+          id: current.id,
+          name: folder.name,
+          createdAt: now,
+          updatedAt: now,
+          parentId,
+          adminHidden: false,
+        },
+      };
+    });
+    const preparedCharacters = plan.characters.map((character, index) => {
+      const folderId = character.folderKey
+        ? folderRefs.get(character.folderKey)?.id
+        : null;
+      if (character.folderKey && !folderId)
+        throw new Error("Invalid import plan character folder");
+      const ref = characterRefs[index];
+      return {
+        ref,
+        payload: this.prepareCharacterPayload(
+          {
+            ...character.data,
+            ...(folderId === null ? {} : { folderId }),
+          },
+          ref.id,
+          { now, importMode: true },
+        ),
+      };
+    });
+
+    const batch = writeBatch(db);
+    preparedFolders.forEach(({ ref, payload }) => batch.set(ref, payload));
+    preparedCharacters.forEach(({ ref, payload }) => batch.set(ref, payload));
+    await batch.commit();
+
+    return {
+      characterIds: characterRefs.map((ref) => ref.id),
+      folderIds: Object.fromEntries(
+        [...folderRefs].map(([key, folder]) => [key, folder.id]),
+      ),
+    };
   }
 
   async getCharacter(characterId: string): Promise<CharacterDocument | null> {
@@ -424,6 +474,75 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     this.applyDirectPayload(payload, updatesRecord);
 
     return payload;
+  }
+
+  private prepareCharacterPayload(
+    data: Partial<CharacterData>,
+    id: string,
+    options: { now?: Date; importMode?: boolean } = {},
+  ) {
+    const now = options.now ?? new Date();
+    return {
+      id,
+      userId: this.userId,
+      createdAt: options.importMode ? now : (data.createdAt ?? now),
+      updatedAt: now,
+      version: 1,
+      adminHidden: options.importMode ? false : (data.adminHidden ?? false),
+      identity: normalizeIdentity(data.identity),
+      attributes: serializeAttributes(
+        (data.attributes as Attribute[]) ?? INITIAL_ATTRIBUTES,
+      ),
+      skills: serializeSkills((data.skills as Skill[]) ?? INITIAL_SKILLS),
+      powers: options.importMode
+        ? this.stripPowerImages(data.powers ?? [])
+        : (data.powers ?? []),
+      status: data.status ?? { powerLevel: 10, extraPoints: 0 },
+      defenses: data.defenses ?? {
+        aparar: 0,
+        esquiva: 0,
+        fortitude: 0,
+        resistencia: 0,
+        vontade: 0,
+      },
+      customDescriptors: data.customDescriptors ?? [],
+      folderId: data.folderId ?? null,
+    };
+  }
+
+  private orderImportFolders(
+    plan: CharacterImportPlan,
+    folderRefs: Map<string, { id: string }>,
+  ) {
+    const remaining = new Map(
+      plan.folders.map((folder) => [folder.key, folder]),
+    );
+    const ordered: CharacterImportPlan["folders"] = [];
+    while (remaining.size > 0) {
+      const next = [...remaining.values()].find(
+        (folder) =>
+          folder.parentKey === null || !remaining.has(folder.parentKey),
+      );
+      if (!next || (next.parentKey && !folderRefs.has(next.parentKey))) {
+        throw new Error("Invalid import plan folder hierarchy");
+      }
+      ordered.push(next);
+      remaining.delete(next.key);
+    }
+    return ordered;
+  }
+
+  private stripPowerImages(value: unknown): unknown {
+    if (Array.isArray(value))
+      return value.map((item) => this.stripPowerImages(item));
+    if (!value || typeof value !== "object") return value;
+    const { image: _image, ...rest } = value as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(rest).map(([key, item]) => [
+        key,
+        this.stripPowerImages(item),
+      ]),
+    );
   }
 
   private applySerializedPayload(

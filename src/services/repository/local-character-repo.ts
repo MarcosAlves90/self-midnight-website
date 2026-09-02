@@ -5,6 +5,11 @@ import type {
   UpdateResult,
 } from "@/lib/types/character";
 import type { CharacterRepository } from "./character-repo";
+import type {
+  CharacterImportPlan,
+  CharacterImportResult,
+} from "@/lib/character-exchange";
+import { normalizeIdentity } from "@/lib/mappers/character-mapper";
 
 type Unsubscribe = () => void;
 type CharacterListener = (characters: CharacterDocument[]) => void;
@@ -227,6 +232,82 @@ export class LocalCharacterRepository implements CharacterRepository {
     );
     emitCharacters(this.userId);
     return id;
+  }
+
+  async importCharacterPack(
+    plan: CharacterImportPlan,
+  ): Promise<CharacterImportResult> {
+    const now = new Date();
+    const folderIds = new Map<string, string>();
+    const remaining = new Map(
+      plan.folders.map((folder) => [folder.key, folder]),
+    );
+    const importedFolders: Folder[] = [];
+
+    while (remaining.size > 0) {
+      const folder = [...remaining.values()].find(
+        (candidate) =>
+          candidate.parentKey === null || !remaining.has(candidate.parentKey),
+      );
+      if (!folder || (folder.parentKey && !folderIds.has(folder.parentKey))) {
+        throw new Error("Invalid import plan folder hierarchy");
+      }
+      const id = createId("folder");
+      folderIds.set(folder.key, id);
+      importedFolders.push({
+        id,
+        name: folder.name,
+        parentId: folder.parentKey ? folderIds.get(folder.parentKey) : null,
+        createdAt: now,
+        updatedAt: now,
+        adminHidden: false,
+      });
+      remaining.delete(folder.key);
+    }
+
+    const importedCharacters = plan.characters.map((character) => {
+      const folderId = character.folderKey
+        ? folderIds.get(character.folderKey)
+        : undefined;
+      if (character.folderKey && !folderId) {
+        throw new Error("Invalid import plan character folder");
+      }
+      return {
+        ...clone(character.data),
+        id: createId("character"),
+        userId: this.userId,
+        createdAt: now,
+        updatedAt: now,
+        version: 1,
+        adminHidden: false,
+        identity: normalizeIdentity(clone(character.data.identity)),
+        powers: this.stripPowerImages(character.data.powers ?? []),
+        folderId,
+      } as CharacterDocument;
+    });
+    const nextFolders = [
+      ...(foldersByUser.get(this.userId) ?? []),
+      ...importedFolders,
+    ];
+    const nextCharacters = [
+      ...(charactersByUser.get(this.userId) ?? []),
+      ...importedCharacters,
+    ];
+
+    foldersByUser.set(this.userId, nextFolders);
+    charactersByUser.set(this.userId, nextCharacters);
+    writeStorage(storageKey(FOLDERS_STORAGE_PREFIX, this.userId), nextFolders);
+    writeStorage(
+      storageKey(CHARACTERS_STORAGE_PREFIX, this.userId),
+      nextCharacters,
+    );
+    emitFolders(this.userId);
+    emitCharacters(this.userId);
+
+    return {
+      characterIds: importedCharacters.map((character) => character.id),
+      folderIds: Object.fromEntries(folderIds),
+    };
   }
 
   async getCharacter(characterId: string): Promise<CharacterDocument | null> {
@@ -472,5 +553,18 @@ export class LocalCharacterRepository implements CharacterRepository {
       foldersByUser.get(this.userId),
     );
     emitFolders(this.userId);
+  }
+
+  private stripPowerImages(value: unknown): unknown {
+    if (Array.isArray(value))
+      return value.map((item) => this.stripPowerImages(item));
+    if (!value || typeof value !== "object") return value;
+    const { image: _image, ...rest } = value as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(rest).map(([key, item]) => [
+        key,
+        this.stripPowerImages(item),
+      ]),
+    );
   }
 }

@@ -5,6 +5,10 @@ import type {
   UpdateResult,
 } from "@/lib/types/character";
 import type { CharacterRepository } from "./character-repo";
+import type {
+  CharacterImportPlan,
+  CharacterImportResult,
+} from "@/lib/character-exchange";
 import { isLocalMode } from "@/lib/runtime-mode";
 import { LocalCharacterRepository } from "./local-character-repo";
 
@@ -188,6 +192,14 @@ export class LazyCharacterRepository implements CharacterRepository {
   setFolderAdminHidden(folderId: string, hidden: boolean): Promise<void> {
     return this.getRepository().then((repository) =>
       repository.setFolderAdminHidden(folderId, hidden),
+    );
+  }
+
+  importCharacterPack(
+    plan: CharacterImportPlan,
+  ): Promise<CharacterImportResult> {
+    return this.getRepository().then((repository) =>
+      repository.importCharacterPack(plan),
     );
   }
 }

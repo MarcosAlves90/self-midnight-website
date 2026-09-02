@@ -11,6 +11,10 @@ import { setItemAsync } from "@/lib/local-storage-async";
 import { measureAndWarn } from "@/lib/perf-utils";
 import { getCheapFingerprint } from "@/lib/utils";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import type {
+  CharacterImportPlan,
+  CharacterImportResult,
+} from "@/lib/character-exchange";
 
 type RepositoryRef = { current: LazyCharacterRepository | null };
 
@@ -711,6 +715,14 @@ export function useCharacterPersistence(
     [userId],
   );
 
+  const importCharacterPack = useCallback(
+    async (plan: CharacterImportPlan): Promise<CharacterImportResult> => {
+      if (!userId) throw new Error("Usuário não autenticado");
+      return ensureRepository(repoRef, userId).importCharacterPack(plan);
+    },
+    [userId],
+  );
+
   // Try to flush pending saves when page is hidden/unloaded to reduce chance of lost edits
   useEffect(() => {
     const flushIfAny = () => {
@@ -788,5 +800,6 @@ export function useCharacterPersistence(
     setAdminHidden,
     loadFoldersList,
     setFolderAdminHidden,
+    importCharacterPack,
   };
 }
