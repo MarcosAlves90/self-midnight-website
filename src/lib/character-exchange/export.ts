@@ -29,17 +29,19 @@ export function selectExportFolders(
   folders: Folder[],
   includeAllFolders = false,
 ): Folder[] {
-  if (includeAllFolders) return folders;
-
   const foldersById = new Map(folders.map((folder) => [folder.id, folder]));
-  const requiredIds = new Set<string>();
+  const requiredIds = includeAllFolders
+    ? new Set(folders.map((folder) => folder.id))
+    : new Set<string>();
 
-  for (const character of characters) {
-    let folder = character.folderId ? foldersById.get(character.folderId) : undefined;
+  if (!includeAllFolders) {
+    for (const character of characters) {
+      let folder = character.folderId ? foldersById.get(character.folderId) : undefined;
 
-    while (folder && !requiredIds.has(folder.id)) {
-      requiredIds.add(folder.id);
-      folder = folder.parentId ? foldersById.get(folder.parentId) : undefined;
+      while (folder && !requiredIds.has(folder.id)) {
+        requiredIds.add(folder.id);
+        folder = folder.parentId ? foldersById.get(folder.parentId) : undefined;
+      }
     }
   }
 
@@ -62,6 +64,10 @@ export function selectExportFolders(
 export function exportCharacterPack(
   selection: CharacterPackExportSelection,
 ): CharacterPack {
+  if (selection.characters.length === 0) {
+    throw new Error("At least one character must be selected for export");
+  }
+
   const selectedFolders = selectExportFolders(
     selection.characters,
     selection.folders,
@@ -137,6 +143,7 @@ function rekeyPower(power: Power, counters: PowerCounters): Power {
   const clonedPower = structuredClone(power);
   const effectKeys = new Map<string, string>();
 
+  delete clonedPower.image;
   clonedPower.id = `power-${++counters.power}`;
   clonedPower.effects = clonedPower.effects.map((effect) => {
     const key = `effect-${++counters.effect}`;
