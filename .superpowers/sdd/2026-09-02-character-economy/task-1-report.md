@@ -39,3 +39,37 @@ Os avisos existentes do Vite/Node sobre APIs deprecated não causaram falhas.
 ## Preocupações
 
 - A lista de nomes-base foi representada com um conjunto inicial de vantagens e resumos editoriais. Regras detalhadas, pré-requisitos e efeitos continuam fora do escopo desta fatia, conforme o brief.
+
+## Fix round 1
+
+### Alterações
+
+- `src/modules/advantages/catalog.ts`: expandido o catálogo de 13 para 41 definições identificáveis nas listas-base de combate, perícia, sorte e geral; mantidos IDs estáveis, resumos curtos, custo 1 PP e limites explícitos quando aplicáveis.
+- `src/modules/advantages/catalog.ts`: removido o `Record<string, AdvantageDefinition>` da superfície pública; o catálogo agora preserva chaves conhecidas e `getAdvantageDefinition(string)` retorna `AdvantageDefinition | undefined`.
+- `src/modules/advantages/catalog.ts`: validação runtime passou a verificar categoria fechada e `ranked` booleano, além das regras anteriores.
+- `src/modules/advantages/catalog.test.ts`: adicionadas asserções de conjuntos representativos por categoria, mínimo de tamanho, metadados obrigatórios e entradas malformadas.
+
+### Testes cobrindo os achados
+
+- Cobertura de nomes: os testes exigem múltiplos nomes de cada categoria e falham se a maior parte de uma categoria for removida.
+- Cobertura estrutural: cada entrada exige ID, nome, categoria, `ranked`, `costPerRank: 1` e resumo; definições graduadas e não graduadas continuam distintas e limites são verificados.
+- Cobertura de tipo/lookup: o acesso por ID desconhecido é exercitado via `getAdvantageDefinition` e produz `undefined` em runtime; a superfície direta não usa index signature genérico.
+- Cobertura runtime: categoria desconhecida e `ranked` não booleano são rejeitados.
+
+### Comandos e resultados exatos
+
+- `npm test -- --run src/modules/advantages/catalog.test.ts` — passou: 1 arquivo, 5 testes.
+- `npm run type` — passou: `tsc --noEmit` sem erros.
+- `npm test` — passou: 33 arquivos, 96 testes.
+
+Os comandos emitiram apenas os avisos preexistentes de depreciação do Vite/Node; nenhum aviso virou falha.
+
+### Self-review
+
+- Alterados apenas `src/modules/advantages/catalog.ts`, `src/modules/advantages/catalog.test.ts` e este relatório.
+- Os documentos não commitados em `docs/superpowers/specs/2026-09-02-character-economy-design.md` e `docs/superpowers/plans/2026-09-02-character-economy.md` foram preservados e excluídos do commit.
+- Nenhuma dependência foi adicionada; não foram implementadas mecânicas especiais.
+
+### Preocupações
+
+- A identificação de nomes e máximos segue o conjunto documentado no material de pesquisa disponível; efeitos detalhados e pré-requisitos continuam deliberadamente fora do catálogo editorial.

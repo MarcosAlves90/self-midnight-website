@@ -1,40 +1,26 @@
-import type { AdvantageDefinition } from "./domain/types";
+import type { AdvantageCategory, AdvantageDefinition } from "./domain/types";
 
-type DefinitionSeed = [string, string, AdvantageDefinition["category"], boolean, string];
-
-const definitions: DefinitionSeed[] = [
-  ["ataque_aprimorado", "Ataque Aprimorado", "combate", false, "Aprimora uma forma específica de ataque."],
-  ["ataque_poderoso", "Ataque Poderoso", "combate", true, "Aumenta o impacto dos ataques corpo a corpo."],
-  ["defesa_aprimorada", "Defesa Aprimorada", "combate", true, "Concede melhoria à defesa escolhida."],
-  ["iniciativa_aprimorada", "Iniciativa Aprimorada", "combate", true, "Melhora a iniciativa do personagem."],
-  ["especializacao", "Especialização", "pericia", true, "Aprofunda o treinamento em uma perícia."],
-  ["ferramentas_aprimoradas", "Ferramentas Aprimoradas", "pericia", false, "Fornece ferramentas adequadas para uma perícia."],
-  ["maestria_em_pericia", "Maestria em Perícia", "pericia", true, "Permite tratar resultados limitados como melhores em uma perícia."],
-  ["sorte", "Sorte", "sorte", true, "Oferece uma reserva limitada para influenciar rolagens."],
-  ["sorte_do_aventureiro", "Sorte do Aventureiro", "sorte", false, "Favorece a recuperação de recursos de sorte."],
-  ["beneficio", "Benefício", "geral", true, "Representa uma vantagem social, material ou institucional."],
-  ["capanga", "Capanga", "geral", true, "Adiciona um aliado subordinado à ficha."],
-  ["equipamento", "Equipamento", "geral", true, "Concede acesso a equipamento compatível com a campanha."],
-  ["inspiracao", "Inspiração", "geral", false, "Registra uma fonte especial de motivação ou apoio."],
+type Seed = [id: string, name: string, category: AdvantageCategory, ranked: boolean, summary: string, maxRanks?: number];
+const seeds: Seed[] = [
+  ["ataque_aprimorado", "Ataque Aprimorado", "combate", false, "Aprimora uma forma específica de ataque."], ["ataque_poderoso", "Ataque Poderoso", "combate", true, "Aumenta o impacto dos ataques corpo a corpo.", 4], ["ataque_preciso", "Ataque Preciso", "combate", true, "Reduz uma penalidade específica em ataques.", 4], ["ataque_tudo_ou_nada", "Ataque Tudo ou Nada", "combate", false, "Troca defesa por maior potencial ofensivo."], ["defesa_aprimorada", "Defesa Aprimorada", "combate", true, "Concede melhoria à defesa escolhida."], ["defesa_total", "Defesa Total", "combate", false, "Permite concentrar-se em proteger-se."], ["esquiva_aprimorada", "Esquiva Aprimorada", "combate", true, "Melhora a proteção contra ataques à distância."], ["iniciativa_aprimorada", "Iniciativa Aprimorada", "combate", true, "Melhora a iniciativa.", 4], ["interpor", "Interpor", "combate", false, "Permite proteger um aliado adjacente."], ["quebrar_aprimorado", "Quebrar Aprimorado", "combate", false, "Facilita ataques contra objetos."], ["critico_aprimorado", "Crítico Aprimorado", "combate", true, "Amplia a margem de ameaça.", 4], ["mover_por_acao", "Mover por Ação", "combate", false, "Permite mover-se durante uma ação ofensiva."], ["sacar_rapido", "Sacar Rápido", "combate", false, "Permite preparar itens rapidamente."], ["ataque_em_conjunto", "Ataque em Conjunto", "combate", false, "Coordena ataques para obter benefício coletivo."], ["derrubar_aprimorado", "Derrubar Aprimorado", "combate", false, "Aprimora tentativas de derrubar."],
+  ["especializacao", "Especialização", "pericia", true, "Aprofunda o treinamento em uma perícia."], ["ferramentas_improvisadas", "Ferramentas Improvisadas", "pericia", false, "Permite trabalhar sem equipamento ideal."], ["inventor", "Inventor", "pericia", false, "Permite criar soluções com perícias."], ["memoria_eidetica", "Memória Eidética", "pericia", false, "Facilita recordar informações observadas."], ["maestria_em_pericia", "Maestria em Perícia", "pericia", true, "Melhora resultados limitados em uma perícia.", 4], ["sortudo_iniciante", "Sortudo Iniciante", "pericia", false, "Permite confiar na sorte em uma perícia nova."], ["faz_tudo", "Faz-Tudo", "pericia", false, "Permite usar treinamento geral em perícias."], ["fascinar", "Fascinar", "pericia", true, "Prende a atenção usando uma perícia.", 4], ["linguista", "Linguista", "pericia", true, "Adiciona idiomas conhecidos.", 4], ["bem_informado", "Bem Informado", "pericia", false, "Fornece contatos e informações úteis."], ["avaliacao", "Avaliação", "pericia", false, "Ajuda a estimar capacidades de um oponente."],
+  ["sorte", "Sorte", "sorte", true, "Oferece uma reserva para influenciar rolagens.", 5], ["esforco_extra", "Esforço Extra", "sorte", false, "Permite exceder limites momentaneamente."], ["esforco_extra_aprimorado", "Esforço Extra Aprimorado", "sorte", false, "Amplia as possibilidades do esforço extra."], ["esforco_extraordinario", "Esforço Extraordinário", "sorte", true, "Amplia o uso de esforço extraordinário.", 4], ["sorte_do_aventureiro", "Sorte do Aventureiro", "sorte", false, "Favorece a recuperação de recursos de sorte."],
+  ["beneficio", "Benefício", "geral", true, "Representa uma vantagem social ou material."], ["capanga", "Capanga", "geral", true, "Adiciona um aliado subordinado.", 4], ["equipamento", "Equipamento", "geral", true, "Concede acesso a equipamento compatível.", 5], ["atrativo", "Atrativo", "geral", true, "Concede uma qualidade social baseada na aparência.", 2], ["conectado", "Conectado", "geral", false, "Representa uma rede de contatos confiável."], ["lideranca", "Liderança", "geral", false, "Coordena aliados e melhora sua cooperação."], ["ataque_surpresa", "Ataque Surpresa", "geral", false, "Torna mais eficaz uma abertura inesperada."], ["inspiracao", "Inspiração", "geral", false, "Registra uma fonte especial de motivação."], ["trabalho_em_equipe", "Trabalho em Equipe", "geral", false, "Melhora ações coordenadas com aliados."], ["esforco_supremo", "Esforço Supremo", "geral", true, "Concentra um benefício decisivo.", 4], ["impassivel", "Impassível", "geral", false, "Ajuda a resistir a medo e influência."], ["levantar_instantaneamente", "Levantar Instantaneamente", "geral", false, "Permite recuperar-se rapidamente de uma queda."], ["ocultar_se_a_plena_vista", "Ocultar-se à Plena Vista", "geral", false, "Permite esconder-se sob condições apropriadas."],
 ];
 
-export const advantageCatalog = Object.fromEntries(
-  definitions.map(([id, name, category, ranked, summary]) => [
-    id,
-    { id, name, category, ranked, ...(ranked && id === "ataque_poderoso" ? { maxRanks: 4 } : {}), costPerRank: 1, summary },
-  ]),
-) as Record<string, AdvantageDefinition>;
-
-export function getAdvantageDefinition(id: string): AdvantageDefinition | undefined {
-  return advantageCatalog[id];
-}
-
+function makeDefinition([id, name, category, ranked, summary, maxRanks]: Seed): AdvantageDefinition { return { id, name, category, ranked, ...(maxRanks === undefined ? {} : { maxRanks }), costPerRank: 1, summary }; }
+export const advantageCatalog = Object.fromEntries(seeds.map((seed) => [seed[0], makeDefinition(seed)])) as { [K in (typeof seeds)[number][0]]: AdvantageDefinition };
+const catalogById: Record<string, AdvantageDefinition | undefined> = advantageCatalog;
+export function getAdvantageDefinition(id: string): AdvantageDefinition | undefined { return catalogById[id]; }
 export type AdvantageDefinitionValidation = { valid: true } | { valid: false; reason: string };
-
+const categories = new Set<AdvantageCategory>(["combate", "pericia", "sorte", "geral"]);
 export function validateAdvantageDefinition(definition: AdvantageDefinition): AdvantageDefinitionValidation {
-  if (!definition.id || !definition.name || !definition.summary) return { valid: false, reason: "definição incompleta" };
-  if (definition.costPerRank !== 1) return { valid: false, reason: "costPerRank deve ser 1" };
-  if (!definition.ranked && definition.maxRanks !== undefined) return { valid: false, reason: "vantagem não ranqueada não pode ter maxRanks" };
-  if (definition.maxRanks !== undefined && (!Number.isInteger(definition.maxRanks) || definition.maxRanks < 1)) return { valid: false, reason: "maxRanks inválido" };
+  const candidate = definition as unknown as Record<string, unknown>;
+  if (typeof candidate.id !== "string" || candidate.id.length === 0 || typeof candidate.name !== "string" || candidate.name.length === 0 || typeof candidate.summary !== "string" || candidate.summary.length === 0) return { valid: false, reason: "definição incompleta" };
+  if (!categories.has(candidate.category as AdvantageCategory)) return { valid: false, reason: "category inválida" };
+  if (typeof candidate.ranked !== "boolean") return { valid: false, reason: "ranked deve ser booleano" };
+  if (candidate.costPerRank !== 1) return { valid: false, reason: "costPerRank deve ser 1" };
+  if (!candidate.ranked && candidate.maxRanks !== undefined) return { valid: false, reason: "vantagem não ranqueada não pode ter maxRanks" };
+  if (candidate.maxRanks !== undefined && (!Number.isInteger(candidate.maxRanks) || (candidate.maxRanks as number) < 1)) return { valid: false, reason: "maxRanks inválido" };
   return { valid: true };
 }
