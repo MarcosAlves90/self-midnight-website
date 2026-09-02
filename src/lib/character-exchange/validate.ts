@@ -106,6 +106,12 @@ function validatePower(power: unknown, path: string, errors: CharacterPackError[
       } else if (typeof modifier.modifier.name !== "string" || typeof modifier.modifier.description !== "string" || !isBoundedNumber(modifier.modifier.costPerRank) || !["extra", "falha"].includes(modifier.modifier.type as string)) {
         add(errors, `${modifierPath}.modifier`, "deve ser um modificador válido");
       }
+      if (isObject(modifier) && modifier.appliesTo !== undefined) {
+        if (!Array.isArray(modifier.appliesTo)) add(errors, `${modifierPath}.appliesTo`, "deve ser uma lista de efeitos");
+        else modifier.appliesTo.forEach((effectId, effectIndex) => {
+          if (typeof effectId !== "string" || !effectIds.has(effectId)) add(errors, `${modifierPath}.appliesTo[${effectIndex}]`, "referencia um efeito inexistente");
+        });
+      }
     });
   }
   if (isObject(power.image)) validateUrl(power.image.url, `${path}.image.url`, errors);

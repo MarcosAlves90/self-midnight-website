@@ -56,6 +56,20 @@ const validPower = {
   modifiers: [],
 };
 
+const targetedModifier = {
+  id: "modifier-instance-1",
+  modifierId: "modifier-1",
+  appliesTo: ["effect-1"],
+  modifier: {
+    id: "modifier-1",
+    name: "Alcance",
+    type: "extra" as const,
+    costPerRank: 1,
+    description: "",
+    appliesTo: ["catalog-effect-id"],
+  },
+};
+
 describe("character pack parsing", () => {
   it("accepts raw JSON and one fenced JSON block", () => {
     const source = serializeCharacterPack(validPack);
@@ -162,6 +176,41 @@ describe("character pack parsing", () => {
       errors: expect.arrayContaining([
         expect.objectContaining({ path: "characters[0].identity.profileImage" }),
         expect.objectContaining({ path: "characters[0].powers[0].effectOptions.effect-missing" }),
+      ]),
+    });
+  });
+
+  it("accepts targeted modifier instances and preserves static modifier references", () => {
+    const result = parseCharacterPack(JSON.stringify({
+      ...validPack,
+      characters: [{
+        ...validPack.characters[0],
+        powers: [{ ...validPower, modifiers: [targetedModifier] }],
+      }],
+    }));
+
+    expect(result).toMatchObject({ ok: true });
+  });
+
+  it("rejects targeted modifier instances that reference an unknown effect", () => {
+    const result = parseCharacterPack(JSON.stringify({
+      ...validPack,
+      characters: [{
+        ...validPack.characters[0],
+        powers: [{
+          ...validPower,
+          modifiers: [{ ...targetedModifier, appliesTo: ["missing-effect"] }],
+        }],
+      }],
+    }));
+
+    expect(result).toEqual({
+      ok: false,
+      errors: expect.arrayContaining([
+        expect.objectContaining({
+          path: "characters[0].powers[0].modifiers[0].appliesTo[0]",
+          message: expect.stringContaining("efeito"),
+        }),
       ]),
     });
   });
