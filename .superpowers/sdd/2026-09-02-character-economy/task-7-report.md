@@ -28,3 +28,24 @@ Arquivos listados no brief auditados sem mudança: `src/components/pages/gallery
 ## Observações
 
 O typecheck sozinho não detectava o problema porque `CharacterData.advantages` é obrigatório estaticamente; a regressão cobre o formato legado que pode existir em runtime/localStorage. O warning de depreciação do CJS/Vite e o `DeprecationWarning` do Node apareceram nos testes, sem falhas.
+
+## Fix round 1 — review P1/P2
+
+### Alterações
+
+- `src/services/repository/local-character-repo.ts`: `importCharacterPack` agora passa `character.data` pelo mesmo `hydrateCharacterEconomy` usado em `reviveCharacter` e `saveCharacter`.
+- `src/services/repository/local-character-repo.test.ts`: adicionada regressão com `CharacterImportPlan` sem `advantages`, verificando `advantages: []`, `identity.heroName` e poderes preservados.
+- Este relatório foi atualizado para incluir explicitamente o próprio arquivo `task-7-report.md` e os três arquivos efetivamente alterados no commit: `src/services/repository/local-character-repo.ts`, `src/services/repository/local-character-repo.test.ts` e `.superpowers/sdd/2026-09-02-character-economy/task-7-report.md`.
+
+### Comandos e saída
+
+- `npm test -- --run src/services/repository/local-character-repo.test.ts` — RED esperado antes da correção: 1 falha em 8 testes, `expected undefined to deeply equal []` no import incompleto.
+- `npm test -- --run src/services/repository/local-character-repo.test.ts` — GREEN após a correção: 8/8 testes aprovados.
+- `npm test -- --run src/services/repository/character-repo.test.ts src/services/repository/local-character-repo.test.ts` — 2 arquivos, 12/12 testes aprovados.
+- `npm run type` — `tsc --noEmit`, código 0.
+- `npm test -- --run` — 40 arquivos, 138/138 testes aprovados.
+- `git -c core.whitespace=cr-at-eol diff --check` — sem saída, código 0.
+
+### Self-review
+
+O diff final ficou restrito ao helper/default já existente, ao caminho de importação local, ao teste de regressão e a este relatório. Não houve alteração de exchange, rota, economia/UI ou arquivos de spec/plan. Os documentos `docs/superpowers/specs/2026-09-02-character-economy-design.md` e `docs/superpowers/plans/2026-09-02-character-economy.md` permaneceram não commitados.

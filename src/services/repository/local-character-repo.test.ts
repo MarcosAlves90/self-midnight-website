@@ -137,6 +137,19 @@ const importPlan: CharacterImportPlan = {
 };
 
 describe("LazyCharacterRepository local mode", () => {
+  it("hydrates imported documents missing advantages without losing existing fields", async () => {
+    const plan = structuredClone(importPlan);
+    delete (plan.characters[0].data as unknown as Record<string, unknown>).advantages;
+    const repository = new LocalCharacterRepository(`incomplete-import-${Date.now()}`);
+
+    const result = await repository.importCharacterPack(plan);
+    const character = await repository.getCharacter(result.characterIds[0]);
+
+    expect(character?.advantages).toEqual([]);
+    expect(character?.identity.heroName).toBe("A");
+    expect(character?.powers).toHaveLength(1);
+  });
+
   it("hydrates a new legacy-shaped document with empty advantages through editing", async () => {
     const repository = new LocalCharacterRepository("legacy-user");
     const legacyData = characterData(repository.userId) as unknown as CharacterData;

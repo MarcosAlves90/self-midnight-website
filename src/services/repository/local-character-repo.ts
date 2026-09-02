@@ -309,7 +309,7 @@ export class LocalCharacterRepository implements CharacterRepository {
         throw new Error("Invalid import plan character folder");
       }
       return {
-        ...clone(character.data),
+        ...hydrateCharacterEconomy(clone(character.data)),
         id: createId("character"),
         userId: this.userId,
         createdAt: now,
