@@ -46,6 +46,15 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
+function hydrateCharacterEconomy<T extends { advantages?: unknown }>(
+  character: T,
+): T & { advantages: NonNullable<T["advantages"]> | [] } {
+  return {
+    ...character,
+    advantages: character.advantages ?? [],
+  } as T & { advantages: NonNullable<T["advantages"]> | [] };
+}
+
 function storageKey(prefix: string, userId: string) {
   return `${prefix}${encodeURIComponent(userId)}`;
 }
@@ -98,7 +107,7 @@ function writeStorageTransaction(entries: Array<[string, unknown]>) {
 function reviveCharacter(value: unknown): CharacterDocument | null {
   if (!value || typeof value !== "object") return null;
 
-  const character = clone(value as CharacterDocument);
+  const character = hydrateCharacterEconomy(clone(value as CharacterDocument));
   character.createdAt = new Date(character.createdAt);
   character.updatedAt = new Date(character.updatedAt);
   character.version = Number(character.version ?? 1);
@@ -241,7 +250,7 @@ export class LocalCharacterRepository implements CharacterRepository {
     const current = characters.find((character) => character.id === id);
     const now = new Date();
     const character: CharacterDocument = {
-      ...clone(data),
+      ...hydrateCharacterEconomy(clone(data)),
       id,
       userId: this.userId,
       createdAt: current?.createdAt ?? data.createdAt ?? now,

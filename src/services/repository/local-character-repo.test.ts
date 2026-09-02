@@ -137,6 +137,22 @@ const importPlan: CharacterImportPlan = {
 };
 
 describe("LazyCharacterRepository local mode", () => {
+  it("hydrates a new legacy-shaped document with empty advantages through editing", async () => {
+    const repository = new LocalCharacterRepository("legacy-user");
+    const legacyData = characterData(repository.userId) as unknown as CharacterData;
+    delete (legacyData as unknown as Record<string, unknown>).advantages;
+
+    const characterId = await repository.saveCharacter(legacyData);
+    expect((await repository.getCharacter(characterId))?.advantages).toEqual([]);
+
+    const update = await repository.updateCharacter(characterId, {
+      identity: { ...legacyData.identity, name: "Editado" },
+    });
+
+    expect(update).toEqual({ success: true, newVersion: 2 });
+    expect((await repository.getCharacter(characterId))?.advantages).toEqual([]);
+  });
+
   it("omits absent alternatives with the same import projection as Firebase", async () => {
     const plan = structuredClone(importPlan);
     delete (plan.characters[0].data.powers[0] as Power).alternatives;
