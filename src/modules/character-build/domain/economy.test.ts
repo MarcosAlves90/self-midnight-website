@@ -47,9 +47,9 @@ const input: CharacterBudgetInput = {
     vontade: 2,
   },
   skills: [
-    { id: "atletismo", value: 3, others: 99 },
-    { id: "furtividade", value: 2 },
-    { id: "template", value: 100, isTemplate: true },
+    { value: 3, others: 99 },
+    { value: 2 },
+    { value: 100, isTemplate: true },
   ],
   advantages,
   powers: [power],
@@ -60,13 +60,35 @@ describe("calculatePowerPointBreakdown", () => {
     const result = calculatePowerPointBreakdown(input);
 
     expect(result.initial).toBe(155);
-    expect(result.attributes).toBe(12);
-    expect(result.defenses).toBe(8);
-    expect(result.skills).toBe(3);
-    expect(result.advantages).toBe(3);
-    expect(result.powers).toBe(6);
+    expect(result.spentByCategory).toEqual({
+      attributes: 12,
+      defenses: 8,
+      skills: 3,
+      advantages: 3,
+      powers: 6,
+    });
     expect(result.totalSpent).toBe(32);
     expect(result.remaining).toBe(123);
+  });
+
+  it("calcula 150 PP iniciais para PL10 sem pontos extras", () => {
+    const result = calculatePowerPointBreakdown({
+      ...input,
+      extraPoints: 0,
+      attributes: [],
+      defenses: {
+        aparar: 0,
+        esquiva: 0,
+        fortitude: 0,
+        resistencia: 0,
+        vontade: 0,
+      },
+      skills: [],
+      advantages: [],
+      powers: [],
+    });
+
+    expect(result.initial).toBe(150);
   });
 
   it.each([

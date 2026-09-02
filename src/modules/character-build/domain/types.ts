@@ -13,7 +13,6 @@ export interface CharacterBudgetInput {
     vontade: number;
   };
   skills: Array<{
-    id: string;
     value?: number;
     others?: number;
     isTemplate?: boolean;
@@ -24,11 +23,13 @@ export interface CharacterBudgetInput {
 
 export interface PowerPointBreakdown {
   initial: number;
-  attributes: number;
-  defenses: number;
-  skills: number;
-  advantages: number;
-  powers: number;
+  spentByCategory: {
+    attributes: number;
+    defenses: number;
+    skills: number;
+    advantages: number;
+    powers: number;
+  };
   totalSpent: number;
   remaining: number;
 }

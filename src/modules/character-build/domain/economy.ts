@@ -28,15 +28,21 @@ export function calculatePowerPointBreakdown(
     (total, power) => total + calculatePowerTotalCost(power),
     0,
   );
-  const totalSpent = attributes + defenses + skills + advantages + powers;
-
-  return {
-    initial,
+  const spentByCategory = {
     attributes,
     defenses,
     skills,
     advantages,
     powers,
+  };
+  const totalSpent = Object.values(spentByCategory).reduce(
+    (total, cost) => total + cost,
+    0,
+  );
+
+  return {
+    initial,
+    spentByCategory,
     totalSpent,
     remaining: initial - totalSpent,
   };
