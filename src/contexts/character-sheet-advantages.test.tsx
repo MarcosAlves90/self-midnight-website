@@ -33,25 +33,22 @@ vi.mock("@/hooks/use-character-persistence", () => ({
   useCharacterPersistence: () => persistenceMock,
 }));
 
-let latestProbe:
-  | {
-      advantages: AdvantageInstance[];
-      dirtyFields: string[];
-    }
-  | undefined;
+type ProbeSnapshot = {
+  advantages: AdvantageInstance[];
+  dirtyFields: string[];
+};
 
-function Probe() {
+function Probe({ onProbe }: { onProbe: (snapshot: ProbeSnapshot) => void }) {
   const { state, dirtyFields } = useCharacterSheet();
-  latestProbe = {
+  onProbe({
     advantages: state?.advantages ?? [],
     dirtyFields: Array.from(dirtyFields),
-  };
+  });
   return <span>{state?.advantages.length ?? 0}</span>;
 }
 
 describe("CharacterSheetProvider advantages", () => {
   beforeEach(() => {
-    latestProbe = undefined;
     selectedCharacterRef.current = characterWithAdvantages([
       { id: "advantage-1", advantageId: "accurate-attack", ranks: 1 },
     ]);
@@ -62,9 +59,11 @@ describe("CharacterSheetProvider advantages", () => {
   });
 
   it("hydrates selected character advantages into sheet state", () => {
+    let latestProbe: ProbeSnapshot | undefined;
+
     renderToStaticMarkup(
       <CharacterSheetProvider>
-        <Probe />
+        <Probe onProbe={(snapshot) => (latestProbe = snapshot)} />
       </CharacterSheetProvider>,
     );
 
