@@ -2,7 +2,6 @@
 
 import { memo, useCallback, useEffect, useId, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import dynamic from "next/dynamic";
 import {
   Users,
   PlusCircle,
@@ -30,22 +29,6 @@ import { useStableId } from "@/hooks/use-stable-id";
 
 import { OperationsBulletin } from "@/components/pages/dashboard/operations-bulletin";
 import { QuickActionLink } from "@/components/pages/dashboard/dashboard-cards";
-
-const NewCharacterDialog = dynamic(
-  () =>
-    import("@/components/pages/gallery/new-character-dialog").then(
-      (module) => ({ default: module.NewCharacterDialog }),
-    ),
-  {
-    ssr: false,
-    loading: () => (
-      <Skeleton
-        className="h-10 w-full"
-        aria-label="Carregando novo personagem"
-      />
-    ),
-  },
-);
 
 // --- Constants & Configuration ---
 
@@ -300,8 +283,7 @@ export default function DashboardPage() {
     characters,
     folders,
     isLoading,
-    dialogOpen,
-    setDialogOpen,
+    openNewCharacterDialog,
     deletingId,
     handleSelectCharacter,
     handleDeleteCharacter,
@@ -322,10 +304,7 @@ export default function DashboardPage() {
   );
 
   const agentName = user?.displayName?.split(" ")[0] || "OPERACIONAL";
-  const handleNewCharacter = useCallback(
-    () => setDialogOpen(true),
-    [setDialogOpen],
-  );
+  const handleNewCharacter = openNewCharacterDialog;
   const handleViewGallery = useCallback(
     () => router.push("/dashboard/galeria"),
     [router],
@@ -367,10 +346,6 @@ export default function DashboardPage() {
           <ProtocolSection />
         </aside>
       </div>
-
-      {dialogOpen ? (
-        <NewCharacterDialog open={dialogOpen} onOpenChange={setDialogOpen} />
-      ) : null}
     </div>
   );
 }
