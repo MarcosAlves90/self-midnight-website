@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useId, useState, useMemo } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Users,
@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
-import { useGallery } from "@/components/pages/gallery/use-gallery";
 import type { CharacterDocument } from "@/lib/types/character";
 
 import { Card } from "@/components/ui/card";
@@ -24,8 +23,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CharacterCard } from "@/components/pages/gallery/character-card";
 import GlitchText from "@/components/ui/custom/glitch-text";
-import { buildFolderVisibility } from "@/lib/folder-visibility";
 import { useStableId } from "@/hooks/use-stable-id";
+import { useDashboardRecentCharacters } from "@/components/pages/dashboard/use-dashboard-recent-characters";
 
 import { OperationsBulletin } from "@/components/pages/dashboard/operations-bulletin";
 import { QuickActionLink } from "@/components/pages/dashboard/dashboard-cards";
@@ -46,8 +45,6 @@ const ENCRYPTION_PROTOCOLS = [
   "ECC-384",
   "CHACHA20",
 ];
-const RECENT_DOSSIERS_LIMIT = 3;
-
 // --- Custom Hooks ---
 
 /**
@@ -281,27 +278,13 @@ export default function DashboardPage() {
 
   const {
     characters,
-    folders,
     isLoading,
     openNewCharacterDialog,
     deletingId,
     handleSelectCharacter,
     handleDeleteCharacter,
-  } = useGallery();
-
-  // Derived State (Memoized for performance)
-  const recentCharacters = useMemo(
-    () =>
-      [...characters]
-        .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
-        .slice(0, RECENT_DOSSIERS_LIMIT),
-    [characters],
-  );
-
-  const folderVisibility = useMemo(
-    () => buildFolderVisibility(folders),
-    [folders],
-  );
+    folderVisibility,
+  } = useDashboardRecentCharacters();
 
   const agentName = user?.displayName?.split(" ")[0] || "OPERACIONAL";
   const handleNewCharacter = openNewCharacterDialog;
@@ -333,7 +316,7 @@ export default function DashboardPage() {
 
           <RecentDossiersList
             isLoading={isLoading}
-            characters={recentCharacters}
+            characters={characters}
             folderVisibility={folderVisibility}
             onSelect={handleSelectCharacter}
             onDelete={handleDeleteCharacter}

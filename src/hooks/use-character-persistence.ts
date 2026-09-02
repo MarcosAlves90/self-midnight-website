@@ -594,6 +594,25 @@ export function useCharacterPersistence(
   );
 
   /**
+   * Escuta somente os personagens mais recentes para superfícies resumidas.
+   */
+  const listenToRecentCharacters = useCallback(
+    (
+      count: number,
+      callback: (characters: CharacterDocument[]) => void,
+      onError?: (error: Error) => void,
+    ) => {
+      if (!userId) throw new Error("Usuário não autenticado");
+      return ensureRepository(repoRef, userId).onRecentCharactersChange(
+        count,
+        callback,
+        onError,
+      );
+    },
+    [userId],
+  );
+
+  /**
    * Cria uma nova pasta
    */
   const createFolder = useCallback(
@@ -752,6 +771,7 @@ export function useCharacterPersistence(
     loadCharacter,
     loadCharactersList,
     listenToCharacters,
+    listenToRecentCharacters,
     scheduleAutoSave,
     saveImmediately,
     removeCharacter,

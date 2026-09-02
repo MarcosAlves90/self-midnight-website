@@ -9,6 +9,11 @@ import type { CharacterRepository } from "./character-repo";
 type Unsubscribe = () => void;
 type CharacterListener = (characters: CharacterDocument[]) => void;
 type CharacterListenerMap = Map<string, Set<CharacterListener>>;
+type RecentCharacterListener = {
+  count: number;
+  callback: CharacterListener;
+};
+type RecentCharacterListenerMap = Map<string, Set<RecentCharacterListener>>;
 type FolderListener = (folders: Folder[]) => void;
 type FolderListenerMap = Map<string, Set<FolderListener>>;
 
@@ -20,6 +25,7 @@ const charactersByUser = new Map<string, CharacterDocument[]>();
 const foldersByUser = new Map<string, Folder[]>();
 const lastSelectedByUser = new Map<string, string | null>();
 const characterListeners: CharacterListenerMap = new Map();
+const recentCharacterListeners: RecentCharacterListenerMap = new Map();
 const folderListeners: FolderListenerMap = new Map();
 
 function canUseStorage() {
@@ -85,7 +91,9 @@ function ensureLoaded(userId: string) {
       userId,
       (savedCharacters ?? [])
         .map(reviveCharacter)
-        .filter((character): character is CharacterDocument => character !== null),
+        .filter(
+          (character): character is CharacterDocument => character !== null,
+        ),
     );
   }
 
@@ -117,12 +125,14 @@ function sortCharacters(characters: CharacterDocument[]) {
 
 function emitCharacters(userId: string) {
   const listeners = characterListeners.get(userId);
-  if (!listeners) return;
+  const recentListeners = recentCharacterListeners.get(userId);
+  if (!listeners && !recentListeners) return;
 
-  const characters = sortCharacters(charactersByUser.get(userId) ?? []).map(
-    clone,
+  const characters = sortCharacters(charactersByUser.get(userId) ?? []);
+  listeners?.forEach((listener) => listener(characters.map(clone)));
+  recentListeners?.forEach(({ count, callback }) =>
+    callback(characters.slice(0, Math.max(0, count)).map(clone)),
   );
-  listeners.forEach((listener) => listener(characters));
 }
 
 function emitFolders(userId: string) {
@@ -236,7 +246,9 @@ export class LocalCharacterRepository implements CharacterRepository {
     options?: { baseVersion?: number },
   ): Promise<UpdateResult> {
     const characters = charactersByUser.get(this.userId) ?? [];
-    const current = characters.find((character) => character.id === characterId);
+    const current = characters.find(
+      (character) => character.id === characterId,
+    );
     if (!current) throw new Error("Document does not exist");
 
     if (
@@ -299,6 +311,26 @@ export class LocalCharacterRepository implements CharacterRepository {
       if (listeners.has(callback)) void this.listCharacters().then(callback);
     });
     return () => listeners.delete(callback);
+  }
+
+  onRecentCharactersChange(
+    count: number,
+    callback: (characters: CharacterDocument[]) => void,
+    _onError?: (error: Error) => void,
+  ): Unsubscribe {
+    const listeners = recentCharacterListeners.get(this.userId) ?? new Set();
+    recentCharacterListeners.set(this.userId, listeners);
+    const listener = { count, callback };
+    listeners.add(listener);
+    queueMicrotask(() => {
+      if (listeners.has(listener)) {
+        const recent = sortCharacters(charactersByUser.get(this.userId) ?? [])
+          .slice(0, Math.max(0, count))
+          .map(clone);
+        callback(recent);
+      }
+    });
+    return () => listeners.delete(listener);
   }
 
   onCharacterChange(

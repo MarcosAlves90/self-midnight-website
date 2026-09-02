@@ -46,15 +46,10 @@ const ComplicationsSection = dynamic(
   { ssr: false, loading: SectionFallback },
 );
 
-function DeferredSection({
-  Component,
-}: {
-  Component: React.ComponentType;
-}) {
+function DeferredSection({ Component }: { Component: React.ComponentType }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [shouldRender, setShouldRender] = useState(
-    () =>
-      typeof window === "undefined" || !("IntersectionObserver" in window),
+    () => typeof window === "undefined" || !("IntersectionObserver" in window),
   );
 
   useEffect(() => {
@@ -67,7 +62,7 @@ function DeferredSection({
         setShouldRender(true);
         observer.disconnect();
       },
-      { rootMargin: "400px 0px" },
+      { rootMargin: "0px 0px" },
     );
 
     observer.observe(element);
