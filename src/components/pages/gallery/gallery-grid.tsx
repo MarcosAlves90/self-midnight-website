@@ -134,13 +134,14 @@ export const GalleryGrid = React.memo(function GalleryGrid({
 
           {/* Move to Folder Action */}
           {(!isAdminMode || targetUserId === ownUserId) && (
-            <div className="absolute top-2 right-2 z-10 opacity-0 group-hover:opacity-100 has-[[data-state=open]]:opacity-100 transition-opacity">
+            <div className="absolute top-2 left-2 z-30 opacity-100 sm:left-auto sm:right-2 sm:opacity-0 sm:group-hover:opacity-100 has-[[data-state=open]]:opacity-100 transition-opacity">
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="secondary"
                     size="icon"
-                    className="h-8 w-8 rounded-full shadow-md bg-background/80 backdrop-blur-sm border border-border"
+                    aria-label={`Mover ficha ${character.identity.heroName || character.identity.name || "sem nome"} de pasta`}
+                    className="h-9 w-9 touch-manipulation rounded-full shadow-md bg-background/80 backdrop-blur-sm border border-border sm:h-8 sm:w-8"
                   >
                     <Move className="w-4 h-4" />
                   </Button>
