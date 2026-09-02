@@ -38,6 +38,24 @@ const validPack: CharacterPack = {
   }],
 };
 
+const validPower = {
+  id: "power-1",
+  name: "Laço",
+  rank: 1,
+  descriptors: [],
+  effects: [{
+    id: "effect-1",
+    name: "Afligir",
+    baseCost: 1,
+    description: "",
+    category: "controle" as const,
+    action: "padrao" as const,
+    range: "perto" as const,
+    duration: "instantaneo" as const,
+  }],
+  modifiers: [],
+};
+
 describe("character pack parsing", () => {
   it("accepts raw JSON and one fenced JSON block", () => {
     const source = serializeCharacterPack(validPack);
@@ -55,6 +73,18 @@ describe("character pack parsing", () => {
     expect(parseCharacterPack(`Aqui esta:\n\`\`\`json\n${source}\`\`\``)).toMatchObject({
       ok: false,
     });
+  });
+
+  it("accepts raw JSON when an identity string contains backticks", () => {
+    const source = JSON.stringify({
+      ...validPack,
+      characters: [{
+        ...validPack.characters[0],
+        identity: { ...validPack.characters[0].identity, history: "Use ```blocos``` na história." },
+      }],
+    });
+
+    expect(parseCharacterPack(source)).toMatchObject({ ok: true });
   });
 
   it("rejects malformed JSON", () => {
@@ -157,5 +187,54 @@ describe("character pack parsing", () => {
     expect(result.plan.characters[0].data).not.toHaveProperty("id");
     expect(result.plan.characters[0].data).not.toHaveProperty("userId");
     expect(validPack.characters[0].attributes).toEqual({ FOR: 4 });
+  });
+
+  it("strips power images from imported powers and nested alternatives", () => {
+    const result = parseCharacterPack(JSON.stringify({
+      ...validPack,
+      characters: [{
+        ...validPack.characters[0],
+        powers: [{
+          ...validPower,
+          image: { url: "https://images.example/laco.png", publicId: "laco" },
+          alternatives: [{
+            ...validPower,
+            id: "power-2",
+            image: { url: "https://images.example/alternativa.png", publicId: "alternativa" },
+          }],
+        }],
+      }],
+    }));
+
+    if (!result.ok) throw new Error("expected valid import plan");
+    expect(result.plan.characters[0].data.powers[0]).not.toHaveProperty("image");
+    expect(result.plan.characters[0].data.powers[0].alternatives?.[0]).not.toHaveProperty("image");
+  });
+
+  it("whitelists portable folder and identity fields in the import plan", () => {
+    const result = parseCharacterPack(JSON.stringify({
+      ...validPack,
+      folders: [{
+        ...validPack.folders[0],
+        id: "external-folder",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-02T00:00:00.000Z",
+      }],
+      characters: [{
+        ...validPack.characters[0],
+        identity: {
+          ...validPack.characters[0].identity,
+          id: "external-identity",
+          userId: "external-user",
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+      }],
+    }));
+
+    if (!result.ok) throw new Error("expected valid import plan");
+    expect(result.plan.folders[0]).toEqual({ key: "vigilantes", name: "Vigilantes", parentKey: null });
+    expect(result.plan.characters[0].data.identity).not.toHaveProperty("id");
+    expect(result.plan.characters[0].data.identity).not.toHaveProperty("userId");
+    expect(result.plan.characters[0].data.identity).not.toHaveProperty("createdAt");
   });
 });

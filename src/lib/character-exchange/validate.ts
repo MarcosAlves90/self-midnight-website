@@ -201,7 +201,11 @@ export function validateCharacterPack(value: unknown): CharacterPackValidationRe
 
 export function toCharacterImportPlan(pack: CharacterPack): CharacterImportPlan {
   return {
-    folders: pack.folders.map((folder) => ({ ...folder })),
+    folders: pack.folders.map((folder) => ({
+      key: folder.key,
+      name: folder.name,
+      parentKey: folder.parentKey,
+    })),
     characters: pack.characters.map((character) => ({
       ...(character.folderKey === undefined ? {} : { folderKey: character.folderKey }),
       data: toCharacterImportFields(character),
@@ -231,18 +235,50 @@ function toCharacterImportFields(character: PortableCharacter): CharacterImportF
     vontade: character.defenses?.vontade ?? 0,
   };
   return {
-    identity: {
-      ...structuredClone(character.identity),
-      complications: character.identity.complications.map((complication, index) => ({
-        ...complication,
-        id: `complication-${index + 1}`,
-      })),
-    },
+    identity: toImportIdentity(character),
     attributes,
     skills: [...staticSkills, ...specializations],
-    powers: structuredClone(character.powers) as Power[],
+    powers: character.powers.map(toImportPower),
     status: structuredClone(character.status) as CharacterImportFields["status"],
     defenses,
     customDescriptors: [...character.customDescriptors],
+  };
+}
+
+function toImportIdentity(character: PortableCharacter): CharacterImportFields["identity"] {
+  const identity = character.identity;
+  return {
+    name: identity.name,
+    heroName: identity.heroName,
+    alternateIdentity: identity.alternateIdentity,
+    gender: identity.gender,
+    age: identity.age,
+    height: identity.height,
+    weight: identity.weight,
+    eyes: identity.eyes,
+    hair: identity.hair,
+    groupAffiliation: identity.groupAffiliation,
+    baseOfOperations: identity.baseOfOperations,
+    powerOrigin: identity.powerOrigin,
+    motivation: identity.motivation,
+    placeOfBirth: identity.placeOfBirth,
+    occupation: identity.occupation,
+    favoriteColor: identity.favoriteColor,
+    ...(identity.profileImage === undefined ? {} : { profileImage: identity.profileImage }),
+    ...(identity.imagePosition === undefined ? {} : { imagePosition: identity.imagePosition }),
+    history: identity.history,
+    complications: identity.complications.map((complication, index) => ({
+      id: `complication-${index + 1}`,
+      name: complication.name,
+      description: complication.description,
+    })),
+  };
+}
+
+function toImportPower(power: Power): Power {
+  const { image: _image, alternatives, ...portablePower } = power;
+  return {
+    ...structuredClone(portablePower),
+    ...(alternatives === undefined ? {} : { alternatives: alternatives.map(toImportPower) }),
   };
 }

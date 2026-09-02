@@ -20,6 +20,8 @@ describe("character pack template", () => {
     expect(first.meta?.description).toContain("Português");
     expect(first.characters[0].identity.name).not.toBe("");
     expect(first.characters[0].identity.heroName).not.toBe("");
+    expect(first.characters[0].identity.profileImage).toMatch(/^https:\/\//);
+    expect(first.characters[0].identity.imagePosition).toBe(50);
     expect(first.characters[0]).not.toHaveProperty("id");
     expect(first.characters[0].identity).not.toHaveProperty("id");
   });

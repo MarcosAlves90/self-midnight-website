@@ -29,6 +29,8 @@ export function createCharacterPackTemplate(): CharacterPack {
         placeOfBirth: "",
         occupation: "",
         favoriteColor: "",
+        profileImage: "https://images.example.com/personagem.png",
+        imagePosition: 50,
         history: "",
         complications: [],
       },
