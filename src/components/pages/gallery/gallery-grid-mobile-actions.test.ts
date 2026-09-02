@@ -6,17 +6,21 @@ const galleryGridSource = readFileSync(
   fileURLToPath(new URL("./gallery-grid.tsx", import.meta.url)),
   "utf8",
 );
+const characterCardSource = readFileSync(
+  fileURLToPath(new URL("./character-card.tsx", import.meta.url)),
+  "utf8",
+);
 
 describe("gallery mobile character actions", () => {
-  it("keeps the move-to-folder action visible on touch layouts", () => {
-    expect(galleryGridSource).toContain(
-      'className="absolute top-2 left-2 z-30 opacity-100 sm:left-auto sm:right-2 sm:opacity-0 sm:group-hover:opacity-100',
-    );
+  it("keeps the shared actions menu available on touch layouts", () => {
+    expect(characterCardSource).toContain('className="min-h-9 touch-manipulation');
+    expect(characterCardSource).toContain("Mais ações");
+    expect(characterCardSource).toContain('data-character-context-trigger="true"');
   });
 
-  it("gives the move control an accessible name", () => {
-    expect(galleryGridSource).toContain(
-      'aria-label={`Mover ficha ${character.identity.heroName || character.identity.name || "sem nome"} de pasta`}',
-    );
+  it("passes folder actions to the shared menu", () => {
+    expect(galleryGridSource).toContain("allFolders={allFolders}");
+    expect(galleryGridSource).toContain("canMoveToFolder={");
+    expect(characterCardSource).toContain("Mover para...");
   });
 });

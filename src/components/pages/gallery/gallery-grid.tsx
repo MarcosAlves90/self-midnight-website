@@ -1,18 +1,10 @@
 "use client";
 
 import React from "react";
-import { Folder, Move, ChevronRight, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FolderCard } from "@/components/ui/custom/folder-card";
 import { CharacterCard } from "./character-card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
 import type {
   CharacterDocument,
   Folder as FolderType,
@@ -131,58 +123,14 @@ export const GalleryGrid = React.memo(function GalleryGrid({
               onToggleAdminHidden={() =>
                 onSetAdminHidden(character.id, !character.adminHidden)
               }
+              allFolders={allFolders}
+              canMoveToFolder={!isAdminMode || targetUserId === ownUserId}
+              onMoveToFolder={(folderId) =>
+                onMoveToFolder(character.id, folderId)
+              }
               hiddenLabel={hiddenLabel}
               isHiddenEffective={isHiddenEffective}
             />
-
-          {/* Move to Folder Action */}
-          {(!isAdminMode || targetUserId === ownUserId) && (
-            <div className="absolute top-2 left-2 z-30 opacity-100 sm:left-auto sm:right-2 sm:opacity-0 sm:group-hover:opacity-100 has-[[data-state=open]]:opacity-100 transition-opacity">
-              <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="secondary"
-                    size="icon"
-                    aria-label={`Mover ficha ${character.identity.heroName || character.identity.name || "sem nome"} de pasta`}
-                    className="h-9 w-9 touch-manipulation rounded-full shadow-md bg-background/80 backdrop-blur-sm border border-border sm:h-8 sm:w-8"
-                  >
-                    <Move className="w-4 h-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
-                  <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Mover para...
-                  </div>
-                  <DropdownMenuItem
-                    onClick={() => onMoveToFolder(character.id, null)}
-                  >
-                    <ChevronRight
-                      className={cn(
-                        "w-4 h-4 mr-2",
-                        !character.folderId && "text-primary",
-                      )}
-                    />
-                    Sem Pasta
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  {allFolders.map((f) => (
-                    <DropdownMenuItem
-                      key={`move-${character.id}-${f.id}`}
-                      onClick={() => onMoveToFolder(character.id, f.id)}
-                    >
-                      <Folder
-                        className={cn(
-                          "w-4 h-4 mr-2",
-                          character.folderId === f.id && "text-primary",
-                        )}
-                      />
-                      {f.name}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          )}
           </div>
         );
       })}

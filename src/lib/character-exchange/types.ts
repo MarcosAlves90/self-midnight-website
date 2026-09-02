@@ -40,10 +40,35 @@ export interface PortableCharacter {
   customDescriptors: string[];
 }
 
+export interface CharacterPackGuideEntry {
+  type: string;
+  required?: boolean;
+  description: string;
+  example?: string;
+  allowedValues?: string[];
+  fields?: Record<string, CharacterPackGuideEntry>;
+}
+
+export interface CharacterPackAiGuide {
+  role: string;
+  objective: string;
+  workflow: string[];
+  rules: string[];
+  fieldReference: Record<string, CharacterPackGuideEntry>;
+  examples: Record<string, string>;
+}
+
+export interface CharacterPackMeta {
+  title?: string;
+  description?: string;
+  template?: boolean;
+  aiGuide?: CharacterPackAiGuide;
+}
+
 export interface CharacterPack {
   format: typeof CHARACTER_PACK_FORMAT;
   version: typeof CURRENT_CHARACTER_PACK_VERSION;
-  meta?: { title?: string; description?: string; template?: boolean };
+  meta?: CharacterPackMeta;
   folders: PortableFolder[];
   characters: PortableCharacter[];
   extensions?: Record<string, unknown>;

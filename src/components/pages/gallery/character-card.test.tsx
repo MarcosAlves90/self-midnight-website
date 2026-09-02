@@ -3,6 +3,25 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
 
+vi.mock("@/components/ui/dropdown-menu", () => {
+  const Root = ({ children }: { children: ReactNode }) => <div>{children}</div>;
+  const Item = ({ children }: { children: ReactNode }) => <div>{children}</div>;
+
+  return {
+    DropdownMenu: Root,
+    DropdownMenuTrigger: Root,
+    DropdownMenuContent: ({ children, ...props }: { children: ReactNode; [key: string]: unknown }) => (
+      <div data-character-action-menu={props["data-character-action-menu"]}>{children}</div>
+    ),
+    DropdownMenuLabel: Item,
+    DropdownMenuItem: Item,
+    DropdownMenuSeparator: () => <hr />,
+    DropdownMenuSub: Root,
+    DropdownMenuSubTrigger: Item,
+    DropdownMenuSubContent: Root,
+  };
+});
+
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
 vi.mock("@/components/ui/custom/character-image", () => ({
   CharacterImage: ({ fallback }: { fallback: ReactNode }) => <>{fallback}</>,
@@ -44,20 +63,26 @@ const character: CharacterDocument = {
 };
 
 describe("CharacterCard", () => {
-  it("exposes individual export alongside the existing select and delete controls", () => {
+  it("groups card actions in a button and context menu", () => {
     const markup = renderToStaticMarkup(
       <CharacterCard
         character={character}
         onSelect={vi.fn()}
         onDelete={vi.fn()}
         onExport={vi.fn()}
+        allFolders={[]}
+        canMoveToFolder
+        onMoveToFolder={vi.fn()}
         isDeleting={false}
         canToggleAdminHidden={false}
       />,
     );
 
+    expect(markup).toContain("Mais ações");
+    expect(markup).toContain("Ações da ficha");
     expect(markup).toContain("Exportar ficha");
-    expect(markup).toContain("Eliminar");
+    expect(markup).toContain("Eliminar ficha");
+    expect(markup).toContain("data-character-context-trigger");
     expect(markup).toContain("Acessar ficha de Codinome");
   });
 });
