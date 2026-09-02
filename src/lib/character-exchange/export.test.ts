@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CharacterDocument, Folder } from "@/lib/types/character";
+import { calculatePowerCostDomain } from "@/modules/powers/domain/power-cost";
 import { exportCharacterPack } from "./export";
 import { serializeCharacterPack } from "./serialize";
 
@@ -71,11 +72,15 @@ const fixtureCharacter: CharacterDocument = {
       name: "Laco",
       rank: 5,
       descriptors: ["Magico"],
-      effects: [{ id: "effect-source", name: "Afligir", baseCost: 1, description: "", category: "controle", action: "padrao", range: "perto", duration: "instantaneo" }],
+      effects: [
+        { id: "effect-source", name: "Afligir", baseCost: 1, description: "", category: "controle", action: "padrao", range: "perto", duration: "instantaneo" },
+        { id: "effect-two-source", name: "Imobilizar", baseCost: 1, description: "", category: "controle", action: "padrao", range: "perto", duration: "instantaneo" },
+      ],
       modifiers: [{
         id: "instance-source",
         modifierId: "modifier-source",
-        modifier: { id: "modifier-source", name: "Alcance", type: "extra", costPerRank: 1, description: "" },
+        appliesTo: ["effect-source"],
+        modifier: { id: "modifier-source", name: "Alcance", type: "extra", costPerRank: 1, description: "", appliesTo: ["effect-source"] },
       }],
       image: { url: "https://images.example/laco.png", publicId: "laco" },
       effectOptions: { "effect-source": { customName: "Verdade", rank: 5 } },
@@ -173,10 +178,18 @@ describe("character pack export", () => {
     expect(power.modifiers[0].modifierId).toBe("modifier-1");
     expect(power.image).toBeUndefined();
     expect(alternative?.id).toBe("power-2");
-    expect(alternative?.effects[0].id).toBe("effect-2");
-    expect(alternative?.effectOptions).toEqual({ "effect-2": { rank: 3 } });
+    expect(alternative?.effects[0].id).toBe("effect-3");
+    expect(alternative?.effectOptions).toEqual({ "effect-3": { rank: 3 } });
     expect(fixtureCharacter.powers[0].id).toBe("power-source");
     expect(fixtureCharacter.powers[0].effectOptions).toHaveProperty("effect-source");
+  });
+
+  it("rewrites targeted modifier references so exported power costs keep their target", () => {
+    const power = exportCharacterPack({ characters: [fixtureCharacter], folders: [] }).characters[0].powers[0];
+
+    expect(power.modifiers[0].appliesTo).toEqual(["effect-1"]);
+    expect(power.modifiers[0].modifier.appliesTo).toEqual(["effect-1"]);
+    expect(calculatePowerCostDomain(power.effects, power.modifiers, power.effectOptions ?? {}, power.rank)).toBe(11);
   });
 
   it("serializes canonical JSON with two-space indentation", () => {
