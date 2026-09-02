@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CharacterImportPlan } from "@/lib/character-exchange";
+import type { Power } from "@/modules/powers/domain/types";
 
 const firestore = vi.hoisted(() => {
   let nextId = 0;
@@ -90,18 +91,7 @@ function importPlan(): CharacterImportPlan {
           },
           attributes: [],
           skills: [],
-          powers: [
-            {
-              id: "external-power",
-              image: "https://images.example/power.png",
-              alternatives: [
-                {
-                  id: "external-alternative",
-                  image: "https://images.example/alt.png",
-                },
-              ],
-            },
-          ] as never,
+          powers: [importedPower()],
           status: { powerLevel: 10, extraPoints: 0 },
           defenses: {
             aparar: 0,
@@ -112,6 +102,83 @@ function importPlan(): CharacterImportPlan {
           },
           customDescriptors: [],
         },
+      },
+    ],
+  };
+}
+
+function importedPower(): Power {
+  return {
+    id: "external-power",
+    name: "Imported Power",
+    rank: 3,
+    descriptors: [],
+    image: {
+      url: "https://images.example/power.png",
+      publicId: "power-image",
+    },
+    effects: [
+      {
+        id: "external-effect",
+        name: "Imported Effect",
+        baseCost: 1,
+        description: "",
+        category: "controle",
+        action: "padrao",
+        range: "perto",
+        duration: "instantaneo",
+      },
+    ],
+    modifiers: [
+      {
+        id: "external-instance",
+        modifierId: "external-modifier",
+        appliesTo: ["external-effect"],
+        modifier: {
+          id: "external-modifier",
+          name: "Imported Modifier",
+          type: "extra",
+          costPerRank: 1,
+          description: "",
+          appliesTo: ["external-effect"],
+        },
+      },
+    ],
+    effectOptions: { "external-effect": { rank: 2 } },
+    alternatives: [
+      {
+        id: "external-alternative",
+        name: "Imported Alternative",
+        rank: 1,
+        descriptors: [],
+        effects: [
+          {
+            id: "external-alternative-effect",
+            name: "Alternative Effect",
+            baseCost: 1,
+            description: "",
+            category: "defesa",
+            action: "reacao",
+            range: "pessoal",
+            duration: "instantaneo",
+          },
+        ],
+        modifiers: [
+          {
+            id: "external-alternative-instance",
+            modifierId: "external-alternative-modifier",
+            appliesTo: ["external-alternative-effect"],
+            modifier: {
+              id: "external-alternative-modifier",
+              name: "Alternative Modifier",
+              type: "falha",
+              costPerRank: 1,
+              description: "",
+              appliesTo: ["external-alternative-effect"],
+            },
+          },
+        ],
+        effectOptions: { "external-alternative-effect": { rank: 1 } },
       },
     ],
   };
@@ -176,8 +243,28 @@ describe("FirebaseCharacterRepository character-pack imports", () => {
     expect(character?.payload.createdAt).not.toBe(sourceCreatedAt);
     expect(character?.payload).not.toHaveProperty("runtimeMetadata");
     expect(character?.payload.identity).not.toHaveProperty("runtimeMetadata");
-    expect(character?.payload.powers).toEqual([
-      { id: "external-power", alternatives: [{ id: "external-alternative" }] },
+    const powers = character?.payload.powers as Power[];
+    const power = powers[0];
+    const alternative = power.alternatives?.[0];
+    const effectId = power.effects[0].id;
+    const alternativeEffectId = alternative?.effects[0].id;
+    expect(power.id).not.toBe("external-power");
+    expect(effectId).not.toBe("external-effect");
+    expect(power.effectOptions).toEqual({ [effectId]: { rank: 2 } });
+    expect(power.modifiers[0].id).not.toBe("external-instance");
+    expect(power.modifiers[0].modifierId).not.toBe("external-modifier");
+    expect(power.modifiers[0].modifier.id).toBe(power.modifiers[0].modifierId);
+    expect(power.modifiers[0].appliesTo).toEqual([effectId]);
+    expect(power.modifiers[0].modifier.appliesTo).toEqual([effectId]);
+    expect(power.image).toBeUndefined();
+    expect(alternative?.id).not.toBe("external-alternative");
+    expect(alternativeEffectId).not.toBe("external-alternative-effect");
+    expect(alternative?.effectOptions).toEqual({
+      [alternativeEffectId as string]: { rank: 1 },
+    });
+    expect(alternative?.modifiers[0].appliesTo).toEqual([alternativeEffectId]);
+    expect(alternative?.modifiers[0].modifier.appliesTo).toEqual([
+      alternativeEffectId,
     ]);
   });
 
