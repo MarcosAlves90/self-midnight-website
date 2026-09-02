@@ -77,6 +77,7 @@ const fixtureCharacter: CharacterDocument = {
         modifierId: "modifier-source",
         modifier: { id: "modifier-source", name: "Alcance", type: "extra", costPerRank: 1, description: "" },
       }],
+      image: { url: "https://images.example/laco.png", publicId: "laco" },
       effectOptions: { "effect-source": { customName: "Verdade", rank: 5 } },
       alternatives: [{
         id: "alternative-source",
@@ -103,6 +104,12 @@ const fixtureCharacterInNestedFolder: CharacterDocument = {
 const allCharacters = [fixtureCharacterInNestedFolder, { ...fixtureCharacter, id: "character-3", folderId: "other-folder" }];
 
 describe("character pack export", () => {
+  it("rejects an empty character selection", () => {
+    expect(() => exportCharacterPack({ characters: [], folders: [] })).toThrow(
+      "At least one character must be selected for export",
+    );
+  });
+
   it("exports one character without runtime metadata", () => {
     const pack = exportCharacterPack({ characters: [fixtureCharacter], folders });
 
@@ -139,6 +146,20 @@ describe("character pack export", () => {
     expect(batch.folders).toHaveLength(folders.length);
   });
 
+  it("assigns parent-first folder keys when a batch source is child-first", () => {
+    const batch = exportCharacterPack({
+      characters: allCharacters,
+      folders: [folders[1], folders[0], folders[2]],
+      includeAllFolders: true,
+    });
+
+    expect(batch.folders).toEqual([
+      { key: "folder-1", name: "Raiz", parentKey: null },
+      { key: "folder-2", name: "Vigilantes", parentKey: "folder-1" },
+      { key: "folder-3", name: "Outros", parentKey: null },
+    ]);
+  });
+
   it("rekeys power trees without breaking local references or mutating the character", () => {
     const pack = exportCharacterPack({ characters: [fixtureCharacter], folders: [] });
     const power = pack.characters[0].powers[0];
@@ -150,6 +171,7 @@ describe("character pack export", () => {
     expect(power.modifiers[0].id).toBe("modifier-instance-1");
     expect(power.modifiers[0].modifier.id).toBe("modifier-1");
     expect(power.modifiers[0].modifierId).toBe("modifier-1");
+    expect(power.image).toBeUndefined();
     expect(alternative?.id).toBe("power-2");
     expect(alternative?.effects[0].id).toBe("effect-2");
     expect(alternative?.effectOptions).toEqual({ "effect-2": { rank: 3 } });
