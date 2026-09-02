@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CharacterDocument, Folder } from "@/lib/types/character";
 import { calculatePowerCostDomain } from "@/modules/powers/domain/power-cost";
 import { exportCharacterPack } from "./export";
+import { parseCharacterPack } from "./parse";
 import { serializeCharacterPack } from "./serialize";
 
 const folders: Folder[] = [
@@ -199,5 +200,22 @@ describe("character pack export", () => {
     expect(source).toContain("\n  \"version\": 1");
     expect(source.endsWith("\n")).toBe(true);
     expect(() => JSON.parse(source)).not.toThrow();
+  });
+
+  it("round-trips an exported character without a profile image", () => {
+    const exported = exportCharacterPack({
+      characters: [{
+        ...fixtureCharacter,
+        identity: { ...fixtureCharacter.identity, profileImage: "" },
+        skills: [{ ...fixtureCharacter.skills[0], id: "ATLETISMO" }],
+      }],
+      folders: [],
+    });
+
+    const result = parseCharacterPack(serializeCharacterPack(exported));
+
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) throw new Error("expected no-image export to be importable");
+    expect(result.plan.characters[0].data.identity.profileImage).toBeUndefined();
   });
 });

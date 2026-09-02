@@ -40,7 +40,7 @@ function isBoundedNumber(value: unknown): value is number {
 }
 
 function validateUrl(value: unknown, path: string, errors: CharacterPackError[]): void {
-  if (value === undefined) return;
+  if (value === undefined || value === "") return;
   if (typeof value !== "string") {
     add(errors, path, "deve ser uma URL HTTP ou HTTPS");
     return;
@@ -264,7 +264,7 @@ function toImportIdentity(character: PortableCharacter): CharacterImportFields["
     placeOfBirth: identity.placeOfBirth,
     occupation: identity.occupation,
     favoriteColor: identity.favoriteColor,
-    ...(identity.profileImage === undefined ? {} : { profileImage: identity.profileImage }),
+    ...(identity.profileImage === undefined || identity.profileImage === "" ? {} : { profileImage: identity.profileImage }),
     ...(identity.imagePosition === undefined ? {} : { imagePosition: identity.imagePosition }),
     history: identity.history,
     complications: identity.complications.map((complication, index) => ({
