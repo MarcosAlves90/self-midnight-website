@@ -2,7 +2,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export function IndividualSkeleton() {
   return (
-    <div className="pb-10 animate-in fade-in duration-500">
+    <div
+      role="status"
+      aria-label="Carregando ficha"
+      className="pb-10 animate-in fade-in duration-500"
+    >
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <div className="xl:col-span-3">
           <div className="sticky top-6">
