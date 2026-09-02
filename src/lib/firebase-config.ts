@@ -1,7 +1,12 @@
 import { getApp, getApps, initializeApp } from "firebase/app";
-import type { FirebaseApp } from "firebase/app";
+import type { FirebaseApp, FirebaseOptions } from "firebase/app";
+import {
+  hasFirebaseConfig,
+  isFirebaseConfigured,
+  isLocalMode,
+} from "./runtime-mode";
 
-const firebaseConfig = {
+const firebaseConfig: FirebaseOptions = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
   projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
@@ -12,6 +17,14 @@ const firebaseConfig = {
 };
 
 export function getFirebaseApp(): FirebaseApp {
+  if (!getApps().length && !isFirebaseConfigured) {
+    throw new Error(
+      "Firebase não configurado. Preencha o .env.local ou use o modo local de desenvolvimento.",
+    );
+  }
+
   if (!getApps().length) return initializeApp(firebaseConfig);
   return getApp();
 }
+
+export { hasFirebaseConfig, isFirebaseConfigured, isLocalMode };

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { getClientAuth } from "@/lib/firebase-auth";
+import { isLocalMode } from "@/lib/runtime-mode";
 import type { User } from "firebase/auth";
 import { onAuthStateChanged, signOut as firebaseSignOut } from "firebase/auth";
 
@@ -17,12 +18,28 @@ const AuthContext = React.createContext<AuthContextValue | undefined>(
   undefined,
 );
 
+// Usuário efêmero para desenvolvimento local. Ele não é enviado ao Firebase.
+const LOCAL_USER = {
+  uid: "local-user",
+  email: "local@midnight.test",
+  displayName: "Usuário Local",
+  photoURL: null,
+  emailVerified: true,
+} as unknown as User;
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = React.useState<User | null>(null);
   const [isAdmin, setIsAdmin] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
 
   React.useEffect(() => {
+    if (isLocalMode) {
+      setUser(LOCAL_USER);
+      setIsAdmin(false);
+      setLoading(false);
+      return;
+    }
+
     const auth = getClientAuth();
     const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
@@ -51,7 +68,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   async function signOut() {
-    const auth = getClientAuth();
     try {
       // Clear character-related data from localStorage
       const keysToClear = [
@@ -84,10 +100,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error("Error clearing localStorage on signOut:", err);
     }
 
+    if (isLocalMode) return;
+
+    const auth = getClientAuth();
     await firebaseSignOut(auth);
   }
 
   function refreshUser() {
+    if (isLocalMode) {
+      setUser({ ...LOCAL_USER } as User);
+      return;
+    }
+
     const auth = getClientAuth();
     const current = auth.currentUser;
     // Forçar nova referência para garantir que React detecte a mudança

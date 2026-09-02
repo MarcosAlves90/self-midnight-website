@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
 import type { Note, NoteFolder } from "@/lib/note-service";
+import { isLocalMode } from "@/lib/runtime-mode";
 
 type NoteService = typeof import("@/lib/note-service").noteService;
 type Unsubscribe = () => void;
@@ -8,9 +9,13 @@ let noteServicePromise: Promise<NoteService> | null = null;
 
 function getNoteService(): Promise<NoteService> {
   if (!noteServicePromise) {
-    noteServicePromise = import("@/lib/note-service").then(
-      ({ noteService }) => noteService,
-    );
+    noteServicePromise = isLocalMode
+      ? import("@/lib/local-note-service").then(({ noteService }) =>
+          noteService as NoteService,
+        )
+      : import("@/lib/note-service").then(
+          ({ noteService }) => noteService,
+        );
   }
 
   return noteServicePromise;
