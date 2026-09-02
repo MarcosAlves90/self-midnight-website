@@ -99,8 +99,12 @@ function remapPower(power: Power, createId: ImportedPowerIdFactory): Power {
             ),
           ),
         }),
-    alternatives: portablePower.alternatives?.map((alternative) =>
-      remapPower(alternative, createId),
-    ),
+    ...(portablePower.alternatives === undefined
+      ? {}
+      : {
+          alternatives: portablePower.alternatives.map((alternative) =>
+            remapPower(alternative, createId),
+          ),
+        }),
   };
 }

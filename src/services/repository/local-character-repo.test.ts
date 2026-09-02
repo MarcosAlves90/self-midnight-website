@@ -136,6 +136,19 @@ const importPlan: CharacterImportPlan = {
 };
 
 describe("LazyCharacterRepository local mode", () => {
+  it("omits absent alternatives with the same import projection as Firebase", async () => {
+    const plan = structuredClone(importPlan);
+    delete (plan.characters[0].data.powers[0] as Power).alternatives;
+    const repository = new LocalCharacterRepository(
+      `without-alternatives-${Date.now()}-${Math.random()}`,
+    );
+
+    const result = await repository.importCharacterPack(plan);
+    const character = await repository.getCharacter(result.characterIds[0]);
+
+    expect(character?.powers[0]).not.toHaveProperty("alternatives");
+  });
+
   it("imports a plan atomically with new IDs and mapped folders", async () => {
     const repository = new LocalCharacterRepository("import-user");
     const events: CharacterDocument[][] = [];
@@ -167,8 +180,9 @@ describe("LazyCharacterRepository local mode", () => {
     expect(events).toHaveLength(1);
     expect(events.at(-1)).toHaveLength(2);
 
-    const power = characters.find((character) => character.identity.heroName === "A")
-      ?.powers[0];
+    const power = characters.find(
+      (character) => character.identity.heroName === "A",
+    )?.powers[0];
     const alternative = power?.alternatives?.[0];
     const effectId = power?.effects[0].id;
     const alternativeEffectId = alternative?.effects[0].id;
@@ -177,7 +191,9 @@ describe("LazyCharacterRepository local mode", () => {
     expect(power?.effectOptions).toEqual({ [effectId as string]: { rank: 2 } });
     expect(power?.modifiers[0].id).not.toBe("external-instance");
     expect(power?.modifiers[0].modifierId).not.toBe("external-modifier");
-    expect(power?.modifiers[0].modifier.id).toBe(power?.modifiers[0].modifierId);
+    expect(power?.modifiers[0].modifier.id).toBe(
+      power?.modifiers[0].modifierId,
+    );
     expect(power?.modifiers[0].appliesTo).toEqual([effectId]);
     expect(power?.modifiers[0].modifier.appliesTo).toEqual([effectId]);
     expect(alternative?.id).not.toBe("external-alternative");
@@ -192,7 +208,10 @@ describe("LazyCharacterRepository local mode", () => {
   });
 
   it("fails without changing memory, storage, or listeners when storage rejects a write", async () => {
-    const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+    const previousWindow = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "window",
+    );
     const previousStorage = Object.getOwnPropertyDescriptor(
       globalThis,
       "localStorage",
@@ -204,7 +223,8 @@ describe("LazyCharacterRepository local mode", () => {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (key: string, value: string) => {
         writeCount += 1;
-        if (writeCount === failOnWrite) throw new Error("storage quota exceeded");
+        if (writeCount === failOnWrite)
+          throw new Error("storage quota exceeded");
         values.set(key, value);
       },
       removeItem: (key: string) => values.delete(key),

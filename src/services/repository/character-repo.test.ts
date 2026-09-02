@@ -4,6 +4,7 @@ import type { Power } from "@/modules/powers/domain/types";
 
 const firestore = vi.hoisted(() => {
   let nextId = 0;
+  let rejectUndefined = false;
   const writes: Array<{
     ref: { id: string };
     payload: Record<string, unknown>;
@@ -13,6 +14,9 @@ const firestore = vi.hoisted(() => {
     payload: Record<string, unknown>;
   }> = [];
   const set = vi.fn((ref: { id: string }, payload: Record<string, unknown>) => {
+    if (rejectUndefined && containsUndefined(payload)) {
+      throw new Error("Firestore rejects nested undefined");
+    }
     writes.push({ ref, payload });
   });
   const commit = vi.fn(async () => {
@@ -32,11 +36,22 @@ const firestore = vi.hoisted(() => {
     },
     reset() {
       nextId = 0;
+      rejectUndefined = false;
       writes.length = 0;
       writesAtCommit = [];
       vi.clearAllMocks();
     },
+    setRejectUndefined(value: boolean) {
+      rejectUndefined = value;
+    },
   };
+
+  function containsUndefined(value: unknown): boolean {
+    if (value === undefined) return true;
+    if (Array.isArray(value)) return value.some(containsUndefined);
+    if (!value || typeof value !== "object") return false;
+    return Object.values(value).some(containsUndefined);
+  }
 });
 
 vi.mock("@/lib/firebase", () => ({ db: {} }));
@@ -186,6 +201,24 @@ function importedPower(): Power {
 
 describe("FirebaseCharacterRepository character-pack imports", () => {
   beforeEach(() => firestore.reset());
+
+  it("imports powers without alternatives without writing nested undefined values", async () => {
+    const plan = importPlan();
+    delete (plan.characters[0].data.powers[0] as Power).alternatives;
+    firestore.setRejectUndefined(true);
+
+    const result = await new FirebaseCharacterRepository(
+      "target-user",
+    ).importCharacterPack(plan);
+    const character = firestore.writesAtCommit.find(
+      ({ payload }) => payload.identity !== undefined,
+    );
+    const power = (character?.payload.powers as Power[])[0];
+
+    expect(result.characterIds).toHaveLength(1);
+    expect(firestore.commit).toHaveBeenCalledOnce();
+    expect(power).not.toHaveProperty("alternatives");
+  });
 
   it("prepares every write before one commit and persists only portable character data", async () => {
     const plan = importPlan();
