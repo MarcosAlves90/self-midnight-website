@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAdmin } from "@/contexts/AdminContext";
 import { useCharacterPersistence } from "@/hooks/use-character-persistence";
@@ -11,7 +11,7 @@ import type { CharacterData } from "@/lib/types/character";
 import { cn } from "@/lib/utils";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
-import { useStableId } from "@/hooks/use-stable-id";
+import { useCharacterUpload } from "@/hooks/use-character-upload";
 
 const INITIAL_CHARACTER_NAME = "";
 
@@ -26,7 +26,7 @@ export function NewCharacterForm({
 }: NewCharacterFormProps) {
   const router = useRouter();
   const { activeContextId } = useAdmin();
-  const referenceId = useStableId(8);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Usamos activeContextId para garantir que a ficha seja criada no contexto correto (Admin ou Próprio)
   const { createCharacter, selectCharacter } =
@@ -39,9 +39,27 @@ export function NewCharacterForm({
 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const { uploadImage, uploading } = useCharacterUpload();
+
+  useEffect(() => {
+    return () => {
+      if (imagePreview) URL.revokeObjectURL(imagePreview);
+    };
+  }, [imagePreview]);
 
   const handleInputChange = (field: "name" | "heroName", value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
+    setError(null);
+  };
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
     setError(null);
   };
 
@@ -66,6 +84,17 @@ export function NewCharacterForm({
     setIsLoading(true);
 
     try {
+      let profileImage = "";
+
+      if (imageFile) {
+        const uploadedImage = await uploadImage(imageFile);
+        if (!uploadedImage) {
+          setError("Não foi possível enviar a imagem. Tente novamente.");
+          return;
+        }
+        profileImage = uploadedImage.secure_url;
+      }
+
       // Criar dados iniciais do personagem (Single Responsibility Principle)
       const newCharacterData: CharacterData = {
         userId: activeContextId,
@@ -89,7 +118,7 @@ export function NewCharacterForm({
           placeOfBirth: "",
           occupation: "",
           favoriteColor: "#1e3a8a",
-          profileImage: "",
+          profileImage,
           imagePosition: 50,
           history: "",
           complications: [],
@@ -119,7 +148,7 @@ export function NewCharacterForm({
         customDescriptors: [],
       };
 
-      // Criar personagem no Firebase (Inversion of Control via Repository pattern no hook)
+      // Criar personagem no repositório configurado (Firebase ou modo local)
       const characterId = await createCharacter(newCharacterData);
 
       // Sincronizar com o perfil do usuário alvo
@@ -157,14 +186,43 @@ export function NewCharacterForm({
           ))}
         </div>
 
-        <div className="flex flex-col items-center gap-2 text-muted-foreground group-hover:text-primary transition-colors">
-          <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center border border-border">
-            <User className="w-8 h-8 opacity-20" />
-          </div>
-          <span className="text-[10px] font-mono uppercase tracking-widest">
-            Aguardando Imagem
-          </span>
-        </div>
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          aria-label="Adicionar imagem do personagem"
+        >
+          {imagePreview ? (
+            <>
+              <div
+                className="absolute inset-0 bg-cover bg-center"
+                style={{ backgroundImage: `url("${imagePreview}")` }}
+                aria-hidden="true"
+              />
+              <span className="relative rounded bg-background/80 px-3 py-1 text-[10px] font-mono uppercase tracking-widest">
+                Trocar Imagem
+              </span>
+            </>
+          ) : (
+            <>
+              <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center border border-border">
+                <User className="w-8 h-8 opacity-20" />
+              </div>
+              <span className="text-[10px] font-mono uppercase tracking-widest">
+                Aguardando Imagem
+              </span>
+            </>
+          )}
+        </button>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleImageChange}
+          className="sr-only"
+          aria-label="Imagem do personagem (opcional)"
+        />
 
         {/* Corner accents */}
         <div className="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-primary/30" />
@@ -221,14 +279,14 @@ export function NewCharacterForm({
             type="button"
             variant="outline"
             onClick={onCancel}
-            disabled={isLoading}
+            disabled={isLoading || uploading}
             className="flex-1 font-mono text-[10px] uppercase tracking-widest border-primary/10 hover:bg-primary/5"
           >
             Abortar
           </Button>
           <Button
             type="submit"
-            disabled={isLoading}
+            disabled={isLoading || uploading}
             className="flex-1 font-mono text-[10px] uppercase tracking-widest bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_15px_rgba(var(--primary),0.3)]"
           >
             {isLoading ? (
@@ -241,16 +299,6 @@ export function NewCharacterForm({
             )}
           </Button>
         </div>
-      </div>
-
-      {/* Decorative footer */}
-      <div className="pt-4 border-t border-primary/5 flex justify-between items-center opacity-30">
-        <span className="text-[8px] font-mono uppercase tracking-tighter">
-          Status: Pendente de Aprovação
-        </span>
-        <span className="text-[8px] font-mono uppercase tracking-tighter">
-          Ref: {referenceId}
-        </span>
       </div>
     </form>
   );

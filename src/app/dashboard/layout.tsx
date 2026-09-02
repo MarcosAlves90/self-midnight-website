@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { buildSocialMetadata } from "@/lib/metadata/og";
 import { DashboardRuntimeProviders } from "@/contexts/DashboardRuntimeProviders";
 import { CharacterProviders } from "@/contexts/CharacterProviders";
+import { DashboardNewCharacterDialog } from "@/components/dashboard/dashboard-new-character-dialog";
 
 const title = "Dashboard";
 const description = "Painel de controle do MidNight Blue.";
@@ -37,6 +38,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
             </RequireAuth>
           </div>
         </SidebarInset>
+        <DashboardNewCharacterDialog />
       </SidebarProvider>
     </CharacterProviders>
   );

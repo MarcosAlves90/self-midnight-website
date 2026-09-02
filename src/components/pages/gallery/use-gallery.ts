@@ -18,7 +18,6 @@ export interface GalleryState {
   isLoading: boolean;
   error: string | null;
   deletingId: string | null;
-  dialogOpen: boolean;
   folderDialogOpen: boolean;
   deleteFolderDialogOpen: boolean;
   folderToDelete: Folder | null;
@@ -30,8 +29,7 @@ export interface GalleryState {
 export function useGallery() {
   const router = useRouter();
   const { user, isAdmin } = useAuth();
-  const { setSelectedCharacter, openNewDialog, setOpenNewDialog } =
-    useCharacter();
+  const { setSelectedCharacter, setOpenNewDialog } = useCharacter();
   const {
     isAdminMode,
     targetUserId,
@@ -52,7 +50,6 @@ export function useGallery() {
     isLoading: true,
     error: null,
     deletingId: null,
-    dialogOpen: false,
     folderDialogOpen: false,
     deleteFolderDialogOpen: false,
     folderToDelete: null,
@@ -65,14 +62,6 @@ export function useGallery() {
   const patchState = useCallback((patch: Partial<GalleryState>) => {
     setState((prev) => ({ ...prev, ...patch }));
   }, []);
-
-  // Sincroniza abertura de dialog via contexto global (ex: atalho do sidebar)
-  useEffect(() => {
-    if (openNewDialog) {
-      patchState({ dialogOpen: true });
-      setOpenNewDialog(false);
-    }
-  }, [openNewDialog, setOpenNewDialog, patchState]);
 
   const {
     listenToCharacters,
@@ -239,6 +228,11 @@ export function useGallery() {
     [setFolderAdminHidden, patchState],
   );
 
+  const openNewCharacterDialog = useCallback(
+    () => setOpenNewDialog(true),
+    [setOpenNewDialog],
+  );
+
   return useMemo(
     () => ({
       ...state,
@@ -263,10 +257,10 @@ export function useGallery() {
       handleMoveToFolder,
       handleSetAdminHidden,
       handleSetFolderAdminHidden,
+      openNewCharacterDialog,
       setSearchQuery: (q: string) => patchState({ searchQuery: q }),
       setCurrentFolderId: (id: string | null) =>
         patchState({ currentFolderId: id }),
-      setDialogOpen: (open: boolean) => patchState({ dialogOpen: open }),
       setFolderDialogOpen: (open: boolean) =>
         patchState({ folderDialogOpen: open }),
       setDeleteFolderDialogOpen: (open: boolean) =>
@@ -300,6 +294,7 @@ export function useGallery() {
       handleMoveToFolder,
       handleSetAdminHidden,
       handleSetFolderAdminHidden,
+      openNewCharacterDialog,
       patchState,
     ],
   );

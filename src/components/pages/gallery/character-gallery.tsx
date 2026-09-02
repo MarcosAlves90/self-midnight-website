@@ -5,12 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 
 import { GalleryLayout } from "@/components/ui/custom/gallery-layout";
 import { GalleryDialogBoundary } from "./gallery-dialog-boundary";
-// Consider lazy loading dialogs for better initial bundle size and performance
-const NewCharacterDialog = lazy(() =>
-  import("./new-character-dialog").then((m) => ({
-    default: m.NewCharacterDialog,
-  })),
-);
+// Keep secondary dialogs out of the gallery's initial bundle.
 const NewFolderDialog = lazy(() =>
   import("./new-folder-dialog").then((m) => ({ default: m.NewFolderDialog })),
 );
@@ -64,12 +59,11 @@ const CharacterGallery = React.memo(function CharacterGallery() {
     handleMoveToFolder,
     handleSetAdminHidden,
     handleSetFolderAdminHidden,
-    setDialogOpen,
+    openNewCharacterDialog,
     setFolderDialogOpen,
     setFolderToDelete,
     setDeleteFolderDialogOpen,
     setFolderToEdit,
-    dialogOpen,
     folderDialogOpen,
     deleteFolderDialogOpen,
     folderToDelete,
@@ -82,10 +76,7 @@ const CharacterGallery = React.memo(function CharacterGallery() {
     () => setFolderDialogOpen(true),
     [setFolderDialogOpen],
   );
-  const onNewCharacter = useCallback(
-    () => setDialogOpen(true),
-    [setDialogOpen],
-  );
+  const onNewCharacter = openNewCharacterDialog;
   const onResetFilters = useCallback(() => {
     setSearchQuery("");
     setCurrentFolderId(null);
@@ -180,7 +171,12 @@ const CharacterGallery = React.memo(function CharacterGallery() {
     if (folderVisibility.isHidden(currentFolderId)) {
       setCurrentFolderId(null);
     }
-  }, [isViewingOtherUser, folderVisibility, currentFolderId, setCurrentFolderId]);
+  }, [
+    isViewingOtherUser,
+    folderVisibility,
+    currentFolderId,
+    setCurrentFolderId,
+  ]);
 
   const filteredFolders = useMemo(() => {
     if (isAdminMode && !targetUserId) return [];
@@ -236,11 +232,9 @@ const CharacterGallery = React.memo(function CharacterGallery() {
 
   const isShowingUserList = isAdminMode && !targetUserId;
   const isGalleryEmpty = characters.length === 0 && folders.length === 0;
-  const dialogLoadingLabel = dialogOpen
-    ? "Carregando nova ficha"
-    : folderDialogOpen
-      ? "Carregando pasta"
-      : "Carregando diálogo";
+  const dialogLoadingLabel = folderDialogOpen
+    ? "Carregando pasta"
+    : "Carregando diálogo";
 
   return (
     <GalleryLayout
@@ -264,13 +258,11 @@ const CharacterGallery = React.memo(function CharacterGallery() {
     >
       <GalleryDialogBoundary label={dialogLoadingLabel}>
         <Dialogs
-          dialogOpen={dialogOpen}
           folderDialogOpen={folderDialogOpen}
           deleteFolderDialogOpen={deleteFolderDialogOpen}
           folderToDelete={folderToDelete}
           folderToEdit={folderToEdit}
           currentFolderId={currentFolderId}
-          setDialogOpen={setDialogOpen}
           setFolderDialogOpen={setFolderDialogOpen}
           setDeleteFolderDialogOpen={setDeleteFolderDialogOpen}
           setFolderToDelete={setFolderToDelete}
@@ -347,13 +339,11 @@ export default CharacterGallery;
 
 // Optimized Dialogs Component
 const Dialogs = React.memo(function Dialogs({
-  dialogOpen,
   folderDialogOpen,
   deleteFolderDialogOpen,
   folderToDelete,
   folderToEdit,
   currentFolderId,
-  setDialogOpen,
   setFolderDialogOpen,
   setDeleteFolderDialogOpen,
   setFolderToDelete,
@@ -363,13 +353,11 @@ const Dialogs = React.memo(function Dialogs({
   handleDeleteFolder,
   setCurrentFolderId,
 }: {
-  dialogOpen: boolean;
   folderDialogOpen: boolean;
   deleteFolderDialogOpen: boolean;
   folderToDelete: Folder | null;
   folderToEdit: Folder | null;
   currentFolderId: string | null;
-  setDialogOpen: (open: boolean) => void;
   setFolderDialogOpen: (open: boolean) => void;
   setDeleteFolderDialogOpen: (open: boolean) => void;
   setFolderToDelete: (folder: Folder | null) => void;
@@ -379,11 +367,10 @@ const Dialogs = React.memo(function Dialogs({
   handleDeleteFolder: (folderId: string) => Promise<void>;
   setCurrentFolderId: (id: string | null) => void;
 }) {
-  type DialogKey = "character" | "folder" | "delete";
+  type DialogKey = "folder" | "delete";
   const closeTimersRef = React.useRef<
     Record<DialogKey, ReturnType<typeof setTimeout> | null>
   >({
-    character: null,
     folder: null,
     delete: null,
   });
@@ -415,17 +402,6 @@ const Dialogs = React.memo(function Dialogs({
       });
     };
   }, []);
-
-  const onNewCharacterOpenChange = useCallback(
-    (open: boolean) => {
-      if (!open) deferClose("character", () => setDialogOpen(false));
-      else {
-        clearCloseTimer("character");
-        setDialogOpen(true);
-      }
-    },
-    [clearCloseTimer, deferClose, setDialogOpen],
-  );
 
   const onNewFolderOpenChange = useCallback(
     (open: boolean) => {
@@ -468,13 +444,6 @@ const Dialogs = React.memo(function Dialogs({
 
   return (
     <>
-      {dialogOpen ? (
-        <NewCharacterDialog
-          open
-          onOpenChange={onNewCharacterOpenChange}
-        />
-      ) : null}
-
       {folderDialogOpen ? (
         <NewFolderDialog
           open

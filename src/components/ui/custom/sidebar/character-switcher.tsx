@@ -97,8 +97,12 @@ const CharacterSwitcherComponent = () => {
   const { isAdminMode, targetUserId } = useAdmin();
   const router = useRouter();
   const characterContext = useCharacter();
-  const { selectedCharacter, setSelectedCharacter, activeContextId } =
-    characterContext;
+  const {
+    selectedCharacter,
+    setSelectedCharacter,
+    setOpenNewDialog,
+    activeContextId,
+  } = characterContext;
 
   const { listenToCharacters, listenToFolders, selectCharacter } =
     useCharacterPersistence(activeContextId);
@@ -179,8 +183,8 @@ const CharacterSwitcherComponent = () => {
   };
 
   const handleCreateNewCharacter = () => {
-    characterContext.setOpenNewDialog(true);
-    router.push("/dashboard/galeria");
+    setOpenNewDialog(true);
+    setDropdownOpen(false);
   };
 
   const handleOpenGallery = () => {
