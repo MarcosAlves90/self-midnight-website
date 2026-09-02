@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, useCallback, useMemo } from "react";
+import { lazy, useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 
 import { GalleryLayout } from "@/components/ui/custom/gallery-layout";
@@ -12,6 +12,11 @@ const NewFolderDialog = lazy(() =>
 const DeleteFolderDialog = lazy(() =>
   import("./delete-folder-dialog").then((m) => ({
     default: m.DeleteFolderDialog,
+  })),
+);
+const CharacterExchangeDialog = lazy(() =>
+  import("./character-exchange-dialog").then((m) => ({
+    default: m.CharacterExchangeDialog,
   })),
 );
 
@@ -28,11 +33,20 @@ import { useGallery } from "./use-gallery";
 
 import type { Folder } from "@/lib/types/character";
 import { buildFolderVisibility } from "@/lib/folder-visibility";
+import {
+  createCharacterPackTemplate,
+  downloadCharacterPack,
+  exportCharacterPack,
+} from "@/lib/character-exchange";
+import { toast } from "@/lib/toast";
+import type { CharacterImportPlan } from "@/lib/character-exchange";
+import type { CharacterDocument } from "@/lib/types/character";
 import React from "react";
 
 const CharacterGallery = React.memo(function CharacterGallery() {
   const { user } = useAuth();
   const gallery = useGallery();
+  const [isExchangeDialogOpen, setExchangeDialogOpen] = useState(false);
 
   const {
     isAdminMode,
@@ -59,6 +73,7 @@ const CharacterGallery = React.memo(function CharacterGallery() {
     handleMoveToFolder,
     handleSetAdminHidden,
     handleSetFolderAdminHidden,
+    handleImportCharacterPack,
     openNewCharacterDialog,
     setFolderDialogOpen,
     setFolderToDelete,
@@ -81,6 +96,46 @@ const CharacterGallery = React.memo(function CharacterGallery() {
     setSearchQuery("");
     setCurrentFolderId(null);
   }, [setSearchQuery, setCurrentFolderId]);
+  const downloadTemplate = useCallback(() => {
+    downloadCharacterPack(
+      createCharacterPackTemplate(),
+      "modelo-ficha-midnight-ia.json",
+    );
+  }, []);
+  const handleExportCharacter = useCallback(
+    (character: CharacterDocument) => {
+      downloadCharacterPack(
+        exportCharacterPack({ characters: [character], folders }),
+        `midnight-ficha-${character.id}.json`,
+      );
+    },
+    [folders],
+  );
+  const handleExportGallery = useCallback(() => {
+    if (characters.length === 0) {
+      toast.info("Não há fichas para exportar nesta galeria.");
+      return;
+    }
+
+    downloadCharacterPack(
+      exportCharacterPack({
+        characters,
+        folders,
+        includeAllFolders: true,
+      }),
+      `midnight-fichas-${new Date().toISOString().slice(0, 10)}.json`,
+    );
+  }, [characters, folders]);
+  const handleImport = useCallback(
+    async (plan: CharacterImportPlan) => {
+      const result = await handleImportCharacterPack(plan);
+      toast.success(
+        `${result.characterIds.length} ficha(s) e ${Object.keys(result.folderIds).length} pasta(s) importada(s).`,
+      );
+      return result;
+    },
+    [handleImportCharacterPack],
+  );
 
   const handleFolderClick = useCallback(
     (id: string | null) => {
@@ -253,6 +308,9 @@ const CharacterGallery = React.memo(function CharacterGallery() {
           targetUserId={targetUserId}
           onNewFolder={onNewFolder}
           onNewCharacter={onNewCharacter}
+          onImport={() => setExchangeDialogOpen(true)}
+          onExport={handleExportGallery}
+          onDownloadTemplate={downloadTemplate}
         />
       }
     >
@@ -272,6 +330,14 @@ const CharacterGallery = React.memo(function CharacterGallery() {
           handleDeleteFolder={handleDeleteFolder}
           setCurrentFolderId={setCurrentFolderId}
         />
+        {isExchangeDialogOpen ? (
+          <CharacterExchangeDialog
+            open
+            folders={folders}
+            onOpenChange={setExchangeDialogOpen}
+            onImport={handleImport}
+          />
+        ) : null}
       </GalleryDialogBoundary>
 
       {isLoading ? (
@@ -319,6 +385,7 @@ const CharacterGallery = React.memo(function CharacterGallery() {
           }}
           onCharacterSelect={handleSelectCharacter}
           onCharacterDelete={handleDeleteCharacter}
+          onCharacterExport={handleExportCharacter}
           onMoveToFolder={handleMoveToFolder}
           onSetAdminHidden={handleSetAdminHidden}
           onSetFolderAdminHidden={handleSetFolderAdminHidden}

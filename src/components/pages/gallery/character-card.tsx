@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useState } from "react";
-import { Shield, Trash2, Loader2, Eye, EyeOff } from "lucide-react";
+import { Shield, Trash2, Loader2, Eye, EyeOff, Download } from "lucide-react";
 import type { CharacterDocument } from "@/lib/types/character";
 import { CharacterImage } from "@/components/ui/custom/character-image";
 
@@ -20,6 +20,7 @@ interface CharacterCardProps {
   character: CharacterDocument;
   onSelect: () => void;
   onDelete: () => void;
+  onExport?: () => void;
   isDeleting: boolean;
   canToggleAdminHidden: boolean;
   onToggleAdminHidden?: () => void;
@@ -31,6 +32,7 @@ export function CharacterCard({
   character,
   onSelect,
   onDelete,
+  onExport,
   isDeleting,
   canToggleAdminHidden,
   onToggleAdminHidden,
@@ -98,6 +100,7 @@ export function CharacterCard({
           <CharacterActions
             isDeleting={isDeleting}
             onDelete={() => setIsDeleteDialogOpen(true)}
+            onExport={onExport}
             canToggleAdminHidden={canToggleAdminHidden}
             adminHidden={Boolean(character.adminHidden)}
             onToggleAdminHidden={onToggleAdminHidden}
@@ -253,12 +256,14 @@ function CharacterInfo({
 function CharacterActions({
   isDeleting,
   onDelete,
+  onExport,
   canToggleAdminHidden,
   adminHidden,
   onToggleAdminHidden,
 }: {
   isDeleting: boolean;
   onDelete: () => void;
+  onExport?: () => void;
   canToggleAdminHidden: boolean;
   adminHidden: boolean;
   onToggleAdminHidden?: () => void;
@@ -290,25 +295,44 @@ function CharacterActions({
       ) : (
         <span />
       )}
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          onDelete();
-        }}
-        disabled={isDeleting}
-        className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 bg-destructive/5 hover:bg-destructive/10 text-destructive border border-destructive/20 hover:border-destructive/40 rounded-lg transition-all duration-200 disabled:opacity-50 group/del shrink-0"
-      >
-        {isDeleting ? (
-          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-        ) : (
-          <>
-            <Trash2 className="w-3.5 h-3.5 shrink-0" />
-            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider hidden sm:inline-block">
-              Eliminar
+      <div className="flex items-center gap-1.5">
+        {onExport ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onExport();
+            }}
+            className="flex min-h-9 items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/5 px-2 py-1.5 text-primary transition-all duration-200 hover:border-primary/40 hover:bg-primary/10"
+            aria-label="Exportar ficha"
+          >
+            <Download className="size-3.5 shrink-0" />
+            <span className="hidden text-[9px] font-bold uppercase tracking-wider sm:inline-block">
+              Exportar ficha
             </span>
-          </>
-        )}
-      </button>
+          </button>
+        ) : null}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete();
+          }}
+          disabled={isDeleting}
+          className="flex min-h-9 items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 bg-destructive/5 hover:bg-destructive/10 text-destructive border border-destructive/20 hover:border-destructive/40 rounded-lg transition-all duration-200 disabled:opacity-50 group/del shrink-0"
+        >
+          {isDeleting ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+          ) : (
+            <>
+              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider hidden sm:inline-block">
+                Eliminar
+              </span>
+            </>
+          )}
+        </button>
+      </div>
     </div>
   );
 }

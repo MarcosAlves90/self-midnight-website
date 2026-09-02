@@ -1,0 +1,63 @@
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { CharacterDocument } from "@/lib/types/character";
+
+vi.mock("next/dynamic", () => ({ default: () => () => null }));
+vi.mock("@/components/ui/custom/character-image", () => ({
+  CharacterImage: ({ fallback }: { fallback: ReactNode }) => <>{fallback}</>,
+}));
+
+import { CharacterCard } from "./character-card";
+
+const character: CharacterDocument = {
+  id: "character-1",
+  userId: "user-1",
+  createdAt: new Date("2026-09-02T00:00:00.000Z"),
+  updatedAt: new Date("2026-09-02T00:00:00.000Z"),
+  version: 1,
+  identity: {
+    name: "Nome civil",
+    heroName: "Codinome",
+    alternateIdentity: "",
+    gender: "",
+    age: "",
+    height: "",
+    weight: "",
+    eyes: "",
+    hair: "",
+    groupAffiliation: "",
+    baseOfOperations: "",
+    powerOrigin: "",
+    motivation: "",
+    placeOfBirth: "",
+    occupation: "",
+    favoriteColor: "",
+    history: "",
+    complications: [],
+  },
+  attributes: [],
+  skills: [],
+  powers: [],
+  status: { powerLevel: 1, extraPoints: 0 },
+  customDescriptors: [],
+};
+
+describe("CharacterCard", () => {
+  it("exposes individual export alongside the existing select and delete controls", () => {
+    const markup = renderToStaticMarkup(
+      <CharacterCard
+        character={character}
+        onSelect={vi.fn()}
+        onDelete={vi.fn()}
+        onExport={vi.fn()}
+        isDeleting={false}
+        canToggleAdminHidden={false}
+      />,
+    );
+
+    expect(markup).toContain("Exportar ficha");
+    expect(markup).toContain("Eliminar");
+    expect(markup).toContain("Acessar ficha de Codinome");
+  });
+});
