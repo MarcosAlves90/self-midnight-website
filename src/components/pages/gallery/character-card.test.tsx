@@ -10,8 +10,16 @@ vi.mock("@/components/ui/dropdown-menu", () => {
   return {
     DropdownMenu: Root,
     DropdownMenuTrigger: Root,
-    DropdownMenuContent: ({ children, ...props }: { children: ReactNode; [key: string]: unknown }) => (
-      <div data-character-action-menu={props["data-character-action-menu"]}>{children}</div>
+    DropdownMenuContent: ({
+      children,
+      ...props
+    }: {
+      children: ReactNode;
+      [key: string]: unknown;
+    }) => (
+      <div data-character-action-menu={props["data-character-action-menu"]}>
+        {children}
+      </div>
     ),
     DropdownMenuLabel: Item,
     DropdownMenuItem: Item,
@@ -19,6 +27,23 @@ vi.mock("@/components/ui/dropdown-menu", () => {
     DropdownMenuSub: Root,
     DropdownMenuSubTrigger: Item,
     DropdownMenuSubContent: Root,
+  };
+});
+
+vi.mock("@/components/ui/context-menu", () => {
+  const Root = ({ children }: { children: ReactNode }) => <div>{children}</div>;
+  const Item = ({ children }: { children: ReactNode }) => <div>{children}</div>;
+
+  return {
+    ContextMenu: Root,
+    ContextMenuTrigger: Root,
+    ContextMenuContent: Root,
+    ContextMenuLabel: Item,
+    ContextMenuItem: Item,
+    ContextMenuSeparator: () => <hr />,
+    ContextMenuSub: Root,
+    ContextMenuSubTrigger: Item,
+    ContextMenuSubContent: Root,
   };
 });
 
@@ -78,11 +103,12 @@ describe("CharacterCard", () => {
       />,
     );
 
-    expect(markup).toContain("Mais ações");
+    expect(markup).not.toContain(">Mais ações<");
+    expect(markup).toContain('aria-label="Abrir ações da ficha Codinome"');
     expect(markup).toContain("Ações da ficha");
     expect(markup).toContain("Exportar ficha");
     expect(markup).toContain("Eliminar ficha");
-    expect(markup).toContain("data-character-context-trigger");
+    expect(markup).not.toContain("data-character-context-trigger");
     expect(markup).toContain("Acessar ficha de Codinome");
   });
 });
