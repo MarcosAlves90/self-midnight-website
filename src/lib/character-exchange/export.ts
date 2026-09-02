@@ -156,7 +156,24 @@ function rekeyPower(power: Power, counters: PowerCounters): Power {
       ...modifier,
       id: `modifier-instance-${++counters.modifierInstance}`,
       modifierId: key,
-      modifier: { ...modifier.modifier, id: key },
+      ...(modifier.appliesTo === undefined
+        ? {}
+        : {
+            appliesTo: modifier.appliesTo.map(
+              (effectId) => effectKeys.get(effectId) ?? effectId,
+            ),
+          }),
+      modifier: {
+        ...modifier.modifier,
+        id: key,
+        ...(modifier.modifier.appliesTo === undefined
+          ? {}
+          : {
+              appliesTo: modifier.modifier.appliesTo.map(
+                (effectId) => effectKeys.get(effectId) ?? effectId,
+              ),
+            }),
+      },
     };
   });
   if (clonedPower.effectOptions) {
