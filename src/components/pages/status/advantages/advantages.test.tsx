@@ -132,6 +132,7 @@ describe("AdvantagesSection", () => {
 
     expect(markup).toContain("vantagem_perdida");
     expect(markup).toContain("Vantagem desconhecida");
+    expect(markup).toContain("Custo não avaliado");
     expect(markup).toContain("Importada de ficha antiga.");
   });
 
@@ -236,6 +237,35 @@ describe("advantage editor helpers", () => {
     ).toEqual(original);
   });
 
+  it("accumulates an already selected ranked advantage in one instance without exceeding maxRanks", () => {
+    const visibleDefinitions = filterAdvantageDefinitions({
+      category: "combate",
+      searchTerm: "poderoso",
+    });
+    const original = [
+      { id: "adv-1", advantageId: "ataque_poderoso", ranks: 3 },
+    ];
+
+    const increased = createVisibleAdvantageAddition({
+      advantages: original,
+      selectedDefinitionId: "ataque_poderoso",
+      visibleDefinitions,
+      makeId: () => "adv-duplicate",
+    });
+
+    expect(increased).toEqual([
+      { id: "adv-1", advantageId: "ataque_poderoso", ranks: 4 },
+    ]);
+    expect(
+      createVisibleAdvantageAddition({
+        advantages: increased,
+        selectedDefinitionId: "ataque_poderoso",
+        visibleDefinitions,
+        makeId: () => "adv-over-max",
+      }),
+    ).toEqual([{ id: "adv-1", advantageId: "ataque_poderoso", ranks: 4 }]);
+  });
+
   it("updates notes and removes instances immutably", () => {
     const original = [{ id: "adv-1", advantageId: "sorte", ranks: 1 }];
 
@@ -288,9 +318,9 @@ describe("status integration with the character build report", () => {
     const markup = renderToStaticMarkup(<AdvancedStatus />);
 
     expect(markup).toContain("Saldo");
-    expect(markup).toContain("-12 PP");
+    expect(markup).toContain("-11 PP");
     expect(markup).toContain("Vantagens");
-    expect(markup).toContain("6");
+    expect(markup).toContain("5");
     expect(markup).toContain("Gastos excedem os pontos de poder disponíveis.");
     expect(markup).toContain("Vantagem não encontrada no catálogo");
     expect(markup).toContain("Par de defesa excede o limite de 2x NP.");

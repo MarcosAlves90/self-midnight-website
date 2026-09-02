@@ -31,12 +31,15 @@ const IDENTITY_STRING_KEYS = [
 function validateAdvantages(value: unknown, path: string, errors: CharacterPackError[]): void {
   if (!Array.isArray(value)) { add(errors, path, "deve ser uma lista"); return; }
   const ids = new Set<string>();
+  const advantageIds = new Set<string>();
   value.forEach((item, index) => {
     const itemPath = `${path}[${index}]`;
     if (!isObject(item)) { add(errors, itemPath, "deve ser uma vantagem válida"); return; }
     if (typeof item.id !== "string" || item.id.trim() === "") add(errors, `${itemPath}.id`, "é obrigatório");
     else if (ids.has(item.id)) add(errors, `${itemPath}.id`, "deve ser único"); else ids.add(item.id);
     if (typeof item.advantageId !== "string" || item.advantageId.trim() === "") { add(errors, `${itemPath}.advantageId`, "é obrigatório"); return; }
+    if (advantageIds.has(item.advantageId)) add(errors, `${itemPath}.advantageId`, "deve ser único");
+    else advantageIds.add(item.advantageId);
     const extension = typeof item.extension === "string" && item.extension.trim() !== "" && item.advantageId.startsWith(`${item.extension}:`);
     const definition = getAdvantageDefinition(item.advantageId);
     if (!definition && !extension) add(errors, `${itemPath}.advantageId`, "vantagem desconhecida");

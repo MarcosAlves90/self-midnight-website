@@ -1,4 +1,8 @@
 import { calculatePowerTotalCost } from "@/modules/powers";
+import {
+  getAdvantageDefinition,
+  validateAdvantageDefinition,
+} from "@/modules/advantages";
 import type { CharacterBudgetInput, PowerPointBreakdown } from "./types";
 
 export type { CharacterBudgetInput, PowerPointBreakdown } from "./types";
@@ -20,10 +24,16 @@ export function calculatePowerPointBreakdown(
       .filter((skill) => !skill.isTemplate)
       .reduce((total, skill) => total + (skill.value ?? 0), 0) / 2,
   );
-  const advantages = input.advantages.reduce(
-    (total, advantage) => total + advantage.ranks,
-    0,
-  );
+  const advantages = input.advantages.reduce((total, advantage) => {
+    const definition = getAdvantageDefinition(advantage.advantageId);
+    if (!definition || !validateAdvantageDefinition(definition).valid) {
+      return total;
+    }
+    if (!Number.isInteger(advantage.ranks) || advantage.ranks < 1) {
+      return total;
+    }
+    return total + advantage.ranks * definition.costPerRank;
+  }, 0);
   const powers = input.powers.reduce(
     (total, power) => total + calculatePowerTotalCost(power),
     0,

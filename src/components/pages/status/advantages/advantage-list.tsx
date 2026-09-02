@@ -94,10 +94,25 @@ export function createVisibleAdvantageAddition({
 
   if (!visibleSelectedDefinitionId) return advantages;
 
-  return [
-    ...advantages,
-    createAdvantageInstance(visibleSelectedDefinitionId, makeId),
-  ];
+  const definition = getAdvantageDefinition(visibleSelectedDefinitionId);
+  const existingIndex = advantages.findIndex(
+    (advantage) => advantage.advantageId === visibleSelectedDefinitionId,
+  );
+
+  if (existingIndex === -1) {
+    return [
+      ...advantages,
+      createAdvantageInstance(visibleSelectedDefinitionId, makeId),
+    ];
+  }
+
+  return advantages.map((advantage, index) => {
+    if (index !== existingIndex) return advantage;
+    return {
+      ...advantage,
+      ranks: clampAdvantageRanks(advantage.ranks + 1, definition),
+    };
+  });
 }
 
 export function changeAdvantageRanks(

@@ -165,6 +165,29 @@ describe("character pack advantages and v2 migration", () => {
     });
   });
 
+  it("rejects duplicate advantageId entries even when instance ids differ", () => {
+    const result = parseCharacterPack(JSON.stringify({
+      ...v2Pack,
+      characters: [{
+        ...v2Pack.characters[0],
+        advantages: [
+          { id: "first", advantageId: "ataque_poderoso", ranks: 1 },
+          { id: "second", advantageId: "ataque_poderoso", ranks: 2 },
+        ],
+      }],
+    }));
+
+    expect(result).toEqual({
+      ok: false,
+      errors: expect.arrayContaining([
+        expect.objectContaining({
+          path: "characters[0].advantages[1].advantageId",
+          message: expect.stringContaining("único"),
+        }),
+      ]),
+    });
+  });
+
   it("round-trips exported advantages without creating duplicate instances", () => {
     const exported = exportCharacterPack({
       folders: [],

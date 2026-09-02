@@ -49,7 +49,7 @@ export default function AdvantageCard({
   const ranksText = `${advantage.ranks} ${
     advantage.ranks === 1 ? "grau" : "graus"
   }`;
-  const costText = `${advantage.ranks} PP`;
+  const costText = definition ? `${advantage.ranks} PP` : "Custo não avaliado";
   const isRankLocked = Boolean(definition && !definition.ranked);
 
   return (

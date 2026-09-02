@@ -28,8 +28,14 @@ const power = {
 } satisfies Power;
 
 const advantages: AdvantageInstance[] = [
-  { id: "adv-1", advantageId: "desconhecida", ranks: 2 },
-  { id: "adv-2", advantageId: "outra", ranks: 1 },
+  { id: "adv-1", advantageId: "ataque_poderoso", ranks: 2 },
+  { id: "adv-2", advantageId: "desconhecida", ranks: 7 },
+  {
+    id: "adv-3",
+    advantageId: "campanha:contato_real",
+    extension: "campanha",
+    ranks: 5,
+  },
 ];
 
 const input: CharacterBudgetInput = {
@@ -64,11 +70,11 @@ describe("calculatePowerPointBreakdown", () => {
       attributes: 12,
       defenses: 8,
       skills: 3,
-      advantages: 3,
+      advantages: 2,
       powers: 6,
     });
-    expect(result.totalSpent).toBe(32);
-    expect(result.remaining).toBe(123);
+    expect(result.totalSpent).toBe(31);
+    expect(result.remaining).toBe(124);
   });
 
   it("calcula 150 PP iniciais para PL10 sem pontos extras", () => {

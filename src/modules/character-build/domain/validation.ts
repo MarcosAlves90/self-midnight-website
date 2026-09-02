@@ -92,10 +92,23 @@ const validateAdvantages = (
   input: CharacterBudgetInput,
 ): RuleViolation[] => {
   const violations: RuleViolation[] = [];
-  const firstNonRankedByDefinition = new Map<string, number>();
+  const firstByAdvantageId = new Map<string, number>();
 
   input.advantages.forEach((advantage, index) => {
     const definition = getAdvantageDefinition(advantage.advantageId);
+    const firstIndex = firstByAdvantageId.get(advantage.advantageId);
+    if (firstIndex === undefined) {
+      firstByAdvantageId.set(advantage.advantageId, index);
+    } else {
+      violations.push(
+        makeViolation(
+          "advantage.duplicate",
+          `advantages[${index}].advantageId`,
+          "error",
+          `Vantagem duplicada; acumule os graus na primeira ocorrência em advantages[${firstIndex}].`,
+        ),
+      );
+    }
 
     if (!definition) {
       violations.push(
@@ -103,10 +116,9 @@ const validateAdvantages = (
           "advantage.unknown",
           `advantages[${index}].advantageId`,
           "warning",
-          "Vantagem não encontrada no catálogo; a instância foi preservada para revisão.",
+          "Vantagem não encontrada no catálogo; a instância foi preservada para revisão e não entra no custo automático.",
         ),
       );
-      return;
     }
 
     if (!Number.isInteger(advantage.ranks) || advantage.ranks < 1) {
@@ -121,6 +133,8 @@ const validateAdvantages = (
       );
       return;
     }
+
+    if (!definition) return;
 
     const definitionValidation = validateAdvantageDefinition(definition);
     if (!definitionValidation.valid) {
@@ -160,22 +174,6 @@ const validateAdvantages = (
           { actual: advantage.ranks, limit: definition.maxRanks },
         ),
       );
-    }
-
-    if (!definition.ranked) {
-      const firstIndex = firstNonRankedByDefinition.get(definition.id);
-      if (firstIndex === undefined) {
-        firstNonRankedByDefinition.set(definition.id, index);
-      } else {
-        violations.push(
-          makeViolation(
-            "advantage.duplicate-unranked",
-            `advantages[${index}].advantageId`,
-            "error",
-            `Vantagem não graduada duplicada; primeira ocorrência em advantages[${firstIndex}].`,
-          ),
-        );
-      }
     }
   });
 

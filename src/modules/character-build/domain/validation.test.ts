@@ -87,7 +87,7 @@ describe("validateCharacterBuild", () => {
       "advantage.unknown",
       "advantage.unranked-ranks",
       "advantage.max-ranks",
-      "advantage.duplicate-unranked",
+      "advantage.duplicate",
       "skill.limit",
       "defense.pair-limit",
       "defense.pair-limit",
@@ -118,16 +118,18 @@ describe("validateCharacterBuild", () => {
     });
   });
 
-  it("sinaliza vantagens desconhecidas, graus inválidos, maxRanks e duplicidade não ranqueada", () => {
+  it("sinaliza vantagens desconhecidas, graus inválidos, maxRanks e duplicidade por advantageId", () => {
     const report = validateCharacterBuild({
       ...baseInput,
       advantages: [
-        { id: "unknown", advantageId: "nao_existe", ranks: 1 },
-        { id: "zero", advantageId: "ataque_poderoso", ranks: 0 },
+        { id: "unknown", advantageId: "nao_existe", ranks: 0 },
+        { id: "zero", advantageId: "ataque_preciso", ranks: 0 },
         { id: "unranked", advantageId: "ferramentas_aprimoradas", ranks: 2 },
         { id: "max", advantageId: "sorte", ranks: 6 },
         { id: "first", advantageId: "interpor", ranks: 1 },
         { id: "second", advantageId: "interpor", ranks: 1 },
+        { id: "ranked-first", advantageId: "ataque_poderoso", ranks: 1 },
+        { id: "ranked-second", advantageId: "ataque_poderoso", ranks: 2 },
       ],
     });
 
@@ -136,6 +138,13 @@ describe("validateCharacterBuild", () => {
         code: "advantage.unknown",
         path: "advantages[0].advantageId",
         severity: "warning",
+      }),
+      expect.objectContaining({
+        code: "advantage.ranks-invalid",
+        path: "advantages[0].ranks",
+        severity: "error",
+        actual: 0,
+        limit: 1,
       }),
       expect.objectContaining({
         code: "advantage.ranks-invalid",
@@ -159,8 +168,13 @@ describe("validateCharacterBuild", () => {
         limit: 5,
       }),
       expect.objectContaining({
-        code: "advantage.duplicate-unranked",
+        code: "advantage.duplicate",
         path: "advantages[5].advantageId",
+        severity: "error",
+      }),
+      expect.objectContaining({
+        code: "advantage.duplicate",
+        path: "advantages[7].advantageId",
         severity: "error",
       }),
     ]);
