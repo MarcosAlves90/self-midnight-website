@@ -8,6 +8,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { type UserProfile } from "@/services/user-service";
 import { useRouter } from "next/navigation";
 import { useCharacter } from "@/contexts/CharacterContext";
+import type { CharacterImportPlan } from "@/lib/character-exchange";
 
 /**
  * Interface unificada para o estado da galeria
@@ -74,6 +75,7 @@ export function useGallery() {
     listenToFolders,
     setAdminHidden,
     setFolderAdminHidden,
+    importCharacterPack,
   } = useCharacterPersistence(activeContextId);
 
   const handleSelectUser = useCallback(
@@ -228,6 +230,11 @@ export function useGallery() {
     [setFolderAdminHidden, patchState],
   );
 
+  const handleImportCharacterPack = useCallback(
+    (plan: CharacterImportPlan) => importCharacterPack(plan),
+    [importCharacterPack],
+  );
+
   const openNewCharacterDialog = useCallback(
     () => setOpenNewDialog(true),
     [setOpenNewDialog],
@@ -257,6 +264,7 @@ export function useGallery() {
       handleMoveToFolder,
       handleSetAdminHidden,
       handleSetFolderAdminHidden,
+      handleImportCharacterPack,
       openNewCharacterDialog,
       setSearchQuery: (q: string) => patchState({ searchQuery: q }),
       setCurrentFolderId: (id: string | null) =>
@@ -294,6 +302,7 @@ export function useGallery() {
       handleMoveToFolder,
       handleSetAdminHidden,
       handleSetFolderAdminHidden,
+      handleImportCharacterPack,
       openNewCharacterDialog,
       patchState,
     ],

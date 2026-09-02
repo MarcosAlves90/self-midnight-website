@@ -27,6 +27,7 @@ interface GalleryGridProps {
   onFolderEdit: (folder: FolderType) => void;
   onCharacterSelect: (char: CharacterDocument) => void;
   onCharacterDelete: (id: string) => void;
+  onCharacterExport: (character: CharacterDocument) => void;
   onMoveToFolder: (charId: string, folderId: string | null) => void;
   onSetAdminHidden: (charId: string, hidden: boolean) => void;
   onSetFolderAdminHidden: (folderId: string, hidden: boolean) => void;
@@ -51,6 +52,7 @@ export const GalleryGrid = React.memo(function GalleryGrid({
   onFolderEdit,
   onCharacterSelect,
   onCharacterDelete,
+  onCharacterExport,
   onMoveToFolder,
   onSetAdminHidden,
   onSetFolderAdminHidden,
@@ -121,6 +123,7 @@ export const GalleryGrid = React.memo(function GalleryGrid({
               character={character}
               onSelect={() => onCharacterSelect(character)}
               onDelete={() => onCharacterDelete(character.id)}
+              onExport={() => onCharacterExport(character)}
               isDeleting={deletingId === character.id}
               canToggleAdminHidden={Boolean(
                 isAdmin && ownUserId && character.userId === ownUserId,
