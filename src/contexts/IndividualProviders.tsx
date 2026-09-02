@@ -1,5 +1,6 @@
 "use client";
 
+import { CharacterSheetRuntimeProvider } from "./CharacterSheetRuntimeProvider";
 import { IdentityProvider } from "./IdentityContext";
 
 export function IndividualProviders({
@@ -7,5 +8,9 @@ export function IndividualProviders({
 }: {
   children: React.ReactNode;
 }) {
-  return <IdentityProvider>{children}</IdentityProvider>;
+  return (
+    <CharacterSheetRuntimeProvider>
+      <IdentityProvider>{children}</IdentityProvider>
+    </CharacterSheetRuntimeProvider>
+  );
 }

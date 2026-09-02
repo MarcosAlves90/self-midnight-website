@@ -3,7 +3,11 @@ import { Shield, Star, Zap, Sparkles, Lock } from "lucide-react";
 
 export function StatusSkeleton() {
   return (
-    <div className="flex flex-col gap-6 animate-in fade-in duration-500">
+    <div
+      role="status"
+      aria-label="Carregando status"
+      className="flex flex-col gap-6 animate-in fade-in duration-500"
+    >
       {/* Main Grid Layout matching status-page-content.tsx */}
       <div className="flex flex-1 gap-4 pt-0 max-xl:flex-col">
         {/* Left Column: Attributes and Advanced Status */}

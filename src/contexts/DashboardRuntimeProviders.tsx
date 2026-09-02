@@ -2,7 +2,8 @@
 
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { DashboardPageSkeleton } from "@/components/dashboard-page-skeleton";
+import { IndividualSkeleton } from "@/components/pages/individual/individual-skeleton";
+import { StatusSkeleton } from "@/components/pages/status/status-skeleton";
 import {
   getDashboardPageKind,
   type DashboardPageKind,
@@ -13,22 +14,15 @@ const IndividualProviders = dynamic(
     import("./IndividualProviders").then(
       (module) => module.IndividualProviders,
     ),
-  { loading: () => <DashboardPageSkeleton /> },
-);
-const CharacterSheetRuntimeProvider = dynamic(
-  () =>
-    import("./CharacterSheetRuntimeProvider").then(
-      (module) => module.CharacterSheetRuntimeProvider,
-    ),
-  { loading: () => <DashboardPageSkeleton /> },
+  { loading: () => <IndividualSkeleton /> },
 );
 const SkillsProviders = dynamic(
   () => import("./SkillsProviders").then((module) => module.SkillsProviders),
-  { loading: () => <DashboardPageSkeleton /> },
+  { loading: () => <StatusSkeleton /> },
 );
 const StatusProviders = dynamic(
   () => import("./StatusProviders").then((module) => module.StatusProviders),
-  { loading: () => <DashboardPageSkeleton /> },
+  { loading: () => <StatusSkeleton /> },
 );
 
 function BaseProviders({ children }: { children: React.ReactNode }) {
@@ -54,9 +48,5 @@ export function DashboardRuntimeProviders({
 
   if (Providers === BaseProviders) return children;
 
-  return (
-    <CharacterSheetRuntimeProvider>
-      <Providers>{children}</Providers>
-    </CharacterSheetRuntimeProvider>
-  );
+  return <Providers>{children}</Providers>;
 }
