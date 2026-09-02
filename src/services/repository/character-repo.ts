@@ -16,6 +16,7 @@ import {
   updateDoc,
   query,
   orderBy,
+  limit,
   onSnapshot,
   type Unsubscribe,
 } from "firebase/firestore";
@@ -52,6 +53,11 @@ export interface CharacterRepository {
 
   // Listeners
   onCharactersChange: (
+    callback: (characters: CharacterDocument[]) => void,
+    onError?: (error: Error) => void,
+  ) => Unsubscribe;
+  onRecentCharactersChange: (
+    count: number,
     callback: (characters: CharacterDocument[]) => void,
     onError?: (error: Error) => void,
   ) => Unsubscribe;
@@ -236,6 +242,32 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       (error) => {
         console.error(
           "[FirebaseCharacterRepository] error in onCharactersChange:",
+          error,
+        );
+        onError?.(error as Error);
+      },
+    );
+  }
+
+  onRecentCharactersChange(
+    count: number,
+    callback: (characters: CharacterDocument[]) => void,
+    onError?: (error: Error) => void,
+  ): Unsubscribe {
+    return onSnapshot(
+      query(
+        this.characterCollection,
+        orderBy("updatedAt", "desc"),
+        limit(Math.max(0, count)),
+      ),
+      (snapshot) => {
+        callback(
+          snapshot.docs.map((d) => mapFirestoreToCharacter(d.id, d.data())),
+        );
+      },
+      (error) => {
+        console.error(
+          "[FirebaseCharacterRepository] error in onRecentCharactersChange:",
           error,
         );
         onError?.(error as Error);
@@ -506,5 +538,4 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     });
     return cleaned;
   }
-
 }

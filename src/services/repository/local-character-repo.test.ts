@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { CharacterData } from "@/lib/types/character";
 import { LazyCharacterRepository } from "./lazy-character-repo";
 
@@ -64,5 +64,40 @@ describe("LazyCharacterRepository local mode", () => {
     unsubscribe();
 
     expect(snapshots.at(-1)).toEqual([characterId]);
+  });
+
+  it("limits recent character snapshots", async () => {
+    const userId = `local-recent-${Date.now()}`;
+    const repository = new LazyCharacterRepository(userId);
+    const snapshots: string[][] = [];
+    const unsubscribe = repository.onRecentCharactersChange(2, (characters) =>
+      snapshots.push(characters.map((character) => character.id)),
+    );
+    const characterIds: string[] = [];
+
+    vi.useFakeTimers();
+    try {
+      for (const [index, name] of [
+        "Primeiro",
+        "Segundo",
+        "Terceiro",
+      ].entries()) {
+        vi.setSystemTime(new Date(`2026-01-0${index + 1}T00:00:00.000Z`));
+        characterIds.push(
+          await repository.saveCharacter({
+            ...characterData(userId),
+            identity: { ...characterData(userId).identity, name },
+          }),
+        );
+      }
+
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(snapshots.at(-1)).toEqual(characterIds.slice(-2).reverse());
+    } finally {
+      unsubscribe();
+      vi.useRealTimers();
+    }
   });
 });

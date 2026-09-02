@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useRef, useCallback } from "react";
-import { captureElementAsPng } from "@/lib/image-utils";
 import { useIdentityContext } from "@/contexts/IdentityContext";
 import { useCharacter } from "@/contexts/CharacterContext";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
@@ -53,6 +52,7 @@ export default function Individual() {
   const handleSaveImage = useCallback(async () => {
     if (!cardRef.current) return;
     try {
+      const { captureElementAsPng } = await import("@/lib/image-utils");
       // Use idle-friendly capture helper
       const dataUrl = await captureElementAsPng(cardRef.current, {
         cacheBust: true,
