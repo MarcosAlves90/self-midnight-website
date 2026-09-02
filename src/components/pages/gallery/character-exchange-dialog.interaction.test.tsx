@@ -171,6 +171,35 @@ describe("CharacterExchangeDialog interactions", () => {
     );
   });
 
+  it("ignores an older file read rejection after a newer source is valid", async () => {
+    resetHooks();
+    let rejectOldFile!: (error: Error) => void;
+    const oldFile = {
+      name: "old.json",
+      text: () =>
+        new Promise<string>((_resolve, reject) => {
+          rejectOldFile = reject;
+        }),
+    };
+
+    let tree = renderDialog();
+    const pendingFileChange = findFileInput(tree)!.props.onChange({
+      target: { files: [oldFile] },
+    });
+    findTextarea(tree)!.props.onChange({
+      target: { value: serializeCharacterPack(createCharacterPackTemplate()) },
+    });
+
+    rejectOldFile(new Error("read failed"));
+    await pendingFileChange;
+
+    tree = renderDialog();
+    expect(
+      findElement(tree, (element) => element.props["data-import-ready"] === "true"),
+    ).toBeDefined();
+    expect(textContent(tree)).not.toContain("Não foi possível ler o arquivo");
+  });
+
   it("blocks invalid imports and clears a validated plan when the dialog closes", async () => {
     resetHooks();
     const onImport = vi.fn();
