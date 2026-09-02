@@ -1,0 +1,285 @@
+import { describe, expect, it } from "vitest";
+
+import type { CharacterBudgetInput } from "./types";
+import { validateCharacterBuild } from "./validation";
+
+const perceptionPower: CharacterBudgetInput["powers"][number] = {
+  id: "power-1",
+  name: "Olhar Paralisante",
+  effects: [
+    {
+      id: "effect-1",
+      name: "Aflição",
+      baseCost: 2,
+      description: "",
+      category: "ataque",
+      action: "padrao",
+      range: "percepcao",
+      duration: "instantaneo",
+    },
+  ],
+  rank: 11,
+  descriptors: [],
+  modifiers: [],
+};
+
+const closeAttackPower: CharacterBudgetInput["powers"][number] = {
+  ...perceptionPower,
+  id: "power-2",
+  name: "Soco Energizado",
+  effects: [
+    {
+      ...perceptionPower.effects[0],
+      id: "effect-2",
+      range: "perto",
+    },
+  ],
+  rank: 9,
+};
+
+const baseInput: CharacterBudgetInput = {
+  powerLevel: 10,
+  extraPoints: 0,
+  attributes: [],
+  defenses: {
+    aparar: 0,
+    esquiva: 0,
+    fortitude: 0,
+    resistencia: 0,
+    vontade: 0,
+  },
+  skills: [],
+  advantages: [],
+  powers: [],
+};
+
+describe("validateCharacterBuild", () => {
+  it("agrega orçamento, vantagens, perícias, defesas, poderes e itens não avaliáveis em ordem estável", () => {
+    const report = validateCharacterBuild({
+      ...baseInput,
+      extraPoints: -150,
+      defenses: {
+        aparar: 21,
+        esquiva: 22,
+        fortitude: 23,
+        resistencia: 1,
+        vontade: 0,
+      },
+      skills: [{ value: 21, others: 1 }],
+      advantages: [
+        { id: "unknown", advantageId: "inexistente", ranks: 1 },
+        { id: "unranked", advantageId: "ataque_aprimorado", ranks: 2 },
+        { id: "too-many", advantageId: "sorte", ranks: 6 },
+        { id: "duplicate-a", advantageId: "interpor", ranks: 1 },
+        { id: "duplicate-b", advantageId: "interpor", ranks: 1 },
+      ],
+      powers: [
+        perceptionPower,
+        {
+          ...closeAttackPower,
+          effectOptions: { missing: { rank: 1 } },
+        },
+      ],
+    });
+
+    expect(report.violations.map((violation) => violation.code)).toEqual([
+      "budget.exceeded",
+      "advantage.unknown",
+      "advantage.unranked-ranks",
+      "advantage.max-ranks",
+      "advantage.duplicate-unranked",
+      "skill.limit",
+      "defense.pair-limit",
+      "defense.pair-limit",
+      "defense.pair-limit",
+      "power.rank-limit",
+      "power.attack-profile-missing",
+      "power.effect-option-unknown",
+    ]);
+  });
+
+  it("retorna orçamento derivado e sinaliza saldo negativo", () => {
+    const report = validateCharacterBuild({
+      ...baseInput,
+      powerLevel: 1,
+      defenses: {
+        ...baseInput.defenses,
+        aparar: 16,
+      },
+    });
+
+    expect(report.budget.remaining).toBe(-1);
+    expect(report.violations[0]).toMatchObject({
+      code: "budget.exceeded",
+      path: "budget.remaining",
+      severity: "error",
+      actual: -1,
+      limit: 0,
+    });
+  });
+
+  it("sinaliza vantagens desconhecidas, graus inválidos, maxRanks e duplicidade não ranqueada", () => {
+    const report = validateCharacterBuild({
+      ...baseInput,
+      advantages: [
+        { id: "unknown", advantageId: "nao_existe", ranks: 1 },
+        { id: "zero", advantageId: "ataque_poderoso", ranks: 0 },
+        { id: "unranked", advantageId: "ferramentas_aprimoradas", ranks: 2 },
+        { id: "max", advantageId: "sorte", ranks: 6 },
+        { id: "first", advantageId: "interpor", ranks: 1 },
+        { id: "second", advantageId: "interpor", ranks: 1 },
+      ],
+    });
+
+    expect(report.violations).toEqual([
+      expect.objectContaining({
+        code: "advantage.unknown",
+        path: "advantages[0].advantageId",
+        severity: "warning",
+      }),
+      expect.objectContaining({
+        code: "advantage.ranks-invalid",
+        path: "advantages[1].ranks",
+        severity: "error",
+        actual: 0,
+        limit: 1,
+      }),
+      expect.objectContaining({
+        code: "advantage.unranked-ranks",
+        path: "advantages[2].ranks",
+        severity: "error",
+        actual: 2,
+        limit: 1,
+      }),
+      expect.objectContaining({
+        code: "advantage.max-ranks",
+        path: "advantages[3].ranks",
+        severity: "error",
+        actual: 6,
+        limit: 5,
+      }),
+      expect.objectContaining({
+        code: "advantage.duplicate-unranked",
+        path: "advantages[5].advantageId",
+        severity: "error",
+      }),
+    ]);
+  });
+
+  it("sinaliza perícia acima do teto NP + 10 usando value e others", () => {
+    const report = validateCharacterBuild({
+      ...baseInput,
+      skills: [{ value: 19, others: 2 }],
+    });
+
+    expect(report.violations).toEqual([
+      expect.objectContaining({
+        code: "skill.limit",
+        path: "skills[0]",
+        severity: "error",
+        actual: 21,
+        limit: 20,
+      }),
+    ]);
+  });
+
+  it("sinaliza os três pares de defesa acima de 2x NP", () => {
+    const report = validateCharacterBuild({
+      ...baseInput,
+      defenses: {
+        aparar: 20,
+        esquiva: 21,
+        fortitude: 22,
+        resistencia: 1,
+        vontade: 0,
+      },
+    });
+
+    expect(report.violations.map((violation) => violation.path)).toEqual([
+      "defenses.esquiva+resistencia",
+      "defenses.aparar+resistencia",
+      "defenses.fortitude+vontade",
+    ]);
+    expect(report.violations.every((violation) => violation.code === "defense.pair-limit")).toBe(true);
+  });
+
+  it("usa alcance efetivo para poder acima e dentro do limite calculável", () => {
+    const report = validateCharacterBuild({
+      ...baseInput,
+      powers: [
+        {
+          ...closeAttackPower,
+          rank: 11,
+          effectOptions: { "effect-2": { range: "percepcao" } },
+        },
+        {
+          ...perceptionPower,
+          id: "power-3",
+          rank: 10,
+        },
+      ],
+    });
+
+    expect(report.violations).toEqual([
+      expect.objectContaining({
+        code: "power.rank-limit",
+        path: "powers[0].effects[0]",
+        severity: "error",
+        actual: 11,
+        limit: 10,
+      }),
+    ]);
+  });
+
+  it("marca ataque sem perfil suficiente como not-evaluable, sem erro falso", () => {
+    const report = validateCharacterBuild({
+      ...baseInput,
+      powers: [closeAttackPower],
+    });
+
+    expect(report.violations).toEqual([
+      expect.objectContaining({
+        code: "power.attack-profile-missing",
+        path: "powers[0].effects[0]",
+        severity: "not-evaluable",
+      }),
+    ]);
+  });
+
+  it("preserva e sinaliza item desconhecido em opções de efeito", () => {
+    const report = validateCharacterBuild({
+      ...baseInput,
+      powers: [
+        {
+          ...perceptionPower,
+          rank: 10,
+          effectOptions: { missing: { rank: 3 } },
+        },
+      ],
+    });
+
+    expect(report.violations).toEqual([
+      expect.objectContaining({
+        code: "power.effect-option-unknown",
+        path: "powers[0].effectOptions.missing",
+        severity: "not-evaluable",
+      }),
+    ]);
+  });
+
+  it("marca entrada incompleta como não avaliável sem lançar exceção", () => {
+    const incomplete = {
+      ...baseInput,
+      defenses: undefined,
+    } as unknown as CharacterBudgetInput;
+
+    expect(() => validateCharacterBuild(incomplete)).not.toThrow();
+    expect(validateCharacterBuild(incomplete).violations).toEqual([
+      expect.objectContaining({
+        code: "input.incomplete",
+        path: "defenses",
+        severity: "not-evaluable",
+      }),
+    ]);
+  });
+});
