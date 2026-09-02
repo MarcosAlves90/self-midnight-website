@@ -43,6 +43,10 @@ import { INITIAL_SKILLS } from "@/lib/character/skills";
 const USERS_COLLECTION = "users";
 const CHARACTERS_SUBCOLLECTION = "characters";
 const FOLDERS_SUBCOLLECTION = "folders";
+const IMPORT_RESERVED_KEYS = new Set([
+  "id", "userId", "createdAt", "updatedAt", "version", "adminHidden", "folderId",
+  "identity", "attributes", "skills", "powers", "advantages", "status", "defenses", "customDescriptors",
+]);
 
 function createImportId(prefix: string): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
@@ -494,7 +498,9 @@ export class FirebaseCharacterRepository implements CharacterRepository {
   ) {
     const now = options.now ?? new Date();
     const source = data as Record<string, unknown>;
-    const { id: _id, userId: _userId, createdAt: _createdAt, updatedAt: _updatedAt, version: _version, adminHidden: _adminHidden, folderId: _folderId, identity: _identity, attributes: _attributes, skills: _skills, powers: _powers, advantages: _advantages, status: _status, defenses: _defenses, customDescriptors: _customDescriptors, ...unknownFields } = source;
+    const unknownFields = Object.fromEntries(
+      Object.entries(source).filter(([key]) => !IMPORT_RESERVED_KEYS.has(key)),
+    );
     return {
       ...unknownFields,
       id,

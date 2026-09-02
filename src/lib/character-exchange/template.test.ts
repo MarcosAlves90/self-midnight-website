@@ -53,7 +53,10 @@ describe("character pack template", () => {
   it("embeds the complete deterministic advantage catalog for offline agents", () => {
     const guide = createCharacterPackTemplate().meta?.aiGuide;
     expect(Object.keys(guide?.advantageCatalog ?? {}).sort()).toEqual(Object.keys(advantageCatalog).sort());
-    expect(guide?.advantageCatalog.ataque_poderoso).toMatchObject({ category: "combate", ranked: true, maxRanks: 4, costPerRank: 1 });
-    expect(guide?.advantageCatalog.ataque_aprimorado).toMatchObject({ category: "combate", ranked: false, costPerRank: 1 });
+    for (const [id, definition] of Object.entries(advantageCatalog)) {
+      const entry = guide?.advantageCatalog[id];
+      expect(entry).toMatchObject({ id, name: definition?.name, category: definition?.category, ranked: definition?.ranked, costPerRank: 1, summary: definition?.summary });
+      if (definition?.maxRanks !== undefined) expect(entry?.maxRanks).toBe(definition.maxRanks);
+    }
   });
 });

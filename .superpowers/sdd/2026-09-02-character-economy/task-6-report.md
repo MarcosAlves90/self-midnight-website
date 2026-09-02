@@ -29,3 +29,16 @@ Comandos e saídas finais:
 - `git -c core.whitespace=cr-at-eol diff --check`: sem saída e código 0.
 
 Self-review: o commit inclui somente código/testes do intercâmbio, repositório Firebase e este relatório; os dois documentos de design/plano permanecem fora do commit.
+
+## Round 2 — revisão e validação
+
+O payload Firebase agora usa `IMPORT_RESERVED_KEYS` explícito: campos gerados/sanitizados não podem ser substituídos por spread, enquanto campos desconhecidos de personagem são copiados deliberadamente. O teste de escrita usa uma vantagem de extensão não vazia (`campanha:contato_real`) com `notes`, campo extra e campo desconhecido no personagem, verificando o payload efetivamente enviado ao batch. `runtimeMetadata` dentro da identidade continua excluído pela sanitização existente; ele é metadado interno, não campo desconhecido de personagem preservável. O teste do guia valida todos os IDs e todos os metadados obrigatórios, incluindo `maxRanks` quando definido.
+
+Comandos e saídas exatas:
+
+- `npm test -- --run src/lib/character-exchange src/services/repository/character-repo.test.ts`: `Test Files 7 passed (7)`, `Tests 38 passed (38)`.
+- `npm run type`: `tsc --noEmit` concluiu com código 0.
+- `npm test`: `Test Files 40 passed (40)`, `Tests 136 passed (136)`.
+- `git -c core.whitespace=cr-at-eol diff --check`: sem saída e código 0.
+
+Self-review: os bloqueios HIGH, SECURITY/quality e LOW foram cobertos por produção e testes; os documentos spec/plan permanecem fora do commit.
