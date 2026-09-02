@@ -1,10 +1,33 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
-import { Shield, Trash2, Loader2, Eye, EyeOff, Download } from "lucide-react";
-import type { CharacterDocument } from "@/lib/types/character";
+import { useCallback, useState } from "react";
+import {
+  ChevronRight,
+  Download,
+  Eye,
+  EyeOff,
+  Folder,
+  Loader2,
+  MoreVertical,
+  Move,
+  Shield,
+  Trash2,
+} from "lucide-react";
+import type { CharacterDocument, Folder as FolderType } from "@/lib/types/character";
 import { CharacterImage } from "@/components/ui/custom/character-image";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 import { cn } from "@/lib/utils";
 
@@ -24,6 +47,9 @@ interface CharacterCardProps {
   isDeleting: boolean;
   canToggleAdminHidden: boolean;
   onToggleAdminHidden?: () => void;
+  allFolders?: FolderType[];
+  canMoveToFolder?: boolean;
+  onMoveToFolder?: (folderId: string | null) => void;
   hiddenLabel?: string | null;
   isHiddenEffective?: boolean;
 }
@@ -36,10 +62,17 @@ export function CharacterCard({
   isDeleting,
   canToggleAdminHidden,
   onToggleAdminHidden,
+  allFolders = [],
+  canMoveToFolder = false,
+  onMoveToFolder,
   hiddenLabel,
   isHiddenEffective = false,
 }: CharacterCardProps) {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [contextMenuPosition, setContextMenuPosition] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
   const heroName =
     character.identity?.heroName || character.identity?.name || "UNKNOWN";
   const civilName = character.identity?.name || "CLASSIFIED";
@@ -52,10 +85,20 @@ export function CharacterCard({
     year: "2-digit",
   });
 
+  const handleContextMenu = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setContextMenuPosition({ x: event.clientX, y: event.clientY });
+    },
+    [],
+  );
+
   return (
     <>
       <div
         onClick={onSelect}
+        onContextMenu={handleContextMenu}
         className={cn(
           "mobile-deferred-card group relative rounded-xl border bg-card/50 backdrop-blur-sm overflow-hidden transition-all duration-300 flex flex-col shadow-sm hover:shadow-md cursor-pointer",
           isHiddenEffective
@@ -104,6 +147,14 @@ export function CharacterCard({
             canToggleAdminHidden={canToggleAdminHidden}
             adminHidden={Boolean(character.adminHidden)}
             onToggleAdminHidden={onToggleAdminHidden}
+            allFolders={allFolders}
+            canMoveToFolder={canMoveToFolder}
+            onMoveToFolder={onMoveToFolder}
+            contextMenuPosition={contextMenuPosition}
+            onContextMenuOpenChange={(open) => {
+              if (!open) setContextMenuPosition(null);
+            }}
+            characterName={heroName}
           />
         </div>
 
@@ -260,6 +311,12 @@ function CharacterActions({
   canToggleAdminHidden,
   adminHidden,
   onToggleAdminHidden,
+  allFolders,
+  canMoveToFolder,
+  onMoveToFolder,
+  contextMenuPosition,
+  onContextMenuOpenChange,
+  characterName,
 }: {
   isDeleting: boolean;
   onDelete: () => void;
@@ -267,72 +324,202 @@ function CharacterActions({
   canToggleAdminHidden: boolean;
   adminHidden: boolean;
   onToggleAdminHidden?: () => void;
+  allFolders: FolderType[];
+  canMoveToFolder: boolean;
+  onMoveToFolder?: (folderId: string | null) => void;
+  contextMenuPosition: { x: number; y: number } | null;
+  onContextMenuOpenChange: (open: boolean) => void;
+  characterName: string;
 }) {
   return (
     <div className="flex items-center justify-between gap-2 mt-auto pt-3 border-t border-border/40 relative z-10">
+      <span className="hidden text-[9px] font-bold uppercase tracking-widest text-muted-foreground/70 sm:inline">
+        Ações da ficha
+      </span>
+      <CharacterActionMenu
+        characterName={characterName}
+        isDeleting={isDeleting}
+        onDelete={onDelete}
+        onExport={onExport}
+        canToggleAdminHidden={canToggleAdminHidden}
+        adminHidden={adminHidden}
+        onToggleAdminHidden={onToggleAdminHidden}
+        allFolders={allFolders}
+        canMoveToFolder={canMoveToFolder}
+        onMoveToFolder={onMoveToFolder}
+        contextMenuPosition={contextMenuPosition}
+        onContextMenuOpenChange={onContextMenuOpenChange}
+      />
+    </div>
+  );
+}
+
+interface CharacterActionMenuProps {
+  characterName: string;
+  isDeleting: boolean;
+  onDelete: () => void;
+  onExport?: () => void;
+  canToggleAdminHidden: boolean;
+  adminHidden: boolean;
+  onToggleAdminHidden?: () => void;
+  allFolders: FolderType[];
+  canMoveToFolder: boolean;
+  onMoveToFolder?: (folderId: string | null) => void;
+  contextMenuPosition: { x: number; y: number } | null;
+  onContextMenuOpenChange: (open: boolean) => void;
+}
+
+function CharacterActionMenu({
+  characterName,
+  isDeleting,
+  onDelete,
+  onExport,
+  canToggleAdminHidden,
+  adminHidden,
+  onToggleAdminHidden,
+  allFolders,
+  canMoveToFolder,
+  onMoveToFolder,
+  contextMenuPosition,
+  onContextMenuOpenChange,
+}: CharacterActionMenuProps) {
+  const stopPropagation = (event: { stopPropagation: () => void }) =>
+    event.stopPropagation();
+  const runAction = (action: () => void) => (
+    event: { stopPropagation: () => void },
+  ) => {
+    stopPropagation(event);
+    action();
+  };
+
+  const menuItems = (
+    <>
+      <DropdownMenuLabel className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        Ações da ficha
+      </DropdownMenuLabel>
+      {onExport ? (
+        <DropdownMenuItem
+          onPointerDown={stopPropagation}
+          onSelect={runAction(onExport)}
+        >
+          <Download className="text-primary" />
+          Exportar ficha
+        </DropdownMenuItem>
+      ) : null}
+      {canMoveToFolder && onMoveToFolder ? (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger onPointerDown={stopPropagation}>
+            <Move className="text-primary" />
+            Mover para...
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-52">
+            <DropdownMenuItem
+              onPointerDown={stopPropagation}
+              onSelect={runAction(() => onMoveToFolder(null))}
+            >
+              <ChevronRight className="text-muted-foreground" />
+              Sem pasta
+            </DropdownMenuItem>
+            {allFolders.length > 0 ? <DropdownMenuSeparator /> : null}
+            {allFolders.map((folder) => (
+              <DropdownMenuItem
+                key={folder.id}
+                onPointerDown={stopPropagation}
+                onSelect={runAction(() => onMoveToFolder(folder.id))}
+              >
+                <Folder className="text-muted-foreground" />
+                <span className="truncate">{folder.name}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      ) : null}
       {canToggleAdminHidden && onToggleAdminHidden ? (
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleAdminHidden();
-          }}
-          className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 bg-muted/30 hover:bg-muted/60 text-foreground border border-border/50 rounded-lg transition-all duration-200 min-w-0"
-          title={
-            adminHidden
-              ? "Mostrar para outros admins"
-              : "Ocultar de outros admins"
-          }
+        <DropdownMenuItem
+          onPointerDown={stopPropagation}
+          onSelect={runAction(onToggleAdminHidden)}
         >
           {adminHidden ? (
-            <Eye className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <Eye className="text-emerald-500" />
           ) : (
-            <EyeOff className="w-3.5 h-3.5 text-destructive shrink-0" />
+            <EyeOff className="text-destructive" />
           )}
-          <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider truncate">
-            {adminHidden ? "Mostrar" : "Ocultar"}
-          </span>
-        </button>
-      ) : (
-        <span />
-      )}
-      <div className="flex items-center gap-1.5">
-        {onExport ? (
+          {adminHidden ? "Mostrar para admins" : "Ocultar de outros admins"}
+        </DropdownMenuItem>
+      ) : null}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        disabled={isDeleting}
+        variant="destructive"
+        onPointerDown={stopPropagation}
+        onSelect={runAction(onDelete)}
+      >
+        {isDeleting ? (
+          <Loader2 className="animate-spin" />
+        ) : (
+          <Trash2 />
+        )}
+        Eliminar ficha
+      </DropdownMenuItem>
+    </>
+  );
+
+  return (
+    <>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="min-h-9 touch-manipulation gap-1.5 px-2.5 text-xs sm:px-3"
+            aria-label={`Abrir ações da ficha ${characterName}`}
+            onClick={stopPropagation}
+          >
+            {isDeleting ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <MoreVertical className="size-3.5" />
+            )}
+            <span>Mais ações</span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-60"
+          data-character-action-menu="button"
+        >
+          {menuItems}
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <DropdownMenu
+        modal={false}
+        open={Boolean(contextMenuPosition)}
+        onOpenChange={onContextMenuOpenChange}
+      >
+        <DropdownMenuTrigger asChild>
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onExport();
+            tabIndex={-1}
+            aria-hidden="true"
+            data-character-context-trigger="true"
+            className="pointer-events-none fixed z-[-1] size-px opacity-0"
+            style={{
+              left: contextMenuPosition?.x ?? 0,
+              top: contextMenuPosition?.y ?? 0,
             }}
-            className="flex min-h-9 items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/5 px-2 py-1.5 text-primary transition-all duration-200 hover:border-primary/40 hover:bg-primary/10"
-            aria-label="Exportar ficha"
-          >
-            <Download className="size-3.5 shrink-0" />
-            <span className="hidden text-[9px] font-bold uppercase tracking-wider sm:inline-block">
-              Exportar ficha
-            </span>
-          </button>
-        ) : null}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete();
-          }}
-          disabled={isDeleting}
-          className="flex min-h-9 items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 bg-destructive/5 hover:bg-destructive/10 text-destructive border border-destructive/20 hover:border-destructive/40 rounded-lg transition-all duration-200 disabled:opacity-50 group/del shrink-0"
+          />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          sideOffset={0}
+          className="w-60"
+          data-character-action-menu="context"
         >
-          {isDeleting ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-          ) : (
-            <>
-              <Trash2 className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider hidden sm:inline-block">
-                Eliminar
-              </span>
-            </>
-          )}
-        </button>
-      </div>
-    </div>
+          {menuItems}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   );
 }

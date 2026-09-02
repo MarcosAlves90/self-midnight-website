@@ -1,5 +1,258 @@
 import { CHARACTER_PACK_FORMAT, CURRENT_CHARACTER_PACK_VERSION } from "./constants";
-import type { CharacterPack } from "./types";
+import type {
+  CharacterPack,
+  CharacterPackAiGuide,
+  CharacterPackGuideEntry,
+} from "./types";
+
+const guideEntry = (
+  description: string,
+  options: Partial<Omit<CharacterPackGuideEntry, "description">> = {},
+): CharacterPackGuideEntry => ({
+  type: options.type ?? "object",
+  description,
+  ...options,
+});
+
+const exampleIdentity = {
+  name: "Aline Duarte",
+  heroName: "Sentinela",
+  alternateIdentity: "",
+  gender: "Mulher",
+  age: "28",
+  height: "1,72 m",
+  weight: "65 kg",
+  eyes: "Castanhos",
+  hair: "Pretos",
+  groupAffiliation: "Guardiões da Aurora",
+  baseOfOperations: "São Paulo",
+  powerOrigin: "Tecnologia experimental",
+  motivation: "Proteger pessoas vulneráveis",
+  placeOfBirth: "Campinas, SP",
+  occupation: "Engenheira",
+  favoriteColor: "Azul",
+  profileImage: "https://images.example.com/aline-duarte.png",
+  imagePosition: 50,
+  history: "Aline desenvolveu um exotraje para resgates urbanos.",
+  complications: [
+    { name: "Identidade secreta", description: "Precisa proteger sua família." },
+  ],
+};
+
+const minimalExample = {
+  format: CHARACTER_PACK_FORMAT,
+  version: CURRENT_CHARACTER_PACK_VERSION,
+  folders: [],
+  characters: [
+    {
+      identity: exampleIdentity,
+      attributes: { FOR: 2, VIG: 2, AGI: 3, DES: 3, LUT: 2, INT: 4, PRO: 3, PRE: 3 },
+      skills: [
+        { id: "ACRO", value: 4, others: 0 },
+        { id: "INVESTIGACAO", value: 6, others: 0 },
+      ],
+      powers: [],
+      status: { powerLevel: 10, extraPoints: 0 },
+      defenses: { aparar: 2, esquiva: 3, fortitude: 2, resistencia: 2, vontade: 3 },
+      customDescriptors: ["Exotraje", "Treinamento tático"],
+    },
+  ],
+};
+
+const powerExample = {
+  ...minimalExample,
+  characters: [
+    {
+      ...minimalExample.characters[0],
+      powers: [
+        {
+          id: "power-1",
+          name: "Rajada ígnea",
+          rank: 5,
+          descriptors: ["fogo", "energia"],
+          effects: [
+            {
+              id: "effect-1",
+              name: "Dano",
+              baseCost: 2,
+              description: "Causa dano à distância.",
+              category: "ataque",
+              action: "padrao",
+              range: "distancia",
+              duration: "instantaneo",
+            },
+          ],
+          modifiers: [
+            {
+              id: "modifier-1",
+              modifierId: "modifier-1",
+              modifier: {
+                id: "modifier-1",
+                name: "Penetrante",
+                type: "extra",
+                costPerRank: 1,
+                description: "Melhora a capacidade de atravessar resistência.",
+              },
+              appliesTo: ["effect-1"],
+            },
+          ],
+          effectOptions: { "effect-1": { rank: 5, ppCost: 10 } },
+          notes: "Descreva aqui limitações narrativas ou regras especiais.",
+        },
+      ],
+    },
+  ],
+};
+
+const folderedExample = {
+  ...minimalExample,
+  folders: [
+    { key: "jogadores", name: "Personagens dos jogadores", parentKey: null },
+    { key: "jogadores-grupo-a", name: "Grupo A", parentKey: "jogadores" },
+  ],
+  characters: minimalExample.characters.map((character) => ({
+    ...character,
+    folderKey: "jogadores-grupo-a",
+  })),
+};
+
+const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
+  role: "Você é um editor de fichas para a plataforma Midnight. Gere dados de personagens compatíveis com o formato midnight.character-pack.",
+  objective: "Transformar uma descrição de personagem em uma ou mais fichas completas, importáveis e legíveis por humanos, preservando as regras e os identificadores definidos neste guia.",
+  workflow: [
+    "1. Comece pelo JSON do modelo e preserve exatamente os campos format e version.",
+    "2. Decida se haverá pastas. Cada pasta recebe uma key estável, sem espaços ou acentos, e parentKey aponta para a key da pasta pai ou é null.",
+    "3. Para cada personagem, preencha identity. name e heroName são obrigatórios; os demais campos de texto podem ser vazios quando a informação não existir.",
+    "4. Preencha attributes usando os IDs oficiais (FOR, VIG, AGI, DES, LUT, INT, PRO e PRE). Informe somente o valor numérico de cada atributo.",
+    "5. Preencha skills usando os IDs oficiais. Para uma especialização, use um ID próprio, parentId com o ID da perícia-modelo e specialization com o nome da especialização.",
+    "6. Modele cada poder com um id local único, effects, modifiers, descriptors e rank. Use effectOptions para configurar a graduação ou opções de um efeito.",
+    "7. Preencha status, defenses e customDescriptors. Inclua defenses mesmo que todos os valores sejam zero para deixar a intenção explícita.",
+    "8. Valide referências: todo folderKey deve existir em folders; todo parentKey deve existir em folders; todo appliesTo e toda chave de effectOptions deve apontar para um efeito do mesmo poder.",
+    "9. Remova comentários, markdown e texto fora do objeto. A resposta final deve ser somente um JSON válido pronto para colar no importador.",
+  ],
+  rules: [
+    "Retorne somente JSON; não envolva o conteúdo em ```json e não inclua explicações antes ou depois.",
+    "Não invente nem copie dados de runtime: não envie id de personagem, userId, folderId, createdAt, updatedAt, version numérica de sincronização ou adminHidden.",
+    "format deve ser midnight.character-pack e version deve ser 1. Não altere esses valores ao preencher o modelo.",
+    "IDs de pasta, poder, efeito e modificador são referências locais do arquivo. Eles podem ser criados pela IA, mas devem ser únicos dentro do escopo e permanecer consistentes nas referências.",
+    "Use somente URLs HTTP ou HTTPS em identity.profileImage e power.image.url. Para não usar imagem, remova profileImage em vez de usar caminho local, data URL ou arquivo do computador.",
+    "imagePosition é opcional e representa uma porcentagem de 0 a 100 para o recorte vertical da imagem do personagem.",
+    "Não transforme números em strings. attributes, valores de skills, rank, baseCost, costPerRank e defenses devem ser números.",
+    "Não acrescente perícias arbitrárias à lista principal: use os IDs oficiais descritos no guia. Perícias personalizadas devem ser especializações com parentId e specialization.",
+    "Uma perícia ausente equivale a valor 0 na importação. Ainda assim, inclua as perícias relevantes para tornar o arquivo claro para uma pessoa.",
+    "Em modifiers, modifierId deve ser igual a modifier.id. Use appliesTo somente com IDs presentes em effects; omita-o quando o modificador vale para o poder inteiro.",
+    "Em effectOptions, cada chave deve ser um ID presente em effects. alternatives usa recursivamente a mesma estrutura de Power e pode ser omitido.",
+    "Mantenha campos desconhecidos em extensions para futuras versões, sem sobrescrever campos oficiais. A plataforma migra versões antigas quando houver uma migração disponível.",
+    "Não inclua meta.aiGuide no arquivo final se estiver gerando uma ficha a partir deste modelo; ele é documentação e é ignorado na criação da ficha.",
+  ],
+  fieldReference: {
+    format: guideEntry("Identificador fixo do formato. Deve ser exatamente midnight.character-pack.", { required: true, example: '"midnight.character-pack"' }),
+    version: guideEntry("Versão do contrato do arquivo. O modelo atual usa o número 1.", { required: true, example: "1" }),
+    meta: guideEntry("Metadados opcionais para humanos e agentes. template identifica o arquivo de modelo; aiGuide documenta o contrato e não vira conteúdo da ficha.", { example: '{ "title": "Meu pacote" }', fields: {
+      title: guideEntry("Título legível do pacote.", { type: "string", example: '"Personagens da campanha"' }),
+      description: guideEntry("Descrição livre do pacote.", { type: "string" }),
+      template: guideEntry("Use true somente em modelos distribuídos para preenchimento.", { type: "boolean", example: "true" }),
+      aiGuide: guideEntry("Guia estruturado para agentes que precisam produzir ou editar o arquivo.", { type: "object" }),
+    }}),
+    folders: guideEntry("Lista de pastas. Pode ser vazia. A ordem não importa, mas parentKey deve apontar para uma pasta existente.", { required: true, example: '[{ "key": "aliados", "name": "Aliados", "parentKey": null }]', fields: {
+      key: guideEntry("Identificador local estável da pasta. Use letras, números, hífen ou underscore; não o ID interno do banco.", { type: "string", required: true, example: '"aliados"' }),
+      name: guideEntry("Nome exibido da pasta.", { type: "string", required: true, example: '"Aliados"' }),
+      parentKey: guideEntry("Key da pasta pai ou null para uma pasta na raiz.", { type: "string|null", required: true, example: 'null' }),
+    }}),
+    characters: guideEntry("Lista de personagens a importar. Deve conter ao menos um item.", { required: true, example: '[{ "identity": { "name": "Aline Duarte", "heroName": "Sentinela" } }]', fields: {
+      folderKey: guideEntry("Key de uma pasta existente. Omita o campo para deixar o personagem na raiz.", { type: "string", example: '"aliados"' }),
+      identity: guideEntry("Identidade civil, heroica, visual e narrativa do personagem.", { type: "object", required: true }),
+      attributes: guideEntry("Mapa de ID oficial para valor numérico do atributo. Valores ausentes são tratados como 0.", { type: "object", required: true, example: '{ "FOR": 4, "AGI": 6 }' }),
+      skills: guideEntry("Perícias treinadas ou com bônus. Cada item usa um ID oficial e valores numéricos.", { type: "array", required: true, example: '[{ "id": "ACRO", "value": 4, "others": 0 }]' }),
+      powers: guideEntry("Poderes e seus efeitos, modificadores, descritores e alternativas.", { type: "array", required: true }),
+      status: guideEntry("Estado e pontos da ficha. Preserve powerLevel e extraPoints; outros campos podem ser mantidos para extensões compatíveis.", { type: "object", required: true, example: '{ "powerLevel": 10, "extraPoints": 0 }' }),
+      defenses: guideEntry("Pontos investidos nas cinco defesas ajustáveis.", { type: "object", example: '{ "aparar": 2, "esquiva": 3, "fortitude": 2, "resistencia": 2, "vontade": 3 }', fields: {
+        aparar: guideEntry("Defesa contra ataques corpo a corpo.", { type: "number", example: "2" }),
+        esquiva: guideEntry("Defesa contra ataques à distância.", { type: "number", example: "3" }),
+        fortitude: guideEntry("Pontos investidos na defesa Fortitude.", { type: "number", example: "2" }),
+        resistencia: guideEntry("Pontos investidos na defesa Resistência.", { type: "number", example: "2" }),
+        vontade: guideEntry("Defesa contra efeitos mentais.", { type: "number", example: "3" }),
+      }}),
+      customDescriptors: guideEntry("Lista de descritores livres que não são efeitos de poder.", { type: "array", required: true, example: '["Exotraje", "Treinamento tático"]' }),
+    }}),
+    identity: guideEntry("Objeto obrigatório dentro de cada personagem. name e heroName não podem ficar vazios.", { type: "object", required: true, fields: {
+      name: guideEntry("Nome civil do personagem.", { type: "string", required: true, example: '"Aline Duarte"' }),
+      heroName: guideEntry("Nome heroico ou codinome.", { type: "string", required: true, example: '"Sentinela"' }),
+      alternateIdentity: guideEntry("Identidade alternativa, se houver.", { type: "string" }),
+      gender: guideEntry("Gênero ou descrição de gênero.", { type: "string" }),
+      age: guideEntry("Idade como texto, para aceitar expressões como \"desconhecida\".", { type: "string" }),
+      height: guideEntry("Altura como texto.", { type: "string" }),
+      weight: guideEntry("Peso como texto.", { type: "string" }),
+      eyes: guideEntry("Descrição dos olhos.", { type: "string" }),
+      hair: guideEntry("Descrição do cabelo.", { type: "string" }),
+      groupAffiliation: guideEntry("Grupo, equipe ou organização.", { type: "string" }),
+      baseOfOperations: guideEntry("Base de operações.", { type: "string" }),
+      powerOrigin: guideEntry("Origem dos poderes ou capacidades.", { type: "string" }),
+      motivation: guideEntry("Motivação principal.", { type: "string" }),
+      placeOfBirth: guideEntry("Local de nascimento.", { type: "string" }),
+      occupation: guideEntry("Profissão ou ocupação.", { type: "string" }),
+      favoriteColor: guideEntry("Cor favorita.", { type: "string" }),
+      profileImage: guideEntry("URL opcional da imagem do personagem; somente HTTP ou HTTPS.", { type: "string", example: '"https://images.example.com/personagem.png"' }),
+      imagePosition: guideEntry("Posição vertical do recorte da imagem, de 0 a 100.", { type: "number", example: "50" }),
+      history: guideEntry("História, origem e contexto narrativo.", { type: "string" }),
+      complications: guideEntry("Complicações narrativas; cada item tem name e description.", { type: "array", required: true, example: '[{ "name": "Identidade secreta", "description": "Protege a família." }]', fields: {
+        name: guideEntry("Nome curto da complicação.", { type: "string", required: true }),
+        description: guideEntry("Descrição da complicação.", { type: "string", required: true }),
+      }}),
+    }}),
+    attributes: guideEntry("Mapa esparso de atributos oficiais. Os IDs são FOR Força, VIG Vigor, AGI Agilidade, DES Destreza, LUT Luta, INT Intelecto, PRO Prontidão e PRE Presença.", { type: "object", required: true, allowedValues: ["FOR", "VIG", "AGI", "DES", "LUT", "INT", "PRO", "PRE"] }),
+    skills: guideEntry("Lista esparsa de perícias. A aplicação completa as perícias oficiais ausentes com valor 0.", { type: "array", required: true, fields: {
+      id: guideEntry("ID oficial da perícia, como ACRO, ATLETISMO, INVESTIGACAO ou TECNOLOGIA.", { type: "string", required: true }),
+      value: guideEntry("Bônus/graduações da perícia.", { type: "number", required: true, example: "4" }),
+      others: guideEntry("Bônus adicional ou circunstancial.", { type: "number", required: true, example: "0" }),
+      parentId: guideEntry("ID da perícia-modelo quando o item for uma especialização.", { type: "string", example: '"ESPECIALIDADE"' }),
+      specialization: guideEntry("Nome da especialização, usado junto com parentId.", { type: "string", example: '"Medicina"' }),
+    }}),
+    powers: guideEntry("Lista de poderes. Cada poder é independente e pode ter alternativas.", { type: "array", required: true, example: '{ "id": "power-1", "name": "Rajada ígnea", "rank": 5, "descriptors": ["fogo"], "effects": [], "modifiers": [] }', fields: {
+      id: guideEntry("ID local único do poder; use-o apenas para identificar o poder no arquivo.", { type: "string", required: true, example: '"power-1"' }),
+      name: guideEntry("Nome exibido do poder.", { type: "string", required: true }),
+      primaryArrangementName: guideEntry("Nome opcional do arranjo principal.", { type: "string" }),
+      effects: guideEntry("Efeitos que compõem o poder. Os IDs são usados por effectOptions e appliesTo.", { type: "array", required: true }),
+      rank: guideEntry("Graduação geral do poder, de 0 a 9999.", { type: "number", required: true, example: "5" }),
+      descriptors: guideEntry("Descritores temáticos do poder.", { type: "array", required: true, example: '["fogo", "energia"]' }),
+      modifiers: guideEntry("Modificadores extras ou falhas. modifierId deve ser igual a modifier.id.", { type: "array", required: true }),
+      notes: guideEntry("Observações livres sobre o poder.", { type: "string" }),
+      effectOptions: guideEntry("Mapa de opções por effect.id, como rank, ppCost, customName, action, range ou duration.", { type: "object", example: '{ "effect-1": { "rank": 5, "ppCost": 10 } }' }),
+      alternatives: guideEntry("Arranjos alternativos usando a mesma estrutura de poder; omita quando não houver.", { type: "array" }),
+      image: guideEntry("Imagem opcional do poder. url deve ser HTTP/HTTPS; publicId é mantido para compatibilidade do recurso.", { type: "object" }),
+    }}),
+    effects: guideEntry("Cada efeito precisa de id, name, baseCost, description, category, action, range e duration. IDs são locais ao poder.", { type: "object", fields: {
+      id: guideEntry("ID local do efeito.", { type: "string", required: true, example: '"effect-1"' }),
+      name: guideEntry("Nome do efeito.", { type: "string", required: true }),
+      baseCost: guideEntry("Custo base por graduação.", { type: "number", required: true }),
+      description: guideEntry("Descrição do efeito.", { type: "string", required: true }),
+      category: guideEntry("Categoria do efeito.", { type: "string", required: true, allowedValues: ["ataque", "controle", "defesa", "geral", "movimento", "sensorial"] }),
+      action: guideEntry("Tipo de ação.", { type: "string", required: true, allowedValues: ["padrao", "movimento", "livre", "reacao", "nenhuma"] }),
+      range: guideEntry("Alcance.", { type: "string", required: true, allowedValues: ["pessoal", "perto", "distancia", "percepcao", "graduacao"] }),
+      duration: guideEntry("Duração.", { type: "string", required: true, allowedValues: ["instantaneo", "concentracao", "sustentado", "continuo", "permanente"] }),
+    }}),
+    modifiers: guideEntry("Modificador aplicado a um poder. Pode ser extra ou falha.", { type: "object", fields: {
+      id: guideEntry("ID local da instância do modificador.", { type: "string", required: true }),
+      modifierId: guideEntry("Deve ser igual ao id do objeto modifier.", { type: "string", required: true }),
+      modifier: guideEntry("Definição do modificador, com name, type, costPerRank e description.", { type: "object", required: true }),
+      customDescription: guideEntry("Descrição específica desta aplicação.", { type: "string" }),
+      options: guideEntry("Opções adicionais do modificador.", { type: "object" }),
+      appliesTo: guideEntry("Lista opcional de effect.id aos quais o modificador se aplica.", { type: "array", example: '["effect-1"]' }),
+    }}),
+    status: guideEntry("Objeto livre de status, com powerLevel e extraPoints como campos principais.", { type: "object", required: true, fields: {
+      powerLevel: guideEntry("Nível de poder da ficha.", { type: "number", required: true, example: "10" }),
+      extraPoints: guideEntry("Pontos extras disponíveis.", { type: "number", required: true, example: "0" }),
+    }}),
+    defenses: guideEntry("Defesas ajustáveis e seus pontos investidos. Omitir equivale a zero em todos os campos.", { type: "object" }),
+    customDescriptors: guideEntry("Descritores narrativos gerais da ficha, fora dos poderes.", { type: "array", required: true }),
+    extensions: guideEntry("Objeto reservado para campos de futuras versões ou integrações. Não use extensions para substituir campos oficiais.", { type: "object" }),
+  },
+  examples: {
+    minimal: JSON.stringify(minimalExample, null, 2),
+    foldered: JSON.stringify(folderedExample, null, 2),
+    power: JSON.stringify(powerExample, null, 2),
+  },
+};
 
 export function createCharacterPackTemplate(): CharacterPack {
   return {
@@ -8,7 +261,8 @@ export function createCharacterPackTemplate(): CharacterPack {
     meta: {
       template: true,
       title: "Modelo de personagem Midnight",
-      description: "Preencha os campos em Português com os dados do personagem. Mantenha format e version, use apenas URLs HTTP ou HTTPS para imagens e não adicione IDs internos.",
+      description: "Preencha este JSON em Português com os dados de um ou mais personagens. O campo meta.aiGuide contém o contrato detalhado, os IDs oficiais e exemplos para agentes de IA. Mantenha format e version, use apenas URLs HTTP ou HTTPS para imagens e não adicione IDs internos.",
+      aiGuide: CHARACTER_PACK_AI_GUIDE,
     },
     folders: [],
     characters: [{

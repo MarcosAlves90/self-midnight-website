@@ -1,9 +1,24 @@
 "use client";
 
 import React from "react";
-import { Download, FileJson, FolderPlus, PlusCircle, Upload } from "lucide-react";
+import {
+  Download,
+  FileJson,
+  FolderPlus,
+  MoreHorizontal,
+  PlusCircle,
+  Upload,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 interface GalleryActionsProps {
   isAdminMode: boolean;
@@ -32,36 +47,42 @@ export const GalleryActions = React.memo(function GalleryActions({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={onImport}
-        className={disabledClassName}
-        disabled={isDisabled}
-      >
-        <Upload className="w-4 h-4 mr-2" />
-        Importar fichas
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={onExport}
-        className={disabledClassName}
-        disabled={isDisabled}
-      >
-        <FileJson className="w-4 h-4 mr-2" />
-        Exportar galeria
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={onDownloadTemplate}
-        className={disabledClassName}
-        disabled={isDisabled}
-      >
-        <Download className="w-4 h-4 mr-2" />
-        Baixar modelo para IA
-      </Button>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="outline"
+            size="sm"
+            className={cn(disabledClassName, "touch-manipulation")}
+            disabled={isDisabled}
+            aria-label="Abrir ferramentas da galeria"
+          >
+            <MoreHorizontal className="size-4" />
+            <span>Ferramentas</span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-64"
+          data-gallery-tools-menu="true"
+        >
+          <DropdownMenuLabel className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Intercâmbio de fichas
+          </DropdownMenuLabel>
+          <DropdownMenuItem onSelect={onImport}>
+            <Upload className="text-primary" />
+            Importar fichas
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onExport}>
+            <FileJson className="text-primary" />
+            Exportar galeria
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={onDownloadTemplate}>
+            <Download className="text-primary" />
+            Baixar modelo para IA
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <Button
         variant="outline"
         size="sm"

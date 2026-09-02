@@ -25,4 +25,25 @@ describe("character pack template", () => {
     expect(first.characters[0]).not.toHaveProperty("id");
     expect(first.characters[0].identity).not.toHaveProperty("id");
   });
+
+  it("teaches an offline AI how to fill every supported part of the pack", () => {
+    const guide = createCharacterPackTemplate().meta?.aiGuide;
+
+    expect(guide?.workflow.length).toBeGreaterThanOrEqual(5);
+    expect(guide?.rules.join(" ")).toContain("ID");
+    expect(guide?.fieldReference.identity.fields?.heroName?.description).toContain(
+      "codinome",
+    );
+    expect(guide?.fieldReference.powers.example).toContain("effects");
+    expect(guide?.examples.minimal).toContain("characters");
+    expect(guide?.examples.foldered).toContain("folderKey");
+  });
+
+  it("ships valid examples for the main authoring scenarios", () => {
+    const examples = createCharacterPackTemplate().meta?.aiGuide?.examples ?? {};
+
+    for (const source of Object.values(examples)) {
+      expect(parseCharacterPack(source)).toMatchObject({ ok: true });
+    }
+  });
 });
