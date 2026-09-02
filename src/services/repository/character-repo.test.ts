@@ -1,0 +1,212 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { CharacterImportPlan } from "@/lib/character-exchange";
+
+const firestore = vi.hoisted(() => {
+  let nextId = 0;
+  const writes: Array<{
+    ref: { id: string };
+    payload: Record<string, unknown>;
+  }> = [];
+  let writesAtCommit: Array<{
+    ref: { id: string };
+    payload: Record<string, unknown>;
+  }> = [];
+  const set = vi.fn((ref: { id: string }, payload: Record<string, unknown>) => {
+    writes.push({ ref, payload });
+  });
+  const commit = vi.fn(async () => {
+    writesAtCommit = [...writes];
+  });
+
+  return {
+    collection: vi.fn((...path: unknown[]) => ({ path })),
+    doc: vi.fn((_parent: unknown, ...path: string[]) => ({
+      id: path.at(-1) ?? `generated-${++nextId}`,
+    })),
+    writeBatch: vi.fn(() => ({ set, commit })),
+    set,
+    commit,
+    get writesAtCommit() {
+      return writesAtCommit;
+    },
+    reset() {
+      nextId = 0;
+      writes.length = 0;
+      writesAtCommit = [];
+      vi.clearAllMocks();
+    },
+  };
+});
+
+vi.mock("@/lib/firebase", () => ({ db: {} }));
+vi.mock("firebase/firestore", () => ({
+  collection: firestore.collection,
+  deleteDoc: vi.fn(),
+  doc: firestore.doc,
+  getDoc: vi.fn(),
+  getDocs: vi.fn(),
+  limit: vi.fn(),
+  onSnapshot: vi.fn(),
+  orderBy: vi.fn(),
+  query: vi.fn(),
+  setDoc: vi.fn(),
+  updateDoc: vi.fn(),
+  writeBatch: firestore.writeBatch,
+}));
+
+import { FirebaseCharacterRepository } from "./character-repo";
+
+function importPlan(): CharacterImportPlan {
+  return {
+    folders: [
+      { key: "root", name: "Root", parentKey: null },
+      { key: "child", name: "Child", parentKey: "root" },
+    ],
+    characters: [
+      {
+        folderKey: "child",
+        data: {
+          identity: {
+            name: "Civil",
+            heroName: "Hero",
+            alternateIdentity: "",
+            gender: "",
+            age: "",
+            height: "",
+            weight: "",
+            eyes: "",
+            hair: "",
+            groupAffiliation: "",
+            baseOfOperations: "",
+            powerOrigin: "",
+            motivation: "",
+            placeOfBirth: "",
+            occupation: "",
+            favoriteColor: "#1e3a8a",
+            profileImage: "https://images.example/hero.png",
+            imagePosition: 42,
+            history: "",
+            complications: [],
+          },
+          attributes: [],
+          skills: [],
+          powers: [
+            {
+              id: "external-power",
+              image: "https://images.example/power.png",
+              alternatives: [
+                {
+                  id: "external-alternative",
+                  image: "https://images.example/alt.png",
+                },
+              ],
+            },
+          ] as never,
+          status: { powerLevel: 10, extraPoints: 0 },
+          defenses: {
+            aparar: 0,
+            esquiva: 0,
+            fortitude: 0,
+            resistencia: 0,
+            vontade: 0,
+          },
+          customDescriptors: [],
+        },
+      },
+    ],
+  };
+}
+
+describe("FirebaseCharacterRepository character-pack imports", () => {
+  beforeEach(() => firestore.reset());
+
+  it("prepares every write before one commit and persists only portable character data", async () => {
+    const plan = importPlan();
+    const sourceCreatedAt = new Date("2000-01-01T00:00:00.000Z");
+    Object.assign(plan.characters[0].data, {
+      id: "external-character",
+      userId: "external-user",
+      createdAt: sourceCreatedAt,
+      updatedAt: sourceCreatedAt,
+      version: 99,
+      adminHidden: true,
+    });
+    Object.assign(
+      plan.characters[0].data.identity as unknown as Record<string, unknown>,
+      {
+        runtimeMetadata: "do-not-persist",
+      },
+    );
+
+    const result = await new FirebaseCharacterRepository(
+      "target-user",
+    ).importCharacterPack(plan);
+
+    expect(firestore.commit).toHaveBeenCalledOnce();
+    expect(firestore.writesAtCommit).toHaveLength(3);
+    expect(firestore.set).toHaveBeenCalledTimes(3);
+    const root = firestore.writesAtCommit.find(
+      ({ payload }) => payload.name === "Root",
+    );
+    const child = firestore.writesAtCommit.find(
+      ({ payload }) => payload.name === "Child",
+    );
+    const character = firestore.writesAtCommit.find(
+      ({ payload }) =>
+        (payload.identity as { heroName?: string } | undefined)?.heroName ===
+        "Hero",
+    );
+
+    expect(child?.payload.parentId).toBe(root?.ref.id);
+    expect(result.folderIds).toEqual({
+      root: root?.ref.id,
+      child: child?.ref.id,
+    });
+    expect(character?.payload).toMatchObject({
+      id: result.characterIds[0],
+      userId: "target-user",
+      version: 1,
+      adminHidden: false,
+      folderId: child?.ref.id,
+      identity: {
+        profileImage: "https://images.example/hero.png",
+        imagePosition: 42,
+      },
+    });
+    expect(character?.payload.createdAt).not.toBe(sourceCreatedAt);
+    expect(character?.payload).not.toHaveProperty("runtimeMetadata");
+    expect(character?.payload.identity).not.toHaveProperty("runtimeMetadata");
+    expect(character?.payload.powers).toEqual([
+      { id: "external-power", alternatives: [{ id: "external-alternative" }] },
+    ]);
+  });
+
+  it.each([
+    [
+      "folder",
+      {
+        folders: [{ key: "child", name: "Child", parentKey: "missing" }],
+        characters: [],
+      },
+    ],
+    [
+      "character",
+      {
+        folders: [],
+        characters: [{ ...importPlan().characters[0], folderKey: "missing" }],
+      },
+    ],
+  ] satisfies Array<[string, CharacterImportPlan]>)(
+    "does not commit an invalid %s mapping",
+    async (_kind, plan) => {
+      await expect(
+        new FirebaseCharacterRepository("target-user").importCharacterPack(
+          plan,
+        ),
+      ).rejects.toThrow("Invalid import plan");
+
+      expect(firestore.writeBatch).not.toHaveBeenCalled();
+      expect(firestore.commit).not.toHaveBeenCalled();
+    },
+  );
+});

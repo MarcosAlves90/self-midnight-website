@@ -33,6 +33,7 @@ import type {
   CharacterImportPlan,
   CharacterImportResult,
 } from "@/lib/character-exchange";
+import { sanitizeImportedIdentity } from "@/lib/character-exchange";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 
@@ -489,7 +490,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       updatedAt: now,
       version: 1,
       adminHidden: options.importMode ? false : (data.adminHidden ?? false),
-      identity: normalizeIdentity(data.identity),
+      identity: this.normalizeCharacterIdentity(data, options.importMode),
       attributes: serializeAttributes(
         (data.attributes as Attribute[]) ?? INITIAL_ATTRIBUTES,
       ),
@@ -543,6 +544,14 @@ export class FirebaseCharacterRepository implements CharacterRepository {
         this.stripPowerImages(item),
       ]),
     );
+  }
+
+  private normalizeCharacterIdentity(
+    data: Partial<CharacterData>,
+    importMode: boolean | undefined,
+  ) {
+    const identity = normalizeIdentity(data.identity);
+    return importMode ? sanitizeImportedIdentity(identity) : identity;
   }
 
   private applySerializedPayload(
