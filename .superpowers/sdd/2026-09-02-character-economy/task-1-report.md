@@ -73,3 +73,26 @@ Os comandos emitiram apenas os avisos preexistentes de depreciação do Vite/Nod
 ### Preocupações
 
 - A identificação de nomes e máximos segue o conjunto documentado no material de pesquisa disponível; efeitos detalhados e pré-requisitos continuam deliberadamente fora do catálogo editorial.
+
+## Fix round 2
+
+### Alterações
+
+- `src/modules/advantages/catalog.ts`: a superfície exportada agora usa `AdvantageCatalog`, com chaves conhecidas e índice explícito `AdvantageDefinition | undefined`; `getAdvantageDefinition` mantém a mesma união segura.
+- `src/modules/advantages/catalog.ts`: restaurado o ID persistido `ferramentas_aprimoradas`, preservando compatibilidade com fichas existentes e mantendo também `ferramentas_improvisadas`.
+- `src/modules/advantages/catalog.test.ts`: adicionada cobertura de acesso direto desconhecido e regressão para `ferramentas_aprimoradas`.
+
+### Comandos e resultados exatos
+
+- `npm test -- --run src/modules/advantages/catalog.test.ts` — passou: 1 arquivo, 5 testes.
+- `npm run type` — passou: `tsc --noEmit` sem erros.
+- `npm test` — passou: 33 arquivos, 96 testes.
+
+Os comandos emitiram somente os avisos preexistentes de depreciação do Vite/Node.
+
+### Self-review
+
+- Alterados apenas `src/modules/advantages/catalog.ts`, `src/modules/advantages/catalog.test.ts` e este relatório.
+- O lookup de ID arbitrário é explicitamente opcional no contrato público e foi verificado em runtime como `undefined`.
+- O ID legado `ferramentas_aprimoradas` resolve para uma definição válida e não foi removido do catálogo.
+- Os documentos não commitados em `docs/superpowers/specs/2026-09-02-character-economy-design.md` e `docs/superpowers/plans/2026-09-02-character-economy.md` foram preservados e excluídos do commit.

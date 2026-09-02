@@ -39,6 +39,8 @@ describe("catálogo de vantagens", () => {
   it("centraliza busca e valida a definição básica", () => {
     expect(getAdvantageDefinition("sorte")).toBe(advantageCatalog.sorte);
     expect(getAdvantageDefinition("inexistente")).toBeUndefined();
+    expect(advantageCatalog["inexistente"]).toBeUndefined();
+    expect(getAdvantageDefinition("ferramentas_aprimoradas")).toBe(advantageCatalog.ferramentas_aprimoradas);
     expect(validateAdvantageDefinition(advantageCatalog.sorte)).toEqual({ valid: true });
     expect(validateAdvantageDefinition({ ...advantageCatalog.sorte, costPerRank: 2 } as unknown as typeof advantageCatalog.sorte)).toEqual({
       valid: false,
