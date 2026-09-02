@@ -43,6 +43,24 @@ import type { CharacterImportPlan } from "@/lib/character-exchange";
 import type { CharacterDocument } from "@/lib/types/character";
 import React from "react";
 
+export function getVisibleGalleryExportSelection(
+  characters: CharacterDocument[],
+  folders: Folder[],
+  isViewingOtherUser: boolean,
+  isFolderHidden: (id: string | null | undefined) => boolean,
+): { characters: CharacterDocument[]; folders: Folder[] } {
+  if (!isViewingOtherUser) return { characters, folders };
+
+  return {
+    characters: characters.filter(
+      (character) =>
+        !character.adminHidden &&
+        !isFolderHidden(character.folderId ?? null),
+    ),
+    folders: folders.filter((folder) => !isFolderHidden(folder.id)),
+  };
+}
+
 const CharacterGallery = React.memo(function CharacterGallery() {
   const { user } = useAuth();
   const gallery = useGallery();
@@ -102,30 +120,6 @@ const CharacterGallery = React.memo(function CharacterGallery() {
       "modelo-ficha-midnight-ia.json",
     );
   }, []);
-  const handleExportCharacter = useCallback(
-    (character: CharacterDocument) => {
-      downloadCharacterPack(
-        exportCharacterPack({ characters: [character], folders }),
-        `midnight-ficha-${character.id}.json`,
-      );
-    },
-    [folders],
-  );
-  const handleExportGallery = useCallback(() => {
-    if (characters.length === 0) {
-      toast.info("Não há fichas para exportar nesta galeria.");
-      return;
-    }
-
-    downloadCharacterPack(
-      exportCharacterPack({
-        characters,
-        folders,
-        includeAllFolders: true,
-      }),
-      `midnight-fichas-${new Date().toISOString().slice(0, 10)}.json`,
-    );
-  }, [characters, folders]);
   const handleImport = useCallback(
     async (plan: CharacterImportPlan) => {
       const result = await handleImportCharacterPack(plan);
@@ -217,8 +211,20 @@ const CharacterGallery = React.memo(function CharacterGallery() {
     [folders],
   );
 
-  const isViewingOtherUser =
-    isAdminMode && targetUserId && targetUserId !== ownUserId;
+  const isViewingOtherUser = Boolean(
+    isAdminMode && targetUserId && targetUserId !== ownUserId,
+  );
+
+  const visibleGalleryData = useMemo(
+    () =>
+      getVisibleGalleryExportSelection(
+        characters,
+        folders,
+        isViewingOtherUser,
+        folderVisibility.isHidden,
+      ),
+    [characters, folders, isViewingOtherUser, folderVisibility],
+  );
 
   // Se a pasta atual estiver oculta para admins, volta para a raiz
   React.useEffect(() => {
@@ -236,44 +242,62 @@ const CharacterGallery = React.memo(function CharacterGallery() {
   const filteredFolders = useMemo(() => {
     if (isAdminMode && !targetUserId) return [];
     const q = searchQuery.toLowerCase();
-    return folders.filter(
+    return visibleGalleryData.folders.filter(
       (f) =>
-        (!isViewingOtherUser || !folderVisibility.isHidden(f.id)) &&
         f.name.toLowerCase().includes(q) &&
         (f.parentId || null) === currentFolderId,
     );
   }, [
-    folders,
     searchQuery,
     currentFolderId,
     isAdminMode,
     targetUserId,
-    folderVisibility,
-    isViewingOtherUser,
+    visibleGalleryData,
   ]);
   const filteredCharacters = useMemo(() => {
     if (isAdminMode && !targetUserId) return [];
     const q = searchQuery.toLowerCase();
-    const isViewingOtherUser =
-      isAdminMode && targetUserId && targetUserId !== ownUserId;
-    return characters.filter(
+    return visibleGalleryData.characters.filter(
       (char) =>
-        (!isViewingOtherUser || !char.adminHidden) &&
-        (!isViewingOtherUser ||
-          !folderVisibility.isHidden(char.folderId ?? null)) &&
         (char.identity.name.toLowerCase().includes(q) ||
           char.identity.heroName.toLowerCase().includes(q)) &&
         (char.folderId || null) === currentFolderId,
     );
   }, [
-    characters,
     searchQuery,
     currentFolderId,
     isAdminMode,
     targetUserId,
-    ownUserId,
-    folderVisibility,
+    visibleGalleryData,
   ]);
+
+  const handleExportCharacter = useCallback(
+    (character: CharacterDocument) => {
+      downloadCharacterPack(
+        exportCharacterPack({
+          characters: [character],
+          folders: visibleGalleryData.folders,
+        }),
+        `midnight-ficha-${character.id}.json`,
+      );
+    },
+    [visibleGalleryData.folders],
+  );
+  const handleExportGallery = useCallback(() => {
+    const exportSelection = visibleGalleryData;
+    if (exportSelection.characters.length === 0) {
+      toast.info("Não há fichas para exportar nesta galeria.");
+      return;
+    }
+
+    downloadCharacterPack(
+      exportCharacterPack({
+        ...exportSelection,
+        includeAllFolders: true,
+      }),
+      `midnight-fichas-${new Date().toISOString().slice(0, 10)}.json`,
+    );
+  }, [visibleGalleryData]);
 
   const handleUserClick = useCallback(
     (userId: string) => {
