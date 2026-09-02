@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Download, Loader2, Upload } from "lucide-react";
 import {
   Dialog,
@@ -45,8 +45,10 @@ export function CharacterExchangeDialog({
     null,
   );
   const [importError, setImportError] = useState<string | null>(null);
+  const sourceRevision = useRef(0);
 
   const reset = useCallback(() => {
+    sourceRevision.current += 1;
     setSource("");
     setFileName(null);
     setParseResult(null);
@@ -55,13 +57,21 @@ export function CharacterExchangeDialog({
     setIsImporting(false);
   }, []);
 
-  const updateSource = useCallback((nextSource: string, nextFileName?: string) => {
+  const commitSource = useCallback((nextSource: string, nextFileName?: string) => {
     setSource(nextSource);
     setFileName(nextFileName ?? null);
     setParseResult(nextSource ? parseCharacterPack(nextSource) : null);
     setImportResult(null);
     setImportError(null);
   }, []);
+
+  const updateSource = useCallback(
+    (nextSource: string, nextFileName?: string) => {
+      sourceRevision.current += 1;
+      commitSource(nextSource, nextFileName);
+    },
+    [commitSource],
+  );
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
@@ -79,9 +89,15 @@ export function CharacterExchangeDialog({
         return;
       }
 
+      const revision = ++sourceRevision.current;
+      commitSource("", file.name);
+
       try {
-        updateSource(await file.text(), file.name);
+        const fileSource = await file.text();
+        if (sourceRevision.current !== revision) return;
+        commitSource(fileSource, file.name);
       } catch {
+        if (sourceRevision.current !== revision) return;
         setSource("");
         setFileName(file.name);
         setParseResult({
@@ -92,7 +108,7 @@ export function CharacterExchangeDialog({
         setImportError(null);
       }
     },
-    [updateSource],
+    [commitSource, updateSource],
   );
 
   const handleImport = useCallback(async () => {
