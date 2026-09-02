@@ -20,6 +20,14 @@ const cardActionsSource = readFileSync(
   ),
   "utf8",
 );
+const dropdownMenuSource = readFileSync(
+  fileURLToPath(new URL("../../ui/dropdown-menu.tsx", import.meta.url)),
+  "utf8",
+);
+const dropdownSubTriggerSource = dropdownMenuSource.slice(
+  dropdownMenuSource.indexOf("function DropdownMenuSubTrigger"),
+  dropdownMenuSource.indexOf("function DropdownMenuSubContent"),
+);
 
 describe("gallery mobile character actions", () => {
   it("keeps the shared actions menu available on touch layouts", () => {
@@ -50,5 +58,9 @@ describe("gallery mobile character actions", () => {
 
   it("stops menu clicks from bubbling into card navigation", () => {
     expect(cardActionsSource).toContain("onClick={stopPropagation}");
+  });
+
+  it("keeps the move submenu icon separated from its label", () => {
+    expect(dropdownSubTriggerSource).toContain("items-center gap-2 rounded-sm");
   });
 });
