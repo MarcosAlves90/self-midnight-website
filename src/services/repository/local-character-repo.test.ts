@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CharacterData } from "@/lib/types/character";
+import type { CharacterImportPlan } from "@/lib/character-exchange";
+import type { CharacterData, CharacterDocument } from "@/lib/types/character";
 import { LazyCharacterRepository } from "./lazy-character-repo";
+import { LocalCharacterRepository } from "./local-character-repo";
 
 function characterData(userId: string): CharacterData {
   return {
@@ -36,7 +38,61 @@ function characterData(userId: string): CharacterData {
   };
 }
 
+const importPlan: CharacterImportPlan = {
+  folders: [
+    { key: "root", name: "Raiz", parentKey: null },
+    { key: "child", name: "Filhos", parentKey: "root" },
+  ],
+  characters: [
+    {
+      folderKey: "child",
+      data: {
+        ...characterData("external-user"),
+        identity: { ...characterData("external-user").identity, heroName: "A" },
+      },
+    },
+    {
+      data: {
+        ...characterData("external-user"),
+        identity: { ...characterData("external-user").identity, heroName: "B" },
+      },
+    },
+  ],
+};
+
 describe("LazyCharacterRepository local mode", () => {
+  it("imports a plan atomically with new IDs and mapped folders", async () => {
+    const repository = new LocalCharacterRepository("import-user");
+    const events: CharacterDocument[][] = [];
+    const unsubscribe = repository.onCharactersChange((characters) =>
+      events.push(characters),
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    events.length = 0;
+
+    const result = await repository.importCharacterPack(importPlan);
+    const characters = await repository.listCharacters();
+    const folders = await repository.listFolders();
+    unsubscribe();
+
+    expect(result.characterIds).toHaveLength(2);
+    expect(new Set(result.characterIds).size).toBe(2);
+    expect(folders).toHaveLength(2);
+    expect(folders.find((folder) => folder.name === "Filhos")?.parentId).toBe(
+      result.folderIds.root,
+    );
+    expect(
+      characters.every((character) => character.userId === "import-user"),
+    ).toBe(true);
+    expect(
+      characters.find((character) => character.identity.heroName === "A")
+        ?.folderId,
+    ).toBe(result.folderIds.child);
+    expect(events).toHaveLength(1);
+    expect(events.at(-1)).toHaveLength(2);
+  });
+
   it("persists characters without importing or requiring Firebase", async () => {
     const userId = `local-test-${Date.now()}`;
     const repository = new LazyCharacterRepository(userId);
