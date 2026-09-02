@@ -1,0 +1,34 @@
+import type { AdvantageInstance } from "@/modules/advantages/domain/types";
+import type { Power } from "@/modules/powers/domain/types";
+
+export interface CharacterBudgetInput {
+  powerLevel: number;
+  extraPoints: number;
+  attributes: Array<{ id: string; value: number }>;
+  defenses: {
+    aparar: number;
+    esquiva: number;
+    fortitude: number;
+    resistencia: number;
+    vontade: number;
+  };
+  skills: Array<{
+    id: string;
+    value?: number;
+    others?: number;
+    isTemplate?: boolean;
+  }>;
+  advantages: AdvantageInstance[];
+  powers: Power[];
+}
+
+export interface PowerPointBreakdown {
+  initial: number;
+  attributes: number;
+  defenses: number;
+  skills: number;
+  advantages: number;
+  powers: number;
+  totalSpent: number;
+  remaining: number;
+}

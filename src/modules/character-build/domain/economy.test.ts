@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+
+import type { AdvantageInstance } from "@/modules/advantages/domain/types";
+import type { Power } from "@/modules/powers/domain/types";
+import {
+  calculatePowerPointBreakdown,
+  type CharacterBudgetInput,
+} from "./economy";
+
+const power = {
+  id: "power-1",
+  name: "Rajada",
+  effects: [
+    {
+      id: "effect-1",
+      name: "Dano",
+      baseCost: 2,
+      description: "",
+      category: "ataque",
+      action: "padrao",
+      range: "perto",
+      duration: "instantaneo",
+    },
+  ],
+  rank: 3,
+  descriptors: [],
+  modifiers: [],
+} satisfies Power;
+
+const advantages: AdvantageInstance[] = [
+  { id: "adv-1", advantageId: "desconhecida", ranks: 2 },
+  { id: "adv-2", advantageId: "outra", ranks: 1 },
+];
+
+const input: CharacterBudgetInput = {
+  powerLevel: 10,
+  extraPoints: 5,
+  attributes: [
+    { id: "forca", value: 4 },
+    { id: "agilidade", value: 2 },
+  ],
+  defenses: {
+    aparar: 2,
+    esquiva: 3,
+    fortitude: 1,
+    resistencia: 0,
+    vontade: 2,
+  },
+  skills: [
+    { id: "atletismo", value: 3, others: 99 },
+    { id: "furtividade", value: 2 },
+    { id: "template", value: 100, isTemplate: true },
+  ],
+  advantages,
+  powers: [power],
+};
+
+describe("calculatePowerPointBreakdown", () => {
+  it("calcula o orçamento inicial, PL10 e o custo de cada categoria", () => {
+    const result = calculatePowerPointBreakdown(input);
+
+    expect(result.initial).toBe(155);
+    expect(result.attributes).toBe(12);
+    expect(result.defenses).toBe(8);
+    expect(result.skills).toBe(3);
+    expect(result.advantages).toBe(3);
+    expect(result.powers).toBe(6);
+    expect(result.totalSpent).toBe(32);
+    expect(result.remaining).toBe(123);
+  });
+
+  it.each([
+    [155, 155, 0],
+    [155, 156, -1],
+    [155, 154, 1],
+  ])(
+    "representa saldo %s quando inicial=%s e gasto=%s",
+    (initial, spent, remaining) => {
+      const result = calculatePowerPointBreakdown({
+        ...input,
+        extraPoints: initial - input.powerLevel * 15,
+        attributes: [],
+        defenses: {
+          aparar: spent,
+          esquiva: 0,
+          fortitude: 0,
+          resistencia: 0,
+          vontade: 0,
+        },
+        skills: [],
+        advantages: [],
+        powers: [],
+      });
+
+      expect(result.initial).toBe(initial);
+      expect(result.totalSpent).toBe(spent);
+      expect(result.remaining).toBe(remaining);
+    },
+  );
+});
