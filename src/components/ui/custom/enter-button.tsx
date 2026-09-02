@@ -1,11 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useAuth } from "@/contexts/AuthContext";
 
 export default function EnterButton() {
-  const { user } = useAuth();
-  const href = user ? "/dashboard" : "/login";
-
   const playClickSound = () => {
     const audio = new Audio("/click-mainpage-button.mp3");
     audio.play().catch((error) => {
@@ -14,7 +10,7 @@ export default function EnterButton() {
   };
 
   return (
-    <Link href={href}>
+    <Link href="/login">
       <button
         onClick={playClickSound}
         className="

@@ -56,12 +56,13 @@ export default function Home() {
       </div>
 
       {/* Main Content */}
-      <div className="relative backdrop-blur-sm overflow-hidden border-t border-white/10">
+      <div className="relative overflow-hidden border-t border-white/10">
         <ParallaxBackground
           src="landing-page_vgw7yx.gif"
           alt="Midnight Blue Background"
           overlayType="black"
           intensity={8}
+          deferUntilVisible
         />
         <div className="max-w-6xl mx-auto px-6 py-20 relative z-20">
           <div className="grid md:grid-cols-2 gap-12 items-center">
@@ -97,7 +98,7 @@ export default function Home() {
               </div>
             </div>
             <div className="relative">
-              <div className="bg-gradient-to-br from-blue-900/30 to-purple-900/30 p-8 rounded-lg border border-white/10 backdrop-blur-sm">
+              <div className="bg-gradient-to-br from-blue-900/30 to-purple-900/30 p-8 rounded-lg border border-white/10 md:backdrop-blur-sm">
                 <h4 className="text-white text-lg sm:text-xl text-center font-[family-name:var(--font-brevis)] mb-4">
                   Qual carne é a sua carne?
                 </h4>
@@ -141,7 +142,7 @@ export default function Home() {
             Recursos do Sistema
           </h3>
           <div className="grid md:grid-cols-3 gap-8">
-            <div className="text-center space-y-4 p-6 border border-white/10 rounded-lg bg-white/5 backdrop-blur-sm hover:bg-white/10 transition-all duration-300">
+            <div className="text-center space-y-4 p-6 border border-white/10 rounded-lg bg-white/5 md:backdrop-blur-sm hover:bg-white/10 transition-all duration-300">
               <div className="w-12 h-12 mx-auto bg-red-500/20 rounded-lg flex items-center justify-center">
                 <span className="text-blue-400 text-xl">⚡</span>
               </div>
@@ -154,7 +155,7 @@ export default function Home() {
               </p>
             </div>
 
-            <div className="text-center space-y-4 p-6 border border-white/10 rounded-lg bg-white/5 backdrop-blur-sm hover:bg-white/10 transition-all duration-300">
+            <div className="text-center space-y-4 p-6 border border-white/10 rounded-lg bg-white/5 md:backdrop-blur-sm hover:bg-white/10 transition-all duration-300">
               <div className="w-12 h-12 mx-auto bg-purple-500/20 rounded-lg flex items-center justify-center">
                 <span className="text-purple-400 text-xl">📚</span>
               </div>
@@ -167,7 +168,7 @@ export default function Home() {
               </p>
             </div>
 
-            <div className="text-center space-y-4 p-6 border border-white/10 rounded-lg bg-white/5 backdrop-blur-sm hover:bg-white/10 transition-all duration-300">
+            <div className="text-center space-y-4 p-6 border border-white/10 rounded-lg bg-white/5 md:backdrop-blur-sm hover:bg-white/10 transition-all duration-300">
               <div className="w-12 h-12 mx-auto bg-blue-500/20 rounded-lg flex items-center justify-center">
                 <span className="text-red-400 text-xl">☁️</span>
               </div>

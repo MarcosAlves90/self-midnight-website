@@ -6,6 +6,7 @@ import { buildSocialMetadata } from "@/lib/metadata/og";
 import { DashboardRuntimeProviders } from "@/contexts/DashboardRuntimeProviders";
 import { CharacterProviders } from "@/contexts/CharacterProviders";
 import { DashboardNewCharacterDialog } from "@/components/dashboard/dashboard-new-character-dialog";
+import { AuthProviders } from "@/contexts/Providers";
 
 const title = "Dashboard";
 const description = "Painel de controle do MidNight Blue.";
@@ -27,19 +28,23 @@ import RequireAuth from "@/components/config/auth/require-auth";
 
 export default function DashboardLayout({ children }: DashboardLayoutProps) {
   return (
-    <CharacterProviders>
-      <SidebarProvider defaultOpen>
-        <Sidebar />
-        <SidebarInset>
-          <DashboardHeader />
-          <div className="flex flex-1 flex-col gap-4 p-4 pt-0">
-            <RequireAuth>
-              <DashboardRuntimeProviders>{children}</DashboardRuntimeProviders>
-            </RequireAuth>
-          </div>
-        </SidebarInset>
-        <DashboardNewCharacterDialog />
-      </SidebarProvider>
-    </CharacterProviders>
+    <AuthProviders>
+      <CharacterProviders>
+        <SidebarProvider defaultOpen>
+          <Sidebar />
+          <SidebarInset>
+            <DashboardHeader />
+            <div className="flex flex-1 flex-col gap-4 p-4 pt-0">
+              <RequireAuth>
+                <DashboardRuntimeProviders>
+                  {children}
+                </DashboardRuntimeProviders>
+              </RequireAuth>
+            </div>
+          </SidebarInset>
+          <DashboardNewCharacterDialog />
+        </SidebarProvider>
+      </CharacterProviders>
+    </AuthProviders>
   );
 }

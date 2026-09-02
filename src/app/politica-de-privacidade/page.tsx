@@ -197,7 +197,6 @@ export default function PrivacyPolicyPage() {
           <ParallaxBackground
             src="gifprivacypolicy_ncr1rl.gif"
             alt="Midnight Blue Background"
-            blurIntensity={3}
             intensity={8}
             priority
           />
