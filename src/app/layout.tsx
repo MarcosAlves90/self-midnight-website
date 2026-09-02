@@ -4,7 +4,6 @@ import localFont from "next/font/local";
 import { ThemeProvider } from "next-themes";
 import "react-toastify/dist/ReactToastify.css";
 import "./globals.css";
-import { RootProviders } from "../contexts/Providers";
 import { AppToastContainer } from "@/components/ui/app-toast-container";
 import { buildSocialMetadata } from "@/lib/metadata/og";
 
@@ -60,19 +59,17 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${brevis.variable} ${futuraProBook.variable} antialiased`}
       >
-        <RootProviders>
-          <ThemeProvider
-            attribute="class"
-            defaultTheme="dark"
-              themes={["dark"]}
-            enableSystem={false}
-          >
-            <div className="relative min-h-screen">
-              {children}
-              <AppToastContainer />
-            </div>
-          </ThemeProvider>
-        </RootProviders>
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="dark"
+          themes={["dark"]}
+          enableSystem={false}
+        >
+          <div className="relative min-h-screen">
+            {children}
+            <AppToastContainer />
+          </div>
+        </ThemeProvider>
       </body>
     </html>
   );

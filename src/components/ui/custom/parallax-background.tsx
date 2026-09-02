@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState, useEffect, memo } from "react";
+import { useState, useEffect, useRef, memo } from "react";
 import { buildImageUrl } from "@/lib/cloudinary";
 
 // Global mouse position state with RAF-based update
@@ -71,8 +71,21 @@ interface ParallaxBackgroundProps {
   alt: string;
   intensity?: number;
   overlayType?: "blue" | "black";
-  blurIntensity?: number;
   priority?: boolean;
+  deferUntilVisible?: boolean;
+}
+
+export function getParallaxImageLoading(src: string, priority: boolean) {
+  const isAnimatedImage = /\.gif(?:$|\?)/i.test(src);
+
+  return {
+    isAnimatedImage,
+    // A responsive <picture> source must win on mobile. Next's priority
+    // preload only knows the fallback src and would download the full GIF too.
+    priority: priority && !isAnimatedImage,
+    loading: priority ? ("eager" as const) : ("lazy" as const),
+    fetchPriority: priority ? ("high" as const) : ("auto" as const),
+  };
 }
 
 function ParallaxBackground({
@@ -80,10 +93,38 @@ function ParallaxBackground({
   alt,
   intensity = 10,
   overlayType = "blue",
-  blurIntensity = 5,
   priority = false,
+  deferUntilVisible = false,
 }: ParallaxBackgroundProps) {
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
+  const [isVisible, setIsVisible] = useState(!deferUntilVisible);
+  const layerRef = useRef<HTMLDivElement>(null);
+  const imageLoading = getParallaxImageLoading(src, priority);
+
+  useEffect(() => {
+    if (!deferUntilVisible || isVisible) return;
+
+    const layer = layerRef.current;
+    if (!layer) return;
+
+    if (typeof IntersectionObserver === "undefined") {
+      const timeout = setTimeout(() => setIsVisible(true), 0);
+      return () => clearTimeout(timeout);
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setIsVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "0px" },
+    );
+
+    observer.observe(layer);
+    return () => observer.disconnect();
+  }, [deferUntilVisible, isVisible]);
 
   useEffect(() => {
     const canUseParallax = window.matchMedia(
@@ -102,7 +143,7 @@ function ParallaxBackground({
       : "absolute inset-0 bg-gradient-to-br from-black/40 via-black/10 to-indigo-900/40";
 
   const finalSrc = /^https?:\/\//.test(src) ? src : buildImageUrl(src);
-  const isAnimatedImage = /\.gif(?:$|\?)/i.test(src);
+  const { isAnimatedImage } = imageLoading;
   const staticSrc =
     isAnimatedImage && finalSrc.includes("/image/upload/")
       ? finalSrc.replace(
@@ -113,36 +154,38 @@ function ParallaxBackground({
 
   return (
     <div
+      ref={layerRef}
       className="parallax-layer absolute inset-0 transition-transform duration-700 ease-out"
       style={{
         transform: `translate(${-mousePosition.x * intensity}px, ${-mousePosition.y * intensity}px) scale(1.05)`,
         willChange: "transform",
       }}
     >
-      <picture>
-        {isAnimatedImage && staticSrc !== finalSrc && (
-          <source
-            media="(max-width: 768px), (prefers-reduced-motion: reduce)"
-            srcSet={staticSrc}
+      {(!deferUntilVisible || isVisible) && (
+        <picture className="absolute inset-0">
+          {isAnimatedImage && staticSrc !== finalSrc && (
+            <source
+              media="(max-width: 768px), (prefers-reduced-motion: reduce)"
+              srcSet={staticSrc}
+            />
+          )}
+          <Image
+            src={finalSrc}
+            alt={alt}
+            fill
+            className="object-cover"
+            style={{ imageRendering: "pixelated" }}
+            priority={imageLoading.priority}
+            loading={imageLoading.loading}
+            fetchPriority={imageLoading.fetchPriority}
+            sizes="100vw"
+            quality={75}
+            unoptimized={isAnimatedImage}
           />
-        )}
-        <Image
-          src={finalSrc}
-          alt={alt}
-          fill
-          className="object-cover"
-          style={{ imageRendering: "pixelated" }}
-          priority={priority}
-          sizes="100vw"
-          quality={75}
-          unoptimized={isAnimatedImage}
-        />
-      </picture>
+        </picture>
+      )}
 
-      <div
-        className="parallax-background-blur absolute inset-0 bg-slate-900/60"
-        style={{ backdropFilter: `blur(${blurIntensity}px)` }}
-      ></div>
+      <div className="absolute inset-0 bg-slate-900/60"></div>
       <div className={overlayClasses}></div>
     </div>
   );

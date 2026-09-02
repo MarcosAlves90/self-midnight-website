@@ -2,11 +2,9 @@
 import { AuthProvider } from "./AuthContext";
 
 /**
- * O provider de autenticação é necessário também nas páginas públicas de
- * login/cadastro, mas os providers de ficha só são necessários no dashboard.
- * Mantê-los separados evita inicializar listeners e serviços do Firestore em
- * todas as rotas públicas.
+ * Autenticação só é montada nas rotas que precisam dela. Isso mantém o shell
+ * público, incluindo a landing page, livre do runtime do Firebase.
  */
-export function RootProviders({ children }: { children: React.ReactNode }) {
+export function AuthProviders({ children }: { children: React.ReactNode }) {
   return <AuthProvider>{children}</AuthProvider>;
 }
