@@ -3,6 +3,7 @@ import type {
   IdentityData,
 } from "@/lib/types/character";
 import type { Power } from "@/modules/powers/domain/types";
+import type { AdvantageInstance } from "@/modules/advantages/domain/types";
 import {
   CHARACTER_PACK_FORMAT,
   CURRENT_CHARACTER_PACK_VERSION,
@@ -11,7 +12,7 @@ import {
 export type CharacterImportFields = Omit<
   CharacterData,
   "userId" | "createdAt" | "updatedAt" | "version" | "adminHidden" | "folderId"
->;
+> & Record<string, unknown>;
 
 export interface PortableFolder {
   key: string;
@@ -28,6 +29,7 @@ export interface PortableSkill {
 }
 
 export interface PortableCharacter {
+  [key: string]: unknown;
   folderKey?: string;
   identity: Omit<IdentityData, "complications"> & {
     complications: Array<{ name: string; description: string }>;
@@ -35,6 +37,7 @@ export interface PortableCharacter {
   attributes: Record<string, number>;
   skills: PortableSkill[];
   powers: Power[];
+  advantages?: AdvantageInstance[];
   status: Record<string, unknown>;
   defenses?: Record<string, number>;
   customDescriptors: string[];
@@ -66,8 +69,9 @@ export interface CharacterPackMeta {
 }
 
 export interface CharacterPack {
+  [key: string]: unknown;
   format: typeof CHARACTER_PACK_FORMAT;
-  version: typeof CURRENT_CHARACTER_PACK_VERSION;
+  version: number;
   meta?: CharacterPackMeta;
   folders: PortableFolder[];
   characters: PortableCharacter[];

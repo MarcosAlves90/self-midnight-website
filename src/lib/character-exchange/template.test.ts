@@ -7,7 +7,7 @@ describe("character pack template", () => {
     const template = createCharacterPackTemplate();
 
     expect(template.format).toBe("midnight.character-pack");
-    expect(template.version).toBe(1);
+    expect(template.version).toBe(2);
     expect(template.characters).toHaveLength(1);
     expect(template.meta?.template).toBe(true);
   });
@@ -35,8 +35,10 @@ describe("character pack template", () => {
       "codinome",
     );
     expect(guide?.fieldReference.powers.example).toContain("effects");
+    expect(guide?.fieldReference.advantages?.description).toContain("vantagens");
     expect(guide?.examples.minimal).toContain("characters");
     expect(guide?.examples.foldered).toContain("folderKey");
+    expect(guide?.examples.complete).toContain("advantages");
   });
 
   it("ships valid examples for the main authoring scenarios", () => {

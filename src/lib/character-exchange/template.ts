@@ -52,6 +52,7 @@ const minimalExample = {
         { id: "INVESTIGACAO", value: 6, others: 0 },
       ],
       powers: [],
+      advantages: [],
       status: { powerLevel: 10, extraPoints: 0 },
       defenses: { aparar: 2, esquiva: 3, fortitude: 2, resistencia: 2, vontade: 3 },
       customDescriptors: ["Exotraje", "Treinamento tático"],
@@ -128,12 +129,13 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
     "6. Modele cada poder com um id local único, effects, modifiers, descriptors e rank. Use effectOptions para configurar a graduação ou opções de um efeito.",
     "7. Preencha status, defenses e customDescriptors. Inclua defenses mesmo que todos os valores sejam zero para deixar a intenção explícita.",
     "8. Valide referências: todo folderKey deve existir em folders; todo parentKey deve existir em folders; todo appliesTo e toda chave de effectOptions deve apontar para um efeito do mesmo poder.",
-    "9. Remova comentários, markdown e texto fora do objeto. A resposta final deve ser somente um JSON válido pronto para colar no importador.",
+    "9. Vantagens usam advantageId oficial, id de instância estável, ranks inteiro e notes opcional; use extension nomeada somente para conteúdo de campanha.",
+    "10. Remova comentários, markdown e texto fora do objeto. A resposta final deve ser somente um JSON válido pronto para colar no importador.",
   ],
   rules: [
     "Retorne somente JSON; não envolva o conteúdo em ```json e não inclua explicações antes ou depois.",
     "Não invente nem copie dados de runtime: não envie id de personagem, userId, folderId, createdAt, updatedAt, version numérica de sincronização ou adminHidden.",
-    "format deve ser midnight.character-pack e version deve ser 1. Não altere esses valores ao preencher o modelo.",
+    "format deve ser midnight.character-pack e version deve ser 2. Não altere esses valores ao preencher o modelo.",
     "IDs de pasta, poder, efeito e modificador são referências locais do arquivo. Eles podem ser criados pela IA, mas devem ser únicos dentro do escopo e permanecer consistentes nas referências.",
     "Use somente URLs HTTP ou HTTPS em identity.profileImage e power.image.url. Para não usar imagem, remova profileImage em vez de usar caminho local, data URL ou arquivo do computador.",
     "imagePosition é opcional e representa uma porcentagem de 0 a 100 para o recorte vertical da imagem do personagem.",
@@ -147,7 +149,7 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
   ],
   fieldReference: {
     format: guideEntry("Identificador fixo do formato. Deve ser exatamente midnight.character-pack.", { required: true, example: '"midnight.character-pack"' }),
-    version: guideEntry("Versão do contrato do arquivo. O modelo atual usa o número 1.", { required: true, example: "1" }),
+    version: guideEntry("Versão do contrato do arquivo. O modelo atual usa o número 2.", { required: true, example: "2" }),
     meta: guideEntry("Metadados opcionais para humanos e agentes. template identifica o arquivo de modelo; aiGuide documenta o contrato e não vira conteúdo da ficha.", { example: '{ "title": "Meu pacote" }', fields: {
       title: guideEntry("Título legível do pacote.", { type: "string", example: '"Personagens da campanha"' }),
       description: guideEntry("Descrição livre do pacote.", { type: "string" }),
@@ -221,6 +223,7 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
       alternatives: guideEntry("Arranjos alternativos usando a mesma estrutura de poder; omita quando não houver.", { type: "array" }),
       image: guideEntry("Imagem opcional do poder. url deve ser HTTP/HTTPS; publicId é mantido para compatibilidade do recurso.", { type: "object" }),
     }}),
+    advantages: guideEntry("Lista de vantagens da ficha; cada instância exige id, advantageId e ranks. notes e extension nomeada são opcionais.", { type: "array", required: true, example: '[{ "id": "advantage-1", "advantageId": "ataque_poderoso", "ranks": 2, "notes": "Ataques corpo a corpo." }]' }),
     effects: guideEntry("Cada efeito precisa de id, name, baseCost, description, category, action, range e duration. IDs são locais ao poder.", { type: "object", fields: {
       id: guideEntry("ID local do efeito.", { type: "string", required: true, example: '"effect-1"' }),
       name: guideEntry("Nome do efeito.", { type: "string", required: true }),
@@ -251,6 +254,7 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
     minimal: JSON.stringify(minimalExample, null, 2),
     foldered: JSON.stringify(folderedExample, null, 2),
     power: JSON.stringify(powerExample, null, 2),
+    complete: JSON.stringify({ ...powerExample, characters: [{ ...powerExample.characters[0], advantages: [{ id: "advantage-1", advantageId: "ataque_poderoso", ranks: 2 }] }] }, null, 2),
   },
 };
 
@@ -291,6 +295,7 @@ export function createCharacterPackTemplate(): CharacterPack {
       attributes: {},
       skills: [],
       powers: [],
+      advantages: [],
       status: { powerLevel: 10, extraPoints: 0 },
       defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
       customDescriptors: [],

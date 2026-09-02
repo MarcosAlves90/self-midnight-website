@@ -17,8 +17,18 @@ export function migrateCharacterPack(value: unknown): unknown {
   }
 
   switch (version) {
-    case 1:
-      return structuredClone(value);
+    case 1: {
+      const migrated = structuredClone(value);
+      if (Array.isArray(migrated.characters)) {
+        migrated.characters = migrated.characters.map((character) =>
+          isObject(character) && !Array.isArray(character)
+            ? { ...character, advantages: Array.isArray(character.advantages) ? character.advantages : [] }
+            : character,
+        );
+      }
+      migrated.version = CURRENT_CHARACTER_PACK_VERSION;
+      return migrated;
+    }
     default:
       return structuredClone(value);
   }

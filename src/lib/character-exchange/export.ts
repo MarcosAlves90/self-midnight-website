@@ -129,6 +129,7 @@ function exportCharacter(
           : { specialization: skill.specialization }),
       })),
     powers: character.powers.map((power) => rekeyPower(power, counters)),
+    advantages: structuredClone(character.advantages ?? []),
     status: { ...character.status },
     ...(character.defenses ? { defenses: { ...character.defenses } } : {}),
     customDescriptors: [...character.customDescriptors],

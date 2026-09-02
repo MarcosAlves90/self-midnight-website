@@ -2,6 +2,7 @@ import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import type { Attribute, Skill } from "@/lib/types/character";
 import type { Power } from "@/modules/powers/domain/types";
+import { getAdvantageDefinition } from "@/modules/advantages";
 import type {
   CharacterImportFields,
   CharacterImportPlan,
@@ -26,6 +27,27 @@ const IDENTITY_STRING_KEYS = [
   "eyes", "hair", "groupAffiliation", "baseOfOperations", "powerOrigin", "motivation",
   "placeOfBirth", "occupation", "favoriteColor", "history",
 ] as const;
+
+function validateAdvantages(value: unknown, path: string, errors: CharacterPackError[]): void {
+  if (!Array.isArray(value)) { add(errors, path, "deve ser uma lista"); return; }
+  const ids = new Set<string>();
+  value.forEach((item, index) => {
+    const itemPath = `${path}[${index}]`;
+    if (!isObject(item)) { add(errors, itemPath, "deve ser uma vantagem válida"); return; }
+    if (typeof item.id !== "string" || item.id.trim() === "") add(errors, `${itemPath}.id`, "é obrigatório");
+    else if (ids.has(item.id)) add(errors, `${itemPath}.id`, "deve ser único"); else ids.add(item.id);
+    if (typeof item.advantageId !== "string" || item.advantageId.trim() === "") { add(errors, `${itemPath}.advantageId`, "é obrigatório"); return; }
+    const extension = typeof item.extension === "string" && item.extension.trim() !== "";
+    const definition = getAdvantageDefinition(item.advantageId);
+    if (!definition && !extension) add(errors, `${itemPath}.advantageId`, "vantagem desconhecida");
+    if (!isBoundedNumber(item.ranks) || !Number.isInteger(item.ranks) || item.ranks < 1) add(errors, `${itemPath}.ranks`, "deve ser um número inteiro entre 1 e 9999");
+    if (definition) {
+      if (!definition.ranked && item.ranks !== 1) add(errors, `${itemPath}.ranks`, "vantagem não graduada deve ter exatamente 1 grau");
+      if (definition.maxRanks !== undefined && typeof item.ranks === "number" && item.ranks > definition.maxRanks) add(errors, `${itemPath}.ranks`, `não pode exceder ${definition.maxRanks} graus`);
+    }
+    if (item.notes !== undefined && typeof item.notes !== "string") add(errors, `${itemPath}.notes`, "deve ser um texto");
+  });
+}
 
 function isObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -125,7 +147,7 @@ export function validateCharacterPack(value: unknown): CharacterPackValidationRe
   const errors: CharacterPackError[] = [];
   if (!isObject(value)) return { ok: false, errors: [{ path: "$", message: "deve ser um objeto JSON" }] };
   if (value.format !== "midnight.character-pack") add(errors, "format", "deve ser midnight.character-pack");
-  if (value.version !== 1) add(errors, "version", "deve ser a versão 1");
+  if (value.version !== 2) add(errors, "version", "deve ser a versão 2 após migração");
   if (!Array.isArray(value.folders)) add(errors, "folders", "deve ser uma lista");
   if (!Array.isArray(value.characters) || value.characters.length === 0) add(errors, "characters", "deve conter ao menos um personagem");
   if (errors.length > 0) return { ok: false, errors };
@@ -193,6 +215,7 @@ export function validateCharacterPack(value: unknown): CharacterPackValidationRe
     });
     if (!Array.isArray(character.powers)) add(errors, `${path}.powers`, "deve ser uma lista");
     else character.powers.forEach((power, powerIndex) => validatePower(power, `${path}.powers[${powerIndex}]`, errors));
+    validateAdvantages(character.advantages, `${path}.advantages`, errors);
     if (!isObject(character.status)) add(errors, `${path}.status`, "deve ser um objeto");
     else for (const key of ["powerLevel", "extraPoints"] as const) if (!isBoundedNumber(character.status[key])) add(errors, `${path}.status.${key}`, "deve ser um número entre 0 e 9999");
     if (character.defenses !== undefined) {
@@ -220,6 +243,7 @@ export function toCharacterImportPlan(pack: CharacterPack): CharacterImportPlan 
 }
 
 function toCharacterImportFields(character: PortableCharacter): CharacterImportFields {
+  const { folderKey: _folderKey, identity: _identity, attributes: _attributes, skills: _skills, powers: _powers, advantages: _advantages, status: _status, defenses: _defenses, customDescriptors: _customDescriptors, ...unknownFields } = character;
   const attributes: Attribute[] = INITIAL_ATTRIBUTES.map((base) => ({
     ...base,
     value: character.attributes[base.id] ?? 0,
@@ -241,11 +265,12 @@ function toCharacterImportFields(character: PortableCharacter): CharacterImportF
     vontade: character.defenses?.vontade ?? 0,
   };
   return {
+    ...structuredClone(unknownFields),
     identity: toImportIdentity(character),
     attributes,
     skills: [...staticSkills, ...specializations],
     powers: character.powers.map(toImportPower),
-    advantages: [],
+    advantages: structuredClone(character.advantages ?? []),
     status: structuredClone(character.status) as CharacterImportFields["status"],
     defenses,
     customDescriptors: [...character.customDescriptors],
@@ -254,7 +279,9 @@ function toCharacterImportFields(character: PortableCharacter): CharacterImportF
 
 function toImportIdentity(character: PortableCharacter): CharacterImportFields["identity"] {
   const identity = character.identity;
+  const { id: _id, userId: _userId, createdAt: _createdAt, updatedAt: _updatedAt, profileImage: _profileImage, ...unknownIdentityFields } = identity as typeof identity & Record<string, unknown>;
   return {
+    ...structuredClone(unknownIdentityFields),
     name: identity.name,
     heroName: identity.heroName,
     alternateIdentity: identity.alternateIdentity,

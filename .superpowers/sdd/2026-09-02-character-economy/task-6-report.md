@@ -1,0 +1,18 @@
+# Task 6 — relatório
+
+## RED
+
+Os testes RED fornecidos foram revisados e completados. Na primeira execução focada após o núcleo da implementação, o resultado foi `Test Files 1 failed (6)` e `Tests 3 failed (33)`: o template ainda não tinha `advantages`, o guia não tinha a referência da seção e faltava o exemplo `complete`. Após corrigir o template, o typecheck encontrou inicialmente os tipos literais v2 incompatíveis com fixtures v1 e, depois, a preservação excessiva de metadados internos; ambos foram corrigidos preservando a entrada v1 e sanitizando somente metadados de runtime.
+
+## GREEN
+
+- `npm test -- --run src/lib/character-exchange`: `Test Files 6 passed (6)`, `Tests 33 passed (33)`.
+- `npm run type`: `tsc --noEmit` concluiu com código 0.
+- `npm test`: `Test Files 40 passed (40)`, `Tests 135 passed (135)`.
+- `git -c core.whitespace=cr-at-eol diff --check`: sem saída e código 0.
+
+## Implementação
+
+Contrato v2, migração v1→v2 idempotente e rejeição de versões futuras; vantagens com IDs, ranks, notes e extensões nomeadas; validação contra o catálogo; round-trip sem duplicar instâncias ou redefinir `advantageId`; preservação de campos desconhecidos e comportamento existente de imagens, pastas e poderes; template, exemplos e guia offline atualizados.
+
+Os documentos `docs/superpowers/specs/2026-09-02-character-economy-design.md` e `docs/superpowers/plans/2026-09-02-character-economy.md` foram preservados e não foram incluídos no commit.
