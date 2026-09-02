@@ -35,7 +35,7 @@ type SidebarContextProps = {
   setOpen: (open: boolean) => void;
   openMobile: boolean;
   setOpenMobile: (open: boolean) => void;
-  isMobile: boolean;
+  isMobile: boolean | undefined;
   toggleSidebar: () => void;
 };
 
@@ -177,14 +177,24 @@ function Sidebar({
     );
   }
 
+  // Aguarda a resolução do viewport para não montar uma sidebar desktop
+  // escondida antes de trocar para a versão mobile.
+  if (isMobile === undefined) return null;
+
   if (isMobile) {
     return (
-      <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
+      <Sheet
+        open={openMobile}
+        modal={openMobile}
+        onOpenChange={setOpenMobile}
+        {...props}
+      >
         <SheetContent
+          forceMount
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
-          className="bg-sidebar text-sidebar-foreground w-(--sidebar-width) p-0 [&>button]:hidden"
+          className="bg-sidebar text-sidebar-foreground w-(--sidebar-width) p-0 data-[state=closed]:hidden data-[state=open]:duration-200 data-[state=closed]:duration-200 [&>button]:hidden"
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
