@@ -1,0 +1,248 @@
+import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
+import { INITIAL_SKILLS } from "@/lib/character/skills";
+import type { Attribute, Skill } from "@/lib/types/character";
+import type { Power } from "@/modules/powers/domain/types";
+import type {
+  CharacterImportFields,
+  CharacterImportPlan,
+  CharacterPack,
+  PortableCharacter,
+} from "./types";
+
+export interface CharacterPackError {
+  path: string;
+  message: string;
+}
+
+export type CharacterPackValidationResult =
+  | { ok: true; pack: CharacterPack }
+  | { ok: false; errors: CharacterPackError[] };
+
+type JsonObject = Record<string, unknown>;
+const MAX_VALUE = 9999;
+const DEFENSE_KEYS = ["aparar", "esquiva", "fortitude", "resistencia", "vontade"] as const;
+const IDENTITY_STRING_KEYS = [
+  "name", "heroName", "alternateIdentity", "gender", "age", "height", "weight",
+  "eyes", "hair", "groupAffiliation", "baseOfOperations", "powerOrigin", "motivation",
+  "placeOfBirth", "occupation", "favoriteColor", "history",
+] as const;
+
+function isObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function add(errors: CharacterPackError[], path: string, message: string): void {
+  errors.push({ path, message });
+}
+
+function isBoundedNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_VALUE;
+}
+
+function validateUrl(value: unknown, path: string, errors: CharacterPackError[]): void {
+  if (value === undefined) return;
+  if (typeof value !== "string") {
+    add(errors, path, "deve ser uma URL HTTP ou HTTPS");
+    return;
+  }
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      add(errors, path, "deve usar HTTP ou HTTPS");
+    }
+  } catch {
+    add(errors, path, "deve ser uma URL HTTP ou HTTPS válida");
+  }
+}
+
+function validatePower(power: unknown, path: string, errors: CharacterPackError[]): void {
+  if (!isObject(power)) {
+    add(errors, path, "deve ser um poder válido");
+    return;
+  }
+  for (const key of ["id", "name"] as const) {
+    if (typeof power[key] !== "string" || power[key].trim() === "") add(errors, `${path}.${key}`, "é obrigatório");
+  }
+  if (!isBoundedNumber(power.rank)) add(errors, `${path}.rank`, "deve ser um número entre 0 e 9999");
+  if (!Array.isArray(power.effects)) add(errors, `${path}.effects`, "deve ser uma lista");
+  if (!Array.isArray(power.modifiers)) add(errors, `${path}.modifiers`, "deve ser uma lista");
+  if (!Array.isArray(power.descriptors) || power.descriptors.some((item) => typeof item !== "string")) {
+    add(errors, `${path}.descriptors`, "deve ser uma lista de textos");
+  }
+
+  const effectIds = new Set<string>();
+  if (Array.isArray(power.effects)) {
+    power.effects.forEach((effect, index) => {
+      const effectPath = `${path}.effects[${index}]`;
+      if (!isObject(effect)) {
+        add(errors, effectPath, "deve ser um efeito válido");
+      } else if (typeof effect.id !== "string" || effect.id.trim() === "") {
+        add(errors, `${effectPath}.id`, "é obrigatório");
+      } else if (effectIds.has(effect.id)) {
+        add(errors, `${effectPath}.id`, "deve ser único no poder");
+      } else {
+        effectIds.add(effect.id);
+      }
+      if (isObject(effect)) {
+        if (typeof effect.name !== "string" || typeof effect.description !== "string") add(errors, effectPath, "deve ter nome e descrição em texto");
+        if (!isBoundedNumber(effect.baseCost)) add(errors, `${effectPath}.baseCost`, "deve ser um número entre 0 e 9999");
+        if (!["ataque", "controle", "defesa", "geral", "movimento", "sensorial"].includes(effect.category as string)) add(errors, `${effectPath}.category`, "é inválida");
+        if (!["padrao", "movimento", "livre", "reacao", "nenhuma"].includes(effect.action as string)) add(errors, `${effectPath}.action`, "é inválida");
+        if (!["pessoal", "perto", "distancia", "percepcao", "graduacao"].includes(effect.range as string)) add(errors, `${effectPath}.range`, "é inválido");
+        if (!["instantaneo", "concentracao", "sustentado", "continuo", "permanente"].includes(effect.duration as string)) add(errors, `${effectPath}.duration`, "é inválida");
+      }
+    });
+  }
+  if (isObject(power.effectOptions)) {
+    for (const effectId of Object.keys(power.effectOptions)) {
+      if (!effectIds.has(effectId)) add(errors, `${path}.effectOptions.${effectId}`, "referencia um efeito inexistente");
+    }
+  }
+  if (Array.isArray(power.modifiers)) {
+    power.modifiers.forEach((modifier, index) => {
+      const modifierPath = `${path}.modifiers[${index}]`;
+      if (!isObject(modifier) || typeof modifier.modifierId !== "string" || !isObject(modifier.modifier) || modifier.modifier.id !== modifier.modifierId) {
+        add(errors, modifierPath, "deve referenciar o próprio modificador");
+      } else if (typeof modifier.modifier.name !== "string" || typeof modifier.modifier.description !== "string" || !isBoundedNumber(modifier.modifier.costPerRank) || !["extra", "falha"].includes(modifier.modifier.type as string)) {
+        add(errors, `${modifierPath}.modifier`, "deve ser um modificador válido");
+      }
+    });
+  }
+  if (isObject(power.image)) validateUrl(power.image.url, `${path}.image.url`, errors);
+  if (power.alternatives !== undefined) {
+    if (!Array.isArray(power.alternatives)) add(errors, `${path}.alternatives`, "deve ser uma lista");
+    else power.alternatives.forEach((alternative, index) => validatePower(alternative, `${path}.alternatives[${index}]`, errors));
+  }
+}
+
+export function validateCharacterPack(value: unknown): CharacterPackValidationResult {
+  const errors: CharacterPackError[] = [];
+  if (!isObject(value)) return { ok: false, errors: [{ path: "$", message: "deve ser um objeto JSON" }] };
+  if (value.format !== "midnight.character-pack") add(errors, "format", "deve ser midnight.character-pack");
+  if (value.version !== 1) add(errors, "version", "deve ser a versão 1");
+  if (!Array.isArray(value.folders)) add(errors, "folders", "deve ser uma lista");
+  if (!Array.isArray(value.characters) || value.characters.length === 0) add(errors, "characters", "deve conter ao menos um personagem");
+  if (errors.length > 0) return { ok: false, errors };
+
+  const folderKeys = new Set<string>();
+  const folders = value.folders as unknown[];
+  folders.forEach((folder, index) => {
+    const path = `folders[${index}]`;
+    if (!isObject(folder)) return add(errors, path, "deve ser uma pasta válida");
+    if (typeof folder.key !== "string" || folder.key.trim() === "") add(errors, `${path}.key`, "é obrigatório");
+    else if (folderKeys.has(folder.key)) add(errors, `${path}.key`, "deve ser único");
+    else folderKeys.add(folder.key);
+    if (typeof folder.name !== "string" || folder.name.trim() === "") add(errors, `${path}.name`, "é obrigatório");
+    if (folder.parentKey !== null && typeof folder.parentKey !== "string") add(errors, `${path}.parentKey`, "deve ser uma chave ou null");
+  });
+  folders.forEach((folder, index) => {
+    if (!isObject(folder) || folder.parentKey === null || typeof folder.parentKey !== "string") return;
+    if (!folderKeys.has(folder.parentKey)) add(errors, `folders[${index}].parentKey`, "referencia uma pasta inexistente");
+  });
+  const parents = new Map(folders.filter(isObject).map((folder) => [folder.key as string, folder.parentKey as string | null]));
+  for (const [key] of parents) {
+    const seen = new Set<string>();
+    let current: string | null | undefined = key;
+    while (current) {
+      if (seen.has(current)) {
+        const index = folders.findIndex((folder) => isObject(folder) && folder.key === current);
+        add(errors, `folders[${index}].parentKey`, "não pode formar um ciclo");
+        break;
+      }
+      seen.add(current);
+      current = parents.get(current);
+    }
+  }
+
+  const attributeIds = new Set(INITIAL_ATTRIBUTES.map((attribute) => attribute.id));
+  const skillIds = new Set(INITIAL_SKILLS.map((skill) => skill.id));
+  (value.characters as unknown[]).forEach((character, index) => {
+    const path = `characters[${index}]`;
+    if (!isObject(character)) return add(errors, path, "deve ser um personagem válido");
+    if (character.folderKey !== undefined && (typeof character.folderKey !== "string" || !folderKeys.has(character.folderKey))) add(errors, `${path}.folderKey`, "referencia uma pasta inexistente");
+    const identity = character.identity;
+    if (!isObject(identity)) add(errors, `${path}.identity`, "deve ser uma identidade válida");
+    else {
+      IDENTITY_STRING_KEYS.forEach((key) => {
+        if (typeof identity[key] !== "string") add(errors, `${path}.identity.${key}`, "deve ser um texto");
+      });
+      for (const key of ["name", "heroName"] as const) if (typeof identity[key] !== "string" || identity[key].trim() === "") add(errors, `${path}.identity.${key}`, "é obrigatório");
+      if (!Array.isArray(identity.complications) || identity.complications.some((item) => !isObject(item) || typeof item.name !== "string" || typeof item.description !== "string")) add(errors, `${path}.identity.complications`, "deve ser uma lista de complicações válidas");
+      validateUrl(identity.profileImage, `${path}.identity.profileImage`, errors);
+      if (identity.imagePosition !== undefined && (!isBoundedNumber(identity.imagePosition) || identity.imagePosition > 100)) add(errors, `${path}.identity.imagePosition`, "deve ser um número entre 0 e 100");
+    }
+    if (!isObject(character.attributes)) add(errors, `${path}.attributes`, "deve ser um objeto");
+    else for (const [attributeId, score] of Object.entries(character.attributes)) {
+      if (!attributeIds.has(attributeId)) add(errors, `${path}.attributes.${attributeId}`, "referencia um atributo desconhecido");
+      else if (!isBoundedNumber(score)) add(errors, `${path}.attributes.${attributeId}`, "deve ser um número entre 0 e 9999");
+    }
+    if (!Array.isArray(character.skills)) add(errors, `${path}.skills`, "deve ser uma lista");
+    else character.skills.forEach((skill, skillIndex) => {
+      const skillPath = `${path}.skills[${skillIndex}]`;
+      if (!isObject(skill)) return add(errors, skillPath, "deve ser uma perícia válida");
+      const known = typeof skill.id === "string" && skillIds.has(skill.id);
+      const specialization = typeof skill.parentId === "string" && skillIds.has(skill.parentId) && typeof skill.specialization === "string" && skill.specialization.trim() !== "";
+      if (!known && !specialization) add(errors, `${skillPath}.id`, "referencia uma perícia desconhecida");
+      for (const key of ["value", "others"] as const) if (!isBoundedNumber(skill[key])) add(errors, `${skillPath}.${key}`, "deve ser um número entre 0 e 9999");
+    });
+    if (!Array.isArray(character.powers)) add(errors, `${path}.powers`, "deve ser uma lista");
+    else character.powers.forEach((power, powerIndex) => validatePower(power, `${path}.powers[${powerIndex}]`, errors));
+    if (!isObject(character.status)) add(errors, `${path}.status`, "deve ser um objeto");
+    else for (const key of ["powerLevel", "extraPoints"] as const) if (!isBoundedNumber(character.status[key])) add(errors, `${path}.status.${key}`, "deve ser um número entre 0 e 9999");
+    if (character.defenses !== undefined) {
+      const defenses = character.defenses;
+      if (!isObject(defenses)) add(errors, `${path}.defenses`, "deve ser um objeto");
+      else DEFENSE_KEYS.forEach((key) => { if (defenses[key] !== undefined && !isBoundedNumber(defenses[key])) add(errors, `${path}.defenses.${key}`, "deve ser um número entre 0 e 9999"); });
+    }
+    if (!Array.isArray(character.customDescriptors) || character.customDescriptors.some((item) => typeof item !== "string")) add(errors, `${path}.customDescriptors`, "deve ser uma lista de textos");
+  });
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, pack: structuredClone(value) as unknown as CharacterPack };
+}
+
+export function toCharacterImportPlan(pack: CharacterPack): CharacterImportPlan {
+  return {
+    folders: pack.folders.map((folder) => ({ ...folder })),
+    characters: pack.characters.map((character) => ({
+      ...(character.folderKey === undefined ? {} : { folderKey: character.folderKey }),
+      data: toCharacterImportFields(character),
+    })),
+  };
+}
+
+function toCharacterImportFields(character: PortableCharacter): CharacterImportFields {
+  const attributes: Attribute[] = INITIAL_ATTRIBUTES.map((base) => ({
+    ...base,
+    value: character.attributes[base.id] ?? 0,
+  }));
+  const staticSkills: Skill[] = INITIAL_SKILLS.map((base) => {
+    const imported = character.skills.find((skill) => skill.id === base.id);
+    return { ...base, value: imported?.value ?? 0, others: imported?.others ?? 0 };
+  });
+  const specializations: Skill[] = character.skills.flatMap((skill) => {
+    if (!skill.parentId || !skill.specialization) return [];
+    const template = INITIAL_SKILLS.find((candidate) => candidate.id === skill.parentId);
+    return template ? [{ ...template, id: skill.id, parentId: skill.parentId, specialization: skill.specialization, name: `${template.abbreviation || template.name}: ${skill.specialization}`, value: skill.value, others: skill.others, isTemplate: false }] : [];
+  });
+  const defenses: CharacterImportFields["defenses"] = {
+    aparar: character.defenses?.aparar ?? 0,
+    esquiva: character.defenses?.esquiva ?? 0,
+    fortitude: character.defenses?.fortitude ?? 0,
+    resistencia: character.defenses?.resistencia ?? 0,
+    vontade: character.defenses?.vontade ?? 0,
+  };
+  return {
+    identity: {
+      ...structuredClone(character.identity),
+      complications: character.identity.complications.map((complication, index) => ({
+        ...complication,
+        id: `complication-${index + 1}`,
+      })),
+    },
+    attributes,
+    skills: [...staticSkills, ...specializations],
+    powers: structuredClone(character.powers) as Power[],
+    status: structuredClone(character.status) as CharacterImportFields["status"],
+    defenses,
+    customDescriptors: [...character.customDescriptors],
+  };
+}

@@ -1,0 +1,161 @@
+import { describe, expect, it } from "vitest";
+import { formatCharacterPackErrors, parseCharacterPack } from "./parse";
+import { serializeCharacterPack } from "./serialize";
+import type { CharacterPack } from "./types";
+
+const validPack: CharacterPack = {
+  format: "midnight.character-pack",
+  version: 1,
+  folders: [{ key: "vigilantes", name: "Vigilantes", parentKey: null }],
+  characters: [{
+    folderKey: "vigilantes",
+    identity: {
+      name: "Diana Prince",
+      heroName: "Mulher-Maravilha",
+      alternateIdentity: "",
+      gender: "",
+      age: "",
+      height: "",
+      weight: "",
+      eyes: "",
+      hair: "",
+      groupAffiliation: "",
+      baseOfOperations: "",
+      powerOrigin: "",
+      motivation: "",
+      placeOfBirth: "",
+      occupation: "",
+      favoriteColor: "",
+      history: "",
+      complications: [],
+    },
+    attributes: { FOR: 4 },
+    skills: [{ id: "ATLETISMO", value: 2, others: 0 }],
+    powers: [],
+    status: { powerLevel: 10, extraPoints: 0 },
+    defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
+    customDescriptors: [],
+  }],
+};
+
+describe("character pack parsing", () => {
+  it("accepts raw JSON and one fenced JSON block", () => {
+    const source = serializeCharacterPack(validPack);
+
+    expect(parseCharacterPack(source)).toMatchObject({ ok: true });
+    expect(parseCharacterPack(`\`\`\`json\n${source}\`\`\``)).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it("normalizes a UTF-8 BOM and rejects text surrounding a fenced block", () => {
+    const source = serializeCharacterPack(validPack);
+
+    expect(parseCharacterPack(`\uFEFF  ${source}  `)).toMatchObject({ ok: true });
+    expect(parseCharacterPack(`Aqui esta:\n\`\`\`json\n${source}\`\`\``)).toMatchObject({
+      ok: false,
+    });
+  });
+
+  it("rejects malformed JSON", () => {
+    expect(parseCharacterPack('{"format":')).toMatchObject({
+      ok: false,
+      errors: [{ path: "$", message: expect.any(String) }],
+    });
+  });
+
+  it("reports precise paths and rejects the complete batch", () => {
+    const result = parseCharacterPack(JSON.stringify({
+      ...validPack,
+      characters: [
+        {
+          ...validPack.characters[0],
+          identity: { ...validPack.characters[0].identity, heroName: "" },
+        },
+      ],
+    }));
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [{ path: "characters[0].identity.heroName", message: expect.any(String) }],
+    });
+  });
+
+  it("rejects future versions without attempting migration", () => {
+    const result = parseCharacterPack(JSON.stringify({ ...validPack, version: 99 }));
+
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("expected the future version to be rejected");
+    expect(formatCharacterPackErrors(result.errors)).toContain("versão");
+  });
+
+  it("rejects unknown references and folder cycles", () => {
+    const result = parseCharacterPack(JSON.stringify({
+      ...validPack,
+      folders: [
+        { key: "one", name: "Um", parentKey: "two" },
+        { key: "two", name: "Dois", parentKey: "one" },
+      ],
+      characters: [{ ...validPack.characters[0], folderKey: "missing", attributes: { UNKNOWN: 1 } }],
+    }));
+
+    expect(result).toEqual({
+      ok: false,
+      errors: expect.arrayContaining([
+        expect.objectContaining({ path: "characters[0].folderKey" }),
+        expect.objectContaining({ path: "characters[0].attributes.UNKNOWN" }),
+        expect.objectContaining({ path: "folders[0].parentKey" }),
+      ]),
+    });
+  });
+
+  it("rejects non-HTTP image URLs and broken power references", () => {
+    const result = parseCharacterPack(JSON.stringify({
+      ...validPack,
+      characters: [{
+        ...validPack.characters[0],
+        identity: { ...validPack.characters[0].identity, profileImage: "file:///private.png" },
+        powers: [{
+          id: "power-1",
+          name: "Laço",
+          rank: 1,
+          descriptors: [],
+          effects: [],
+          modifiers: [],
+          effectOptions: { "effect-missing": { rank: 1 } },
+        }],
+      }],
+    }));
+
+    expect(result).toEqual({
+      ok: false,
+      errors: expect.arrayContaining([
+        expect.objectContaining({ path: "characters[0].identity.profileImage" }),
+        expect.objectContaining({ path: "characters[0].powers[0].effectOptions.effect-missing" }),
+      ]),
+    });
+  });
+
+  it("creates a no-write import plan with hydrated platform defaults", () => {
+    const result = parseCharacterPack(serializeCharacterPack(validPack));
+
+    expect(result).toMatchObject({
+      ok: true,
+      plan: {
+        folders: validPack.folders,
+        characters: [{
+          folderKey: "vigilantes",
+          data: {
+            attributes: expect.arrayContaining([expect.objectContaining({ id: "AGI", value: 0 })]),
+            skills: expect.arrayContaining([expect.objectContaining({ id: "ATLETISMO", value: 2 })]),
+            defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
+          },
+        }],
+      },
+    });
+    if (!result.ok) throw new Error("expected valid import plan");
+    expect(result.plan.characters[0].data).not.toHaveProperty("id");
+    expect(result.plan.characters[0].data).not.toHaveProperty("userId");
+    expect(validPack.characters[0].attributes).toEqual({ FOR: 4 });
+  });
+});
