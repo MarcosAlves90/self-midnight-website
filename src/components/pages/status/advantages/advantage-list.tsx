@@ -61,6 +61,45 @@ export function createAdvantageInstance(
   };
 }
 
+export function reconcileVisibleAdvantageSelection(
+  selectedDefinitionId: string,
+  visibleDefinitions: AdvantageDefinition[],
+): string {
+  if (
+    visibleDefinitions.some(
+      (definition) => definition.id === selectedDefinitionId,
+    )
+  ) {
+    return selectedDefinitionId;
+  }
+
+  return visibleDefinitions[0]?.id ?? "";
+}
+
+export function createVisibleAdvantageAddition({
+  advantages,
+  selectedDefinitionId,
+  visibleDefinitions,
+  makeId = createClientAdvantageId,
+}: {
+  advantages: AdvantageInstance[];
+  selectedDefinitionId: string;
+  visibleDefinitions: AdvantageDefinition[];
+  makeId?: () => string;
+}): AdvantageInstance[] {
+  const visibleSelectedDefinitionId = reconcileVisibleAdvantageSelection(
+    selectedDefinitionId,
+    visibleDefinitions,
+  );
+
+  if (!visibleSelectedDefinitionId) return advantages;
+
+  return [
+    ...advantages,
+    createAdvantageInstance(visibleSelectedDefinitionId, makeId),
+  ];
+}
+
 export function changeAdvantageRanks(
   advantages: AdvantageInstance[],
   instanceId: string,
@@ -153,6 +192,7 @@ interface AdvantageListProps {
   ) => void;
   violations: RuleViolation[];
   isEditMode: boolean;
+  advantagePointCost: number;
 }
 
 export default function AdvantageList({
@@ -160,6 +200,7 @@ export default function AdvantageList({
   onAdvantagesChange,
   violations,
   isEditMode,
+  advantagePointCost,
 }: AdvantageListProps) {
   const [searchTerm, setSearchTerm] = useState("");
   const [category, setCategory] = useState<CategoryFilter>("all");
@@ -172,17 +213,46 @@ export default function AdvantageList({
     [category, searchTerm],
   );
 
-  const advantageCost = advantages.reduce(
-    (total, advantage) => total + advantage.ranks,
-    0,
+  const visibleSelectedDefinitionId = reconcileVisibleAdvantageSelection(
+    selectedDefinitionId,
+    filteredDefinitions,
   );
 
+  const handleSearchChange = (nextSearchTerm: string) => {
+    setSearchTerm(nextSearchTerm);
+    setSelectedDefinitionId((currentSelection) =>
+      reconcileVisibleAdvantageSelection(
+        currentSelection,
+        filterAdvantageDefinitions({
+          category,
+          searchTerm: nextSearchTerm,
+        }),
+      ),
+    );
+  };
+
+  const handleCategoryChange = (nextCategory: CategoryFilter) => {
+    setCategory(nextCategory);
+    setSelectedDefinitionId((currentSelection) =>
+      reconcileVisibleAdvantageSelection(
+        currentSelection,
+        filterAdvantageDefinitions({
+          category: nextCategory,
+          searchTerm,
+        }),
+      ),
+    );
+  };
+
   const handleAddAdvantage = () => {
-    if (!selectedDefinitionId) return;
-    onAdvantagesChange((previous) => [
-      ...previous,
-      createAdvantageInstance(selectedDefinitionId),
-    ]);
+    if (!visibleSelectedDefinitionId) return;
+    onAdvantagesChange((previous) =>
+      createVisibleAdvantageAddition({
+        advantages: previous,
+        selectedDefinitionId: visibleSelectedDefinitionId,
+        visibleDefinitions: filteredDefinitions,
+      }),
+    );
   };
 
   return (
@@ -193,7 +263,7 @@ export default function AdvantageList({
           <input
             id="advantage-search"
             value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
+            onChange={(event) => handleSearchChange(event.target.value)}
             placeholder="RASTREAR VANTAGEM..."
             aria-label="Buscar vantagens"
             className="h-9 w-full border border-white/5 bg-zinc-900/50 pl-8 pr-8 text-[10px] font-black uppercase tracking-widest text-zinc-400 outline-none transition-colors placeholder:text-zinc-700 focus:border-blue-500/50 focus:text-blue-400"
@@ -201,7 +271,7 @@ export default function AdvantageList({
           {searchTerm && (
             <button
               type="button"
-              onClick={() => setSearchTerm("")}
+              onClick={() => handleSearchChange("")}
               aria-label="Limpar busca de vantagens"
               className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-zinc-600 transition-colors hover:text-red-400"
             >
@@ -213,7 +283,7 @@ export default function AdvantageList({
           id="advantage-category"
           value={category}
           onChange={(event) =>
-            setCategory(event.target.value as CategoryFilter)
+            handleCategoryChange(event.target.value as CategoryFilter)
           }
           aria-label="Filtrar categoria"
           className="h-9 border border-white/5 bg-zinc-900/50 px-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 outline-none transition-colors focus:border-blue-500/50 focus:text-blue-400"
@@ -237,7 +307,7 @@ export default function AdvantageList({
           </label>
           <select
             id="advantage-definition"
-            value={selectedDefinitionId}
+            value={visibleSelectedDefinitionId}
             onChange={(event) => setSelectedDefinitionId(event.target.value)}
             aria-label="Selecionar vantagem"
             className="h-9 border border-white/5 bg-zinc-900/50 px-3 text-xs text-zinc-300 outline-none transition-colors focus:border-blue-500/50"
@@ -256,7 +326,7 @@ export default function AdvantageList({
           <Button
             type="button"
             onClick={handleAddAdvantage}
-            disabled={!selectedDefinitionId}
+            disabled={!visibleSelectedDefinitionId}
             className="h-9 rounded-none bg-blue-600/20 text-[10px] font-black uppercase tracking-widest text-blue-300 hover:bg-blue-600/30"
           >
             <Plus className="h-3 w-3" />
@@ -268,7 +338,7 @@ export default function AdvantageList({
       <div className="flex items-center justify-between border border-white/5 bg-background/30 px-3 py-2 text-xs">
         <span className="text-muted-foreground">Total em vantagens</span>
         <span className="font-mono font-bold text-foreground">
-          {advantageCost} PP
+          {advantagePointCost} PP
         </span>
       </div>
 

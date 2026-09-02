@@ -13,8 +13,10 @@ import AdvantagesSection from "./index";
 import {
   changeAdvantageNotes,
   changeAdvantageRanks,
+  createVisibleAdvantageAddition,
   createAdvantageInstance,
   filterAdvantageDefinitions,
+  reconcileVisibleAdvantageSelection,
   removeAdvantage,
 } from "./advantage-list";
 
@@ -89,7 +91,16 @@ describe("AdvantagesSection", () => {
   it("renders catalog advantages with category, ranks, cost, summary and accessible edit controls", () => {
     setSheetContext({
       advantages,
-      report: buildReport({ advantages }),
+      report: {
+        ...buildReport({ advantages }),
+        budget: {
+          ...buildReport({ advantages }).budget,
+          spentByCategory: {
+            ...buildReport({ advantages }).budget.spentByCategory,
+            advantages: 9,
+          },
+        },
+      },
     });
 
     const markup = renderToStaticMarkup(
@@ -108,7 +119,7 @@ describe("AdvantagesSection", () => {
     expect(markup).toContain("Notas de Ataque Poderoso");
     expect(markup).toContain("Remover Ataque Poderoso");
     expect(markup).toContain("Total em vantagens");
-    expect(markup).toContain("5 PP");
+    expect(markup).toContain("9 PP");
   });
 
   it("preserves and flags unknown advantages instead of dropping them", () => {
@@ -179,6 +190,50 @@ describe("advantage editor helpers", () => {
         4,
       ),
     ).toEqual([{ id: "unranked", advantageId: "interpor", ranks: 1 }]);
+  });
+
+  it("reconciles stale selected definitions to a visible deterministic option", () => {
+    const visibleDefinitions = filterAdvantageDefinitions({
+      category: "combate",
+      searchTerm: "poderoso",
+    });
+
+    expect(
+      reconcileVisibleAdvantageSelection("sorte", visibleDefinitions),
+    ).toBe("ataque_poderoso");
+    expect(
+      reconcileVisibleAdvantageSelection("ataque_poderoso", visibleDefinitions),
+    ).toBe("ataque_poderoso");
+    expect(reconcileVisibleAdvantageSelection("sorte", [])).toBe("");
+  });
+
+  it("adds only the currently visible selected definition", () => {
+    const visibleDefinitions = filterAdvantageDefinitions({
+      category: "combate",
+      searchTerm: "poderoso",
+    });
+    const original = [{ id: "adv-1", advantageId: "sorte", ranks: 1 }];
+
+    expect(
+      createVisibleAdvantageAddition({
+        advantages: original,
+        selectedDefinitionId: "sorte",
+        visibleDefinitions,
+        makeId: () => "adv-visible",
+      }),
+    ).toEqual([
+      { id: "adv-1", advantageId: "sorte", ranks: 1 },
+      { id: "adv-visible", advantageId: "ataque_poderoso", ranks: 1 },
+    ]);
+
+    expect(
+      createVisibleAdvantageAddition({
+        advantages: original,
+        selectedDefinitionId: "sorte",
+        visibleDefinitions: [],
+        makeId: () => "adv-hidden",
+      }),
+    ).toEqual(original);
   });
 
   it("updates notes and removes instances immutably", () => {
