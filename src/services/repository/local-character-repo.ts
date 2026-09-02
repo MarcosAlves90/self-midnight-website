@@ -9,7 +9,10 @@ import type {
   CharacterImportPlan,
   CharacterImportResult,
 } from "@/lib/character-exchange";
-import { sanitizeImportedIdentity } from "@/lib/character-exchange";
+import {
+  remapImportedPowers,
+  sanitizeImportedIdentity,
+} from "@/lib/character-exchange";
 import { normalizeIdentity } from "@/lib/mappers/character-mapper";
 
 type Unsubscribe = () => void;
@@ -66,6 +69,29 @@ function writeStorage<T>(key: string, value: T) {
   } catch {
     // Persistência em memória continua disponível quando o storage está cheio
     // ou bloqueado pelo navegador.
+  }
+}
+
+function writeStorageTransaction(entries: Array<[string, unknown]>) {
+  if (!canUseStorage()) return;
+
+  const previous = entries.map(
+    ([key]) => [key, localStorage.getItem(key)] as const,
+  );
+  try {
+    entries.forEach(([key, value]) =>
+      localStorage.setItem(key, JSON.stringify(value)),
+    );
+  } catch (error) {
+    previous.forEach(([key, value]) => {
+      try {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+      } catch {
+        // Preserve the original storage failure for the caller.
+      }
+    });
+    throw error;
   }
 }
 
@@ -284,7 +310,7 @@ export class LocalCharacterRepository implements CharacterRepository {
         identity: sanitizeImportedIdentity(
           normalizeIdentity(clone(character.data.identity)),
         ),
-        powers: this.stripPowerImages(character.data.powers ?? []),
+        powers: remapImportedPowers(character.data.powers ?? [], createId),
         folderId,
       } as CharacterDocument;
     });
@@ -297,13 +323,12 @@ export class LocalCharacterRepository implements CharacterRepository {
       ...importedCharacters,
     ];
 
+    writeStorageTransaction([
+      [storageKey(FOLDERS_STORAGE_PREFIX, this.userId), nextFolders],
+      [storageKey(CHARACTERS_STORAGE_PREFIX, this.userId), nextCharacters],
+    ]);
     foldersByUser.set(this.userId, nextFolders);
     charactersByUser.set(this.userId, nextCharacters);
-    writeStorage(storageKey(FOLDERS_STORAGE_PREFIX, this.userId), nextFolders);
-    writeStorage(
-      storageKey(CHARACTERS_STORAGE_PREFIX, this.userId),
-      nextCharacters,
-    );
     emitFolders(this.userId);
     emitCharacters(this.userId);
 
@@ -556,18 +581,5 @@ export class LocalCharacterRepository implements CharacterRepository {
       foldersByUser.get(this.userId),
     );
     emitFolders(this.userId);
-  }
-
-  private stripPowerImages(value: unknown): unknown {
-    if (Array.isArray(value))
-      return value.map((item) => this.stripPowerImages(item));
-    if (!value || typeof value !== "object") return value;
-    const { image: _image, ...rest } = value as Record<string, unknown>;
-    return Object.fromEntries(
-      Object.entries(rest).map(([key, item]) => [
-        key,
-        this.stripPowerImages(item),
-      ]),
-    );
   }
 }

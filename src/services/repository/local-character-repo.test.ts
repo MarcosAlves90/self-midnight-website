@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterImportPlan } from "@/lib/character-exchange";
 import type { CharacterData, CharacterDocument } from "@/lib/types/character";
+import type { Power } from "@/modules/powers/domain/types";
 import { LazyCharacterRepository } from "./lazy-character-repo";
 import { LocalCharacterRepository } from "./local-character-repo";
 
@@ -38,6 +39,79 @@ function characterData(userId: string): CharacterData {
   };
 }
 
+function importedPower(): Power {
+  return {
+    id: "external-power",
+    name: "Imported Power",
+    rank: 3,
+    descriptors: [],
+    effects: [
+      {
+        id: "external-effect",
+        name: "Imported Effect",
+        baseCost: 1,
+        description: "",
+        category: "controle",
+        action: "padrao",
+        range: "perto",
+        duration: "instantaneo",
+      },
+    ],
+    modifiers: [
+      {
+        id: "external-instance",
+        modifierId: "external-modifier",
+        appliesTo: ["external-effect"],
+        modifier: {
+          id: "external-modifier",
+          name: "Imported Modifier",
+          type: "extra",
+          costPerRank: 1,
+          description: "",
+          appliesTo: ["external-effect"],
+        },
+      },
+    ],
+    effectOptions: { "external-effect": { rank: 2 } },
+    alternatives: [
+      {
+        id: "external-alternative",
+        name: "Imported Alternative",
+        rank: 1,
+        descriptors: [],
+        effects: [
+          {
+            id: "external-alternative-effect",
+            name: "Alternative Effect",
+            baseCost: 1,
+            description: "",
+            category: "defesa",
+            action: "reacao",
+            range: "pessoal",
+            duration: "instantaneo",
+          },
+        ],
+        modifiers: [
+          {
+            id: "external-alternative-instance",
+            modifierId: "external-alternative-modifier",
+            appliesTo: ["external-alternative-effect"],
+            modifier: {
+              id: "external-alternative-modifier",
+              name: "Alternative Modifier",
+              type: "falha",
+              costPerRank: 1,
+              description: "",
+              appliesTo: ["external-alternative-effect"],
+            },
+          },
+        ],
+        effectOptions: { "external-alternative-effect": { rank: 1 } },
+      },
+    ],
+  };
+}
+
 const importPlan: CharacterImportPlan = {
   folders: [
     { key: "root", name: "Raiz", parentKey: null },
@@ -49,6 +123,7 @@ const importPlan: CharacterImportPlan = {
       data: {
         ...characterData("external-user"),
         identity: { ...characterData("external-user").identity, heroName: "A" },
+        powers: [importedPower()],
       },
     },
     {
@@ -91,6 +166,97 @@ describe("LazyCharacterRepository local mode", () => {
     ).toBe(result.folderIds.child);
     expect(events).toHaveLength(1);
     expect(events.at(-1)).toHaveLength(2);
+
+    const power = characters.find((character) => character.identity.heroName === "A")
+      ?.powers[0];
+    const alternative = power?.alternatives?.[0];
+    const effectId = power?.effects[0].id;
+    const alternativeEffectId = alternative?.effects[0].id;
+    expect(power?.id).not.toBe("external-power");
+    expect(effectId).not.toBe("external-effect");
+    expect(power?.effectOptions).toEqual({ [effectId as string]: { rank: 2 } });
+    expect(power?.modifiers[0].id).not.toBe("external-instance");
+    expect(power?.modifiers[0].modifierId).not.toBe("external-modifier");
+    expect(power?.modifiers[0].modifier.id).toBe(power?.modifiers[0].modifierId);
+    expect(power?.modifiers[0].appliesTo).toEqual([effectId]);
+    expect(power?.modifiers[0].modifier.appliesTo).toEqual([effectId]);
+    expect(alternative?.id).not.toBe("external-alternative");
+    expect(alternativeEffectId).not.toBe("external-alternative-effect");
+    expect(alternative?.effectOptions).toEqual({
+      [alternativeEffectId as string]: { rank: 1 },
+    });
+    expect(alternative?.modifiers[0].appliesTo).toEqual([alternativeEffectId]);
+    expect(alternative?.modifiers[0].modifier.appliesTo).toEqual([
+      alternativeEffectId,
+    ]);
+  });
+
+  it("fails without changing memory, storage, or listeners when storage rejects a write", async () => {
+    const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+    const previousStorage = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "localStorage",
+    );
+    const values = new Map<string, string>();
+    let writeCount = 0;
+    let failOnWrite = Number.POSITIVE_INFINITY;
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        writeCount += 1;
+        if (writeCount === failOnWrite) throw new Error("storage quota exceeded");
+        values.set(key, value);
+      },
+      removeItem: (key: string) => values.delete(key),
+    };
+
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {},
+    });
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: storage,
+    });
+
+    try {
+      const userId = `storage-failure-${Date.now()}-${Math.random()}`;
+      const repository = new LocalCharacterRepository(userId);
+      await repository.saveCharacter(characterData(userId));
+      const beforeCharacters = await repository.listCharacters();
+      const beforeFolders = await repository.listFolders();
+      const beforeStorage = new Map(values);
+      const events: CharacterDocument[][] = [];
+      const unsubscribe = repository.onCharactersChange((characters) =>
+        events.push(characters),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+      events.length = 0;
+      writeCount = 0;
+      failOnWrite = 2;
+
+      await expect(repository.importCharacterPack(importPlan)).rejects.toThrow(
+        "storage quota exceeded",
+      );
+
+      expect(await repository.listCharacters()).toEqual(beforeCharacters);
+      expect(await repository.listFolders()).toEqual(beforeFolders);
+      expect(values).toEqual(beforeStorage);
+      expect(events).toHaveLength(0);
+      unsubscribe();
+    } finally {
+      if (previousWindow) {
+        Object.defineProperty(globalThis, "window", previousWindow);
+      } else {
+        Reflect.deleteProperty(globalThis, "window");
+      }
+      if (previousStorage) {
+        Object.defineProperty(globalThis, "localStorage", previousStorage);
+      } else {
+        Reflect.deleteProperty(globalThis, "localStorage");
+      }
+    }
   });
 
   it("persists characters without importing or requiring Firebase", async () => {

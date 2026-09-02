@@ -33,13 +33,23 @@ import type {
   CharacterImportPlan,
   CharacterImportResult,
 } from "@/lib/character-exchange";
-import { sanitizeImportedIdentity } from "@/lib/character-exchange";
+import {
+  remapImportedPowers,
+  sanitizeImportedIdentity,
+} from "@/lib/character-exchange";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 
 const USERS_COLLECTION = "users";
 const CHARACTERS_SUBCOLLECTION = "characters";
 const FOLDERS_SUBCOLLECTION = "folders";
+
+function createImportId(prefix: string): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
 
 export interface CharacterRepository {
   saveCharacter: (data: CharacterData, characterId?: string) => Promise<string>;
@@ -496,7 +506,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       ),
       skills: serializeSkills((data.skills as Skill[]) ?? INITIAL_SKILLS),
       powers: options.importMode
-        ? this.stripPowerImages(data.powers ?? [])
+        ? remapImportedPowers(data.powers ?? [], createImportId)
         : (data.powers ?? []),
       status: data.status ?? { powerLevel: 10, extraPoints: 0 },
       defenses: data.defenses ?? {
@@ -531,19 +541,6 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       remaining.delete(next.key);
     }
     return ordered;
-  }
-
-  private stripPowerImages(value: unknown): unknown {
-    if (Array.isArray(value))
-      return value.map((item) => this.stripPowerImages(item));
-    if (!value || typeof value !== "object") return value;
-    const { image: _image, ...rest } = value as Record<string, unknown>;
-    return Object.fromEntries(
-      Object.entries(rest).map(([key, item]) => [
-        key,
-        this.stripPowerImages(item),
-      ]),
-    );
   }
 
   private normalizeCharacterIdentity(
