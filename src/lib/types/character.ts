@@ -1,4 +1,5 @@
 import type { Power } from "@/modules/powers/domain/types";
+import type { AdvantageInstance } from "@/modules/advantages/domain/types";
 
 export interface Complication {
   id: string;
@@ -88,6 +89,7 @@ export interface CharacterDocument {
   attributes: Attribute[];
   skills: Skill[];
   powers: Power[];
+  advantages: AdvantageInstance[];
   status: {
     powerLevel: number;
     extraPoints: number;

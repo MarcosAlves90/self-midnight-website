@@ -245,6 +245,7 @@ function toCharacterImportFields(character: PortableCharacter): CharacterImportF
     attributes,
     skills: [...staticSkills, ...specializations],
     powers: character.powers.map(toImportPower),
+    advantages: [],
     status: structuredClone(character.status) as CharacterImportFields["status"],
     defenses,
     customDescriptors: [...character.customDescriptors],

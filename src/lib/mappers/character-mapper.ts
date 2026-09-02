@@ -9,6 +9,7 @@ import type {
   Skill,
 } from "@/lib/types/character";
 import type { Power } from "@/modules/powers/domain/types";
+import type { AdvantageInstance } from "@/modules/advantages/domain/types";
 
 /**
  * Converte valores do Firestore (que podem ser Timestamps) para objetos Date.
@@ -160,6 +161,7 @@ export function mapFirestoreToCharacter(
     ),
     skills: hydrateSkills((data.skills as unknown as SavedSkill[]) || []),
     powers: (data.powers as Power[]) || [],
+    advantages: (data.advantages as AdvantageInstance[]) || [],
     status: {
       powerLevel: 10,
       extraPoints: 0,

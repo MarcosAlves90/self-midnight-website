@@ -107,6 +107,7 @@ function importPlan(): CharacterImportPlan {
           attributes: [],
           skills: [],
           powers: [importedPower()],
+          advantages: [],
           status: { powerLevel: 10, extraPoints: 0 },
           defenses: {
             aparar: 0,

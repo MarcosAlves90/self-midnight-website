@@ -34,6 +34,7 @@ function characterData(userId: string): CharacterData {
     attributes: [],
     skills: [],
     powers: [],
+    advantages: [],
     status: { powerLevel: 10, extraPoints: 0 },
     customDescriptors: [],
   };

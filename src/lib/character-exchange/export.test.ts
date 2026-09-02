@@ -96,6 +96,7 @@ const fixtureCharacter: CharacterDocument = {
       }],
     },
   ],
+  advantages: [],
   status: { powerLevel: 10, extraPoints: 2, condition: "saudavel" },
   defenses: { aparar: 3, esquiva: 4, fortitude: 5, resistencia: 6, vontade: 7 },
   customDescriptors: ["Amazonas"],

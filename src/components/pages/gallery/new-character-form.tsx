@@ -133,6 +133,7 @@ export function NewCharacterForm({
           others: skill.others ?? 0,
         })),
         powers: [],
+        advantages: [],
         status: {
           powerLevel: 10,
           extraPoints: 0,
