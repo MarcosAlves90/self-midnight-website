@@ -1,0 +1,299 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type {
+  CharacterSheetContextType,
+  CharacterSheetState,
+} from "@/contexts/CharacterSheetContext";
+import type { CharacterBuildReport } from "@/modules/character-build";
+import { validateCharacterBuild } from "@/modules/character-build";
+import type { AdvantageInstance } from "@/modules/advantages";
+import AdvancedStatus from "@/components/pages/status/advanced-status/advanced-status";
+import StatusPageContent from "@/components/pages/status/status-page-content";
+import AdvantagesSection from "./index";
+import {
+  changeAdvantageNotes,
+  changeAdvantageRanks,
+  createAdvantageInstance,
+  filterAdvantageDefinitions,
+  removeAdvantage,
+} from "./advantage-list";
+
+const sheetContextRef = vi.hoisted(() => ({
+  current: {} as Partial<CharacterSheetContextType>,
+}));
+
+vi.mock("@/contexts/CharacterSheetContext", () => ({
+  useCharacterSheet: () => sheetContextRef.current,
+}));
+
+vi.mock("@/contexts/AttributesContext", () => ({
+  useAttributesContext: () => ({
+    attributes: sheetContextRef.current.state?.attributes ?? [],
+  }),
+}));
+
+vi.mock("@/contexts/SkillsContext", () => ({
+  useSkillsContext: () => ({
+    skills: sheetContextRef.current.state?.skills ?? [],
+  }),
+}));
+
+vi.mock("@/contexts/StatusContext", () => ({
+  useStatusContext: () => ({
+    powerLevel: sheetContextRef.current.state?.status.powerLevel ?? 10,
+    updatePowerLevel: vi.fn(),
+    extraPoints: sheetContextRef.current.state?.status.extraPoints ?? 0,
+    updateExtraPoints: vi.fn(),
+  }),
+}));
+
+vi.mock("@/contexts/DefensesContext", () => ({
+  useDefenses: () => ({
+    defenses: sheetContextRef.current.state?.defenses ?? emptyDefenses(),
+    updateDefense: vi.fn(),
+  }),
+}));
+
+vi.mock("@/components/pages/status/attributes-grid", () => ({
+  default: () => <section aria-label="Atributos">Atributos</section>,
+}));
+
+vi.mock("@/components/pages/status/skills", () => ({
+  default: () => <section aria-label="Perícias">Perícias</section>,
+}));
+
+vi.mock("@/modules/powers/ui", () => ({
+  default: () => <section aria-label="Poderes">Poderes</section>,
+}));
+
+vi.mock("next/dynamic", () => ({
+  default: () => () => <section aria-label="Poderes">Poderes</section>,
+}));
+
+const advantages: AdvantageInstance[] = [
+  {
+    id: "adv-attack",
+    advantageId: "ataque_poderoso",
+    ranks: 3,
+    notes: "Só com espada.",
+  },
+  {
+    id: "adv-unknown",
+    advantageId: "vantagem_perdida",
+    ranks: 2,
+    notes: "Importada de ficha antiga.",
+  },
+];
+
+describe("AdvantagesSection", () => {
+  it("renders catalog advantages with category, ranks, cost, summary and accessible edit controls", () => {
+    setSheetContext({
+      advantages,
+      report: buildReport({ advantages }),
+    });
+
+    const markup = renderToStaticMarkup(
+      <AdvantagesSection initialIsEditMode />,
+    );
+
+    expect(markup).toContain("Vantagens");
+    expect(markup).toContain("Ataque Poderoso");
+    expect(markup).toContain("Combate");
+    expect(markup).toContain("3 graus");
+    expect(markup).toContain("3 PP");
+    expect(markup).toContain("Aumenta o impacto dos ataques corpo a corpo.");
+    expect(markup).toContain("Buscar vantagens");
+    expect(markup).toContain("Filtrar categoria");
+    expect(markup).toContain("Selecionar vantagem");
+    expect(markup).toContain("Notas de Ataque Poderoso");
+    expect(markup).toContain("Remover Ataque Poderoso");
+    expect(markup).toContain("Total em vantagens");
+    expect(markup).toContain("5 PP");
+  });
+
+  it("preserves and flags unknown advantages instead of dropping them", () => {
+    setSheetContext({
+      advantages,
+      report: buildReport({ advantages }),
+    });
+
+    const markup = renderToStaticMarkup(<AdvantagesSection />);
+
+    expect(markup).toContain("vantagem_perdida");
+    expect(markup).toContain("Vantagem desconhecida");
+    expect(markup).toContain("Importada de ficha antiga.");
+  });
+
+  it("renders an empty state with catalog selection controls", () => {
+    setSheetContext({
+      advantages: [],
+      report: buildReport({ advantages: [] }),
+    });
+
+    const markup = renderToStaticMarkup(
+      <AdvantagesSection initialIsEditMode />,
+    );
+
+    expect(markup).toContain("Nenhuma vantagem adicionada");
+    expect(markup).toContain("Selecionar vantagem");
+  });
+});
+
+describe("advantage editor helpers", () => {
+  it("filters catalog definitions by category and search text", () => {
+    const filtered = filterAdvantageDefinitions({
+      category: "combate",
+      searchTerm: "poderoso",
+    });
+
+    expect(filtered.map((definition) => definition.id)).toEqual([
+      "ataque_poderoso",
+    ]);
+  });
+
+  it("creates stable client instances and clamps ranks by ranked/maxRanks rules", () => {
+    expect(createAdvantageInstance("sorte", () => "adv-stable")).toEqual({
+      id: "adv-stable",
+      advantageId: "sorte",
+      ranks: 1,
+    });
+
+    expect(
+      changeAdvantageRanks(
+        [
+          { id: "ranked", advantageId: "sorte", ranks: 1 },
+          { id: "unranked", advantageId: "interpor", ranks: 1 },
+        ],
+        "ranked",
+        99,
+      ),
+    ).toEqual([
+      { id: "ranked", advantageId: "sorte", ranks: 5 },
+      { id: "unranked", advantageId: "interpor", ranks: 1 },
+    ]);
+
+    expect(
+      changeAdvantageRanks(
+        [{ id: "unranked", advantageId: "interpor", ranks: 1 }],
+        "unranked",
+        4,
+      ),
+    ).toEqual([{ id: "unranked", advantageId: "interpor", ranks: 1 }]);
+  });
+
+  it("updates notes and removes instances immutably", () => {
+    const original = [{ id: "adv-1", advantageId: "sorte", ranks: 1 }];
+
+    expect(changeAdvantageNotes(original, "adv-1", "Usar no final.")).toEqual([
+      {
+        id: "adv-1",
+        advantageId: "sorte",
+        ranks: 1,
+        notes: "Usar no final.",
+      },
+    ]);
+    expect(original).toEqual([{ id: "adv-1", advantageId: "sorte", ranks: 1 }]);
+    expect(removeAdvantage(original, "adv-1")).toEqual([]);
+  });
+});
+
+describe("status integration with the character build report", () => {
+  it("places advantages on the status page beside the existing status sections", () => {
+    setSheetContext({
+      advantages,
+      report: buildReport({ advantages }),
+    });
+
+    const markup = renderToStaticMarkup(<StatusPageContent />);
+
+    expect(markup).toContain("Atributos");
+    expect(markup).toContain("Progressão");
+    expect(markup).toContain("Vantagens");
+    expect(markup).toContain("Perícias");
+    expect(markup).toContain("Poderes");
+  });
+
+  it("renders budget balance and violations from the shared domain report", () => {
+    const report = buildReport({
+      powerLevel: 1,
+      advantages: [
+        { id: "lucky", advantageId: "sorte", ranks: 5 },
+        { id: "unknown", advantageId: "vantagem_perdida", ranks: 1 },
+      ],
+      defenses: {
+        aparar: 10,
+        esquiva: 0,
+        fortitude: 0,
+        resistencia: 11,
+        vontade: 0,
+      },
+    });
+    setSheetContext({ report });
+
+    const markup = renderToStaticMarkup(<AdvancedStatus />);
+
+    expect(markup).toContain("Saldo");
+    expect(markup).toContain("-12 PP");
+    expect(markup).toContain("Vantagens");
+    expect(markup).toContain("6");
+    expect(markup).toContain("Gastos excedem os pontos de poder disponíveis.");
+    expect(markup).toContain("Vantagem não encontrada no catálogo");
+    expect(markup).toContain("Par de defesa excede o limite de 2x NP.");
+  });
+});
+
+function setSheetContext({
+  advantages = [],
+  report = buildReport({ advantages }),
+}: {
+  advantages?: AdvantageInstance[];
+  report?: CharacterBuildReport;
+}) {
+  sheetContextRef.current = {
+    state: {
+      identity: {} as CharacterSheetState["identity"],
+      attributes: [],
+      skills: [],
+      powers: [],
+      advantages,
+      status: { powerLevel: 10, extraPoints: 0 },
+      defenses: emptyDefenses(),
+      customDescriptors: [],
+    },
+    buildReport: report,
+    updateAdvantages: vi.fn(),
+    markFieldDirty: vi.fn(),
+  } as Partial<CharacterSheetContextType>;
+}
+
+function buildReport({
+  powerLevel = 10,
+  extraPoints = 0,
+  attributes = [],
+  defenses = emptyDefenses(),
+  skills = [],
+  advantages = [],
+  powers = [],
+}: Partial<
+  Parameters<typeof validateCharacterBuild>[0]
+>): CharacterBuildReport {
+  return validateCharacterBuild({
+    powerLevel,
+    extraPoints,
+    attributes,
+    defenses,
+    skills,
+    advantages,
+    powers,
+  });
+}
+
+function emptyDefenses() {
+  return {
+    aparar: 0,
+    esquiva: 0,
+    fortitude: 0,
+    resistencia: 0,
+    vontade: 0,
+  };
+}

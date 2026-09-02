@@ -21,6 +21,10 @@ import type {
 } from "@/lib/types/character";
 import type { Power } from "@/modules/powers/domain/types";
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
+import {
+  validateCharacterBuild,
+  type CharacterBuildReport,
+} from "@/modules/character-build";
 import { SheetManager } from "@/services/sheet-manager";
 import { getCheapFingerprint } from "@/lib/utils";
 
@@ -173,6 +177,7 @@ export interface CharacterSheetState {
 
 export interface CharacterSheetContextType {
   state: CharacterSheetState | null;
+  buildReport: CharacterBuildReport | null;
   isSyncing: boolean;
   isReady: boolean;
   dirtyFields: Set<string>;
@@ -675,16 +680,37 @@ export function CharacterSheetProvider({
     ],
   );
 
+  const buildReport = useMemo(() => {
+    if (!state) return null;
+
+    return validateCharacterBuild({
+      powerLevel: state.status.powerLevel,
+      extraPoints: state.status.extraPoints,
+      attributes: state.attributes,
+      defenses: {
+        aparar: state.defenses?.aparar ?? 0,
+        esquiva: state.defenses?.esquiva ?? 0,
+        fortitude: state.defenses?.fortitude ?? 0,
+        resistencia: state.defenses?.resistencia ?? 0,
+        vontade: state.defenses?.vontade ?? 0,
+      },
+      skills: state.skills,
+      advantages: state.advantages,
+      powers: state.powers,
+    });
+  }, [state]);
+
   const value = useMemo(
     () => ({
       state,
+      buildReport,
       isSyncing,
       isReady,
       dirtyFields,
       conflict,
       ...actions,
     }),
-    [state, isSyncing, isReady, dirtyFields, conflict, actions],
+    [state, buildReport, isSyncing, isReady, dirtyFields, conflict, actions],
   );
 
   return (

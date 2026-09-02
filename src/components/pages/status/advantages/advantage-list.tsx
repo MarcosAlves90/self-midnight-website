@@ -1,0 +1,317 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Plus, Search, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import type { RuleViolation } from "@/modules/character-build";
+import {
+  advantageCatalog,
+  getAdvantageDefinition,
+  type AdvantageCategory,
+  type AdvantageDefinition,
+  type AdvantageInstance,
+} from "@/modules/advantages";
+import AdvantageCard, { getAdvantageCategoryLabel } from "./advantage-card";
+
+type CategoryFilter = AdvantageCategory | "all";
+
+const allDefinitions = Object.values(advantageCatalog)
+  .filter((definition): definition is AdvantageDefinition =>
+    Boolean(definition),
+  )
+  .sort((left, right) => left.name.localeCompare(right.name));
+
+const categoryOptions: Array<{ value: CategoryFilter; label: string }> = [
+  { value: "all", label: "Todas" },
+  { value: "combate", label: "Combate" },
+  { value: "pericia", label: "Perícia" },
+  { value: "sorte", label: "Sorte" },
+  { value: "geral", label: "Geral" },
+];
+
+export function filterAdvantageDefinitions({
+  category,
+  searchTerm,
+}: {
+  category: CategoryFilter;
+  searchTerm: string;
+}): AdvantageDefinition[] {
+  const normalizedSearch = searchTerm.trim().toLocaleLowerCase("pt-BR");
+
+  return allDefinitions.filter((definition) => {
+    const matchesCategory =
+      category === "all" || definition.category === category;
+    const matchesSearch =
+      normalizedSearch.length === 0 ||
+      definition.name.toLocaleLowerCase("pt-BR").includes(normalizedSearch) ||
+      definition.summary.toLocaleLowerCase("pt-BR").includes(normalizedSearch);
+
+    return matchesCategory && matchesSearch;
+  });
+}
+
+export function createAdvantageInstance(
+  advantageId: string,
+  makeId = createClientAdvantageId,
+): AdvantageInstance {
+  return {
+    id: makeId(),
+    advantageId,
+    ranks: 1,
+  };
+}
+
+export function changeAdvantageRanks(
+  advantages: AdvantageInstance[],
+  instanceId: string,
+  requestedRanks: number,
+): AdvantageInstance[] {
+  return advantages.map((advantage) => {
+    if (advantage.id !== instanceId) return advantage;
+
+    const definition = getAdvantageDefinition(advantage.advantageId);
+    return {
+      ...advantage,
+      ranks: clampAdvantageRanks(requestedRanks, definition),
+    };
+  });
+}
+
+export function changeAdvantageNotes(
+  advantages: AdvantageInstance[],
+  instanceId: string,
+  notes: string,
+): AdvantageInstance[] {
+  return advantages.map((advantage) => {
+    if (advantage.id !== instanceId) return advantage;
+    const trimmedNotes = notes.trim();
+    if (!trimmedNotes) {
+      const { notes: _notes, ...withoutNotes } = advantage;
+      return withoutNotes;
+    }
+    return { ...advantage, notes: trimmedNotes };
+  });
+}
+
+export function changeAdvantageDefinition(
+  advantages: AdvantageInstance[],
+  instanceId: string,
+  advantageId: string,
+): AdvantageInstance[] {
+  return advantages.map((advantage) => {
+    if (advantage.id !== instanceId) return advantage;
+    const definition = getAdvantageDefinition(advantageId);
+    return {
+      ...advantage,
+      advantageId,
+      ranks: clampAdvantageRanks(advantage.ranks, definition),
+    };
+  });
+}
+
+export function removeAdvantage(
+  advantages: AdvantageInstance[],
+  instanceId: string,
+): AdvantageInstance[] {
+  return advantages.filter((advantage) => advantage.id !== instanceId);
+}
+
+function clampAdvantageRanks(
+  requestedRanks: number,
+  definition: AdvantageDefinition | undefined,
+): number {
+  if (definition && !definition.ranked) return 1;
+
+  const integerRanks = Number.isInteger(requestedRanks)
+    ? requestedRanks
+    : Math.trunc(requestedRanks);
+  const lowerBounded = Math.max(
+    1,
+    Number.isFinite(integerRanks) ? integerRanks : 1,
+  );
+
+  if (!definition?.maxRanks) return lowerBounded;
+  return Math.min(lowerBounded, definition.maxRanks);
+}
+
+function createClientAdvantageId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+
+  return `advantage-${Date.now().toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2, 8)}`;
+}
+
+interface AdvantageListProps {
+  advantages: AdvantageInstance[];
+  onAdvantagesChange: (
+    updater:
+      | AdvantageInstance[]
+      | ((previous: AdvantageInstance[]) => AdvantageInstance[]),
+  ) => void;
+  violations: RuleViolation[];
+  isEditMode: boolean;
+}
+
+export default function AdvantageList({
+  advantages,
+  onAdvantagesChange,
+  violations,
+  isEditMode,
+}: AdvantageListProps) {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [category, setCategory] = useState<CategoryFilter>("all");
+  const [selectedDefinitionId, setSelectedDefinitionId] = useState(
+    allDefinitions[0]?.id ?? "",
+  );
+
+  const filteredDefinitions = useMemo(
+    () => filterAdvantageDefinitions({ category, searchTerm }),
+    [category, searchTerm],
+  );
+
+  const advantageCost = advantages.reduce(
+    (total, advantage) => total + advantage.ranks,
+    0,
+  );
+
+  const handleAddAdvantage = () => {
+    if (!selectedDefinitionId) return;
+    onAdvantagesChange((previous) => [
+      ...previous,
+      createAdvantageInstance(selectedDefinitionId),
+    ]);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-2 md:grid-cols-[1fr_10rem]">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 text-zinc-600" />
+          <input
+            id="advantage-search"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            placeholder="RASTREAR VANTAGEM..."
+            aria-label="Buscar vantagens"
+            className="h-9 w-full border border-white/5 bg-zinc-900/50 pl-8 pr-8 text-[10px] font-black uppercase tracking-widest text-zinc-400 outline-none transition-colors placeholder:text-zinc-700 focus:border-blue-500/50 focus:text-blue-400"
+          />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm("")}
+              aria-label="Limpar busca de vantagens"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-zinc-600 transition-colors hover:text-red-400"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+        <select
+          id="advantage-category"
+          value={category}
+          onChange={(event) =>
+            setCategory(event.target.value as CategoryFilter)
+          }
+          aria-label="Filtrar categoria"
+          className="h-9 border border-white/5 bg-zinc-900/50 px-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 outline-none transition-colors focus:border-blue-500/50 focus:text-blue-400"
+        >
+          {categoryOptions.map((option) => (
+            <option
+              key={option.value}
+              value={option.value}
+              className="bg-zinc-950 text-zinc-400"
+            >
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {isEditMode && (
+        <div className="grid gap-2 md:grid-cols-[1fr_auto]">
+          <label className="sr-only" htmlFor="advantage-definition">
+            Selecionar vantagem
+          </label>
+          <select
+            id="advantage-definition"
+            value={selectedDefinitionId}
+            onChange={(event) => setSelectedDefinitionId(event.target.value)}
+            aria-label="Selecionar vantagem"
+            className="h-9 border border-white/5 bg-zinc-900/50 px-3 text-xs text-zinc-300 outline-none transition-colors focus:border-blue-500/50"
+          >
+            {filteredDefinitions.map((definition) => (
+              <option
+                key={definition.id}
+                value={definition.id}
+                className="bg-zinc-950 text-zinc-300"
+              >
+                {definition.name} -{" "}
+                {getAdvantageCategoryLabel(definition.category)}
+              </option>
+            ))}
+          </select>
+          <Button
+            type="button"
+            onClick={handleAddAdvantage}
+            disabled={!selectedDefinitionId}
+            className="h-9 rounded-none bg-blue-600/20 text-[10px] font-black uppercase tracking-widest text-blue-300 hover:bg-blue-600/30"
+          >
+            <Plus className="h-3 w-3" />
+            Adicionar
+          </Button>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between border border-white/5 bg-background/30 px-3 py-2 text-xs">
+        <span className="text-muted-foreground">Total em vantagens</span>
+        <span className="font-mono font-bold text-foreground">
+          {advantageCost} PP
+        </span>
+      </div>
+
+      {advantages.length === 0 ? (
+        <div className="border border-dashed border-white/10 bg-background/20 p-6 text-center text-sm text-muted-foreground">
+          Nenhuma vantagem adicionada
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {advantages.map((advantage, index) => {
+            const definition = getAdvantageDefinition(advantage.advantageId);
+            const instanceViolations = violations.filter((violation) =>
+              violation.path.startsWith(`advantages[${index}]`),
+            );
+
+            return (
+              <AdvantageCard
+                key={advantage.id}
+                advantage={advantage}
+                definition={definition}
+                violations={instanceViolations}
+                isEditMode={isEditMode}
+                rankLimit={definition?.maxRanks}
+                onRanksChange={(ranks) =>
+                  onAdvantagesChange((previous) =>
+                    changeAdvantageRanks(previous, advantage.id, ranks),
+                  )
+                }
+                onNotesChange={(notes) =>
+                  onAdvantagesChange((previous) =>
+                    changeAdvantageNotes(previous, advantage.id, notes),
+                  )
+                }
+                onRemove={() =>
+                  onAdvantagesChange((previous) =>
+                    removeAdvantage(previous, advantage.id),
+                  )
+                }
+              />
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
