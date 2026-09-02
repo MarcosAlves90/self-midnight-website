@@ -9,6 +9,7 @@ import type {
   CharacterImportPlan,
   CharacterImportResult,
 } from "@/lib/character-exchange";
+import { sanitizeImportedIdentity } from "@/lib/character-exchange";
 import { normalizeIdentity } from "@/lib/mappers/character-mapper";
 
 type Unsubscribe = () => void;
@@ -280,7 +281,9 @@ export class LocalCharacterRepository implements CharacterRepository {
         updatedAt: now,
         version: 1,
         adminHidden: false,
-        identity: normalizeIdentity(clone(character.data.identity)),
+        identity: sanitizeImportedIdentity(
+          normalizeIdentity(clone(character.data.identity)),
+        ),
         powers: this.stripPowerImages(character.data.powers ?? []),
         folderId,
       } as CharacterDocument;
