@@ -1,0 +1,168 @@
+import { describe, expect, it } from "vitest";
+import type { CharacterDocument, Folder } from "@/lib/types/character";
+import { exportCharacterPack } from "./export";
+import { serializeCharacterPack } from "./serialize";
+
+const folders: Folder[] = [
+  {
+    id: "root-folder",
+    name: "Raiz",
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+  },
+  {
+    id: "vigilantes-folder",
+    name: "Vigilantes",
+    parentId: "root-folder",
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+  },
+  {
+    id: "other-folder",
+    name: "Outros",
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+  },
+];
+
+const fixtureCharacter: CharacterDocument = {
+  id: "character-1",
+  userId: "user-1",
+  createdAt: new Date("2026-01-01T00:00:00.000Z"),
+  updatedAt: new Date("2026-01-02T00:00:00.000Z"),
+  version: 3,
+  adminHidden: true,
+  identity: {
+    name: "Diana Prince",
+    heroName: "Mulher-Maravilha",
+    alternateIdentity: "",
+    gender: "Feminino",
+    age: "30",
+    height: "1,78 m",
+    weight: "75 kg",
+    eyes: "Azuis",
+    hair: "Pretos",
+    groupAffiliation: "Liga da Justica",
+    baseOfOperations: "Themyscira",
+    powerOrigin: "Divina",
+    motivation: "Justica",
+    placeOfBirth: "Themyscira",
+    occupation: "Heroina",
+    favoriteColor: "Vermelho",
+    profileImage: "https://images.example/diana.png",
+    imagePosition: 42,
+    history: "Historia",
+    complications: [
+      { id: "complication-1", name: "Codigo", description: "Nunca matar" },
+    ],
+  },
+  attributes: [
+    { id: "forca", name: "Forca", abbreviation: "FOR", color: "red", value: 4, type: "attribute" },
+    { id: "agilidade", name: "Agilidade", abbreviation: "AGI", color: "blue", value: 0, type: "attribute" },
+  ],
+  skills: [
+    { id: "atletismo", name: "Atletismo", attribute: "FOR", value: 2, others: 0 },
+    { id: "percepcao", name: "Percepcao", attribute: "PRE", value: 0, others: 0 },
+    { id: "linguistica", name: "Linguistica", attribute: "INT", value: 0, others: 0, specialization: "Grego" },
+  ],
+  powers: [
+    {
+      id: "power-source",
+      name: "Laco",
+      rank: 5,
+      descriptors: ["Magico"],
+      effects: [{ id: "effect-source", name: "Afligir", baseCost: 1, description: "", category: "controle", action: "padrao", range: "perto", duration: "instantaneo" }],
+      modifiers: [{
+        id: "instance-source",
+        modifierId: "modifier-source",
+        modifier: { id: "modifier-source", name: "Alcance", type: "extra", costPerRank: 1, description: "" },
+      }],
+      effectOptions: { "effect-source": { customName: "Verdade", rank: 5 } },
+      alternatives: [{
+        id: "alternative-source",
+        name: "Bracadeiras",
+        rank: 3,
+        descriptors: [],
+        effects: [{ id: "alternative-effect-source", name: "Defletir", baseCost: 1, description: "", category: "defesa", action: "reacao", range: "pessoal", duration: "instantaneo" }],
+        modifiers: [],
+        effectOptions: { "alternative-effect-source": { rank: 3 } },
+      }],
+    },
+  ],
+  status: { powerLevel: 10, extraPoints: 2, condition: "saudavel" },
+  defenses: { aparar: 3, esquiva: 4, fortitude: 5, resistencia: 6, vontade: 7 },
+  customDescriptors: ["Amazonas"],
+};
+
+const fixtureCharacterInNestedFolder: CharacterDocument = {
+  ...fixtureCharacter,
+  id: "character-2",
+  folderId: "vigilantes-folder",
+};
+
+const allCharacters = [fixtureCharacterInNestedFolder, { ...fixtureCharacter, id: "character-3", folderId: "other-folder" }];
+
+describe("character pack export", () => {
+  it("exports one character without runtime metadata", () => {
+    const pack = exportCharacterPack({ characters: [fixtureCharacter], folders });
+
+    expect(pack.characters).toHaveLength(1);
+    expect(pack.characters[0]).not.toHaveProperty("id");
+    expect(pack.characters[0]).not.toHaveProperty("userId");
+    expect(pack.characters[0]).not.toHaveProperty("createdAt");
+    expect(pack.characters[0].attributes).toEqual({ FOR: 4 });
+    expect(pack.characters[0].identity).toMatchObject({
+      profileImage: "https://images.example/diana.png",
+      imagePosition: 42,
+      complications: [{ name: "Codigo", description: "Nunca matar" }],
+    });
+    expect(pack.characters[0].identity.complications[0]).not.toHaveProperty("id");
+    expect(pack.characters[0].skills).toEqual([
+      { id: "atletismo", value: 2, others: 0 },
+      { id: "linguistica", value: 0, others: 0, specialization: "Grego" },
+    ]);
+    expect(pack.characters[0].status).toEqual({ powerLevel: 10, extraPoints: 2, condition: "saudavel" });
+    expect(pack.characters[0].defenses).toEqual({ aparar: 3, esquiva: 4, fortitude: 5, resistencia: 6, vontade: 7 });
+    expect(pack.characters[0].customDescriptors).toEqual(["Amazonas"]);
+  });
+
+  it("includes only ancestors for an individual export and all folders for a batch", () => {
+    const individual = exportCharacterPack({ characters: [fixtureCharacterInNestedFolder], folders });
+    const batch = exportCharacterPack({ characters: allCharacters, folders, includeAllFolders: true });
+
+    expect(individual.folders.map((folder) => folder.name)).toEqual(["Raiz", "Vigilantes"]);
+    expect(individual.folders).toEqual([
+      { key: "folder-1", name: "Raiz", parentKey: null },
+      { key: "folder-2", name: "Vigilantes", parentKey: "folder-1" },
+    ]);
+    expect(individual.characters[0].folderKey).toBe("folder-2");
+    expect(batch.folders).toHaveLength(folders.length);
+  });
+
+  it("rekeys power trees without breaking local references or mutating the character", () => {
+    const pack = exportCharacterPack({ characters: [fixtureCharacter], folders: [] });
+    const power = pack.characters[0].powers[0];
+    const alternative = power.alternatives?.[0];
+
+    expect(power.id).toBe("power-1");
+    expect(power.effects[0].id).toBe("effect-1");
+    expect(power.effectOptions).toEqual({ "effect-1": { customName: "Verdade", rank: 5 } });
+    expect(power.modifiers[0].id).toBe("modifier-instance-1");
+    expect(power.modifiers[0].modifier.id).toBe("modifier-1");
+    expect(power.modifiers[0].modifierId).toBe("modifier-1");
+    expect(alternative?.id).toBe("power-2");
+    expect(alternative?.effects[0].id).toBe("effect-2");
+    expect(alternative?.effectOptions).toEqual({ "effect-2": { rank: 3 } });
+    expect(fixtureCharacter.powers[0].id).toBe("power-source");
+    expect(fixtureCharacter.powers[0].effectOptions).toHaveProperty("effect-source");
+  });
+
+  it("serializes canonical JSON with two-space indentation", () => {
+    const source = serializeCharacterPack(exportCharacterPack({ characters: [fixtureCharacter], folders: [] }));
+
+    expect(source).toContain('"format": "midnight.character-pack"');
+    expect(source).toContain("\n  \"version\": 1");
+    expect(source.endsWith("\n")).toBe(true);
+    expect(() => JSON.parse(source)).not.toThrow();
+  });
+});
