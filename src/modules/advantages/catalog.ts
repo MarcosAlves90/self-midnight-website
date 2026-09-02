@@ -10,9 +10,8 @@ const seeds: Seed[] = [
 ];
 
 function makeDefinition([id, name, category, ranked, summary, maxRanks]: Seed): AdvantageDefinition { return { id, name, category, ranked, ...(maxRanks === undefined ? {} : { maxRanks }), costPerRank: 1, summary }; }
-type CatalogId = (typeof seeds)[number][0];
-export type AdvantageCatalog = { [K in CatalogId]: AdvantageDefinition } & { [id: string]: AdvantageDefinition | undefined };
-export const advantageCatalog = Object.fromEntries(seeds.map((seed) => [seed[0], makeDefinition(seed)])) as AdvantageCatalog;
+export type AdvantageCatalog = Record<string, AdvantageDefinition | undefined>;
+export const advantageCatalog: AdvantageCatalog = Object.fromEntries(seeds.map((seed) => [seed[0], makeDefinition(seed)]));
 const catalogById: Record<string, AdvantageDefinition | undefined> = advantageCatalog;
 export function getAdvantageDefinition(id: string): AdvantageDefinition | undefined { return catalogById[id]; }
 export type AdvantageDefinitionValidation = { valid: true } | { valid: false; reason: string };

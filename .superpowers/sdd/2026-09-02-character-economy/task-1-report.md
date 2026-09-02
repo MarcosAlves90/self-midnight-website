@@ -68,6 +68,29 @@ Os comandos emitiram apenas os avisos preexistentes de depreciação do Vite/Nod
 
 - Alterados apenas `src/modules/advantages/catalog.ts`, `src/modules/advantages/catalog.test.ts` e este relatório.
 - Os documentos não commitados em `docs/superpowers/specs/2026-09-02-character-economy-design.md` e `docs/superpowers/plans/2026-09-02-character-economy.md` foram preservados e excluídos do commit.
+
+## Fix round 3
+
+### Alterações
+
+- `src/modules/advantages/catalog.ts`: substituído o mapa público por `AdvantageCatalog = Record<string, AdvantageDefinition | undefined>`, sem depender de `noUncheckedIndexedAccess`; o lookup por função mantém a união opcional.
+- `src/modules/advantages/catalog.test.ts`: adicionado `expectTypeOf` para afirmar em compilação que `advantageCatalog["unknown-id"]` é `AdvantageDefinition | undefined`; mantidas as verificações runtime de ID desconhecido e dos IDs `ferramentas_aprimoradas` e `ferramentas_improvisadas`.
+- Ajustados os testes para narrarem explicitamente a opcionalidade de acessos diretos ao mapa.
+
+### Comandos e resultados exatos
+
+- `npm test -- --run src/modules/advantages/catalog.test.ts` — passou: 1 arquivo, 6 testes.
+- `npm run type` — passou: `tsc --noEmit` sem erros.
+- `npm test` — passou: 33 arquivos, 97 testes.
+
+Os comandos emitiram somente os avisos preexistentes de depreciação do Vite/Node.
+
+### Self-review
+
+- Alterados apenas `src/modules/advantages/catalog.ts`, `src/modules/advantages/catalog.test.ts` e este relatório.
+- O contrato público não usa `Record<string, AdvantageDefinition>` nem depende de configuração do compilador para tornar o índice opcional.
+- Os IDs `ferramentas_aprimoradas` e `ferramentas_improvisadas` permanecem presentes.
+- Os documentos não commitados em `docs/superpowers/specs/2026-09-02-character-economy-design.md` e `docs/superpowers/plans/2026-09-02-character-economy.md` foram preservados e excluídos do commit.
 - Nenhuma dependência foi adicionada; não foram implementadas mecânicas especiais.
 
 ### Preocupações
