@@ -15,4 +15,6 @@ export interface AdvantageInstance {
   advantageId: string;
   ranks: number;
   notes?: string;
+  extension?: string;
+  [key: string]: unknown;
 }

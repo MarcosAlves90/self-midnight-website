@@ -4,6 +4,11 @@ import type {
   CharacterPackAiGuide,
   CharacterPackGuideEntry,
 } from "./types";
+import { advantageCatalog } from "@/modules/advantages";
+
+const offlineAdvantageCatalog = Object.fromEntries(
+  Object.entries(advantageCatalog).filter((entry): entry is [string, NonNullable<typeof entry[1]>] => entry[1] !== undefined),
+);
 
 const guideEntry = (
   description: string,
@@ -250,6 +255,7 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
     customDescriptors: guideEntry("Descritores narrativos gerais da ficha, fora dos poderes.", { type: "array", required: true }),
     extensions: guideEntry("Objeto reservado para campos de futuras versões ou integrações. Não use extensions para substituir campos oficiais.", { type: "object" }),
   },
+  advantageCatalog: offlineAdvantageCatalog,
   examples: {
     minimal: JSON.stringify(minimalExample, null, 2),
     foldered: JSON.stringify(folderedExample, null, 2),

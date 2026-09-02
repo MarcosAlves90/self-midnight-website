@@ -5,7 +5,7 @@ import type { CharacterPack } from "./types";
 
 const validPack: CharacterPack = {
   format: "midnight.character-pack",
-  version: 1,
+  version: 2,
   folders: [{ key: "vigilantes", name: "Vigilantes", parentKey: null }],
   characters: [{
     folderKey: "vigilantes",
@@ -32,6 +32,7 @@ const validPack: CharacterPack = {
     attributes: { FOR: 4 },
     skills: [{ id: "ATLETISMO", value: 2, others: 0 }],
     powers: [],
+    advantages: [],
     status: { powerLevel: 10, extraPoints: 0 },
     defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
     customDescriptors: [],

@@ -108,6 +108,7 @@ function importPlan(): CharacterImportPlan {
           skills: [],
           powers: [importedPower()],
           advantages: [],
+          exchangeUnknown: { preserved: true },
           status: { powerLevel: 10, extraPoints: 0 },
           defenses: {
             aparar: 0,
@@ -273,7 +274,9 @@ describe("FirebaseCharacterRepository character-pack imports", () => {
         profileImage: "https://images.example/hero.png",
         imagePosition: 42,
       },
+      exchangeUnknown: { preserved: true },
     });
+    expect(character?.payload.advantages).toEqual([]);
     expect(character?.payload.createdAt).not.toBe(sourceCreatedAt);
     expect(character?.payload).not.toHaveProperty("runtimeMetadata");
     expect(character?.payload.identity).not.toHaveProperty("runtimeMetadata");

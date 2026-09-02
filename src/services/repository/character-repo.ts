@@ -493,7 +493,10 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     options: { now?: Date; importMode?: boolean } = {},
   ) {
     const now = options.now ?? new Date();
+    const source = data as Record<string, unknown>;
+    const { id: _id, userId: _userId, createdAt: _createdAt, updatedAt: _updatedAt, version: _version, adminHidden: _adminHidden, folderId: _folderId, identity: _identity, attributes: _attributes, skills: _skills, powers: _powers, advantages: _advantages, status: _status, defenses: _defenses, customDescriptors: _customDescriptors, ...unknownFields } = source;
     return {
+      ...unknownFields,
       id,
       userId: this.userId,
       createdAt: options.importMode ? now : (data.createdAt ?? now),
@@ -508,6 +511,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       powers: options.importMode
         ? remapImportedPowers(data.powers ?? [], createImportId)
         : (data.powers ?? []),
+      advantages: structuredClone(data.advantages ?? []),
       status: data.status ?? { powerLevel: 10, extraPoints: 0 },
       defenses: data.defenses ?? {
         aparar: 0,

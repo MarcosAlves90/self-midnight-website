@@ -120,6 +120,10 @@ describe("character pack advantages and v2 migration", () => {
         ],
       }],
     }));
+    const mismatchedExtension = parseCharacterPack(JSON.stringify({
+      ...v2Pack,
+      characters: [{ ...v2Pack.characters[0], advantages: [{ id: "bad", advantageId: "inexistente", ranks: 1, extension: "campanha" }] }],
+    }));
 
     expect(officialUnknown).toEqual({
       ok: false,
@@ -131,6 +135,7 @@ describe("character pack advantages and v2 migration", () => {
       ]),
     });
     expect(namedExtension).toMatchObject({ ok: true });
+    expect(mismatchedExtension).toMatchObject({ ok: false });
     if (!namedExtension.ok) throw new Error("expected named extension advantage to parse");
     expect(namedExtension.pack.characters[0].advantages?.[0]).toMatchObject({
       advantageId: "campanha:contato_real",

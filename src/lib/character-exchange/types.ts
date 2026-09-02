@@ -37,7 +37,7 @@ export interface PortableCharacter {
   attributes: Record<string, number>;
   skills: PortableSkill[];
   powers: Power[];
-  advantages?: AdvantageInstance[];
+  advantages: AdvantageInstance[];
   status: Record<string, unknown>;
   defenses?: Record<string, number>;
   customDescriptors: string[];
@@ -58,6 +58,7 @@ export interface CharacterPackAiGuide {
   workflow: string[];
   rules: string[];
   fieldReference: Record<string, CharacterPackGuideEntry>;
+  advantageCatalog: Record<string, { id: string; name: string; category: string; ranked: boolean; maxRanks?: number; costPerRank: 1; summary: string }>;
   examples: Record<string, string>;
 }
 
@@ -71,7 +72,7 @@ export interface CharacterPackMeta {
 export interface CharacterPack {
   [key: string]: unknown;
   format: typeof CHARACTER_PACK_FORMAT;
-  version: number;
+  version: 2;
   meta?: CharacterPackMeta;
   folders: PortableFolder[];
   characters: PortableCharacter[];

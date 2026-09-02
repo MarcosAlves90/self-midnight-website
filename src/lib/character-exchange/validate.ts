@@ -37,7 +37,7 @@ function validateAdvantages(value: unknown, path: string, errors: CharacterPackE
     if (typeof item.id !== "string" || item.id.trim() === "") add(errors, `${itemPath}.id`, "é obrigatório");
     else if (ids.has(item.id)) add(errors, `${itemPath}.id`, "deve ser único"); else ids.add(item.id);
     if (typeof item.advantageId !== "string" || item.advantageId.trim() === "") { add(errors, `${itemPath}.advantageId`, "é obrigatório"); return; }
-    const extension = typeof item.extension === "string" && item.extension.trim() !== "";
+    const extension = typeof item.extension === "string" && item.extension.trim() !== "" && item.advantageId.startsWith(`${item.extension}:`);
     const definition = getAdvantageDefinition(item.advantageId);
     if (!definition && !extension) add(errors, `${itemPath}.advantageId`, "vantagem desconhecida");
     if (!isBoundedNumber(item.ranks) || !Number.isInteger(item.ranks) || item.ranks < 1) add(errors, `${itemPath}.ranks`, "deve ser um número inteiro entre 1 e 9999");

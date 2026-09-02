@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseCharacterPack } from "./parse";
 import { createCharacterPackTemplate } from "./template";
+import { advantageCatalog } from "@/modules/advantages";
 
 describe("character pack template", () => {
   it("generates an AI-editable example with the stable envelope", () => {
@@ -47,5 +48,12 @@ describe("character pack template", () => {
     for (const source of Object.values(examples)) {
       expect(parseCharacterPack(source)).toMatchObject({ ok: true });
     }
+  });
+
+  it("embeds the complete deterministic advantage catalog for offline agents", () => {
+    const guide = createCharacterPackTemplate().meta?.aiGuide;
+    expect(Object.keys(guide?.advantageCatalog ?? {}).sort()).toEqual(Object.keys(advantageCatalog).sort());
+    expect(guide?.advantageCatalog.ataque_poderoso).toMatchObject({ category: "combate", ranked: true, maxRanks: 4, costPerRank: 1 });
+    expect(guide?.advantageCatalog.ataque_aprimorado).toMatchObject({ category: "combate", ranked: false, costPerRank: 1 });
   });
 });
