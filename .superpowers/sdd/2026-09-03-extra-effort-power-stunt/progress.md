@@ -5,7 +5,7 @@
 - Branch: `release/general`
 - Spec: `docs/superpowers/specs/2026-09-03-extra-effort-power-stunt-design.md`
 - Plan: `docs/superpowers/plans/2026-09-03-extra-effort-power-stunt.md`
-- Scope: make a declared alternative effect available temporarily through `power-stunt`.
+- Scope: derive a temporary effect profile from a declared power alternative.
 
 ## Task matrix
 
@@ -18,10 +18,10 @@
 
 ## Decisions
 
-- Require the selected alternative to be present in `power.alternatives`; do not accept an arbitrary injected power.
-- Resolve the alternative effect through `getPowerEffectProfile` so options for rank/action/range/duration remain authoritative.
-- Return an explicit `end-of-scene-or-effect-duration` expiration contract instead of persisting a new power.
-- Reject permanent alternative effects before applying the session event.
+- Use only `Power.alternatives` entries declared by the source power; do not accept an arbitrary external power as a stunt.
+- Reuse `getPowerEffectProfile` so the alternative's effective options remain authoritative.
+- Return the profile without persisting it and expose `end-of-scene-or-effect-duration` for the future encounter layer.
+- Reject permanent alternative effects before applying `use-extra-effort`.
 
 ## Evidence
 
