@@ -49,7 +49,7 @@ API legada sem sessão permanece compatível.
 
 ## Publicação
 
-- Commit funcional: será registrado após o commit.
+- Commit funcional: `3ba9b6b` (`feat(power-uses): grant Cure disease poison bonus`).
 - Commit de documentação: será registrado após o commit.
 - Branch: `release/general`.
 - `origin/main` permanece em `3a1390c992f8b44f0ef260e345c28302bc596123`.
