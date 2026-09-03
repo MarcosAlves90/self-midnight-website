@@ -132,26 +132,26 @@ Expected: all focused tests pass.
 - Modify: `docs/superpowers/plans/2026-09-03-moribund-treatment.md`
 - Create/Modify: `.superpowers/sdd/2026-09-03-moribund-treatment/progress.md`
 
-- [ ] **Step 1: Run the full verification gate**
+- [x] **Step 1: Run the full verification gate**
 
 Run, sequentially: `npm test`, `npm run type`, `npm run lint`, `npx prettier --check src/modules/combat-consequences/domain/execute-moribund-treatment.ts src/modules/combat-consequences/domain/execute-moribund-treatment.test.ts`, `npm run build`, and `git diff --check`.
 
-- [ ] **Step 2: Update the Obsidian evidence trail**
+- [x] **Step 2: Update the Obsidian evidence trail**
 
 Add a dated section to the domain gap note and update the coverage map/backlog/diary to record: book rule, `executeMoribundTreatment`, explicit modifier policy, tests, commit hash, and remaining automatic round scheduling/Cura/log/persistence/UI gaps. Keep the five-part evidence separation and wikilinks.
 
-- [ ] **Step 3: Mark the SDD artifacts complete**
+- [x] **Step 3: Mark the SDD artifacts complete**
 
 Change completed checkboxes and record exact commands/results in the ledger; do not claim coverage that was not measured.
 
-- [ ] **Step 4: Commit functional changes**
+- [x] **Step 4: Commit functional changes**
 
 ```bash
 git add src/modules/combat-consequences docs/superpowers/specs/2026-09-03-moribund-treatment-design.md docs/superpowers/plans/2026-09-03-moribund-treatment.md
 git commit -m "feat(combat): stabilize moribund targets with treatment"
 ```
 
-- [ ] **Step 5: Commit documentation and push**
+- [x] **Step 5: Commit documentation and push**
 
 ```bash
 git add .superpowers/sdd docs/superpowers/plans/2026-09-03-moribund-treatment.md docs/superpowers/specs/2026-09-03-moribund-treatment-design.md
