@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { resolveSavingThrow } from "../../combat-resolution";
-import { createSessionState } from "../../session-state";
+import { applySessionEvent, createSessionState } from "../../session-state";
 import type { ConditionInstance } from "../../session-state";
 import { applyAfflictionStage, type AfflictionStage } from "./apply-affliction-stage";
 
@@ -126,5 +126,66 @@ describe("affliction stages", () => {
 
     expect(state).toEqual(createSessionState());
     expect(inputStages).toEqual(before);
+  });
+
+  it("replaces a lower stage from the same affliction and exposes ordered events", () => {
+    const source = "power:power-1:effect:aflicao";
+    const existing = {
+      ...condition("existing"),
+      source,
+      stage: 1,
+    };
+    const state = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: existing,
+    }).state;
+    const afflictionStages = stages.map((stage) => ({
+      ...stage,
+      condition: { ...stage.condition, source, stage: stage.failureDegree },
+    }));
+
+    const result = applyAfflictionStage(
+      state,
+      resolveSavingThrowFor(10),
+      afflictionStages,
+    );
+
+    expect(result.events.map((event) => event.type)).toEqual([
+      "remove-condition",
+      "apply-condition",
+    ]);
+    expect(result.state.participants["hero-1"].conditions).toEqual([
+      { ...condition("stage-2"), source, stage: 2 },
+    ]);
+  });
+
+  it("does not downgrade an existing higher stage", () => {
+    const source = "power:power-1:effect:aflicao";
+    const existing = {
+      ...condition("existing"),
+      source,
+      stage: 2,
+    };
+    const state = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: existing,
+    }).state;
+    const afflictionStages = stages.map((stage) => ({
+      ...stage,
+      condition: { ...stage.condition, source, stage: stage.failureDegree },
+    }));
+
+    const result = applyAfflictionStage(
+      state,
+      resolveSavingThrowFor(14),
+      afflictionStages,
+    );
+
+    expect(result).toMatchObject({
+      state,
+      changed: false,
+      event: null,
+      events: [],
+    });
   });
 });

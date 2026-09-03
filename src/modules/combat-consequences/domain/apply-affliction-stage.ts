@@ -1,6 +1,11 @@
 import type { SavingThrowResolution } from "../../combat-resolution";
 import { applySavingThrowConsequence } from "./apply-saving-throw-consequence";
-import type { ConditionInstance, SessionEvent, SessionState } from "../../session-state";
+import {
+  applySessionEvent,
+  type ConditionInstance,
+  type SessionEvent,
+  type SessionState,
+} from "../../session-state";
 import type { SavingThrowConsequenceResult } from "./types";
 
 export interface AfflictionStage {
@@ -13,6 +18,7 @@ export interface AfflictionStageResult {
   stage: AfflictionStage | null;
   state: SessionState;
   event: SessionEvent | null;
+  events: readonly SessionEvent[];
   changed: boolean;
 }
 
@@ -145,14 +151,33 @@ function selectStage(
 function noOpResult(
   resolution: SavingThrowResolution,
   state: SessionState,
+  stage: AfflictionStage | null = null,
 ): AfflictionStageResult {
   return {
     resolution,
-    stage: null,
+    stage,
     state,
     event: null,
+    events: [],
     changed: false,
   };
+}
+
+function getRelatedConditions(
+  state: SessionState,
+  targetId: string,
+  source: string | undefined,
+): readonly ConditionInstance[] {
+  if (source === undefined) return [];
+  return (
+    state.participants[targetId]?.conditions.filter(
+      (condition) => condition.source === source,
+    ) ?? []
+  );
+}
+
+function getConditionStage(condition: ConditionInstance): number {
+  return condition.stage ?? 1;
 }
 
 export function applyAfflictionStage(
@@ -168,16 +193,44 @@ export function applyAfflictionStage(
     return noOpResult(resolution, state);
   }
 
-  const applied: SavingThrowConsequenceResult = applySavingThrowConsequence(
+  const relatedConditions = getRelatedConditions(
     state,
+    resolution.request.targetId,
+    stage.condition.source,
+  );
+  const highestExistingStage = relatedConditions.reduce(
+    (highest, condition) => Math.max(highest, getConditionStage(condition)),
+    0,
+  );
+  if (highestExistingStage >= stage.failureDegree) {
+    return noOpResult(resolution, state, stage);
+  }
+
+  let nextState = state;
+  const events: SessionEvent[] = [];
+  for (const condition of relatedConditions) {
+    const event: SessionEvent = {
+      type: "remove-condition",
+      participantId: resolution.request.targetId,
+      conditionInstanceId: condition.id,
+    };
+    const removed = applySessionEvent(nextState, event);
+    nextState = removed.state;
+    if (removed.changed) events.push(event);
+  }
+
+  const applied: SavingThrowConsequenceResult = applySavingThrowConsequence(
+    nextState,
     resolution,
     { kind: "condition", condition: stage.condition },
   );
+  if (applied.event !== null) events.push(applied.event);
   return {
     resolution,
     stage,
     state: applied.state,
     event: applied.event,
+    events,
     changed: applied.changed,
   };
 }
