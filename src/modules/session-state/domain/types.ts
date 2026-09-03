@@ -19,6 +19,30 @@ export interface ParticipantSessionState {
   conditions: readonly ConditionInstance[];
   damage: number;
   fatigue: number;
+  heroPoints: number;
+  extraEffort: ExtraEffortState;
+}
+
+export type HeroPointPurpose =
+  | "reroll"
+  | "inspiration"
+  | "edit-scene"
+  | "negate-effect"
+  | "recovery";
+
+export type ExtraEffortBenefit =
+  | "action"
+  | "bonus"
+  | "power"
+  | "power-stunt"
+  | "save"
+  | "reroll"
+  | "speed"
+  | "strength";
+
+export interface ExtraEffortState {
+  usedTurnKey: string | null;
+  pendingFatigue: number;
 }
 
 export interface SessionState {
@@ -43,4 +67,17 @@ export type SessionEvent =
       participantId: string;
       amount: number;
       source?: string;
-    };
+    }
+  | { type: "grant-hero-point"; participantId: string; source: "complication" }
+  | {
+      type: "spend-hero-point";
+      participantId: string;
+      purpose: HeroPointPurpose;
+    }
+  | {
+      type: "use-extra-effort";
+      participantId: string;
+      turnKey: string;
+      benefit: ExtraEffortBenefit;
+    }
+  | { type: "apply-extra-effort-fatigue"; participantId: string };

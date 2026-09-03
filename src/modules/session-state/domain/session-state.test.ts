@@ -5,7 +5,13 @@ import {
   applySessionEvent,
   createSessionState,
 } from "./session-state";
-import type { ConditionInstance, SessionEvent } from "./types";
+import type {
+  ConditionInstance,
+  ExtraEffortBenefit,
+  HeroPointPurpose,
+  SessionEvent,
+  SessionState,
+} from "./types";
 
 const condition: ConditionInstance = {
   id: "condition-instance-1",
@@ -23,6 +29,311 @@ describe("session state", () => {
     expect(createSessionState()).toEqual({ participants: {} });
   });
 
+  it("gives a new participant one hero point and empty extra effort state", () => {
+    const result = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    });
+
+    expect(result.state.participants["hero-1"]).toEqual({
+      conditions: [],
+      damage: 1,
+      fatigue: 0,
+      heroPoints: 1,
+      extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+    });
+  });
+
+  it("grants and spends hero points for a valid purpose", () => {
+    const initial = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+
+    const granted = applySessionEvent(initial, {
+      type: "grant-hero-point",
+      participantId: "hero-1",
+      source: "complication",
+    });
+    const spent = applySessionEvent(granted.state, {
+      type: "spend-hero-point",
+      participantId: "hero-1",
+      purpose: "reroll",
+    });
+
+    expect(granted.state.participants["hero-1"].heroPoints).toBe(2);
+    expect(spent.state.participants["hero-1"].heroPoints).toBe(1);
+  });
+
+  it("rejects spending a hero point when the balance is empty", () => {
+    const initial = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+    const spent = applySessionEvent(initial, {
+      type: "spend-hero-point",
+      participantId: "hero-1",
+      purpose: "inspiration",
+    }).state;
+
+    expect(() =>
+      applySessionEvent(spent, {
+        type: "spend-hero-point",
+        participantId: "hero-1",
+        purpose: "recovery",
+      }),
+    ).toThrow("hero points balance is empty");
+  });
+
+  it("allows extra effort once per turn and creates pending fatigue", () => {
+    const initial = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+    const first = applySessionEvent(initial, {
+      type: "use-extra-effort",
+      participantId: "hero-1",
+      turnKey: "round-1:hero-1",
+      benefit: "power-stunt",
+    });
+
+    expect(first.state.participants["hero-1"].extraEffort).toEqual({
+      usedTurnKey: "round-1:hero-1",
+      pendingFatigue: 1,
+    });
+
+    expect(() =>
+      applySessionEvent(first.state, {
+        type: "use-extra-effort",
+        participantId: "hero-1",
+        turnKey: "round-1:hero-1",
+        benefit: "action",
+      }),
+    ).toThrow("extra effort already used this turn");
+
+    const nextTurn = applySessionEvent(first.state, {
+      type: "use-extra-effort",
+      participantId: "hero-1",
+      turnKey: "round-2:hero-1",
+      benefit: "action",
+    });
+    expect(nextTurn.state.participants["hero-1"].extraEffort).toEqual({
+      usedTurnKey: "round-2:hero-1",
+      pendingFatigue: 2,
+    });
+  });
+
+  it("applies pending extra effort fatigue once", () => {
+    const initial = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+    const used = applySessionEvent(initial, {
+      type: "use-extra-effort",
+      participantId: "hero-1",
+      turnKey: "round-1:hero-1",
+      benefit: "save",
+    });
+    const applied = applySessionEvent(used.state, {
+      type: "apply-extra-effort-fatigue",
+      participantId: "hero-1",
+    });
+    const repeated = applySessionEvent(applied.state, {
+      type: "apply-extra-effort-fatigue",
+      participantId: "hero-1",
+    });
+
+    expect(applied).toEqual({
+      changed: true,
+      state: {
+        participants: {
+          "hero-1": {
+            conditions: [],
+            damage: 1,
+            fatigue: 1,
+            heroPoints: 1,
+            extraEffort: {
+              usedTurnKey: "round-1:hero-1",
+              pendingFatigue: 0,
+            },
+          },
+        },
+      },
+    });
+    expect(repeated.changed).toBe(false);
+    expect(repeated.state).toBe(applied.state);
+  });
+
+  it("rejects invalid resource event values and missing participants", () => {
+    const initial = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+    const invalidPurpose = "invalid-purpose" as HeroPointPurpose;
+    const invalidBenefit = "invalid-benefit" as ExtraEffortBenefit;
+
+    expect(() =>
+      applySessionEvent(initial, {
+        type: "grant-hero-point",
+        participantId: "hero-1",
+        source: "attack" as "complication",
+      }),
+    ).toThrow("hero point source is invalid");
+    expect(() =>
+      applySessionEvent(initial, {
+        type: "spend-hero-point",
+        participantId: "hero-1",
+        purpose: invalidPurpose,
+      }),
+    ).toThrow("hero point purpose is invalid");
+    expect(() =>
+      applySessionEvent(initial, {
+        type: "spend-hero-point",
+        participantId: "missing",
+        purpose: "reroll",
+      }),
+    ).toThrow("participant must exist");
+    expect(() =>
+      applySessionEvent(initial, {
+        type: "use-extra-effort",
+        participantId: "hero-1",
+        turnKey: "   ",
+        benefit: "action",
+      }),
+    ).toThrow("turn key must not be empty");
+    expect(() =>
+      applySessionEvent(initial, {
+        type: "use-extra-effort",
+        participantId: "hero-1",
+        turnKey: "round-1:hero-1",
+        benefit: invalidBenefit,
+      }),
+    ).toThrow("extra effort benefit is invalid");
+    expect(() =>
+      applySessionEvent(initial, {
+        type: "use-extra-effort",
+        participantId: "missing",
+        turnKey: "round-1:missing",
+        benefit: "action",
+      }),
+    ).toThrow("participant must exist");
+    expect(() =>
+      applySessionEvent(initial, {
+        type: "apply-extra-effort-fatigue",
+        participantId: "missing",
+      }),
+    ).toThrow("participant must exist");
+  });
+
+  it("normalizes omitted legacy resource fields without masking corruption", () => {
+    const legacyState = {
+      participants: {
+        "hero-1": {
+          conditions: [condition],
+          damage: 2,
+          fatigue: 3,
+        },
+      },
+    } as unknown as SessionState;
+
+    const migrated = applySessionEvent(legacyState, {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    });
+
+    expect(migrated.state.participants["hero-1"]).toEqual({
+      conditions: [condition],
+      damage: 3,
+      fatigue: 3,
+      heroPoints: 1,
+      extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+    });
+
+    expect(() =>
+      applySessionEvent(
+        {
+          participants: {
+            "hero-1": {
+              conditions: [],
+              damage: 0,
+              fatigue: 0,
+              heroPoints: -1,
+            },
+          },
+        } as unknown as SessionState,
+        {
+          type: "record-damage",
+          participantId: "hero-1",
+          amount: 1,
+        },
+      ),
+    ).toThrow("hero points must be a non-negative integer");
+
+    expect(() =>
+      applySessionEvent(
+        {
+          participants: {
+            "hero-1": {
+              conditions: [],
+              damage: 0,
+              fatigue: 0,
+              heroPoints: 1,
+              extraEffort: { usedTurnKey: "round-1", pendingFatigue: -1 },
+            },
+          },
+        } as SessionState,
+        {
+          type: "record-damage",
+          participantId: "hero-1",
+          amount: 1,
+        },
+      ),
+    ).toThrow("pending fatigue must be a non-negative integer");
+  });
+
+  it("does not mutate resource events, state, or nested participant data", () => {
+    const initial = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+    const event: SessionEvent = {
+      type: "use-extra-effort",
+      participantId: "hero-1",
+      turnKey: "round-1:hero-1",
+      benefit: "bonus",
+    };
+    const result = applySessionEvent(initial, event);
+
+    expect(initial.participants["hero-1"]).toEqual({
+      conditions: [],
+      damage: 1,
+      fatigue: 0,
+      heroPoints: 1,
+      extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+    });
+    expect(event).toEqual({
+      type: "use-extra-effort",
+      participantId: "hero-1",
+      turnKey: "round-1:hero-1",
+      benefit: "bonus",
+    });
+    expect(result.state).not.toBe(initial);
+    expect(result.state.participants["hero-1"]).not.toBe(
+      initial.participants["hero-1"],
+    );
+    expect(result.state.participants["hero-1"].extraEffort).not.toBe(
+      initial.participants["hero-1"].extraEffort,
+    );
+  });
+
   it("applies a condition while preserving its origin and details", () => {
     const initial = createSessionState();
     const event: SessionEvent = { type: "apply-condition", condition };
@@ -37,6 +348,8 @@ describe("session state", () => {
             conditions: [condition],
             damage: 0,
             fatigue: 0,
+            heroPoints: 1,
+            extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
           },
         },
       },
@@ -147,6 +460,8 @@ describe("session state", () => {
       conditions: [],
       damage: 5,
       fatigue: 1,
+      heroPoints: 1,
+      extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
     });
   });
 
@@ -300,11 +615,15 @@ describe("session state", () => {
       conditions: [condition],
       damage: 0,
       fatigue: 0,
+      heroPoints: 1,
+      extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
     });
     expect(removed.state.participants["hero-1"]).toEqual({
       conditions: [],
       damage: 2,
       fatigue: 0,
+      heroPoints: 1,
+      extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
     });
     expect(applied.state.participants["hero-1"].conditions[0]).not.toBe(
       event.condition,
@@ -333,6 +652,8 @@ describe("session state", () => {
           ],
           damage: 0,
           fatigue: 0,
+          heroPoints: 1,
+          extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
         },
       },
     });
@@ -342,6 +663,8 @@ describe("session state", () => {
           conditions: [condition],
           damage: 0,
           fatigue: 0,
+          heroPoints: 1,
+          extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
         },
       },
     });
@@ -364,6 +687,8 @@ describe("session state", () => {
           conditions: [],
           damage: 0,
           fatigue: 0,
+          heroPoints: 1,
+          extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
         },
       },
     });

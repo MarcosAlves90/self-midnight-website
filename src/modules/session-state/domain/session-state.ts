@@ -1,10 +1,32 @@
 import type {
   ConditionDuration,
   ConditionInstance,
+  ExtraEffortBenefit,
+  ExtraEffortState,
+  HeroPointPurpose,
   ParticipantSessionState,
   SessionEvent,
   SessionState,
 } from "./types";
+
+const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
+  "reroll",
+  "inspiration",
+  "edit-scene",
+  "negate-effect",
+  "recovery",
+];
+
+const EXTRA_EFFORT_BENEFITS: readonly ExtraEffortBenefit[] = [
+  "action",
+  "bonus",
+  "power",
+  "power-stunt",
+  "save",
+  "reroll",
+  "speed",
+  "strength",
+];
 
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
@@ -95,8 +117,53 @@ function validateConsequenceEvent(event: {
   }
 }
 
+function validateHeroPointPurpose(purpose: unknown): void {
+  if (!HERO_POINT_PURPOSES.includes(purpose as HeroPointPurpose)) {
+    throw new Error("hero point purpose is invalid");
+  }
+}
+
+function validateExtraEffortBenefit(benefit: unknown): void {
+  if (!EXTRA_EFFORT_BENEFITS.includes(benefit as ExtraEffortBenefit)) {
+    throw new Error("extra effort benefit is invalid");
+  }
+}
+
+function validateExtraEffortState(extraEffort: ExtraEffortState): void {
+  if (typeof extraEffort !== "object" || extraEffort === null) {
+    throw new Error("extra effort state must be an object");
+  }
+  if (
+    extraEffort.usedTurnKey !== null &&
+    (typeof extraEffort.usedTurnKey !== "string" ||
+      extraEffort.usedTurnKey.trim() === "")
+  ) {
+    throw new Error("used turn key must be null or a non-empty string");
+  }
+  if (
+    !Number.isInteger(extraEffort.pendingFatigue) ||
+    extraEffort.pendingFatigue < 0
+  ) {
+    throw new Error("pending fatigue must be a non-negative integer");
+  }
+}
+
+function cloneExtraEffort(extraEffort: ExtraEffortState): ExtraEffortState {
+  validateExtraEffortState(extraEffort);
+  return {
+    usedTurnKey: extraEffort.usedTurnKey,
+    pendingFatigue: extraEffort.pendingFatigue,
+  };
+}
+
 function emptyParticipant(): ParticipantSessionState {
-  return { conditions: [], damage: 0, fatigue: 0 };
+  return {
+    conditions: [],
+    damage: 0,
+    fatigue: 0,
+    heroPoints: 1,
+    extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+  };
 }
 
 function cloneCondition(condition: ConditionInstance): ConditionInstance {
@@ -115,9 +182,22 @@ function cloneCondition(condition: ConditionInstance): ConditionInstance {
 function cloneParticipant(
   participant: ParticipantSessionState,
 ): ParticipantSessionState {
+  const heroPoints =
+    participant.heroPoints === undefined ? 1 : participant.heroPoints;
+  if (!Number.isInteger(heroPoints) || heroPoints < 0) {
+    throw new Error("hero points must be a non-negative integer");
+  }
+
+  const extraEffort =
+    participant.extraEffort === undefined
+      ? { usedTurnKey: null, pendingFatigue: 0 }
+      : cloneExtraEffort(participant.extraEffort);
+
   return {
     ...participant,
     conditions: participant.conditions.map(cloneCondition),
+    heroPoints,
+    extraEffort,
   };
 }
 
@@ -150,9 +230,9 @@ export function advanceConditionDurations(state: SessionState): SessionState {
   for (const [participantId, participant] of Object.entries(
     state.participants,
   )) {
-    participants[participantId] = {
-      ...participant,
-      conditions: participant.conditions.flatMap((condition) => {
+    const nextParticipant = cloneParticipant(participant);
+    nextParticipant.conditions = nextParticipant.conditions.flatMap(
+      (condition) => {
         if (condition.duration?.kind !== "rounds") {
           return [cloneCondition(condition)];
         }
@@ -170,8 +250,9 @@ export function advanceConditionDurations(state: SessionState): SessionState {
             },
           },
         ];
-      }),
-    };
+      },
+    );
+    participants[participantId] = nextParticipant;
   }
 
   return { participants };
@@ -253,6 +334,83 @@ export function applySessionEvent(
         ? cloneParticipant(participant)
         : emptyParticipant();
       nextParticipant.fatigue += event.amount;
+      return {
+        state: withParticipant(state, event.participantId, nextParticipant),
+        changed: true,
+      };
+    }
+
+    case "grant-hero-point": {
+      assertNonEmpty(event.participantId, "participant id must not be empty");
+      if (event.source !== "complication") {
+        throw new Error("hero point source is invalid");
+      }
+      const participant = state.participants[event.participantId];
+      const nextParticipant = participant
+        ? cloneParticipant(participant)
+        : emptyParticipant();
+      nextParticipant.heroPoints += 1;
+      return {
+        state: withParticipant(state, event.participantId, nextParticipant),
+        changed: true,
+      };
+    }
+
+    case "spend-hero-point": {
+      assertNonEmpty(event.participantId, "participant id must not be empty");
+      validateHeroPointPurpose(event.purpose);
+      const participant = state.participants[event.participantId];
+      if (participant === undefined) {
+        throw new Error("participant must exist");
+      }
+      const nextParticipant = cloneParticipant(participant);
+      if (nextParticipant.heroPoints <= 0) {
+        throw new Error("hero points balance is empty");
+      }
+      nextParticipant.heroPoints -= 1;
+      return {
+        state: withParticipant(state, event.participantId, nextParticipant),
+        changed: true,
+      };
+    }
+
+    case "use-extra-effort": {
+      assertNonEmpty(event.participantId, "participant id must not be empty");
+      assertNonEmpty(event.turnKey, "turn key must not be empty");
+      validateExtraEffortBenefit(event.benefit);
+      const participant = state.participants[event.participantId];
+      if (participant === undefined) {
+        throw new Error("participant must exist");
+      }
+      const nextParticipant = cloneParticipant(participant);
+      if (nextParticipant.extraEffort.usedTurnKey === event.turnKey) {
+        throw new Error("extra effort already used this turn");
+      }
+      nextParticipant.extraEffort = {
+        usedTurnKey: event.turnKey,
+        pendingFatigue: nextParticipant.extraEffort.pendingFatigue + 1,
+      };
+      return {
+        state: withParticipant(state, event.participantId, nextParticipant),
+        changed: true,
+      };
+    }
+
+    case "apply-extra-effort-fatigue": {
+      assertNonEmpty(event.participantId, "participant id must not be empty");
+      const participant = state.participants[event.participantId];
+      if (participant === undefined) {
+        throw new Error("participant must exist");
+      }
+      const nextParticipant = cloneParticipant(participant);
+      if (nextParticipant.extraEffort.pendingFatigue === 0) {
+        return { state, changed: false };
+      }
+      nextParticipant.fatigue += nextParticipant.extraEffort.pendingFatigue;
+      nextParticipant.extraEffort = {
+        ...nextParticipant.extraEffort,
+        pendingFatigue: 0,
+      };
       return {
         state: withParticipant(state, event.participantId, nextParticipant),
         changed: true,
