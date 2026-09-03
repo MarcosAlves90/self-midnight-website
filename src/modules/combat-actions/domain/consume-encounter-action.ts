@@ -53,15 +53,23 @@ export function consumeEncounterAction(
   return { encounter: applied.state, action };
 }
 
+export function assertEncounterCureAvailable(
+  encounter: EncounterState,
+  participantId: string,
+): void {
+  const turnKey = `${encounter.round}:${encounter.activeParticipantId}`;
+  if (encounter.cureUseTurnByParticipant?.[participantId] === turnKey) {
+    throw new Error("power cure can only be used once per turn");
+  }
+}
+
 export function consumeEncounterCureAction(
   encounter: EncounterState,
   participantId: string,
   actionType: EncounterActionType,
 ): { encounter: EncounterState; action: EncounterEvent } {
+  assertEncounterCureAvailable(encounter, participantId);
   const turnKey = `${encounter.round}:${encounter.activeParticipantId}`;
-  if (encounter.cureUseTurnByParticipant?.[participantId] === turnKey) {
-    throw new Error("power cure can only be used once per turn");
-  }
 
   const consumed = consumeEncounterAction(encounter, participantId, actionType);
   const recorded = applyEncounterEvent(consumed.encounter, {

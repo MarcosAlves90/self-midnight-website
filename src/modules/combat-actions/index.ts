@@ -11,6 +11,7 @@ export type {
 export { convertEncounterAction } from "./domain/convert-encounter-action";
 export type { ActionConversionResult } from "./domain/convert-encounter-action";
 export {
+  assertEncounterCureAvailable,
   consumeEncounterAction,
   consumeEncounterCureAction,
   consumeEncounterCureRetryAction,

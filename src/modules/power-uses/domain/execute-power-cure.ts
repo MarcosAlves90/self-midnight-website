@@ -1,5 +1,6 @@
 import type {
   CheckModifier,
+  CheckTarget,
   D20Roller,
   ResolutionResult,
 } from "../../check-resolution";
@@ -7,7 +8,13 @@ import { rollCheck } from "../../check-resolution";
 import {
   consumeEncounterCureAction,
   consumeEncounterCureRetryAction,
+  assertEncounterCureAvailable,
 } from "../../combat-actions";
+import {
+  resolveAttack,
+  type AttackRequest,
+  type AttackResolution,
+} from "../../combat-resolution";
 import type {
   EncounterActionType,
   EncounterEvent,
@@ -135,6 +142,42 @@ export interface PowerCureAreaUseResult {
   events: readonly SessionEvent[];
   healed: number;
   healedByTarget: Readonly<Record<string, number>>;
+}
+
+export type PowerCureTouchRequest =
+  | {
+      kind: "attack";
+      targetDefense: CheckTarget & { kind: "defesa" };
+      modifiers: readonly CheckModifier[];
+    }
+  | {
+      kind: "automatic";
+      reason: "cooperative-immobile";
+    };
+
+export interface PowerCureAtDistanceUseRequest {
+  power: Power;
+  actorId: string;
+  targetId: string;
+  rule: PowerCureRule;
+  modifiers: readonly CheckModifier[];
+  touch: PowerCureTouchRequest;
+}
+
+export type PowerCureTouchResult =
+  | { kind: "attack"; resolution: AttackResolution }
+  | { kind: "automatic"; reason: "cooperative-immobile" };
+
+export interface PowerCureAtDistanceUseResult {
+  request: PowerCureAtDistanceUseRequest;
+  powerId: string;
+  effectId: string;
+  effect: PowerEffectProfile;
+  touch: PowerCureTouchResult;
+  cure: PowerCureUseResult | null;
+  encounter: EncounterState;
+  action: EncounterEvent;
+  session: SessionState;
 }
 
 type CureActionConsumer = (
@@ -775,6 +818,160 @@ export function executePowerCureArea(
     events,
     healed,
     healedByTarget,
+  };
+}
+
+function validatePowerCureAtDistanceRequest(
+  request: PowerCureAtDistanceUseRequest,
+): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("power cure at distance request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["power", "actorId", "targetId", "rule", "modifiers", "touch"],
+    "power cure at distance request fields must be own properties",
+  );
+  validateRequest({
+    power: request.power,
+    actorId: request.actorId,
+    targetId: request.targetId,
+    rule: request.rule,
+    modifiers: request.modifiers,
+  });
+  if (typeof request.touch !== "object" || request.touch === null) {
+    throw new Error("power cure touch request must be an object");
+  }
+  if (request.touch.kind === "automatic") {
+    if (request.touch.reason !== "cooperative-immobile") {
+      throw new Error("power cure touch automatic reason is invalid");
+    }
+    return;
+  }
+  if (request.touch.kind !== "attack") {
+    throw new Error("power cure touch request kind is invalid");
+  }
+  assertOwnProperties(
+    request.touch,
+    ["kind", "targetDefense", "modifiers"],
+    "power cure touch attack fields must be own properties",
+  );
+  if (!Array.isArray(request.touch.modifiers)) {
+    throw new Error("power cure touch modifiers must be a list");
+  }
+}
+
+export function executePowerCureAtDistance(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerCureAtDistanceUseRequest,
+  rollD20?: D20Roller,
+): PowerCureAtDistanceUseResult {
+  validatePowerCureAtDistanceRequest(request);
+  const effect = getPowerEffectProfile(request.power, request.rule.effectId);
+  if (effect.effectId !== CURE_EFFECT_ID) {
+    throw new Error("power cure at distance must use cura effect");
+  }
+  if (effect.range !== "distancia") {
+    throw new Error("power cure at distance requires distance range");
+  }
+  if (
+    hasPowerModifier(request.power, request.rule.effectId, AREA_MODIFIER_ID) ||
+    hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      RESURRECTION_MODIFIER_ID,
+    ) ||
+    hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      STABILIZE_MODIFIER_ID,
+    )
+  ) {
+    throw new Error("power cure at distance combination is unsupported");
+  }
+  if (!hasParticipant(session, request.actorId)) {
+    throw new Error("power cure at distance actor must be a session participant");
+  }
+  if (!hasParticipant(session, request.targetId)) {
+    throw new Error(
+      "power cure at distance target must be a session participant",
+    );
+  }
+  if (getMortoCondition(session, request.targetId) !== undefined) {
+    throw new Error("power cure at distance does not support morto targets");
+  }
+  const energizing = hasEnergizingExtra(request.power, request.rule.effectId);
+  if (
+    !hasRecoverableDamage(
+      session,
+      request.targetId,
+      energizing && request.actorId !== request.targetId,
+    )
+  ) {
+    throw new Error("power cure at distance target has no recoverable damage");
+  }
+  assertEncounterCureAvailable(encounter, request.actorId);
+
+  const touch: PowerCureTouchResult =
+    request.touch.kind === "automatic"
+      ? { kind: "automatic", reason: request.touch.reason }
+      : (() => {
+          const attack: AttackRequest = {
+            attackerId: request.actorId,
+            targetId: request.targetId,
+            effectId: request.rule.effectId,
+            modifiers: request.touch.modifiers,
+            targetDefense: request.touch.targetDefense,
+          };
+          return {
+            kind: "attack" as const,
+            resolution: resolveAttack(attack, rollD20),
+          };
+        })();
+
+  if (touch.kind === "attack" && touch.resolution.outcome === "miss") {
+    const consumed = consumeEncounterCureAction(
+      encounter,
+      request.actorId,
+      request.rule.actionType,
+    );
+    return {
+      request,
+      powerId: request.power.id,
+      effectId: effect.effectId,
+      effect,
+      touch,
+      cure: null,
+      encounter: consumed.encounter,
+      action: consumed.action,
+      session,
+    };
+  }
+
+  const cure = executePowerCureInternal(
+    encounter,
+    session,
+    {
+      power: request.power,
+      actorId: request.actorId,
+      targetId: request.targetId,
+      rule: request.rule,
+      modifiers: request.modifiers,
+    },
+    rollD20,
+    consumeEncounterCureAction,
+  );
+  return {
+    request,
+    powerId: request.power.id,
+    effectId: effect.effectId,
+    effect,
+    touch,
+    cure,
+    encounter: cure.encounter,
+    action: cure.action,
+    session: cure.session,
   };
 }
 

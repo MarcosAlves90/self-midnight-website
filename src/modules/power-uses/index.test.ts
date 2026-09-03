@@ -17,6 +17,7 @@ import {
   executePowerSavingThrowWithConsequences,
   executePowerCure,
   executePowerCureArea,
+  executePowerCureAtDistance,
   executePowerCureRetry,
   executePowerCureStabilize,
   executePowerCureUse,
@@ -637,5 +638,9 @@ describe("power-uses public API", () => {
 
   it("exposes area Cure through the public barrel", () => {
     expect(executePowerCureArea).toBeTypeOf("function");
+  });
+
+  it("exposes ranged Cure touch through the public barrel", () => {
+    expect(executePowerCureAtDistance).toBeTypeOf("function");
   });
 });

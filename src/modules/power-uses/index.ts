@@ -55,12 +55,15 @@ export type {
 } from "./domain/execute-power-use";
 export {
   executePowerCureArea,
+  executePowerCureAtDistance,
   executePowerCure,
   executePowerCureRetry,
 } from "./domain/execute-power-cure";
 export type {
   PowerCureAreaUseRequest,
   PowerCureAreaUseResult,
+  PowerCureAtDistanceUseRequest,
+  PowerCureAtDistanceUseResult,
   PowerCureRule,
   PowerCureResurrectionResult,
   PowerCureRetryRequest,
