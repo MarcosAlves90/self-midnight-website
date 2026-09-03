@@ -119,6 +119,13 @@ function cloneState(state: EncounterState): EncounterState {
     participants: cloneParticipants(state.participants),
     initiativeOrder: [...state.initiativeOrder],
     actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
+    ...(state.cureUseTurnByParticipant === undefined
+      ? {}
+      : {
+          cureUseTurnByParticipant: {
+            ...state.cureUseTurnByParticipant,
+          },
+        }),
   };
 }
 
@@ -602,6 +609,42 @@ export function applyEncounterEvent(
         state: {
           ...state,
           actionsByParticipant,
+        },
+        changed: true,
+      };
+    }
+
+    case "record-cure-use": {
+      if (!state.started) {
+        throw new Error("encounter must be started before recording a Cure");
+      }
+      assertNonEmpty(
+        event.participantId,
+        "participant id must be a non-empty string",
+      );
+      assertNonEmpty(event.turnKey, "Cure turn key must be a non-empty string");
+      if (!hasOwnParticipant(state.participants, event.participantId)) {
+        throw new Error("participant was not found");
+      }
+      if (state.activeParticipantId !== event.participantId) {
+        throw new Error("only the active participant can use Cure");
+      }
+      const currentTurnKey = `${state.round}:${state.activeParticipantId}`;
+      if (event.turnKey !== currentTurnKey) {
+        throw new Error("Cure turn key does not match encounter turn");
+      }
+      if (
+        state.cureUseTurnByParticipant?.[event.participantId] === event.turnKey
+      ) {
+        throw new Error("power cure can only be used once per turn");
+      }
+      return {
+        state: {
+          ...state,
+          cureUseTurnByParticipant: {
+            ...(state.cureUseTurnByParticipant ?? {}),
+            [event.participantId]: event.turnKey,
+          },
         },
         changed: true,
       };

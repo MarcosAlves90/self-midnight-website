@@ -52,3 +52,22 @@ export function consumeEncounterAction(
   const applied = applyEncounterEvent(encounter, action);
   return { encounter: applied.state, action };
 }
+
+export function consumeEncounterCureAction(
+  encounter: EncounterState,
+  participantId: string,
+  actionType: EncounterActionType,
+): { encounter: EncounterState; action: EncounterEvent } {
+  const turnKey = `${encounter.round}:${encounter.activeParticipantId}`;
+  if (encounter.cureUseTurnByParticipant?.[participantId] === turnKey) {
+    throw new Error("power cure can only be used once per turn");
+  }
+
+  const consumed = consumeEncounterAction(encounter, participantId, actionType);
+  const recorded = applyEncounterEvent(consumed.encounter, {
+    type: "record-cure-use",
+    participantId,
+    turnKey,
+  });
+  return { encounter: recorded.state, action: consumed.action };
+}

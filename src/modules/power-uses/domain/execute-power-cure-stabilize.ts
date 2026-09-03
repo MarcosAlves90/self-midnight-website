@@ -3,7 +3,7 @@ import type {
   EncounterEvent,
   EncounterState,
 } from "../../encounter-state";
-import { consumeEncounterAction } from "../../combat-actions";
+import { consumeEncounterCureAction } from "../../combat-actions";
 import {
   getPowerEffectProfile,
   type Power,
@@ -147,7 +147,7 @@ export function executePowerCureStabilize(
     );
   }
   const condition = getMoribundCondition(session, request.targetId);
-  const consumed = consumeEncounterAction(
+  const consumed = consumeEncounterCureAction(
     encounter,
     request.actorId,
     request.rule.actionType,

@@ -33,6 +33,7 @@ export interface EncounterState {
   initiativeOrder: readonly string[];
   activeParticipantId: string | null;
   actionsByParticipant: Readonly<Record<string, ActionBudget>>;
+  cureUseTurnByParticipant?: Readonly<Record<string, string>>;
 }
 
 export type EncounterEvent =
@@ -49,6 +50,11 @@ export type EncounterEvent =
       type: "spend-action";
       participantId: string;
       actionType: EncounterActionType;
+    }
+  | {
+      type: "record-cure-use";
+      participantId: string;
+      turnKey: string;
     }
   | ({ type: "convert-action"; participantId: string } & EncounterActionConversion)
   | {

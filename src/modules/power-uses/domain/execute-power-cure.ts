@@ -4,7 +4,7 @@ import type {
   ResolutionResult,
 } from "../../check-resolution";
 import { rollCheck } from "../../check-resolution";
-import { consumeEncounterAction } from "../../combat-actions";
+import { consumeEncounterCureAction } from "../../combat-actions";
 import type {
   EncounterActionType,
   EncounterEvent,
@@ -327,7 +327,7 @@ function executeResurrection(
     },
     rollD20,
   );
-  const consumed = consumeEncounterAction(
+  const consumed = consumeEncounterCureAction(
     encounter,
     request.actorId,
     request.rule.actionType,
@@ -433,7 +433,7 @@ export function executePowerCure(
     },
     rollD20,
   );
-  const consumed = consumeEncounterAction(
+  const consumed = consumeEncounterCureAction(
     encounter,
     request.actorId,
     request.rule.actionType,
