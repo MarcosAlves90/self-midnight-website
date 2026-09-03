@@ -10,12 +10,16 @@ import {
   applySavingThrowConsequence,
   applySavingThrowConsequences,
   executeMoribundFortitudeCheck,
+  executeMoribundTreatment,
   selectSavingThrowConsequences,
   type AttackConsequence,
   type SavingThrowConsequence,
   validateSavingThrowConsequenceRules,
 } from ".";
-import type { AfflictionStage } from ".";
+import type {
+  AfflictionStage,
+  MoribundTreatmentRequest,
+} from ".";
 
 describe("combat-consequences public API", () => {
   it("applies an explicit failed-save consequence through the module barrel", () => {
@@ -180,6 +184,58 @@ describe("combat-consequences public API", () => {
     );
 
     expect(result.status).toBe("continues");
+  });
+
+  it("exposes Moribundo Treatment through the module barrel", () => {
+    let session = createSessionState();
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "moribund-1",
+        participantId: "hero-2",
+        conditionId: "moribundo",
+        label: "Moribundo",
+        components: ["condition"],
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "actor-condition-1",
+        participantId: "hero-1",
+        conditionId: "alerta",
+        label: "Alerta",
+        components: ["condition"],
+      },
+    }).state;
+
+    const request: MoribundTreatmentRequest = {
+      actorId: "hero-1",
+      targetId: "hero-2",
+      skills: [
+        {
+          id: "TRATAMENTO",
+          name: "Tratamento",
+          attribute: "INT",
+          value: 4,
+          onlyTrained: true,
+        },
+      ],
+      attributes: [
+        {
+          id: "INT",
+          name: "Intelecto",
+          abbreviation: "INT",
+          color: "blue",
+          value: 3,
+          type: "attribute",
+        },
+      ],
+    };
+
+    const result = executeMoribundTreatment(session, request, () => 15);
+
+    expect(result.status).toBe("stabilized");
   });
 
   it("exposes multiple saving throw consequences through the module barrel", () => {

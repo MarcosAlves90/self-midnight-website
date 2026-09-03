@@ -27,6 +27,14 @@ export type {
   MoribundFortitudeStatus,
 } from "./domain/execute-moribund-fortitude-check";
 export {
+  executeMoribundTreatment,
+} from "./domain/execute-moribund-treatment";
+export type {
+  MoribundTreatmentRequest,
+  MoribundTreatmentResult,
+  MoribundTreatmentStatus,
+} from "./domain/execute-moribund-treatment";
+export {
   applySavingThrowConsequence,
 } from "./domain/apply-saving-throw-consequence";
 export {
