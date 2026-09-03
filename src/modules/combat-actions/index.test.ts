@@ -8,6 +8,8 @@ import type { EncounterState } from "../encounter-state";
 import {
   executeAttack,
   type AttackExecutionRequest,
+  executeSavingThrow,
+  type SavingThrowExecutionRequest,
 } from ".";
 
 function startedEncounter(): EncounterState {
@@ -39,6 +41,25 @@ describe("combat-actions public API", () => {
     const result = executeAttack(startedEncounter(), request, () => 15);
 
     expect(result.resolution.outcome).toBe("hit");
+    expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+  });
+
+  it("exposes saving throw execution through the same public API", () => {
+    const request: SavingThrowExecutionRequest = {
+      actionType: "standard",
+      savingThrow: {
+        attackerId: "hero-1",
+        targetId: "villain-1",
+        effectId: "stun-1",
+        save: "fortitude",
+        modifiers: [],
+        difficulty: { label: "CD", value: 15, kind: "cd" },
+      },
+    };
+
+    const result = executeSavingThrow(startedEncounter(), request, () => 10);
+
+    expect(result.resolution.outcome).toBe("failed");
     expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
   });
 });

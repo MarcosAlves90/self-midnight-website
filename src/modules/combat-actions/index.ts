@@ -3,3 +3,8 @@ export type {
   AttackExecutionRequest,
   AttackExecutionResult,
 } from "./domain/execute-attack";
+export { executeSavingThrow } from "./domain/execute-saving-throw";
+export type {
+  SavingThrowExecutionRequest,
+  SavingThrowExecutionResult,
+} from "./domain/execute-saving-throw";
