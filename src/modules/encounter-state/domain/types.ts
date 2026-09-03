@@ -12,6 +12,8 @@ export type EncounterActionConversion = {
   to: "move";
 };
 
+export type EncounterGrantableActionType = "standard" | "move";
+
 export interface ActionBudget {
   standard: number;
   move: number;
@@ -44,4 +46,10 @@ export type EncounterEvent =
       actionType: EncounterActionType;
     }
   | ({ type: "convert-action"; participantId: string } & EncounterActionConversion)
+  | {
+      type: "grant-action";
+      participantId: string;
+      actionType: EncounterGrantableActionType;
+      source: "extra-effort";
+    }
   | { type: "advance-turn" };

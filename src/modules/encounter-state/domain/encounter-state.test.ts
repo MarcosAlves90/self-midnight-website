@@ -631,6 +631,73 @@ describe("encounter state", () => {
     ).toThrow(/participant/);
   });
 
+  it("grants one extra standard or move action from extra effort", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+
+    const standard = apply(state, {
+      type: "grant-action",
+      participantId: "alice",
+      actionType: "standard",
+      source: "extra-effort",
+    });
+    const move = apply(standard.state, {
+      type: "grant-action",
+      participantId: "alice",
+      actionType: "move",
+      source: "extra-effort",
+    });
+
+    expect(standard.state.actionsByParticipant.alice).toEqual({
+      standard: 2,
+      move: 1,
+      free: 1,
+    });
+    expect(move.state.actionsByParticipant.alice).toEqual({
+      standard: 2,
+      move: 2,
+      free: 1,
+    });
+    expect(move.state.actionsByParticipant.bob).toEqual({
+      standard: 1,
+      move: 1,
+      free: 1,
+    });
+  });
+
+  it("rejects extra action grants outside the active turn or source", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+
+    const event = {
+      type: "grant-action",
+      participantId: "alice",
+      actionType: "standard",
+      source: "extra-effort",
+    } as const;
+    expect(() => apply(state, event)).toThrow(/started/);
+
+    state = apply(state, { type: "start-encounter" }).state;
+    expect(() =>
+      apply(state, { ...event, participantId: "bob" }),
+    ).toThrow(/active participant/);
+    expect(() =>
+      apply(state, {
+        ...event,
+        source: "hero-point",
+      } as unknown as EncounterEvent),
+    ).toThrow(/source/);
+    expect(() =>
+      apply(state, {
+        ...event,
+        actionType: "free",
+      } as unknown as EncounterEvent),
+    ).toThrow(/grant type/);
+  });
+
   it("requires the active participant and an available standard action", () => {
     let state = createEncounterState("scene-1");
     state = apply(state, { type: "add-participant", participant: alice }).state;

@@ -1,5 +1,6 @@
 import type {
   ActionBudget,
+  EncounterGrantableActionType,
   EncounterEvent,
   EncounterActionType,
   EncounterParticipant,
@@ -17,6 +18,11 @@ const BUDGET_ACTION_TYPES: readonly (keyof ActionBudget)[] = [
   "standard",
   "move",
   "free",
+];
+
+const GRANTABLE_ACTION_TYPES: readonly EncounterGrantableActionType[] = [
+  "standard",
+  "move",
 ];
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -191,6 +197,25 @@ function assertValidActionConversion(event: {
 }): void {
   if (event.from !== "standard" || event.to !== "move") {
     throw new Error("action conversion is invalid");
+  }
+}
+
+function assertValidActionGrant(event: {
+  actionType: unknown;
+  source: unknown;
+}): asserts event is {
+  actionType: EncounterGrantableActionType;
+  source: "extra-effort";
+} {
+  if (event.source !== "extra-effort") {
+    throw new Error("action grant source is invalid");
+  }
+  if (
+    !GRANTABLE_ACTION_TYPES.includes(
+      event.actionType as EncounterGrantableActionType,
+    )
+  ) {
+    throw new Error("action grant type is invalid");
   }
 }
 
@@ -506,6 +531,53 @@ export function applyEncounterEvent(
         ...budget,
         standard: budget.standard - 1,
         move: budget.move + 1,
+      };
+      return {
+        state: {
+          ...state,
+          actionsByParticipant,
+        },
+        changed: true,
+      };
+    }
+
+    case "grant-action": {
+      if (!state.started) {
+        throw new Error("encounter must be started before granting an action");
+      }
+      assertNonEmpty(
+        event.participantId,
+        "participant id must be a non-empty string",
+      );
+      assertValidActionGrant(event);
+
+      if (!hasOwnParticipant(state.participants, event.participantId)) {
+        throw new Error("participant was not found");
+      }
+      if (state.activeParticipantId !== event.participantId) {
+        throw new Error("only the active participant can receive an action");
+      }
+
+      const currentActionsByParticipant = getValidActionBudgets(state);
+      if (
+        !Object.prototype.hasOwnProperty.call(
+          currentActionsByParticipant,
+          event.participantId,
+        )
+      ) {
+        throw new Error("action budget was not found");
+      }
+      const budget = currentActionsByParticipant[event.participantId];
+      if (typeof budget !== "object" || budget === null) {
+        throw new Error("action budget was not found");
+      }
+
+      const actionsByParticipant = cloneActionBudgets(
+        currentActionsByParticipant,
+      );
+      actionsByParticipant[event.participantId] = {
+        ...budget,
+        [event.actionType]: budget[event.actionType] + 1,
       };
       return {
         state: {

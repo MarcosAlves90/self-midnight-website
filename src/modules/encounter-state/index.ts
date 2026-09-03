@@ -3,6 +3,7 @@ export type {
   ActionBudget,
   EncounterActionConversion,
   EncounterActionType,
+  EncounterGrantableActionType,
   EncounterEvent,
   EncounterParticipant,
   EncounterState,
