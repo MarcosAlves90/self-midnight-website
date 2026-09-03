@@ -43,6 +43,21 @@ export interface CharacterSkillCheckResolution {
   skill: SkillCheckResolution;
 }
 
+export interface CharacterRoutineSkillCheckResolution {
+  request: CharacterSkillCheckRequest;
+  skill: RoutineSkillCheckResolution;
+}
+
+export interface CharacterChooseOneSkillCheckResolution {
+  request: CharacterSkillCheckRequest;
+  skill: ChooseOneSkillCheckResolution;
+}
+
+export interface CharacterChooseTwentySkillCheckResolution {
+  request: CharacterSkillCheckRequest;
+  skill: ChooseTwentySkillCheckResolution;
+}
+
 export interface SkillModifierProjectionInput {
   skill: Skill;
   attributes: readonly Attribute[];

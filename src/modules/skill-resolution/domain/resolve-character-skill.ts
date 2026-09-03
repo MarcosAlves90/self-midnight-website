@@ -8,6 +8,7 @@ import type {
   CharacterSkillCheckRequest,
   CharacterSkillCheckResolution,
   SkillModifierProjectionInput,
+  SkillCheckRequest,
 } from "./types";
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -67,12 +68,14 @@ function validateRequest(request: CharacterSkillCheckRequest): void {
   assertNonEmpty(request.skillId, "skill id must not be empty");
   validateCollection(request.skills, "skills");
   validateCollection(request.attributes, "attributes");
+  if (request.modifiers !== undefined && !Array.isArray(request.modifiers)) {
+    throw new Error("modifiers must be a list");
+  }
 }
 
-export function resolveCharacterSkillCheck(
+export function buildCharacterSkillCheckRequest(
   request: CharacterSkillCheckRequest,
-  rollD20?: D20Roller,
-): CharacterSkillCheckResolution {
+): SkillCheckRequest {
   validateRequest(request);
 
   const skill = getSkill(request.skills, request.skillId);
@@ -81,12 +84,19 @@ export function resolveCharacterSkillCheck(
     attributes: request.attributes,
   });
 
+  return {
+    skillId: request.skillId,
+    modifiers: [...modifiers, ...(request.modifiers ?? [])],
+    target: request.target,
+  };
+}
+
+export function resolveCharacterSkillCheck(
+  request: CharacterSkillCheckRequest,
+  rollD20?: D20Roller,
+): CharacterSkillCheckResolution {
   const skillResolution = resolveSkillCheck(
-    {
-      skillId: request.skillId,
-      modifiers: [...modifiers, ...(request.modifiers ?? [])],
-      target: request.target,
-    },
+    buildCharacterSkillCheckRequest(request),
     rollD20,
   );
 
