@@ -62,26 +62,26 @@ Run the focused command from Task 1 and confirm all tests pass.
 - Modify: `/Users/marcos.lopes/Documents/@black-water-v/_black/6. O Encontro das Eras/6.1 [AI SYSTEM]/Diário - 2026-09-02 - Investigação M&M.md`
 - Create: `.superpowers/sdd/2026-09-03-cure-dispatch/progress.md`
 
-- [ ] **Step 1: Run the full verification gate**
+- [x] **Step 1: Run the full verification gate**
 
 Run `npm test`, `npm run type`, `npm run lint`, Prettier check for changed files, `npm run build`, and `git diff --check`.
 
-- [ ] **Step 2: Update Obsidian**
+- [x] **Step 2: Update Obsidian**
 
 Record the public routing contract, automatic/rolled discriminant, tests, commits, and remaining targeting/infrastructure gaps.
 
-- [ ] **Step 3: Complete SDD artifacts**
+- [x] **Step 3: Complete SDD artifacts**
 
 Mark the plan complete and record exact verification outcomes, including pre-existing lint warnings.
 
-- [ ] **Step 4: Commit functional changes**
+- [x] **Step 4: Commit functional changes**
 
 ```bash
 git add src/modules/power-uses docs/superpowers/specs/2026-09-03-cure-dispatch-design.md docs/superpowers/plans/2026-09-03-cure-dispatch.md
 git commit -m "feat(power-uses): route cure stabilization"
 ```
 
-- [ ] **Step 5: Commit documentation and push**
+- [x] **Step 5: Commit documentation and push**
 
 ```bash
 git add -f .superpowers/sdd/2026-09-03-cure-dispatch/progress.md
