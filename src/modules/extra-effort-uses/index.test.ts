@@ -6,6 +6,7 @@ import {
   executeExtraEffortAttack,
   executeExtraEffortAction,
   executeExtraEffortBonus,
+  executeExtraEffortOpposedSkill,
   executeExtraEffortPower,
   executeExtraEffortPowerStunt,
   executeExtraEffortReroll,
@@ -20,6 +21,7 @@ import type {
   ExtraEffortAttackRequest,
   ExtraEffortActionRequest,
   ExtraEffortBonusRequest,
+  ExtraEffortOpposedSkillRequest,
   ExtraEffortPowerRequest,
   ExtraEffortPowerStuntRequest,
   ExtraEffortRerollRequest,
@@ -229,6 +231,75 @@ describe("extra-effort-uses public barrel", () => {
 
     expect(result.resolution.skill.check.modifierTotal).toBe(10);
     expect(result.resolution.skill.check.total).toBe(20);
+  });
+
+  it("exports the opposed skill composition and affects only the selected side", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+    const request: ExtraEffortOpposedSkillRequest = {
+      extraEffort: {
+        participantId: "hero-1",
+        turnKey: "round-1:hero-1",
+        checkKind: "pericia",
+        mode: "circumstance",
+      },
+      participantId: "hero-1",
+      side: "first",
+      opposed: {
+        first: {
+          actorId: "hero-1",
+          label: "Furtividade",
+          skill: {
+            id: "FURTIVIDADE",
+            name: "Furtividade",
+            attribute: "AGI",
+            value: 4,
+          },
+          attributes: [
+            {
+              id: "AGI",
+              name: "Agilidade",
+              abbreviation: "AGI",
+              color: "amber",
+              value: 3,
+              type: "attribute",
+            },
+          ],
+        },
+        second: {
+          actorId: "villain-1",
+          label: "Percepção",
+          skill: {
+            id: "PERCEPCAO",
+            name: "Percepção",
+            attribute: "PRO",
+            value: 2,
+          },
+          attributes: [
+            {
+              id: "PRO",
+              name: "Prontidão",
+              abbreviation: "PRO",
+              color: "indigo",
+              value: 2,
+              type: "attribute",
+            },
+          ],
+        },
+      },
+    };
+
+    const result = executeExtraEffortOpposedSkill(
+      session,
+      request,
+      () => 10,
+    );
+
+    expect(result.resolution.first.check.modifierTotal).toBe(9);
+    expect(result.resolution.second.check.modifierTotal).toBe(4);
   });
 
   it("exports the reroll benefit operation and request contract", () => {

@@ -18,6 +18,8 @@ import type {
   ResolutionResult,
 } from "../../check-resolution";
 import type {
+  CharacterOpposedSkillCheckRequest,
+  CharacterOpposedSkillCheckResolution,
   CharacterSkillCheckRequest,
   CharacterSkillCheckResolution,
   CharacterSkillMasteryCheckRequest,
@@ -115,6 +117,20 @@ export interface ExtraEffortSkillMasteryResult {
   request: ExtraEffortSkillMasteryRequest;
   bonus: ExtraEffortBonusResult;
   resolution: CharacterSkillMasteryCheckResolution;
+  session: SessionState;
+}
+
+export interface ExtraEffortOpposedSkillRequest {
+  extraEffort: ExtraEffortSkillBonusRequest;
+  participantId: string;
+  side: "first" | "second";
+  opposed: CharacterOpposedSkillCheckRequest;
+}
+
+export interface ExtraEffortOpposedSkillResult {
+  request: ExtraEffortOpposedSkillRequest;
+  bonus: ExtraEffortBonusResult;
+  resolution: CharacterOpposedSkillCheckResolution;
   session: SessionState;
 }
 
