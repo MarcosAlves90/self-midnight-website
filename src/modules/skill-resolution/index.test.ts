@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   getCharacterSkillCheckModifiers,
   resolveCharacterSkillCheck,
+  resolveRoutineSkillCheck,
   resolveSkillCheck,
 } from ".";
 import type { CharacterSkillCheckRequest, SkillCheckRequest } from ".";
@@ -73,5 +74,16 @@ describe("skill-resolution public API", () => {
       { label: "Furtividade", value: 2 },
       { label: "Outros", value: 1 },
     ]);
+  });
+
+  it("exports the routine skill check from the module boundary", () => {
+    const request: SkillCheckRequest = {
+      skillId: "PERCEPCAO",
+      modifiers: [{ label: "Percepção", value: 5 }],
+      target: { label: "CD", value: 15, kind: "cd" },
+    };
+
+    expect(resolveRoutineSkillCheck(request).mode).toBe("routine");
+    expect(resolveRoutineSkillCheck(request).check.request.d20).toBe(10);
   });
 });
