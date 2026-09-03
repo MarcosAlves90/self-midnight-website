@@ -54,6 +54,16 @@ export interface CharacterSkillCheckResolution {
   skill: SkillCheckResolution;
 }
 
+export interface CharacterSkillMasteryCheckRequest {
+  skill: CharacterSkillCheckRequest;
+  masteredSkillIds: readonly string[];
+}
+
+export interface CharacterSkillMasteryCheckResolution {
+  request: CharacterSkillMasteryCheckRequest;
+  skill: SkillMasteryCheckResolution;
+}
+
 export interface CharacterRoutineSkillCheckResolution {
   request: CharacterSkillCheckRequest;
   skill: RoutineSkillCheckResolution;
