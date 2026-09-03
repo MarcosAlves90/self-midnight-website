@@ -1,6 +1,7 @@
 import type {
   CheckKind,
   CheckRequest,
+  CheckTarget,
   ComparativeCheckRequest,
   ComparativeCheckResolution,
   NaturalResult,
@@ -9,6 +10,9 @@ import type {
   RoutineOpposedCheckRequest,
   RoutineOpposedCheckResolution,
   ResolutionResult,
+  TeamworkCheckRequest,
+  TeamworkCheckResolution,
+  TeamworkHelperRequest,
 } from "./types";
 import type { D20Roller } from "../application/roll-check";
 
@@ -94,6 +98,28 @@ function validateOpposedSide(
     if (!Number.isFinite(modifier.value)) {
       throw new Error("opposed check modifier value must be finite");
     }
+  }
+}
+
+function validateTarget(target: CheckTarget): void {
+  if (typeof target !== "object" || target === null) {
+    throw new Error("target must be an object");
+  }
+  if (
+    ["label", "value", "kind"].some(
+      (field) => !Object.prototype.hasOwnProperty.call(target, field),
+    )
+  ) {
+    throw new Error("target fields must be own properties");
+  }
+  if (typeof target.label !== "string" || target.label.trim() === "") {
+    throw new Error("target label must not be empty");
+  }
+  if (!Number.isFinite(target.value)) {
+    throw new Error("target value must be finite");
+  }
+  if (target.kind !== "cd" && target.kind !== "defesa") {
+    throw new Error("target kind is invalid");
   }
 }
 
@@ -365,5 +391,105 @@ export function resolveComparativeCheck(
     request,
     winner,
     tieBreak: { firstD20, secondD20, winner },
+  };
+}
+
+function validateTeamworkHelper(helper: TeamworkHelperRequest): void {
+  if (typeof helper !== "object" || helper === null) {
+    throw new Error("teamwork helper must be an object");
+  }
+  if (
+    ["label", "kind", "modifiers"].some(
+      (field) => !Object.prototype.hasOwnProperty.call(helper, field),
+    )
+  ) {
+    throw new Error("teamwork helper fields must be own properties");
+  }
+  if (typeof helper.label !== "string" || helper.label.trim() === "") {
+    throw new Error("teamwork helper label must not be empty");
+  }
+  validateOpposedSide({
+    label: helper.label,
+    kind: helper.kind,
+    modifiers: helper.modifiers,
+  });
+}
+
+function validateTeamworkLeader(
+  leader: TeamworkCheckRequest["leader"],
+): void {
+  if (typeof leader !== "object" || leader === null) {
+    throw new Error("teamwork leader must be an object");
+  }
+  if (
+    ["kind", "modifiers", "target"].some(
+      (field) => !Object.prototype.hasOwnProperty.call(leader, field),
+    )
+  ) {
+    throw new Error("teamwork leader fields must be own properties");
+  }
+  validateOpposedSide({
+    label: "teamwork leader",
+    kind: leader.kind,
+    modifiers: leader.modifiers,
+  });
+  validateTarget(leader.target);
+}
+
+function validateTeamworkRequest(request: TeamworkCheckRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("teamwork check request must be an object");
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "leader") ||
+    !Object.prototype.hasOwnProperty.call(request, "helpers")
+  ) {
+    throw new Error("teamwork check request fields must be own properties");
+  }
+  validateTeamworkLeader(request.leader);
+  if (!Array.isArray(request.helpers)) {
+    throw new Error("teamwork helpers must be a list");
+  }
+  for (const helper of request.helpers) {
+    validateTeamworkHelper(helper);
+  }
+}
+
+function getTeamworkHelperBonus(check: ResolutionResult): number {
+  if (check.outcome === "failure") return 0;
+
+  return 2 + Math.max(0, Math.floor((check.total - 10) / 10));
+}
+
+export function resolveTeamworkCheck(
+  request: TeamworkCheckRequest,
+  rollD20: D20Roller = () => Math.floor(Math.random() * 20) + 1,
+): TeamworkCheckResolution {
+  validateTeamworkRequest(request);
+  if (typeof rollD20 !== "function") {
+    throw new Error("roller must be a function");
+  }
+
+  const leaderD20 = rollD20();
+  validateD20(leaderD20);
+  const leader = resolveCheck({ ...request.leader, d20: leaderD20 });
+  const helpers = request.helpers.map((helper) => {
+    const helperD20 = rollD20();
+    validateD20(helperD20);
+    const check = resolveCheck({
+      kind: helper.kind,
+      d20: helperD20,
+      modifiers: helper.modifiers,
+      target: { label: "CD de auxílio", value: 10, kind: "cd" },
+    });
+
+    return { request: helper, check, bonus: getTeamworkHelperBonus(check) };
+  });
+
+  return {
+    request,
+    leader,
+    helpers,
+    totalHelperBonus: helpers.reduce((total, helper) => total + helper.bonus, 0),
   };
 }

@@ -5,11 +5,13 @@ import {
   resolveComparativeCheck,
   resolveOpposedCheck,
   resolveRoutineOpposedCheck,
+  resolveTeamworkCheck,
 } from "./resolve-check";
 import type {
   ComparativeCheckRequest,
   OpposedCheckRequest,
   RoutineOpposedCheckRequest,
+  TeamworkCheckRequest,
 } from "./types";
 
 describe("resolveCheck", () => {
@@ -526,6 +528,94 @@ describe("resolveComparativeCheck", () => {
     const before = structuredClone(request);
 
     resolveComparativeCheck(request, () => 10);
+
+    expect(request).toEqual(before);
+  });
+});
+
+describe("resolveTeamworkCheck", () => {
+  const request: TeamworkCheckRequest = {
+    leader: {
+      kind: "pericia",
+      modifiers: [{ label: "Líder", value: 6 }],
+      target: { label: "CD da tarefa", value: 15, kind: "cd" },
+    },
+    helpers: [
+      { label: "Ajudante 1", kind: "pericia", modifiers: [] },
+      { label: "Ajudante 2", kind: "pericia", modifiers: [{ label: "Bônus", value: 10 }] },
+      { label: "Ajudante 3", kind: "pericia", modifiers: [{ label: "Penalidade", value: -2 }] },
+    ],
+  };
+
+  it("resolves the leader and each helper against the correct target", () => {
+    const roller = vi.fn().mockReturnValue(10);
+
+    const result = resolveTeamworkCheck(request, roller);
+
+    expect(roller).toHaveBeenCalledTimes(4);
+    expect(result.leader).toMatchObject({
+      request: { d20: 10, target: request.leader.target },
+      total: 16,
+      outcome: "success",
+    });
+    expect(result.helpers.map(({ check, bonus }) => [check.total, bonus])).toEqual([
+      [10, 2],
+      [20, 3],
+      [8, 0],
+    ]);
+    expect(result.helpers.every(({ check }) => check.request.target.value === 10)).toBe(
+      true,
+    );
+    expect(result.totalHelperBonus).toBe(5);
+  });
+
+  it("increases the helper bonus for every ten points above CD 10", () => {
+    const result = resolveTeamworkCheck(
+      {
+        leader: request.leader,
+        helpers: [
+          { label: "A", kind: "pericia", modifiers: [{ label: "Bônus", value: 10 }] },
+          { label: "B", kind: "pericia", modifiers: [{ label: "Bônus", value: 20 }] },
+        ],
+      },
+      () => 10,
+    );
+
+    expect(result.helpers.map(({ bonus }) => bonus)).toEqual([3, 4]);
+  });
+
+  it("allows a leader without helpers", () => {
+    const roller = vi.fn(() => 12);
+
+    const result = resolveTeamworkCheck(
+      { leader: request.leader, helpers: [] },
+      roller,
+    );
+
+    expect(roller).toHaveBeenCalledTimes(1);
+    expect(result.helpers).toEqual([]);
+    expect(result.totalHelperBonus).toBe(0);
+  });
+
+  it("rejects malformed helpers before rolling", () => {
+    const roller = vi.fn(() => 10);
+
+    expect(() =>
+      resolveTeamworkCheck(
+        {
+          leader: request.leader,
+          helpers: [{ label: "", kind: "pericia", modifiers: [] }],
+        },
+        roller,
+      ),
+    ).toThrow("teamwork helper label must not be empty");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("does not mutate teamwork requests", () => {
+    const before = structuredClone(request);
+
+    resolveTeamworkCheck(request, () => 10);
 
     expect(request).toEqual(before);
   });

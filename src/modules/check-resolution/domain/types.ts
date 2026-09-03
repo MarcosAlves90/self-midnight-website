@@ -103,3 +103,27 @@ export interface ComparativeCheckResolution {
   winner: "first" | "second" | "tie";
   tieBreak?: ComparativeCheckTieBreak;
 }
+
+export interface TeamworkHelperRequest {
+  label: string;
+  kind: CheckKind;
+  modifiers: readonly CheckModifier[];
+}
+
+export interface TeamworkCheckRequest {
+  leader: Omit<CheckRequest, "d20">;
+  helpers: readonly TeamworkHelperRequest[];
+}
+
+export interface TeamworkHelperResolution {
+  request: TeamworkHelperRequest;
+  check: ResolutionResult;
+  bonus: number;
+}
+
+export interface TeamworkCheckResolution {
+  request: TeamworkCheckRequest;
+  leader: ResolutionResult;
+  helpers: readonly TeamworkHelperResolution[];
+  totalHelperBonus: number;
+}
