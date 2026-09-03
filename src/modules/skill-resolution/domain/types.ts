@@ -1,6 +1,7 @@
 import type {
   CheckModifier,
   CheckTarget,
+  ComparativeCheckTieBreak,
   OpposedCheckTieBreak,
   ResolutionResult,
 } from "../../check-resolution";
@@ -93,4 +94,29 @@ export interface CharacterTeamworkCheckResolution {
   effectiveLeader: CharacterTeamworkLeaderResolution;
   helpers: readonly CharacterTeamworkHelperResolution[];
   totalHelperBonus: number;
+}
+
+export interface CharacterComparativeSkillSideRequest {
+  actorId: string;
+  label: string;
+  skill: Skill;
+}
+
+export interface CharacterComparativeSkillCheckRequest {
+  first: CharacterComparativeSkillSideRequest;
+  second: CharacterComparativeSkillSideRequest;
+}
+
+export interface CharacterComparativeSkillSideResolution {
+  actorId: string;
+  skillId: string;
+  rank: number;
+}
+
+export interface CharacterComparativeSkillCheckResolution {
+  request: CharacterComparativeSkillCheckRequest;
+  first: CharacterComparativeSkillSideResolution;
+  second: CharacterComparativeSkillSideResolution;
+  winner: "first" | "second" | "tie";
+  tieBreak?: ComparativeCheckTieBreak;
 }
