@@ -12,7 +12,7 @@
 |---|---|---|
 | 1 | Orquestrador puro | complete |
 | 2 | API pública | complete |
-| 3 | Revisão, documentação e gates | not started |
+| 3 | Revisão, documentação e gates | complete |
 
 ## Decision log
 
@@ -32,3 +32,9 @@
 - Exposed `executeAttack`, `AttackExecutionRequest` and `AttackExecutionResult` from `src/modules/combat-actions`.
 - `npm test -- --run src/modules/combat-actions/index.test.ts src/modules/combat-actions/domain/execute-attack.test.ts`: 9 passed.
 - `npm run type`: passed.
+
+## Task 3 result
+
+- Local review completed; no unresolved finding remained in the composition boundary.
+- Updated Obsidian notes `04 Gaps - Combate, Condições e Recursos De Sessão.md`, `05 Gaps - Poderes, Limites e Resolução.md` and `10 Backlog Priorizado - Plataforma M&M.md` with the explicit action boundary and remaining gaps.
+- Full validation: `npm run type` passed; `npm run lint` passed with 0 errors and 4 pre-existing warnings; `npm test -- --run` passed with 53 files and 301 tests; `npm run build` passed with 18 generated pages; `git diff --check` passed.
