@@ -12,13 +12,27 @@
 |---|---|---|
 | 1 | Contrato e validador | complete |
 | 2 | Adoção pelos consumidores | complete |
-| 3 | API pública, revisão e gates | not started |
+| 3 | API pública, revisão e gates | complete |
 
 ## Decision log
 
 - O perfil projeta somente campos mecânicos já modelados: rank, ação, alcance e duração.
 - `EffectOptions` permanece extensível; chaves desconhecidas não são convertidas em regra.
 - A ação do encontro continua explícita no request até existir um mapeamento de regras validado.
+
+## Task 3 review notes
+
+- Revisão local concluída: a validação de localização foi centralizada em `powers`; `power-uses` preserva `getPowerEffect` como compatibilidade e não infere ação de encontro.
+- O perfil foi exposto pelo barrel público e as notas Obsidian de combate, poderes e backlog foram atualizadas.
+
+## Task 3 result
+
+- `npm run type`: passou.
+- `npm run lint`: 0 erros; 4 warnings preexistentes em `block-navigation.js`, `prettify.js`, `sorter.js` e `eslint.config.mjs`.
+- `npm test -- --run`: 61 arquivos e 347 testes passaram.
+- `npm run build`: passou; 18 rotas geradas, com o warning já conhecido de edge runtime desabilitando static generation nessa página.
+- `git diff --check`: passou.
+- Revisão local: a projeção é única para os consumidores cobertos, mantém compatibilidade com `getPowerEffect` e não introduz semântica implícita para campos editoriais.
 
 ## Task 1 result
 
