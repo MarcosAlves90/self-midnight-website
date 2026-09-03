@@ -5,6 +5,7 @@ import {
   resolveChooseTwentySkillCheck,
   resolveRoutineSkillCheck,
   resolveSkillCheck,
+  resolveSkillMasteryCheck,
 } from "./resolve-skill";
 import type { SkillCheckRequest } from "./types";
 
@@ -157,5 +158,46 @@ describe("resolveSkillCheck", () => {
     resolveChooseTwentySkillCheck(skillCheck);
 
     expect(skillCheck).toEqual(before);
+  });
+
+  it("allows routine checks for an explicitly mastered skill", () => {
+    const result = resolveSkillMasteryCheck({
+      skill: skillCheck,
+      masteredSkillIds: ["INVESTIGACAO"],
+    });
+
+    expect(result.mode).toBe("skill-mastery");
+    expect(result.check.request.d20).toBe(10);
+    expect(result.check.total).toBe(13);
+  });
+
+  it("rejects a skill that is not mastered", () => {
+    expect(() =>
+      resolveSkillMasteryCheck({
+        skill: skillCheck,
+        masteredSkillIds: ["PERCEPCAO"],
+      }),
+    ).toThrow("skill is not mastered: INVESTIGACAO");
+  });
+
+  it("rejects a malformed mastery skill before reading its id", () => {
+    expect(() =>
+      resolveSkillMasteryCheck({
+        skill: null as never,
+        masteredSkillIds: [],
+      }),
+    ).toThrow("skill mastery skill must be an object");
+  });
+
+  it("does not mutate mastery policy or skill data", () => {
+    const request = {
+      skill: structuredClone(skillCheck),
+      masteredSkillIds: ["INVESTIGACAO"],
+    };
+    const before = structuredClone(request);
+
+    resolveSkillMasteryCheck(request);
+
+    expect(request).toEqual(before);
   });
 });

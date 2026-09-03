@@ -8,6 +8,8 @@ import type {
   ChooseOneSkillCheckResolution,
   ChooseTwentySkillCheckResolution,
   RoutineSkillCheckResolution,
+  SkillMasteryCheckRequest,
+  SkillMasteryCheckResolution,
   SkillCheckRequest,
   SkillCheckResolution,
 } from "./types";
@@ -142,4 +144,41 @@ export function resolveChooseTwentySkillCheck(
   const result = resolveSkillCheck(request, () => 20);
 
   return { ...result, mode: "choose-twenty" };
+}
+
+function validateSkillMasteryRequest(request: SkillMasteryCheckRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("skill mastery request must be an object");
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "skill") ||
+    !Object.prototype.hasOwnProperty.call(request, "masteredSkillIds")
+  ) {
+    throw new Error("skill mastery request fields must be own properties");
+  }
+  if (typeof request.skill !== "object" || request.skill === null) {
+    throw new Error("skill mastery skill must be an object");
+  }
+  if (!Array.isArray(request.masteredSkillIds)) {
+    throw new Error("mastered skill ids must be a list");
+  }
+  if (
+    request.masteredSkillIds.some(
+      (skillId) => typeof skillId !== "string" || skillId.trim() === "",
+    )
+  ) {
+    throw new Error("mastered skill id must be a non-empty string");
+  }
+  if (!request.masteredSkillIds.includes(request.skill.skillId)) {
+    throw new Error(`skill is not mastered: ${request.skill.skillId}`);
+  }
+}
+
+export function resolveSkillMasteryCheck(
+  request: SkillMasteryCheckRequest,
+): SkillMasteryCheckResolution {
+  validateSkillMasteryRequest(request);
+  const routine = resolveRoutineSkillCheck(request.skill);
+
+  return { request, check: routine.check, mode: "skill-mastery" };
 }

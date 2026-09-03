@@ -30,6 +30,17 @@ export interface ChooseTwentySkillCheckResolution extends SkillCheckResolution {
   mode: "choose-twenty";
 }
 
+export interface SkillMasteryCheckRequest {
+  skill: SkillCheckRequest;
+  masteredSkillIds: readonly string[];
+}
+
+export interface SkillMasteryCheckResolution {
+  request: SkillMasteryCheckRequest;
+  check: ResolutionResult;
+  mode: "skill-mastery";
+}
+
 export interface CharacterSkillCheckRequest {
   skillId: string;
   skills: readonly Skill[];
