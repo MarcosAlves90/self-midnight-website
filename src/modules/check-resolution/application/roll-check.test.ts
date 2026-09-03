@@ -82,6 +82,9 @@ describe("rollCheck", () => {
       helpers: [],
     };
 
-    expect(resolveTeamworkCheck(teamwork, () => 10).totalHelperBonus).toBe(0);
+    expect(resolveTeamworkCheck(teamwork, () => 10)).toMatchObject({
+      totalHelperBonus: 0,
+      effectiveLeader: { total: 20 },
+    });
   });
 });
