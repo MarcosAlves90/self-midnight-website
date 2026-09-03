@@ -18,6 +18,7 @@
 ### Task 1: Define one-use behavior with failing tests
 
 **Files:**
+
 - Modify: `src/modules/encounter-state/domain/encounter-state.test.ts`
 - Modify: `src/modules/power-uses/domain/execute-power-cure.test.ts`
 - Modify: `src/modules/power-uses/domain/execute-power-cure-stabilize.test.ts`
@@ -34,6 +35,7 @@ Run the affected encounter and Cure test files. Expected: FAIL because the encou
 ### Task 2: Implement the shared encounter ledger
 
 **Files:**
+
 - Modify: `src/modules/encounter-state/domain/types.ts`
 - Modify: `src/modules/encounter-state/domain/encounter-state.ts`
 - Modify: `src/modules/power-uses/domain/execute-power-cure.ts`
@@ -54,32 +56,33 @@ Run the affected encounter and Cure test files and confirm all pass.
 ### Task 3: Verify, document, and publish
 
 **Files:**
+
 - Modify: `/Users/marcos.lopes/Documents/@black-water-v/_black/6. O Encontro das Eras/6.1 [AI SYSTEM]/02 Mapa De Cobertura Atual.md`
 - Modify: `/Users/marcos.lopes/Documents/@black-water-v/_black/6. O Encontro das Eras/6.1 [AI SYSTEM]/04 Gaps - Combate, Condições e Recursos De Sessão.md`
 - Modify: `/Users/marcos.lopes/Documents/@black-water-v/_black/6. O Encontro das Eras/6.1 [AI SYSTEM]/10 Backlog Priorizado - Plataforma M&M.md`
 - Modify: `/Users/marcos.lopes/Documents/@black-water-v/_black/6. O Encontro das Eras/6.1 [AI SYSTEM]/Diário - 2026-09-02 - Investigação M&M.md`
 - Create: `.superpowers/sdd/2026-09-03-cure-once-per-turn/progress.md`
 
-- [ ] **Step 1: Run the full verification gate**
+- [x] **Step 1: Run the full verification gate**
 
 Run `npm test`, `npm run type`, `npm run lint`, Prettier check for changed files, `npm run build`, and `git diff --check`.
 
-- [ ] **Step 2: Update Obsidian**
+- [x] **Step 2: Update Obsidian**
 
 Record the book limit, turn-key ledger, rollback boundary, tests, commits, and remaining action/targeting gaps.
 
-- [ ] **Step 3: Complete SDD artifacts**
+- [x] **Step 3: Complete SDD artifacts**
 
 Mark the plan complete and record exact verification outcomes, including pre-existing lint warnings.
 
-- [ ] **Step 4: Commit functional changes**
+- [x] **Step 4: Commit functional changes**
 
 ```bash
 git add src/modules/encounter-state src/modules/power-uses docs/superpowers/specs/2026-09-03-cure-once-per-turn-design.md docs/superpowers/plans/2026-09-03-cure-once-per-turn.md
 git commit -m "feat(encounter): limit cure to once per turn"
 ```
 
-- [ ] **Step 5: Commit documentation and push**
+- [x] **Step 5: Commit documentation and push**
 
 ```bash
 git add -f .superpowers/sdd/2026-09-03-cure-once-per-turn/progress.md
