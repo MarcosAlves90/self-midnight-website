@@ -3,6 +3,7 @@ import type {
   CheckTarget,
   ResolutionResult,
 } from "../../check-resolution";
+import type { Attribute, Skill } from "@/lib/types/character";
 
 export interface SkillCheckRequest {
   skillId: string;
@@ -13,4 +14,17 @@ export interface SkillCheckRequest {
 export interface SkillCheckResolution {
   request: SkillCheckRequest;
   check: ResolutionResult;
+}
+
+export interface CharacterSkillCheckRequest {
+  skillId: string;
+  skills: readonly Skill[];
+  attributes: readonly Attribute[];
+  target: CheckTarget;
+  modifiers?: readonly CheckModifier[];
+}
+
+export interface CharacterSkillCheckResolution {
+  request: CharacterSkillCheckRequest;
+  skill: SkillCheckResolution;
 }

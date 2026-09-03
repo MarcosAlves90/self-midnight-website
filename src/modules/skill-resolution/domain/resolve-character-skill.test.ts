@@ -1,0 +1,134 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { resolveCharacterSkillCheck } from "./resolve-character-skill";
+import type { CharacterSkillCheckRequest } from "./types";
+
+const request: CharacterSkillCheckRequest = {
+  skillId: "INVESTIGACAO",
+  skills: [
+    {
+      id: "INVESTIGACAO",
+      name: "Investigação",
+      attribute: "INT",
+      value: 4,
+      others: 1,
+      onlyTrained: true,
+    },
+  ],
+  attributes: [
+    {
+      id: "INT",
+      name: "Intelecto",
+      abbreviation: "INT",
+      color: "blue",
+      value: 3,
+      type: "attribute",
+    },
+  ],
+  target: { label: "CD", value: 15, kind: "cd" },
+  modifiers: [{ label: "Cobertura de arquivos", value: 2 }],
+};
+
+describe("resolveCharacterSkillCheck", () => {
+  it("composes attribute, ranks, other bonus and circumstances", () => {
+    const result = resolveCharacterSkillCheck(request, () => 7);
+
+    expect(result.request).toBe(request);
+    expect(result.skill.request.skillId).toBe(request.skillId);
+    expect(result.skill.check.request.kind).toBe("pericia");
+    expect(result.skill.check.request.modifiers).toEqual([
+      { label: "Intelecto", value: 3 },
+      { label: "Investigação", value: 4 },
+      { label: "Outros", value: 1 },
+      { label: "Cobertura de arquivos", value: 2 },
+    ]);
+    expect(result.skill.check.total).toBe(17);
+    expect(result.skill.check.margin).toBe(2);
+  });
+
+  it("allows an untrained skill with zero ranks", () => {
+    const result = resolveCharacterSkillCheck(
+      {
+        ...request,
+        skillId: "ATLETISMO",
+        skills: [
+          {
+            ...request.skills[0],
+            id: "ATLETISMO",
+            name: "Atletismo",
+            value: 0,
+            others: 0,
+            onlyTrained: false,
+          },
+        ],
+      },
+      () => 10,
+    );
+
+    expect(result.skill.check.total).toBe(15);
+  });
+
+  it("rejects a trained-only skill without ranks before rolling", () => {
+    const roller = vi.fn(() => 10);
+
+    expect(() =>
+      resolveCharacterSkillCheck(
+        {
+          ...request,
+          skills: [{ ...request.skills[0], value: 0 }],
+        },
+        roller,
+      ),
+    ).toThrow("skill requires training");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["UNKNOWN", "skill not found: UNKNOWN"],
+    ["INVESTIGACAO", "attribute not found: INT"],
+  ])("rejects missing references: %s", (skillId, message) => {
+    const missingAttribute = skillId === "INVESTIGACAO";
+    const invalidRequest = missingAttribute
+      ? { ...request, attributes: [] }
+      : { ...request, skillId, skills: [] };
+
+    expect(() => resolveCharacterSkillCheck(invalidRequest, () => 10)).toThrow(
+      message,
+    );
+  });
+
+  it("rejects non-finite character values before rolling", () => {
+    const roller = vi.fn(() => 10);
+
+    expect(() =>
+      resolveCharacterSkillCheck(
+        {
+          ...request,
+          skills: [{ ...request.skills[0], value: Number.NaN }],
+        },
+        roller,
+      ),
+    ).toThrow("skill value must be finite");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid circumstance before rolling", () => {
+    const roller = vi.fn(() => 10);
+
+    expect(() =>
+      resolveCharacterSkillCheck(
+        { ...request, modifiers: [{ label: "", value: 1 }] },
+        roller,
+      ),
+    ).toThrow("modifier label must be a non-empty string");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("does not mutate skills, attributes or modifiers", () => {
+    const original = structuredClone(request);
+
+    resolveCharacterSkillCheck(request, () => 7);
+
+    expect(request).toEqual(original);
+  });
+});
