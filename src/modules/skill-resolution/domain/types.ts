@@ -28,3 +28,8 @@ export interface CharacterSkillCheckResolution {
   request: CharacterSkillCheckRequest;
   skill: SkillCheckResolution;
 }
+
+export interface SkillModifierProjectionInput {
+  skill: Skill;
+  attributes: readonly Attribute[];
+}

@@ -1,9 +1,13 @@
 import { resolveSkillCheck } from "./resolve-skill";
-import type { D20Roller } from "../../check-resolution";
+import type {
+  CheckModifier,
+  D20Roller,
+} from "../../check-resolution";
 import type { Attribute, Skill } from "@/lib/types/character";
 import type {
   CharacterSkillCheckRequest,
   CharacterSkillCheckResolution,
+  SkillModifierProjectionInput,
 } from "./types";
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -72,17 +76,10 @@ export function resolveCharacterSkillCheck(
   validateRequest(request);
 
   const skill = getSkill(request.skills, request.skillId);
-  const attribute = getAttribute(request.attributes, skill.attribute);
-  validateSkillValues(skill, attribute);
-
-  const modifiers = [
-    { label: attribute.name, value: attribute.value },
-    { label: skill.name, value: skill.value ?? 0 },
-  ];
-
-  if ((skill.others ?? 0) !== 0) {
-    modifiers.push({ label: "Outros", value: skill.others ?? 0 });
-  }
+  const modifiers = getCharacterSkillCheckModifiers({
+    skill,
+    attributes: request.attributes,
+  });
 
   const skillResolution = resolveSkillCheck(
     {
@@ -94,4 +91,23 @@ export function resolveCharacterSkillCheck(
   );
 
   return { request, skill: skillResolution };
+}
+
+export function getCharacterSkillCheckModifiers({
+  skill,
+  attributes,
+}: SkillModifierProjectionInput): readonly CheckModifier[] {
+  const attribute = getAttribute(attributes, skill.attribute);
+  validateSkillValues(skill, attribute);
+
+  const modifiers = [
+    { label: attribute.name, value: attribute.value },
+    { label: skill.name, value: skill.value ?? 0 },
+  ];
+
+  if ((skill.others ?? 0) !== 0) {
+    modifiers.push({ label: "Outros", value: skill.others ?? 0 });
+  }
+
+  return modifiers;
 }

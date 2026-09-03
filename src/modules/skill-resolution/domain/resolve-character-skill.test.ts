@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { resolveCharacterSkillCheck } from "./resolve-character-skill";
+import {
+  getCharacterSkillCheckModifiers,
+  resolveCharacterSkillCheck,
+} from "./resolve-character-skill";
 import type { CharacterSkillCheckRequest } from "./types";
 
 const request: CharacterSkillCheckRequest = {
@@ -30,6 +33,19 @@ const request: CharacterSkillCheckRequest = {
 };
 
 describe("resolveCharacterSkillCheck", () => {
+  it("projects named modifiers in a stable order", () => {
+    expect(
+      getCharacterSkillCheckModifiers({
+        skill: request.skills[0],
+        attributes: request.attributes,
+      }),
+    ).toEqual([
+      { label: "Intelecto", value: 3 },
+      { label: "Investigação", value: 4 },
+      { label: "Outros", value: 1 },
+    ]);
+  });
+
   it("composes attribute, ranks, other bonus and circumstances", () => {
     const result = resolveCharacterSkillCheck(request, () => 7);
 
