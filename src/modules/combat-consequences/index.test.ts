@@ -11,6 +11,7 @@ import {
   applySavingThrowConsequences,
   executeMoribundFortitudeCheck,
   executeMoribundTreatment,
+  executeTreatmentDiseasePoison,
   selectSavingThrowConsequences,
   type AttackConsequence,
   type SavingThrowConsequence,
@@ -19,6 +20,7 @@ import {
 import type {
   AfflictionStage,
   MoribundTreatmentRequest,
+  TreatmentDiseasePoisonRequest,
 } from ".";
 
 describe("combat-consequences public API", () => {
@@ -236,6 +238,60 @@ describe("combat-consequences public API", () => {
     const result = executeMoribundTreatment(session, request, () => 15);
 
     expect(result.status).toBe("stabilized");
+  });
+
+  it("exposes disease and poison Treatment through the module barrel", () => {
+    let session = createSessionState();
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "actor-condition-1",
+        participantId: "hero-1",
+        conditionId: "alerta",
+        label: "Alerta",
+        components: ["condition"],
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "target-condition-1",
+        participantId: "hero-2",
+        conditionId: "alerta",
+        label: "Alerta",
+        components: ["condition"],
+      },
+    }).state;
+
+    const request: TreatmentDiseasePoisonRequest = {
+      actorId: "hero-1",
+      targetId: "hero-2",
+      descriptors: ["doença"],
+      skills: [
+        {
+          id: "TRATAMENTO",
+          name: "Tratamento",
+          attribute: "INT",
+          value: 4,
+          onlyTrained: true,
+        },
+      ],
+      attributes: [
+        {
+          id: "INT",
+          name: "Intelecto",
+          abbreviation: "INT",
+          color: "blue",
+          value: 3,
+          type: "attribute",
+        },
+      ],
+      difficulty: { label: "CD", value: 15, kind: "cd" },
+    };
+
+    const result = executeTreatmentDiseasePoison(session, request, () => 15);
+
+    expect(result.bonus).toBe(2);
   });
 
   it("exposes multiple saving throw consequences through the module barrel", () => {

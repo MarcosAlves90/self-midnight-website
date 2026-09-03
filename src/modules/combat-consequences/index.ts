@@ -35,6 +35,13 @@ export type {
   MoribundTreatmentStatus,
 } from "./domain/execute-moribund-treatment";
 export {
+  executeTreatmentDiseasePoison,
+} from "./domain/execute-treatment-disease-poison";
+export type {
+  TreatmentDiseasePoisonRequest,
+  TreatmentDiseasePoisonResult,
+} from "./domain/execute-treatment-disease-poison";
+export {
   applySavingThrowConsequence,
 } from "./domain/apply-saving-throw-consequence";
 export {
