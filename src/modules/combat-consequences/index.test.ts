@@ -5,6 +5,7 @@ import { createSessionState } from "../session-state";
 import {
   applyAfflictionStage,
   applySavingThrowConsequence,
+  applySavingThrowConsequences,
   type SavingThrowConsequence,
 } from ".";
 import type { AfflictionStage } from ".";
@@ -80,5 +81,30 @@ describe("combat-consequences public API", () => {
 
     expect(result.stage?.failureDegree).toBe(2);
     expect(result.changed).toBe(true);
+  });
+
+  it("exposes multiple saving throw consequences through the module barrel", () => {
+    const resolution = resolveSavingThrow(
+      {
+        attackerId: "villain-1",
+        targetId: "hero-1",
+        effectId: "stun-1",
+        save: "fortitude",
+        modifiers: [],
+        difficulty: { label: "CD", value: 15, kind: "cd" },
+      },
+      () => 10,
+    );
+
+    const result = applySavingThrowConsequences(
+      createSessionState(),
+      resolution,
+      [
+        { kind: "damage", amount: 1 },
+        { kind: "fatigue", amount: 1 },
+      ],
+    );
+
+    expect(result.events).toHaveLength(2);
   });
 });

@@ -6,7 +6,13 @@ export type {
 export {
   applySavingThrowConsequence,
 } from "./domain/apply-saving-throw-consequence";
+export {
+  applySavingThrowConsequences,
+} from "./domain/apply-saving-throw-consequences";
 export type {
   SavingThrowConsequence,
   SavingThrowConsequenceResult,
 } from "./domain/types";
+export type {
+  SavingThrowConsequencesResult,
+} from "./domain/apply-saving-throw-consequences";
