@@ -6,6 +6,9 @@ export {
 export type {
   ConditionDuration,
   ConditionInstance,
+  ExtraEffortBenefit,
+  ExtraEffortState,
+  HeroPointPurpose,
   ParticipantSessionState,
   SessionEvent,
   SessionState,
