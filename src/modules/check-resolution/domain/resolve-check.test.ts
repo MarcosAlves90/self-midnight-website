@@ -597,6 +597,51 @@ describe("resolveTeamworkCheck", () => {
     expect(result.totalHelperBonus).toBe(0);
   });
 
+  it("applies helper bonuses without rolling the leader again", () => {
+    const roller = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(10);
+    const result = resolveTeamworkCheck(
+      {
+        leader: request.leader,
+        helpers: [{ label: "A", kind: "pericia", modifiers: [] }],
+      },
+      roller,
+    );
+
+    expect(roller).toHaveBeenCalledTimes(2);
+    expect(result.leader.total).toBe(16);
+    expect(result.effectiveLeader).toMatchObject({
+      total: 18,
+      margin: 3,
+      request: {
+        d20: 10,
+        modifiers: [
+          ...request.leader.modifiers,
+          { label: "Auxílio de equipe", value: 2 },
+        ],
+      },
+    });
+    expect(result.effectiveLeader.outcome).toBe("success");
+  });
+
+  it("reuses the raw result when no helper succeeds", () => {
+    const result = resolveTeamworkCheck(
+      {
+        leader: request.leader,
+        helpers: [
+          {
+            label: "A",
+            kind: "pericia",
+            modifiers: [{ label: "Penalidade", value: -5 }],
+          },
+        ],
+      },
+      () => 10,
+    );
+
+    expect(result.totalHelperBonus).toBe(0);
+    expect(result.effectiveLeader).toBe(result.leader);
+  });
+
   it("rejects malformed helpers before rolling", () => {
     const roller = vi.fn(() => 10);
 

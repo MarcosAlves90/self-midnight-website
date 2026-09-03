@@ -124,6 +124,7 @@ export interface TeamworkHelperResolution {
 export interface TeamworkCheckResolution {
   request: TeamworkCheckRequest;
   leader: ResolutionResult;
+  effectiveLeader: ResolutionResult;
   helpers: readonly TeamworkHelperResolution[];
   totalHelperBonus: number;
 }

@@ -485,11 +485,26 @@ export function resolveTeamworkCheck(
 
     return { request: helper, check, bonus: getTeamworkHelperBonus(check) };
   });
+  const totalHelperBonus = helpers.reduce(
+    (total, helper) => total + helper.bonus,
+    0,
+  );
+  const effectiveLeader =
+    totalHelperBonus === 0
+      ? leader
+      : resolveCheck({
+          ...leader.request,
+          modifiers: [
+            ...leader.request.modifiers,
+            { label: "Auxílio de equipe", value: totalHelperBonus },
+          ],
+        });
 
   return {
     request,
     leader,
+    effectiveLeader,
     helpers,
-    totalHelperBonus: helpers.reduce((total, helper) => total + helper.bonus, 0),
+    totalHelperBonus,
   };
 }
