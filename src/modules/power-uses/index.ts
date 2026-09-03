@@ -65,3 +65,5 @@ export type {
   PowerCureStabilizeUseRequest,
   PowerCureStabilizeUseResult,
 } from "./domain/execute-power-cure-stabilize";
+export { executePowerCureUse } from "./domain/execute-power-cure-use";
+export type { PowerCureDispatchResult } from "./domain/execute-power-cure-use";

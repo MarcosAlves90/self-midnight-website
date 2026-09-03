@@ -17,6 +17,7 @@ import {
   executePowerSavingThrowWithConsequences,
   executePowerCure,
   executePowerCureStabilize,
+  executePowerCureUse,
   type PowerCureUseRequest,
   type PowerCureStabilizeUseRequest,
   type PowerSavingThrowWithConsequenceRequest,
@@ -447,7 +448,6 @@ describe("power-uses public API", () => {
         components: ["condition"],
       },
     }).state;
-
     const request: PowerCureUseRequest = {
       power: {
         id: "power-cure-1",
@@ -553,5 +553,79 @@ describe("power-uses public API", () => {
 
     expect(result.status).toBe("stabilized");
     expect(result.automatic).toBe(true);
+  });
+
+  it("exposes Cure dispatch through the public barrel", () => {
+    let session = createSessionState();
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "moribund-dispatch-1",
+        participantId: "villain-1",
+        conditionId: "moribundo",
+        label: "Moribundo",
+        components: ["condition"],
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "actor-dispatch-1",
+        participantId: "hero-1",
+        conditionId: "alerta",
+        label: "Alerta",
+        components: ["condition"],
+      },
+    }).state;
+
+    const request: PowerCureUseRequest = {
+      power: {
+        id: "power-cure-dispatch-1",
+        name: "Cura Estabilizadora",
+        effects: [
+          {
+            id: "cura",
+            name: "Cura",
+            baseCost: 2,
+            description: "Cura",
+            category: "geral",
+            action: "padrao",
+            range: "perto",
+            duration: "instantaneo",
+          },
+        ],
+        rank: 1,
+        descriptors: [],
+        modifiers: [
+          {
+            id: "estabilizar-dispatch-1",
+            modifierId: "estabilizar",
+            modifier: {
+              id: "estabilizar",
+              name: "Estabilizar",
+              type: "extra",
+              costPerRank: 1,
+              appliesTo: ["cura"],
+              description: "Estabiliza Moribundo.",
+            },
+          },
+        ],
+      },
+      actorId: "hero-1",
+      targetId: "villain-1",
+      rule: { effectId: "cura", actionType: "standard" },
+      modifiers: [],
+    };
+
+    const result = executePowerCureUse(
+      startedEncounter(),
+      session,
+      request,
+      () => {
+        throw new Error("automatic stabilization must not roll");
+      },
+    );
+
+    expect(result.kind).toBe("automatic-stabilization");
   });
 });

@@ -101,7 +101,10 @@ function hasParticipant(session: SessionState, participantId: string): boolean {
   );
 }
 
-function hasStabilizeExtra(power: Power, effectId: string): boolean {
+export function hasPowerCureStabilizeExtra(
+  power: Power,
+  effectId: string,
+): boolean {
   return power.modifiers.some((modifier) => {
     if (modifier.modifierId !== STABILIZE_MODIFIER_ID) return false;
     const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
@@ -132,7 +135,7 @@ export function executePowerCureStabilize(
   if (effect.effectId !== CURE_EFFECT_ID) {
     throw new Error("power cure stabilize must use cura effect");
   }
-  if (!hasStabilizeExtra(request.power, request.rule.effectId)) {
+  if (!hasPowerCureStabilizeExtra(request.power, request.rule.effectId)) {
     throw new Error("power cure stabilize requires estabilizar modifier");
   }
   if (!hasParticipant(session, request.actorId)) {
