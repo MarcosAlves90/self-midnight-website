@@ -48,7 +48,7 @@ without the optional ledger remain valid.
 ## Publication
 
 - Functional commit: `329d2de` — `feat(encounter): limit cure to once per turn`.
-- Documentation commit: pending after Obsidian synchronization.
+- Documentation commit: `35eca4c` — `docs: publish cure action ledger`.
 - Target: `release/general`; `origin/main` remains untouched.
 
 ## Remaining gaps
