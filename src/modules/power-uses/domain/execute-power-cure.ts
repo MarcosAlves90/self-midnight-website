@@ -39,6 +39,7 @@ const RESURRECTION_DIFFICULTY = {
 };
 const DAMAGE_RESISTANCE_SOURCE = "damage-resistance";
 const RESURRECTION_MODIFIER_ID = "ressurreicao";
+const STABILIZE_MODIFIER_ID = "estabilizar";
 const DAMAGE_CONDITION_ORDER = [
   "moribundo",
   "incapacitado",
@@ -47,6 +48,7 @@ const DAMAGE_CONDITION_ORDER = [
 ] as const;
 const ENERGIZING_MODIFIER_ID = "energizante";
 const ENERGIZING_SOURCE = "cure:energizante";
+const AREA_MODIFIER_ID = "area";
 const FATIGUE_CONDITION_ORDER = ["exausto", "fatigado"] as const;
 const FATIGUE_CONDITION_COST: Record<
   (typeof FATIGUE_CONDITION_ORDER)[number],
@@ -111,6 +113,28 @@ export interface PowerCureRetryResult {
   use: PowerCureUseResult;
   encounter: EncounterState;
   session: SessionState;
+}
+
+export interface PowerCureAreaUseRequest {
+  power: Power;
+  actorId: string;
+  targetIds: readonly string[];
+  rule: PowerCureRule;
+  modifiers: readonly CheckModifier[];
+}
+
+export interface PowerCureAreaUseResult {
+  request: PowerCureAreaUseRequest;
+  powerId: string;
+  effectId: string;
+  effect: PowerEffectProfile;
+  resolution: ResolutionResult;
+  encounter: EncounterState;
+  action: EncounterEvent;
+  session: SessionState;
+  events: readonly SessionEvent[];
+  healed: number;
+  healedByTarget: Readonly<Record<string, number>>;
 }
 
 type CureActionConsumer = (
@@ -334,6 +358,87 @@ function restoreMortoCondition(
   };
 }
 
+interface CureRecoveryResult {
+  state: SessionState;
+  events: readonly SessionEvent[];
+  healed: number;
+}
+
+function recoverCureTarget(
+  state: SessionState,
+  actorId: string,
+  targetId: string,
+  degree: number,
+  includeFatigue: boolean,
+  sourceState: SessionState = state,
+): CureRecoveryResult {
+  let remaining = degree;
+  let nextSession = state;
+  const events: SessionEvent[] = [];
+  let healed = 0;
+  const damageConditions = getDamageConditions(sourceState, targetId);
+  for (const condition of damageConditions) {
+    if (remaining <= 0) break;
+    const event = removeConditionEvent(condition);
+    const applied = applySessionEvent(nextSession, event);
+    if (!applied.changed) continue;
+    nextSession = applied.state;
+    events.push(event);
+    healed += 1;
+    remaining -= 1;
+  }
+
+  if (remaining > 0) {
+    const penalties = getDamageResistancePenalties(sourceState, targetId);
+    for (const modifier of penalties) {
+      if (remaining <= 0) break;
+      const event = removeModifierEvent(modifier);
+      const applied = applySessionEvent(nextSession, event);
+      if (!applied.changed) continue;
+      nextSession = applied.state;
+      events.push(event);
+      healed += 1;
+      remaining -= 1;
+    }
+  }
+
+  const recoveredFatigue: ConditionInstance[] = [];
+  if (includeFatigue) {
+    for (const condition of getFatigueConditions(sourceState, targetId)) {
+      const cost =
+        FATIGUE_CONDITION_COST[condition.conditionId as FatigueConditionId];
+      if (remaining < cost) continue;
+
+      const event = removeConditionEvent(condition);
+      const applied = applySessionEvent(nextSession, event);
+      if (!applied.changed) continue;
+      nextSession = applied.state;
+      events.push(event);
+      recoveredFatigue.push(condition);
+      healed += 1;
+      remaining -= cost;
+    }
+
+    for (const condition of recoveredFatigue) {
+      const backlash: ConditionInstance = {
+        ...condition,
+        id: getNextSessionInstanceId(nextSession, actorId),
+        participantId: actorId,
+        source: ENERGIZING_SOURCE,
+      };
+      const event: Extract<SessionEvent, { type: "apply-condition" }> = {
+        type: "apply-condition",
+        condition: backlash,
+      };
+      const applied = applySessionEvent(nextSession, event);
+      nextSession = applied.state;
+      if (applied.changed) events.push(event);
+    }
+  }
+
+  return { state: nextSession, events, healed };
+}
+
 function executeResurrection(
   encounter: EncounterState,
   session: SessionState,
@@ -482,69 +587,13 @@ function executePowerCureInternal(
     };
   }
 
-  let remaining = resolution.degree;
-  let nextSession = session;
-  const events: SessionEvent[] = [];
-  let healed = 0;
-  const damageConditions = getDamageConditions(session, request.targetId);
-  for (const condition of damageConditions) {
-    if (remaining <= 0) break;
-    const event = removeConditionEvent(condition);
-    const applied = applySessionEvent(nextSession, event);
-    if (!applied.changed) continue;
-    nextSession = applied.state;
-    events.push(event);
-    healed += 1;
-    remaining -= 1;
-  }
-
-  if (remaining > 0) {
-    const penalties = getDamageResistancePenalties(session, request.targetId);
-    for (const modifier of penalties) {
-      if (remaining <= 0) break;
-      const event = removeModifierEvent(modifier);
-      const applied = applySessionEvent(nextSession, event);
-      if (!applied.changed) continue;
-      nextSession = applied.state;
-      events.push(event);
-      healed += 1;
-      remaining -= 1;
-    }
-  }
-
-  const recoveredFatigue: ConditionInstance[] = [];
-  if (resolution.outcome === "success" && includeFatigue) {
-    for (const condition of getFatigueConditions(session, request.targetId)) {
-      const cost =
-        FATIGUE_CONDITION_COST[condition.conditionId as FatigueConditionId];
-      if (remaining < cost) continue;
-
-      const event = removeConditionEvent(condition);
-      const applied = applySessionEvent(nextSession, event);
-      if (!applied.changed) continue;
-      nextSession = applied.state;
-      events.push(event);
-      recoveredFatigue.push(condition);
-      healed += 1;
-      remaining -= cost;
-    }
-
-    for (const condition of recoveredFatigue) {
-      const backlash: ConditionInstance = {
-        ...condition,
-        id: getNextSessionInstanceId(nextSession, request.actorId),
-        participantId: request.actorId,
-        source: ENERGIZING_SOURCE,
-      };
-      const event: Extract<SessionEvent, { type: "apply-condition" }> = {
-        type: "apply-condition",
-        condition: backlash,
-      };
-      const applied = applySessionEvent(nextSession, event);
-      nextSession = applied.state;
-      if (applied.changed) events.push(event);
-    }
-  }
+  const recovered = recoverCureTarget(
+    session,
+    request.actorId,
+    request.targetId,
+    resolution.degree,
+    includeFatigue,
+  );
 
   return {
     request,
@@ -554,9 +603,9 @@ function executePowerCureInternal(
     resolution,
     encounter: consumed.encounter,
     action: consumed.action,
-    session: nextSession,
-    events,
-    healed,
+    session: recovered.state,
+    events: recovered.events,
+    healed: recovered.healed,
     resurrection: null,
   };
 }
@@ -574,6 +623,159 @@ export function executePowerCure(
     rollD20,
     consumeEncounterCureAction,
   );
+}
+
+function validatePowerCureAreaRequest(request: PowerCureAreaUseRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("power cure area request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["power", "actorId", "targetIds", "rule", "modifiers"],
+    "power cure area request fields must be own properties",
+  );
+  assertNonEmpty(request.actorId, "power cure area actor id must not be empty");
+  if (!Array.isArray(request.targetIds) || request.targetIds.length === 0) {
+    throw new Error("power cure area target ids must not be empty");
+  }
+  const targets = new Set<string>();
+  for (const targetId of request.targetIds) {
+    assertNonEmpty(targetId, "power cure area target id must not be empty");
+    if (targets.has(targetId)) {
+      throw new Error("power cure area target ids must be unique");
+    }
+    targets.add(targetId);
+  }
+  validateRequest({
+    power: request.power,
+    actorId: request.actorId,
+    targetId: request.targetIds[0],
+    rule: request.rule,
+    modifiers: request.modifiers,
+  });
+}
+
+export function executePowerCureArea(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerCureAreaUseRequest,
+  rollD20?: D20Roller,
+): PowerCureAreaUseResult {
+  validatePowerCureAreaRequest(request);
+  const effect = getPowerEffectProfile(request.power, request.rule.effectId);
+  if (effect.effectId !== CURE_EFFECT_ID) {
+    throw new Error("power cure area must use cura effect");
+  }
+  if (
+    !hasPowerModifier(request.power, request.rule.effectId, AREA_MODIFIER_ID)
+  ) {
+    throw new Error("power cure area requires area modifier");
+  }
+  if (
+    hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      RESURRECTION_MODIFIER_ID,
+    )
+  ) {
+    throw new Error("power cure area does not support ressurreicao");
+  }
+  if (
+    hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      STABILIZE_MODIFIER_ID,
+    )
+  ) {
+    throw new Error("power cure area does not support estabilizar");
+  }
+  if (!hasParticipant(session, request.actorId)) {
+    throw new Error("power cure area actor must be a session participant");
+  }
+  for (const targetId of request.targetIds) {
+    if (!hasParticipant(session, targetId)) {
+      throw new Error("power cure area target must be a session participant");
+    }
+    if (getMortoCondition(session, targetId) !== undefined) {
+      throw new Error("power cure area does not support morto targets");
+    }
+  }
+
+  const energizing = hasEnergizingExtra(request.power, request.rule.effectId);
+  const hasRecoverableTarget = request.targetIds.some((targetId) =>
+    hasRecoverableDamage(
+      session,
+      targetId,
+      energizing && request.actorId !== targetId,
+    ),
+  );
+  if (!hasRecoverableTarget) {
+    throw new Error("power cure area targets have no recoverable damage");
+  }
+
+  const resolution = rollCheck(
+    {
+      kind: "pericia",
+      modifiers: [{ label: "Cura", value: effect.rank }, ...request.modifiers],
+      target: CURE_DIFFICULTY,
+    },
+    rollD20,
+  );
+  const consumed = consumeEncounterCureAction(
+    encounter,
+    request.actorId,
+    request.rule.actionType,
+  );
+  const healedByTarget: Record<string, number> = {};
+  for (const targetId of request.targetIds) healedByTarget[targetId] = 0;
+
+  if (resolution.outcome === "failure") {
+    return {
+      request,
+      powerId: request.power.id,
+      effectId: effect.effectId,
+      effect,
+      resolution,
+      encounter: consumed.encounter,
+      action: consumed.action,
+      session,
+      events: [],
+      healed: 0,
+      healedByTarget,
+    };
+  }
+
+  let nextSession = session;
+  const events: SessionEvent[] = [];
+  let healed = 0;
+  for (const targetId of request.targetIds) {
+    const recovered = recoverCureTarget(
+      nextSession,
+      request.actorId,
+      targetId,
+      resolution.degree,
+      energizing && request.actorId !== targetId,
+      session,
+    );
+    nextSession = recovered.state;
+    healedByTarget[targetId] = recovered.healed;
+    healed += recovered.healed;
+    events.push(...recovered.events);
+  }
+
+  return {
+    request,
+    powerId: request.power.id,
+    effectId: effect.effectId,
+    effect,
+    resolution,
+    encounter: consumed.encounter,
+    action: consumed.action,
+    session: nextSession,
+    events,
+    healed,
+    healedByTarget,
+  };
 }
 
 function assertValidRetryRequest(request: PowerCureRetryRequest): void {

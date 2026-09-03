@@ -16,6 +16,7 @@ import {
   executePowerSavingThrowWithConsequence,
   executePowerSavingThrowWithConsequences,
   executePowerCure,
+  executePowerCureArea,
   executePowerCureRetry,
   executePowerCureStabilize,
   executePowerCureUse,
@@ -632,5 +633,9 @@ describe("power-uses public API", () => {
 
   it("exposes Cure retry through the public barrel", () => {
     expect(executePowerCureRetry).toBeTypeOf("function");
+  });
+
+  it("exposes area Cure through the public barrel", () => {
+    expect(executePowerCureArea).toBeTypeOf("function");
   });
 });
