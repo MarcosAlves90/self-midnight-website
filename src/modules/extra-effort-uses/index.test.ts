@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { applyEncounterEvent, createEncounterState } from "../encounter-state";
 import { applySessionEvent, createSessionState } from "../session-state";
-import { executeExtraEffortAction } from ".";
-import type { ExtraEffortActionRequest } from ".";
+import { executeExtraEffortAction, executeExtraEffortReroll } from ".";
+import type {
+  ExtraEffortActionRequest,
+  ExtraEffortRerollRequest,
+} from ".";
+import { resolveCheck } from "../check-resolution";
 
 describe("extra-effort-uses public barrel", () => {
   it("exports the action benefit operation and request contract", () => {
@@ -33,5 +37,37 @@ describe("extra-effort-uses public barrel", () => {
     );
 
     expect(result.encounter.actionsByParticipant["hero-1"].move).toBe(2);
+  });
+
+  it("exports the reroll benefit operation and request contract", () => {
+    const session = {
+      participants: {
+        "hero-1": {
+          conditions: [],
+          damage: 0,
+          fatigue: 0,
+          heroPoints: 1,
+          extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+          temporaryModifiers: [],
+        },
+      },
+    };
+    const request: ExtraEffortRerollRequest = {
+      participantId: "hero-1",
+      turnKey: "round-1:hero-1",
+      previous: resolveCheck({
+        kind: "pericia",
+        d20: 4,
+        modifiers: [],
+        target: { label: "CD", value: 10, kind: "cd" },
+      }),
+    };
+
+    const result = executeExtraEffortReroll(session, request, () => 12);
+
+    expect(result.rerolledD20).toBe(12);
+    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
+      1,
+    );
   });
 });
