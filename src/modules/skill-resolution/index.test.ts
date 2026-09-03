@@ -4,8 +4,11 @@ import {
   getCharacterSkillCheckModifiers,
   resolveChooseOneSkillCheck,
   resolveChooseTwentySkillCheck,
+  resolveCharacterChooseOneSkillCheck,
+  resolveCharacterChooseTwentySkillCheck,
   resolveCharacterComparativeSkillCheck,
   resolveCharacterSkillCheck,
+  resolveCharacterRoutineSkillCheck,
   resolveCharacterTeamworkCheck,
   resolveOpposedCharacterSkillCheck,
   resolveRoutineSkillCheck,
@@ -199,5 +202,40 @@ describe("skill-resolution public API", () => {
 
     expect(resolveChooseOneSkillCheck(fixed).check.request.d20).toBe(1);
     expect(resolveChooseTwentySkillCheck(fixed).check.request.d20).toBe(20);
+  });
+
+  it("exports fixed character skill operations from the module boundary", () => {
+    const character: CharacterSkillCheckRequest = {
+      skillId: "ATLETISMO",
+      skills: [
+        {
+          id: "ATLETISMO",
+          name: "Atletismo",
+          attribute: "FOR",
+          value: 14,
+        },
+      ],
+      attributes: [
+        {
+          id: "FOR",
+          name: "Força",
+          abbreviation: "FOR",
+          color: "red",
+          value: 3,
+          type: "attribute",
+        },
+      ],
+      target: { label: "CD", value: 18, kind: "cd" },
+    };
+
+    expect(resolveCharacterRoutineSkillCheck(character).skill.mode).toBe(
+      "routine",
+    );
+    expect(resolveCharacterChooseOneSkillCheck(character).skill.mode).toBe(
+      "choose-one",
+    );
+    expect(resolveCharacterChooseTwentySkillCheck(character).skill.mode).toBe(
+      "choose-twenty",
+    );
   });
 });
