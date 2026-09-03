@@ -27,7 +27,7 @@ function assertOwnProperties(
   }
 }
 
-function validateResolution(resolution: AttackResolution): void {
+export function validateAttackResolution(resolution: AttackResolution): void {
   if (typeof resolution !== "object" || resolution === null) {
     throw new Error("attack resolution must be an object");
   }
@@ -58,7 +58,7 @@ export function applyAttackConsequence(
   resolution: AttackResolution,
   consequence: AttackConsequence,
 ): AttackConsequenceResult {
-  validateResolution(resolution);
+  validateAttackResolution(resolution);
   const applied = applyCombatConsequence(
     state,
     resolution.request.targetId,
