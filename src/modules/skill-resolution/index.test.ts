@@ -151,8 +151,9 @@ describe("skill-resolution public API", () => {
       target: { label: "CD", value: 15, kind: "cd" },
     };
 
-    expect(resolveCharacterTeamworkCheck(request, () => 10).leader.skillId).toBe(
-      "FURTIVIDADE",
-    );
+    expect(resolveCharacterTeamworkCheck(request, () => 10)).toMatchObject({
+      leader: { skillId: "FURTIVIDADE" },
+      effectiveLeader: { skillId: "FURTIVIDADE" },
+    });
   });
 });
