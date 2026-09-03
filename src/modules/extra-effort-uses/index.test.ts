@@ -5,14 +5,17 @@ import { applySessionEvent, createSessionState } from "../session-state";
 import {
   executeExtraEffortAction,
   executeExtraEffortBonus,
+  executeExtraEffortPower,
   executeExtraEffortReroll,
 } from ".";
 import type {
   ExtraEffortActionRequest,
   ExtraEffortBonusRequest,
+  ExtraEffortPowerRequest,
   ExtraEffortRerollRequest,
 } from ".";
 import { resolveCheck } from "../check-resolution";
+import type { Power } from "../powers";
 
 describe("extra-effort-uses public barrel", () => {
   it("exports the action benefit operation and request contract", () => {
@@ -97,5 +100,43 @@ describe("extra-effort-uses public barrel", () => {
       label: "Esforço extra",
       value: 3,
     });
+  });
+
+  it("exports the power benefit operation and returns the enhanced profile", () => {
+    const power: Power = {
+      id: "power-1",
+      name: "Rajada",
+      effects: [
+        {
+          id: "damage-1",
+          name: "Dano",
+          baseCost: 2,
+          description: "Energia concentrada.",
+          category: "ataque",
+          action: "padrao",
+          range: "perto",
+          duration: "instantaneo",
+        },
+      ],
+      rank: 10,
+      descriptors: ["energia"],
+      modifiers: [],
+    };
+    const request: ExtraEffortPowerRequest = {
+      participantId: "hero-1",
+      turnKey: "round-1:hero-1",
+      power,
+      effectId: "damage-1",
+    };
+    const session = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+
+    const result = executeExtraEffortPower(session, request);
+
+    expect(result.enhancedEffect.rank).toBe(11);
+    expect(result.expires).toBe("start-of-next-turn");
   });
 });

@@ -8,6 +8,7 @@ import type {
   CheckModifier,
   ResolutionResult,
 } from "../../check-resolution";
+import type { Power, PowerEffectProfile } from "../../powers";
 
 export type ExtraEffortBonusRequest =
   | {
@@ -35,6 +36,24 @@ export interface ExtraEffortBonusResult {
   request: ExtraEffortBonusRequest;
   checkKind: CheckKind;
   modifier: CheckModifier;
+  session: SessionState;
+  event: Extract<SessionEvent, { type: "use-extra-effort" }>;
+}
+
+export interface ExtraEffortPowerRequest {
+  participantId: string;
+  turnKey: string;
+  power: Power;
+  effectId: string;
+}
+
+export interface ExtraEffortPowerResult {
+  request: ExtraEffortPowerRequest;
+  powerId: string;
+  effectId: string;
+  effect: PowerEffectProfile;
+  enhancedEffect: PowerEffectProfile;
+  expires: "start-of-next-turn";
   session: SessionState;
   event: Extract<SessionEvent, { type: "use-extra-effort" }>;
 }

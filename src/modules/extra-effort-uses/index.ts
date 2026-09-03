@@ -8,6 +8,8 @@ export type {
   ExtraEffortBonusRequest,
   ExtraEffortBonusResult,
 } from "./domain/types";
+export { executeExtraEffortPower } from "./domain/execute-extra-effort-power";
+export type { ExtraEffortPowerRequest, ExtraEffortPowerResult } from "./domain/types";
 export { executeExtraEffortReroll } from "./domain/execute-extra-effort-reroll";
 export type {
   ExtraEffortRerollRequest,
