@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { applyEncounterEvent, createEncounterState } from "../encounter-state";
 import { applySessionEvent, createSessionState } from "../session-state";
-import { executeExtraEffortAction, executeExtraEffortReroll } from ".";
+import {
+  executeExtraEffortAction,
+  executeExtraEffortBonus,
+  executeExtraEffortReroll,
+} from ".";
 import type {
   ExtraEffortActionRequest,
+  ExtraEffortBonusRequest,
   ExtraEffortRerollRequest,
 } from ".";
 import { resolveCheck } from "../check-resolution";
@@ -69,5 +74,28 @@ describe("extra-effort-uses public barrel", () => {
     expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
       1,
     );
+  });
+
+  it("exports the bonus benefit operation and returns a check modifier", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+    const request: ExtraEffortBonusRequest = {
+      participantId: "hero-1",
+      turnKey: "round-1:hero-1",
+      checkKind: "ataque",
+      mode: "increase-bonus",
+      currentValue: 2,
+    };
+
+    const result = executeExtraEffortBonus(session, request);
+
+    expect(result.checkKind).toBe("ataque");
+    expect(result.modifier).toEqual({
+      label: "Esforço extra",
+      value: 3,
+    });
   });
 });

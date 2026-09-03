@@ -3,6 +3,11 @@ export type {
   ExtraEffortActionRequest,
   ExtraEffortActionResult,
 } from "./domain/execute-extra-effort-action";
+export { executeExtraEffortBonus } from "./domain/execute-extra-effort-bonus";
+export type {
+  ExtraEffortBonusRequest,
+  ExtraEffortBonusResult,
+} from "./domain/types";
 export { executeExtraEffortReroll } from "./domain/execute-extra-effort-reroll";
 export type {
   ExtraEffortRerollRequest,
