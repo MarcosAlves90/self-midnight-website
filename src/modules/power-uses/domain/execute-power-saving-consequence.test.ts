@@ -5,12 +5,15 @@ import {
   createEncounterState,
 } from "../../encounter-state";
 import type { EncounterState } from "../../encounter-state";
+import type { SavingThrowConsequence } from "../../combat-consequences";
 import { createSessionState } from "../../session-state";
 import type { Effect, Power } from "../../powers";
 import type { PowerSavingThrowUseRequest } from "./execute-power-saving-throw";
 import {
   executePowerSavingThrowWithConsequence,
+  executePowerSavingThrowWithConsequences,
   type PowerSavingThrowWithConsequenceRequest,
+  type PowerSavingThrowWithConsequencesRequest,
 } from "./execute-power-saving-consequence";
 
 const effect: Effect = {
@@ -65,6 +68,12 @@ function consequenceRequest(
   consequence: PowerSavingThrowWithConsequenceRequest["consequence"],
 ): PowerSavingThrowWithConsequenceRequest {
   return { use: createUseRequest(), consequence };
+}
+
+function consequencesRequest(
+  consequences: readonly SavingThrowConsequence[],
+): PowerSavingThrowWithConsequencesRequest {
+  return { use: createUseRequest(), consequences };
 }
 
 function condition() {
@@ -161,6 +170,97 @@ describe("power saving throw consequences", () => {
 
     expect(encounter).toEqual(beforeEncounter);
     expect(session).toEqual(beforeSession);
+    expect(request).toEqual(beforeRequest);
+  });
+
+  it("applies multiple consequences in order with one roll and one action", () => {
+    const rollD20 = vi.fn(() => 10);
+    const result = executePowerSavingThrowWithConsequences(
+      createStartedEncounter(),
+      createSessionState(),
+      consequencesRequest([
+        { kind: "damage", amount: 2, source: "stun-1" },
+        { kind: "condition", condition: condition() },
+      ]),
+      rollD20,
+    );
+
+    expect(rollD20).toHaveBeenCalledTimes(1);
+    expect(result.use.execution.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+    expect(result.consequences.events.map((event) => event.type)).toEqual([
+      "record-damage",
+      "apply-condition",
+    ]);
+    expect(result.consequences.state.participants["villain-1"]).toMatchObject({
+      damage: 2,
+      conditions: [{ conditionId: "stunned" }],
+    });
+  });
+
+  it("keeps the session unchanged when the target resists", () => {
+    const session = createSessionState();
+    const result = executePowerSavingThrowWithConsequences(
+      createStartedEncounter(),
+      session,
+      consequencesRequest([
+        { kind: "damage", amount: 2 },
+        { kind: "fatigue", amount: 1 },
+      ]),
+      () => 15,
+    );
+
+    expect(result.consequences).toMatchObject({
+      state: session,
+      events: [],
+      changed: false,
+    });
+  });
+
+  it("rejects an empty consequence list before consuming the action", () => {
+    const rollD20 = vi.fn(() => 10);
+
+    expect(() =>
+      executePowerSavingThrowWithConsequences(
+        createStartedEncounter(),
+        createSessionState(),
+        consequencesRequest([]),
+        rollD20,
+      ),
+    ).toThrow("saving throw consequences must not be empty");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("does not expose a partial transition when a later consequence is invalid", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionState();
+    const beforeEncounter = structuredClone(encounter);
+    const beforeSession = structuredClone(session);
+    const rollD20 = vi.fn(() => 10);
+
+    expect(() =>
+      executePowerSavingThrowWithConsequences(
+        encounter,
+        session,
+        consequencesRequest([
+          { kind: "damage", amount: 2 },
+          { kind: "fatigue", amount: 0 },
+        ]),
+        rollD20,
+      ),
+    ).toThrow("consequence amount must be a positive integer");
+    expect(rollD20).toHaveBeenCalledTimes(1);
+    expect(encounter).toEqual(beforeEncounter);
+    expect(session).toEqual(beforeSession);
+  });
+
+  it("keeps the plural request immutable", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionState();
+    const request = consequencesRequest([{ kind: "damage", amount: 2 }]);
+    const beforeRequest = structuredClone(request);
+
+    executePowerSavingThrowWithConsequences(encounter, session, request, () => 10);
+
     expect(request).toEqual(beforeRequest);
   });
 });
