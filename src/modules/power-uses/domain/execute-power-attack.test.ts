@@ -1,0 +1,123 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "../../encounter-state";
+import type { EncounterState } from "../../encounter-state";
+import type { Effect, Power } from "../../powers";
+import {
+  executePowerAttack,
+  type PowerAttackUseRequest,
+} from "./execute-power-attack";
+
+const effect: Effect = {
+  id: "strike-1",
+  name: "Golpe",
+  baseCost: 1,
+  description: "Um ataque simples",
+  category: "ataque",
+  action: "padrao",
+  range: "perto",
+  duration: "instantaneo",
+};
+
+const power: Power = {
+  id: "power-1",
+  name: "Golpe do herói",
+  effects: [effect],
+  rank: 5,
+  descriptors: ["energia"],
+  modifiers: [],
+};
+
+function createStartedEncounter(): EncounterState {
+  let state = createEncounterState("encounter-1");
+  state = applyEncounterEvent(state, {
+    type: "add-participant",
+    participant: { id: "hero-1", label: "Herói", initiative: 10 },
+  }).state;
+  state = applyEncounterEvent(state, {
+    type: "add-participant",
+    participant: { id: "villain-1", label: "Vilão", initiative: 5 },
+  }).state;
+  return applyEncounterEvent(state, { type: "start-encounter" }).state;
+}
+
+function useRequest(
+  overrides: Partial<PowerAttackUseRequest> = {},
+): PowerAttackUseRequest {
+  return {
+    power,
+    actorId: "hero-1",
+    targetId: "villain-1",
+    rule: { effectId: "strike-1", actionType: "standard" },
+    modifiers: [{ label: "Ataque", value: 2 }],
+    targetDefense: { label: "Esquiva", value: 15, kind: "defesa" },
+    ...overrides,
+  };
+}
+
+describe("power attack use", () => {
+  it("executes an existing power effect through the attack action engine", () => {
+    const rollD20 = vi.fn(() => 15);
+
+    const result = executePowerAttack(
+      createStartedEncounter(),
+      useRequest(),
+      rollD20,
+    );
+
+    expect(result).toMatchObject({
+      powerId: "power-1",
+      effectId: "strike-1",
+      execution: {
+        resolution: { outcome: "hit" },
+        encounter: {
+          actionsByParticipant: {
+            "hero-1": { standard: 0, move: 1, free: 1 },
+          },
+        },
+      },
+    });
+    expect(rollD20).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the explicit rule action instead of inferring Effect.action", () => {
+    const result = executePowerAttack(
+      createStartedEncounter(),
+      useRequest({ rule: { effectId: "strike-1", actionType: "move" } }),
+      () => 15,
+    );
+
+    expect(result.execution.encounter.actionsByParticipant["hero-1"]).toEqual({
+      standard: 1,
+      move: 0,
+      free: 1,
+    });
+  });
+
+  it("rejects a rule whose effect is not present in the power before rolling", () => {
+    const rollD20 = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerAttack(
+        createStartedEncounter(),
+        useRequest({ rule: { effectId: "missing-effect", actionType: "standard" } }),
+        rollD20,
+      ),
+    ).toThrow("power effect was not found");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("preserves the power and use request without mutation", () => {
+    const request = useRequest();
+    const beforePower = structuredClone(power);
+    const beforeRequest = structuredClone(request);
+
+    executePowerAttack(createStartedEncounter(), request, () => 15);
+
+    expect(power).toEqual(beforePower);
+    expect(request).toEqual(beforeRequest);
+  });
+});
