@@ -4,6 +4,16 @@ export type {
   PowerAttackUseRequest,
   PowerAttackUseResult,
 } from "./domain/execute-power-attack";
+export {
+  executePowerAttackWithConsequence,
+  executePowerAttackWithConsequences,
+} from "./domain/execute-power-attack-consequence";
+export type {
+  PowerAttackWithConsequenceRequest,
+  PowerAttackWithConsequenceResult,
+  PowerAttackWithConsequencesRequest,
+  PowerAttackWithConsequencesResult,
+} from "./domain/execute-power-attack-consequence";
 export { executePowerSavingThrow } from "./domain/execute-power-saving-throw";
 export type {
   PowerSavingThrowRule,

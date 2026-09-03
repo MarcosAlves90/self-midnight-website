@@ -8,6 +8,8 @@ import type { EncounterState } from "../encounter-state";
 import {
   executePowerAttack,
   type PowerAttackUseRequest,
+  executePowerAttackWithConsequences,
+  type PowerAttackWithConsequencesRequest,
   executePowerSavingThrow,
   type PowerSavingThrowUseRequest,
   executePowerSavingThrowWithConsequence,
@@ -145,6 +147,50 @@ describe("power-uses public API", () => {
     );
 
     expect(result.consequence.state.participants["villain-1"].damage).toBe(2);
+  });
+
+  it("exposes attack consequence composition through the public API", () => {
+    const request: PowerAttackWithConsequencesRequest = {
+      use: {
+        power: {
+          id: "power-1",
+          name: "Golpe",
+          effects: [
+            {
+              id: "strike-1",
+              name: "Dano",
+              baseCost: 1,
+              description: "Ataque",
+              category: "ataque",
+              action: "padrao",
+              range: "perto",
+              duration: "instantaneo",
+            },
+          ],
+          rank: 5,
+          descriptors: [],
+          modifiers: [],
+        },
+        actorId: "hero-1",
+        targetId: "villain-1",
+        rule: { effectId: "strike-1", actionType: "standard" },
+        modifiers: [],
+        targetDefense: { label: "Esquiva", value: 15, kind: "defesa" },
+      },
+      consequences: [
+        { kind: "damage", amount: 1 },
+        { kind: "fatigue", amount: 1 },
+      ],
+    };
+
+    const result = executePowerAttackWithConsequences(
+      startedEncounter(),
+      { participants: {} },
+      request,
+      () => 15,
+    );
+
+    expect(result.application.events).toHaveLength(2);
   });
 
   it("exposes multiple saving throw consequences through the public API", () => {
