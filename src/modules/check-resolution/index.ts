@@ -5,6 +5,7 @@ export {
   resolveRoutineOpposedCheck,
   resolveTeamworkCheck,
 } from "./domain/resolve-check";
+export { rerollCheck } from "./domain/reroll-check";
 export { rollCheck } from "./application/roll-check";
 export type {
   CheckKind,
@@ -21,6 +22,8 @@ export type {
   OpposedCheckSideRequest,
   OpposedCheckTieBreak,
   ResolutionResult,
+  RerollCheckRequest,
+  RerollCheckResolution,
   RoutineOpposedCheckRequest,
   RoutineOpposedCheckResolution,
   RoutineOpposedSideResolution,
