@@ -12,13 +12,27 @@
 |---|---|---|
 | 1 | Núcleo compartilhado e aplicação | complete |
 | 2 | API pública | complete |
-| 3 | Revisão, documentação e gates | not started |
+| 3 | Revisão, documentação e gates | complete |
 
 ## Decision log
 
 - `AttackConsequence` reutiliza a união explícita de consequências de salvamento.
 - Hit/miss é a única decisão de aplicação; nenhum catálogo editorial será interpretado.
 - Validação e mapeamento de evento ficam em um núcleo comum para evitar divergência.
+
+## Task 3 review notes
+
+- Revisão local concluída: ataque e salvamento compartilham validação/mapeamento de consequência; a decisão hit/miss permanece no adaptador de ataque.
+- As notas Obsidian de combate, poderes e backlog foram atualizadas em `6.1 [AI SYSTEM]`.
+
+## Task 3 result
+
+- `npm run type`: passou.
+- `npm run lint`: 0 erros; 4 warnings preexistentes em `block-navigation.js`, `prettify.js`, `sorter.js` e `eslint.config.mjs`.
+- `npm test -- --run`: 65 arquivos e 378 testes passaram.
+- `npm run build`: passou; 18 rotas geradas, com o warning já conhecido de edge runtime desabilitando static generation nessa página.
+- `git diff --check`: passou.
+- Revisão local: ataque e salvamento compartilham o núcleo de consequência, mantendo suas validações de resolução e mensagens específicas.
 
 ## Task 1 result
 
