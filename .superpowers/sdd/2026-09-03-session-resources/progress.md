@@ -12,7 +12,7 @@
 |---|---|---|
 | 1 | Contratos, transições e testes de domínio | complete |
 | 2 | API pública e compatibilidade | complete |
-| 3 | Revisão, documentação e gates | not started |
+| 3 | Revisão, documentação e gates | complete |
 
 ## Decision log
 
@@ -25,6 +25,23 @@
 - Implemented immutable session resource transitions, safe legacy normalization, and rejection of present invalid resource fields.
 - `npm test -- --run src/modules/session-state/domain/session-state.test.ts`: 39 passed.
 - `npm run type`: passed.
+
+## Task 3 result
+
+- A revisão do diff completo não encontrou bloqueios adicionais; foram reforçados campos próprios de `ExtraEffortState` e lookup seguro para IDs `__proto__`/`constructor`.
+- Documentação Obsidian atualizada em `04 Gaps - Combate, Condições e Recursos De Sessão.md`, `05 Gaps - Poderes, Limites e Resolução.md`, `08 Gaps - Complicações e Narrativa.md` e `10 Backlog Priorizado - Plataforma M&M.md`.
+- `npm test -- --run src/modules/session-state`: 42 passed.
+- `npm test -- --run`: 234 passed.
+- `npm run type`: passed.
+- `npm run lint`: 0 errors, 4 pre-existing warnings.
+- `npm run build`: passed; 18 static pages generated, with the existing edge-runtime warning.
+- `git diff --check`: passed.
+
+## Commits
+
+- `a2d8fa3 feat(session-state): add hero points and extra effort`
+- `4775c31 fix(session-state): harden resource participant transitions`
+- `9092aa5 feat(session-state): expose session resource API`
 
 ## Task 2 result
 
