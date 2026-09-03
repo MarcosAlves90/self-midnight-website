@@ -179,6 +179,14 @@ function validateTemporaryModifier(modifier: TemporaryModifier): void {
   if (typeof modifier !== "object" || modifier === null) {
     throw new Error("temporary modifier must be an object");
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(modifier, "id") ||
+    !Object.prototype.hasOwnProperty.call(modifier, "participantId") ||
+    !Object.prototype.hasOwnProperty.call(modifier, "label") ||
+    !Object.prototype.hasOwnProperty.call(modifier, "value")
+  ) {
+    throw new Error("temporary modifier fields must be own properties");
+  }
   assertNonEmpty(
     modifier.id,
     "temporary modifier id must not be empty",
@@ -537,7 +545,9 @@ export function applySessionEvent(
 
     case "apply-extra-effort-fatigue": {
       assertNonEmpty(event.participantId, "participant id must not be empty");
-      const participant = state.participants[event.participantId];
+      const participant = hasOwnParticipant(state, event.participantId)
+        ? state.participants[event.participantId]
+        : undefined;
       if (participant === undefined) {
         throw new Error("participant must exist");
       }

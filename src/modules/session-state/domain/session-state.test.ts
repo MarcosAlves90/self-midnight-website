@@ -524,6 +524,16 @@ describe("session state", () => {
       participantId: "__proto__",
       amount: 1,
     });
+    const used = applySessionEvent(recorded.state, {
+      type: "use-extra-effort",
+      participantId: "__proto__",
+      turnKey: "round-1:__proto__",
+      benefit: "action",
+    });
+    const fatigued = applySessionEvent(used.state, {
+      type: "apply-extra-effort-fatigue",
+      participantId: "__proto__",
+    });
     const granted = applySessionEvent(recorded.state, {
       type: "grant-hero-point",
       participantId: "constructor",
@@ -531,6 +541,7 @@ describe("session state", () => {
     });
 
     expect(recorded.state.participants["__proto__"].damage).toBe(1);
+    expect(fatigued.state.participants["__proto__"].fatigue).toBe(1);
     expect(granted.state.participants["constructor"].heroPoints).toBe(2);
   });
 
@@ -556,6 +567,22 @@ describe("session state", () => {
         amount: 1,
       }),
     ).toThrow("extra effort fields must be own properties");
+  });
+
+  it("rejects temporary modifier fields inherited from a prototype", () => {
+    const inherited = Object.create({
+      id: "modifier-1",
+      participantId: "hero-1",
+      label: "Bônus",
+      value: 1,
+    }) as TemporaryModifier;
+
+    expect(() =>
+      applySessionEvent(createSessionState(), {
+        type: "apply-temporary-modifier",
+        modifier: inherited,
+      }),
+    ).toThrow("temporary modifier fields must be own properties");
   });
 
   it("normalizes omitted legacy resource fields without masking corruption", () => {
