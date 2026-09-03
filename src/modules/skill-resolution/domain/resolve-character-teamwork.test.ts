@@ -77,8 +77,10 @@ const request: CharacterTeamworkCheckRequest = {
 
 describe("resolveCharacterTeamworkCheck", () => {
   it("projects every character and preserves participant identity", () => {
-    const result = resolveCharacterTeamworkCheck(request, () => 10);
+    const roller = vi.fn(() => 10);
+    const result = resolveCharacterTeamworkCheck(request, roller);
 
+    expect(roller).toHaveBeenCalledTimes(3);
     expect(result.request).toBe(request);
     expect(result.leader).toMatchObject({
       actorId: "hero-1",
@@ -92,6 +94,24 @@ describe("resolveCharacterTeamworkCheck", () => {
             { label: "Furtividade", value: 4 },
             { label: "Outros", value: 1 },
             { label: "Escuridão", value: 2 },
+          ],
+        },
+      },
+    });
+    expect(result.effectiveLeader).toMatchObject({
+      actorId: "hero-1",
+      skillId: "FURTIVIDADE",
+      check: {
+        total: 25,
+        margin: 5,
+        request: {
+          d20: 10,
+          modifiers: [
+            { label: "Agilidade", value: 3 },
+            { label: "Furtividade", value: 4 },
+            { label: "Outros", value: 1 },
+            { label: "Escuridão", value: 2 },
+            { label: "Auxílio de equipe", value: 5 },
           ],
         },
       },

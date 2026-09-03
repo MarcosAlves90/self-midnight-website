@@ -99,6 +99,11 @@ export function resolveCharacterTeamworkCheck(
       skillId: request.leader.skill.id,
       check: teamwork.leader,
     },
+    effectiveLeader: {
+      actorId: request.leader.actorId,
+      skillId: request.leader.skill.id,
+      check: teamwork.effectiveLeader,
+    },
     helpers: teamwork.helpers.map((helper, index) => ({
       actorId: request.helpers[index].actorId,
       skillId: request.helpers[index].skill.id,

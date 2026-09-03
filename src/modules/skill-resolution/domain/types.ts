@@ -90,6 +90,7 @@ export interface CharacterTeamworkHelperResolution {
 export interface CharacterTeamworkCheckResolution {
   request: CharacterTeamworkCheckRequest;
   leader: CharacterTeamworkLeaderResolution;
+  effectiveLeader: CharacterTeamworkLeaderResolution;
   helpers: readonly CharacterTeamworkHelperResolution[];
   totalHelperBonus: number;
 }
