@@ -1,8 +1,19 @@
 import type {
+  CheckKind,
   CheckRequest,
   NaturalResult,
+  OpposedCheckRequest,
+  OpposedCheckResolution,
   ResolutionResult,
 } from "./types";
+import type { D20Roller } from "../application/roll-check";
+
+const CHECK_KINDS: readonly CheckKind[] = [
+  "pericia",
+  "ataque",
+  "salvamento",
+  "defesa",
+];
 
 function validateRequest(request: CheckRequest): void {
   if (!Number.isInteger(request.d20) || request.d20 < 1 || request.d20 > 20) {
@@ -40,13 +51,78 @@ function getNaturalResult(request: CheckRequest): NaturalResult {
   return "none";
 }
 
+function validateOpposedSide(
+  side: OpposedCheckRequest["first"],
+): void {
+  if (typeof side !== "object" || side === null) {
+    throw new Error("opposed check side must be an object");
+  }
+  if (
+    ["label", "kind", "modifiers"].some(
+      (field) => !Object.prototype.hasOwnProperty.call(side, field),
+    )
+  ) {
+    throw new Error("opposed check side fields must be own properties");
+  }
+  if (typeof side.label !== "string" || side.label.trim() === "") {
+    throw new Error("opposed check side label must not be empty");
+  }
+  if (!CHECK_KINDS.includes(side.kind)) {
+    throw new Error("opposed check side kind is invalid");
+  }
+  if (!Array.isArray(side.modifiers)) {
+    throw new Error("opposed check modifiers must be a list");
+  }
+  for (const modifier of side.modifiers) {
+    if (typeof modifier !== "object" || modifier === null) {
+      throw new Error("opposed check modifier must be an object");
+    }
+    if (
+      ["label", "value"].some(
+        (field) => !Object.prototype.hasOwnProperty.call(modifier, field),
+      )
+    ) {
+      throw new Error("opposed check modifier fields must be own properties");
+    }
+    if (typeof modifier.label !== "string" || modifier.label.trim() === "") {
+      throw new Error("opposed check modifier label must not be empty");
+    }
+    if (!Number.isFinite(modifier.value)) {
+      throw new Error("opposed check modifier value must be finite");
+    }
+  }
+}
+
+function validateOpposedRequest(request: OpposedCheckRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("opposed check request must be an object");
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "first") ||
+    !Object.prototype.hasOwnProperty.call(request, "second")
+  ) {
+    throw new Error("opposed check request fields must be own properties");
+  }
+  validateOpposedSide(request.first);
+  validateOpposedSide(request.second);
+}
+
+function validateD20(d20: number): void {
+  if (!Number.isInteger(d20) || d20 < 1 || d20 > 20) {
+    throw new Error("d20 must be an integer from 1 to 20");
+  }
+}
+
+function getModifierTotal(
+  modifiers: readonly { value: number }[],
+): number {
+  return modifiers.reduce((total, modifier) => total + modifier.value, 0);
+}
+
 export function resolveCheck(request: CheckRequest): ResolutionResult {
   validateRequest(request);
 
-  const modifierTotal = request.modifiers.reduce(
-    (total, modifier) => total + modifier.value,
-    0,
-  );
+  const modifierTotal = getModifierTotal(request.modifiers);
   const total = request.d20 + modifierTotal;
   const margin = total - request.target.value;
   const degree =
@@ -100,5 +176,68 @@ export function resolveCheck(request: CheckRequest): ResolutionResult {
     outcome,
     naturalResult,
     explanation,
+  };
+}
+
+export function resolveOpposedCheck(
+  request: OpposedCheckRequest,
+  rollD20: D20Roller = () => Math.floor(Math.random() * 20) + 1,
+): OpposedCheckResolution {
+  validateOpposedRequest(request);
+  if (typeof rollD20 !== "function") {
+    throw new Error("roller must be a function");
+  }
+
+  const firstD20 = rollD20();
+  validateD20(firstD20);
+  const secondD20 = rollD20();
+  validateD20(secondD20);
+  const firstTotal = firstD20 + getModifierTotal(request.first.modifiers);
+  const secondTotal = secondD20 + getModifierTotal(request.second.modifiers);
+  const first = resolveCheck({
+    kind: request.first.kind,
+    d20: firstD20,
+    modifiers: request.first.modifiers,
+    target: { label: request.second.label, value: secondTotal, kind: "cd" },
+  });
+  const second = resolveCheck({
+    kind: request.second.kind,
+    d20: secondD20,
+    modifiers: request.second.modifiers,
+    target: { label: request.first.label, value: firstTotal, kind: "cd" },
+  });
+
+  if (firstTotal !== secondTotal) {
+    return {
+      request,
+      first,
+      second,
+      winner: firstTotal > secondTotal ? "first" : "second",
+    };
+  }
+
+  const firstBonus = getModifierTotal(request.first.modifiers);
+  const secondBonus = getModifierTotal(request.second.modifiers);
+  if (firstBonus !== secondBonus) {
+    return {
+      request,
+      first,
+      second,
+      winner: firstBonus > secondBonus ? "first" : "second",
+    };
+  }
+
+  const tieBreakD20 = rollD20();
+  validateD20(tieBreakD20);
+
+  return {
+    request,
+    first,
+    second,
+    winner: tieBreakD20 <= 10 ? "first" : "second",
+    tieBreak: {
+      d20: tieBreakD20,
+      winner: tieBreakD20 <= 10 ? "first" : "second",
+    },
   };
 }

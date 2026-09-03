@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { resolveCheck } from "./resolve-check";
+import { resolveCheck, resolveOpposedCheck } from "./resolve-check";
+import type { OpposedCheckRequest } from "./types";
 
 describe("resolveCheck", () => {
   it("resolve a successful skill check with margin and degree", () => {
@@ -191,5 +192,154 @@ describe("resolveCheck", () => {
       degree: 1,
       naturalResult: "none",
     });
+  });
+
+  it("resolves both sides against the opposing total", () => {
+    const request: OpposedCheckRequest = {
+      first: {
+        label: "Furtividade",
+        kind: "pericia",
+        modifiers: [{ label: "Furtividade", value: 5 }],
+      },
+      second: {
+        label: "Percepção",
+        kind: "pericia",
+        modifiers: [{ label: "Percepção", value: 2 }],
+      },
+    };
+    const roller = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(10);
+
+    const result = resolveOpposedCheck(request, roller);
+
+    expect(roller).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({
+      request,
+      winner: "first",
+      first: {
+        request: {
+          d20: 10,
+          target: { label: "Percepção", value: 12, kind: "cd" },
+        },
+        total: 15,
+        margin: 3,
+        outcome: "success",
+      },
+      second: {
+        request: {
+          d20: 10,
+          target: { label: "Furtividade", value: 15, kind: "cd" },
+        },
+        total: 12,
+        margin: -3,
+        outcome: "failure",
+      },
+    });
+  });
+
+  it("uses the higher bonus when opposed totals tie", () => {
+    const request: OpposedCheckRequest = {
+      first: {
+        label: "Enganação",
+        kind: "pericia",
+        modifiers: [{ label: "Enganação", value: 5 }],
+      },
+      second: {
+        label: "Intuição",
+        kind: "pericia",
+        modifiers: [{ label: "Intuição", value: 3 }],
+      },
+    };
+
+    const result = resolveOpposedCheck(
+      request,
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
+    );
+
+    expect(result.first.total).toBe(15);
+    expect(result.second.total).toBe(15);
+    expect(result.winner).toBe("first");
+    expect(result.tieBreak).toBeUndefined();
+  });
+
+  it("uses one 1-10 or 11-20 roll when total and bonuses tie", () => {
+    const request: OpposedCheckRequest = {
+      first: {
+        label: "Veículos A",
+        kind: "pericia",
+        modifiers: [{ label: "Veículos", value: 4 }],
+      },
+      second: {
+        label: "Veículos B",
+        kind: "pericia",
+        modifiers: [{ label: "Veículos", value: 4 }],
+      },
+    };
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(10)
+      .mockReturnValueOnce(10)
+      .mockReturnValueOnce(7);
+
+    const result = resolveOpposedCheck(request, roller);
+
+    expect(roller).toHaveBeenCalledTimes(3);
+    expect(result).toMatchObject({
+      winner: "first",
+      tieBreak: { d20: 7, winner: "first" },
+    });
+
+    const secondRolls = [10, 10, 11];
+    const secondWins = resolveOpposedCheck(
+      request,
+      () => secondRolls.shift() ?? 11,
+    );
+
+    expect(secondWins).toMatchObject({
+      winner: "second",
+      tieBreak: { d20: 11, winner: "second" },
+    });
+  });
+
+  it("rejects malformed sides before rolling", () => {
+    const roller = vi.fn(() => 10);
+
+    expect(() =>
+      resolveOpposedCheck(
+        {
+          first: {
+            label: "",
+            kind: "pericia",
+            modifiers: [],
+          },
+          second: {
+            label: "Percepção",
+            kind: "pericia",
+            modifiers: [],
+          },
+        },
+        roller,
+      ),
+    ).toThrow("opposed check side label must not be empty");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("does not mutate opposed requests", () => {
+    const request: OpposedCheckRequest = {
+      first: {
+        label: "Atletismo",
+        kind: "pericia",
+        modifiers: [{ label: "Força", value: 2 }],
+      },
+      second: {
+        label: "Atletismo rival",
+        kind: "pericia",
+        modifiers: [{ label: "Força", value: 1 }],
+      },
+    };
+    const before = structuredClone(request);
+
+    resolveOpposedCheck(request, () => 10);
+
+    expect(request).toEqual(before);
   });
 });

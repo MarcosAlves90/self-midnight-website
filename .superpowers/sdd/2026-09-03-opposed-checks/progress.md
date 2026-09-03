@@ -1,0 +1,21 @@
+# SDD ledger — opposed checks
+
+## Identity
+
+- Branch: `release/general`
+- Workspace: `/Users/marcos.lopes/Documents/@cherry-c/self-midnight-website`
+- Execution mode: TDD
+
+## Task matrix
+
+| Task | Scope | Status |
+|---|---|---|
+| 1 | Resolvedor de oposição | pending |
+| 2 | API pública/regressão | pending |
+| 3 | Revisão, documentação e gates | pending |
+
+## Decision log
+
+- A ordem `first`/`second` é parte do contrato e define o lado favorecido no desempate 1–10.
+- O empate é calculado por total, depois pelo total de modificadores, e só então por uma rolagem adicional.
+- Cada resultado é resolvido contra o total do oponente; a seleção do vencedor não deriva de `outcome` individual, pois um natural 20 pode alterar esse campo.

@@ -38,3 +38,27 @@ export interface ResolutionResult {
   naturalResult: NaturalResult;
   explanation: string;
 }
+
+export interface OpposedCheckSideRequest {
+  label: string;
+  kind: CheckKind;
+  modifiers: readonly CheckModifier[];
+}
+
+export interface OpposedCheckRequest {
+  first: OpposedCheckSideRequest;
+  second: OpposedCheckSideRequest;
+}
+
+export interface OpposedCheckTieBreak {
+  d20: number;
+  winner: "first" | "second";
+}
+
+export interface OpposedCheckResolution {
+  request: OpposedCheckRequest;
+  first: ResolutionResult;
+  second: ResolutionResult;
+  winner: "first" | "second";
+  tieBreak?: OpposedCheckTieBreak;
+}
