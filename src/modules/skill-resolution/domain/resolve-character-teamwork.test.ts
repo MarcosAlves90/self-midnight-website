@@ -1,0 +1,165 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { resolveCharacterTeamworkCheck } from "./resolve-character-teamwork";
+import type { CharacterTeamworkCheckRequest } from "./types";
+
+const request: CharacterTeamworkCheckRequest = {
+  leader: {
+    actorId: "hero-1",
+    label: "Furtividade",
+    skill: {
+      id: "FURTIVIDADE",
+      name: "Furtividade",
+      attribute: "AGI",
+      value: 4,
+      others: 1,
+      onlyTrained: true,
+    },
+    attributes: [
+      {
+        id: "AGI",
+        name: "Agilidade",
+        abbreviation: "AGI",
+        color: "amber",
+        value: 3,
+        type: "attribute",
+      },
+    ],
+    modifiers: [{ label: "Escuridão", value: 2 }],
+  },
+  helpers: [
+    {
+      actorId: "ally-1",
+      label: "Investigação",
+      skill: {
+        id: "INVESTIGACAO",
+        name: "Investigação",
+        attribute: "INT",
+        value: 2,
+        onlyTrained: true,
+      },
+      attributes: [
+        {
+          id: "INT",
+          name: "Intelecto",
+          abbreviation: "INT",
+          color: "blue",
+          value: 2,
+          type: "attribute",
+        },
+      ],
+    },
+    {
+      actorId: "ally-2",
+      label: "Tecnologia",
+      skill: {
+        id: "TECNOLOGIA",
+        name: "Tecnologia",
+        attribute: "INT",
+        value: 5,
+        onlyTrained: true,
+      },
+      attributes: [
+        {
+          id: "INT",
+          name: "Intelecto",
+          abbreviation: "INT",
+          color: "blue",
+          value: 4,
+          type: "attribute",
+        },
+      ],
+      modifiers: [{ label: "Ferramentas", value: 10 }],
+    },
+  ],
+  target: { label: "CD da operação", value: 20, kind: "cd" },
+};
+
+describe("resolveCharacterTeamworkCheck", () => {
+  it("projects every character and preserves participant identity", () => {
+    const result = resolveCharacterTeamworkCheck(request, () => 10);
+
+    expect(result.request).toBe(request);
+    expect(result.leader).toMatchObject({
+      actorId: "hero-1",
+      skillId: "FURTIVIDADE",
+      check: {
+        total: 20,
+        request: {
+          target: request.target,
+          modifiers: [
+            { label: "Agilidade", value: 3 },
+            { label: "Furtividade", value: 4 },
+            { label: "Outros", value: 1 },
+            { label: "Escuridão", value: 2 },
+          ],
+        },
+      },
+    });
+    expect(result.helpers.map(({ actorId, skillId, check, bonus }) => ({
+      actorId,
+      skillId,
+      total: check.total,
+      bonus,
+    }))).toEqual([
+      { actorId: "ally-1", skillId: "INVESTIGACAO", total: 14, bonus: 2 },
+      { actorId: "ally-2", skillId: "TECNOLOGIA", total: 29, bonus: 3 },
+    ]);
+    expect(result.totalHelperBonus).toBe(5);
+  });
+
+  it("rejects an untrained participant before rolling", () => {
+    const roller = vi.fn(() => 10);
+
+    expect(() =>
+      resolveCharacterTeamworkCheck(
+        {
+          ...request,
+          helpers: [
+            {
+              ...request.helpers[0],
+              skill: { ...request.helpers[0].skill, value: 0 },
+            },
+          ],
+        },
+        roller,
+      ),
+    ).toThrow("skill requires training");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("rejects missing attributes before rolling", () => {
+    const roller = vi.fn(() => 10);
+
+    expect(() =>
+      resolveCharacterTeamworkCheck(
+        { ...request, leader: { ...request.leader, attributes: [] } },
+        roller,
+      ),
+    ).toThrow("attribute not found: AGI");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed circumstances before rolling", () => {
+    const roller = vi.fn(() => 10);
+
+    expect(() =>
+      resolveCharacterTeamworkCheck(
+        {
+          ...request,
+          leader: { ...request.leader, modifiers: [{ label: "", value: 1 }] },
+        },
+        roller,
+      ),
+    ).toThrow("opposed check modifier label must not be empty");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("does not mutate characters or the target", () => {
+    const before = structuredClone(request);
+
+    resolveCharacterTeamworkCheck(request, () => 10);
+
+    expect(request).toEqual(before);
+  });
+});

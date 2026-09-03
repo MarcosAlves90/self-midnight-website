@@ -1,0 +1,110 @@
+import {
+  resolveTeamworkCheck,
+  type CheckModifier,
+  type D20Roller,
+} from "../../check-resolution";
+import { getCharacterSkillCheckModifiers } from "./resolve-character-skill";
+import type {
+  CharacterSkillParticipantRequest,
+  CharacterTeamworkCheckRequest,
+  CharacterTeamworkCheckResolution,
+} from "./types";
+
+function assertNonEmpty(value: unknown, message: string): void {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+}
+
+function validateParticipant(
+  participant: CharacterSkillParticipantRequest,
+): void {
+  if (typeof participant !== "object" || participant === null) {
+    throw new Error("character teamwork participant must be an object");
+  }
+  assertNonEmpty(participant.actorId, "character teamwork actor id must not be empty");
+  assertNonEmpty(participant.label, "character teamwork label must not be empty");
+  if (typeof participant.skill !== "object" || participant.skill === null) {
+    throw new Error("character teamwork skill must be an object");
+  }
+  if (!Array.isArray(participant.attributes)) {
+    throw new Error("character teamwork attributes must be a list");
+  }
+  if (
+    participant.modifiers !== undefined &&
+    !Array.isArray(participant.modifiers)
+  ) {
+    throw new Error("character teamwork modifiers must be a list");
+  }
+}
+
+function validateRequest(request: CharacterTeamworkCheckRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("character teamwork request must be an object");
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "leader") ||
+    !Object.prototype.hasOwnProperty.call(request, "helpers") ||
+    !Object.prototype.hasOwnProperty.call(request, "target")
+  ) {
+    throw new Error("character teamwork request fields must be own properties");
+  }
+  validateParticipant(request.leader);
+  if (!Array.isArray(request.helpers)) {
+    throw new Error("character teamwork helpers must be a list");
+  }
+  for (const helper of request.helpers) {
+    validateParticipant(helper);
+  }
+}
+
+function getParticipantModifiers(
+  participant: CharacterSkillParticipantRequest,
+): readonly CheckModifier[] {
+  return [
+    ...getCharacterSkillCheckModifiers({
+      skill: participant.skill,
+      attributes: participant.attributes,
+    }),
+    ...(participant.modifiers ?? []),
+  ];
+}
+
+export function resolveCharacterTeamworkCheck(
+  request: CharacterTeamworkCheckRequest,
+  rollD20?: D20Roller,
+): CharacterTeamworkCheckResolution {
+  validateRequest(request);
+
+  const teamwork = resolveTeamworkCheck(
+    {
+      leader: {
+        kind: "pericia",
+        modifiers: getParticipantModifiers(request.leader),
+        target: request.target,
+      },
+      helpers: request.helpers.map((helper) => ({
+        label: helper.label,
+        kind: "pericia",
+        modifiers: getParticipantModifiers(helper),
+      })),
+    },
+    rollD20,
+  );
+
+  return {
+    request,
+    leader: {
+      actorId: request.leader.actorId,
+      skillId: request.leader.skill.id,
+      check: teamwork.leader,
+    },
+    helpers: teamwork.helpers.map((helper, index) => ({
+      actorId: request.helpers[index].actorId,
+      skillId: request.helpers[index].skill.id,
+      check: helper.check,
+      bonus: helper.bonus,
+    })),
+    totalHelperBonus: teamwork.totalHelperBonus,
+  };
+}

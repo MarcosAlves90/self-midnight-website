@@ -39,13 +39,15 @@ export interface SkillModifierProjectionInput {
   attributes: readonly Attribute[];
 }
 
-export interface CharacterOpposedSkillSideRequest {
+export interface CharacterSkillParticipantRequest {
   actorId: string;
   label: string;
   skill: Skill;
   attributes: readonly Attribute[];
   modifiers?: readonly CheckModifier[];
 }
+
+export type CharacterOpposedSkillSideRequest = CharacterSkillParticipantRequest;
 
 export interface CharacterOpposedSkillCheckRequest {
   first: CharacterOpposedSkillSideRequest;
@@ -64,4 +66,30 @@ export interface CharacterOpposedSkillCheckResolution {
   second: CharacterOpposedSkillSideResolution;
   winner: "first" | "second";
   tieBreak?: OpposedCheckTieBreak;
+}
+
+export interface CharacterTeamworkCheckRequest {
+  leader: CharacterSkillParticipantRequest;
+  helpers: readonly CharacterSkillParticipantRequest[];
+  target: CheckTarget;
+}
+
+export interface CharacterTeamworkLeaderResolution {
+  actorId: string;
+  skillId: string;
+  check: ResolutionResult;
+}
+
+export interface CharacterTeamworkHelperResolution {
+  actorId: string;
+  skillId: string;
+  check: ResolutionResult;
+  bonus: number;
+}
+
+export interface CharacterTeamworkCheckResolution {
+  request: CharacterTeamworkCheckRequest;
+  leader: CharacterTeamworkLeaderResolution;
+  helpers: readonly CharacterTeamworkHelperResolution[];
+  totalHelperBonus: number;
 }
