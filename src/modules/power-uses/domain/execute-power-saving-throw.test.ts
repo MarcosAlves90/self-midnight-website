@@ -114,6 +114,23 @@ describe("power saving throw use", () => {
     });
   });
 
+  it("derives difficulty from the selected effect rank when no override is given", () => {
+    const request = { ...useRequest() };
+    Reflect.deleteProperty(request, "difficulty");
+
+    const result = executePowerSavingThrow(
+      createStartedEncounter(),
+      request,
+      () => 10,
+    );
+
+    expect(result.execution.request.savingThrow.difficulty).toEqual({
+      label: "CD",
+      value: 15,
+      kind: "cd",
+    });
+  });
+
   it("rejects a rule whose effect is not present in the power before rolling", () => {
     const rollD20 = vi.fn(() => 15);
 

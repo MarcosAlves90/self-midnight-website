@@ -17,6 +17,7 @@ import {
   type Power,
   type PowerEffectProfile,
 } from "../../powers";
+import { getPowerSavingThrowDifficulty } from "./power-saving-difficulty";
 
 export interface PowerSavingThrowRule {
   effectId: string;
@@ -30,7 +31,7 @@ export interface PowerSavingThrowUseRequest {
   targetId: string;
   rule: PowerSavingThrowRule;
   modifiers: readonly CheckModifier[];
-  difficulty: CheckTarget & { kind: "cd" };
+  difficulty?: CheckTarget & { kind: "cd" };
 }
 
 export interface PowerSavingThrowUseResult {
@@ -63,9 +64,17 @@ function validateRequest(request: PowerSavingThrowUseRequest): void {
   }
   assertOwnProperties(
     request,
-    ["power", "actorId", "targetId", "rule", "modifiers", "difficulty"],
+    ["power", "actorId", "targetId", "rule", "modifiers"],
     "power saving throw use request fields must be own properties",
   );
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "difficulty") &&
+    "difficulty" in request
+  ) {
+    throw new Error(
+      "power saving throw use request fields must be own properties",
+    );
+  }
   assertNonEmpty(request.actorId, "power saving throw actor id must not be empty");
   assertNonEmpty(request.targetId, "power saving throw target id must not be empty");
   if (typeof request.rule !== "object" || request.rule === null) {
@@ -93,7 +102,8 @@ export function executePowerSavingThrow(
     effectId: request.rule.effectId,
     save: request.rule.save,
     modifiers: request.modifiers,
-    difficulty: request.difficulty,
+    difficulty:
+      request.difficulty ?? getPowerSavingThrowDifficulty(effect.rank),
   };
   const execution = executeSavingThrow(
     encounter,
