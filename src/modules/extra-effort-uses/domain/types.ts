@@ -28,6 +28,8 @@ import type {
   CharacterTeamworkCheckResolution,
 } from "../../skill-resolution";
 import type {
+  PowerAttackUseRequest,
+  PowerAttackUseResult,
   PowerSavingThrowUseRequest,
   PowerSavingThrowUseResult,
 } from "../../power-uses";
@@ -184,6 +186,22 @@ export interface ExtraEffortPowerStuntSavingThrowResult {
   request: ExtraEffortPowerStuntSavingThrowRequest;
   power: ExtraEffortPowerStuntResult;
   use: PowerSavingThrowUseResult;
+  session: SessionState;
+  encounter: EncounterState;
+}
+
+export interface ExtraEffortPowerStuntAttackRequest {
+  participantId: string;
+  turnKey: string;
+  alternativePowerId: string;
+  alternativeEffectId: string;
+  use: PowerAttackUseRequest;
+}
+
+export interface ExtraEffortPowerStuntAttackResult {
+  request: ExtraEffortPowerStuntAttackRequest;
+  power: ExtraEffortPowerStuntResult;
+  attack: PowerAttackUseResult;
   session: SessionState;
   encounter: EncounterState;
 }
