@@ -23,3 +23,4 @@ export type {
   SavingThrowConsequenceRule,
   SavingThrowConsequenceSelection,
 } from "./domain/select-saving-throw-consequences";
+export { validateSavingThrowConsequenceRules } from "./domain/select-saving-throw-consequences";

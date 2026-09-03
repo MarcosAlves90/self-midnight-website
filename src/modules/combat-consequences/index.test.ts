@@ -8,6 +8,7 @@ import {
   applySavingThrowConsequences,
   selectSavingThrowConsequences,
   type SavingThrowConsequence,
+  validateSavingThrowConsequenceRules,
 } from ".";
 import type { AfflictionStage } from ".";
 
@@ -127,5 +128,10 @@ describe("combat-consequences public API", () => {
     ]);
 
     expect(result.rule?.failureDegree).toBe(1);
+    expect(() =>
+      validateSavingThrowConsequenceRules([
+        { failureDegree: 1, consequences: [{ kind: "damage", amount: 1 }] },
+      ]),
+    ).not.toThrow();
   });
 });

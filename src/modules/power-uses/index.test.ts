@@ -14,6 +14,8 @@ import {
   executePowerSavingThrowWithConsequences,
   type PowerSavingThrowWithConsequenceRequest,
   type PowerSavingThrowWithConsequencesRequest,
+  executePowerSavingThrowWithConsequenceTable,
+  type PowerSavingThrowWithConsequenceTableRequest,
   executePowerUse,
   type PowerUseRequest,
 } from ".";
@@ -222,5 +224,46 @@ describe("power-uses public API", () => {
 
     expect(result.kind).toBe("attack");
     expect(result.execution.resolution.outcome).toBe("hit");
+  });
+
+  it("exposes table-driven saving throw execution", () => {
+    const request: PowerSavingThrowWithConsequenceTableRequest = {
+      use: {
+        power: {
+          id: "power-1",
+          name: "Rajada mental",
+          effects: [
+            {
+              id: "stun-1",
+              name: "Atordoar",
+              baseCost: 1,
+              description: "Salvamento",
+              category: "controle",
+              action: "padrao",
+              range: "perto",
+              duration: "instantaneo",
+            },
+          ],
+          rank: 5,
+          descriptors: [],
+          modifiers: [],
+        },
+        actorId: "hero-1",
+        targetId: "villain-1",
+        rule: { effectId: "stun-1", actionType: "standard", save: "fortitude" },
+        modifiers: [],
+        difficulty: { label: "CD", value: 15, kind: "cd" },
+      },
+      rules: [{ failureDegree: 1, consequences: [{ kind: "damage", amount: 1 }] }],
+    };
+
+    const result = executePowerSavingThrowWithConsequenceTable(
+      startedEncounter(),
+      { participants: {} },
+      request,
+      () => 10,
+    );
+
+    expect(result.application?.events).toHaveLength(1);
   });
 });
