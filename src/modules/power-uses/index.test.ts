@@ -8,6 +8,8 @@ import {
   type PowerAttackUseRequest,
   executePowerAttackWithConsequences,
   type PowerAttackWithConsequencesRequest,
+  executePowerAttackWithDamageResistance,
+  type PowerAttackWithDamageResistanceRequest,
   executePowerSavingThrow,
   type PowerSavingThrowUseRequest,
   executePowerSavingThrowWithConsequence,
@@ -362,5 +364,56 @@ describe("power-uses public API", () => {
 
     expect(result.stages).toHaveLength(3);
     expect(result.application.stage).toBeNull();
+  });
+
+  it("exposes damage resistance execution", () => {
+    const request: PowerAttackWithDamageResistanceRequest = {
+      use: {
+        power: {
+          id: "power-1",
+          name: "Rajada",
+          effects: [
+            {
+              id: "dano",
+              name: "Dano",
+              baseCost: 1,
+              description: "Dano",
+              category: "ataque",
+              action: "padrao",
+              range: "perto",
+              duration: "instantaneo",
+            },
+          ],
+          rank: 5,
+          descriptors: [],
+          modifiers: [{
+            id: "modifier-1",
+            modifierId: "modifier-1",
+            modifier: {
+              id: "modifier-1",
+              name: "Extra",
+              type: "extra",
+              costPerRank: 1,
+              description: "Extra",
+            },
+          }],
+        },
+        actorId: "hero-1",
+        targetId: "villain-1",
+        rule: { effectId: "dano", actionType: "standard" },
+        modifiers: [],
+        targetDefense: { label: "Esquiva", value: 15, kind: "defesa" },
+      },
+      resistanceModifiers: [{ label: "Resistência", value: 5 }],
+    };
+
+    const result = executePowerAttackWithDamageResistance(
+      startedEncounter(),
+      { participants: {} },
+      request,
+      () => 15,
+    );
+
+    expect(result.resistance?.request.save).toBe("resistencia");
   });
 });

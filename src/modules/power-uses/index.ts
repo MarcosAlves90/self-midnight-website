@@ -14,6 +14,13 @@ export type {
   PowerAttackWithConsequencesRequest,
   PowerAttackWithConsequencesResult,
 } from "./domain/execute-power-attack-consequence";
+export {
+  executePowerAttackWithDamageResistance,
+} from "./domain/execute-power-attack-damage-resistance";
+export type {
+  PowerAttackWithDamageResistanceRequest,
+  PowerAttackWithDamageResistanceResult,
+} from "./domain/execute-power-attack-damage-resistance";
 export { executePowerSavingThrow } from "./domain/execute-power-saving-throw";
 export { getPowerSavingThrowDifficulty } from "./domain/power-saving-difficulty";
 export type { PowerSavingThrowDifficulty } from "./domain/power-saving-difficulty";
