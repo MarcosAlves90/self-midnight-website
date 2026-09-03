@@ -1,0 +1,148 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "../../encounter-state";
+import type { EncounterState } from "../../encounter-state";
+import type { AttackRequest } from "../../combat-resolution";
+import { executeAttack, type AttackExecutionRequest } from "./execute-attack";
+
+const attack: AttackRequest = {
+  attackerId: "hero-1",
+  targetId: "villain-1",
+  effectId: "strike-1",
+  modifiers: [{ label: "Ataque", value: 2 }],
+  targetDefense: { label: "Esquiva", value: 15, kind: "defesa" },
+};
+
+function createStartedEncounter(): EncounterState {
+  let state = createEncounterState("encounter-1");
+  state = applyEncounterEvent(state, {
+    type: "add-participant",
+    participant: { id: "hero-1", label: "Herói", initiative: 10 },
+  }).state;
+  state = applyEncounterEvent(state, {
+    type: "add-participant",
+    participant: { id: "villain-1", label: "Vilão", initiative: 5 },
+  }).state;
+  return applyEncounterEvent(state, { type: "start-encounter" }).state;
+}
+
+function executionRequest(
+  overrides: Partial<AttackExecutionRequest> = {},
+): AttackExecutionRequest {
+  return {
+    attack,
+    actionType: "standard",
+    ...overrides,
+  };
+}
+
+describe("attack action execution", () => {
+  it.each([
+    [15, "hit"],
+    [1, "miss"],
+  ] as const)("resolves a %s attack and consumes one declared action", (d20, outcome) => {
+    const encounter = createStartedEncounter();
+    const rollD20 = vi.fn(() => d20);
+
+    const result = executeAttack(
+      encounter,
+      executionRequest(),
+      rollD20,
+    );
+
+    expect(result.resolution.outcome).toBe(outcome);
+    expect(rollD20).toHaveBeenCalledTimes(1);
+    expect(result.encounter.actionsByParticipant["hero-1"]).toEqual({
+      standard: 0,
+      move: 1,
+      free: 1,
+    });
+  });
+
+  it("consumes the action type explicitly provided by the caller", () => {
+    const result = executeAttack(
+      createStartedEncounter(),
+      executionRequest({ actionType: "move" }),
+      () => 15,
+    );
+
+    expect(result.encounter.actionsByParticipant["hero-1"]).toEqual({
+      standard: 1,
+      move: 0,
+      free: 1,
+    });
+  });
+
+  it("rejects an attack by a non-active participant without mutating the encounter", () => {
+    const encounter = createStartedEncounter();
+    const before = structuredClone(encounter);
+    const rollD20 = vi.fn(() => 15);
+
+    expect(() =>
+      executeAttack(
+        encounter,
+        executionRequest({
+          attack: { ...attack, attackerId: "villain-1" },
+        }),
+        rollD20,
+      ),
+    ).toThrow("only the active participant can spend an action");
+    expect(rollD20).toHaveBeenCalledTimes(1);
+    expect(encounter).toEqual(before);
+  });
+
+  it("rejects an invalid attack before resolving or consuming an action", () => {
+    const encounter = createStartedEncounter();
+    const rollD20 = vi.fn(() => 15);
+
+    expect(() =>
+      executeAttack(
+        encounter,
+        executionRequest({ attack: { ...attack, effectId: "" } }),
+        rollD20,
+      ),
+    ).toThrow("effect id must not be empty");
+    expect(rollD20).not.toHaveBeenCalled();
+    expect(encounter.actionsByParticipant["hero-1"].standard).toBe(1);
+  });
+
+  it("rejects an invalid action type before rolling", () => {
+    const rollD20 = vi.fn(() => 15);
+
+    expect(() =>
+      executeAttack(
+        createStartedEncounter(),
+        executionRequest({ actionType: "reaction" as "standard" }),
+        rollD20,
+      ),
+    ).toThrow("attack action type is invalid");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("does not consume an exhausted action", () => {
+    const encounter = createStartedEncounter();
+    const spent = applyEncounterEvent(encounter, {
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "standard",
+    }).state;
+
+    expect(() =>
+      executeAttack(spent, executionRequest(), () => 15),
+    ).toThrow("standard action has no remaining balance");
+    expect(spent.actionsByParticipant["hero-1"].standard).toBe(0);
+  });
+
+  it("keeps the input encounter immutable on success", () => {
+    const encounter = createStartedEncounter();
+    const before = structuredClone(encounter);
+
+    const result = executeAttack(encounter, executionRequest(), () => 15);
+
+    expect(encounter).toEqual(before);
+    expect(result.encounter).not.toBe(encounter);
+  });
+});
