@@ -16,6 +16,10 @@ export interface SkillCheckResolution {
   check: ResolutionResult;
 }
 
+export interface RoutineSkillCheckResolution extends SkillCheckResolution {
+  mode: "routine";
+}
+
 export interface CharacterSkillCheckRequest {
   skillId: string;
   skills: readonly Skill[];

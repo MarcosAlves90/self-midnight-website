@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { resolveSkillCheck } from "./resolve-skill";
+import {
+  resolveRoutineSkillCheck,
+  resolveSkillCheck,
+} from "./resolve-skill";
 import type { SkillCheckRequest } from "./types";
 
 const skillCheck: SkillCheckRequest = {
@@ -77,5 +80,31 @@ describe("resolveSkillCheck", () => {
     expect(() =>
       resolveSkillCheck(skillCheck, "not-a-roller" as never),
     ).toThrow("roller must be a function");
+  });
+
+  it("resolves routine checks as if the d20 were 10", () => {
+    const result = resolveRoutineSkillCheck(skillCheck);
+
+    expect(result.mode).toBe("routine");
+    expect(result.check.request.d20).toBe(10);
+    expect(result.check.total).toBe(13);
+    expect(result.check.margin).toBe(-2);
+    expect(result.check.outcome).toBe("failure");
+    expect(result.check.naturalResult).toBe("none");
+  });
+
+  it("keeps the regular roll available when routine is insufficient", () => {
+    const result = resolveSkillCheck(skillCheck, () => 20);
+
+    expect(result.check.request.d20).toBe(20);
+    expect(result.check.outcome).toBe("success");
+  });
+
+  it("does not mutate the routine request", () => {
+    const before = structuredClone(skillCheck);
+
+    resolveRoutineSkillCheck(skillCheck);
+
+    expect(skillCheck).toEqual(before);
   });
 });

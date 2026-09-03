@@ -4,7 +4,11 @@ import {
   type CheckTarget,
   type D20Roller,
 } from "../../check-resolution";
-import type { SkillCheckRequest, SkillCheckResolution } from "./types";
+import type {
+  RoutineSkillCheckResolution,
+  SkillCheckRequest,
+  SkillCheckResolution,
+} from "./types";
 
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
@@ -106,4 +110,12 @@ export function resolveSkillCheck(
   );
 
   return { request, check };
+}
+
+export function resolveRoutineSkillCheck(
+  request: SkillCheckRequest,
+): RoutineSkillCheckResolution {
+  const result = resolveSkillCheck(request, () => 10);
+
+  return { ...result, mode: "routine" };
 }
