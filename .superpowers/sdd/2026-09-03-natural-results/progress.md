@@ -17,5 +17,5 @@
 ## Decision log
 
 - A regra de 1 natural é limitada a ataques; perícias, salvamentos e defesas seguem o total contra o alvo.
-- O grau mantém sinal para compatibilidade: ao elevar `-1`, cruza diretamente para `+1`, evitando um grau zero ambíguo.
+- O grau mantém a representação assinada legada: uma falha de até cinco pontos é promovida explicitamente a primeiro grau de sucesso; falhas maiores sobem um grau e permanecem falhas quando aplicável.
 - Ameaça de crítico é metadado; confirmação, escolha e consequência ficam em fatias futuras.

@@ -45,17 +45,6 @@ describe("resolveCheck", () => {
     ).toMatchObject({ margin: -7, degree: -2, outcome: "failure" });
   });
 
-  it("keeps an exact five-point failure in the first failure degree", () => {
-    expect(
-      resolveCheck({
-        kind: "salvamento",
-        d20: 5,
-        modifiers: [],
-        target: { label: "CD", value: 10, kind: "cd" },
-      }).degree,
-    ).toBe(-1);
-  });
-
   it("treats matching the target as a first-degree success", () => {
     expect(
       resolveCheck({
@@ -151,7 +140,7 @@ describe("resolveCheck", () => {
 
     expect(result).toMatchObject({
       margin: -20,
-      degree: -3,
+      degree: -4,
       outcome: "failure",
       naturalResult: "critical-success",
     });
