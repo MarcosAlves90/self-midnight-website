@@ -39,7 +39,8 @@ Updated the Obsidian notes `02 Mapa De Cobertura Atual`, `04 Gaps - Combate, Con
 ## Publication
 
 - Functional commit: `2128e80` — `feat(power-uses): route cure stabilization`.
-- Documentation commit: pending.
+- Documentation commit: `f974ded` — `docs: publish cure dispatch ledger`.
+- Publication record: `f974ded` is the pushed commit containing this ledger.
 - Target branch: `release/general`; `origin/main` remains untouched.
 
 ## Remaining gaps
