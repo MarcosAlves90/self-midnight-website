@@ -7,6 +7,7 @@ import {
 import type { EncounterState } from "../encounter-state";
 import {
   executePowerAttack,
+  getPowerSavingThrowDifficulty,
   type PowerAttackUseRequest,
   executePowerAttackWithConsequences,
   type PowerAttackWithConsequencesRequest,
@@ -36,6 +37,14 @@ function startedEncounter(): EncounterState {
 }
 
 describe("power-uses public API", () => {
+  it("exposes the power saving difficulty derivation", () => {
+    expect(getPowerSavingThrowDifficulty(5)).toEqual({
+      label: "CD",
+      value: 15,
+      kind: "cd",
+    });
+  });
+
   it("exposes a power attack execution without internal imports", () => {
     const request: PowerAttackUseRequest = {
       power: {

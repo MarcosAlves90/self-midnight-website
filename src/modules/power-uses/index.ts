@@ -15,6 +15,8 @@ export type {
   PowerAttackWithConsequencesResult,
 } from "./domain/execute-power-attack-consequence";
 export { executePowerSavingThrow } from "./domain/execute-power-saving-throw";
+export { getPowerSavingThrowDifficulty } from "./domain/power-saving-difficulty";
+export type { PowerSavingThrowDifficulty } from "./domain/power-saving-difficulty";
 export type {
   PowerSavingThrowRule,
   PowerSavingThrowUseRequest,
