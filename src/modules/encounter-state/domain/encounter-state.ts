@@ -178,6 +178,15 @@ function assertValidActionType(
   }
 }
 
+function assertValidActionConversion(event: {
+  from: unknown;
+  to: unknown;
+}): void {
+  if (event.from !== "standard" || event.to !== "move") {
+    throw new Error("action conversion is invalid");
+  }
+}
+
 function assertValidActionBudget(budget: ActionBudget): void {
   if (
     typeof budget !== "object" ||
@@ -433,6 +442,57 @@ export function applyEncounterEvent(
       actionsByParticipant[event.participantId] = {
         ...budget,
         [event.actionType]: budget[event.actionType] - 1,
+      };
+      return {
+        state: {
+          ...state,
+          actionsByParticipant,
+        },
+        changed: true,
+      };
+    }
+
+    case "convert-action": {
+      if (!state.started) {
+        throw new Error("encounter must be started before converting an action");
+      }
+      assertNonEmpty(
+        event.participantId,
+        "participant id must be a non-empty string",
+      );
+      assertValidActionConversion(event);
+
+      if (!hasOwnParticipant(state.participants, event.participantId)) {
+        throw new Error("participant was not found");
+      }
+      if (state.activeParticipantId !== event.participantId) {
+        throw new Error("only the active participant can convert an action");
+      }
+
+      const currentActionsByParticipant = getValidActionBudgets(state);
+      if (
+        !Object.prototype.hasOwnProperty.call(
+          currentActionsByParticipant,
+          event.participantId,
+        )
+      ) {
+        throw new Error("action budget was not found");
+      }
+      const budget = currentActionsByParticipant[event.participantId];
+      if (typeof budget !== "object" || budget === null) {
+        throw new Error("action budget was not found");
+      }
+      if (budget.standard === 0) {
+        throw new Error("standard action has no remaining balance");
+      }
+
+      const actionsByParticipant = cloneActionBudgets(
+        currentActionsByParticipant,
+      );
+      actionsByParticipant[event.participantId] = {
+        ...budget,
+        standard: budget.standard - 1,
+        move: budget.move + 1,
       };
       return {
         state: {

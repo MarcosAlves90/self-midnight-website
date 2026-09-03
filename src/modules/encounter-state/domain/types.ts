@@ -7,6 +7,11 @@ export interface EncounterParticipant {
 
 export type EncounterActionType = "standard" | "move" | "free";
 
+export type EncounterActionConversion = {
+  from: "standard";
+  to: "move";
+};
+
 export interface ActionBudget {
   standard: number;
   move: number;
@@ -38,4 +43,5 @@ export type EncounterEvent =
       participantId: string;
       actionType: EncounterActionType;
     }
+  | ({ type: "convert-action"; participantId: string } & EncounterActionConversion)
   | { type: "advance-turn" };

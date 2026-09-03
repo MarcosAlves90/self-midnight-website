@@ -529,6 +529,104 @@ describe("encounter state", () => {
     );
   });
 
+  it("converts one standard action into an additional move action", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    const before = state;
+    const event: EncounterEvent = {
+      type: "convert-action",
+      participantId: "alice",
+      from: "standard",
+      to: "move",
+    };
+
+    const result = apply(state, event);
+
+    expect(result).toEqual({
+      changed: true,
+      state: {
+        ...state,
+        actionsByParticipant: {
+          alice: { standard: 0, move: 2, free: 1 },
+          bob: { standard: 1, move: 1, free: 1 },
+        },
+      },
+    });
+    expect(before.actionsByParticipant.alice).toEqual({
+      standard: 1,
+      move: 1,
+      free: 1,
+    });
+    expect(event).toEqual({
+      type: "convert-action",
+      participantId: "alice",
+      from: "standard",
+      to: "move",
+    });
+  });
+
+  it("requires the active participant and an available standard action", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+
+    expect(() =>
+      apply(state, {
+        type: "convert-action",
+        participantId: "alice",
+        from: "standard",
+        to: "move",
+      }),
+    ).toThrow(/started/);
+
+    state = apply(state, { type: "start-encounter" }).state;
+    expect(() =>
+      apply(state, {
+        type: "convert-action",
+        participantId: "bob",
+        from: "standard",
+        to: "move",
+      }),
+    ).toThrow(/active participant/);
+
+    state = apply(state, {
+      type: "spend-action",
+      participantId: "alice",
+      actionType: "standard",
+    }).state;
+    const exhausted = state;
+    expect(() =>
+      apply(state, {
+        type: "convert-action",
+        participantId: "alice",
+        from: "standard",
+        to: "move",
+      }),
+    ).toThrow(/standard action/);
+    expect(exhausted.actionsByParticipant.alice).toEqual({
+      standard: 0,
+      move: 1,
+      free: 1,
+    });
+  });
+
+  it("rejects unsupported action conversion directions", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+
+    expect(() =>
+      apply(state, {
+        type: "convert-action",
+        participantId: "alice",
+        from: "move",
+        to: "standard",
+      } as unknown as EncounterEvent),
+    ).toThrow(/conversion/);
+  });
+
   it("resets only the new active participant when advancing the turn", () => {
     let state = createEncounterState("scene-1");
     state = apply(state, {

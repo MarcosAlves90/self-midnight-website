@@ -6,6 +6,7 @@ import {
 } from "../encounter-state";
 import type { EncounterState } from "../encounter-state";
 import {
+  convertEncounterAction,
   executeAttack,
   type AttackExecutionRequest,
   executeSavingThrow,
@@ -26,6 +27,22 @@ function startedEncounter(): EncounterState {
 }
 
 describe("combat-actions public API", () => {
+  it("exposes standard-to-move conversion through the public API", () => {
+    const result = convertEncounterAction(startedEncounter(), "hero-1");
+
+    expect(result.action).toEqual({
+      type: "convert-action",
+      participantId: "hero-1",
+      from: "standard",
+      to: "move",
+    });
+    expect(result.encounter.actionsByParticipant["hero-1"]).toEqual({
+      standard: 0,
+      move: 2,
+      free: 1,
+    });
+  });
+
   it("exposes attack execution without importing domain internals", () => {
     const request: AttackExecutionRequest = {
       actionType: "standard",
