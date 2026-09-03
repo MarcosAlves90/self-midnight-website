@@ -8,6 +8,8 @@ import type { EncounterState } from "../encounter-state";
 import {
   executePowerAttack,
   type PowerAttackUseRequest,
+  executePowerSavingThrow,
+  type PowerSavingThrowUseRequest,
 } from ".";
 
 function startedEncounter(): EncounterState {
@@ -56,5 +58,43 @@ describe("power-uses public API", () => {
 
     expect(result.powerId).toBe("power-1");
     expect(result.execution.resolution.outcome).toBe("hit");
+  });
+
+  it("exposes a power saving throw execution through the public API", () => {
+    const request: PowerSavingThrowUseRequest = {
+      power: {
+        id: "power-1",
+        name: "Rajada mental",
+        effects: [
+          {
+            id: "stun-1",
+            name: "Atordoar",
+            baseCost: 1,
+            description: "Salvamento",
+            category: "controle",
+            action: "padrao",
+            range: "perto",
+            duration: "instantaneo",
+          },
+        ],
+        rank: 5,
+        descriptors: [],
+        modifiers: [],
+      },
+      actorId: "hero-1",
+      targetId: "villain-1",
+      rule: { effectId: "stun-1", actionType: "standard", save: "fortitude" },
+      modifiers: [],
+      difficulty: { label: "CD", value: 15, kind: "cd" },
+    };
+
+    const result = executePowerSavingThrow(
+      startedEncounter(),
+      request,
+      () => 10,
+    );
+
+    expect(result.effectId).toBe("stun-1");
+    expect(result.execution.resolution.outcome).toBe("failed");
   });
 });
