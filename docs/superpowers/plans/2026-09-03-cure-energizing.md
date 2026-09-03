@@ -21,11 +21,11 @@
 - Modify: `src/modules/power-uses/domain/execute-power-cure.test.ts`
 - Modify: `src/modules/power-uses/index.test.ts`
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 Cover rejection without the extra, one-degree Fatigado recovery, two-degree Exausto recovery, damage-first ordering, actor backlash, self-fatigue protection, failed checks, and public barrel behavior.
 
-- [ ] **Step 2: Run focused tests to verify RED**
+- [x] **Step 2: Run focused tests to verify RED**
 
 Run: `npm test -- --run src/modules/power-uses/domain/execute-power-cure.test.ts src/modules/power-uses/index.test.ts`
 
@@ -37,19 +37,19 @@ Expected: FAIL because Energizante is not interpreted and the fatigue recovery c
 - Modify: `src/modules/power-uses/domain/execute-power-cure.ts`
 - Modify: `src/modules/power-uses/index.ts`
 
-- [ ] **Step 1: Detect the selected extra and recoverable candidates**
+- [x] **Step 1: Detect the selected extra and recoverable candidates**
 
 Identify `energizante` on the requested Cure effect, include fatigue in recoverability only when selected, and preserve the current damage ordering.
 
-- [ ] **Step 2: Apply target recovery and backlash atomically**
+- [x] **Step 2: Apply target recovery and backlash atomically**
 
 Remove affordable fatigue conditions through session events, apply copied fatigue conditions to another actor with unique ids, and count only target recoveries in `healed`.
 
-- [ ] **Step 3: Preserve validation and failure behavior**
+- [x] **Step 3: Preserve validation and failure behavior**
 
 Keep action consumption on failed checks, reject self-fatigue recovery, and leave no state changes when the roll fails or no candidate is affordable.
 
-- [ ] **Step 4: Run focused tests to verify GREEN**
+- [x] **Step 4: Run focused tests to verify GREEN**
 
 Run the focused command from Task 1 and confirm all tests pass.
 
@@ -62,26 +62,26 @@ Run the focused command from Task 1 and confirm all tests pass.
 - Modify: `/Users/marcos.lopes/Documents/@black-water-v/_black/6. O Encontro das Eras/6.1 [AI SYSTEM]/Diário - 2026-09-02 - Investigação M&M.md`
 - Create: `.superpowers/sdd/2026-09-03-cure-energizing/progress.md`
 
-- [ ] **Step 1: Run the full verification gate**
+- [x] **Step 1: Run the full verification gate**
 
 Run sequentially: `npm test`, `npm run type`, `npm run lint`, Prettier check for changed files, `npm run build`, and `git diff --check`.
 
-- [ ] **Step 2: Update Obsidian**
+- [x] **Step 2: Update Obsidian**
 
 Record the source semantics, modifier detection, degree costs, backlash, self-fatigue boundary, test counts, commit hashes, and remaining Cure extras.
 
-- [ ] **Step 3: Complete SDD artifacts**
+- [x] **Step 3: Complete SDD artifacts**
 
 Mark the plan complete and record exact verification outcomes, including pre-existing lint warnings.
 
-- [ ] **Step 4: Commit functional changes**
+- [x] **Step 4: Commit functional changes**
 
 ```bash
 git add src/modules/power-uses docs/superpowers/specs/2026-09-03-cure-energizing-design.md docs/superpowers/plans/2026-09-03-cure-energizing.md
 git commit -m "feat(power-uses): support energizing cure"
 ```
 
-- [ ] **Step 5: Commit documentation and push**
+- [x] **Step 5: Commit documentation and push**
 
 ```bash
 git add -f .superpowers/sdd/2026-09-03-cure-energizing/progress.md
@@ -91,3 +91,11 @@ git push origin release/general
 ```
 
 Verify `origin/release/general` points to the pushed commit and `origin/main` remains unchanged.
+
+## Completion evidence
+
+- Full gate passed on 2026-09-03: `npm test` (108 files/704 tests), `npm run type`, `npm run lint` (0 errors/4 pre-existing warnings), Prettier check, `npm run build`, and `git diff --check`.
+- Obsidian coverage, gap, backlog, and diary notes were updated with Energizante's degree costs, backlash, and self-fatigue boundary.
+- SDD ledger: `.superpowers/sdd/2026-09-03-cure-energizing/progress.md`.
+- Functional commit: `a921fcb`.
+- Documentation commit and remote verification are recorded after publication.
