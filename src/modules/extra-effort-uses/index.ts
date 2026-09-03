@@ -20,6 +20,12 @@ export type {
   ExtraEffortSavingThrowRequest,
   ExtraEffortSavingThrowResult,
 } from "./domain/types";
+export { executeExtraEffortSkill } from "./domain/execute-extra-effort-skill";
+export type {
+  ExtraEffortSkillBonusRequest,
+  ExtraEffortSkillRequest,
+  ExtraEffortSkillResult,
+} from "./domain/types";
 export { executeExtraEffortPower } from "./domain/execute-extra-effort-power";
 export type { ExtraEffortPowerRequest, ExtraEffortPowerResult } from "./domain/types";
 export { executeExtraEffortPowerStunt } from "./domain/execute-extra-effort-power-stunt";

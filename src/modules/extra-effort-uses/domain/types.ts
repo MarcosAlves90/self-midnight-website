@@ -17,6 +17,10 @@ import type {
   CheckModifier,
   ResolutionResult,
 } from "../../check-resolution";
+import type {
+  CharacterSkillCheckRequest,
+  CharacterSkillCheckResolution,
+} from "../../skill-resolution";
 import type { Power, PowerEffectProfile } from "../../powers";
 
 export type ExtraEffortBonusRequest =
@@ -79,6 +83,23 @@ export interface ExtraEffortSavingThrowResult {
   request: ExtraEffortSavingThrowRequest;
   bonus: ExtraEffortBonusResult;
   resolution: SavingThrowResolution;
+  session: SessionState;
+}
+
+export type ExtraEffortSkillBonusRequest = ExtraEffortBonusRequest & {
+  checkKind: "pericia";
+};
+
+export interface ExtraEffortSkillRequest {
+  extraEffort: ExtraEffortSkillBonusRequest;
+  participantId: string;
+  skill: CharacterSkillCheckRequest;
+}
+
+export interface ExtraEffortSkillResult {
+  request: ExtraEffortSkillRequest;
+  bonus: ExtraEffortBonusResult;
+  resolution: CharacterSkillCheckResolution;
   session: SessionState;
 }
 

@@ -11,6 +11,7 @@ import {
   executeExtraEffortReroll,
   executeExtraEffortSave,
   executeExtraEffortSavingThrow,
+  executeExtraEffortSkill,
   executeExtraEffortSpeed,
   executeExtraEffortStrength,
 } from ".";
@@ -23,6 +24,7 @@ import type {
   ExtraEffortRerollRequest,
   ExtraEffortSaveRequest,
   ExtraEffortSavingThrowRequest,
+  ExtraEffortSkillRequest,
   ExtraEffortSpeedRequest,
   ExtraEffortStrengthRequest,
 } from ".";
@@ -131,6 +133,52 @@ describe("extra-effort-uses public barrel", () => {
 
     expect(result.resolution.check.modifierTotal).toBe(4);
     expect(result.resolution.outcome).toBe("resisted");
+  });
+
+  it("exports the skill composition and carries the bonus into resolution", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+    const request: ExtraEffortSkillRequest = {
+      extraEffort: {
+        participantId: "hero-1",
+        turnKey: "round-1:hero-1",
+        checkKind: "pericia",
+        mode: "circumstance",
+      },
+      participantId: "hero-1",
+      skill: {
+        skillId: "INVESTIGACAO",
+        skills: [
+          {
+            id: "INVESTIGACAO",
+            name: "Investigação",
+            attribute: "INT",
+            value: 4,
+            others: 1,
+            onlyTrained: true,
+          },
+        ],
+        attributes: [
+          {
+            id: "INT",
+            name: "Intelecto",
+            abbreviation: "INT",
+            color: "blue",
+            value: 3,
+            type: "attribute",
+          },
+        ],
+        target: { label: "CD", value: 18, kind: "cd" },
+      },
+    };
+
+    const result = executeExtraEffortSkill(session, request, () => 7);
+
+    expect(result.resolution.skill.check.modifierTotal).toBe(10);
+    expect(result.resolution.skill.check.total).toBe(17);
   });
 
   it("exports the reroll benefit operation and request contract", () => {
