@@ -19,6 +19,8 @@ function sessionWithCondition(
             label: conditionId,
             components: ["action"],
             source: "power-1",
+            duration: { kind: "rounds", remaining: 2 },
+            stage: 2,
           },
         ],
         damage: 2,
@@ -44,6 +46,7 @@ describe("executeHeroPointRecovery", () => {
 
       const result = executeHeroPointRecovery(session, request);
 
+      expect(result.mode).toBe("removed");
       expect(result.recoveredCondition.conditionId).toBe(conditionId);
       expect(result.session.participants["hero-1"]).toMatchObject({
         damage: 2,
@@ -66,14 +69,32 @@ describe("executeHeroPointRecovery", () => {
     },
   );
 
-  it("rejects exhausted because its downgrade is a separate operation", () => {
+  it("downgrades exhausted to fatigued while preserving the instance payload", () => {
     const session = sessionWithCondition("exausto");
 
-    expect(() => executeHeroPointRecovery(session, request)).toThrow(
-      "hero point recovery condition is not directly removable",
+    const result = executeHeroPointRecovery(session, request);
+
+    expect(result.mode).toBe("downgraded");
+    expect(result.replacementCondition).toMatchObject({
+      id: "condition-1",
+      conditionId: "fatigado",
+      label: "Fatigado",
+      components: ["action"],
+      source: "power-1",
+      duration: { kind: "rounds", remaining: 2 },
+      stage: 2,
+    });
+    expect(result.session.participants["hero-1"].conditions).toEqual([
+      result.replacementCondition,
+    ]);
+    expect(result.session.participants["hero-1"].heroPoints).toBe(0);
+    expect(result.events[2]).toEqual({
+      type: "apply-condition",
+      condition: result.replacementCondition,
+    });
+    expect(session.participants["hero-1"].conditions[0].conditionId).toBe(
+      "exausto",
     );
-    expect(session.participants["hero-1"].heroPoints).toBe(1);
-    expect(session.participants["hero-1"].conditions).toHaveLength(1);
   });
 
   it("rejects a missing condition without spending a point", () => {

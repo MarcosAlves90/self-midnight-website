@@ -1,5 +1,6 @@
 import {
   applySessionEvent,
+  type ConditionInstance,
   type SessionEvent,
   type SessionState,
 } from "../../session-state";
@@ -13,6 +14,11 @@ const DIRECTLY_RECOVERABLE_CONDITIONS: readonly HeroPointRecoverableConditionId[
   "tonto",
   "fatigado",
   "atordoado",
+];
+
+const RECOVERABLE_CONDITIONS: readonly HeroPointRecoverableConditionId[] = [
+  ...DIRECTLY_RECOVERABLE_CONDITIONS,
+  "exausto",
 ];
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -69,11 +75,11 @@ function getRecoverableCondition(
     throw new Error("condition instance must exist for recovery");
   }
   if (
-    !DIRECTLY_RECOVERABLE_CONDITIONS.includes(
+    !RECOVERABLE_CONDITIONS.includes(
       condition.conditionId as HeroPointRecoverableConditionId,
     )
   ) {
-    throw new Error("hero point recovery condition is not directly removable");
+    throw new Error("hero point recovery condition is not recoverable");
   }
 
   return condition;
@@ -110,10 +116,34 @@ export function executeHeroPointRecovery(
   };
   const removed = applySessionEvent(spent.state, removeEvent);
 
+  if (recoveredCondition.conditionId !== "exausto") {
+    return {
+      request,
+      mode: "removed",
+      recoveredCondition,
+      session: removed.state,
+      events: [spendEvent, removeEvent],
+    };
+  }
+
+  const replacementCondition: ConditionInstance = {
+    ...recoveredCondition,
+    conditionId: "fatigado",
+    label: "Fatigado",
+    components: [...recoveredCondition.components],
+  };
+  const applyEvent: Extract<SessionEvent, { type: "apply-condition" }> = {
+    type: "apply-condition",
+    condition: replacementCondition,
+  };
+  const downgraded = applySessionEvent(removed.state, applyEvent);
+
   return {
     request,
+    mode: "downgraded",
     recoveredCondition,
-    session: removed.state,
-    events: [spendEvent, removeEvent],
+    replacementCondition,
+    session: downgraded.state,
+    events: [spendEvent, removeEvent, applyEvent],
   };
 }

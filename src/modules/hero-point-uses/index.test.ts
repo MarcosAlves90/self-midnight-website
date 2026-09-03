@@ -33,9 +33,14 @@ describe("hero-point-uses public barrel", () => {
       conditionInstanceId: "condition-1",
     };
 
-    expect(executeHeroPointRecovery(session, request).session.participants[
-      "hero-1"
-    ].conditions).toEqual([]);
+    expect(executeHeroPointRecovery(session, request)).toMatchObject({
+      mode: "removed",
+      session: {
+        participants: {
+          "hero-1": { conditions: [] },
+        },
+      },
+    });
   });
 
   it("exports the atomic reroll operation and its contract", () => {

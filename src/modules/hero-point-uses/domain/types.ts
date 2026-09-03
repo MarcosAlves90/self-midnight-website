@@ -21,21 +21,32 @@ export interface HeroPointRerollResult {
 export type HeroPointRecoverableConditionId =
   | "tonto"
   | "fatigado"
-  | "atordoado";
+  | "atordoado"
+  | "exausto";
 
 export interface HeroPointRecoveryRequest {
   participantId: string;
   conditionInstanceId: string;
 }
 
+export type HeroPointRecoveryEvents =
+  | readonly [
+      Extract<SessionEvent, { type: "spend-hero-point" }>,
+      Extract<SessionEvent, { type: "remove-condition" }>,
+    ]
+  | readonly [
+      Extract<SessionEvent, { type: "spend-hero-point" }>,
+      Extract<SessionEvent, { type: "remove-condition" }>,
+      Extract<SessionEvent, { type: "apply-condition" }>,
+    ];
+
 export interface HeroPointRecoveryResult {
   request: HeroPointRecoveryRequest;
+  mode: "removed" | "downgraded";
   recoveredCondition: ConditionInstance;
+  replacementCondition?: ConditionInstance;
   session: SessionState;
-  events: readonly [
-    Extract<SessionEvent, { type: "spend-hero-point" }>,
-    Extract<SessionEvent, { type: "remove-condition" }>,
-  ];
+  events: HeroPointRecoveryEvents;
 }
 
 export type { D20Roller };
