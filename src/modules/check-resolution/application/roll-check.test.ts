@@ -1,0 +1,34 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { rollCheck } from "./roll-check";
+
+const request = {
+  kind: "pericia" as const,
+  modifiers: [
+    { label: "Agilidade", value: 4 },
+    { label: "Perícia", value: 6 },
+  ],
+  target: { label: "CD", value: 20, kind: "cd" as const },
+};
+
+describe("rollCheck", () => {
+  it("rolls once and resolves the check with the injected d20", () => {
+    const rollD20 = vi.fn(() => 18);
+
+    const result = rollCheck(request, rollD20);
+
+    expect(rollD20).toHaveBeenCalledTimes(1);
+    expect(result.request).toMatchObject({ ...request, d20: 18 });
+    expect(result).toMatchObject({
+      modifierTotal: 10,
+      total: 28,
+      margin: 8,
+      degree: 2,
+      outcome: "success",
+    });
+  });
+
+  it.each([0, 21])("rejects an injected d20 value of %i", (d20) => {
+    expect(() => rollCheck(request, () => d20)).toThrow(/d20/i);
+  });
+});

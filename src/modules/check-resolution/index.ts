@@ -1,4 +1,5 @@
 export { resolveCheck } from "./domain/resolve-check";
+export { rollCheck } from "./application/roll-check";
 export type {
   CheckKind,
   CheckModifier,
@@ -6,3 +7,4 @@ export type {
   CheckTarget,
   ResolutionResult,
 } from "./domain/types";
+export type { D20Roller } from "./application/roll-check";
