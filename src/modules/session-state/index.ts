@@ -1,8 +1,11 @@
 export {
   advanceConditionDurations,
+  advanceSessionDurations,
   applySessionEvent,
   collectTemporaryModifiers,
   createSessionState,
+  endSessionScene,
+  recoverSessionState,
 } from "./domain/session-state";
 export type { CheckKind } from "../check-resolution";
 export type {

@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   advanceConditionDurations,
+  advanceSessionDurations,
   applySessionEvent,
   collectTemporaryModifiers,
   createSessionState,
+  endSessionScene,
+  recoverSessionState,
 } from ".";
 import type {
   CheckKind,
@@ -55,6 +58,9 @@ describe("session state public barrel", () => {
       modifier: temporaryModifier,
     });
     const advanced = advanceConditionDurations(withModifier.state);
+    const advancedSession = advanceSessionDurations(withModifier.state);
+    const endedScene = endSessionScene(advancedSession);
+    const recovered = recoverSessionState(endedScene);
 
     expect(advanced.participants["hero-1"].conditions).toEqual([
       { ...condition, duration: { kind: "rounds", remaining: 1 } },
@@ -62,6 +68,9 @@ describe("session state public barrel", () => {
     expect(
       collectTemporaryModifiers(advanced, "hero-1", checkKind),
     ).toEqual([{ label: "Cobertura", value: 2 }]);
+    expect(recovered.participants["hero-1"].temporaryModifiers).toEqual([
+      temporaryModifier,
+    ]);
     expect({ purpose, benefit, extraEffort }).toEqual({
       purpose: "inspiration",
       benefit: "bonus",
