@@ -1,8 +1,12 @@
 export { resolveSkillCheck } from "./domain/resolve-skill";
-export { resolveCharacterSkillCheck } from "./domain/resolve-character-skill";
+export {
+  getCharacterSkillCheckModifiers,
+  resolveCharacterSkillCheck,
+} from "./domain/resolve-character-skill";
 export type {
   CharacterSkillCheckRequest,
   CharacterSkillCheckResolution,
+  SkillModifierProjectionInput,
   SkillCheckRequest,
   SkillCheckResolution,
 } from "./domain/types";

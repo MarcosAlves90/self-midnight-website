@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveCharacterSkillCheck, resolveSkillCheck } from ".";
+import {
+  getCharacterSkillCheckModifiers,
+  resolveCharacterSkillCheck,
+  resolveSkillCheck,
+} from ".";
 import type { CharacterSkillCheckRequest, SkillCheckRequest } from ".";
 
 describe("skill-resolution public API", () => {
@@ -41,5 +45,33 @@ describe("skill-resolution public API", () => {
     expect(resolveCharacterSkillCheck(request, () => 10).skill.check.total).toBe(
       15,
     );
+  });
+
+  it("exports the shared modifier projection", () => {
+    expect(
+      getCharacterSkillCheckModifiers({
+        skill: {
+          id: "FURTIVIDADE",
+          name: "Furtividade",
+          attribute: "AGI",
+          value: 2,
+          others: 1,
+        },
+        attributes: [
+          {
+            id: "AGI",
+            name: "Agilidade",
+            abbreviation: "AGI",
+            color: "amber",
+            value: 4,
+            type: "attribute",
+          },
+        ],
+      }),
+    ).toEqual([
+      { label: "Agilidade", value: 4 },
+      { label: "Furtividade", value: 2 },
+      { label: "Outros", value: 1 },
+    ]);
   });
 });
