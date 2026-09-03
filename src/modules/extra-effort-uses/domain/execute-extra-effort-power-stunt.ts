@@ -113,6 +113,7 @@ export function executeExtraEffortPowerStunt(
     request,
     powerId: request.power.id,
     alternativePowerId: alternative.id,
+    alternative,
     effectId: request.alternativeEffectId,
     effect,
     expires: "end-of-scene-or-effect-duration",

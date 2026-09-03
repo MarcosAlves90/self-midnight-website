@@ -47,6 +47,11 @@ export type {
   ExtraEffortPowerSavingThrowRequest,
   ExtraEffortPowerSavingThrowResult,
 } from "./domain/types";
+export { executeExtraEffortPowerStuntSavingThrow } from "./domain/execute-extra-effort-power-stunt-saving-throw";
+export type {
+  ExtraEffortPowerStuntSavingThrowRequest,
+  ExtraEffortPowerStuntSavingThrowResult,
+} from "./domain/types";
 export { executeExtraEffortPower } from "./domain/execute-extra-effort-power";
 export type { ExtraEffortPowerRequest, ExtraEffortPowerResult } from "./domain/types";
 export { executeExtraEffortPowerStunt } from "./domain/execute-extra-effort-power-stunt";

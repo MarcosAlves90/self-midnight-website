@@ -8,6 +8,7 @@ import {
   executeExtraEffortBonus,
   executeExtraEffortOpposedSkill,
   executeExtraEffortPowerSavingThrow,
+  executeExtraEffortPowerStuntSavingThrow,
   executeExtraEffortPower,
   executeExtraEffortPowerStunt,
   executeExtraEffortReroll,
@@ -25,6 +26,7 @@ import type {
   ExtraEffortBonusRequest,
   ExtraEffortOpposedSkillRequest,
   ExtraEffortPowerSavingThrowRequest,
+  ExtraEffortPowerStuntSavingThrowRequest,
   ExtraEffortPowerRequest,
   ExtraEffortPowerStuntRequest,
   ExtraEffortRerollRequest,
@@ -421,6 +423,101 @@ describe("extra-effort-uses public barrel", () => {
 
     expect(result.power.enhancedEffect.rank).toBe(6);
     expect(result.use.execution.request.savingThrow.difficulty.value).toBe(16);
+  });
+
+  it("exports the power stunt saving throw composition", () => {
+    const session = {
+      participants: {
+        "hero-1": {
+          conditions: [],
+          damage: 1,
+          fatigue: 0,
+          heroPoints: 0,
+          extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+          temporaryModifiers: [],
+        },
+      },
+    };
+    const request: ExtraEffortPowerStuntSavingThrowRequest = {
+      participantId: "hero-1",
+      turnKey: "round-1:hero-1",
+      alternativePowerId: "power-1-alt",
+      alternativeEffectId: "stun-1",
+      use: {
+        power: {
+          id: "power-1",
+          name: "Rajada",
+          effects: [
+            {
+              id: "damage-1",
+              name: "Dano",
+              baseCost: 1,
+              description: "Ataque",
+              category: "ataque",
+              action: "padrao",
+              range: "perto",
+              duration: "instantaneo",
+            },
+          ],
+          rank: 5,
+          descriptors: [],
+          modifiers: [],
+          alternatives: [
+            {
+              id: "power-1-alt",
+              name: "Atordoar",
+              effects: [
+                {
+                  id: "stun-1",
+                  name: "Atordoar",
+                  baseCost: 1,
+                  description: "Salvamento",
+                  category: "controle",
+                  action: "padrao",
+                  range: "perto",
+                  duration: "instantaneo",
+                },
+              ],
+              rank: 5,
+              descriptors: [],
+              modifiers: [],
+            },
+          ],
+        },
+        actorId: "hero-1",
+        targetId: "villain-1",
+        rule: {
+          effectId: "stun-1",
+          actionType: "standard",
+          save: "fortitude",
+        },
+        modifiers: [],
+      },
+    };
+
+    const result = executeExtraEffortPowerStuntSavingThrow(
+      {
+        id: "encounter-1",
+        started: true,
+        round: 1,
+        participants: {
+          "hero-1": { id: "hero-1", label: "Herói", initiative: 10 },
+          "villain-1": { id: "villain-1", label: "Vilão", initiative: 5 },
+        },
+        initiativeOrder: ["hero-1", "villain-1"],
+        activeParticipantId: "hero-1",
+        actionsByParticipant: {
+          "hero-1": { standard: 1, move: 1, free: 1 },
+          "villain-1": { standard: 1, move: 1, free: 1 },
+        },
+      },
+      session,
+      request,
+      () => 10,
+    );
+
+    expect(result.use.powerId).toBe("power-1-alt");
+    expect(result.use.execution.request.savingThrow.difficulty.value).toBe(15);
   });
 
   it("exports the reroll benefit operation and request contract", () => {

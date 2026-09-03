@@ -172,6 +172,22 @@ export interface ExtraEffortPowerSavingThrowResult {
   encounter: EncounterState;
 }
 
+export interface ExtraEffortPowerStuntSavingThrowRequest {
+  participantId: string;
+  turnKey: string;
+  alternativePowerId: string;
+  alternativeEffectId: string;
+  use: PowerSavingThrowUseRequest;
+}
+
+export interface ExtraEffortPowerStuntSavingThrowResult {
+  request: ExtraEffortPowerStuntSavingThrowRequest;
+  power: ExtraEffortPowerStuntResult;
+  use: PowerSavingThrowUseResult;
+  session: SessionState;
+  encounter: EncounterState;
+}
+
 export interface ExtraEffortPowerRequest {
   participantId: string;
   turnKey: string;
@@ -202,6 +218,7 @@ export interface ExtraEffortPowerStuntResult {
   request: ExtraEffortPowerStuntRequest;
   powerId: string;
   alternativePowerId: string;
+  alternative: Power;
   effectId: string;
   effect: PowerEffectProfile;
   expires: "end-of-scene-or-effect-duration";
