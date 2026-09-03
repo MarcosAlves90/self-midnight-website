@@ -27,6 +27,10 @@ import type {
   CharacterTeamworkCheckRequest,
   CharacterTeamworkCheckResolution,
 } from "../../skill-resolution";
+import type {
+  PowerSavingThrowUseRequest,
+  PowerSavingThrowUseResult,
+} from "../../power-uses";
 import type { Power, PowerEffectProfile } from "../../powers";
 
 export type ExtraEffortBonusRequest =
@@ -152,6 +156,20 @@ export interface ExtraEffortTeamworkResult {
   bonus: ExtraEffortBonusResult;
   resolution: CharacterTeamworkCheckResolution;
   session: SessionState;
+}
+
+export interface ExtraEffortPowerSavingThrowRequest {
+  participantId: string;
+  turnKey: string;
+  use: PowerSavingThrowUseRequest;
+}
+
+export interface ExtraEffortPowerSavingThrowResult {
+  request: ExtraEffortPowerSavingThrowRequest;
+  power: ExtraEffortPowerResult;
+  use: PowerSavingThrowUseResult;
+  session: SessionState;
+  encounter: EncounterState;
 }
 
 export interface ExtraEffortPowerRequest {

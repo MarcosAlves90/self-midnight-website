@@ -7,6 +7,7 @@ import {
   executeExtraEffortAction,
   executeExtraEffortBonus,
   executeExtraEffortOpposedSkill,
+  executeExtraEffortPowerSavingThrow,
   executeExtraEffortPower,
   executeExtraEffortPowerStunt,
   executeExtraEffortReroll,
@@ -23,6 +24,7 @@ import type {
   ExtraEffortActionRequest,
   ExtraEffortBonusRequest,
   ExtraEffortOpposedSkillRequest,
+  ExtraEffortPowerSavingThrowRequest,
   ExtraEffortPowerRequest,
   ExtraEffortPowerStuntRequest,
   ExtraEffortRerollRequest,
@@ -349,6 +351,76 @@ describe("extra-effort-uses public barrel", () => {
 
     expect(result.resolution.leader.check.modifierTotal).toBe(9);
     expect(result.resolution.effectiveLeader.check.modifierTotal).toBe(9);
+  });
+
+  it("exports the enhanced power saving throw composition", () => {
+    let encounter = createEncounterState("encounter-1");
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-participant",
+      participant: { id: "hero-1", label: "Herói", initiative: 10 },
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-participant",
+      participant: { id: "villain-1", label: "Vilão", initiative: 5 },
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "start-encounter",
+    }).state;
+    const session = {
+      participants: {
+        "hero-1": {
+          conditions: [],
+          damage: 1,
+          fatigue: 0,
+          heroPoints: 0,
+          extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+          temporaryModifiers: [],
+        },
+      },
+    };
+    const request: ExtraEffortPowerSavingThrowRequest = {
+      participantId: "hero-1",
+      turnKey: "round-1:hero-1",
+      use: {
+        power: {
+          id: "power-1",
+          name: "Rajada",
+          effects: [
+            {
+              id: "stun-1",
+              name: "Atordoar",
+              baseCost: 1,
+              description: "Salvamento",
+              category: "controle",
+              action: "padrao",
+              range: "perto",
+              duration: "instantaneo",
+            },
+          ],
+          rank: 5,
+          descriptors: [],
+          modifiers: [],
+        },
+        actorId: "hero-1",
+        targetId: "villain-1",
+        rule: {
+          effectId: "stun-1",
+          actionType: "standard",
+          save: "fortitude",
+        },
+        modifiers: [],
+      },
+    };
+
+    const result = executeExtraEffortPowerSavingThrow(
+      encounter,
+      session,
+      request,
+      () => 10,
+    );
+
+    expect(result.power.enhancedEffect.rank).toBe(6);
+    expect(result.use.execution.request.savingThrow.difficulty.value).toBe(16);
   });
 
   it("exports the reroll benefit operation and request contract", () => {
