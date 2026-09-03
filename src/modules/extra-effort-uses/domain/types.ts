@@ -6,6 +6,11 @@ import type {
   SavingThrowRequest,
   SavingThrowResolution,
 } from "../../combat-resolution";
+import type {
+  AttackExecutionRequest,
+  AttackExecutionResult,
+} from "../../combat-actions";
+import type { EncounterState } from "../../encounter-state";
 import type { SessionEvent, SessionState } from "../../session-state";
 import type {
   CheckKind,
@@ -42,6 +47,23 @@ export interface ExtraEffortBonusResult {
   modifier: CheckModifier;
   session: SessionState;
   event: Extract<SessionEvent, { type: "use-extra-effort" }>;
+}
+
+export type ExtraEffortAttackBonusRequest = ExtraEffortBonusRequest & {
+  checkKind: "ataque";
+};
+
+export interface ExtraEffortAttackRequest {
+  extraEffort: ExtraEffortAttackBonusRequest;
+  attack: AttackExecutionRequest;
+}
+
+export interface ExtraEffortAttackResult {
+  request: ExtraEffortAttackRequest;
+  bonus: ExtraEffortBonusResult;
+  attack: AttackExecutionResult;
+  session: SessionState;
+  encounter: EncounterState;
 }
 
 export interface ExtraEffortPowerRequest {

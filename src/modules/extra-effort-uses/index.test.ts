@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { applyEncounterEvent, createEncounterState } from "../encounter-state";
 import { applySessionEvent, createSessionState } from "../session-state";
 import {
+  executeExtraEffortAttack,
   executeExtraEffortAction,
   executeExtraEffortBonus,
   executeExtraEffortPower,
@@ -13,6 +14,7 @@ import {
   executeExtraEffortStrength,
 } from ".";
 import type {
+  ExtraEffortAttackRequest,
   ExtraEffortActionRequest,
   ExtraEffortBonusRequest,
   ExtraEffortPowerRequest,
@@ -53,6 +55,51 @@ describe("extra-effort-uses public barrel", () => {
     );
 
     expect(result.encounter.actionsByParticipant["hero-1"].move).toBe(2);
+  });
+
+  it("exports the attack composition and carries the bonus into resolution", () => {
+    let encounter = createEncounterState("encounter-1");
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-participant",
+      participant: { id: "hero-1", label: "Herói", initiative: 10 },
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-participant",
+      participant: { id: "villain-1", label: "Vilão", initiative: 5 },
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "start-encounter",
+    }).state;
+    const session = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+    const request: ExtraEffortAttackRequest = {
+      extraEffort: {
+        participantId: "hero-1",
+        turnKey: "round-1:hero-1",
+        checkKind: "ataque",
+        mode: "circumstance",
+      },
+      attack: {
+        actionType: "standard",
+        attack: {
+          attackerId: "hero-1",
+          targetId: "villain-1",
+          effectId: "strike-1",
+          modifiers: [{ label: "Ataque", value: 2 }],
+          targetDefense: { label: "Esquiva", value: 15, kind: "defesa" },
+        },
+      },
+    };
+
+    const result = executeExtraEffortAttack(encounter, session, request, () => 11);
+
+    expect(result.attack.resolution.check.modifierTotal).toBe(4);
+    expect(result.attack.encounter.actionsByParticipant["hero-1"].standard).toBe(
+      0,
+    );
   });
 
   it("exports the reroll benefit operation and request contract", () => {

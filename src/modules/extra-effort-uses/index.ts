@@ -8,6 +8,12 @@ export type {
   ExtraEffortBonusRequest,
   ExtraEffortBonusResult,
 } from "./domain/types";
+export { executeExtraEffortAttack } from "./domain/execute-extra-effort-attack";
+export type {
+  ExtraEffortAttackBonusRequest,
+  ExtraEffortAttackRequest,
+  ExtraEffortAttackResult,
+} from "./domain/types";
 export { executeExtraEffortPower } from "./domain/execute-extra-effort-power";
 export type { ExtraEffortPowerRequest, ExtraEffortPowerResult } from "./domain/types";
 export { executeExtraEffortPowerStunt } from "./domain/execute-extra-effort-power-stunt";
