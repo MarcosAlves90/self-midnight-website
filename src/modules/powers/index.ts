@@ -3,3 +3,4 @@ export * from "./application/modifier-filter";
 export * from "./domain/power-cost";
 export * from "./domain/types";
 export * from "./domain/power-validation";
+export * from "./domain/power-effect-profile";

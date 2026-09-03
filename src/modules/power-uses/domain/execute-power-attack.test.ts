@@ -71,6 +71,12 @@ describe("power attack use", () => {
     expect(result).toMatchObject({
       powerId: "power-1",
       effectId: "strike-1",
+      effect: {
+        rank: 5,
+        action: "padrao",
+        range: "perto",
+        duration: "instantaneo",
+      },
       execution: {
         resolution: { outcome: "hit" },
         encounter: {

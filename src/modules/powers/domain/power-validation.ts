@@ -1,4 +1,5 @@
 import type { Power, RangeType } from "./types";
+import { getPowerEffectProfile } from "./power-effect-profile";
 
 export interface PowerLimitEvaluation {
   effectId: string;
@@ -15,9 +16,9 @@ export const getPowerLimitEvaluations = (
   powerIndex = 0,
 ): PowerLimitEvaluation[] => {
   return power.effects.map((effect, effectIndex) => {
-    const opts = power.effectOptions?.[effect.id] ?? {};
-    const rank = opts.rank ?? power.rank;
-    const range = opts.range ?? effect.range;
+    const profile = getPowerEffectProfile(power, effect.id);
+    const rank = profile.rank;
+    const range = profile.range;
     const path = `powers[${powerIndex}].effects[${effectIndex}]`;
 
     if (effect.category === "ataque" && range !== "percepcao") {

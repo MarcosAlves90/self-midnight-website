@@ -12,8 +12,11 @@ import type {
   SavingThrowRequest,
 } from "../../combat-resolution";
 import type { CheckModifier, CheckTarget } from "../../check-resolution";
-import type { Power } from "../../powers";
-import { getPowerEffect } from "./power-use-validation";
+import {
+  getPowerEffectProfile,
+  type Power,
+  type PowerEffectProfile,
+} from "../../powers";
 
 export interface PowerSavingThrowRule {
   effectId: string;
@@ -34,6 +37,7 @@ export interface PowerSavingThrowUseResult {
   request: PowerSavingThrowUseRequest;
   powerId: string;
   effectId: string;
+  effect: PowerEffectProfile;
   execution: SavingThrowExecutionResult;
 }
 
@@ -81,7 +85,7 @@ export function executePowerSavingThrow(
   rollD20?: D20Roller,
 ): PowerSavingThrowUseResult {
   validateRequest(request);
-  getPowerEffect(request.power, request.rule.effectId);
+  const effect = getPowerEffectProfile(request.power, request.rule.effectId);
 
   const savingThrow: SavingThrowRequest = {
     attackerId: request.actorId,
@@ -101,6 +105,7 @@ export function executePowerSavingThrow(
     request,
     powerId: request.power.id,
     effectId: request.rule.effectId,
+    effect,
     execution,
   };
 }

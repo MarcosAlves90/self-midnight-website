@@ -5,9 +5,12 @@ import {
 import type { AttackRequest } from "../../combat-resolution";
 import type { D20Roller } from "../../check-resolution";
 import type { EncounterActionType, EncounterState } from "../../encounter-state";
-import type { Power } from "../../powers";
+import {
+  getPowerEffectProfile,
+  type Power,
+  type PowerEffectProfile,
+} from "../../powers";
 import type { CheckModifier, CheckTarget } from "../../check-resolution";
-import { getPowerEffect } from "./power-use-validation";
 
 export interface PowerAttackRule {
   effectId: string;
@@ -27,6 +30,7 @@ export interface PowerAttackUseResult {
   request: PowerAttackUseRequest;
   powerId: string;
   effectId: string;
+  effect: PowerEffectProfile;
   execution: AttackExecutionResult;
 }
 
@@ -74,7 +78,7 @@ export function executePowerAttack(
   rollD20?: D20Roller,
 ): PowerAttackUseResult {
   validateRequest(request);
-  getPowerEffect(request.power, request.rule.effectId);
+  const effect = getPowerEffectProfile(request.power, request.rule.effectId);
 
   const attack: AttackRequest = {
     attackerId: request.actorId,
@@ -93,6 +97,7 @@ export function executePowerAttack(
     request,
     powerId: request.power.id,
     effectId: request.rule.effectId,
+    effect,
     execution,
   };
 }
