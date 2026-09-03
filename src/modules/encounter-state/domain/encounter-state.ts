@@ -21,6 +21,14 @@ function validateParticipant(participant: EncounterParticipant): void {
     throw new Error("participant must be an object");
   }
 
+  if (
+    !Object.prototype.hasOwnProperty.call(participant, "id") ||
+    !Object.prototype.hasOwnProperty.call(participant, "label") ||
+    !Object.prototype.hasOwnProperty.call(participant, "initiative")
+  ) {
+    throw new Error("participant fields must be own properties");
+  }
+
   assertNonEmpty(participant.id, "participant id must be a non-empty string");
   assertNonEmpty(
     participant.label,
@@ -93,6 +101,22 @@ function hasOwnParticipant(
   return Object.prototype.hasOwnProperty.call(participants, participantId);
 }
 
+function assertValidInitiativeOrder(state: EncounterState): void {
+  const participantIds = Object.keys(state.participants);
+  const order = state.initiativeOrder;
+  const uniqueIds = new Set(order);
+
+  if (
+    order.length !== participantIds.length ||
+    uniqueIds.size !== order.length ||
+    order.some((participantId) =>
+      !hasOwnParticipant(state.participants, participantId),
+    )
+  ) {
+    throw new Error("initiative order must match participants");
+  }
+}
+
 function withParticipant(
   participants: Readonly<Record<string, EncounterParticipant>>,
   participantId: string,
@@ -141,7 +165,7 @@ export function applyEncounterEvent(
       }
 
       const participants = withParticipant(
-        state.participants,
+        cloneParticipants(state.participants),
         event.participant.id,
         cloneParticipant(event.participant),
       );
@@ -167,9 +191,12 @@ export function applyEncounterEvent(
       }
 
       const participants = Object.fromEntries(
-        Object.entries(state.participants).filter(
-          ([participantId]) => participantId !== event.participantId,
-        ),
+        Object.entries(state.participants)
+          .filter(([participantId]) => participantId !== event.participantId)
+          .map(([participantId, participant]) => [
+            participantId,
+            cloneParticipant(participant),
+          ]),
       );
       return {
         state: {
@@ -230,6 +257,7 @@ export function applyEncounterEvent(
       if (state.started) {
         return { state, changed: false };
       }
+      assertValidInitiativeOrder(state);
       if (state.initiativeOrder.length === 0) {
         throw new Error("encounter must have participants before starting");
       }
@@ -245,6 +273,7 @@ export function applyEncounterEvent(
       if (!state.started) {
         throw new Error("encounter must be started before advancing a turn");
       }
+      assertValidInitiativeOrder(state);
 
       const activeIndex = state.initiativeOrder.indexOf(
         state.activeParticipantId ?? "",

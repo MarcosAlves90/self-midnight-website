@@ -4,7 +4,11 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "./encounter-state";
-import type { EncounterEvent, EncounterParticipant } from "./types";
+import type {
+  EncounterEvent,
+  EncounterParticipant,
+  EncounterState,
+} from "./types";
 
 const alice: EncounterParticipant = {
   id: "alice",
@@ -88,6 +92,21 @@ describe("encounter state", () => {
     );
     expect(state.participants["__proto__"]).toMatchObject({ id: "__proto__" });
     expect(state.participants.constructor).toMatchObject({ id: "constructor" });
+  });
+
+  it("rejects participants with inherited required fields", () => {
+    const inherited = Object.create({
+      id: "inherited",
+      label: "Inherited",
+      initiative: 10,
+    }) as EncounterParticipant;
+
+    expect(() =>
+      applyEncounterEvent(createEncounterState("scene-1"), {
+        type: "add-participant",
+        participant: inherited,
+      }),
+    ).toThrow("participant fields must be own properties");
   });
 
   it("uses zero as the missing tiebreaker", () => {
@@ -229,6 +248,32 @@ describe("encounter state", () => {
     ).toThrow(/started/);
   });
 
+  it("rejects an initiative order that does not match the roster", () => {
+    const inconsistent = {
+      ...createEncounterState("scene-1"),
+      participants: { alice },
+      initiativeOrder: ["ghost"],
+    } as EncounterState;
+
+    expect(() =>
+      apply(inconsistent, { type: "start-encounter" }),
+    ).toThrow("initiative order must match participants");
+  });
+
+  it("rejects an active cursor that is absent from the initiative order", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    const inconsistent = {
+      ...state,
+      activeParticipantId: "ghost",
+    } as EncounterState;
+
+    expect(() => apply(inconsistent, { type: "advance-turn" })).toThrow(
+      "active participant is not in initiative order",
+    );
+  });
+
   it("rejects null and undefined runtime events", () => {
     expect(() =>
       applyEncounterEvent(
@@ -242,6 +287,11 @@ describe("encounter state", () => {
         undefined as unknown as EncounterEvent,
       ),
     ).toThrow("encounter event must be an object");
+    expect(() =>
+      applyEncounterEvent(createEncounterState("scene-1"), {
+        type: "future-event",
+      } as unknown as EncounterEvent),
+    ).toThrow("encounter event type is invalid");
   });
 
   it("advances to the next participant", () => {
@@ -328,5 +378,24 @@ describe("encounter state", () => {
     expect(started.state.initiativeOrder).not.toBe(
       advanced.state.initiativeOrder,
     );
+  });
+
+  it("does not alias existing participants across transitions", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    const withBob = apply(state, {
+      type: "add-participant",
+      participant: bob,
+    }).state;
+
+    withBob.participants.alice.label = "Alterada";
+    expect(state.participants.alice.label).toBe("Alice");
+
+    const withoutBob = apply(withBob, {
+      type: "remove-participant",
+      participantId: "bob",
+    }).state;
+    withoutBob.participants.alice.label = "Alterada novamente";
+    expect(withBob.participants.alice.label).toBe("Alterada");
   });
 });
