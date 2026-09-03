@@ -12,7 +12,7 @@
 |---|---|---|
 | 1 | Composição atômica | complete |
 | 2 | API pública | complete |
-| 3 | Revisão, documentação e gates | not started |
+| 3 | Revisão, documentação e gates | complete |
 
 ## Decision log
 
@@ -26,6 +26,20 @@
 - Salvamentos resistidos retornam nenhum evento; itens inválidos posteriores nunca expõem um estado parcialmente aplicado.
 - `npm test -- --run src/modules/combat-consequences/domain/apply-saving-throw-consequences.test.ts`: 5 testes passaram.
 - `npm run type`: passou.
+
+## Task 3 review notes
+
+- Revisão local concluída: a composição reutiliza o adaptador singular, preserva a ordem declarada e mantém estados intermediários fora do contrato em caso de erro.
+- A documentação de gaps e backlog foi atualizada na base Obsidian em `6.1 [AI SYSTEM]`.
+
+## Task 3 result
+
+- `npm run type`: passou.
+- `npm run lint`: 0 erros; 4 warnings preexistentes em `block-navigation.js`, `prettify.js`, `sorter.js` e `eslint.config.mjs`.
+- `npm test -- --run`: 59 arquivos e 332 testes passaram.
+- `npm run build`: passou; 18 rotas geradas, com o warning já conhecido de edge runtime desabilitando static generation nessa página.
+- `git diff --check`: passou.
+- Revisão local: a implementação mantém a fonte única no adaptador singular, preserva a ordem declarada e não retorna estado parcial em falha.
 
 ## Task 2 result
 
