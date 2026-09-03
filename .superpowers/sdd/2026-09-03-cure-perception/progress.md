@@ -53,8 +53,8 @@ do modelo geral, mas a exceção específica de Cura à Distância é o modifica
 ## Publicação
 
 - Implementação inicial: commit `5eb010a` — `feat(power-uses): support Perception-range Cure`.
-- Correção de contrato: será registrada no commit funcional desta revisão.
-- Documentação/ledger da revisão: será registrada no commit documental desta fatia.
+- Correção de contrato: commit `3419099` — `fix(power-uses): align Perception Cure with modifier catalog`.
+- Documentação/ledger inicial: commit `5184ba3`; esta revisão documental será registrada no commit seguinte.
 - Destino: `release/general`; `origin/main` permanece em `3a1390c`.
 
 ## Gaps preservados
