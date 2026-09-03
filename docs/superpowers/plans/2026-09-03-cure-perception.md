@@ -26,14 +26,14 @@
 - Create: `src/modules/power-uses/domain/execute-power-cure-at-perception.test.ts`
 - Modify: `src/modules/power-uses/index.test.ts`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Cover successful perceived-target healing with one roller and one action,
 rejection of close range before rolling, rejection of `targetPerceived: false`,
 once-per-turn enforcement before a second roller, immutability, and public
 barrel exposure.
 
-- [ ] **Step 2: Run the focused test to verify RED**
+- [x] **Step 2: Run the focused test to verify RED**
 
 Run: `npm test -- --run src/modules/power-uses/domain/execute-power-cure-at-perception.test.ts src/modules/power-uses/index.test.ts`
 
@@ -47,20 +47,20 @@ exist yet.
 - Modify: `src/modules/power-uses/domain/execute-power-cure.ts`
 - Modify: `src/modules/power-uses/index.ts`
 
-- [ ] **Step 1: Add the explicit request/result types**
+- [x] **Step 1: Add the explicit request/result types**
 
 Define the `perception` evidence object with the literal `targetPerceived:
 true`, and define a result that exposes the evidence while retaining the
 existing `PowerCureUseResult` fields.
 
-- [ ] **Step 2: Validate and delegate**
+- [x] **Step 2: Validate and delegate**
 
 Require effective range `percepcao`, reject unsupported special combinations,
 check the existing once-per-turn guard before the first roller, and delegate
 the actual Cure resolution to `executePowerCureInternal` with the normal action
 consumer.
 
-- [ ] **Step 3: Run the focused test to verify GREEN**
+- [x] **Step 3: Run the focused test to verify GREEN**
 
 Run: `npm test -- --run src/modules/power-uses/domain/execute-power-cure-at-perception.test.ts src/modules/power-uses/index.test.ts`
 
@@ -76,23 +76,23 @@ Expected: PASS with no touch attack or second action.
 - Modify: `/Users/marcos.lopes/Documents/@black-water-v/_black/6. O Encontro das Eras/6.1 [AI SYSTEM]/Diário - 2026-09-02 - Investigação M&M.md`
 - Create: `.superpowers/sdd/2026-09-03-cure-perception/progress.md`
 
-- [ ] **Step 1: Run the full verification gate**
+- [x] **Step 1: Run the full verification gate**
 
 Run `npm test`, `npm run type`, `npm run lint`, `npm run build`, targeted
 Prettier checks and `git diff --check`; record exact results in the ledger.
 
-- [ ] **Step 2: Update Obsidian and SDD ledger**
+- [x] **Step 2: Update Obsidian and SDD ledger**
 
 Record the source rule, code evidence, invariants, explicit limits, test counts,
 commit hashes and the fact that `origin/main` remains unchanged.
 
-- [ ] **Step 3: Commit functional changes**
+- [x] **Step 3: Commit functional changes**
 
 ```bash
 git commit -m "feat(power-uses): support Perception-range Cure"
 ```
 
-- [ ] **Step 4: Commit documentation and push**
+- [x] **Step 4: Commit documentation and push**
 
 ```bash
 git commit -m "docs: publish Perception-range Cure ledger"
