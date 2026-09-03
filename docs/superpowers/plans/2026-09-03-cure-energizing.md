@@ -98,4 +98,4 @@ Verify `origin/release/general` points to the pushed commit and `origin/main` re
 - Obsidian coverage, gap, backlog, and diary notes were updated with Energizante's degree costs, backlash, and self-fatigue boundary.
 - SDD ledger: `.superpowers/sdd/2026-09-03-cure-energizing/progress.md`.
 - Functional commit: `a921fcb`.
-- Documentation commit and remote verification are recorded after publication.
+- Documentation commit: `f1c7ba3`; ledger commit: `0feb945`; `origin/release/general` was verified at `0feb945` and `origin/main` remained unchanged.

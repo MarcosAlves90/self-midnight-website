@@ -35,4 +35,5 @@ Ressurreição, Área, À Distância, Estabilizar, Persistente, Empático, disea
 ## Commits
 
 - `a921fcb feat(power-uses): support energizing cure`
-- Documentation and ledger publication: pending.
+- `f1c7ba3 docs: finalize energizing cure plan`
+- `0feb945 docs: publish energizing cure ledger`
