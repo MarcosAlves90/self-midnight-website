@@ -1,0 +1,244 @@
+import { describe, expect, it } from "vitest";
+
+import { applySessionEvent, createSessionState } from "./session-state";
+import type { ConditionInstance, SessionEvent } from "./types";
+
+const condition: ConditionInstance = {
+  id: "condition-instance-1",
+  participantId: "hero-1",
+  conditionId: "stunned",
+  label: "Atordoado",
+  components: ["action", "defense"],
+  source: "power-1",
+  duration: { kind: "rounds", remaining: 3 },
+  stage: 2,
+};
+
+describe("session state", () => {
+  it("creates an empty state without participants", () => {
+    expect(createSessionState()).toEqual({ participants: {} });
+  });
+
+  it("applies a condition while preserving its origin and details", () => {
+    const initial = createSessionState();
+    const event: SessionEvent = { type: "apply-condition", condition };
+
+    const result = applySessionEvent(initial, event);
+
+    expect(result).toEqual({
+      changed: true,
+      state: {
+        participants: {
+          "hero-1": {
+            conditions: [condition],
+            damage: 0,
+            fatigue: 0,
+          },
+        },
+      },
+    });
+    expect(initial).toEqual({ participants: {} });
+  });
+
+  it("allows two instances of the same condition to coexist", () => {
+    const first = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition,
+    });
+    const secondCondition: ConditionInstance = {
+      ...condition,
+      id: "condition-instance-2",
+      source: "power-2",
+      stage: 1,
+    };
+
+    const result = applySessionEvent(first.state, {
+      type: "apply-condition",
+      condition: secondCondition,
+    });
+
+    expect(result.state.participants["hero-1"].conditions).toEqual([
+      condition,
+      secondCondition,
+    ]);
+  });
+
+  it("removes an existing condition instance", () => {
+    const applied = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition,
+    });
+
+    const result = applySessionEvent(applied.state, {
+      type: "remove-condition",
+      participantId: "hero-1",
+      conditionInstanceId: condition.id,
+    });
+
+    expect(result.changed).toBe(true);
+    expect(result.state.participants["hero-1"].conditions).toEqual([]);
+  });
+
+  it("makes removing a missing condition idempotent", () => {
+    const initial = createSessionState();
+
+    const result = applySessionEvent(initial, {
+      type: "remove-condition",
+      participantId: "hero-1",
+      conditionInstanceId: "missing-condition",
+    });
+
+    expect(result.changed).toBe(false);
+    expect(result.state).toBe(initial);
+  });
+
+  it("creates a participant and accumulates damage and fatigue", () => {
+    const withDamage = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 2,
+      source: "attack-1",
+    });
+    const withFatigue = applySessionEvent(withDamage.state, {
+      type: "record-fatigue",
+      participantId: "hero-1",
+      amount: 1,
+      source: "power-1",
+    });
+    const result = applySessionEvent(withFatigue.state, {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 3,
+    });
+
+    expect(result.state.participants["hero-1"]).toEqual({
+      conditions: [],
+      damage: 5,
+      fatigue: 1,
+    });
+  });
+
+  it.each([
+    ["condition instance id", { ...condition, id: "" }],
+    ["participant id", { ...condition, participantId: "   " }],
+    ["condition id", { ...condition, conditionId: "" }],
+  ])("rejects an empty %s", (_field, invalidCondition) => {
+    expect(() =>
+      applySessionEvent(createSessionState(), {
+        type: "apply-condition",
+        condition: invalidCondition,
+      }),
+    ).toThrow("condition identifiers must not be empty");
+  });
+
+  it.each([[[]], [["action", "   "]]])(
+    "rejects invalid condition components",
+    (components) => {
+      expect(() =>
+        applySessionEvent(createSessionState(), {
+          type: "apply-condition",
+          condition: { ...condition, components },
+        }),
+      ).toThrow("condition components must contain non-empty values");
+    },
+  );
+
+  it.each([
+    ["zero", 0],
+    ["fractional", 1.5],
+  ])("rejects a %s condition stage", (_description, stage) => {
+    expect(() =>
+      applySessionEvent(createSessionState(), {
+        type: "apply-condition",
+        condition: { ...condition, stage },
+      }),
+    ).toThrow("condition stage must be a positive integer");
+  });
+
+  it.each([
+    ["negative", -1],
+    ["fractional", 1.5],
+  ])("rejects a %s rounds duration", (_description, remaining) => {
+    expect(() =>
+      applySessionEvent(createSessionState(), {
+        type: "apply-condition",
+        condition: {
+          ...condition,
+          duration: { kind: "rounds", remaining },
+        },
+      }),
+    ).toThrow("condition duration remaining must be a non-negative integer");
+  });
+
+  const invalidConsequenceAmounts: ReadonlyArray<
+    ["record-damage" | "record-fatigue", number]
+  > = [
+    ["record-damage", 0],
+    ["record-damage", -1],
+    ["record-damage", 1.5],
+    ["record-fatigue", 0],
+    ["record-fatigue", -1],
+    ["record-fatigue", 1.5],
+  ];
+
+  it.each(invalidConsequenceAmounts)(
+    "rejects invalid %s amounts",
+    (type, amount) => {
+      expect(() =>
+        applySessionEvent(createSessionState(), {
+          type,
+          participantId: "hero-1",
+          amount,
+        }),
+      ).toThrow("consequence amount must be a positive integer");
+    },
+  );
+
+  it("does not mutate the input state, event, or nested condition data", () => {
+    const initial = createSessionState();
+    const event: SessionEvent = {
+      type: "apply-condition",
+      condition: {
+        ...condition,
+        components: [...condition.components],
+      },
+    };
+
+    const applied = applySessionEvent(initial, event);
+    const recorded = applySessionEvent(applied.state, {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 2,
+    });
+    const removed = applySessionEvent(recorded.state, {
+      type: "remove-condition",
+      participantId: "hero-1",
+      conditionInstanceId: condition.id,
+    });
+
+    expect(initial).toEqual({ participants: {} });
+    expect(event).toEqual({
+      type: "apply-condition",
+      condition: {
+        ...condition,
+        components: [...condition.components],
+      },
+    });
+    expect(applied.state.participants["hero-1"]).toEqual({
+      conditions: [condition],
+      damage: 0,
+      fatigue: 0,
+    });
+    expect(removed.state.participants["hero-1"]).toEqual({
+      conditions: [],
+      damage: 2,
+      fatigue: 0,
+    });
+    expect(applied.state.participants["hero-1"].conditions[0]).not.toBe(
+      event.condition,
+    );
+    expect(
+      applied.state.participants["hero-1"].conditions[0].components,
+    ).not.toBe(event.condition.components);
+  });
+});
