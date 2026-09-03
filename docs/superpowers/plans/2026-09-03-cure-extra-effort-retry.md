@@ -23,13 +23,13 @@
 - Modify: `src/modules/extra-effort-uses/domain/types.ts`
 - Modify: `src/modules/power-uses/index.test.ts`
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 Cover successful retry, failed retry still consuming Esforço Extra, duplicate
 retry rejection, absent/foreign failure rejection, action preservation, and
 input immutability.
 
-- [ ] **Step 2: Run focused tests to verify RED**
+- [x] **Step 2: Run focused tests to verify RED**
 
 Expected: FAIL because the retry operation and `cure-retry` benefit do not yet
 exist.
@@ -45,17 +45,17 @@ exist.
 - Modify: `src/modules/session-state/domain/types.ts`
 - Modify: `src/modules/session-state/domain/session-state.ts`
 
-- [ ] **Step 1: Add retry action consumer and benefit**
+- [x] **Step 1: Add retry action consumer and benefit**
 
 Require the existing Cure marker for the current turn, then consume only the
 new action; add `cure-retry` to the validated Extra Effort benefits.
 
-- [ ] **Step 2: Add `executePowerCureRetry`**
+- [x] **Step 2: Add `executePowerCureRetry`**
 
 Validate the failed result and request identity, consume Esforço Extra, and
 delegate resolution through the existing executor internals.
 
-- [ ] **Step 3: Run focused tests to verify GREEN**
+- [x] **Step 3: Run focused tests to verify GREEN**
 
 Run the retry, Cure, encounter, session, and barrel tests.
 
@@ -69,15 +69,15 @@ Run the retry, Cure, encounter, session, and barrel tests.
 - Modify: `/Users/marcos.lopes/Documents/@black-water-v/_black/6. O Encontro das Eras/6.1 [AI SYSTEM]/Diário - 2026-09-02 - Investigação M&M.md`
 - Create: `.superpowers/sdd/2026-09-03-cure-extra-effort-retry/progress.md`
 
-- [ ] **Step 1: Run the full verification gate**
-- [ ] **Step 2: Update Obsidian and SDD ledger**
-- [ ] **Step 3: Commit functional changes**
+- [x] **Step 1: Run the full verification gate**
+- [x] **Step 2: Update Obsidian and SDD ledger**
+- [x] **Step 3: Commit functional changes**
 
 ```bash
 git commit -m "feat(power-uses): allow Cure retry with extra effort"
 ```
 
-- [ ] **Step 4: Commit documentation and push**
+- [x] **Step 4: Commit documentation and push**
 
 ```bash
 git commit -m "docs: publish Cure retry ledger"
