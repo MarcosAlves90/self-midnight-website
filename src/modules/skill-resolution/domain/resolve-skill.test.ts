@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  resolveChooseOneSkillCheck,
+  resolveChooseTwentySkillCheck,
   resolveRoutineSkillCheck,
   resolveSkillCheck,
 } from "./resolve-skill";
@@ -104,6 +106,55 @@ describe("resolveSkillCheck", () => {
     const before = structuredClone(skillCheck);
 
     resolveRoutineSkillCheck(skillCheck);
+
+    expect(skillCheck).toEqual(before);
+  });
+
+  it("allows choosing one when the bonus reaches target minus one", () => {
+    const result = resolveChooseOneSkillCheck({
+      ...skillCheck,
+      modifiers: [{ label: "Bônus", value: 14 }],
+      target: { label: "CD", value: 15, kind: "cd" },
+    });
+
+    expect(result.mode).toBe("choose-one");
+    expect(result.check.request.d20).toBe(1);
+    expect(result.check.total).toBe(15);
+    expect(result.check.outcome).toBe("success");
+  });
+
+  it("rejects choosing one when the total bonus is insufficient", () => {
+    expect(() =>
+      resolveChooseOneSkillCheck({
+        ...skillCheck,
+        modifiers: [{ label: "Bônus", value: 13 }],
+        target: { label: "CD", value: 15, kind: "cd" },
+      }),
+    ).toThrow("choose one requires total bonus of at least target minus one");
+  });
+
+  it("chooses twenty without consulting randomness", () => {
+    const random = vi.spyOn(Math, "random");
+
+    const result = resolveChooseTwentySkillCheck(skillCheck);
+
+    expect(random).not.toHaveBeenCalled();
+    expect(result.mode).toBe("choose-twenty");
+    expect(result.check.request.d20).toBe(20);
+    expect(result.check.total).toBe(23);
+
+    random.mockRestore();
+  });
+
+  it("does not mutate fixed-check requests", () => {
+    const before = structuredClone(skillCheck);
+
+    resolveChooseOneSkillCheck({
+      ...skillCheck,
+      modifiers: [{ label: "Bônus", value: 14 }],
+      target: { label: "CD", value: 15, kind: "cd" },
+    });
+    resolveChooseTwentySkillCheck(skillCheck);
 
     expect(skillCheck).toEqual(before);
   });

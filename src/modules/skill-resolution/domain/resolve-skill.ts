@@ -5,6 +5,8 @@ import {
   type D20Roller,
 } from "../../check-resolution";
 import type {
+  ChooseOneSkillCheckResolution,
+  ChooseTwentySkillCheckResolution,
   RoutineSkillCheckResolution,
   SkillCheckRequest,
   SkillCheckResolution,
@@ -118,4 +120,26 @@ export function resolveRoutineSkillCheck(
   const result = resolveSkillCheck(request, () => 10);
 
   return { ...result, mode: "routine" };
+}
+
+export function resolveChooseOneSkillCheck(
+  request: SkillCheckRequest,
+): ChooseOneSkillCheckResolution {
+  const result = resolveSkillCheck(request, () => 1);
+
+  if (result.check.modifierTotal < result.check.request.target.value - 1) {
+    throw new Error(
+      "choose one requires total bonus of at least target minus one",
+    );
+  }
+
+  return { ...result, mode: "choose-one" };
+}
+
+export function resolveChooseTwentySkillCheck(
+  request: SkillCheckRequest,
+): ChooseTwentySkillCheckResolution {
+  const result = resolveSkillCheck(request, () => 20);
+
+  return { ...result, mode: "choose-twenty" };
 }

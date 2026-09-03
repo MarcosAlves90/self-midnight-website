@@ -22,6 +22,14 @@ export interface RoutineSkillCheckResolution extends SkillCheckResolution {
   mode: "routine";
 }
 
+export interface ChooseOneSkillCheckResolution extends SkillCheckResolution {
+  mode: "choose-one";
+}
+
+export interface ChooseTwentySkillCheckResolution extends SkillCheckResolution {
+  mode: "choose-twenty";
+}
+
 export interface CharacterSkillCheckRequest {
   skillId: string;
   skills: readonly Skill[];
