@@ -671,4 +671,66 @@ describe("encounter state", () => {
       } as unknown as EncounterEvent),
     ).toThrow(/action type/);
   });
+
+  it("rejects incomplete, extra, or invalid action budgets before advancing", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+
+    expect(() =>
+      apply(
+        {
+          ...state,
+          actionsByParticipant: {
+            alice: { standard: 1, move: 1, free: 1 },
+            ghost: { standard: 1, move: 1, free: 1 },
+          },
+        },
+        { type: "advance-turn" },
+      ),
+    ).toThrow("action budgets must match participants");
+
+    expect(() =>
+      apply(
+        {
+          ...state,
+          actionsByParticipant: {
+            alice: { standard: 1, move: 1, free: 1 },
+            bob: { standard: -1, move: 1, free: 1 },
+          },
+        },
+        { type: "advance-turn" },
+      ),
+    ).toThrow("action budget is invalid");
+  });
+
+  it("does not mask invalid pre-start budgets when starting", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    const inconsistent = {
+      ...state,
+      actionsByParticipant: {
+        ghost: { standard: 1, move: 1, free: 1 },
+      },
+    } as EncounterState;
+
+    expect(() =>
+      apply(inconsistent, { type: "start-encounter" }),
+    ).toThrow("action budgets must be empty before starting");
+  });
+
+  it("starts a legacy pre-action state with a missing budget map", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    const legacy = { ...state, actionsByParticipant: undefined } as unknown as EncounterState;
+
+    const started = apply(legacy, { type: "start-encounter" }).state;
+
+    expect(started.actionsByParticipant.alice).toEqual({
+      standard: 1,
+      move: 1,
+      free: 1,
+    });
+  });
 });
