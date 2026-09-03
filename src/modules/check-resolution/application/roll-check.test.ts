@@ -5,11 +5,13 @@ import {
   resolveComparativeCheck,
   resolveOpposedCheck,
   resolveRoutineOpposedCheck,
+  resolveTeamworkCheck,
 } from "..";
 import type {
   ComparativeCheckRequest,
   OpposedCheckRequest,
   RoutineOpposedCheckRequest,
+  TeamworkCheckRequest,
 } from "..";
 
 const request = {
@@ -72,5 +74,14 @@ describe("rollCheck", () => {
     };
 
     expect(resolveComparativeCheck(comparative).winner).toBe("first");
+  });
+
+  it("exposes teamwork checks from the public module boundary", () => {
+    const teamwork: TeamworkCheckRequest = {
+      leader: request,
+      helpers: [],
+    };
+
+    expect(resolveTeamworkCheck(teamwork, () => 10).totalHelperBonus).toBe(0);
   });
 });

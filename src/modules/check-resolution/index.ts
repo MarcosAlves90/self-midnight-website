@@ -3,6 +3,7 @@ export {
   resolveComparativeCheck,
   resolveOpposedCheck,
   resolveRoutineOpposedCheck,
+  resolveTeamworkCheck,
 } from "./domain/resolve-check";
 export { rollCheck } from "./application/roll-check";
 export type {
@@ -23,5 +24,9 @@ export type {
   RoutineOpposedCheckRequest,
   RoutineOpposedCheckResolution,
   RoutineOpposedSideResolution,
+  TeamworkCheckRequest,
+  TeamworkCheckResolution,
+  TeamworkHelperRequest,
+  TeamworkHelperResolution,
 } from "./domain/types";
 export type { D20Roller } from "./application/roll-check";
