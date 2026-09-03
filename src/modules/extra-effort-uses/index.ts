@@ -15,6 +15,11 @@ export type {
   ExtraEffortPowerStuntRequest,
   ExtraEffortPowerStuntResult,
 } from "./domain/types";
+export { executeExtraEffortSave } from "./domain/execute-extra-effort-save";
+export type {
+  ExtraEffortSaveRequest,
+  ExtraEffortSaveResult,
+} from "./domain/types";
 export { executeExtraEffortReroll } from "./domain/execute-extra-effort-reroll";
 export type {
   ExtraEffortRerollRequest,

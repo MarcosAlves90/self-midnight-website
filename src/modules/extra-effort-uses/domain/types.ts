@@ -2,6 +2,10 @@ import type {
   D20Roller,
   RerollCheckResolution,
 } from "../../check-resolution";
+import type {
+  SavingThrowRequest,
+  SavingThrowResolution,
+} from "../../combat-resolution";
 import type { SessionEvent, SessionState } from "../../session-state";
 import type {
   CheckKind,
@@ -73,6 +77,19 @@ export interface ExtraEffortPowerStuntResult {
   effectId: string;
   effect: PowerEffectProfile;
   expires: "end-of-scene-or-effect-duration";
+  session: SessionState;
+  event: Extract<SessionEvent, { type: "use-extra-effort" }>;
+}
+
+export interface ExtraEffortSaveRequest {
+  participantId: string;
+  turnKey: string;
+  savingThrow: SavingThrowRequest;
+}
+
+export interface ExtraEffortSaveResult {
+  request: ExtraEffortSaveRequest;
+  resolution: SavingThrowResolution;
   session: SessionState;
   event: Extract<SessionEvent, { type: "use-extra-effort" }>;
 }

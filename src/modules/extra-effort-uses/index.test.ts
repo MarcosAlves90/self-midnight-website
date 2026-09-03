@@ -8,6 +8,7 @@ import {
   executeExtraEffortPower,
   executeExtraEffortPowerStunt,
   executeExtraEffortReroll,
+  executeExtraEffortSave,
 } from ".";
 import type {
   ExtraEffortActionRequest,
@@ -15,6 +16,7 @@ import type {
   ExtraEffortPowerRequest,
   ExtraEffortPowerStuntRequest,
   ExtraEffortRerollRequest,
+  ExtraEffortSaveRequest,
 } from ".";
 import { resolveCheck } from "../check-resolution";
 import type { Power } from "../powers";
@@ -188,5 +190,30 @@ describe("extra-effort-uses public barrel", () => {
 
     expect(result.effect.effectId).toBe("affliction-1");
     expect(result.alternativePowerId).toBe("power-1-alt");
+  });
+
+  it("exports the save benefit without consuming an encounter action", () => {
+    const request: ExtraEffortSaveRequest = {
+      participantId: "hero-1",
+      turnKey: "round-1:hero-1",
+      savingThrow: {
+        attackerId: "villain-1",
+        targetId: "hero-1",
+        effectId: "stun-1",
+        save: "fortitude",
+        modifiers: [],
+        difficulty: { label: "CD", value: 15, kind: "cd" },
+      },
+    };
+    const session = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+
+    const result = executeExtraEffortSave(session, request, () => 20);
+
+    expect(result.resolution.outcome).toBe("resisted");
+    expect(result.event.benefit).toBe("save");
   });
 });
