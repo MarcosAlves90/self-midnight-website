@@ -1,0 +1,106 @@
+import type { D20Roller } from "../../check-resolution";
+import type {
+  EncounterActionType,
+  EncounterState,
+} from "../../encounter-state";
+import {
+  executeSavingThrow,
+  type SavingThrowExecutionResult,
+} from "../../combat-actions";
+import type {
+  SavingThrowKind,
+  SavingThrowRequest,
+} from "../../combat-resolution";
+import type { CheckModifier, CheckTarget } from "../../check-resolution";
+import type { Power } from "../../powers";
+import { getPowerEffect } from "./power-use-validation";
+
+export interface PowerSavingThrowRule {
+  effectId: string;
+  actionType: EncounterActionType;
+  save: SavingThrowKind;
+}
+
+export interface PowerSavingThrowUseRequest {
+  power: Power;
+  actorId: string;
+  targetId: string;
+  rule: PowerSavingThrowRule;
+  modifiers: readonly CheckModifier[];
+  difficulty: CheckTarget & { kind: "cd" };
+}
+
+export interface PowerSavingThrowUseResult {
+  request: PowerSavingThrowUseRequest;
+  powerId: string;
+  effectId: string;
+  execution: SavingThrowExecutionResult;
+}
+
+function assertNonEmpty(value: unknown, message: string): void {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+}
+
+function assertOwnProperties(
+  value: object,
+  fields: readonly string[],
+  message: string,
+): void {
+  if (fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))) {
+    throw new Error(message);
+  }
+}
+
+function validateRequest(request: PowerSavingThrowUseRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("power saving throw use request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["power", "actorId", "targetId", "rule", "modifiers", "difficulty"],
+    "power saving throw use request fields must be own properties",
+  );
+  assertNonEmpty(request.actorId, "power saving throw actor id must not be empty");
+  assertNonEmpty(request.targetId, "power saving throw target id must not be empty");
+  if (typeof request.rule !== "object" || request.rule === null) {
+    throw new Error("power saving throw rule must be an object");
+  }
+  assertOwnProperties(
+    request.rule,
+    ["effectId", "actionType", "save"],
+    "power saving throw rule fields must be own properties",
+  );
+  assertNonEmpty(request.rule.effectId, "power effect id must not be empty");
+}
+
+export function executePowerSavingThrow(
+  encounter: EncounterState,
+  request: PowerSavingThrowUseRequest,
+  rollD20?: D20Roller,
+): PowerSavingThrowUseResult {
+  validateRequest(request);
+  getPowerEffect(request.power, request.rule.effectId);
+
+  const savingThrow: SavingThrowRequest = {
+    attackerId: request.actorId,
+    targetId: request.targetId,
+    effectId: request.rule.effectId,
+    save: request.rule.save,
+    modifiers: request.modifiers,
+    difficulty: request.difficulty,
+  };
+  const execution = executeSavingThrow(
+    encounter,
+    { savingThrow, actionType: request.rule.actionType },
+    rollD20,
+  );
+
+  return {
+    request,
+    powerId: request.power.id,
+    effectId: request.rule.effectId,
+    execution,
+  };
+}

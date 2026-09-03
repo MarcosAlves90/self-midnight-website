@@ -7,6 +7,7 @@ import type { D20Roller } from "../../check-resolution";
 import type { EncounterActionType, EncounterState } from "../../encounter-state";
 import type { Power } from "../../powers";
 import type { CheckModifier, CheckTarget } from "../../check-resolution";
+import { getPowerEffect } from "./power-use-validation";
 
 export interface PowerAttackRule {
   effectId: string;
@@ -45,30 +46,6 @@ function assertOwnProperties(
   }
 }
 
-function validatePower(power: Power): void {
-  if (typeof power !== "object" || power === null) {
-    throw new Error("power must be an object");
-  }
-  assertOwnProperties(power, ["id", "effects"], "power fields must be own properties");
-  assertNonEmpty(power.id, "power id must not be empty");
-  if (!Array.isArray(power.effects)) {
-    throw new Error("power effects must be a list");
-  }
-
-  const effectIds = new Set<string>();
-  for (const effect of power.effects) {
-    if (typeof effect !== "object" || effect === null) {
-      throw new Error("power effect must be an object");
-    }
-    assertOwnProperties(effect, ["id"], "power effect fields must be own properties");
-    assertNonEmpty(effect.id, "power effect id must not be empty");
-    if (effectIds.has(effect.id)) {
-      throw new Error("power effect id must be unique");
-    }
-    effectIds.add(effect.id);
-  }
-}
-
 function validateRequest(request: PowerAttackUseRequest): void {
   if (typeof request !== "object" || request === null) {
     throw new Error("power attack use request must be an object");
@@ -78,7 +55,6 @@ function validateRequest(request: PowerAttackUseRequest): void {
     ["power", "actorId", "targetId", "rule", "modifiers", "targetDefense"],
     "power attack use request fields must be own properties",
   );
-  validatePower(request.power);
   assertNonEmpty(request.actorId, "power attack actor id must not be empty");
   assertNonEmpty(request.targetId, "power attack target id must not be empty");
   if (typeof request.rule !== "object" || request.rule === null) {
@@ -98,9 +74,7 @@ export function executePowerAttack(
   rollD20?: D20Roller,
 ): PowerAttackUseResult {
   validateRequest(request);
-  if (!request.power.effects.some((effect) => effect.id === request.rule.effectId)) {
-    throw new Error("power effect was not found");
-  }
+  getPowerEffect(request.power, request.rule.effectId);
 
   const attack: AttackRequest = {
     attackerId: request.actorId,
