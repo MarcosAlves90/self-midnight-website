@@ -71,7 +71,7 @@ function validateResolution(resolution: SavingThrowResolution): void {
   }
 }
 
-function validateRules(
+export function validateSavingThrowConsequenceRules(
   rules: readonly SavingThrowConsequenceRule[],
 ): void {
   if (!Array.isArray(rules) || rules.length === 0) {
@@ -108,7 +108,7 @@ export function selectSavingThrowConsequences(
   rules: readonly SavingThrowConsequenceRule[],
 ): SavingThrowConsequenceSelection {
   validateResolution(resolution);
-  validateRules(rules);
+  validateSavingThrowConsequenceRules(rules);
 
   if (resolution.outcome === "resisted") {
     return { resolution, rule: null, consequences: [] };
