@@ -29,7 +29,13 @@ const CURE_DIFFICULTY = {
   value: 10,
   kind: "cd" as const,
 };
+const RESURRECTION_DIFFICULTY = {
+  label: "CD de Ressurreição",
+  value: 20,
+  kind: "cd" as const,
+};
 const DAMAGE_RESISTANCE_SOURCE = "damage-resistance";
+const RESURRECTION_MODIFIER_ID = "ressurreicao";
 const DAMAGE_CONDITION_ORDER = [
   "moribundo",
   "incapacitado",
@@ -66,6 +72,13 @@ export interface PowerCureUseRequest {
   targetId: string;
   rule: PowerCureRule;
   modifiers: readonly CheckModifier[];
+  minutesSinceDeath?: number;
+}
+
+export interface PowerCureResurrectionResult {
+  status: "restored" | "failed";
+  minutesSinceDeath: number;
+  retryRequiresExtraEffort: boolean;
 }
 
 export interface PowerCureUseResult {
@@ -79,6 +92,7 @@ export interface PowerCureUseResult {
   session: SessionState;
   events: readonly SessionEvent[];
   healed: number;
+  resurrection: PowerCureResurrectionResult | null;
 }
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -125,6 +139,13 @@ function validateRequest(request: PowerCureUseRequest): void {
   if (!Array.isArray(request.modifiers)) {
     throw new Error("power cure modifiers must be a list");
   }
+  if (
+    request.minutesSinceDeath !== undefined &&
+    (!Number.isFinite(request.minutesSinceDeath) ||
+      request.minutesSinceDeath < 0)
+  ) {
+    throw new Error("resurrection minutes since death must be non-negative");
+  }
 }
 
 function hasParticipant(session: SessionState, participantId: string): boolean {
@@ -153,12 +174,20 @@ function getDamageConditions(
     );
 }
 
-function hasEnergizingExtra(power: Power, effectId: string): boolean {
+function hasPowerModifier(
+  power: Power,
+  effectId: string,
+  modifierId: string,
+): boolean {
   return power.modifiers.some((modifier) => {
-    if (modifier.modifierId !== ENERGIZING_MODIFIER_ID) return false;
+    if (modifier.modifierId !== modifierId) return false;
     const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
     return appliesTo === undefined || appliesTo.includes(effectId);
   });
+}
+
+function hasEnergizingExtra(power: Power, effectId: string): boolean {
+  return hasPowerModifier(power, effectId, ENERGIZING_MODIFIER_ID);
 }
 
 function getFatigueConditions(
@@ -234,6 +263,15 @@ function getNextSessionInstanceId(
   return id;
 }
 
+function getMortoCondition(
+  session: SessionState,
+  participantId: string,
+): ConditionInstance | undefined {
+  return session.participants[participantId]?.conditions.find(
+    (condition) => condition.conditionId === "morto",
+  );
+}
+
 function removeConditionEvent(condition: ConditionInstance): SessionEvent {
   return {
     type: "remove-condition",
@@ -247,6 +285,91 @@ function removeModifierEvent(modifier: TemporaryModifier): SessionEvent {
     type: "remove-temporary-modifier",
     participantId: modifier.participantId,
     modifierId: modifier.id,
+  };
+}
+
+function restoreMortoCondition(
+  session: SessionState,
+  condition: ConditionInstance,
+): { state: SessionState; events: readonly SessionEvent[] } {
+  const removeEvent = removeConditionEvent(condition);
+  const removed = applySessionEvent(session, removeEvent);
+  const restoredCondition = { ...condition };
+  delete restoredCondition.failureDegrees;
+  restoredCondition.conditionId = "incapacitado";
+  restoredCondition.label = "Incapacitado";
+  restoredCondition.duration = { kind: "until-recovery" };
+  const applyEvent: Extract<SessionEvent, { type: "apply-condition" }> = {
+    type: "apply-condition",
+    condition: restoredCondition,
+  };
+  const applied = applySessionEvent(removed.state, applyEvent);
+  return {
+    state: applied.state,
+    events: [removeEvent, applyEvent],
+  };
+}
+
+function executeResurrection(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerCureUseRequest,
+  effect: PowerEffectProfile,
+  deadCondition: ConditionInstance,
+  minutesSinceDeath: number,
+  rollD20: D20Roller | undefined,
+): PowerCureUseResult {
+  const resolution = rollCheck(
+    {
+      kind: "pericia",
+      modifiers: [{ label: "Cura", value: effect.rank }, ...request.modifiers],
+      target: RESURRECTION_DIFFICULTY,
+    },
+    rollD20,
+  );
+  const consumed = consumeEncounterAction(
+    encounter,
+    request.actorId,
+    request.rule.actionType,
+  );
+
+  if (resolution.outcome === "failure") {
+    return {
+      request,
+      powerId: request.power.id,
+      effectId: effect.effectId,
+      effect,
+      resolution,
+      encounter: consumed.encounter,
+      action: consumed.action,
+      session,
+      events: [],
+      healed: 0,
+      resurrection: {
+        status: "failed",
+        minutesSinceDeath,
+        retryRequiresExtraEffort: true,
+      },
+    };
+  }
+
+  const restored = restoreMortoCondition(session, deadCondition);
+  return {
+    request,
+    powerId: request.power.id,
+    effectId: effect.effectId,
+    effect,
+    resolution,
+    encounter: consumed.encounter,
+    action: consumed.action,
+    session: restored.state,
+    events: restored.events,
+    healed: 1,
+    resurrection: {
+      status: "restored",
+      minutesSinceDeath,
+      retryRequiresExtraEffort: false,
+    },
   };
 }
 
@@ -266,6 +389,35 @@ export function executePowerCure(
   }
   if (!hasParticipant(session, request.targetId)) {
     throw new Error("power cure target must be a session participant");
+  }
+  const resurrection = hasPowerModifier(
+    request.power,
+    request.rule.effectId,
+    RESURRECTION_MODIFIER_ID,
+  );
+  const deadCondition = getMortoCondition(session, request.targetId);
+  if (deadCondition !== undefined) {
+    if (!resurrection) {
+      throw new Error("power cure requires ressurreicao to restore morto");
+    }
+    if (request.minutesSinceDeath === undefined) {
+      throw new Error("resurrection minutes since death are required");
+    }
+    if (request.minutesSinceDeath >= effect.rank) {
+      throw new Error("resurrection target is outside rank window");
+    }
+    return executeResurrection(
+      encounter,
+      session,
+      request,
+      effect,
+      deadCondition,
+      request.minutesSinceDeath,
+      rollD20,
+    );
+  }
+  if (request.minutesSinceDeath !== undefined) {
+    throw new Error("resurrection requires a morto target");
   }
   const energizing = hasEnergizingExtra(request.power, request.rule.effectId);
   const includeFatigue = energizing && request.actorId !== request.targetId;
@@ -299,6 +451,7 @@ export function executePowerCure(
       session,
       events: [],
       healed: 0,
+      resurrection: null,
     };
   }
 
@@ -377,5 +530,6 @@ export function executePowerCure(
     session: nextSession,
     events,
     healed,
+    resurrection: null,
   };
 }

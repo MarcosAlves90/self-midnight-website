@@ -56,6 +56,7 @@ export type {
 export { executePowerCure } from "./domain/execute-power-cure";
 export type {
   PowerCureRule,
+  PowerCureResurrectionResult,
   PowerCureUseRequest,
   PowerCureUseResult,
 } from "./domain/execute-power-cure";

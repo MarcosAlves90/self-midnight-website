@@ -65,6 +65,24 @@ const energizingCurePower: Power = {
   modifiers: [energizante],
 };
 
+const ressurreicao: ModifierInstance = {
+  id: "modifier-ressurreicao-1",
+  modifierId: "ressurreicao",
+  modifier: {
+    id: "ressurreicao",
+    name: "Ressurreição",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["cura"],
+    description: "Permite restaurar a vida dos mortos.",
+  },
+};
+
+const resurrectionCurePower: Power = {
+  ...curePower,
+  modifiers: [ressurreicao],
+};
+
 const powerWithDamage: Power = {
   ...curePower,
   effects: [cureEffect, damageEffect],
@@ -100,7 +118,8 @@ function applyCondition(
     label: string;
     duration?:
       | { kind: "until-recovery" }
-      | { kind: "turns"; remaining: number };
+      | { kind: "turns"; remaining: number }
+      | { kind: "permanent" };
   },
 ): SessionState {
   return applySessionEvent(state, {
@@ -203,7 +222,123 @@ function sessionWithFatigue(
   });
 }
 
+function sessionWithDead(): SessionState {
+  let session = applyCondition(createSessionState(), {
+    id: "actor-condition-1",
+    participantId: "hero-1",
+    conditionId: "alerta",
+    label: "Alerta",
+  });
+  return applyCondition(session, {
+    id: "dead-1",
+    participantId: "hero-2",
+    conditionId: "morto",
+    label: "Morto",
+    duration: { kind: "permanent" },
+  });
+}
+
 describe("executePowerCure", () => {
+  it("rejects a dead target without the Ressurreição extra", () => {
+    const rollD20 = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerCure(
+        createStartedEncounter(),
+        sessionWithDead(),
+        request,
+        rollD20,
+      ),
+    ).toThrow("power cure requires ressurreicao to restore morto");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("requires an explicit and valid time-since-death window", () => {
+    const rollD20 = vi.fn(() => 20);
+    const resurrectionRequest = {
+      ...request,
+      power: resurrectionCurePower,
+    };
+
+    expect(() =>
+      executePowerCure(
+        createStartedEncounter(),
+        sessionWithDead(),
+        resurrectionRequest,
+        rollD20,
+      ),
+    ).toThrow("resurrection minutes since death are required");
+    expect(rollD20).not.toHaveBeenCalled();
+
+    expect(() =>
+      executePowerCure(
+        createStartedEncounter(),
+        sessionWithDead(),
+        { ...resurrectionRequest, minutesSinceDeath: 5 },
+        rollD20,
+      ),
+    ).toThrow("resurrection target is outside rank window");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("restores a dead target as Incapacitado with a successful CD 20 check", () => {
+    const result = executePowerCure(
+      createStartedEncounter(),
+      sessionWithDead(),
+      {
+        ...request,
+        power: resurrectionCurePower,
+        minutesSinceDeath: 4,
+      },
+      () => 15,
+    );
+
+    expect(result.resolution.request.target).toEqual({
+      label: "CD de Ressurreição",
+      value: 20,
+      kind: "cd",
+    });
+    expect(result.resurrection).toEqual({
+      status: "restored",
+      minutesSinceDeath: 4,
+      retryRequiresExtraEffort: false,
+    });
+    expect(result.healed).toBe(1);
+    expect(result.events).toHaveLength(2);
+    expect(result.session.participants["hero-2"].conditions).toMatchObject([
+      {
+        id: "dead-1",
+        conditionId: "incapacitado",
+        label: "Incapacitado",
+        duration: { kind: "until-recovery" },
+      },
+    ]);
+  });
+
+  it("consumes the action but leaves the dead target unchanged after a failed resurrection", () => {
+    const session = sessionWithDead();
+    const result = executePowerCure(
+      createStartedEncounter(),
+      session,
+      {
+        ...request,
+        power: resurrectionCurePower,
+        minutesSinceDeath: 4,
+      },
+      () => 10,
+    );
+
+    expect(result.resurrection).toEqual({
+      status: "failed",
+      minutesSinceDeath: 4,
+      retryRequiresExtraEffort: true,
+    });
+    expect(result.healed).toBe(0);
+    expect(result.events).toEqual([]);
+    expect(result.session).toEqual(session);
+    expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+  });
+
   it("rejects fatigue recovery when Energizante is not selected", () => {
     const rollD20 = vi.fn(() => 20);
 
@@ -360,6 +495,7 @@ describe("executePowerCure", () => {
     ]);
     expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
     expect(result.session.participants["hero-2"].conditions).toEqual([]);
+    expect(result.resurrection).toBeNull();
   });
 
   it("removes worse damage conditions before damage-resistance penalties", () => {
