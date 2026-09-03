@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { rollCheck } from "./roll-check";
-import { resolveOpposedCheck } from "..";
-import type { OpposedCheckRequest } from "../domain/types";
+import { resolveOpposedCheck, resolveRoutineOpposedCheck } from "..";
+import type {
+  OpposedCheckRequest,
+  RoutineOpposedCheckRequest,
+} from "..";
 
 const request = {
   kind: "pericia" as const,
@@ -44,5 +47,16 @@ describe("rollCheck", () => {
     expect(
       resolveOpposedCheck(opposed, () => 10).winner,
     ).toBe("first");
+  });
+
+  it("exposes routine opposed checks from the public module boundary", () => {
+    const routine: RoutineOpposedCheckRequest = {
+      active: { label: "Furtividade", kind: "pericia", modifiers: [{ label: "Furtividade", value: 5 }] },
+      routine: { label: "Percepção", kind: "pericia", modifiers: [{ label: "Percepção", value: 4 }] },
+    };
+
+    expect(resolveRoutineOpposedCheck(routine, () => 10).routine.total).toBe(
+      14,
+    );
   });
 });

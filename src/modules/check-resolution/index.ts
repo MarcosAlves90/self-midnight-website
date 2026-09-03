@@ -1,4 +1,8 @@
-export { resolveCheck, resolveOpposedCheck } from "./domain/resolve-check";
+export {
+  resolveCheck,
+  resolveOpposedCheck,
+  resolveRoutineOpposedCheck,
+} from "./domain/resolve-check";
 export { rollCheck } from "./application/roll-check";
 export type {
   CheckKind,
@@ -11,5 +15,8 @@ export type {
   OpposedCheckSideRequest,
   OpposedCheckTieBreak,
   ResolutionResult,
+  RoutineOpposedCheckRequest,
+  RoutineOpposedCheckResolution,
+  RoutineOpposedSideResolution,
 } from "./domain/types";
 export type { D20Roller } from "./application/roll-check";
