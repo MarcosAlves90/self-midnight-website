@@ -12,13 +12,27 @@
 |---|---|---|
 | 1 | Integração de domínio | complete |
 | 2 | API pública | complete |
-| 3 | Revisão, documentação e gates | not started |
+| 3 | Revisão, documentação e gates | complete |
 
 ## Decision log
 
 - A tabela é fornecida pelo chamador e continua separada do catálogo do `Power`.
 - Resolução, seleção e aplicação são três etapas compostas por módulos já testados.
 - Falha estrutural da tabela deve ser detectada antes de rolar; consequência inválida é rejeitada pelo aplicador sem mutar entradas.
+
+## Task 3 review notes
+
+- Revisão local concluída: a integração valida a tabela antes do roller, delega seleção/aplicação aos módulos existentes e mantém no-op explícito.
+- As notas Obsidian de combate, poderes e backlog foram atualizadas em `6.1 [AI SYSTEM]`.
+
+## Task 3 result
+
+- `npm run type`: passou.
+- `npm run lint`: 0 erros; 4 warnings preexistentes em `block-navigation.js`, `prettify.js`, `sorter.js` e `eslint.config.mjs`.
+- `npm test -- --run`: 64 arquivos e 369 testes passaram.
+- `npm run build`: passou; 18 rotas geradas, com o warning já conhecido de edge runtime desabilitando static generation nessa página.
+- `git diff --check`: passou.
+- Revisão local: a tabela é validada antes do roller, a seleção é explícita e a aplicação usa o compositor plural sem duplicação.
 
 ## Task 1 result
 
