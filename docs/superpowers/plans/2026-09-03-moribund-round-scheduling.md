@@ -79,26 +79,26 @@ Expected: all focused tests pass.
 - Modify: `/Users/marcos.lopes/Documents/@black-water-v/_black/6. O Encontro das Eras/6.1 [AI SYSTEM]/Diário - 2026-09-02 - Investigação M&M.md`
 - Create: `.superpowers/sdd/2026-09-03-moribund-round-scheduling/progress.md`
 
-- [ ] **Step 1: Run the full verification gate**
+- [x] **Step 1: Run the full verification gate**
 
 Run sequentially: `npm test`, `npm run type`, `npm run lint`, `npx prettier --check src/modules/encounter-session-state/domain/advance-encounter-turn.ts src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts`, `npm run build`, and `git diff --check`.
 
-- [ ] **Step 2: Update Obsidian**
+- [x] **Step 2: Update Obsidian**
 
 Record the book timing, explicit schedule contract, deterministic ordering, no-op legacy path, test counts, commit hashes, and remaining immediate-check/authorization/history/UI gaps. Update coverage from “agendamento por rodada” to “agendamento explícito por rodada”.
 
-- [ ] **Step 3: Complete SDD artifacts**
+- [x] **Step 3: Complete SDD artifacts**
 
 Mark the plan complete and record exact verification outcomes, including pre-existing lint warnings.
 
-- [ ] **Step 4: Commit functional changes**
+- [x] **Step 4: Commit functional changes**
 
 ```bash
 git add src/modules/encounter-session-state docs/superpowers/specs/2026-09-03-moribund-round-scheduling-design.md docs/superpowers/plans/2026-09-03-moribund-round-scheduling.md
 git commit -m "feat(encounter): schedule moribund round checks"
 ```
 
-- [ ] **Step 5: Commit documentation and push**
+- [x] **Step 5: Commit documentation and push**
 
 ```bash
 git add -f .superpowers/sdd/2026-09-03-moribund-round-scheduling/progress.md
@@ -108,3 +108,11 @@ git push origin release/general
 ```
 
 Verify `origin/release/general` points to the pushed commit and `origin/main` remains unchanged.
+
+## Completion evidence
+
+- Full gate passed on 2026-09-03: `npm test` (108 files/693 tests), `npm run type`, `npm run lint` (0 errors/4 pre-existing warnings), Prettier check, `npm run build`, and `git diff --check`.
+- Obsidian coverage, gap, backlog, and diary notes were updated with the explicit schedule contract and remaining boundaries.
+- SDD ledger: `.superpowers/sdd/2026-09-03-moribund-round-scheduling/progress.md`.
+- Functional commit: `201c863`.
+- Documentation commit and remote verification are recorded after publication.
