@@ -6,6 +6,7 @@ import {
   applyAfflictionStage,
   applySavingThrowConsequence,
   applySavingThrowConsequences,
+  selectSavingThrowConsequences,
   type SavingThrowConsequence,
 } from ".";
 import type { AfflictionStage } from ".";
@@ -106,5 +107,25 @@ describe("combat-consequences public API", () => {
     );
 
     expect(result.events).toHaveLength(2);
+  });
+
+  it("exposes consequence table selection through the module barrel", () => {
+    const resolution = resolveSavingThrow(
+      {
+        attackerId: "villain-1",
+        targetId: "hero-1",
+        effectId: "affliction-1",
+        save: "fortitude",
+        modifiers: [],
+        difficulty: { label: "CD", value: 15, kind: "cd" },
+      },
+      () => 10,
+    );
+
+    const result = selectSavingThrowConsequences(resolution, [
+      { failureDegree: 1, consequences: [{ kind: "damage", amount: 1 }] },
+    ]);
+
+    expect(result.rule?.failureDegree).toBe(1);
   });
 });

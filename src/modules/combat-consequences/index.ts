@@ -16,3 +16,10 @@ export type {
 export type {
   SavingThrowConsequencesResult,
 } from "./domain/apply-saving-throw-consequences";
+export {
+  selectSavingThrowConsequences,
+} from "./domain/select-saving-throw-consequences";
+export type {
+  SavingThrowConsequenceRule,
+  SavingThrowConsequenceSelection,
+} from "./domain/select-saving-throw-consequences";
