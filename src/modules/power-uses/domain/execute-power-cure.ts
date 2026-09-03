@@ -36,6 +36,16 @@ const DAMAGE_CONDITION_ORDER = [
   "abatido",
   "tonto",
 ] as const;
+const ENERGIZING_MODIFIER_ID = "energizante";
+const ENERGIZING_SOURCE = "cure:energizante";
+const FATIGUE_CONDITION_ORDER = ["exausto", "fatigado"] as const;
+const FATIGUE_CONDITION_COST: Record<
+  (typeof FATIGUE_CONDITION_ORDER)[number],
+  number
+> = {
+  exausto: 2,
+  fatigado: 1,
+};
 const CURE_ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
   "move",
@@ -43,6 +53,7 @@ const CURE_ACTION_TYPES: readonly EncounterActionType[] = [
 ];
 
 type DamageConditionId = (typeof DAMAGE_CONDITION_ORDER)[number];
+type FatigueConditionId = (typeof FATIGUE_CONDITION_ORDER)[number];
 
 export interface PowerCureRule {
   effectId: string;
@@ -142,6 +153,36 @@ function getDamageConditions(
     );
 }
 
+function hasEnergizingExtra(power: Power, effectId: string): boolean {
+  return power.modifiers.some((modifier) => {
+    if (modifier.modifierId !== ENERGIZING_MODIFIER_ID) return false;
+    const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
+    return appliesTo === undefined || appliesTo.includes(effectId);
+  });
+}
+
+function getFatigueConditions(
+  session: SessionState,
+  participantId: string,
+): readonly ConditionInstance[] {
+  const conditions = session.participants[participantId]?.conditions ?? [];
+  return [...conditions]
+    .filter((condition) =>
+      FATIGUE_CONDITION_ORDER.includes(
+        condition.conditionId as FatigueConditionId,
+      ),
+    )
+    .sort(
+      (left, right) =>
+        FATIGUE_CONDITION_ORDER.indexOf(
+          left.conditionId as FatigueConditionId,
+        ) -
+        FATIGUE_CONDITION_ORDER.indexOf(
+          right.conditionId as FatigueConditionId,
+        ),
+    );
+}
+
 function isDamageResistancePenalty(modifier: TemporaryModifier): boolean {
   return (
     modifier.source === DAMAGE_RESISTANCE_SOURCE &&
@@ -163,11 +204,34 @@ function getDamageResistancePenalties(
 function hasRecoverableDamage(
   session: SessionState,
   participantId: string,
+  includeFatigue: boolean,
 ): boolean {
   return (
     getDamageConditions(session, participantId).length > 0 ||
-    getDamageResistancePenalties(session, participantId).length > 0
+    getDamageResistancePenalties(session, participantId).length > 0 ||
+    (includeFatigue && getFatigueConditions(session, participantId).length > 0)
   );
+}
+
+function getNextSessionInstanceId(
+  state: SessionState,
+  participantId: string,
+): string {
+  const ids = new Set<string>();
+  for (const participant of Object.values(state.participants)) {
+    for (const condition of participant.conditions) ids.add(condition.id);
+    for (const modifier of participant.temporaryModifiers ?? []) {
+      ids.add(modifier.id);
+    }
+  }
+
+  let index = 1;
+  let id = `${ENERGIZING_SOURCE}:${participantId}:${index}`;
+  while (ids.has(id)) {
+    index += 1;
+    id = `${ENERGIZING_SOURCE}:${participantId}:${index}`;
+  }
+  return id;
 }
 
 function removeConditionEvent(condition: ConditionInstance): SessionEvent {
@@ -203,7 +267,9 @@ export function executePowerCure(
   if (!hasParticipant(session, request.targetId)) {
     throw new Error("power cure target must be a session participant");
   }
-  if (!hasRecoverableDamage(session, request.targetId)) {
+  const energizing = hasEnergizingExtra(request.power, request.rule.effectId);
+  const includeFatigue = energizing && request.actorId !== request.targetId;
+  if (!hasRecoverableDamage(session, request.targetId, includeFatigue)) {
     throw new Error("power cure target has no recoverable damage");
   }
 
@@ -239,6 +305,7 @@ export function executePowerCure(
   let remaining = resolution.degree;
   let nextSession = session;
   const events: SessionEvent[] = [];
+  let healed = 0;
   const damageConditions = getDamageConditions(session, request.targetId);
   for (const condition of damageConditions) {
     if (remaining <= 0) break;
@@ -247,6 +314,7 @@ export function executePowerCure(
     if (!applied.changed) continue;
     nextSession = applied.state;
     events.push(event);
+    healed += 1;
     remaining -= 1;
   }
 
@@ -259,7 +327,42 @@ export function executePowerCure(
       if (!applied.changed) continue;
       nextSession = applied.state;
       events.push(event);
+      healed += 1;
       remaining -= 1;
+    }
+  }
+
+  const recoveredFatigue: ConditionInstance[] = [];
+  if (resolution.outcome === "success" && includeFatigue) {
+    for (const condition of getFatigueConditions(session, request.targetId)) {
+      const cost =
+        FATIGUE_CONDITION_COST[condition.conditionId as FatigueConditionId];
+      if (remaining < cost) continue;
+
+      const event = removeConditionEvent(condition);
+      const applied = applySessionEvent(nextSession, event);
+      if (!applied.changed) continue;
+      nextSession = applied.state;
+      events.push(event);
+      recoveredFatigue.push(condition);
+      healed += 1;
+      remaining -= cost;
+    }
+
+    for (const condition of recoveredFatigue) {
+      const backlash: ConditionInstance = {
+        ...condition,
+        id: getNextSessionInstanceId(nextSession, request.actorId),
+        participantId: request.actorId,
+        source: ENERGIZING_SOURCE,
+      };
+      const event: Extract<SessionEvent, { type: "apply-condition" }> = {
+        type: "apply-condition",
+        condition: backlash,
+      };
+      const applied = applySessionEvent(nextSession, event);
+      nextSession = applied.state;
+      if (applied.changed) events.push(event);
     }
   }
 
@@ -273,6 +376,6 @@ export function executePowerCure(
     action: consumed.action,
     session: nextSession,
     events,
-    healed: events.length,
+    healed,
   };
 }

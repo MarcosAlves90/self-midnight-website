@@ -10,7 +10,7 @@ import {
   createSessionState,
   type SessionState,
 } from "../../session-state";
-import type { Power } from "../../powers";
+import type { ModifierInstance, Power } from "../../powers";
 import {
   executePowerCure,
   type PowerCureUseRequest,
@@ -45,6 +45,24 @@ const curePower: Power = {
   rank: 5,
   descriptors: ["biológico"],
   modifiers: [],
+};
+
+const energizante: ModifierInstance = {
+  id: "modifier-energizante-1",
+  modifierId: "energizante",
+  modifier: {
+    id: "energizante",
+    name: "Energizante",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["cura"],
+    description: "Permite curar Fatigado e Exausto.",
+  },
+};
+
+const energizingCurePower: Power = {
+  ...curePower,
+  modifiers: [energizante],
 };
 
 const powerWithDamage: Power = {
@@ -166,7 +184,158 @@ function selfCureSession(): SessionState {
   });
 }
 
+function sessionWithFatigue(
+  conditionId: "fatigado" | "exausto",
+  targetId = "hero-2",
+): SessionState {
+  let session = applyCondition(createSessionState(), {
+    id: "actor-condition-1",
+    participantId: "hero-1",
+    conditionId: "alerta",
+    label: "Alerta",
+  });
+  return applyCondition(session, {
+    id: `${conditionId}-1`,
+    participantId: targetId,
+    conditionId,
+    label: conditionId === "fatigado" ? "Fatigado" : "Exausto",
+    duration: { kind: "until-recovery" },
+  });
+}
+
 describe("executePowerCure", () => {
+  it("rejects fatigue recovery when Energizante is not selected", () => {
+    const rollD20 = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerCure(
+        createStartedEncounter(),
+        sessionWithFatigue("fatigado"),
+        request,
+        rollD20,
+      ),
+    ).toThrow("power cure target has no recoverable damage");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("recovers Fatigado with one degree and transfers the condition to another actor", () => {
+    const result = executePowerCure(
+      createStartedEncounter(),
+      sessionWithFatigue("fatigado"),
+      {
+        ...request,
+        power: energizingCurePower,
+      },
+      () => 5,
+    );
+
+    expect(result.resolution.degree).toBe(1);
+    expect(result.healed).toBe(1);
+    expect(result.events).toHaveLength(2);
+    expect(result.session.participants["hero-2"].conditions).toEqual([]);
+    expect(result.session.participants["hero-1"].conditions).toMatchObject([
+      { conditionId: "alerta" },
+      { conditionId: "fatigado", source: "cure:energizante" },
+    ]);
+  });
+
+  it("recovers Exausto only with two degrees", () => {
+    const result = executePowerCure(
+      createStartedEncounter(),
+      sessionWithFatigue("exausto"),
+      {
+        ...request,
+        power: energizingCurePower,
+      },
+      () => 10,
+    );
+
+    expect(result.resolution.degree).toBe(2);
+    expect(result.healed).toBe(1);
+    expect(result.session.participants["hero-2"].conditions).toEqual([]);
+    expect(result.session.participants["hero-1"].conditions).toMatchObject([
+      { conditionId: "alerta" },
+      { conditionId: "exausto", source: "cure:energizante" },
+    ]);
+  });
+
+  it("recovers damage before fatigue when both are available", () => {
+    const result = executePowerCure(
+      createStartedEncounter(),
+      {
+        ...sessionWithDamageAndPenalty(),
+        participants: {
+          ...sessionWithDamageAndPenalty().participants,
+          "hero-2": {
+            ...sessionWithDamageAndPenalty().participants["hero-2"],
+            conditions: [
+              ...sessionWithDamageAndPenalty().participants["hero-2"]
+                .conditions,
+              {
+                id: "fatigued-1",
+                participantId: "hero-2",
+                conditionId: "fatigado",
+                label: "Fatigado",
+                components: ["condition"],
+              },
+            ],
+          },
+        },
+      },
+      {
+        ...request,
+        power: energizingCurePower,
+      },
+      () => 15,
+    );
+
+    expect(result.healed).toBe(3);
+    expect(result.session.participants["hero-2"].conditions).toMatchObject([
+      { conditionId: "fatigado" },
+    ]);
+    expect(
+      result.session.participants["hero-2"].temporaryModifiers,
+    ).toHaveLength(1);
+    expect(result.session.participants["hero-1"].conditions).toMatchObject([
+      { conditionId: "alerta" },
+    ]);
+  });
+
+  it("consumes the action but leaves fatigue and backlash unchanged after a failed check", () => {
+    const session = sessionWithFatigue("fatigado");
+    const result = executePowerCure(
+      createStartedEncounter(),
+      session,
+      { ...request, power: energizingCurePower },
+      () => 1,
+    );
+
+    expect(result.healed).toBe(0);
+    expect(result.events).toEqual([]);
+    expect(result.session).toEqual(session);
+    expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+  });
+
+  it("does not use Energizante to remove the actor's own fatigue", () => {
+    const session = sessionWithFatigue("fatigado", "hero-1");
+    const rollD20 = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerCure(
+        createStartedEncounter(),
+        session,
+        {
+          ...request,
+          actorId: "hero-1",
+          targetId: "hero-1",
+          power: energizingCurePower,
+        },
+        rollD20,
+      ),
+    ).toThrow("power cure target has no recoverable damage");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
   it("uses the effective Cure rank and removes Moribundo on the first success", () => {
     const result = executePowerCure(
       createStartedEncounter(),
