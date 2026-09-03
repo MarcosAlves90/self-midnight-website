@@ -6,12 +6,14 @@ import {
   executeExtraEffortAction,
   executeExtraEffortBonus,
   executeExtraEffortPower,
+  executeExtraEffortPowerStunt,
   executeExtraEffortReroll,
 } from ".";
 import type {
   ExtraEffortActionRequest,
   ExtraEffortBonusRequest,
   ExtraEffortPowerRequest,
+  ExtraEffortPowerStuntRequest,
   ExtraEffortRerollRequest,
 } from ".";
 import { resolveCheck } from "../check-resolution";
@@ -138,5 +140,53 @@ describe("extra-effort-uses public barrel", () => {
 
     expect(result.enhancedEffect.rank).toBe(11);
     expect(result.expires).toBe("start-of-next-turn");
+  });
+
+  it("exports the power-stunt operation and resolves a declared alternative", () => {
+    const alternative: Power = {
+      id: "power-1-alt",
+      name: "Prisão",
+      effects: [
+        {
+          id: "affliction-1",
+          name: "Aflição",
+          baseCost: 2,
+          description: "Contém o alvo.",
+          category: "controle",
+          action: "padrao",
+          range: "perto",
+          duration: "sustentado",
+        },
+      ],
+      rank: 10,
+      descriptors: [],
+      modifiers: [],
+    };
+    const power: Power = {
+      id: "power-1",
+      name: "Rajada",
+      effects: [],
+      rank: 10,
+      descriptors: [],
+      modifiers: [],
+      alternatives: [alternative],
+    };
+    const request: ExtraEffortPowerStuntRequest = {
+      participantId: "hero-1",
+      turnKey: "round-1:hero-1",
+      power,
+      alternativePowerId: "power-1-alt",
+      alternativeEffectId: "affliction-1",
+    };
+    const session = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+
+    const result = executeExtraEffortPowerStunt(session, request);
+
+    expect(result.effect.effectId).toBe("affliction-1");
+    expect(result.alternativePowerId).toBe("power-1-alt");
   });
 });

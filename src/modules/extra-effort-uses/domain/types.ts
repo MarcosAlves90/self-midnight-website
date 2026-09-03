@@ -58,6 +58,25 @@ export interface ExtraEffortPowerResult {
   event: Extract<SessionEvent, { type: "use-extra-effort" }>;
 }
 
+export interface ExtraEffortPowerStuntRequest {
+  participantId: string;
+  turnKey: string;
+  power: Power;
+  alternativePowerId: string;
+  alternativeEffectId: string;
+}
+
+export interface ExtraEffortPowerStuntResult {
+  request: ExtraEffortPowerStuntRequest;
+  powerId: string;
+  alternativePowerId: string;
+  effectId: string;
+  effect: PowerEffectProfile;
+  expires: "end-of-scene-or-effect-duration";
+  session: SessionState;
+  event: Extract<SessionEvent, { type: "use-extra-effort" }>;
+}
+
 export interface ExtraEffortRerollRequest {
   participantId: string;
   turnKey: string;
