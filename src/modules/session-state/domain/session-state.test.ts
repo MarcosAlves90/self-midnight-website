@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { applySessionEvent, createSessionState } from "./session-state";
+import {
+  advanceConditionDurations,
+  applySessionEvent,
+  createSessionState,
+} from "./session-state";
 import type { ConditionInstance, SessionEvent } from "./types";
 
 const condition: ConditionInstance = {
@@ -254,5 +258,75 @@ describe("session state", () => {
     expect(
       applied.state.participants["hero-1"].conditions[0].components,
     ).not.toBe(event.condition.components);
+  });
+
+  it("reduces a three-round condition to two rounds without mutating the state", () => {
+    const initial = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition,
+    }).state;
+
+    const advanced = advanceConditionDurations(initial);
+
+    expect(advanced).toEqual({
+      participants: {
+        "hero-1": {
+          conditions: [
+            {
+              ...condition,
+              duration: { kind: "rounds", remaining: 2 },
+            },
+          ],
+          damage: 0,
+          fatigue: 0,
+        },
+      },
+    });
+    expect(initial).toEqual({
+      participants: {
+        "hero-1": {
+          conditions: [condition],
+          damage: 0,
+          fatigue: 0,
+        },
+      },
+    });
+  });
+
+  it("removes a condition with one round remaining", () => {
+    const initial = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        ...condition,
+        duration: { kind: "rounds", remaining: 1 },
+      },
+    }).state;
+
+    const advanced = advanceConditionDurations(initial);
+
+    expect(advanced).toEqual({
+      participants: {
+        "hero-1": {
+          conditions: [],
+          damage: 0,
+          fatigue: 0,
+        },
+      },
+    });
+  });
+
+  it.each([
+    ["scene", { kind: "scene" }],
+    ["until recovery", { kind: "until-recovery" }],
+    ["permanent", { kind: "permanent" }],
+  ] as const)("keeps a %s condition unchanged", (_description, duration) => {
+    const initial = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: { ...condition, duration },
+    }).state;
+
+    const advanced = advanceConditionDurations(initial);
+
+    expect(advanced).toEqual(initial);
   });
 });

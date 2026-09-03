@@ -126,6 +126,39 @@ export function createSessionState(): SessionState {
   return { participants: {} };
 }
 
+export function advanceConditionDurations(state: SessionState): SessionState {
+  const participants: Record<string, ParticipantSessionState> = {};
+
+  for (const [participantId, participant] of Object.entries(
+    state.participants,
+  )) {
+    participants[participantId] = {
+      ...participant,
+      conditions: participant.conditions.flatMap((condition) => {
+        if (condition.duration?.kind !== "rounds") {
+          return [cloneCondition(condition)];
+        }
+
+        if (condition.duration.remaining <= 1) {
+          return [];
+        }
+
+        return [
+          {
+            ...cloneCondition(condition),
+            duration: {
+              kind: "rounds",
+              remaining: condition.duration.remaining - 1,
+            },
+          },
+        ];
+      }),
+    };
+  }
+
+  return { participants };
+}
+
 export function applySessionEvent(
   state: SessionState,
   event: SessionEvent,
