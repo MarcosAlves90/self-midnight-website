@@ -47,7 +47,7 @@ action declared by its caller and does not invent the passage of one minute.
 ## Publication
 
 - Functional commit: `d4a3565` — `feat(power-uses): allow Cure retry with extra effort`.
-- Documentation commit: pending after this ledger and Obsidian synchronization.
+- Documentation commit: `60b79ac` — `docs: publish Cure retry ledger`.
 - Target: `release/general`; `origin/main` remains untouched.
 
 ## Remaining gaps
