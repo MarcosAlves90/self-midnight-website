@@ -231,6 +231,48 @@ describe("session state", () => {
     ).toThrow("participant must exist");
   });
 
+  it("handles special participant ids without reading object prototypes", () => {
+    const initial = createSessionState();
+
+    const recorded = applySessionEvent(initial, {
+      type: "record-damage",
+      participantId: "__proto__",
+      amount: 1,
+    });
+    const granted = applySessionEvent(recorded.state, {
+      type: "grant-hero-point",
+      participantId: "constructor",
+      source: "complication",
+    });
+
+    expect(recorded.state.participants["__proto__"].damage).toBe(1);
+    expect(granted.state.participants["constructor"].heroPoints).toBe(2);
+  });
+
+  it("rejects extra effort state fields inherited from a prototype", () => {
+    const inherited = Object.create({ usedTurnKey: "round-1:hero-1" });
+    inherited.pendingFatigue = 0;
+    const state = {
+      participants: {
+        "hero-1": {
+          conditions: [],
+          damage: 0,
+          fatigue: 0,
+          heroPoints: 1,
+          extraEffort: inherited,
+        },
+      },
+    } as unknown as SessionState;
+
+    expect(() =>
+      applySessionEvent(state, {
+        type: "record-damage",
+        participantId: "hero-1",
+        amount: 1,
+      }),
+    ).toThrow("extra effort fields must be own properties");
+  });
+
   it("normalizes omitted legacy resource fields without masking corruption", () => {
     const legacyState = {
       participants: {

@@ -134,6 +134,12 @@ function validateExtraEffortState(extraEffort: ExtraEffortState): void {
     throw new Error("extra effort state must be an object");
   }
   if (
+    !Object.prototype.hasOwnProperty.call(extraEffort, "usedTurnKey") ||
+    !Object.prototype.hasOwnProperty.call(extraEffort, "pendingFatigue")
+  ) {
+    throw new Error("extra effort fields must be own properties");
+  }
+  if (
     extraEffort.usedTurnKey !== null &&
     (typeof extraEffort.usedTurnKey !== "string" ||
       extraEffort.usedTurnKey.trim() === "")
@@ -214,6 +220,13 @@ function withParticipant(
   };
 }
 
+function hasOwnParticipant(
+  state: SessionState,
+  participantId: string,
+): boolean {
+  return Object.prototype.hasOwnProperty.call(state.participants, participantId);
+}
+
 function hasConditionInstanceId(state: SessionState, conditionId: string) {
   return Object.values(state.participants).some((participant) =>
     participant.conditions.some((condition) => condition.id === conditionId),
@@ -268,7 +281,9 @@ export function applySessionEvent(
       if (hasConditionInstanceId(state, event.condition.id)) {
         throw new Error("condition instance id must be unique");
       }
-      const participant = state.participants[event.condition.participantId];
+      const participant = hasOwnParticipant(state, event.condition.participantId)
+        ? state.participants[event.condition.participantId]
+        : undefined;
       const nextParticipant = participant
         ? cloneParticipant(participant)
         : emptyParticipant();
@@ -294,7 +309,9 @@ export function applySessionEvent(
         event.conditionInstanceId,
         "condition instance id must not be empty",
       );
-      const participant = state.participants[event.participantId];
+      const participant = hasOwnParticipant(state, event.participantId)
+        ? state.participants[event.participantId]
+        : undefined;
       if (
         participant === undefined ||
         !participant.conditions.some(
@@ -316,7 +333,9 @@ export function applySessionEvent(
 
     case "record-damage": {
       validateConsequenceEvent(event);
-      const participant = state.participants[event.participantId];
+      const participant = hasOwnParticipant(state, event.participantId)
+        ? state.participants[event.participantId]
+        : undefined;
       const nextParticipant = participant
         ? cloneParticipant(participant)
         : emptyParticipant();
@@ -329,7 +348,9 @@ export function applySessionEvent(
 
     case "record-fatigue": {
       validateConsequenceEvent(event);
-      const participant = state.participants[event.participantId];
+      const participant = hasOwnParticipant(state, event.participantId)
+        ? state.participants[event.participantId]
+        : undefined;
       const nextParticipant = participant
         ? cloneParticipant(participant)
         : emptyParticipant();
@@ -345,7 +366,9 @@ export function applySessionEvent(
       if (event.source !== "complication") {
         throw new Error("hero point source is invalid");
       }
-      const participant = state.participants[event.participantId];
+      const participant = hasOwnParticipant(state, event.participantId)
+        ? state.participants[event.participantId]
+        : undefined;
       const nextParticipant = participant
         ? cloneParticipant(participant)
         : emptyParticipant();
@@ -359,7 +382,9 @@ export function applySessionEvent(
     case "spend-hero-point": {
       assertNonEmpty(event.participantId, "participant id must not be empty");
       validateHeroPointPurpose(event.purpose);
-      const participant = state.participants[event.participantId];
+      const participant = hasOwnParticipant(state, event.participantId)
+        ? state.participants[event.participantId]
+        : undefined;
       if (participant === undefined) {
         throw new Error("participant must exist");
       }
@@ -378,7 +403,9 @@ export function applySessionEvent(
       assertNonEmpty(event.participantId, "participant id must not be empty");
       assertNonEmpty(event.turnKey, "turn key must not be empty");
       validateExtraEffortBenefit(event.benefit);
-      const participant = state.participants[event.participantId];
+      const participant = hasOwnParticipant(state, event.participantId)
+        ? state.participants[event.participantId]
+        : undefined;
       if (participant === undefined) {
         throw new Error("participant must exist");
       }
