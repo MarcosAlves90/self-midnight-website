@@ -14,9 +14,7 @@ export type {
   PowerAttackWithConsequencesRequest,
   PowerAttackWithConsequencesResult,
 } from "./domain/execute-power-attack-consequence";
-export {
-  executePowerAttackWithDamageResistance,
-} from "./domain/execute-power-attack-damage-resistance";
+export { executePowerAttackWithDamageResistance } from "./domain/execute-power-attack-damage-resistance";
 export type {
   PowerAttackWithDamageResistanceRequest,
   PowerAttackWithDamageResistanceResult,
@@ -55,3 +53,9 @@ export type {
   PowerUseRequest,
   PowerUseResult,
 } from "./domain/execute-power-use";
+export { executePowerCure } from "./domain/execute-power-cure";
+export type {
+  PowerCureRule,
+  PowerCureUseRequest,
+  PowerCureUseResult,
+} from "./domain/execute-power-cure";

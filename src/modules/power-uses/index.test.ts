@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { applyEncounterEvent, createEncounterState } from "../encounter-state";
 import type { EncounterState } from "../encounter-state";
+import { applySessionEvent, createSessionState } from "../session-state";
 import {
   executePowerAttack,
   getPowerSavingThrowDifficulty,
@@ -14,6 +15,8 @@ import {
   type PowerSavingThrowUseRequest,
   executePowerSavingThrowWithConsequence,
   executePowerSavingThrowWithConsequences,
+  executePowerCure,
+  type PowerCureUseRequest,
   type PowerSavingThrowWithConsequenceRequest,
   type PowerSavingThrowWithConsequencesRequest,
   executePowerSavingThrowWithConsequenceTable,
@@ -386,17 +389,19 @@ describe("power-uses public API", () => {
           ],
           rank: 5,
           descriptors: [],
-          modifiers: [{
-            id: "modifier-1",
-            modifierId: "modifier-1",
-            modifier: {
+          modifiers: [
+            {
               id: "modifier-1",
-              name: "Extra",
-              type: "extra",
-              costPerRank: 1,
-              description: "Extra",
+              modifierId: "modifier-1",
+              modifier: {
+                id: "modifier-1",
+                name: "Extra",
+                type: "extra",
+                costPerRank: 1,
+                description: "Extra",
+              },
             },
-          }],
+          ],
         },
         actorId: "hero-1",
         targetId: "villain-1",
@@ -415,5 +420,64 @@ describe("power-uses public API", () => {
     );
 
     expect(result.resistance?.request.save).toBe("resistencia");
+  });
+
+  it("exposes Cure execution through the public barrel", () => {
+    let session = createSessionState();
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "moribund-1",
+        participantId: "villain-1",
+        conditionId: "moribundo",
+        label: "Moribundo",
+        components: ["condition"],
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "actor-condition-1",
+        participantId: "hero-1",
+        conditionId: "alerta",
+        label: "Alerta",
+        components: ["condition"],
+      },
+    }).state;
+
+    const request: PowerCureUseRequest = {
+      power: {
+        id: "power-cure-1",
+        name: "Cura",
+        effects: [
+          {
+            id: "cura",
+            name: "Cura",
+            baseCost: 2,
+            description: "Cura",
+            category: "geral",
+            action: "padrao",
+            range: "perto",
+            duration: "instantaneo",
+          },
+        ],
+        rank: 1,
+        descriptors: [],
+        modifiers: [],
+      },
+      actorId: "hero-1",
+      targetId: "villain-1",
+      rule: { effectId: "cura", actionType: "standard" },
+      modifiers: [],
+    };
+
+    const result = executePowerCure(
+      startedEncounter(),
+      session,
+      request,
+      () => 9,
+    );
+
+    expect(result.healed).toBe(1);
   });
 });
