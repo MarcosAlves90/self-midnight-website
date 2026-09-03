@@ -2,6 +2,11 @@ import {
   applyEncounterEvent,
   type EncounterState,
 } from "../../encounter-state";
+import type { CheckModifier } from "../../check-resolution";
+import {
+  executeMoribundFortitudeCheck,
+  type MoribundFortitudeCheckResult,
+} from "../../combat-consequences";
 import {
   advanceSessionTurnDurations,
   advanceSessionDurations,
@@ -9,12 +14,18 @@ import {
   type SessionState,
 } from "../../session-state";
 
+export interface AdvanceEncounterTurnOptions {
+  moribundFortitude?: Readonly<Record<string, readonly CheckModifier[]>>;
+  rollMoribundFortitude?: (participantId: string) => number;
+}
+
 export interface AdvanceEncounterTurnResult {
   encounter: EncounterState;
   session: SessionState;
   activeParticipantId: string;
   fatigueApplied: number;
   roundAdvanced: boolean;
+  moribundFortitude: readonly MoribundFortitudeCheckResult[];
 }
 
 function getPendingFatigue(
@@ -24,10 +35,72 @@ function getPendingFatigue(
   return session.participants[participantId]?.extraEffort.pendingFatigue ?? 0;
 }
 
+function assertNonEmpty(value: unknown, message: string): void {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+}
+
+function validateOptions(
+  encounter: EncounterState,
+  session: SessionState,
+  options: AdvanceEncounterTurnOptions | undefined,
+): void {
+  if (options === undefined) return;
+  if (typeof options !== "object" || options === null) {
+    throw new Error("advance encounter turn options must be an object");
+  }
+  if (
+    options.moribundFortitude !== undefined &&
+    (typeof options.moribundFortitude !== "object" ||
+      options.moribundFortitude === null ||
+      Array.isArray(options.moribundFortitude))
+  ) {
+    throw new Error("moribund fortitude schedule must be an object");
+  }
+  if (
+    options.rollMoribundFortitude !== undefined &&
+    typeof options.rollMoribundFortitude !== "function"
+  ) {
+    throw new Error("moribund fortitude roller must be a function");
+  }
+
+  for (const [participantId, modifiers] of Object.entries(
+    options.moribundFortitude ?? {},
+  )) {
+    assertNonEmpty(participantId, "scheduled participant id must not be empty");
+    if (!Array.isArray(modifiers)) {
+      throw new Error("moribund fortitude modifiers must be a list");
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        encounter.participants,
+        participantId,
+      )
+    ) {
+      throw new Error("scheduled participant must exist in encounter");
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(session.participants, participantId)
+    ) {
+      throw new Error("scheduled participant must exist in session");
+    }
+    if (
+      !session.participants[participantId].conditions.some(
+        (condition) => condition.conditionId === "moribundo",
+      )
+    ) {
+      throw new Error("scheduled participant must have moribundo condition");
+    }
+  }
+}
+
 export function advanceEncounterTurn(
   encounter: EncounterState,
   session: SessionState,
+  options?: AdvanceEncounterTurnOptions,
 ): AdvanceEncounterTurnResult {
+  validateOptions(encounter, session, options);
   const encounterTransition = applyEncounterEvent(encounter, {
     type: "advance-turn",
   });
@@ -57,11 +130,29 @@ export function advanceEncounterTurn(
     nextSession = advanceSessionDurations(nextSession);
   }
 
+  const moribundFortitude: MoribundFortitudeCheckResult[] = [];
+  if (roundAdvanced && options?.moribundFortitude !== undefined) {
+    for (const participantId of nextEncounter.initiativeOrder) {
+      const modifiers = options.moribundFortitude[participantId];
+      if (modifiers === undefined) continue;
+      const result = executeMoribundFortitudeCheck(
+        nextSession,
+        { participantId, modifiers },
+        options.rollMoribundFortitude === undefined
+          ? undefined
+          : () => options.rollMoribundFortitude?.(participantId) ?? 1,
+      );
+      nextSession = result.session;
+      moribundFortitude.push(result);
+    }
+  }
+
   return {
     encounter: nextEncounter,
     session: nextSession,
     activeParticipantId,
     fatigueApplied,
     roundAdvanced,
+    moribundFortitude,
   };
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   applyEncounterEvent,
@@ -40,6 +40,30 @@ function createSessionWithExtraEffort() {
   }).state;
 }
 
+function createSessionWithMoribundParticipants() {
+  let session = applySessionEvent(createSessionState(), {
+    type: "apply-condition",
+    condition: {
+      id: "moribund-alice",
+      participantId: "alice",
+      conditionId: "moribundo",
+      label: "Moribundo",
+      components: ["condition"],
+    },
+  }).state;
+  session = applySessionEvent(session, {
+    type: "apply-condition",
+    condition: {
+      id: "moribund-bob",
+      participantId: "bob",
+      conditionId: "moribundo",
+      label: "Moribundo",
+      components: ["condition"],
+    },
+  }).state;
+  return session;
+}
+
 describe("advanceEncounterTurn", () => {
   it("applies pending fatigue at the participant's next turn", () => {
     const encounter = createStartedEncounter();
@@ -48,6 +72,7 @@ describe("advanceEncounterTurn", () => {
     const toBob = advanceEncounterTurn(encounter, session);
     expect(toBob.activeParticipantId).toBe("bob");
     expect(toBob.fatigueApplied).toBe(0);
+    expect(toBob.moribundFortitude).toEqual([]);
     expect(toBob.session.participants.alice.extraEffort.pendingFatigue).toBe(1);
 
     const toAlice = advanceEncounterTurn(toBob.encounter, toBob.session);
@@ -129,5 +154,75 @@ describe("advanceEncounterTurn", () => {
 
     expect(encounter).toEqual(encounterBefore);
     expect(session).toEqual(sessionBefore);
+  });
+
+  it("runs explicitly scheduled Moribundo checks only when a round wraps", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithMoribundParticipants();
+    const rolledParticipants: string[] = [];
+    const rollMoribundFortitude = vi.fn((participantId: string) => {
+      rolledParticipants.push(participantId);
+      return participantId === "alice" ? 15 : 14;
+    });
+    const options = {
+      moribundFortitude: {
+        alice: [],
+        bob: [],
+      },
+      rollMoribundFortitude,
+    };
+
+    const beforeWrap = advanceEncounterTurn(encounter, session, options);
+    expect(beforeWrap.roundAdvanced).toBe(false);
+    expect(beforeWrap.moribundFortitude).toEqual([]);
+    expect(rollMoribundFortitude).not.toHaveBeenCalled();
+
+    const atNextRound = advanceEncounterTurn(
+      beforeWrap.encounter,
+      beforeWrap.session,
+      options,
+    );
+
+    expect(atNextRound.roundAdvanced).toBe(true);
+    expect(rolledParticipants).toEqual(["alice", "bob"]);
+    expect(atNextRound.moribundFortitude.map((check) => check.status)).toEqual([
+      "continues",
+      "continues",
+    ]);
+    expect(
+      atNextRound.session.participants.bob.conditions[0].failureDegrees,
+    ).toBe(1);
+  });
+
+  it("rejects a scheduled participant before advancing the encounter", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithMoribundParticipants();
+    const before = structuredClone(encounter);
+    const rollMoribundFortitude = vi.fn(() => 20);
+
+    expect(() =>
+      advanceEncounterTurn(encounter, session, {
+        moribundFortitude: { ghost: [] },
+        rollMoribundFortitude,
+      }),
+    ).toThrow("scheduled participant must exist in encounter");
+    expect(encounter).toEqual(before);
+    expect(rollMoribundFortitude).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid Moribundo roller before advancing the encounter", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithMoribundParticipants();
+    const before = structuredClone(encounter);
+
+    expect(() =>
+      advanceEncounterTurn(encounter, session, {
+        moribundFortitude: { alice: [] },
+        rollMoribundFortitude: "not-a-roller" as unknown as (
+          participantId: string,
+        ) => number,
+      }),
+    ).toThrow("moribund fortitude roller must be a function");
+    expect(encounter).toEqual(before);
   });
 });
