@@ -40,7 +40,7 @@ Empático + Área, Ressurreição ou Estabilizar automático ainda sem contrato.
 
 ## Publicação
 
-- Commit funcional: será registrado após o commit.
+- Commit funcional: `f8e5b0d` (`feat(power-uses): apply Empático Cure backlash`).
 - Commit de documentação: será registrado após o commit.
 - Branch: `release/general`.
 - `origin/main` permanece em `3a1390c992f8b44f0ef260e345c28302bc596123`.
