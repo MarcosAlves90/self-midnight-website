@@ -432,6 +432,9 @@ export function applyEncounterEvent(
       if (typeof budget !== "object" || budget === null) {
         throw new Error("action budget was not found");
       }
+      if (event.actionType === "free") {
+        return { state, changed: false };
+      }
       if (budget[event.actionType] === 0) {
         throw new Error(`${event.actionType} action has no remaining balance`);
       }

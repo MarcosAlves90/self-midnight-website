@@ -76,7 +76,7 @@ describe("saving throw action execution", () => {
     expect(result.encounter.actionsByParticipant["hero-1"]).toEqual({
       standard: 1,
       move: 1,
-      free: 0,
+      free: 1,
     });
   });
 

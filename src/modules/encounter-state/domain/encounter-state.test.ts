@@ -441,15 +441,17 @@ describe("encounter state", () => {
       free: 1,
     });
 
-    state = apply(state, {
+    const freeAction = apply(state, {
       type: "spend-action",
       participantId: "alice",
       actionType: "free",
-    }).state;
+    });
+    expect(freeAction).toEqual({ changed: false, state });
+    state = freeAction.state;
     expect(state.actionsByParticipant.alice).toEqual({
       standard: 0,
       move: 0,
-      free: 0,
+      free: 1,
     });
     expect(state.actionsByParticipant.bob).toEqual({
       standard: 1,
@@ -567,6 +569,32 @@ describe("encounter state", () => {
     });
   });
 
+  it("allows multiple free actions without consuming the compatibility marker", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+
+    const first = apply(state, {
+      type: "spend-action",
+      participantId: "alice",
+      actionType: "free",
+    });
+    const second = apply(first.state, {
+      type: "spend-action",
+      participantId: "alice",
+      actionType: "free",
+    });
+
+    expect(first.changed).toBe(false);
+    expect(second.changed).toBe(false);
+    expect(second.state).toBe(first.state);
+    expect(second.state.actionsByParticipant.alice).toEqual({
+      standard: 1,
+      move: 1,
+      free: 1,
+    });
+  });
+
   it("requires the active participant and an available standard action", () => {
     let state = createEncounterState("scene-1");
     state = apply(state, { type: "add-participant", participant: alice }).state;
@@ -654,7 +682,7 @@ describe("encounter state", () => {
       round: 1,
       activeParticipantId: "bob",
       actionsByParticipant: {
-        alice: { standard: 0, move: 1, free: 0 },
+        alice: { standard: 0, move: 1, free: 1 },
         bob: { standard: 1, move: 1, free: 1 },
       },
     });
@@ -743,7 +771,7 @@ describe("encounter state", () => {
       participantId: "__proto__",
       actionType: "free",
     });
-    expect(result.state.actionsByParticipant["__proto__"].free).toBe(0);
+    expect(result.state.actionsByParticipant["__proto__"].free).toBe(1);
   });
 
   it("rejects invalid runtime spend-action payloads safely", () => {
