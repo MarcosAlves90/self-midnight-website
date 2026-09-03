@@ -24,6 +24,8 @@ import type {
   CharacterSkillCheckResolution,
   CharacterSkillMasteryCheckRequest,
   CharacterSkillMasteryCheckResolution,
+  CharacterTeamworkCheckRequest,
+  CharacterTeamworkCheckResolution,
 } from "../../skill-resolution";
 import type { Power, PowerEffectProfile } from "../../powers";
 
@@ -131,6 +133,24 @@ export interface ExtraEffortOpposedSkillResult {
   request: ExtraEffortOpposedSkillRequest;
   bonus: ExtraEffortBonusResult;
   resolution: CharacterOpposedSkillCheckResolution;
+  session: SessionState;
+}
+
+export type ExtraEffortTeamworkParticipant =
+  | { role: "leader" }
+  | { role: "helper"; index: number };
+
+export interface ExtraEffortTeamworkRequest {
+  extraEffort: ExtraEffortSkillBonusRequest;
+  participantId: string;
+  participant: ExtraEffortTeamworkParticipant;
+  teamwork: CharacterTeamworkCheckRequest;
+}
+
+export interface ExtraEffortTeamworkResult {
+  request: ExtraEffortTeamworkRequest;
+  bonus: ExtraEffortBonusResult;
+  resolution: CharacterTeamworkCheckResolution;
   session: SessionState;
 }
 

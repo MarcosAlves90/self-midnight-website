@@ -14,6 +14,7 @@ import {
   executeExtraEffortSavingThrow,
   executeExtraEffortSkill,
   executeExtraEffortSkillMastery,
+  executeExtraEffortTeamwork,
   executeExtraEffortSpeed,
   executeExtraEffortStrength,
 } from ".";
@@ -29,6 +30,7 @@ import type {
   ExtraEffortSavingThrowRequest,
   ExtraEffortSkillRequest,
   ExtraEffortSkillMasteryRequest,
+  ExtraEffortTeamworkRequest,
   ExtraEffortSpeedRequest,
   ExtraEffortStrengthRequest,
 } from ".";
@@ -300,6 +302,53 @@ describe("extra-effort-uses public barrel", () => {
 
     expect(result.resolution.first.check.modifierTotal).toBe(9);
     expect(result.resolution.second.check.modifierTotal).toBe(4);
+  });
+
+  it("exports the teamwork composition and affects only the selected participant", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+    const request: ExtraEffortTeamworkRequest = {
+      extraEffort: {
+        participantId: "hero-1",
+        turnKey: "round-1:hero-1",
+        checkKind: "pericia",
+        mode: "circumstance",
+      },
+      participantId: "hero-1",
+      participant: { role: "leader" },
+      teamwork: {
+        leader: {
+          actorId: "hero-1",
+          label: "Furtividade",
+          skill: {
+            id: "FURTIVIDADE",
+            name: "Furtividade",
+            attribute: "AGI",
+            value: 4,
+          },
+          attributes: [
+            {
+              id: "AGI",
+              name: "Agilidade",
+              abbreviation: "AGI",
+              color: "amber",
+              value: 3,
+              type: "attribute",
+            },
+          ],
+        },
+        helpers: [],
+        target: { label: "CD", value: 20, kind: "cd" },
+      },
+    };
+
+    const result = executeExtraEffortTeamwork(session, request, () => 10);
+
+    expect(result.resolution.leader.check.modifierTotal).toBe(9);
+    expect(result.resolution.effectiveLeader.check.modifierTotal).toBe(9);
   });
 
   it("exports the reroll benefit operation and request contract", () => {
