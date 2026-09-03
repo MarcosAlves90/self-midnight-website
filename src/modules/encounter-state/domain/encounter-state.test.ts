@@ -1,0 +1,282 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "./encounter-state";
+import type { EncounterEvent, EncounterParticipant } from "./types";
+
+const alice: EncounterParticipant = {
+  id: "alice",
+  label: "Alice",
+  initiative: 12,
+  tiebreaker: 2,
+};
+
+const bob: EncounterParticipant = {
+  id: "bob",
+  label: "Bob",
+  initiative: 12,
+  tiebreaker: 2,
+};
+
+const cara: EncounterParticipant = {
+  id: "cara",
+  label: "Cara",
+  initiative: 18,
+  tiebreaker: 0,
+};
+
+function apply(
+  state: ReturnType<typeof createEncounterState>,
+  event: EncounterEvent,
+) {
+  return applyEncounterEvent(state, event);
+}
+
+describe("encounter state", () => {
+  it("creates an empty encounter with a valid id", () => {
+    expect(createEncounterState("scene-1")).toEqual({
+      id: "scene-1",
+      started: false,
+      round: 0,
+      participants: {},
+      initiativeOrder: [],
+      activeParticipantId: null,
+    });
+  });
+
+  it("orders participants by initiative, tiebreaker, and id", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "add-participant", participant: cara }).state;
+    state = apply(state, {
+      type: "add-participant",
+      participant: { ...alice, initiative: 18, tiebreaker: 3 },
+    }).state;
+
+    expect(state.initiativeOrder).toEqual(["alice", "cara", "bob"]);
+  });
+
+  it("uses zero as the missing tiebreaker", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, {
+      type: "add-participant",
+      participant: { ...bob, initiative: 12, tiebreaker: 1 },
+    }).state;
+    state = apply(state, {
+      type: "add-participant",
+      participant: { ...alice, initiative: 12, tiebreaker: undefined },
+    }).state;
+
+    expect(state.initiativeOrder).toEqual(["bob", "alice"]);
+  });
+
+  it.each([
+    ["id", { ...alice, id: "" }, /participant id/],
+    ["label", { ...alice, label: "  " }, /participant label/],
+    ["initiative NaN", { ...alice, initiative: Number.NaN }, /initiative/],
+    [
+      "initiative fractional",
+      { ...alice, initiative: 1.5 },
+      /initiative/,
+    ],
+    [
+      "initiative infinite",
+      { ...alice, initiative: Number.POSITIVE_INFINITY },
+      /initiative/,
+    ],
+    ["tiebreaker fractional", { ...alice, tiebreaker: 1.5 }, /tiebreaker/],
+    ["tiebreaker infinite", { ...alice, tiebreaker: Infinity }, /tiebreaker/],
+  ] as const)("rejects invalid participant %s", (_field, participant, error) => {
+    expect(() =>
+      applyEncounterEvent(createEncounterState("scene-1"), {
+        type: "add-participant",
+        participant,
+      }),
+    ).toThrow(error);
+  });
+
+  it("rejects an empty encounter id", () => {
+    expect(() => createEncounterState("  ")).toThrow(/encounter id/);
+  });
+
+  it("adds, changes initiative, and removes participants before starting", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, {
+      type: "add-participant",
+      participant: alice,
+    }).state;
+    state = apply(state, {
+      type: "add-participant",
+      participant: bob,
+    }).state;
+
+    const changed = apply(state, {
+      type: "set-initiative",
+      participantId: "bob",
+      initiative: 20,
+      tiebreaker: 4,
+    });
+    expect(changed).toEqual({
+      changed: true,
+      state: {
+        id: "scene-1",
+        started: false,
+        round: 0,
+        participants: {
+          alice,
+          bob: { ...bob, initiative: 20, tiebreaker: 4 },
+        },
+        initiativeOrder: ["bob", "alice"],
+        activeParticipantId: null,
+      },
+    });
+
+    const removed = apply(changed.state, {
+      type: "remove-participant",
+      participantId: "alice",
+    });
+    expect(removed.state.participants).toEqual({
+      bob: { ...bob, initiative: 20, tiebreaker: 4 },
+    });
+    expect(removed.state.initiativeOrder).toEqual(["bob"]);
+  });
+
+  it("rejects roster changes after the encounter starts", () => {
+    let state = apply(
+      apply(createEncounterState("scene-1"), {
+        type: "add-participant",
+        participant: alice,
+      }).state,
+      { type: "start-encounter" },
+    ).state;
+
+    expect(() =>
+      apply(state, { type: "add-participant", participant: bob }),
+    ).toThrow(/already started/);
+    expect(() =>
+      apply(state, {
+        type: "set-initiative",
+        participantId: "alice",
+        initiative: 20,
+      }),
+    ).toThrow(/already started/);
+    expect(() =>
+      apply(state, { type: "remove-participant", participantId: "alice" }),
+    ).toThrow(/already started/);
+  });
+
+  it("starts with the first participant and round one", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: cara }).state;
+
+    const result = apply(state, { type: "start-encounter" });
+
+    expect(result).toEqual({
+      changed: true,
+      state: {
+        ...state,
+        started: true,
+        round: 1,
+        activeParticipantId: "cara",
+      },
+    });
+  });
+
+  it("rejects starting without participants and advancing before start", () => {
+    expect(() =>
+      apply(createEncounterState("scene-1"), { type: "start-encounter" }),
+    ).toThrow(/participants/);
+    expect(() =>
+      apply(createEncounterState("scene-1"), { type: "advance-turn" }),
+    ).toThrow(/started/);
+  });
+
+  it("advances to the next participant", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+
+    const result = apply(state, { type: "advance-turn" });
+
+    expect(result.state).toMatchObject({
+      round: 1,
+      activeParticipantId: "bob",
+    });
+    expect(result.changed).toBe(true);
+  });
+
+  it("wraps to the first participant and increments the round", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    state = apply(state, { type: "advance-turn" }).state;
+
+    const result = apply(state, { type: "advance-turn" });
+
+    expect(result.state).toMatchObject({
+      round: 2,
+      activeParticipantId: "alice",
+    });
+  });
+
+  it("makes repeated start idempotent", () => {
+    let state = apply(
+      apply(createEncounterState("scene-1"), {
+        type: "add-participant",
+        participant: alice,
+      }).state,
+      { type: "start-encounter" },
+    ).state;
+
+    const result = apply(state, { type: "start-encounter" });
+
+    expect(result).toEqual({ state, changed: false });
+  });
+
+  it("makes removing an absent participant idempotent", () => {
+    const state = createEncounterState("scene-1");
+    const result = apply(state, {
+      type: "remove-participant",
+      participantId: "missing",
+    });
+
+    expect(result).toEqual({ state, changed: false });
+  });
+
+  it("does not mutate states, events, or nested participant data", () => {
+    const initial = createEncounterState("scene-1");
+    const participant = { ...alice };
+    const event: EncounterEvent = {
+      type: "add-participant",
+      participant,
+    };
+
+    const added = apply(initial, event);
+    const started = apply(added.state, { type: "start-encounter" });
+    const advanced = apply(started.state, { type: "advance-turn" });
+
+    expect(initial).toEqual({
+      id: "scene-1",
+      started: false,
+      round: 0,
+      participants: {},
+      initiativeOrder: [],
+      activeParticipantId: null,
+    });
+    expect(event).toEqual({ type: "add-participant", participant });
+    expect(added.state.participants.alice).toEqual(participant);
+    expect(added.state.participants.alice).not.toBe(participant);
+    expect(added.state.participants).not.toBe(initial.participants);
+    expect(added.state.initiativeOrder).not.toBe(initial.initiativeOrder);
+    expect(started.state).not.toBe(added.state);
+    expect(advanced.state).not.toBe(started.state);
+    expect(started.state.initiativeOrder).not.toBe(
+      advanced.state.initiativeOrder,
+    );
+  });
+});
