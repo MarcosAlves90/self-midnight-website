@@ -99,6 +99,26 @@ describe("saving throw consequences", () => {
     expect(state).toEqual(createSessionState());
   });
 
+  it("rejects required condition fields inherited from a prototype", () => {
+    const inheritedCondition = Object.assign(
+      Object.create({
+        id: "condition-inherited",
+        conditionId: "stunned",
+        label: "Atordoado",
+        components: ["action"],
+      }),
+      { participantId: "hero-1" },
+    ) as ConditionInstance;
+
+    expect(() =>
+      applySavingThrowConsequence(
+        createSessionState(),
+        resolveSavingThrowFor(10),
+        { kind: "condition", condition: inheritedCondition },
+      ),
+    ).toThrow("condition consequence fields must be own properties");
+  });
+
   it("rejects invalid consequence values even when the save resisted", () => {
     expect(() =>
       applySavingThrowConsequence(

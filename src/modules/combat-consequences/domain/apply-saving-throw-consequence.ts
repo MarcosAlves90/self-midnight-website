@@ -67,7 +67,7 @@ function validateConditionTarget(
   }
   assertOwnProperties(
     condition,
-    ["participantId"],
+    ["id", "participantId", "conditionId", "label", "components"],
     "condition consequence fields must be own properties",
   );
   if (condition.participantId !== targetId) {
@@ -98,6 +98,9 @@ function validateConsequence(
       );
       if (!Number.isInteger(consequence.amount) || consequence.amount <= 0) {
         throw new Error("consequence amount must be a positive integer");
+      }
+      if ("source" in consequence && !Object.prototype.hasOwnProperty.call(consequence, "source")) {
+        throw new Error("saving throw consequence fields must be own properties");
       }
       validateSource(consequence.source);
       return;
