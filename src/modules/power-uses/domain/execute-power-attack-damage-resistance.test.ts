@@ -4,7 +4,11 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "../../encounter-state";
-import { applySessionEvent, createSessionState } from "../../session-state";
+import {
+  applySessionEvent,
+  createSessionState,
+  type TemporaryModifier,
+} from "../../session-state";
 import type { Effect, Power } from "../../powers";
 import {
   executePowerAttackWithDamageResistance,
@@ -29,6 +33,24 @@ const power: Power = {
   rank: 5,
   descriptors: [],
   modifiers: [],
+};
+
+const diseasePower: Power = {
+  ...power,
+  id: "power-disease-1",
+  name: "Febre",
+  descriptors: ["doença"],
+};
+
+const cureDiseaseBonus: TemporaryModifier = {
+  id: "cure:disease-poison:villain-1:1",
+  participantId: "villain-1",
+  label: "Cura contra doença e veneno",
+  value: 5,
+  appliesTo: ["salvamento"],
+  appliesToDescriptors: ["doença", "veneno"],
+  consumption: "next-applicable-check",
+  source: "cure:disease-poison",
 };
 
 function createStartedEncounter() {
@@ -74,6 +96,13 @@ function createSessionWithMoribundTarget() {
   }).state;
 }
 
+function createSessionWithCureDiseaseBonus() {
+  return applySessionEvent(createSessionState(), {
+    type: "apply-temporary-modifier",
+    modifier: cureDiseaseBonus,
+  }).state;
+}
+
 function request(): PowerAttackWithDamageResistanceRequest {
   return {
     use: {
@@ -85,6 +114,14 @@ function request(): PowerAttackWithDamageResistanceRequest {
       targetDefense: { label: "Esquiva", value: 15, kind: "defesa" },
     },
     resistanceModifiers: [{ label: "Resistência", value: 5 }],
+  };
+}
+
+function diseaseRequest(): PowerAttackWithDamageResistanceRequest {
+  const current = request();
+  return {
+    ...current,
+    use: { ...current.use, power: diseasePower },
   };
 }
 
@@ -271,6 +308,54 @@ describe("executePowerAttackWithDamageResistance", () => {
       { label: "Dano: penalidade de Resistência", value: -1 },
     ]);
     expect(second.resistance?.outcome).toBe("failed");
+  });
+
+  it("applies and consumes Cure's disease bonus in Damage Resistance", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionWithCureDiseaseBonus(),
+      diseaseRequest(),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(10),
+    );
+
+    expect(result.resistance?.request.modifiers).toEqual([
+      { label: "Resistência", value: 5 },
+      { label: "Cura contra doença e veneno", value: 5 },
+    ]);
+    expect(result.resistance?.outcome).toBe("resisted");
+    expect(result.session.participants["villain-1"].temporaryModifiers).toEqual(
+      [],
+    );
+    expect(result.events).toEqual([
+      {
+        type: "remove-temporary-modifier",
+        participantId: "villain-1",
+        modifierId: cureDiseaseBonus.id,
+      },
+    ]);
+  });
+
+  it("preserves Cure's bonus for an incompatible Damage descriptor", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionWithCureDiseaseBonus(),
+      {
+        ...diseaseRequest(),
+        use: {
+          ...diseaseRequest().use,
+          power: { ...power, descriptors: ["mental"] },
+        },
+      },
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(15),
+    );
+
+    expect(result.resistance?.request.modifiers).toEqual([
+      { label: "Resistência", value: 5 },
+    ]);
+    expect(result.session.participants["villain-1"].temporaryModifiers).toEqual(
+      [cureDiseaseBonus],
+    );
+    expect(result.events).toEqual([]);
   });
 
   it("uses an effective rank override and rejects non-damage effects", () => {

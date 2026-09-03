@@ -13,7 +13,8 @@ import {
 import type { EncounterState } from "../../encounter-state";
 import { getPowerEffectProfile, type Power } from "../../powers";
 import {
-  collectTemporaryModifiers,
+  consumeTemporaryModifiersForCheck,
+  type SessionEvent,
   type SessionState,
 } from "../../session-state";
 import {
@@ -35,6 +36,7 @@ export interface PowerAttackWithDamageResistanceResult {
   consequence: DamageResistanceConsequenceResult | null;
   moribundFortitude: MoribundFortitudeCheckResult | null;
   session: SessionState;
+  events: readonly SessionEvent[];
 }
 
 function assertOwnProperties(
@@ -133,9 +135,16 @@ export function executePowerAttackWithDamageResistance(
       consequence: null,
       moribundFortitude: null,
       session,
+      events: [],
     };
   }
 
+  const temporary = consumeTemporaryModifiersForCheck(
+    session,
+    request.use.targetId,
+    "salvamento",
+    request.use.power.descriptors,
+  );
   const resistance = resolveSavingThrow(
     {
       attackerId: request.use.actorId,
@@ -144,19 +153,14 @@ export function executePowerAttackWithDamageResistance(
       save: "resistencia",
       modifiers: [
         ...request.resistanceModifiers,
-        ...collectTemporaryModifiers(
-          session,
-          request.use.targetId,
-          "salvamento",
-          DAMAGE_RESISTANCE_SOURCE,
-        ),
+        ...temporary.modifiers,
       ],
       difficulty: getDifficulty(attack.effect.rank),
     },
     rollD20,
   );
   const consequence = applyDamageResistanceConsequences(
-    session,
+    temporary.state,
     resistance,
     encounter.activeParticipantId,
   );
@@ -181,5 +185,10 @@ export function executePowerAttackWithDamageResistance(
     consequence,
     moribundFortitude,
     session: moribundFortitude?.session ?? consequence.state,
+    events: [
+      ...temporary.events,
+      ...consequence.events,
+      ...(moribundFortitude?.events ?? []),
+    ],
   };
 }
