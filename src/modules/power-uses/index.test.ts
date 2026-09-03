@@ -18,6 +18,7 @@ import {
   executePowerCure,
   executePowerCureArea,
   executePowerCureAtDistance,
+  executePowerCureAtPerception,
   executePowerCureRetry,
   executePowerCureStabilize,
   executePowerCureUse,
@@ -642,5 +643,9 @@ describe("power-uses public API", () => {
 
   it("exposes ranged Cure touch through the public barrel", () => {
     expect(executePowerCureAtDistance).toBeTypeOf("function");
+  });
+
+  it("exposes perception-range Cure through the public barrel", () => {
+    expect(executePowerCureAtPerception).toBeTypeOf("function");
   });
 });

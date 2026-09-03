@@ -180,6 +180,18 @@ export interface PowerCureAtDistanceUseResult {
   session: SessionState;
 }
 
+export interface PowerCureAtPerceptionUseRequest extends PowerCureUseRequest {
+  perception: { kind: "perception"; targetPerceived: true };
+}
+
+export type PowerCureAtPerceptionUseResult = Omit<
+  PowerCureUseResult,
+  "request"
+> & {
+  request: PowerCureAtPerceptionUseRequest;
+  perception: { kind: "perception"; targetPerceived: true };
+};
+
 type CureActionConsumer = (
   encounter: EncounterState,
   participantId: string,
@@ -891,7 +903,9 @@ export function executePowerCureAtDistance(
     throw new Error("power cure at distance combination is unsupported");
   }
   if (!hasParticipant(session, request.actorId)) {
-    throw new Error("power cure at distance actor must be a session participant");
+    throw new Error(
+      "power cure at distance actor must be a session participant",
+    );
   }
   if (!hasParticipant(session, request.targetId)) {
     throw new Error(
@@ -972,6 +986,77 @@ export function executePowerCureAtDistance(
     encounter: cure.encounter,
     action: cure.action,
     session: cure.session,
+  };
+}
+
+function validatePowerCureAtPerceptionRequest(
+  request: PowerCureAtPerceptionUseRequest,
+): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("power cure at perception request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["power", "actorId", "targetId", "rule", "modifiers", "perception"],
+    "power cure at perception request fields must be own properties",
+  );
+  validateRequest(request);
+  if (typeof request.perception !== "object" || request.perception === null) {
+    throw new Error("power cure perception evidence must be an object");
+  }
+  if (
+    request.perception.kind !== "perception" ||
+    request.perception.targetPerceived !== true
+  ) {
+    throw new Error("power cure perception target must be perceived");
+  }
+}
+
+export function executePowerCureAtPerception(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerCureAtPerceptionUseRequest,
+  rollD20?: D20Roller,
+): PowerCureAtPerceptionUseResult {
+  validatePowerCureAtPerceptionRequest(request);
+  const effect = getPowerEffectProfile(request.power, request.rule.effectId);
+  if (effect.effectId !== CURE_EFFECT_ID) {
+    throw new Error("power cure at perception must use cura effect");
+  }
+  if (effect.range !== "percepcao") {
+    throw new Error("power cure at perception requires perception range");
+  }
+  if (
+    hasPowerModifier(request.power, request.rule.effectId, AREA_MODIFIER_ID) ||
+    hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      RESURRECTION_MODIFIER_ID,
+    ) ||
+    hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      STABILIZE_MODIFIER_ID,
+    )
+  ) {
+    throw new Error("power cure at perception combination is unsupported");
+  }
+  if (request.minutesSinceDeath !== undefined) {
+    throw new Error("power cure at perception does not support resurrection");
+  }
+  assertEncounterCureAvailable(encounter, request.actorId);
+
+  const use = executePowerCureInternal(
+    encounter,
+    session,
+    request,
+    rollD20,
+    consumeEncounterCureAction,
+  );
+  return {
+    ...use,
+    request,
+    perception: request.perception,
   };
 }
 

@@ -58,12 +58,15 @@ export {
   executePowerCureAtDistance,
   executePowerCure,
   executePowerCureRetry,
+  executePowerCureAtPerception,
 } from "./domain/execute-power-cure";
 export type {
   PowerCureAreaUseRequest,
   PowerCureAreaUseResult,
   PowerCureAtDistanceUseRequest,
   PowerCureAtDistanceUseResult,
+  PowerCureAtPerceptionUseRequest,
+  PowerCureAtPerceptionUseResult,
   PowerCureRule,
   PowerCureResurrectionResult,
   PowerCureRetryRequest,
