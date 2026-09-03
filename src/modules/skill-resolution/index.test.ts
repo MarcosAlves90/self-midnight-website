@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   getCharacterSkillCheckModifiers,
+  resolveCharacterComparativeSkillCheck,
   resolveCharacterSkillCheck,
   resolveCharacterTeamworkCheck,
   resolveOpposedCharacterSkillCheck,
@@ -10,6 +11,7 @@ import {
 } from ".";
 import type {
   CharacterSkillCheckRequest,
+  CharacterComparativeSkillCheckRequest,
   CharacterTeamworkCheckRequest,
   SkillCheckRequest,
 } from ".";
@@ -155,5 +157,34 @@ describe("skill-resolution public API", () => {
       leader: { skillId: "FURTIVIDADE" },
       effectiveLeader: { skillId: "FURTIVIDADE" },
     });
+  });
+
+  it("exports the character comparative adapter from the module boundary", () => {
+    const comparative: CharacterComparativeSkillCheckRequest = {
+      first: {
+        actorId: "hero-1",
+        label: "Força A",
+        skill: {
+          id: "ATLETISMO",
+          name: "Atletismo",
+          attribute: "FOR",
+          value: 5,
+        },
+      },
+      second: {
+        actorId: "rival-1",
+        label: "Força B",
+        skill: {
+          id: "ATLETISMO",
+          name: "Atletismo",
+          attribute: "FOR",
+          value: 4,
+        },
+      },
+    };
+
+    expect(resolveCharacterComparativeSkillCheck(comparative).winner).toBe(
+      "first",
+    );
   });
 });
