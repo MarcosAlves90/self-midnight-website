@@ -52,5 +52,5 @@ transition, and return the complete event sequence.
 - Modify: `/Users/marcos.lopes/Documents/@black-water-v/_black/6. O Encontro das Eras/6.1 [AI SYSTEM]/Diário - 2026-09-02 - Investigação M&M.md`
 
 - [x] Run focused and full verification gates.
-- [ ] Record evidence and commit functional code.
+- [x] Record evidence and commit functional code.
 - [ ] Publish the ledger and push `release/general`.
