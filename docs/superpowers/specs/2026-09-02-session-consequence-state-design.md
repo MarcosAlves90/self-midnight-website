@@ -69,7 +69,7 @@ advanceConditionDurations(state): SessionState;
 2. Identificadores de participante, condição e instância não podem ser vazios.
 3. `components` precisa ter ao menos um item não vazio.
 4. `stage`, `remaining`, `amount`, `damage` e `fatigue` são inteiros não negativos; estágio e quantidade de evento são positivos.
-5. Condições iguais podem coexistir: a instância é identificada por `id`, evitando deduplicação implícita e perda de origem.
+5. Condições iguais podem coexistir: a instância é identificada por um `id` globalmente único no estado, evitando deduplicação implícita, colisões entre participantes e perda de origem.
 6. Remover instância inexistente é uma operação idempotente e retorna `changed: false`.
 7. Avançar uma duração de uma rodada remove a condição quando o restante chega a zero; durações de cena, recuperação e permanentes não mudam nessa operação.
 8. Registrar dano ou fadiga cria o participante se ele ainda não estiver no estado e soma apenas a quantidade validada.
