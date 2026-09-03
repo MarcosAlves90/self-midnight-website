@@ -81,3 +81,25 @@ export interface RoutineOpposedCheckResolution {
   routine: RoutineOpposedSideResolution;
   winner: "active" | "routine";
 }
+
+export interface ComparativeCheckSideRequest {
+  label: string;
+  rank: number;
+}
+
+export interface ComparativeCheckRequest {
+  first: ComparativeCheckSideRequest;
+  second: ComparativeCheckSideRequest;
+}
+
+export interface ComparativeCheckTieBreak {
+  firstD20: number;
+  secondD20: number;
+  winner: "first" | "second" | "tie";
+}
+
+export interface ComparativeCheckResolution {
+  request: ComparativeCheckRequest;
+  winner: "first" | "second" | "tie";
+  tieBreak?: ComparativeCheckTieBreak;
+}

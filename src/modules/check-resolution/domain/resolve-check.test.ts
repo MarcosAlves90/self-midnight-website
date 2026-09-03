@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   resolveCheck,
+  resolveComparativeCheck,
   resolveOpposedCheck,
   resolveRoutineOpposedCheck,
 } from "./resolve-check";
 import type {
+  ComparativeCheckRequest,
   OpposedCheckRequest,
   RoutineOpposedCheckRequest,
 } from "./types";
@@ -435,6 +437,95 @@ describe("resolveRoutineOpposedCheck", () => {
     const before = structuredClone(request);
 
     resolveRoutineOpposedCheck(request, () => 10);
+
+    expect(request).toEqual(before);
+  });
+});
+
+describe("resolveComparativeCheck", () => {
+  const request: ComparativeCheckRequest = {
+    first: { label: "Força do herói", rank: 8 },
+    second: { label: "Força do rival", rank: 6 },
+  };
+
+  it("lets the higher rank win without rolling", () => {
+    const roller = vi.fn(() => 10);
+
+    const result = resolveComparativeCheck(request, roller);
+
+    expect(roller).not.toHaveBeenCalled();
+    expect(result).toEqual({ request, winner: "first" });
+  });
+
+  it("rolls once for each side when ranks tie", () => {
+    const roller = vi.fn().mockReturnValueOnce(7).mockReturnValueOnce(14);
+
+    const result = resolveComparativeCheck(
+      {
+        first: { label: "Veículos A", rank: 5 },
+        second: { label: "Veículos B", rank: 5 },
+      },
+      roller,
+    );
+
+    expect(roller).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({
+      winner: "second",
+      tieBreak: { firstD20: 7, secondD20: 14, winner: "second" },
+    });
+  });
+
+  it("keeps an equal d20 result as an explicit tie", () => {
+    const result = resolveComparativeCheck(
+      {
+        first: { label: "Especialidade A", rank: 4 },
+        second: { label: "Especialidade B", rank: 4 },
+      },
+      () => 11,
+    );
+
+    expect(result.winner).toBe("tie");
+    expect(result.tieBreak).toEqual({
+      firstD20: 11,
+      secondD20: 11,
+      winner: "tie",
+    });
+  });
+
+  it("rejects invalid sides before rolling", () => {
+    const roller = vi.fn(() => 10);
+
+    expect(() =>
+      resolveComparativeCheck(
+        {
+          first: { label: "", rank: 3 },
+          second: { label: "Atletismo", rank: 2 },
+        },
+        roller,
+      ),
+    ).toThrow("comparative check side label must not be empty");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-integer ranks before rolling", () => {
+    const roller = vi.fn(() => 10);
+
+    expect(() =>
+      resolveComparativeCheck(
+        {
+          first: { label: "Atletismo", rank: 2.5 },
+          second: { label: "Atletismo rival", rank: 2 },
+        },
+        roller,
+      ),
+    ).toThrow("comparative check rank must be a non-negative integer");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("does not mutate comparative requests", () => {
+    const before = structuredClone(request);
+
+    resolveComparativeCheck(request, () => 10);
 
     expect(request).toEqual(before);
   });

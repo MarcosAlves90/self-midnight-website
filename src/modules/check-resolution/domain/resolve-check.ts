@@ -1,6 +1,8 @@
 import type {
   CheckKind,
   CheckRequest,
+  ComparativeCheckRequest,
+  ComparativeCheckResolution,
   NaturalResult,
   OpposedCheckRequest,
   OpposedCheckResolution,
@@ -294,5 +296,74 @@ export function resolveRoutineOpposedCheck(
       mode: "routine",
     },
     winner: active.outcome === "success" ? "active" : "routine",
+  };
+}
+
+function validateComparativeSide(
+  side: ComparativeCheckRequest["first"],
+): void {
+  if (typeof side !== "object" || side === null) {
+    throw new Error("comparative check side must be an object");
+  }
+  if (
+    ["label", "rank"].some(
+      (field) => !Object.prototype.hasOwnProperty.call(side, field),
+    )
+  ) {
+    throw new Error("comparative check side fields must be own properties");
+  }
+  if (typeof side.label !== "string" || side.label.trim() === "") {
+    throw new Error("comparative check side label must not be empty");
+  }
+  if (!Number.isInteger(side.rank) || side.rank < 0) {
+    throw new Error("comparative check rank must be a non-negative integer");
+  }
+}
+
+function validateComparativeRequest(request: ComparativeCheckRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("comparative check request must be an object");
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "first") ||
+    !Object.prototype.hasOwnProperty.call(request, "second")
+  ) {
+    throw new Error("comparative check request fields must be own properties");
+  }
+  validateComparativeSide(request.first);
+  validateComparativeSide(request.second);
+}
+
+export function resolveComparativeCheck(
+  request: ComparativeCheckRequest,
+  rollD20: D20Roller = () => Math.floor(Math.random() * 20) + 1,
+): ComparativeCheckResolution {
+  validateComparativeRequest(request);
+  if (typeof rollD20 !== "function") {
+    throw new Error("roller must be a function");
+  }
+
+  if (request.first.rank !== request.second.rank) {
+    return {
+      request,
+      winner: request.first.rank > request.second.rank ? "first" : "second",
+    };
+  }
+
+  const firstD20 = rollD20();
+  validateD20(firstD20);
+  const secondD20 = rollD20();
+  validateD20(secondD20);
+  const winner =
+    firstD20 === secondD20
+      ? "tie"
+      : firstD20 > secondD20
+        ? "first"
+        : "second";
+
+  return {
+    request,
+    winner,
+    tieBreak: { firstD20, secondD20, winner },
   };
 }
