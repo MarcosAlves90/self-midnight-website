@@ -10,6 +10,7 @@ import {
   executeExtraEffortPowerStunt,
   executeExtraEffortReroll,
   executeExtraEffortSave,
+  executeExtraEffortSavingThrow,
   executeExtraEffortSpeed,
   executeExtraEffortStrength,
 } from ".";
@@ -21,6 +22,7 @@ import type {
   ExtraEffortPowerStuntRequest,
   ExtraEffortRerollRequest,
   ExtraEffortSaveRequest,
+  ExtraEffortSavingThrowRequest,
   ExtraEffortSpeedRequest,
   ExtraEffortStrengthRequest,
 } from ".";
@@ -100,6 +102,35 @@ describe("extra-effort-uses public barrel", () => {
     expect(result.attack.encounter.actionsByParticipant["hero-1"].standard).toBe(
       0,
     );
+  });
+
+  it("exports the saving throw composition and carries the bonus into resolution", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+    const request: ExtraEffortSavingThrowRequest = {
+      extraEffort: {
+        participantId: "hero-1",
+        turnKey: "round-1:hero-1",
+        checkKind: "salvamento",
+        mode: "circumstance",
+      },
+      savingThrow: {
+        attackerId: "villain-1",
+        targetId: "hero-1",
+        effectId: "stun-1",
+        save: "fortitude",
+        modifiers: [{ label: "Fortitude", value: 2 }],
+        difficulty: { label: "CD", value: 15, kind: "cd" },
+      },
+    };
+
+    const result = executeExtraEffortSavingThrow(session, request, () => 11);
+
+    expect(result.resolution.check.modifierTotal).toBe(4);
+    expect(result.resolution.outcome).toBe("resisted");
   });
 
   it("exports the reroll benefit operation and request contract", () => {

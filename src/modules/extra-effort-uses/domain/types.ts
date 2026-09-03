@@ -66,6 +66,22 @@ export interface ExtraEffortAttackResult {
   encounter: EncounterState;
 }
 
+export type ExtraEffortSavingThrowBonusRequest = ExtraEffortBonusRequest & {
+  checkKind: "salvamento";
+};
+
+export interface ExtraEffortSavingThrowRequest {
+  extraEffort: ExtraEffortSavingThrowBonusRequest;
+  savingThrow: SavingThrowRequest;
+}
+
+export interface ExtraEffortSavingThrowResult {
+  request: ExtraEffortSavingThrowRequest;
+  bonus: ExtraEffortBonusResult;
+  resolution: SavingThrowResolution;
+  session: SessionState;
+}
+
 export interface ExtraEffortPowerRequest {
   participantId: string;
   turnKey: string;
