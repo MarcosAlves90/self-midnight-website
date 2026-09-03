@@ -12,13 +12,27 @@
 |---|---|---|
 | 1 | Composição operacional | complete |
 | 2 | API pública | complete |
-| 3 | Revisão, documentação e gates | not started |
+| 3 | Revisão, documentação e gates | complete |
 
 ## Decision log
 
 - A consequência é explícita e não deriva do catálogo do `Power`.
 - O uso singular será um wrapper da API plural.
 - Resolução/ação e sessão continuam delegadas aos módulos existentes.
+
+## Task 3 review notes
+
+- Revisão local concluída: a composição plural delega a resolução e o orçamento ao adaptador de ataque e a sessão ao compositor plural.
+- As notas Obsidian de combate, poderes e backlog foram atualizadas em `6.1 [AI SYSTEM]`.
+
+## Task 3 result
+
+- `npm run type`: passou.
+- `npm run lint`: 0 erros; 4 warnings preexistentes em `block-navigation.js`, `prettify.js`, `sorter.js` e `eslint.config.mjs`.
+- `npm test -- --run`: 67 arquivos e 392 testes passaram.
+- `npm run build`: passou; 18 rotas geradas, com o warning já conhecido de edge runtime desabilitando static generation nessa página.
+- `git diff --check`: passou.
+- Revisão local: o uso de poder de ataque delega resolução e aplicação plural, mantém o wrapper singular e não infere consequências.
 
 ## Task 1 result
 
