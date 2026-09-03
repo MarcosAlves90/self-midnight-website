@@ -46,7 +46,7 @@ function createStartedEncounter(): EncounterState {
   return applyEncounterEvent(state, { type: "start-encounter" }).state;
 }
 
-function useRequest(): PowerSavingThrowUseRequest {
+function createUseRequest(): PowerSavingThrowUseRequest {
   return {
     power,
     actorId: "hero-1",
@@ -64,7 +64,7 @@ function useRequest(): PowerSavingThrowUseRequest {
 function consequenceRequest(
   consequence: PowerSavingThrowWithConsequenceRequest["consequence"],
 ): PowerSavingThrowWithConsequenceRequest {
-  return { use: useRequest(), consequence };
+  return { use: createUseRequest(), consequence };
 }
 
 function condition() {
