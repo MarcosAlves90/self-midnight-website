@@ -1,4 +1,6 @@
 export {
+  resolveChooseOneSkillCheck,
+  resolveChooseTwentySkillCheck,
   resolveRoutineSkillCheck,
   resolveSkillCheck,
 } from "./domain/resolve-skill";
@@ -12,6 +14,8 @@ export {
 } from "./domain/resolve-character-comparative";
 export { resolveOpposedCharacterSkillCheck } from "./domain/resolve-opposed-character-skill";
 export type {
+  ChooseOneSkillCheckResolution,
+  ChooseTwentySkillCheckResolution,
   CharacterOpposedSkillCheckRequest,
   CharacterOpposedSkillCheckResolution,
   CharacterOpposedSkillSideRequest,

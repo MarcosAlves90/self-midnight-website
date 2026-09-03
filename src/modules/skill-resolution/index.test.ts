@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   getCharacterSkillCheckModifiers,
+  resolveChooseOneSkillCheck,
+  resolveChooseTwentySkillCheck,
   resolveCharacterComparativeSkillCheck,
   resolveCharacterSkillCheck,
   resolveCharacterTeamworkCheck,
@@ -186,5 +188,16 @@ describe("skill-resolution public API", () => {
     expect(resolveCharacterComparativeSkillCheck(comparative).winner).toBe(
       "first",
     );
+  });
+
+  it("exports fixed skill check operations from the module boundary", () => {
+    const fixed: SkillCheckRequest = {
+      skillId: "PERCEPCAO",
+      modifiers: [{ label: "Percepção", value: 14 }],
+      target: { label: "CD", value: 15, kind: "cd" },
+    };
+
+    expect(resolveChooseOneSkillCheck(fixed).check.request.d20).toBe(1);
+    expect(resolveChooseTwentySkillCheck(fixed).check.request.d20).toBe(20);
   });
 });
