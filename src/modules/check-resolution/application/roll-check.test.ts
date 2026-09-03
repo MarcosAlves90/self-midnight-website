@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { rollCheck } from "./roll-check";
+import { resolveOpposedCheck } from "..";
+import type { OpposedCheckRequest } from "../domain/types";
 
 const request = {
   kind: "pericia" as const,
@@ -31,5 +33,16 @@ describe("rollCheck", () => {
 
   it.each([0, 21])("rejects an injected d20 value of %i", (d20) => {
     expect(() => rollCheck(request, () => d20)).toThrow(/d20/i);
+  });
+
+  it("exposes opposed checks from the public module boundary", () => {
+    const opposed: OpposedCheckRequest = {
+      first: { label: "Furtividade", kind: "pericia", modifiers: [] },
+      second: { label: "Percepção", kind: "pericia", modifiers: [] },
+    };
+
+    expect(
+      resolveOpposedCheck(opposed, () => 10).winner,
+    ).toBe("first");
   });
 });
