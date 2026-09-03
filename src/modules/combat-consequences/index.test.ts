@@ -4,6 +4,7 @@ import { resolveAttack, resolveSavingThrow } from "../combat-resolution";
 import { createSessionState } from "../session-state";
 import {
   applyAttackConsequence,
+  applyAttackConsequences,
   applyAfflictionStage,
   applySavingThrowConsequence,
   applySavingThrowConsequences,
@@ -63,6 +64,30 @@ describe("combat-consequences public API", () => {
 
     expect(result.state.participants["villain-1"].damage).toBe(2);
     expect(result.changed).toBe(true);
+  });
+
+  it("exposes multiple attack consequences through the module barrel", () => {
+    const resolution = resolveAttack(
+      {
+        attackerId: "hero-1",
+        targetId: "villain-1",
+        effectId: "strike-1",
+        modifiers: [],
+        targetDefense: { label: "Esquiva", value: 15, kind: "defesa" },
+      },
+      () => 15,
+    );
+
+    const result = applyAttackConsequences(
+      createSessionState(),
+      resolution,
+      [
+        { kind: "damage", amount: 1 },
+        { kind: "fatigue", amount: 1 },
+      ],
+    );
+
+    expect(result.events).toHaveLength(2);
   });
 
   it("exposes affliction stage selection through the module barrel", () => {

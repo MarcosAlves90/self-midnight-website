@@ -2,6 +2,10 @@ export { applyAttackConsequence } from "./domain/apply-attack-consequence";
 export type {
   AttackConsequenceResult,
 } from "./domain/apply-attack-consequence";
+export { applyAttackConsequences } from "./domain/apply-attack-consequences";
+export type {
+  AttackConsequencesResult,
+} from "./domain/apply-attack-consequences";
 export { applyAfflictionStage } from "./domain/apply-affliction-stage";
 export type {
   AfflictionStage,
