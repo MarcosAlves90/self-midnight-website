@@ -1,0 +1,139 @@
+import {
+  rollCheck,
+  type CheckModifier,
+  type CheckTarget,
+  type D20Roller,
+} from "../../check-resolution";
+import type {
+  AttackRequest,
+  AttackResolution,
+  SavingThrowKind,
+  SavingThrowRequest,
+  SavingThrowResolution,
+} from "./types";
+
+const SAVING_THROW_KINDS: readonly SavingThrowKind[] = [
+  "fortitude",
+  "resistencia",
+  "vontade",
+];
+
+function assertNonEmpty(value: unknown, message: string): void {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+}
+
+function validateModifiers(modifiers: readonly CheckModifier[]): void {
+  if (!Array.isArray(modifiers)) {
+    throw new Error("modifiers must be a list");
+  }
+  for (const modifier of modifiers) {
+    if (typeof modifier !== "object" || modifier === null) {
+      throw new Error("modifier must be an object");
+    }
+    assertNonEmpty(modifier.label, "modifier label must be a non-empty string");
+    if (!Number.isFinite(modifier.value)) {
+      throw new Error("modifier value must be finite");
+    }
+  }
+}
+
+function validateTarget(target: CheckTarget): void {
+  if (typeof target !== "object" || target === null) {
+    throw new Error("target must be an object");
+  }
+  assertNonEmpty(target.label, "target label must be a non-empty string");
+  if (!Number.isFinite(target.value)) {
+    throw new Error("target value must be finite");
+  }
+}
+
+function validateContext(request: {
+  attackerId: string;
+  targetId: string;
+  effectId: string;
+  modifiers: readonly CheckModifier[];
+}): void {
+  assertNonEmpty(request.attackerId, "attacker id must not be empty");
+  assertNonEmpty(request.targetId, "target id must not be empty");
+  assertNonEmpty(request.effectId, "effect id must not be empty");
+  validateModifiers(request.modifiers);
+}
+
+function validateRoller(rollD20: D20Roller | undefined): void {
+  if (rollD20 !== undefined && typeof rollD20 !== "function") {
+    throw new Error("roller must be a function");
+  }
+}
+
+function validateAttackRequest(request: AttackRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("attack request must be an object");
+  }
+  validateContext(request);
+  validateTarget(request.targetDefense);
+  if (request.targetDefense.kind !== "defesa") {
+    throw new Error("attack target must be a defense");
+  }
+}
+
+function validateSavingThrowRequest(request: SavingThrowRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("saving throw request must be an object");
+  }
+  validateContext(request);
+  validateTarget(request.difficulty);
+  if (!SAVING_THROW_KINDS.includes(request.save)) {
+    throw new Error("saving throw kind is invalid");
+  }
+  if (request.difficulty.kind !== "cd") {
+    throw new Error("saving throw difficulty must be a cd");
+  }
+}
+
+export function resolveAttack(
+  request: AttackRequest,
+  rollD20?: D20Roller,
+): AttackResolution {
+  validateAttackRequest(request);
+  validateRoller(rollD20);
+
+  const check = rollCheck(
+    {
+      kind: "ataque",
+      modifiers: request.modifiers,
+      target: request.targetDefense,
+    },
+    rollD20,
+  );
+
+  return {
+    request,
+    check,
+    outcome: check.outcome === "success" ? "hit" : "miss",
+  };
+}
+
+export function resolveSavingThrow(
+  request: SavingThrowRequest,
+  rollD20?: D20Roller,
+): SavingThrowResolution {
+  validateSavingThrowRequest(request);
+  validateRoller(rollD20);
+
+  const check = rollCheck(
+    {
+      kind: "salvamento",
+      modifiers: request.modifiers,
+      target: request.difficulty,
+    },
+    rollD20,
+  );
+
+  return {
+    request,
+    check,
+    outcome: check.outcome === "success" ? "resisted" : "failed",
+  };
+}
