@@ -3,11 +3,16 @@ import { describe, expect, it } from "vitest";
 import {
   getCharacterSkillCheckModifiers,
   resolveCharacterSkillCheck,
+  resolveCharacterTeamworkCheck,
   resolveOpposedCharacterSkillCheck,
   resolveRoutineSkillCheck,
   resolveSkillCheck,
 } from ".";
-import type { CharacterSkillCheckRequest, SkillCheckRequest } from ".";
+import type {
+  CharacterSkillCheckRequest,
+  CharacterTeamworkCheckRequest,
+  SkillCheckRequest,
+} from ".";
 
 describe("skill-resolution public API", () => {
   it("exports the skill adapter and types from the module boundary", () => {
@@ -117,5 +122,37 @@ describe("skill-resolution public API", () => {
 
     expect(result.first.actorId).toBe("hero-1");
     expect(result.second.skillId).toBe("FURTIVIDADE");
+  });
+
+  it("exports the character teamwork adapter from the module boundary", () => {
+    const participant = {
+      actorId: "hero-1",
+      label: "Furtividade",
+      skill: {
+        id: "FURTIVIDADE",
+        name: "Furtividade",
+        attribute: "AGI",
+        value: 2,
+      },
+      attributes: [
+        {
+          id: "AGI",
+          name: "Agilidade",
+          abbreviation: "AGI",
+          color: "amber",
+          value: 3,
+          type: "attribute" as const,
+        },
+      ],
+    };
+    const request: CharacterTeamworkCheckRequest = {
+      leader: participant,
+      helpers: [],
+      target: { label: "CD", value: 15, kind: "cd" },
+    };
+
+    expect(resolveCharacterTeamworkCheck(request, () => 10).leader.skillId).toBe(
+      "FURTIVIDADE",
+    );
   });
 });
