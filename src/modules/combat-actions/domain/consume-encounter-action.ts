@@ -8,6 +8,7 @@ import {
 const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
   "move",
+  "full",
   "free",
   "reaction",
 ];
@@ -15,6 +16,7 @@ const ACTION_TYPES: readonly EncounterActionType[] = [
 const TURN_ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
   "move",
+  "full",
   "free",
 ];
 

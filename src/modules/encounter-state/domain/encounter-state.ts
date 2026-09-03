@@ -10,6 +10,7 @@ import type {
 const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
   "move",
+  "full",
   "free",
   "reaction",
 ];
@@ -470,7 +471,16 @@ export function applyEncounterEvent(
       if (event.actionType === "free") {
         return { state, changed: false };
       }
-      if (budget[event.actionType] === 0) {
+      if (
+        event.actionType === "full" &&
+        (budget.standard === 0 || budget.move === 0)
+      ) {
+        throw new Error("full action requires standard and move actions");
+      }
+      if (
+        event.actionType !== "full" &&
+        budget[event.actionType] === 0
+      ) {
         throw new Error(`${event.actionType} action has no remaining balance`);
       }
 
@@ -479,7 +489,16 @@ export function applyEncounterEvent(
       );
       actionsByParticipant[event.participantId] = {
         ...budget,
-        [event.actionType]: budget[event.actionType] - 1,
+        standard:
+          budget.standard -
+          (event.actionType === "standard" || event.actionType === "full"
+            ? 1
+            : 0),
+        move:
+          budget.move -
+          (event.actionType === "move" || event.actionType === "full"
+            ? 1
+            : 0),
       };
       return {
         state: {

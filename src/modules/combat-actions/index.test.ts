@@ -28,6 +28,21 @@ function startedEncounter(): EncounterState {
 }
 
 describe("combat-actions public API", () => {
+  it("consumes a full action through the public API", () => {
+    const result = consumeEncounterAction(startedEncounter(), "hero-1", "full");
+
+    expect(result.action).toEqual({
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "full",
+    });
+    expect(result.encounter.actionsByParticipant["hero-1"]).toEqual({
+      standard: 0,
+      move: 0,
+      free: 1,
+    });
+  });
+
   it("emits a reaction for a non-active participant without spending a slot", () => {
     const result = consumeEncounterAction(
       startedEncounter(),

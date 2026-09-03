@@ -949,6 +949,48 @@ describe("encounter state", () => {
     ).toThrow("action budgets must be empty before starting");
   });
 
+  it("consumes a full action atomically from standard and move balances", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    const before = structuredClone(state);
+
+    const result = apply(state, {
+      type: "spend-action",
+      participantId: "alice",
+      actionType: "full",
+    });
+
+    expect(result.changed).toBe(true);
+    expect(result.state.actionsByParticipant.alice).toEqual({
+      standard: 0,
+      move: 0,
+      free: 1,
+    });
+    expect(state).toEqual(before);
+  });
+
+  it("rejects a full action without changing either balance", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    state = apply(state, {
+      type: "spend-action",
+      participantId: "alice",
+      actionType: "move",
+    }).state;
+    const before = structuredClone(state);
+
+    expect(() =>
+      apply(state, {
+        type: "spend-action",
+        participantId: "alice",
+        actionType: "full",
+      }),
+    ).toThrow("full action requires standard and move actions");
+    expect(state).toEqual(before);
+  });
+
   it("starts a legacy pre-action state with a missing budget map", () => {
     let state = createEncounterState("scene-1");
     state = apply(state, { type: "add-participant", participant: alice }).state;

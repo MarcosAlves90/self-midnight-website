@@ -5,7 +5,12 @@ export interface EncounterParticipant {
   tiebreaker?: number;
 }
 
-export type EncounterActionType = "standard" | "move" | "free" | "reaction";
+export type EncounterActionType =
+  | "standard"
+  | "move"
+  | "full"
+  | "free"
+  | "reaction";
 
 export type EncounterActionConversion = {
   from: "standard";
