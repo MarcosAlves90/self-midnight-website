@@ -1,6 +1,7 @@
 import type {
   CheckModifier,
   CheckTarget,
+  OpposedCheckTieBreak,
   ResolutionResult,
 } from "../../check-resolution";
 import type { Attribute, Skill } from "@/lib/types/character";
@@ -36,4 +37,31 @@ export interface CharacterSkillCheckResolution {
 export interface SkillModifierProjectionInput {
   skill: Skill;
   attributes: readonly Attribute[];
+}
+
+export interface CharacterOpposedSkillSideRequest {
+  actorId: string;
+  label: string;
+  skill: Skill;
+  attributes: readonly Attribute[];
+  modifiers?: readonly CheckModifier[];
+}
+
+export interface CharacterOpposedSkillCheckRequest {
+  first: CharacterOpposedSkillSideRequest;
+  second: CharacterOpposedSkillSideRequest;
+}
+
+export interface CharacterOpposedSkillSideResolution {
+  actorId: string;
+  skillId: string;
+  check: ResolutionResult;
+}
+
+export interface CharacterOpposedSkillCheckResolution {
+  request: CharacterOpposedSkillCheckRequest;
+  first: CharacterOpposedSkillSideResolution;
+  second: CharacterOpposedSkillSideResolution;
+  winner: "first" | "second";
+  tieBreak?: OpposedCheckTieBreak;
 }
