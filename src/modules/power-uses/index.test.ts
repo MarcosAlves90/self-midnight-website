@@ -16,7 +16,9 @@ import {
   executePowerSavingThrowWithConsequence,
   executePowerSavingThrowWithConsequences,
   executePowerCure,
+  executePowerCureStabilize,
   type PowerCureUseRequest,
+  type PowerCureStabilizeUseRequest,
   type PowerSavingThrowWithConsequenceRequest,
   type PowerSavingThrowWithConsequencesRequest,
   executePowerSavingThrowWithConsequenceTable,
@@ -480,5 +482,76 @@ describe("power-uses public API", () => {
     );
 
     expect(result.healed).toBe(1);
+  });
+
+  it("exposes automatic Cure stabilization through the public barrel", () => {
+    let session = createSessionState();
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "moribund-1",
+        participantId: "villain-1",
+        conditionId: "moribundo",
+        label: "Moribundo",
+        components: ["condition"],
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "actor-condition-1",
+        participantId: "hero-1",
+        conditionId: "alerta",
+        label: "Alerta",
+        components: ["condition"],
+      },
+    }).state;
+
+    const request: PowerCureStabilizeUseRequest = {
+      power: {
+        id: "power-cure-stabilize-1",
+        name: "Cura Estabilizadora",
+        effects: [
+          {
+            id: "cura",
+            name: "Cura",
+            baseCost: 2,
+            description: "Cura",
+            category: "geral",
+            action: "padrao",
+            range: "perto",
+            duration: "instantaneo",
+          },
+        ],
+        rank: 1,
+        descriptors: [],
+        modifiers: [
+          {
+            id: "estabilizar-1",
+            modifierId: "estabilizar",
+            modifier: {
+              id: "estabilizar",
+              name: "Estabilizar",
+              type: "extra",
+              costPerRank: 1,
+              appliesTo: ["cura"],
+              description: "Estabiliza Moribundo.",
+            },
+          },
+        ],
+      },
+      actorId: "hero-1",
+      targetId: "villain-1",
+      rule: { effectId: "cura", actionType: "standard" },
+    };
+
+    const result = executePowerCureStabilize(
+      startedEncounter(),
+      session,
+      request,
+    );
+
+    expect(result.status).toBe("stabilized");
+    expect(result.automatic).toBe(true);
   });
 });

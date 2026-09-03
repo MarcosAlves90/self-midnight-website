@@ -588,6 +588,14 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
     description: "Permite restaurar a vida dos mortos. (+1 PP)",
   },
   {
+    id: "estabilizar",
+    name: "Estabilizar",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["cura"],
+    description: "Torna automática a estabilização de Moribundo. (+1 PP)",
+  },
+  {
     id: "controlado",
     name: "Controlado",
     type: "extra",
