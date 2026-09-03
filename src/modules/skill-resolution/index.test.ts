@@ -12,6 +12,7 @@ import {
   resolveCharacterTeamworkCheck,
   resolveOpposedCharacterSkillCheck,
   resolveRoutineSkillCheck,
+  resolveSkillMasteryCheck,
   resolveSkillCheck,
 } from ".";
 import type {
@@ -19,6 +20,7 @@ import type {
   CharacterComparativeSkillCheckRequest,
   CharacterTeamworkCheckRequest,
   SkillCheckRequest,
+  SkillMasteryCheckRequest,
 } from ".";
 
 describe("skill-resolution public API", () => {
@@ -237,5 +239,18 @@ describe("skill-resolution public API", () => {
     expect(resolveCharacterChooseTwentySkillCheck(character).skill.mode).toBe(
       "choose-twenty",
     );
+  });
+
+  it("exports Skill Mastery from the module boundary", () => {
+    const request: SkillMasteryCheckRequest = {
+      skill: {
+        skillId: "PERCEPCAO",
+        modifiers: [{ label: "Percepção", value: 5 }],
+        target: { label: "CD", value: 15, kind: "cd" },
+      },
+      masteredSkillIds: ["PERCEPCAO"],
+    };
+
+    expect(resolveSkillMasteryCheck(request).mode).toBe("skill-mastery");
   });
 });

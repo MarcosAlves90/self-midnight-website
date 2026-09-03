@@ -1,6 +1,7 @@
 export {
   resolveChooseOneSkillCheck,
   resolveChooseTwentySkillCheck,
+  resolveSkillMasteryCheck,
   resolveRoutineSkillCheck,
   resolveSkillCheck,
 } from "./domain/resolve-skill";
@@ -43,5 +44,7 @@ export type {
   SkillModifierProjectionInput,
   SkillCheckRequest,
   SkillCheckResolution,
+  SkillMasteryCheckRequest,
+  SkillMasteryCheckResolution,
 } from "./domain/types";
 export type { D20Roller } from "../check-resolution";
