@@ -24,6 +24,16 @@ function assertNonEmpty(value: unknown, message: string): void {
   }
 }
 
+function assertOwnProperties(
+  value: object,
+  fields: readonly string[],
+  message: string,
+): void {
+  if (fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))) {
+    throw new Error(message);
+  }
+}
+
 function validateModifiers(modifiers: readonly CheckModifier[]): void {
   if (!Array.isArray(modifiers)) {
     throw new Error("modifiers must be a list");
@@ -32,6 +42,11 @@ function validateModifiers(modifiers: readonly CheckModifier[]): void {
     if (typeof modifier !== "object" || modifier === null) {
       throw new Error("modifier must be an object");
     }
+    assertOwnProperties(
+      modifier,
+      ["label", "value"],
+      "modifier fields must be own properties",
+    );
     assertNonEmpty(modifier.label, "modifier label must be a non-empty string");
     if (!Number.isFinite(modifier.value)) {
       throw new Error("modifier value must be finite");
@@ -43,6 +58,11 @@ function validateTarget(target: CheckTarget): void {
   if (typeof target !== "object" || target === null) {
     throw new Error("target must be an object");
   }
+  assertOwnProperties(
+    target,
+    ["label", "value", "kind"],
+    "target fields must be own properties",
+  );
   assertNonEmpty(target.label, "target label must be a non-empty string");
   if (!Number.isFinite(target.value)) {
     throw new Error("target value must be finite");
@@ -55,6 +75,11 @@ function validateContext(request: {
   effectId: string;
   modifiers: readonly CheckModifier[];
 }): void {
+  assertOwnProperties(
+    request,
+    ["attackerId", "targetId", "effectId", "modifiers"],
+    "combat request fields must be own properties",
+  );
   assertNonEmpty(request.attackerId, "attacker id must not be empty");
   assertNonEmpty(request.targetId, "target id must not be empty");
   assertNonEmpty(request.effectId, "effect id must not be empty");

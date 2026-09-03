@@ -226,4 +226,39 @@ describe("combat resolution", () => {
     expect(request.modifiers).toBe(originalModifiers);
     expect(request.targetDefense).toBe(originalDefense);
   });
+
+  it("rejects combat fields inherited from prototypes before rolling", () => {
+    const rollD20 = vi.fn(() => 20);
+    const inheritedModifier = Object.create({ label: "Bônus herdado", value: 2 }) as CheckModifier;
+    const inheritedDefense = Object.assign(
+      Object.create({ label: "Defesa herdada", value: 15 }),
+      { kind: "defesa" },
+    ) as CheckTarget & { kind: "defesa" };
+
+    expect(() =>
+      resolveAttack(
+        { ...attackRequest, modifiers: [inheritedModifier] },
+        rollD20,
+      ),
+    ).toThrow("modifier fields must be own properties");
+
+    expect(() =>
+      resolveAttack(
+        { ...attackRequest, targetDefense: inheritedDefense },
+        rollD20,
+      ),
+    ).toThrow("target fields must be own properties");
+
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("rejects a combat request whose required fields are inherited", () => {
+    const rollD20 = vi.fn(() => 20);
+    const inheritedRequest = Object.create(attackRequest) as AttackRequest;
+
+    expect(() => resolveAttack(inheritedRequest, rollD20)).toThrow(
+      "combat request fields must be own properties",
+    );
+    expect(rollD20).not.toHaveBeenCalled();
+  });
 });
