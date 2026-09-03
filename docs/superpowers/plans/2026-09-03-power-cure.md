@@ -141,26 +141,26 @@ Expected: all focused tests pass.
 - Modify: `/Users/marcos.lopes/Documents/@black-water-v/_black/6. O Encontro das Eras/6.1 [AI SYSTEM]/Diário - 2026-09-02 - Investigação M&M.md`
 - Create: `.superpowers/sdd/2026-09-03-power-cure/progress.md`
 
-- [ ] **Step 1: Run the full verification gate**
+- [x] **Step 1: Run the full verification gate**
 
 Run sequentially: `npm test`, `npm run type`, `npm run lint`, `npx prettier --check src/modules/power-uses/domain/execute-power-cure.ts src/modules/power-uses/domain/execute-power-cure.test.ts`, `npm run build`, and `git diff --check`.
 
-- [ ] **Step 2: Update the Obsidian evidence trail**
+- [x] **Step 2: Update the Obsidian evidence trail**
 
 Record the book rule, rank/CD policy, action/session behavior, ordered recovery, extras left open, focused/full test counts, commit hashes, and remaining gaps. Keep `Cura` distinct from `Tratamento` and update the coverage row from “Tratamento/Cura” to “Cura extras/recuperação completa”.
 
-- [ ] **Step 3: Mark the SDD artifacts complete**
+- [x] **Step 3: Mark the SDD artifacts complete**
 
 Update checkboxes and ledger with exact command outcomes. Record pre-existing lint warnings honestly.
 
-- [ ] **Step 4: Commit functional changes**
+- [x] **Step 4: Commit functional changes**
 
 ```bash
 git add src/modules/power-uses docs/superpowers/specs/2026-09-03-power-cure-design.md docs/superpowers/plans/2026-09-03-power-cure.md
 git commit -m "feat(power-uses): resolve cure effects"
 ```
 
-- [ ] **Step 5: Commit documentation and push**
+- [x] **Step 5: Commit documentation and push**
 
 ```bash
 git add -f .superpowers/sdd/2026-09-03-power-cure/progress.md
