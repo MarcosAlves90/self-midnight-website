@@ -39,6 +39,15 @@ export interface ResolutionResult {
   explanation: string;
 }
 
+export interface RerollCheckRequest {
+  previous: ResolutionResult;
+}
+
+export interface RerollCheckResolution {
+  request: RerollCheckRequest;
+  result: ResolutionResult;
+}
+
 export interface OpposedCheckSideRequest {
   label: string;
   kind: CheckKind;
