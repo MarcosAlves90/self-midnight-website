@@ -134,6 +134,13 @@ export function applySessionEvent(
     case "apply-condition": {
       validateCondition(event.condition);
       const participant = state.participants[event.condition.participantId];
+      if (
+        participant?.conditions.some(
+          (condition) => condition.id === event.condition.id,
+        )
+      ) {
+        throw new Error("condition instance id must be unique");
+      }
       const nextParticipant = participant
         ? cloneParticipant(participant)
         : emptyParticipant();

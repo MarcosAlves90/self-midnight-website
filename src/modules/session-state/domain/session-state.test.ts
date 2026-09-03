@@ -63,6 +63,20 @@ describe("session state", () => {
     ]);
   });
 
+  it("rejects a duplicate condition instance id", () => {
+    const applied = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition,
+    });
+
+    expect(() =>
+      applySessionEvent(applied.state, {
+        type: "apply-condition",
+        condition: { ...condition, label: "Outra condição" },
+      }),
+    ).toThrow("condition instance id must be unique");
+  });
+
   it("removes an existing condition instance", () => {
     const applied = applySessionEvent(createSessionState(), {
       type: "apply-condition",
