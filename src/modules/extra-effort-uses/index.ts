@@ -25,6 +25,11 @@ export type {
   ExtraEffortSpeedRequest,
   ExtraEffortSpeedResult,
 } from "./domain/types";
+export { executeExtraEffortStrength } from "./domain/execute-extra-effort-strength";
+export type {
+  ExtraEffortStrengthRequest,
+  ExtraEffortStrengthResult,
+} from "./domain/types";
 export { executeExtraEffortReroll } from "./domain/execute-extra-effort-reroll";
 export type {
   ExtraEffortRerollRequest,

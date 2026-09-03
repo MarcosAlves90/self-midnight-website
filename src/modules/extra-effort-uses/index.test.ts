@@ -10,6 +10,7 @@ import {
   executeExtraEffortReroll,
   executeExtraEffortSave,
   executeExtraEffortSpeed,
+  executeExtraEffortStrength,
 } from ".";
 import type {
   ExtraEffortActionRequest,
@@ -19,6 +20,7 @@ import type {
   ExtraEffortRerollRequest,
   ExtraEffortSaveRequest,
   ExtraEffortSpeedRequest,
+  ExtraEffortStrengthRequest,
 } from ".";
 import { resolveCheck } from "../check-resolution";
 import type { Power } from "../powers";
@@ -234,6 +236,24 @@ describe("extra-effort-uses public barrel", () => {
     const result = executeExtraEffortSpeed(session, request);
 
     expect(result.effectiveRank).toBe(5);
+    expect(result.expires).toBe("start-of-next-turn");
+  });
+
+  it("exports the strength benefit and its temporary rank", () => {
+    const request: ExtraEffortStrengthRequest = {
+      participantId: "hero-1",
+      turnKey: "round-1:hero-1",
+      currentRank: -2,
+    };
+    const session = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+
+    const result = executeExtraEffortStrength(session, request);
+
+    expect(result.effectiveRank).toBe(-1);
     expect(result.expires).toBe("start-of-next-turn");
   });
 });
