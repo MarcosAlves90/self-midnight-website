@@ -12,8 +12,11 @@ export type {
 } from "./domain/execute-power-saving-throw";
 export {
   executePowerSavingThrowWithConsequence,
+  executePowerSavingThrowWithConsequences,
 } from "./domain/execute-power-saving-consequence";
 export type {
   PowerSavingThrowWithConsequenceRequest,
   PowerSavingThrowWithConsequenceResult,
+  PowerSavingThrowWithConsequencesRequest,
+  PowerSavingThrowWithConsequencesResult,
 } from "./domain/execute-power-saving-consequence";
