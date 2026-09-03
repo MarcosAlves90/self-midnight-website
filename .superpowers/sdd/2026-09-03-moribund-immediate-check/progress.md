@@ -35,4 +35,5 @@ Other Moribundo sources, later round scheduling, Cure extras, append-only histor
 ## Commits
 
 - `34f6196 feat(power-uses): resolve immediate moribund check`
-- Documentation and ledger publication: pending.
+- `f6b4714 docs: finalize immediate moribund check plan`
+- `1c0e9fc docs: publish immediate moribund check ledger`

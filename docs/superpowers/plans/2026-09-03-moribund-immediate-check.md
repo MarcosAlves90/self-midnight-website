@@ -98,4 +98,4 @@ Verify `origin/release/general` points to the pushed commit and `origin/main` re
 - Obsidian coverage, gap, backlog, and diary notes were updated with the immediate transition, explicit dependencies, and remaining boundaries.
 - SDD ledger: `.superpowers/sdd/2026-09-03-moribund-immediate-check/progress.md`.
 - Functional commit: `34f6196`.
-- Documentation commit and remote verification are recorded after publication.
+- Documentation commit: `f6b4714`; ledger commit: `1c0e9fc`; `origin/release/general` was verified at `1c0e9fc` and `origin/main` remained unchanged.
