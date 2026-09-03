@@ -10,11 +10,24 @@ import {
   createSessionState,
   type SessionState,
 } from "../../session-state";
-import type { Power } from "../../powers";
+import type { ModifierInstance, Power } from "../../powers";
 import {
   executePowerCureAtPerception,
   type PowerCureAtPerceptionUseRequest,
 } from "./execute-power-cure";
+
+const perceptionExtra: ModifierInstance = {
+  id: "modifier-perception-1",
+  modifierId: "percepcao-extra",
+  modifier: {
+    id: "percepcao-extra",
+    name: "Percepção",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["cura"],
+    description: "Remove o ataque de toque da Cura à Distância.",
+  },
+};
 
 const perceptionCurePower: Power = {
   id: "power-cure-perception-1",
@@ -27,19 +40,26 @@ const perceptionCurePower: Power = {
       description: "Cura um alvo percebido.",
       category: "geral",
       action: "padrao",
-      range: "percepcao",
+      range: "distancia",
       duration: "instantaneo",
     },
   ],
   rank: 5,
   descriptors: ["biológico"],
-  modifiers: [],
+  modifiers: [perceptionExtra],
 };
 
 const closeCurePower: Power = {
   ...perceptionCurePower,
   id: "power-cure-close-1",
   effects: [{ ...perceptionCurePower.effects[0], range: "perto" }],
+  modifiers: [],
+};
+
+const rangedCureWithoutPerceptionExtra: Power = {
+  ...perceptionCurePower,
+  id: "power-cure-ranged-without-perception-1",
+  modifiers: [],
 };
 
 function createStartedEncounter(): EncounterState {
@@ -114,7 +134,7 @@ describe("executePowerCureAtPerception", () => {
     expect(result.session.participants["hero-2"].conditions).toHaveLength(0);
   });
 
-  it("rejects a non-perception range before consulting the roller", () => {
+  it("rejects a non-ranged profile before consulting the roller", () => {
     const roller = vi.fn(() => 20);
 
     expect(() =>
@@ -124,7 +144,21 @@ describe("executePowerCureAtPerception", () => {
         request(closeCurePower),
         roller,
       ),
-    ).toThrow("power cure at perception requires perception range");
+    ).toThrow("power cure at perception requires distance range");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("requires the Perception extra on a ranged Cure before consulting the roller", () => {
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerCureAtPerception(
+        createStartedEncounter(),
+        createDamagedSession(),
+        request(rangedCureWithoutPerceptionExtra),
+        roller,
+      ),
+    ).toThrow("power cure at perception requires perception modifier");
     expect(roller).not.toHaveBeenCalled();
   });
 

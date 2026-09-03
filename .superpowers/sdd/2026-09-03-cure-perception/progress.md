@@ -7,10 +7,15 @@
 
 ## Decisão implementada
 
-`executePowerCureAtPerception` é uma fronteira dedicada para Cura com alcance
-efetivo `percepcao`. O request exige a evidência explícita
+`executePowerCureAtPerception` é uma fronteira dedicada para Cura à distância
+com o modificador `percepcao-extra`. O perfil efetivo exige alcance `distancia`
+e o request exige a evidência explícita
 `{ kind: "perception", targetPerceived: true }` e delega à resolução unitária de
 Cura sem ataque de toque.
+
+Uma revisão do catálogo corrigiu o primeiro contrato: `percepcao` é um alcance
+do modelo geral, mas a exceção específica de Cura à Distância é o modificador
+`percepcao-extra`, que precisa estar aplicado ao efeito.
 
 ## Evidência TDD
 
@@ -22,7 +27,8 @@ Cura sem ataque de toque.
 
 ## Invariantes verificadas
 
-- Alcance diferente de `percepcao` e alvo não percebido falham antes do roller.
+- Alcance diferente de `distancia`, ausência de `percepcao-extra` e alvo não
+  percebido falham antes do roller.
 - Não há ataque de toque, rolagem intermediária ou ação adicional.
 - A Cura continua consumindo no máximo uma ação e respeita uma utilização por
   turno.
@@ -46,8 +52,9 @@ Cura sem ataque de toque.
 
 ## Publicação
 
-- Implementação: commit `5eb010a` — `feat(power-uses): support Perception-range Cure`.
-- Documentação/ledger: será registrado no commit documental desta fatia.
+- Implementação inicial: commit `5eb010a` — `feat(power-uses): support Perception-range Cure`.
+- Correção de contrato: será registrada no commit funcional desta revisão.
+- Documentação/ledger da revisão: será registrada no commit documental desta fatia.
 - Destino: `release/general`; `origin/main` permanece em `3a1390c`.
 
 ## Gaps preservados

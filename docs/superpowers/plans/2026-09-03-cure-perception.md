@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add an explicit, unit-tested execution boundary for Cure whose effective range is Perception.
+**Goal:** Add an explicit, unit-tested execution boundary for ranged Cure with the Perception modifier.
 
-**Architecture:** Add a small wrapper beside the existing Cure executors. It validates the effective profile and explicit scene evidence, then delegates to the existing unitary Cure resolver so action accounting, once-per-turn use, recovery and Energizante remain single sources of truth.
+**Architecture:** Add a small wrapper beside the existing Cure executors. It validates the effective `distancia` profile, the catalog's `percepcao-extra` modifier and explicit scene evidence, then delegates to the existing unitary Cure resolver so action accounting, once-per-turn use, recovery and Energizante remain single sources of truth.
 
 **Tech Stack:** TypeScript, Vitest, Prettier, ESLint, Next.js build.
 
@@ -29,9 +29,9 @@
 - [x] **Step 1: Write the failing test**
 
 Cover successful perceived-target healing with one roller and one action,
-rejection of close range before rolling, rejection of `targetPerceived: false`,
-once-per-turn enforcement before a second roller, immutability, and public
-barrel exposure.
+rejection of close range before rolling, rejection of a ranged Cure without
+`percepcao-extra`, rejection of `targetPerceived: false`, once-per-turn
+enforcement before a second roller, immutability, and public barrel exposure.
 
 - [x] **Step 2: Run the focused test to verify RED**
 
@@ -55,7 +55,7 @@ existing `PowerCureUseResult` fields.
 
 - [x] **Step 2: Validate and delegate**
 
-Require effective range `percepcao`, reject unsupported special combinations,
+Require effective range `distancia` plus `percepcao-extra`, reject unsupported special combinations,
 check the existing once-per-turn guard before the first roller, and delegate
 the actual Cure resolution to `executePowerCureInternal` with the normal action
 consumer.

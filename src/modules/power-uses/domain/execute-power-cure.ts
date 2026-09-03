@@ -56,6 +56,7 @@ const DAMAGE_CONDITION_ORDER = [
 const ENERGIZING_MODIFIER_ID = "energizante";
 const ENERGIZING_SOURCE = "cure:energizante";
 const AREA_MODIFIER_ID = "area";
+const PERCEPTION_MODIFIER_ID = "percepcao-extra";
 const FATIGUE_CONDITION_ORDER = ["exausto", "fatigado"] as const;
 const FATIGUE_CONDITION_COST: Record<
   (typeof FATIGUE_CONDITION_ORDER)[number],
@@ -1023,8 +1024,17 @@ export function executePowerCureAtPerception(
   if (effect.effectId !== CURE_EFFECT_ID) {
     throw new Error("power cure at perception must use cura effect");
   }
-  if (effect.range !== "percepcao") {
-    throw new Error("power cure at perception requires perception range");
+  if (effect.range !== "distancia") {
+    throw new Error("power cure at perception requires distance range");
+  }
+  if (
+    !hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      PERCEPTION_MODIFIER_ID,
+    )
+  ) {
+    throw new Error("power cure at perception requires perception modifier");
   }
   if (
     hasPowerModifier(request.power, request.rule.effectId, AREA_MODIFIER_ID) ||
