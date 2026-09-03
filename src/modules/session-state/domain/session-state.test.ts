@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   advanceConditionDurations,
   applySessionEvent,
+  collectTemporaryModifiers,
   createSessionState,
 } from "./session-state";
 import type {
@@ -11,7 +12,9 @@ import type {
   HeroPointPurpose,
   SessionEvent,
   SessionState,
+  TemporaryModifier,
 } from "./types";
+import type { CheckKind } from "../../check-resolution/domain/types";
 
 const condition: ConditionInstance = {
   id: "condition-instance-1",
@@ -29,6 +32,286 @@ describe("session state", () => {
     expect(createSessionState()).toEqual({ participants: {} });
   });
 
+  it("gives a new participant an empty temporary modifier list", () => {
+    const result = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    });
+
+    expect(result.state.participants["hero-1"].temporaryModifiers).toEqual([]);
+  });
+
+  it("applies and removes temporary modifiers in insertion order", () => {
+    const first: TemporaryModifier = {
+      id: "modifier-1",
+      participantId: "hero-1",
+      label: "Cobertura",
+      value: 2,
+      appliesTo: ["defesa", "ataque"],
+      source: "scene-1",
+    };
+    const second: TemporaryModifier = {
+      id: "modifier-2",
+      participantId: "hero-1",
+      label: "Condição",
+      value: -2,
+    };
+    const applied = applySessionEvent(
+      applySessionEvent(createSessionState(), {
+        type: "apply-temporary-modifier",
+        modifier: first,
+      }).state,
+      { type: "apply-temporary-modifier", modifier: second },
+    );
+
+    expect(applied.state.participants["hero-1"].temporaryModifiers).toEqual([
+      first,
+      second,
+    ]);
+
+    const removed = applySessionEvent(applied.state, {
+      type: "remove-temporary-modifier",
+      participantId: "hero-1",
+      modifierId: first.id,
+    });
+    expect(removed.state.participants["hero-1"].temporaryModifiers).toEqual([
+      second,
+    ]);
+  });
+
+  it("collects only applicable modifiers as check modifiers", () => {
+    const modifiers: TemporaryModifier[] = [
+      {
+        id: "modifier-all",
+        participantId: "hero-1",
+        label: "Inspiração",
+        value: 2,
+      },
+      {
+        id: "modifier-skill",
+        participantId: "hero-1",
+        label: "Perícia treinada",
+        value: 4,
+        appliesTo: ["pericia"],
+      },
+      {
+        id: "modifier-attack-defense",
+        participantId: "hero-1",
+        label: "Arma",
+        value: 1,
+        appliesTo: ["ataque", "defesa"],
+      },
+      {
+        id: "modifier-other-hero",
+        participantId: "hero-2",
+        label: "Outro herói",
+        value: 99,
+      },
+    ];
+    let state = createSessionState();
+    for (const modifier of modifiers) {
+      state = applySessionEvent(state, {
+        type: "apply-temporary-modifier",
+        modifier,
+      }).state;
+    }
+
+    expect(collectTemporaryModifiers(state, "hero-1", "pericia")).toEqual([
+      { label: "Inspiração", value: 2 },
+      { label: "Perícia treinada", value: 4 },
+    ]);
+    expect(collectTemporaryModifiers(state, "hero-1", "ataque")).toEqual([
+      { label: "Inspiração", value: 2 },
+      { label: "Arma", value: 1 },
+    ]);
+    expect(collectTemporaryModifiers(state, "hero-1", "salvamento")).toEqual([
+      { label: "Inspiração", value: 2 },
+    ]);
+  });
+
+  it("rejects duplicate global modifier ids and makes missing removal idempotent", () => {
+    const modifier: TemporaryModifier = {
+      id: "modifier-1",
+      participantId: "hero-1",
+      label: "Bônus",
+      value: 1,
+    };
+    const applied = applySessionEvent(createSessionState(), {
+      type: "apply-temporary-modifier",
+      modifier,
+    });
+
+    expect(() =>
+      applySessionEvent(applied.state, {
+        type: "apply-temporary-modifier",
+        modifier: { ...modifier, participantId: "hero-2" },
+      }),
+    ).toThrow("temporary modifier id must be unique");
+
+    const unchanged = applySessionEvent(applied.state, {
+      type: "remove-temporary-modifier",
+      participantId: "hero-1",
+      modifierId: "missing-modifier",
+    });
+    expect(unchanged.changed).toBe(false);
+    expect(unchanged.state).toBe(applied.state);
+  });
+
+  it("rejects invalid modifier ids, values, scopes, labels, and sources", () => {
+    const base = {
+      id: "modifier-1",
+      participantId: "hero-1",
+      label: "Bônus",
+      value: 1,
+    } satisfies TemporaryModifier;
+
+    const invalidModifiers: ReadonlyArray<[
+      string,
+      TemporaryModifier,
+      string,
+    ]> = [
+      ["id", { ...base, id: "   " }, "temporary modifier id must not be empty"],
+      [
+        "participant id",
+        { ...base, participantId: "" },
+        "participant id must not be empty",
+      ],
+      ["label", { ...base, label: "" }, "temporary modifier label must not be empty"],
+      ["value", { ...base, value: 1.5 }, "temporary modifier value must be a finite integer"],
+      ["value", { ...base, value: Infinity }, "temporary modifier value must be a finite integer"],
+      [
+        "scope",
+        { ...base, appliesTo: [] },
+        "temporary modifier appliesTo must be a non-empty list",
+      ],
+      [
+        "scope",
+        { ...base, appliesTo: ["pericia", "pericia"] },
+        "temporary modifier appliesTo must not contain duplicates",
+      ],
+      [
+        "scope",
+        { ...base, appliesTo: ["iniciativa"] as unknown as CheckKind[] },
+        "temporary modifier appliesTo contains an invalid check kind",
+      ],
+      [
+        "source",
+        { ...base, source: "   " },
+        "temporary modifier source must not be empty",
+      ],
+    ];
+
+    for (const [_field, modifier, message] of invalidModifiers) {
+      expect(() =>
+        applySessionEvent(createSessionState(), {
+          type: "apply-temporary-modifier",
+          modifier,
+        }),
+      ).toThrow(message);
+    }
+  });
+
+  it("normalizes legacy participants without temporary modifiers", () => {
+    const legacyState = {
+      participants: {
+        "hero-1": {
+          conditions: [condition],
+          damage: 2,
+          fatigue: 3,
+          heroPoints: 1,
+          extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+        },
+      },
+    } as unknown as SessionState;
+    const modifier: TemporaryModifier = {
+      id: "modifier-legacy",
+      participantId: "hero-1",
+      label: "Bônus legado",
+      value: 2,
+    };
+
+    const migrated = applySessionEvent(legacyState, {
+      type: "apply-temporary-modifier",
+      modifier,
+    });
+
+    expect(migrated.state.participants["hero-1"]).toEqual({
+      conditions: [condition],
+      damage: 2,
+      fatigue: 3,
+      heroPoints: 1,
+      extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+      temporaryModifiers: [modifier],
+    });
+    expect(collectTemporaryModifiers(legacyState, "hero-1", "defesa")).toEqual(
+      [],
+    );
+  });
+
+  it("does not mutate modifier events, scopes, or participant state", () => {
+    const appliesTo: CheckKind[] = ["ataque", "defesa"];
+    const modifier: TemporaryModifier = {
+      id: "modifier-immutable",
+      participantId: "hero-1",
+      label: "Bônus",
+      value: 2,
+      appliesTo,
+    };
+    const initial = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+    const result = applySessionEvent(initial, {
+      type: "apply-temporary-modifier",
+      modifier,
+    });
+
+    expect(initial.participants["hero-1"].temporaryModifiers).toEqual([]);
+    expect(modifier.appliesTo).toBe(appliesTo);
+    expect(result.state.participants["hero-1"].temporaryModifiers[0]).not.toBe(
+      modifier,
+    );
+    expect(
+      result.state.participants["hero-1"].temporaryModifiers[0].appliesTo,
+    ).not.toBe(appliesTo);
+  });
+
+  it("handles special participant and modifier ids as own properties", () => {
+    const specialModifiers: TemporaryModifier[] = [
+      {
+        id: "__proto__",
+        participantId: "__proto__",
+        label: "Protótipo",
+        value: 1,
+      },
+      {
+        id: "constructor",
+        participantId: "constructor",
+        label: "Construtor",
+        value: 2,
+      },
+    ];
+    let state = createSessionState();
+    for (const modifier of specialModifiers) {
+      state = applySessionEvent(state, {
+        type: "apply-temporary-modifier",
+        modifier,
+      }).state;
+    }
+
+    expect(state.participants["__proto__"].temporaryModifiers).toEqual([
+      specialModifiers[0],
+    ]);
+    expect(state.participants["constructor"].temporaryModifiers).toEqual([
+      specialModifiers[1],
+    ]);
+    expect(collectTemporaryModifiers(state, "__proto__", "defesa")).toEqual([
+      { label: "Protótipo", value: 1 },
+    ]);
+  });
+
   it("gives a new participant one hero point and empty extra effort state", () => {
     const result = applySessionEvent(createSessionState(), {
       type: "record-damage",
@@ -42,6 +325,7 @@ describe("session state", () => {
       fatigue: 0,
       heroPoints: 1,
       extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+      temporaryModifiers: [],
     });
   });
 
@@ -161,6 +445,7 @@ describe("session state", () => {
               usedTurnKey: "round-1:hero-1",
               pendingFatigue: 0,
             },
+            temporaryModifiers: [],
           },
         },
       },
@@ -296,6 +581,7 @@ describe("session state", () => {
       fatigue: 3,
       heroPoints: 1,
       extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+      temporaryModifiers: [],
     });
 
     expect(() =>
@@ -330,7 +616,7 @@ describe("session state", () => {
               extraEffort: { usedTurnKey: "round-1", pendingFatigue: -1 },
             },
           },
-        } as SessionState,
+        } as unknown as SessionState,
         {
           type: "record-damage",
           participantId: "hero-1",
@@ -360,6 +646,7 @@ describe("session state", () => {
       fatigue: 0,
       heroPoints: 1,
       extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+      temporaryModifiers: [],
     });
     expect(event).toEqual({
       type: "use-extra-effort",
@@ -392,6 +679,7 @@ describe("session state", () => {
             fatigue: 0,
             heroPoints: 1,
             extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+            temporaryModifiers: [],
           },
         },
       },
@@ -504,6 +792,7 @@ describe("session state", () => {
       fatigue: 1,
       heroPoints: 1,
       extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+      temporaryModifiers: [],
     });
   });
 
@@ -659,6 +948,7 @@ describe("session state", () => {
       fatigue: 0,
       heroPoints: 1,
       extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+      temporaryModifiers: [],
     });
     expect(removed.state.participants["hero-1"]).toEqual({
       conditions: [],
@@ -666,6 +956,7 @@ describe("session state", () => {
       fatigue: 0,
       heroPoints: 1,
       extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+      temporaryModifiers: [],
     });
     expect(applied.state.participants["hero-1"].conditions[0]).not.toBe(
       event.condition,
@@ -696,6 +987,7 @@ describe("session state", () => {
           fatigue: 0,
           heroPoints: 1,
           extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+          temporaryModifiers: [],
         },
       },
     });
@@ -707,6 +999,7 @@ describe("session state", () => {
           fatigue: 0,
           heroPoints: 1,
           extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+          temporaryModifiers: [],
         },
       },
     });
@@ -731,6 +1024,7 @@ describe("session state", () => {
           fatigue: 0,
           heroPoints: 1,
           extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+          temporaryModifiers: [],
         },
       },
     });

@@ -1,3 +1,8 @@
+import type {
+  CheckKind,
+  CheckModifier,
+} from "../../check-resolution/domain/types";
+
 export type ConditionDuration =
   | { kind: "rounds"; remaining: number }
   | { kind: "scene" }
@@ -21,6 +26,7 @@ export interface ParticipantSessionState {
   fatigue: number;
   heroPoints: number;
   extraEffort: ExtraEffortState;
+  temporaryModifiers: readonly TemporaryModifier[];
 }
 
 export type HeroPointPurpose =
@@ -43,6 +49,15 @@ export type ExtraEffortBenefit =
 export interface ExtraEffortState {
   usedTurnKey: string | null;
   pendingFatigue: number;
+}
+
+export interface TemporaryModifier {
+  id: string;
+  participantId: string;
+  label: string;
+  value: number;
+  appliesTo?: readonly CheckKind[];
+  source?: string;
 }
 
 export interface SessionState {
@@ -80,4 +95,10 @@ export type SessionEvent =
       turnKey: string;
       benefit: ExtraEffortBenefit;
     }
-  | { type: "apply-extra-effort-fatigue"; participantId: string };
+  | { type: "apply-extra-effort-fatigue"; participantId: string }
+  | { type: "apply-temporary-modifier"; modifier: TemporaryModifier }
+  | {
+      type: "remove-temporary-modifier";
+      participantId: string;
+      modifierId: string;
+    };

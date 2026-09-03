@@ -7,7 +7,12 @@ import type {
   ParticipantSessionState,
   SessionEvent,
   SessionState,
+  TemporaryModifier,
 } from "./types";
+import type {
+  CheckKind,
+  CheckModifier,
+} from "../../check-resolution/domain/types";
 
 const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
   "reroll",
@@ -26,6 +31,13 @@ const EXTRA_EFFORT_BENEFITS: readonly ExtraEffortBenefit[] = [
   "reroll",
   "speed",
   "strength",
+];
+
+const CHECK_KINDS: readonly CheckKind[] = [
+  "pericia",
+  "ataque",
+  "salvamento",
+  "defesa",
 ];
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -154,6 +166,90 @@ function validateExtraEffortState(extraEffort: ExtraEffortState): void {
   }
 }
 
+function validateCheckKind(
+  kind: unknown,
+  message = "check kind is invalid",
+): void {
+  if (!CHECK_KINDS.includes(kind as CheckKind)) {
+    throw new Error(message);
+  }
+}
+
+function validateTemporaryModifier(modifier: TemporaryModifier): void {
+  if (typeof modifier !== "object" || modifier === null) {
+    throw new Error("temporary modifier must be an object");
+  }
+  assertNonEmpty(
+    modifier.id,
+    "temporary modifier id must not be empty",
+  );
+  assertNonEmpty(
+    modifier.participantId,
+    "participant id must not be empty",
+  );
+  assertNonEmpty(
+    modifier.label,
+    "temporary modifier label must not be empty",
+  );
+  if (!Number.isInteger(modifier.value)) {
+    throw new Error("temporary modifier value must be a finite integer");
+  }
+  if (modifier.appliesTo !== undefined) {
+    if (!Array.isArray(modifier.appliesTo) || modifier.appliesTo.length === 0) {
+      throw new Error("temporary modifier appliesTo must be a non-empty list");
+    }
+    for (const kind of modifier.appliesTo) {
+      validateCheckKind(
+        kind,
+        "temporary modifier appliesTo contains an invalid check kind",
+      );
+    }
+    if (new Set(modifier.appliesTo).size !== modifier.appliesTo.length) {
+      throw new Error(
+        "temporary modifier appliesTo must not contain duplicates",
+      );
+    }
+  }
+  if (modifier.source !== undefined) {
+    assertNonEmpty(
+      modifier.source,
+      "temporary modifier source must not be empty",
+    );
+  }
+}
+
+function cloneTemporaryModifier(
+  modifier: TemporaryModifier,
+): TemporaryModifier {
+  validateTemporaryModifier(modifier);
+  return {
+    ...modifier,
+    ...(modifier.appliesTo === undefined
+      ? {}
+      : { appliesTo: [...modifier.appliesTo] }),
+  };
+}
+
+function cloneTemporaryModifiers(
+  temporaryModifiers: readonly TemporaryModifier[] | undefined,
+): TemporaryModifier[] {
+  if (temporaryModifiers === undefined) {
+    return [];
+  }
+  if (!Array.isArray(temporaryModifiers)) {
+    throw new Error("temporary modifiers must be a list");
+  }
+  return temporaryModifiers.map(cloneTemporaryModifier);
+}
+
+function getTemporaryModifiers(
+  participant: ParticipantSessionState,
+): readonly TemporaryModifier[] | undefined {
+  return Object.prototype.hasOwnProperty.call(participant, "temporaryModifiers")
+    ? participant.temporaryModifiers
+    : undefined;
+}
+
 function cloneExtraEffort(extraEffort: ExtraEffortState): ExtraEffortState {
   validateExtraEffortState(extraEffort);
   return {
@@ -169,6 +265,7 @@ function emptyParticipant(): ParticipantSessionState {
     fatigue: 0,
     heroPoints: 1,
     extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+    temporaryModifiers: [],
   };
 }
 
@@ -198,12 +295,16 @@ function cloneParticipant(
     participant.extraEffort === undefined
       ? { usedTurnKey: null, pendingFatigue: 0 }
       : cloneExtraEffort(participant.extraEffort);
+  const temporaryModifiers = cloneTemporaryModifiers(
+    getTemporaryModifiers(participant),
+  );
 
   return {
     ...participant,
     conditions: participant.conditions.map(cloneCondition),
     heroPoints,
     extraEffort,
+    temporaryModifiers,
   };
 }
 
@@ -225,6 +326,17 @@ function hasOwnParticipant(
   participantId: string,
 ): boolean {
   return Object.prototype.hasOwnProperty.call(state.participants, participantId);
+}
+
+function hasTemporaryModifierId(
+  state: SessionState,
+  modifierId: string,
+): boolean {
+  return Object.values(state.participants).some((participant) =>
+    cloneTemporaryModifiers(getTemporaryModifiers(participant)).some(
+      (modifier) => modifier.id === modifierId,
+    ),
+  );
 }
 
 function hasConditionInstanceId(state: SessionState, conditionId: string) {
@@ -444,7 +556,87 @@ export function applySessionEvent(
       };
     }
 
+    case "apply-temporary-modifier": {
+      validateTemporaryModifier(event.modifier);
+      if (hasTemporaryModifierId(state, event.modifier.id)) {
+        throw new Error("temporary modifier id must be unique");
+      }
+      const participant = hasOwnParticipant(
+        state,
+        event.modifier.participantId,
+      )
+        ? state.participants[event.modifier.participantId]
+        : undefined;
+      const nextParticipant = participant
+        ? cloneParticipant(participant)
+        : emptyParticipant();
+      nextParticipant.temporaryModifiers = [
+        ...nextParticipant.temporaryModifiers,
+        cloneTemporaryModifier(event.modifier),
+      ];
+      return {
+        state: withParticipant(
+          state,
+          event.modifier.participantId,
+          nextParticipant,
+        ),
+        changed: true,
+      };
+    }
+
+    case "remove-temporary-modifier": {
+      assertNonEmpty(event.participantId, "participant id must not be empty");
+      assertNonEmpty(
+        event.modifierId,
+        "temporary modifier id must not be empty",
+      );
+      const participant = hasOwnParticipant(state, event.participantId)
+        ? state.participants[event.participantId]
+        : undefined;
+      if (participant === undefined) {
+        return { state, changed: false };
+      }
+      const nextParticipant = cloneParticipant(participant);
+      if (
+        !nextParticipant.temporaryModifiers.some(
+          (modifier) => modifier.id === event.modifierId,
+        )
+      ) {
+        return { state, changed: false };
+      }
+      nextParticipant.temporaryModifiers =
+        nextParticipant.temporaryModifiers.filter(
+          (modifier) => modifier.id !== event.modifierId,
+        );
+      return {
+        state: withParticipant(state, event.participantId, nextParticipant),
+        changed: true,
+      };
+    }
+
     default:
       throw new Error("session event type is invalid");
   }
+}
+
+export function collectTemporaryModifiers(
+  state: SessionState,
+  participantId: string,
+  kind: CheckKind,
+): readonly CheckModifier[] {
+  assertNonEmpty(participantId, "participant id must not be empty");
+  validateCheckKind(kind);
+  const participant = hasOwnParticipant(state, participantId)
+    ? state.participants[participantId]
+    : undefined;
+  if (participant === undefined) {
+    return [];
+  }
+
+  return cloneTemporaryModifiers(getTemporaryModifiers(participant))
+    .filter(
+      (modifier) =>
+        modifier.appliesTo === undefined || modifier.appliesTo.includes(kind),
+    )
+    .map(({ label, value }) => ({ label, value }));
 }
