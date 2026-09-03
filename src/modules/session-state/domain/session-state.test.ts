@@ -81,6 +81,20 @@ describe("session state", () => {
     ).toThrow("condition instance id must be unique");
   });
 
+  it("rejects a condition instance id reused by another participant", () => {
+    const applied = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition,
+    });
+
+    expect(() =>
+      applySessionEvent(applied.state, {
+        type: "apply-condition",
+        condition: { ...condition, participantId: "hero-2" },
+      }),
+    ).toThrow("condition instance id must be unique");
+  });
+
   it("removes an existing condition instance", () => {
     const applied = applySessionEvent(createSessionState(), {
       type: "apply-condition",
@@ -186,6 +200,46 @@ describe("session state", () => {
         },
       }),
     ).toThrow("condition duration remaining must be a non-negative integer");
+  });
+
+  it("rejects malformed runtime condition text and duration values", () => {
+    expect(() =>
+      applySessionEvent(createSessionState(), {
+        type: "apply-condition",
+        condition: {
+          ...condition,
+          label: null,
+        } as unknown as ConditionInstance,
+      }),
+    ).toThrow("condition label must be a non-empty string");
+
+    expect(() =>
+      applySessionEvent(createSessionState(), {
+        type: "apply-condition",
+        condition: {
+          ...condition,
+          source: 42,
+        } as unknown as ConditionInstance,
+      }),
+    ).toThrow("condition source must be a non-empty string");
+
+    expect(() =>
+      applySessionEvent(createSessionState(), {
+        type: "apply-condition",
+        condition: {
+          ...condition,
+          duration: null,
+        } as unknown as ConditionInstance,
+      }),
+    ).toThrow("condition duration must be an object");
+  });
+
+  it("rejects an unknown runtime event type", () => {
+    expect(() =>
+      applySessionEvent(createSessionState(), {
+        type: "unknown-event",
+      } as unknown as SessionEvent),
+    ).toThrow("session event type is invalid");
   });
 
   const invalidConsequenceAmounts: ReadonlyArray<

@@ -6,13 +6,17 @@ import type {
   SessionState,
 } from "./types";
 
-function assertNonEmpty(value: string, message: string): void {
+function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error(message);
   }
 }
 
 function validateConditionDuration(duration: ConditionDuration): void {
+  if (typeof duration !== "object" || duration === null) {
+    throw new Error("condition duration must be an object");
+  }
+
   if (duration.kind === "rounds") {
     if (!Number.isInteger(duration.remaining) || duration.remaining < 0) {
       throw new Error(
@@ -49,6 +53,14 @@ function validateCondition(condition: ConditionInstance): void {
     condition.conditionId.trim() === ""
   ) {
     throw new Error("condition identifiers must not be empty");
+  }
+
+  assertNonEmpty(condition.label, "condition label must be a non-empty string");
+  if (condition.source !== undefined) {
+    assertNonEmpty(
+      condition.source,
+      "condition source must be a non-empty string",
+    );
   }
 
   if (
@@ -122,6 +134,12 @@ function withParticipant(
   };
 }
 
+function hasConditionInstanceId(state: SessionState, conditionId: string) {
+  return Object.values(state.participants).some((participant) =>
+    participant.conditions.some((condition) => condition.id === conditionId),
+  );
+}
+
 export function createSessionState(): SessionState {
   return { participants: {} };
 }
@@ -166,14 +184,10 @@ export function applySessionEvent(
   switch (event.type) {
     case "apply-condition": {
       validateCondition(event.condition);
-      const participant = state.participants[event.condition.participantId];
-      if (
-        participant?.conditions.some(
-          (condition) => condition.id === event.condition.id,
-        )
-      ) {
+      if (hasConditionInstanceId(state, event.condition.id)) {
         throw new Error("condition instance id must be unique");
       }
+      const participant = state.participants[event.condition.participantId];
       const nextParticipant = participant
         ? cloneParticipant(participant)
         : emptyParticipant();
@@ -244,5 +258,8 @@ export function applySessionEvent(
         changed: true,
       };
     }
+
+    default:
+      throw new Error("session event type is invalid");
   }
 }
