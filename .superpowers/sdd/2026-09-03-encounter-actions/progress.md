@@ -11,12 +11,14 @@
 | Task | Scope | Status |
 |---|---|---|
 | 1 | Orçamento e consumo de ações | complete |
-| 2 | Barrel público e documentação | not started |
+| 2 | Barrel público e documentação | complete |
 
 ## TDD execution log
 
 - RED: `npm test -- --run src/modules/encounter-state/domain/encounter-state.test.ts` executou 34 testes e falhou em 11 casos porque `actionsByParticipant` e `spend-action` ainda não existiam.
 - GREEN: o mesmo teste focado passou com 34 testes após a implementação mínima.
+- Task 2 RED: `npm run type` falhou com TS2305 em `src/modules/encounter-state/index.test.ts` porque `ActionBudget` e `EncounterActionType` ainda não eram exportados pela raiz do módulo.
+- Task 2 GREEN: `npm test -- --run src/modules/encounter-state/index.test.ts` passou com 1 teste; `npm run type` passou após exportar `ActionBudget` e `EncounterActionType` em `src/modules/encounter-state/index.ts`.
 
 ## Task 1 — resultado
 
@@ -31,4 +33,15 @@
 - `src/modules/encounter-state/domain/types.ts`
 - `src/modules/encounter-state/domain/encounter-state.ts`
 - `src/modules/encounter-state/domain/encounter-state.test.ts`
+- `.superpowers/sdd/2026-09-03-encounter-actions/progress.md`
+
+## Task 2 — resultado
+
+- `src/modules/encounter-state/index.test.ts` valida que `ActionBudget` e `EncounterActionType` podem ser importados da raiz pública do módulo.
+- `src/modules/encounter-state/index.ts` exporta os dois tipos novos preservando os exports públicos existentes.
+
+## Arquivos da Task 2
+
+- `src/modules/encounter-state/index.ts`
+- `src/modules/encounter-state/index.test.ts`
 - `.superpowers/sdd/2026-09-03-encounter-actions/progress.md`
