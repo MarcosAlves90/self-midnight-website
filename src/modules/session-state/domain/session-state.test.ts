@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   advanceConditionDurations,
+  advanceSessionDurations,
   applySessionEvent,
   collectTemporaryModifiers,
   createSessionState,
+  endSessionScene,
+  recoverSessionState,
 } from "./session-state";
 import type {
   ConditionInstance,
@@ -310,6 +313,326 @@ describe("session state", () => {
     expect(collectTemporaryModifiers(state, "__proto__", "defesa")).toEqual([
       { label: "Protótipo", value: 1 },
     ]);
+  });
+
+  it("accepts every valid temporary modifier duration", () => {
+    const durations: TemporaryModifier["duration"][] = [
+      { kind: "rounds", remaining: 2 },
+      { kind: "scene" },
+      { kind: "until-recovery" },
+      { kind: "permanent" },
+    ];
+    let state = createSessionState();
+
+    durations.forEach((duration, index) => {
+      state = applySessionEvent(state, {
+        type: "apply-temporary-modifier",
+        modifier: {
+          id: `duration-modifier-${index}`,
+          participantId: "hero-1",
+          label: `Duration modifier ${index}`,
+          value: 1,
+          duration,
+        },
+      }).state;
+    });
+
+    expect(
+      state.participants["hero-1"].temporaryModifiers.map(
+        (modifier) => modifier.duration,
+      ),
+    ).toEqual(durations);
+  });
+
+  it("advances session durations for conditions and temporary modifiers only", () => {
+    const modifierRoundsTwo: TemporaryModifier = {
+      id: "modifier-rounds-two",
+      participantId: "hero-1",
+      label: "Rounds two",
+      value: 2,
+      duration: { kind: "rounds", remaining: 2 },
+    };
+    const modifierRoundsOne: TemporaryModifier = {
+      id: "modifier-rounds-one",
+      participantId: "hero-1",
+      label: "Rounds one",
+      value: 1,
+      duration: { kind: "rounds", remaining: 1 },
+    };
+    let state = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition,
+    }).state;
+    state = applySessionEvent(state, {
+      type: "apply-condition",
+      condition: {
+        ...condition,
+        id: "condition-instance-expiring",
+        duration: { kind: "rounds", remaining: 1 },
+      },
+    }).state;
+    state = applySessionEvent(state, {
+      type: "apply-temporary-modifier",
+      modifier: modifierRoundsTwo,
+    }).state;
+    state = applySessionEvent(state, {
+      type: "apply-temporary-modifier",
+      modifier: modifierRoundsOne,
+    }).state;
+    state = applySessionEvent(state, {
+      type: "use-extra-effort",
+      participantId: "hero-1",
+      turnKey: "round-1:hero-1",
+      benefit: "bonus",
+    }).state;
+    const before = state;
+
+    const advanced = advanceSessionDurations(state);
+
+    expect(advanced.participants["hero-1"]).toMatchObject({
+      damage: 0,
+      fatigue: 0,
+      heroPoints: 1,
+      extraEffort: { usedTurnKey: "round-1:hero-1", pendingFatigue: 1 },
+    });
+    expect(advanced.participants["hero-1"].conditions).toEqual([
+      { ...condition, duration: { kind: "rounds", remaining: 2 } },
+    ]);
+    expect(advanced.participants["hero-1"].temporaryModifiers).toEqual([
+      {
+        ...modifierRoundsTwo,
+        duration: { kind: "rounds", remaining: 1 },
+      },
+    ]);
+    expect(before.participants["hero-1"].conditions).toHaveLength(2);
+    expect(before.participants["hero-1"].temporaryModifiers).toHaveLength(2);
+    expect(advanced).not.toBe(before);
+    expect(advanced.participants["hero-1"]).not.toBe(
+      before.participants["hero-1"],
+    );
+    expect(advanced.participants["hero-1"].temporaryModifiers[0]).not.toBe(
+      before.participants["hero-1"].temporaryModifiers[0],
+    );
+  });
+
+  it("keeps advanceConditionDurations limited to conditions", () => {
+    const modifier: TemporaryModifier = {
+      id: "modifier-rounds-two",
+      participantId: "hero-1",
+      label: "Rounds two",
+      value: 2,
+      duration: { kind: "rounds", remaining: 2 },
+    };
+    const state = applySessionEvent(
+      applySessionEvent(createSessionState(), {
+        type: "apply-condition",
+        condition,
+      }).state,
+      { type: "apply-temporary-modifier", modifier },
+    ).state;
+
+    const advanced = advanceConditionDurations(state);
+
+    expect(advanced.participants["hero-1"].conditions).toEqual([
+      { ...condition, duration: { kind: "rounds", remaining: 2 } },
+    ]);
+    expect(advanced.participants["hero-1"].temporaryModifiers).toEqual([
+      modifier,
+    ]);
+  });
+
+  it("expires only scene duration entries when ending a scene", () => {
+    const sceneCondition = {
+      ...condition,
+      id: "condition-scene",
+      duration: { kind: "scene" },
+    } satisfies ConditionInstance;
+    const recoveryCondition = {
+      ...condition,
+      id: "condition-recovery",
+      duration: { kind: "until-recovery" },
+    } satisfies ConditionInstance;
+    const sceneModifier: TemporaryModifier = {
+      id: "modifier-scene",
+      participantId: "hero-1",
+      label: "Scene",
+      value: 1,
+      duration: { kind: "scene" },
+    };
+    const permanentModifier: TemporaryModifier = {
+      id: "modifier-permanent",
+      participantId: "hero-1",
+      label: "Permanent",
+      value: 1,
+      duration: { kind: "permanent" },
+    };
+    let state = createSessionState();
+    state = applySessionEvent(state, {
+      type: "apply-condition",
+      condition: sceneCondition,
+    }).state;
+    state = applySessionEvent(state, {
+      type: "apply-condition",
+      condition: recoveryCondition,
+    }).state;
+    state = applySessionEvent(state, {
+      type: "apply-temporary-modifier",
+      modifier: sceneModifier,
+    }).state;
+    state = applySessionEvent(state, {
+      type: "apply-temporary-modifier",
+      modifier: permanentModifier,
+    }).state;
+    state = applySessionEvent(state, {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 2,
+    }).state;
+    state = applySessionEvent(state, {
+      type: "record-fatigue",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+    state = applySessionEvent(state, {
+      type: "use-extra-effort",
+      participantId: "hero-1",
+      turnKey: "round-1:hero-1",
+      benefit: "action",
+    }).state;
+
+    const ended = endSessionScene(state);
+
+    expect(ended.participants["hero-1"]).toMatchObject({
+      damage: 2,
+      fatigue: 1,
+      extraEffort: { usedTurnKey: "round-1:hero-1", pendingFatigue: 1 },
+    });
+    expect(ended.participants["hero-1"].conditions).toEqual([
+      recoveryCondition,
+    ]);
+    expect(ended.participants["hero-1"].temporaryModifiers).toEqual([
+      permanentModifier,
+    ]);
+  });
+
+  it("expires only until-recovery entries when recovering session state", () => {
+    const sceneCondition = {
+      ...condition,
+      id: "condition-scene",
+      duration: { kind: "scene" },
+    } satisfies ConditionInstance;
+    const recoveryCondition = {
+      ...condition,
+      id: "condition-recovery",
+      duration: { kind: "until-recovery" },
+    } satisfies ConditionInstance;
+    const recoveryModifier: TemporaryModifier = {
+      id: "modifier-recovery",
+      participantId: "hero-1",
+      label: "Recovery",
+      value: 1,
+      duration: { kind: "until-recovery" },
+    };
+    const permanentModifier: TemporaryModifier = {
+      id: "modifier-permanent",
+      participantId: "hero-1",
+      label: "Permanent",
+      value: 1,
+      duration: { kind: "permanent" },
+    };
+    let state = createSessionState();
+    state = applySessionEvent(state, {
+      type: "apply-condition",
+      condition: sceneCondition,
+    }).state;
+    state = applySessionEvent(state, {
+      type: "apply-condition",
+      condition: recoveryCondition,
+    }).state;
+    state = applySessionEvent(state, {
+      type: "apply-temporary-modifier",
+      modifier: recoveryModifier,
+    }).state;
+    state = applySessionEvent(state, {
+      type: "apply-temporary-modifier",
+      modifier: permanentModifier,
+    }).state;
+    state = applySessionEvent(state, {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 2,
+    }).state;
+    state = applySessionEvent(state, {
+      type: "use-extra-effort",
+      participantId: "hero-1",
+      turnKey: "round-1:hero-1",
+      benefit: "speed",
+    }).state;
+
+    const recovered = recoverSessionState(state);
+
+    expect(recovered.participants["hero-1"]).toMatchObject({
+      damage: 2,
+      fatigue: 0,
+      extraEffort: { usedTurnKey: "round-1:hero-1", pendingFatigue: 1 },
+    });
+    expect(recovered.participants["hero-1"].conditions).toEqual([
+      sceneCondition,
+    ]);
+    expect(recovered.participants["hero-1"].temporaryModifiers).toEqual([
+      permanentModifier,
+    ]);
+  });
+
+  it("normalizes legacy participants when advancing session durations", () => {
+    const legacyState = {
+      participants: {
+        "hero-1": {
+          conditions: [condition],
+          damage: 2,
+          fatigue: 3,
+          heroPoints: 1,
+          extraEffort: { usedTurnKey: null, pendingFatigue: 1 },
+        },
+      },
+    } as unknown as SessionState;
+
+    expect(advanceSessionDurations(legacyState).participants["hero-1"]).toEqual({
+      conditions: [{ ...condition, duration: { kind: "rounds", remaining: 2 } }],
+      damage: 2,
+      fatigue: 3,
+      heroPoints: 1,
+      extraEffort: { usedTurnKey: null, pendingFatigue: 1 },
+      temporaryModifiers: [],
+    });
+  });
+
+  it("rejects invalid temporary modifier durations", () => {
+    const base: TemporaryModifier = {
+      id: "modifier-1",
+      participantId: "hero-1",
+      label: "Bonus",
+      value: 1,
+    };
+
+    expect(() =>
+      applySessionEvent(createSessionState(), {
+        type: "apply-temporary-modifier",
+        modifier: {
+          ...base,
+          duration: { kind: "rounds", remaining: 1.5 },
+        },
+      }),
+    ).toThrow("condition duration remaining must be a non-negative integer");
+    expect(() =>
+      applySessionEvent(createSessionState(), {
+        type: "apply-temporary-modifier",
+        modifier: {
+          ...base,
+          duration: { kind: "invalid" } as unknown as TemporaryModifier["duration"],
+        },
+      }),
+    ).toThrow("condition duration kind is invalid");
   });
 
   it("gives a new participant one hero point and empty extra effort state", () => {

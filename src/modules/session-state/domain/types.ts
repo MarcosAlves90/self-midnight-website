@@ -58,6 +58,7 @@ export interface TemporaryModifier {
   value: number;
   appliesTo?: readonly CheckKind[];
   source?: string;
+  duration?: ConditionDuration;
 }
 
 export interface SessionState {

@@ -50,8 +50,14 @@ function validateConditionDuration(duration: ConditionDuration): void {
   if (typeof duration !== "object" || duration === null) {
     throw new Error("condition duration must be an object");
   }
+  if (!Object.prototype.hasOwnProperty.call(duration, "kind")) {
+    throw new Error("condition duration fields must be own properties");
+  }
 
   if (duration.kind === "rounds") {
+    if (!Object.prototype.hasOwnProperty.call(duration, "remaining")) {
+      throw new Error("condition duration fields must be own properties");
+    }
     if (!Number.isInteger(duration.remaining) || duration.remaining < 0) {
       throw new Error(
         "condition duration remaining must be a non-negative integer",
@@ -67,6 +73,35 @@ function validateConditionDuration(duration: ConditionDuration): void {
   ) {
     throw new Error("condition duration kind is invalid");
   }
+}
+
+function cloneDuration(duration: ConditionDuration): ConditionDuration {
+  validateConditionDuration(duration);
+  return { ...duration };
+}
+
+function advanceDuration(duration: ConditionDuration | undefined) {
+  if (duration === undefined) return { keep: true as const, duration };
+  validateConditionDuration(duration);
+  if (duration.kind !== "rounds") {
+    return { keep: true as const, duration: cloneDuration(duration) };
+  }
+  if (duration.remaining <= 1) {
+    return { keep: false as const };
+  }
+  return {
+    keep: true as const,
+    duration: { kind: "rounds" as const, remaining: duration.remaining - 1 },
+  };
+}
+
+function expiresForCycle(
+  duration: ConditionDuration | undefined,
+  kind: "scene" | "until-recovery",
+): boolean {
+  if (duration === undefined) return false;
+  validateConditionDuration(duration);
+  return duration.kind === kind;
 }
 
 function validateCondition(condition: ConditionInstance): void {
@@ -232,6 +267,9 @@ function validateTemporaryModifier(modifier: TemporaryModifier): void {
       "temporary modifier source must not be empty",
     );
   }
+  if (modifier.duration !== undefined) {
+    validateConditionDuration(modifier.duration);
+  }
 }
 
 function cloneTemporaryModifier(
@@ -243,6 +281,9 @@ function cloneTemporaryModifier(
     ...(modifier.appliesTo === undefined
       ? {}
       : { appliesTo: [...modifier.appliesTo] }),
+    ...(modifier.duration === undefined
+      ? {}
+      : { duration: cloneDuration(modifier.duration) }),
   };
 }
 
@@ -298,10 +339,60 @@ function cloneCondition(condition: ConditionInstance): ConditionInstance {
   };
 
   if (condition.duration !== undefined) {
-    copy.duration = { ...condition.duration };
+    copy.duration = cloneDuration(condition.duration);
   }
 
   return copy;
+}
+
+function advanceConditionList(
+  conditions: readonly ConditionInstance[],
+): ConditionInstance[] {
+  return conditions.flatMap((condition) => {
+    const duration = advanceDuration(condition.duration);
+    if (!duration.keep) return [];
+    return [
+      {
+        ...cloneCondition(condition),
+        ...(duration.duration === undefined ? {} : { duration: duration.duration }),
+      },
+    ];
+  });
+}
+
+function advanceTemporaryModifierList(
+  modifiers: readonly TemporaryModifier[],
+): TemporaryModifier[] {
+  return modifiers.flatMap((modifier) => {
+    const duration = advanceDuration(modifier.duration);
+    if (!duration.keep) return [];
+    return [
+      {
+        ...cloneTemporaryModifier(modifier),
+        ...(duration.duration === undefined ? {} : { duration: duration.duration }),
+      },
+    ];
+  });
+}
+
+function expireConditionList(
+  conditions: readonly ConditionInstance[],
+  kind: "scene" | "until-recovery",
+): ConditionInstance[] {
+  return conditions.flatMap((condition) =>
+    expiresForCycle(condition.duration, kind) ? [] : [cloneCondition(condition)],
+  );
+}
+
+function expireTemporaryModifierList(
+  modifiers: readonly TemporaryModifier[],
+  kind: "scene" | "until-recovery",
+): TemporaryModifier[] {
+  return modifiers.flatMap((modifier) =>
+    expiresForCycle(modifier.duration, kind)
+      ? []
+      : [cloneTemporaryModifier(modifier)],
+  );
 }
 
 function cloneParticipant(
@@ -378,26 +469,65 @@ export function advanceConditionDurations(state: SessionState): SessionState {
     state.participants,
   )) {
     const nextParticipant = cloneParticipant(participant);
-    nextParticipant.conditions = nextParticipant.conditions.flatMap(
-      (condition) => {
-        if (condition.duration?.kind !== "rounds") {
-          return [cloneCondition(condition)];
-        }
+    nextParticipant.conditions = advanceConditionList(nextParticipant.conditions);
+    participants[participantId] = nextParticipant;
+  }
 
-        if (condition.duration.remaining <= 1) {
-          return [];
-        }
+  return { participants };
+}
 
-        return [
-          {
-            ...cloneCondition(condition),
-            duration: {
-              kind: "rounds",
-              remaining: condition.duration.remaining - 1,
-            },
-          },
-        ];
-      },
+export function advanceSessionDurations(state: SessionState): SessionState {
+  const participants: Record<string, ParticipantSessionState> = {};
+
+  for (const [participantId, participant] of Object.entries(
+    state.participants,
+  )) {
+    const nextParticipant = cloneParticipant(participant);
+    nextParticipant.conditions = advanceConditionList(nextParticipant.conditions);
+    nextParticipant.temporaryModifiers = advanceTemporaryModifierList(
+      nextParticipant.temporaryModifiers,
+    );
+    participants[participantId] = nextParticipant;
+  }
+
+  return { participants };
+}
+
+export function endSessionScene(state: SessionState): SessionState {
+  const participants: Record<string, ParticipantSessionState> = {};
+
+  for (const [participantId, participant] of Object.entries(
+    state.participants,
+  )) {
+    const nextParticipant = cloneParticipant(participant);
+    nextParticipant.conditions = expireConditionList(
+      nextParticipant.conditions,
+      "scene",
+    );
+    nextParticipant.temporaryModifiers = expireTemporaryModifierList(
+      nextParticipant.temporaryModifiers,
+      "scene",
+    );
+    participants[participantId] = nextParticipant;
+  }
+
+  return { participants };
+}
+
+export function recoverSessionState(state: SessionState): SessionState {
+  const participants: Record<string, ParticipantSessionState> = {};
+
+  for (const [participantId, participant] of Object.entries(
+    state.participants,
+  )) {
+    const nextParticipant = cloneParticipant(participant);
+    nextParticipant.conditions = expireConditionList(
+      nextParticipant.conditions,
+      "until-recovery",
+    );
+    nextParticipant.temporaryModifiers = expireTemporaryModifierList(
+      nextParticipant.temporaryModifiers,
+      "until-recovery",
     );
     participants[participantId] = nextParticipant;
   }
