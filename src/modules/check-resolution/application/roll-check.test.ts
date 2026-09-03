@@ -25,6 +25,7 @@ describe("rollCheck", () => {
       margin: 8,
       degree: 2,
       outcome: "success",
+      naturalResult: "none",
     });
   });
 

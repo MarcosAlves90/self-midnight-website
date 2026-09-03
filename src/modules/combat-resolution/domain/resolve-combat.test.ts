@@ -73,6 +73,28 @@ describe("combat resolution", () => {
     });
   });
 
+  it("honors attack natural 20 and natural 1 at the combat boundary", () => {
+    const automaticHit = resolveAttack(
+      {
+        ...attackRequest,
+        targetDefense: { ...defense, value: 30 },
+      },
+      () => 20,
+    );
+    const automaticMiss = resolveAttack(
+      {
+        ...attackRequest,
+        targetDefense: { ...defense, value: 1 },
+      },
+      () => 1,
+    );
+
+    expect(automaticHit.outcome).toBe("hit");
+    expect(automaticHit.check.naturalResult).toBe("attack-threat");
+    expect(automaticMiss.outcome).toBe("miss");
+    expect(automaticMiss.check.naturalResult).toBe("attack-failure");
+  });
+
   it.each([
     [16, "resisted"],
     [8, "failed"],

@@ -5,6 +5,7 @@ export type {
   CheckModifier,
   CheckRequest,
   CheckTarget,
+  NaturalResult,
   ResolutionResult,
 } from "./domain/types";
 export type { D20Roller } from "./application/roll-check";
