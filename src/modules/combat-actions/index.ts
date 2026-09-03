@@ -13,4 +13,5 @@ export type { ActionConversionResult } from "./domain/convert-encounter-action";
 export {
   consumeEncounterAction,
   consumeEncounterCureAction,
+  consumeEncounterCureRetryAction,
 } from "./domain/consume-encounter-action";

@@ -71,3 +71,15 @@ export function consumeEncounterCureAction(
   });
   return { encounter: recorded.state, action: consumed.action };
 }
+
+export function consumeEncounterCureRetryAction(
+  encounter: EncounterState,
+  participantId: string,
+  actionType: EncounterActionType,
+): { encounter: EncounterState; action: EncounterEvent } {
+  const turnKey = `${encounter.round}:${encounter.activeParticipantId}`;
+  if (encounter.cureUseTurnByParticipant?.[participantId] !== turnKey) {
+    throw new Error("power cure retry requires a failed Cure in this turn");
+  }
+  return consumeEncounterAction(encounter, participantId, actionType);
+}

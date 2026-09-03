@@ -16,6 +16,7 @@ import {
   executePowerSavingThrowWithConsequence,
   executePowerSavingThrowWithConsequences,
   executePowerCure,
+  executePowerCureRetry,
   executePowerCureStabilize,
   executePowerCureUse,
   type PowerCureUseRequest,
@@ -627,5 +628,9 @@ describe("power-uses public API", () => {
     );
 
     expect(result.kind).toBe("automatic-stabilization");
+  });
+
+  it("exposes Cure retry through the public barrel", () => {
+    expect(executePowerCureRetry).toBeTypeOf("function");
   });
 });

@@ -45,6 +45,7 @@ export type ExtraEffortBenefit =
   | "power-stunt"
   | "save"
   | "reroll"
+  | "cure-retry"
   | "speed"
   | "strength";
 

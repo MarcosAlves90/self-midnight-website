@@ -29,6 +29,7 @@ const EXTRA_EFFORT_BENEFITS: readonly ExtraEffortBenefit[] = [
   "power-stunt",
   "save",
   "reroll",
+  "cure-retry",
   "speed",
   "strength",
 ];

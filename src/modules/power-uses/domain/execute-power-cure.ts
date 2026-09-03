@@ -4,7 +4,10 @@ import type {
   ResolutionResult,
 } from "../../check-resolution";
 import { rollCheck } from "../../check-resolution";
-import { consumeEncounterCureAction } from "../../combat-actions";
+import {
+  consumeEncounterCureAction,
+  consumeEncounterCureRetryAction,
+} from "../../combat-actions";
 import type {
   EncounterActionType,
   EncounterEvent,
@@ -94,6 +97,27 @@ export interface PowerCureUseResult {
   healed: number;
   resurrection: PowerCureResurrectionResult | null;
 }
+
+export interface PowerCureRetryRequest {
+  participantId: string;
+  turnKey: string;
+  failedUse: PowerCureUseResult;
+  use: PowerCureUseRequest;
+}
+
+export interface PowerCureRetryResult {
+  request: PowerCureRetryRequest;
+  authorization: Extract<SessionEvent, { type: "use-extra-effort" }>;
+  use: PowerCureUseResult;
+  encounter: EncounterState;
+  session: SessionState;
+}
+
+type CureActionConsumer = (
+  encounter: EncounterState,
+  participantId: string,
+  actionType: EncounterActionType,
+) => { encounter: EncounterState; action: EncounterEvent };
 
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
@@ -318,6 +342,7 @@ function executeResurrection(
   deadCondition: ConditionInstance,
   minutesSinceDeath: number,
   rollD20: D20Roller | undefined,
+  consumeAction: CureActionConsumer,
 ): PowerCureUseResult {
   const resolution = rollCheck(
     {
@@ -327,7 +352,7 @@ function executeResurrection(
     },
     rollD20,
   );
-  const consumed = consumeEncounterCureAction(
+  const consumed = consumeAction(
     encounter,
     request.actorId,
     request.rule.actionType,
@@ -373,11 +398,12 @@ function executeResurrection(
   };
 }
 
-export function executePowerCure(
+function executePowerCureInternal(
   encounter: EncounterState,
   session: SessionState,
   request: PowerCureUseRequest,
   rollD20?: D20Roller,
+  consumeAction: CureActionConsumer = consumeEncounterCureAction,
 ): PowerCureUseResult {
   validateRequest(request);
   const effect = getPowerEffectProfile(request.power, request.rule.effectId);
@@ -414,6 +440,7 @@ export function executePowerCure(
       deadCondition,
       request.minutesSinceDeath,
       rollD20,
+      consumeAction,
     );
   }
   if (request.minutesSinceDeath !== undefined) {
@@ -433,7 +460,7 @@ export function executePowerCure(
     },
     rollD20,
   );
-  const consumed = consumeEncounterCureAction(
+  const consumed = consumeAction(
     encounter,
     request.actorId,
     request.rule.actionType,
@@ -531,5 +558,104 @@ export function executePowerCure(
     events,
     healed,
     resurrection: null,
+  };
+}
+
+export function executePowerCure(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerCureUseRequest,
+  rollD20?: D20Roller,
+): PowerCureUseResult {
+  return executePowerCureInternal(
+    encounter,
+    session,
+    request,
+    rollD20,
+    consumeEncounterCureAction,
+  );
+}
+
+function assertValidRetryRequest(request: PowerCureRetryRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("power cure retry request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["participantId", "turnKey", "failedUse", "use"],
+    "power cure retry request fields must be own properties",
+  );
+  assertNonEmpty(
+    request.participantId,
+    "power cure retry participant id must not be empty",
+  );
+  assertNonEmpty(
+    request.turnKey,
+    "power cure retry turn key must not be empty",
+  );
+  if (typeof request.failedUse !== "object" || request.failedUse === null) {
+    throw new Error("power cure retry failed use must be an object");
+  }
+  if (request.failedUse.resolution.outcome !== "failure") {
+    throw new Error("power cure retry requires a failed Cure");
+  }
+  validateRequest(request.use);
+  if (
+    request.failedUse.request.actorId !== request.participantId ||
+    request.use.actorId !== request.participantId ||
+    request.failedUse.request.targetId !== request.use.targetId ||
+    request.failedUse.request.power.id !== request.use.power.id ||
+    request.failedUse.request.rule.effectId !== request.use.rule.effectId ||
+    request.failedUse.request.minutesSinceDeath !==
+      request.use.minutesSinceDeath
+  ) {
+    throw new Error("power cure retry requires a failed Cure");
+  }
+}
+
+export function executePowerCureRetry(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerCureRetryRequest,
+  rollD20?: D20Roller,
+): PowerCureRetryResult {
+  assertValidRetryRequest(request);
+  const currentTurnKey = `${encounter.round}:${encounter.activeParticipantId}`;
+  if (request.turnKey !== currentTurnKey) {
+    throw new Error("power cure retry turn key does not match encounter turn");
+  }
+  if (
+    request.failedUse.encounter.id !== encounter.id ||
+    request.failedUse.encounter.round !== encounter.round ||
+    request.failedUse.encounter.activeParticipantId !==
+      encounter.activeParticipantId ||
+    request.failedUse.encounter.cureUseTurnByParticipant?.[
+      request.participantId
+    ] !== request.turnKey
+  ) {
+    throw new Error("power cure retry requires a failed Cure");
+  }
+
+  const authorization: Extract<SessionEvent, { type: "use-extra-effort" }> = {
+    type: "use-extra-effort",
+    participantId: request.participantId,
+    turnKey: request.turnKey,
+    benefit: "cure-retry",
+  };
+  const authorized = applySessionEvent(session, authorization);
+  const use = executePowerCureInternal(
+    encounter,
+    authorized.state,
+    request.use,
+    rollD20,
+    consumeEncounterCureRetryAction,
+  );
+
+  return {
+    request,
+    authorization,
+    use,
+    encounter: use.encounter,
+    session: use.session,
   };
 }
