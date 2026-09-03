@@ -41,6 +41,19 @@ const energizante: ModifierInstance = {
   },
 };
 
+const empatico: ModifierInstance = {
+  id: "modifier-empatico-1",
+  modifierId: "empatico",
+  modifier: {
+    id: "empatico",
+    name: "Empático",
+    type: "falha",
+    costPerRank: -1,
+    appliesTo: ["cura"],
+    description: "Transfere condições removidas ao curador.",
+  },
+};
+
 const curePower: Power = {
   id: "power-cure-area-1",
   name: "Cura em Área",
@@ -66,6 +79,11 @@ const energizingAreaPower: Power = {
   ...curePower,
   id: "power-cure-area-energizing-1",
   modifiers: [area, energizante],
+};
+const empatheticAreaPower: Power = {
+  ...curePower,
+  id: "power-cure-area-empathetic-1",
+  modifiers: [area, empatico],
 };
 
 function createStartedEncounter(): EncounterState {
@@ -252,5 +270,73 @@ describe("executePowerCureArea", () => {
         source: "cure:energizante",
       }),
     );
+  });
+
+  it("applies Empático backlash for conditions removed from other area targets", () => {
+    const session = applyCondition(
+      createDamagedSession(),
+      "target-irrelevant-1",
+      "hero-3",
+      "alerta",
+      "Alerta",
+    );
+    const result = executePowerCureArea(
+      createStartedEncounter(),
+      session,
+      request(empatheticAreaPower),
+      () => 11,
+    );
+
+    expect(result.healedByTarget).toEqual({ "hero-2": 2, "hero-3": 0 });
+    expect(result.session.participants["hero-2"].conditions).toHaveLength(0);
+    expect(result.session.participants["hero-1"].conditions).toEqual([
+      expect.objectContaining({
+        conditionId: "alerta",
+        id: "actor-condition-1",
+      }),
+      expect.objectContaining({
+        conditionId: "abatido",
+        participantId: "hero-1",
+        source: "cure:empatico",
+      }),
+      expect.objectContaining({
+        conditionId: "tonto",
+        participantId: "hero-1",
+        source: "cure:empatico",
+      }),
+    ]);
+    expect(
+      result.events.filter((event) => event.type === "apply-condition"),
+    ).toHaveLength(2);
+  });
+
+  it("does not apply Empático backlash for an area target equal to the actor", () => {
+    let session = createDamagedSession();
+    session = applyCondition(
+      session,
+      "actor-damage-1",
+      "hero-1",
+      "abatido",
+      "Abatido",
+    );
+
+    const result = executePowerCureArea(
+      createStartedEncounter(),
+      session,
+      request(empatheticAreaPower, ["hero-1", "hero-2"]),
+      () => 11,
+    );
+
+    expect(result.session.participants["hero-1"].conditions).toEqual([
+      expect.objectContaining({ conditionId: "alerta" }),
+      expect.objectContaining({
+        conditionId: "abatido",
+        source: "cure:empatico",
+      }),
+      expect.objectContaining({
+        conditionId: "tonto",
+        source: "cure:empatico",
+      }),
+    ]);
   });
 });

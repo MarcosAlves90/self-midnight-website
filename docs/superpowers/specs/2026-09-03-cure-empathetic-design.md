@@ -1,7 +1,7 @@
 # Design — Cura Empática
 
 **Data:** 2026-09-03  
-**Status:** aprovado para implementação  
+**Status:** concluído para Cura unitária; Área possui especificação complementar
 **Escopo:** backlash de condições em Cura unitária
 
 ## Contexto
@@ -26,9 +26,10 @@ No uso em si mesmo não há cópia adicional. Energizante continua sendo a fonte
 única do backlash de fadiga, evitando duplicidade quando os modificadores forem
 combinados.
 
-Área, Ressurreição e Estabilizar combinados com Empático permanecem rejeitados
-até terem contratos próprios; os caminhos unitários à distância e Percepção
-reutilizam a mesma transição.
+Ressurreição e Estabilizar combinados com Empático permanecem rejeitados até
+terem contratos próprios. A combinação com Área é tratada pela especificação
+complementar `2026-09-03-cure-empathetic-area-design.md`; os caminhos unitários
+à distância e Percepção reutilizam a mesma transição.
 
 ## Invariantes
 
@@ -43,6 +44,7 @@ reutilizam a mesma transição.
 
 ## Fora de escopo
 
-- Empatia em Área, Ressurreição ou Estabilizar automático.
+- Empatia em Área, que é detalhada na especificação complementar.
+- Ressurreição ou Estabilizar automático com Empático.
 - Doenças, venenos, objetos, Incurável, Persistente, Temporário e UI.
 - Recuperação automática do backlash ou relógio/histórico de sessão.

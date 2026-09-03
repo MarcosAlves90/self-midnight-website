@@ -905,15 +905,6 @@ export function executePowerCureArea(
   ) {
     throw new Error("power cure area does not support estabilizar");
   }
-  if (
-    hasPowerModifier(
-      request.power,
-      request.rule.effectId,
-      EMPATHETIC_MODIFIER_ID,
-    )
-  ) {
-    throw new Error("power cure empathetic combination is unsupported");
-  }
   if (!hasParticipant(session, request.actorId)) {
     throw new Error("power cure area actor must be a session participant");
   }
@@ -972,6 +963,12 @@ export function executePowerCureArea(
 
   let nextSession = session;
   const events: SessionEvent[] = [];
+  const empathetic = hasPowerModifier(
+    request.power,
+    request.rule.effectId,
+    EMPATHETIC_MODIFIER_ID,
+  );
+  const empatheticConditions: ConditionInstance[] = [];
   let healed = 0;
   for (const targetId of request.targetIds) {
     const recovered = recoverCureTarget(
@@ -986,6 +983,18 @@ export function executePowerCureArea(
     healedByTarget[targetId] = recovered.healed;
     healed += recovered.healed;
     events.push(...recovered.events);
+    if (empathetic && targetId !== request.actorId) {
+      empatheticConditions.push(...recovered.recoveredConditions);
+    }
+  }
+  if (empatheticConditions.length > 0) {
+    const backlash = applyEmpathicBacklash(
+      nextSession,
+      request.actorId,
+      empatheticConditions,
+    );
+    nextSession = backlash.state;
+    events.push(...backlash.events);
   }
 
   return {
