@@ -4,6 +4,8 @@ import type {
   NaturalResult,
   OpposedCheckRequest,
   OpposedCheckResolution,
+  RoutineOpposedCheckRequest,
+  RoutineOpposedCheckResolution,
   ResolutionResult,
 } from "./types";
 import type { D20Roller } from "../application/roll-check";
@@ -239,5 +241,58 @@ export function resolveOpposedCheck(
       d20: tieBreakD20,
       winner: tieBreakD20 <= 10 ? "first" : "second",
     },
+  };
+}
+
+function validateRoutineOpposedRequest(
+  request: RoutineOpposedCheckRequest,
+): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("routine opposed check request must be an object");
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "active") ||
+    !Object.prototype.hasOwnProperty.call(request, "routine")
+  ) {
+    throw new Error("routine opposed check request fields must be own properties");
+  }
+  validateOpposedSide(request.active);
+  validateOpposedSide(request.routine);
+}
+
+export function resolveRoutineOpposedCheck(
+  request: RoutineOpposedCheckRequest,
+  rollD20: D20Roller = () => Math.floor(Math.random() * 20) + 1,
+): RoutineOpposedCheckResolution {
+  validateRoutineOpposedRequest(request);
+  if (typeof rollD20 !== "function") {
+    throw new Error("roller must be a function");
+  }
+
+  const routineModifierTotal = getModifierTotal(request.routine.modifiers);
+  const routineTotal = 10 + routineModifierTotal;
+  const activeD20 = rollD20();
+  validateD20(activeD20);
+  const active = resolveCheck({
+    kind: request.active.kind,
+    d20: activeD20,
+    modifiers: request.active.modifiers,
+    target: {
+      label: request.routine.label,
+      value: routineTotal,
+      kind: "cd",
+    },
+  });
+
+  return {
+    request,
+    active,
+    routine: {
+      label: request.routine.label,
+      modifierTotal: routineModifierTotal,
+      total: routineTotal,
+      mode: "routine",
+    },
+    winner: active.outcome === "success" ? "active" : "routine",
   };
 }

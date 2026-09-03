@@ -62,3 +62,22 @@ export interface OpposedCheckResolution {
   winner: "first" | "second";
   tieBreak?: OpposedCheckTieBreak;
 }
+
+export interface RoutineOpposedCheckRequest {
+  active: OpposedCheckSideRequest;
+  routine: OpposedCheckSideRequest;
+}
+
+export interface RoutineOpposedSideResolution {
+  label: string;
+  modifierTotal: number;
+  total: number;
+  mode: "routine";
+}
+
+export interface RoutineOpposedCheckResolution {
+  request: RoutineOpposedCheckRequest;
+  active: ResolutionResult;
+  routine: RoutineOpposedSideResolution;
+  winner: "active" | "routine";
+}

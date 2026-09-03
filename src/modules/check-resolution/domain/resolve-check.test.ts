@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { resolveCheck, resolveOpposedCheck } from "./resolve-check";
-import type { OpposedCheckRequest } from "./types";
+import {
+  resolveCheck,
+  resolveOpposedCheck,
+  resolveRoutineOpposedCheck,
+} from "./resolve-check";
+import type {
+  OpposedCheckRequest,
+  RoutineOpposedCheckRequest,
+} from "./types";
 
 describe("resolveCheck", () => {
   it("resolve a successful skill check with margin and degree", () => {
@@ -339,6 +346,95 @@ describe("resolveCheck", () => {
     const before = structuredClone(request);
 
     resolveOpposedCheck(request, () => 10);
+
+    expect(request).toEqual(before);
+  });
+});
+
+describe("resolveRoutineOpposedCheck", () => {
+  const request: RoutineOpposedCheckRequest = {
+    active: {
+      label: "Furtividade",
+      kind: "pericia",
+      modifiers: [{ label: "Furtividade", value: 8 }],
+    },
+    routine: {
+      label: "Percepção",
+      kind: "pericia",
+      modifiers: [{ label: "Percepção", value: 5 }],
+    },
+  };
+
+  it("uses the passive modifier plus ten as the active target", () => {
+    const roller = vi.fn(() => 10);
+
+    const result = resolveRoutineOpposedCheck(request, roller);
+
+    expect(roller).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      request,
+      active: {
+        request: {
+          d20: 10,
+          target: { label: "Percepção", value: 15, kind: "cd" },
+        },
+        total: 18,
+        margin: 3,
+        outcome: "success",
+      },
+      routine: {
+        label: "Percepção",
+        modifierTotal: 5,
+        total: 15,
+        mode: "routine",
+      },
+      winner: "active",
+    });
+  });
+
+  it("lets the routine side win without resolving a second roll", () => {
+    const roller = vi.fn(() => 4);
+
+    const result = resolveRoutineOpposedCheck(request, roller);
+
+    expect(roller).toHaveBeenCalledTimes(1);
+    expect(result.active.total).toBe(12);
+    expect(result.active.outcome).toBe("failure");
+    expect(result.winner).toBe("routine");
+  });
+
+  it("preserves active natural attack boundaries", () => {
+    const attackRequest: RoutineOpposedCheckRequest = {
+      ...request,
+      active: { ...request.active, kind: "ataque" },
+    };
+
+    const result = resolveRoutineOpposedCheck(attackRequest, () => 1);
+
+    expect(result.active.naturalResult).toBe("attack-failure");
+    expect(result.active.outcome).toBe("failure");
+    expect(result.winner).toBe("routine");
+  });
+
+  it("rejects malformed sides before rolling", () => {
+    const roller = vi.fn(() => 10);
+
+    expect(() =>
+      resolveRoutineOpposedCheck(
+        {
+          ...request,
+          routine: { ...request.routine, modifiers: [{ label: "", value: 5 }] },
+        },
+        roller,
+      ),
+    ).toThrow("opposed check modifier label must not be empty");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("does not mutate routine opposed requests", () => {
+    const before = structuredClone(request);
+
+    resolveRoutineOpposedCheck(request, () => 10);
 
     expect(request).toEqual(before);
   });
