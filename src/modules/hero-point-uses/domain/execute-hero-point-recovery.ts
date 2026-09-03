@@ -1,0 +1,119 @@
+import {
+  applySessionEvent,
+  type SessionEvent,
+  type SessionState,
+} from "../../session-state";
+import type {
+  HeroPointRecoverableConditionId,
+  HeroPointRecoveryRequest,
+  HeroPointRecoveryResult,
+} from "./types";
+
+const DIRECTLY_RECOVERABLE_CONDITIONS: readonly HeroPointRecoverableConditionId[] = [
+  "tonto",
+  "fatigado",
+  "atordoado",
+];
+
+function assertNonEmpty(value: unknown, message: string): void {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+}
+
+function validateSession(session: SessionState): void {
+  if (typeof session !== "object" || session === null) {
+    throw new Error("session state must be an object");
+  }
+  if (typeof session.participants !== "object" || session.participants === null) {
+    throw new Error("session participants must be an object");
+  }
+}
+
+function validateRequest(request: HeroPointRecoveryRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("hero point recovery request must be an object");
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "participantId") ||
+    !Object.prototype.hasOwnProperty.call(request, "conditionInstanceId")
+  ) {
+    throw new Error("hero point recovery request fields must be own properties");
+  }
+  assertNonEmpty(
+    request.participantId,
+    "hero point recovery participant id must not be empty",
+  );
+  assertNonEmpty(
+    request.conditionInstanceId,
+    "hero point recovery condition instance id must not be empty",
+  );
+}
+
+function getRecoverableCondition(
+  session: SessionState,
+  request: HeroPointRecoveryRequest,
+) {
+  const participant = session.participants[request.participantId];
+  if (participant === undefined) {
+    throw new Error("participant must exist");
+  }
+  if (!Array.isArray(participant.conditions)) {
+    throw new Error("participant conditions must be a list");
+  }
+
+  const condition = participant.conditions.find(
+    (candidate) => candidate.id === request.conditionInstanceId,
+  );
+  if (condition === undefined) {
+    throw new Error("condition instance must exist for recovery");
+  }
+  if (
+    !DIRECTLY_RECOVERABLE_CONDITIONS.includes(
+      condition.conditionId as HeroPointRecoverableConditionId,
+    )
+  ) {
+    throw new Error("hero point recovery condition is not directly removable");
+  }
+
+  return condition;
+}
+
+export function executeHeroPointRecovery(
+  session: SessionState,
+  request: HeroPointRecoveryRequest,
+): HeroPointRecoveryResult {
+  validateSession(session);
+  validateRequest(request);
+  getRecoverableCondition(session, request);
+
+  const spendEvent: Extract<SessionEvent, { type: "spend-hero-point" }> = {
+    type: "spend-hero-point",
+    participantId: request.participantId,
+    purpose: "recovery",
+  };
+  const spent = applySessionEvent(session, spendEvent);
+  const recoveredCondition = spent.state.participants[
+    request.participantId
+  ].conditions.find(
+    (candidate) => candidate.id === request.conditionInstanceId,
+  );
+
+  if (recoveredCondition === undefined) {
+    throw new Error("condition instance must exist for recovery");
+  }
+
+  const removeEvent: Extract<SessionEvent, { type: "remove-condition" }> = {
+    type: "remove-condition",
+    participantId: request.participantId,
+    conditionInstanceId: request.conditionInstanceId,
+  };
+  const removed = applySessionEvent(spent.state, removeEvent);
+
+  return {
+    request,
+    recoveredCondition,
+    session: removed.state,
+    events: [spendEvent, removeEvent],
+  };
+}
