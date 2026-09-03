@@ -10,6 +10,8 @@ import {
   type PowerAttackUseRequest,
   executePowerSavingThrow,
   type PowerSavingThrowUseRequest,
+  executePowerSavingThrowWithConsequence,
+  type PowerSavingThrowWithConsequenceRequest,
 } from ".";
 
 function startedEncounter(): EncounterState {
@@ -96,5 +98,46 @@ describe("power-uses public API", () => {
 
     expect(result.effectId).toBe("stun-1");
     expect(result.execution.resolution.outcome).toBe("failed");
+  });
+
+  it("exposes the saving throw consequence composition", () => {
+    const request: PowerSavingThrowWithConsequenceRequest = {
+      use: {
+        power: {
+          id: "power-1",
+          name: "Rajada mental",
+          effects: [
+            {
+              id: "stun-1",
+              name: "Atordoar",
+              baseCost: 1,
+              description: "Salvamento",
+              category: "controle",
+              action: "padrao",
+              range: "perto",
+              duration: "instantaneo",
+            },
+          ],
+          rank: 5,
+          descriptors: [],
+          modifiers: [],
+        },
+        actorId: "hero-1",
+        targetId: "villain-1",
+        rule: { effectId: "stun-1", actionType: "standard", save: "fortitude" },
+        modifiers: [],
+        difficulty: { label: "CD", value: 15, kind: "cd" },
+      },
+      consequence: { kind: "damage", amount: 2 },
+    };
+
+    const result = executePowerSavingThrowWithConsequence(
+      startedEncounter(),
+      { participants: {} },
+      request,
+      () => 10,
+    );
+
+    expect(result.consequence.state.participants["villain-1"].damage).toBe(2);
   });
 });

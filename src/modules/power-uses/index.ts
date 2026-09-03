@@ -10,3 +10,10 @@ export type {
   PowerSavingThrowUseRequest,
   PowerSavingThrowUseResult,
 } from "./domain/execute-power-saving-throw";
+export {
+  executePowerSavingThrowWithConsequence,
+} from "./domain/execute-power-saving-consequence";
+export type {
+  PowerSavingThrowWithConsequenceRequest,
+  PowerSavingThrowWithConsequenceResult,
+} from "./domain/execute-power-saving-consequence";

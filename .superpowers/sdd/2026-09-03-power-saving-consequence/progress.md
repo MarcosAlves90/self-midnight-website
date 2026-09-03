@@ -11,7 +11,7 @@
 | Task | Scope | Status |
 |---|---|---|
 | 1 | Composição pura | complete |
-| 2 | API pública | not started |
+| 2 | API pública | complete |
 | 3 | Revisão, documentação e gates | not started |
 
 ## Decision log
@@ -26,4 +26,10 @@
 - Failed saves update encounter and session; resisted saves keep the session unchanged while preserving the action transition.
 - Invalid consequences do not expose partial encounter/session state, and all input objects remain unchanged.
 - `npm test -- --run src/modules/power-uses/domain/execute-power-saving-consequence.test.ts`: 5 passed.
+- `npm run type`: passed.
+
+## Task 2 result
+
+- Exposed `executePowerSavingThrowWithConsequence`, `PowerSavingThrowWithConsequenceRequest` and `PowerSavingThrowWithConsequenceResult` from `src/modules/power-uses`.
+- `npm test -- --run src/modules/power-uses/index.test.ts src/modules/power-uses/domain/execute-power-saving-consequence.test.ts src/modules/power-uses/domain/execute-power-saving-throw.test.ts src/modules/power-uses/domain/execute-power-attack.test.ts`: 16 passed.
 - `npm run type`: passed.
