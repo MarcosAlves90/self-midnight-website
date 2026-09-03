@@ -98,4 +98,4 @@ Verify `origin/release/general` points to the pushed commit and `origin/main` re
 - Obsidian coverage, gap, backlog, and diary notes were updated with the strict death-age window, CD 20 transition, and retry boundary.
 - SDD ledger: `.superpowers/sdd/2026-09-03-cure-resurrection/progress.md`.
 - Functional commit: `491fb6b`.
-- Documentation commit and remote verification are recorded after publication.
+- Documentation commit: `392783b`; ledger commit: `af128b4`; `origin/release/general` was verified at `af128b4` and `origin/main` remained unchanged.

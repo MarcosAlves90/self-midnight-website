@@ -36,4 +36,5 @@ Retry enforcement and extra-effort consumption, death timestamps, Progression, o
 ## Commits
 
 - `491fb6b feat(power-uses): support cure resurrection`
-- Documentation and ledger publication: pending.
+- `392783b docs: finalize cure resurrection plan`
+- `af128b4 docs: publish cure resurrection ledger`
