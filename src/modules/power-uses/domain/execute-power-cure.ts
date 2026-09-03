@@ -57,6 +57,8 @@ const ENERGIZING_MODIFIER_ID = "energizante";
 const ENERGIZING_SOURCE = "cure:energizante";
 const AREA_MODIFIER_ID = "area";
 const PERCEPTION_MODIFIER_ID = "percepcao-extra";
+const EMPATHETIC_MODIFIER_ID = "empatico";
+const EMPATHETIC_SOURCE = "cure:empatico";
 const FATIGUE_CONDITION_ORDER = ["exausto", "fatigado"] as const;
 const FATIGUE_CONDITION_COST: Record<
   (typeof FATIGUE_CONDITION_ORDER)[number],
@@ -349,6 +351,7 @@ function hasRecoverableDamage(
 function getNextSessionInstanceId(
   state: SessionState,
   participantId: string,
+  source = ENERGIZING_SOURCE,
 ): string {
   const ids = new Set<string>();
   for (const participant of Object.values(state.participants)) {
@@ -359,10 +362,10 @@ function getNextSessionInstanceId(
   }
 
   let index = 1;
-  let id = `${ENERGIZING_SOURCE}:${participantId}:${index}`;
+  let id = `${source}:${participantId}:${index}`;
   while (ids.has(id)) {
     index += 1;
-    id = `${ENERGIZING_SOURCE}:${participantId}:${index}`;
+    id = `${source}:${participantId}:${index}`;
   }
   return id;
 }
@@ -418,6 +421,7 @@ interface CureRecoveryResult {
   state: SessionState;
   events: readonly SessionEvent[];
   healed: number;
+  recoveredConditions: readonly ConditionInstance[];
 }
 
 function recoverCureTarget(
@@ -431,6 +435,7 @@ function recoverCureTarget(
   let remaining = degree;
   let nextSession = state;
   const events: SessionEvent[] = [];
+  const recoveredConditions: ConditionInstance[] = [];
   let healed = 0;
   const damageConditions = getDamageConditions(sourceState, targetId);
   for (const condition of damageConditions) {
@@ -440,6 +445,7 @@ function recoverCureTarget(
     if (!applied.changed) continue;
     nextSession = applied.state;
     events.push(event);
+    recoveredConditions.push(condition);
     healed += 1;
     remaining -= 1;
   }
@@ -492,7 +498,32 @@ function recoverCureTarget(
     }
   }
 
-  return { state: nextSession, events, healed };
+  return { state: nextSession, events, healed, recoveredConditions };
+}
+
+function applyEmpathicBacklash(
+  state: SessionState,
+  actorId: string,
+  conditions: readonly ConditionInstance[],
+): { state: SessionState; events: readonly SessionEvent[] } {
+  let nextSession = state;
+  const events: SessionEvent[] = [];
+  for (const condition of conditions) {
+    const backlash: ConditionInstance = {
+      ...condition,
+      id: getNextSessionInstanceId(nextSession, actorId, EMPATHETIC_SOURCE),
+      participantId: actorId,
+      source: EMPATHETIC_SOURCE,
+    };
+    const event: Extract<SessionEvent, { type: "apply-condition" }> = {
+      type: "apply-condition",
+      condition: backlash,
+    };
+    const applied = applySessionEvent(nextSession, event);
+    nextSession = applied.state;
+    if (applied.changed) events.push(event);
+  }
+  return { state: nextSession, events };
 }
 
 function executeResurrection(
@@ -582,6 +613,22 @@ function executePowerCureInternal(
     request.rule.effectId,
     RESURRECTION_MODIFIER_ID,
   );
+  const empathetic = hasPowerModifier(
+    request.power,
+    request.rule.effectId,
+    EMPATHETIC_MODIFIER_ID,
+  );
+  if (resurrection && empathetic) {
+    throw new Error("power cure empathetic combination is unsupported");
+  }
+  if (
+    hasPowerModifier(request.power, request.rule.effectId, AREA_MODIFIER_ID)
+  ) {
+    if (empathetic) {
+      throw new Error("power cure empathetic combination is unsupported");
+    }
+    throw new Error("power cure area requires area operation");
+  }
   const deadCondition = getMortoCondition(session, request.targetId);
   if (deadCondition !== undefined) {
     if (!resurrection) {
@@ -650,6 +697,21 @@ function executePowerCureInternal(
     resolution.degree,
     includeFatigue,
   );
+  let nextSession = recovered.state;
+  const events: SessionEvent[] = [...recovered.events];
+  if (
+    empathetic &&
+    request.actorId !== request.targetId &&
+    recovered.recoveredConditions.length > 0
+  ) {
+    const backlash = applyEmpathicBacklash(
+      nextSession,
+      request.actorId,
+      recovered.recoveredConditions,
+    );
+    nextSession = backlash.state;
+    events.push(...backlash.events);
+  }
 
   return {
     request,
@@ -659,8 +721,8 @@ function executePowerCureInternal(
     resolution,
     encounter: consumed.encounter,
     action: consumed.action,
-    session: recovered.state,
-    events: recovered.events,
+    session: nextSession,
+    events,
     healed: recovered.healed,
     resurrection: null,
   };
@@ -744,6 +806,15 @@ export function executePowerCureArea(
     )
   ) {
     throw new Error("power cure area does not support estabilizar");
+  }
+  if (
+    hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      EMPATHETIC_MODIFIER_ID,
+    )
+  ) {
+    throw new Error("power cure empathetic combination is unsupported");
   }
   if (!hasParticipant(session, request.actorId)) {
     throw new Error("power cure area actor must be a session participant");

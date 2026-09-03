@@ -878,6 +878,15 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
 
 export const EFFECT_SPECIFIC_FLAWS: Modifier[] = [
   {
+    id: "empatico",
+    name: "Empático",
+    type: "falha",
+    costPerRank: -1,
+    appliesTo: ["cura"],
+    description:
+      "Quando você cura outra pessoa, adquire as condições removidas e deve se recuperar delas normalmente. (–1 PP por graduação)",
+  },
+  {
     id: "caracteristica-diminuida",
     name: "Característica Diminuída",
     type: "falha",

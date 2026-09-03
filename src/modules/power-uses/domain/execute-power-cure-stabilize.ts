@@ -19,6 +19,7 @@ import type { PowerCureRule } from "./execute-power-cure";
 
 const CURE_EFFECT_ID = "cura";
 const STABILIZE_MODIFIER_ID = "estabilizar";
+const EMPATHETIC_MODIFIER_ID = "empatico";
 const CURE_ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
   "move",
@@ -112,6 +113,14 @@ export function hasPowerCureStabilizeExtra(
   });
 }
 
+function hasPowerCureEmpatheticExtra(power: Power, effectId: string): boolean {
+  return power.modifiers.some((modifier) => {
+    if (modifier.modifierId !== EMPATHETIC_MODIFIER_ID) return false;
+    const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
+    return appliesTo === undefined || appliesTo.includes(effectId);
+  });
+}
+
 function getMoribundCondition(
   session: SessionState,
   participantId: string,
@@ -137,6 +146,9 @@ export function executePowerCureStabilize(
   }
   if (!hasPowerCureStabilizeExtra(request.power, request.rule.effectId)) {
     throw new Error("power cure stabilize requires estabilizar modifier");
+  }
+  if (hasPowerCureEmpatheticExtra(request.power, request.rule.effectId)) {
+    throw new Error("power cure empathetic combination is unsupported");
   }
   if (!hasParticipant(session, request.actorId)) {
     throw new Error("power cure stabilize actor must be a session participant");
