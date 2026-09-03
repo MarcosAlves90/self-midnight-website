@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "../encounter-state";
+import type { EncounterState } from "../encounter-state";
+import {
+  executePowerAttack,
+  type PowerAttackUseRequest,
+} from ".";
+
+function startedEncounter(): EncounterState {
+  let state = createEncounterState("encounter-1");
+  state = applyEncounterEvent(state, {
+    type: "add-participant",
+    participant: { id: "hero-1", label: "Herói", initiative: 10 },
+  }).state;
+  state = applyEncounterEvent(state, {
+    type: "add-participant",
+    participant: { id: "villain-1", label: "Vilão", initiative: 5 },
+  }).state;
+  return applyEncounterEvent(state, { type: "start-encounter" }).state;
+}
+
+describe("power-uses public API", () => {
+  it("exposes a power attack execution without internal imports", () => {
+    const request: PowerAttackUseRequest = {
+      power: {
+        id: "power-1",
+        name: "Golpe",
+        effects: [
+          {
+            id: "strike-1",
+            name: "Dano",
+            baseCost: 1,
+            description: "Ataque",
+            category: "ataque",
+            action: "padrao",
+            range: "perto",
+            duration: "instantaneo",
+          },
+        ],
+        rank: 5,
+        descriptors: [],
+        modifiers: [],
+      },
+      actorId: "hero-1",
+      targetId: "villain-1",
+      rule: { effectId: "strike-1", actionType: "standard" },
+      modifiers: [],
+      targetDefense: { label: "Esquiva", value: 15, kind: "defesa" },
+    };
+
+    const result = executePowerAttack(startedEncounter(), request, () => 15);
+
+    expect(result.powerId).toBe("power-1");
+    expect(result.execution.resolution.outcome).toBe("hit");
+  });
+});
