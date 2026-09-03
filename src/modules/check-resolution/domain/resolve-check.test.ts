@@ -45,6 +45,17 @@ describe("resolveCheck", () => {
     ).toMatchObject({ margin: -7, degree: -2, outcome: "failure" });
   });
 
+  it("keeps an exact five-point failure in the first failure degree", () => {
+    expect(
+      resolveCheck({
+        kind: "salvamento",
+        d20: 5,
+        modifiers: [],
+        target: { label: "CD", value: 10, kind: "cd" },
+      }).degree,
+    ).toBe(-1);
+  });
+
   it("treats matching the target as a first-degree success", () => {
     expect(
       resolveCheck({
@@ -111,5 +122,85 @@ describe("resolveCheck", () => {
         target: { label: "CD", value: 10, kind: "cd" },
       }),
     ).toThrow(/modifier|modificador|Perícia/i);
+  });
+
+  it("turns a small failure into a success on a natural 20", () => {
+    const result = resolveCheck({
+      kind: "pericia",
+      d20: 20,
+      modifiers: [],
+      target: { label: "CD", value: 25, kind: "cd" },
+    });
+
+    expect(result).toMatchObject({
+      margin: -5,
+      degree: 1,
+      outcome: "success",
+      naturalResult: "critical-success",
+    });
+    expect(result.explanation).toContain("natural 20: sucesso crítico");
+  });
+
+  it("raises a natural 20 by one degree without erasing a large failure", () => {
+    const result = resolveCheck({
+      kind: "salvamento",
+      d20: 20,
+      modifiers: [],
+      target: { label: "CD", value: 40, kind: "cd" },
+    });
+
+    expect(result).toMatchObject({
+      margin: -20,
+      degree: -3,
+      outcome: "failure",
+      naturalResult: "critical-success",
+    });
+  });
+
+  it("makes a natural 20 an automatic attack hit and records a threat", () => {
+    const result = resolveCheck({
+      kind: "ataque",
+      d20: 20,
+      modifiers: [],
+      target: { label: "Defesa", value: 100, kind: "defesa" },
+    });
+
+    expect(result).toMatchObject({
+      outcome: "success",
+      degree: 1,
+      naturalResult: "attack-threat",
+    });
+    expect(result.explanation).toContain("natural 20: ameaça de crítico");
+  });
+
+  it("makes a natural 1 an automatic attack failure", () => {
+    const result = resolveCheck({
+      kind: "ataque",
+      d20: 1,
+      modifiers: [{ label: "Ataque", value: 100 }],
+      target: { label: "Defesa", value: 1, kind: "defesa" },
+    });
+
+    expect(result).toMatchObject({
+      outcome: "failure",
+      degree: -1,
+      naturalResult: "attack-failure",
+    });
+    expect(result.explanation).toContain("natural 1: falha automática");
+  });
+
+  it("does not make a natural 1 an automatic failure outside attacks", () => {
+    const result = resolveCheck({
+      kind: "pericia",
+      d20: 1,
+      modifiers: [{ label: "Perícia", value: 9 }],
+      target: { label: "CD", value: 10, kind: "cd" },
+    });
+
+    expect(result).toMatchObject({
+      outcome: "success",
+      degree: 1,
+      naturalResult: "none",
+    });
   });
 });

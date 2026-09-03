@@ -22,6 +22,12 @@ export interface CheckRequest {
   target: CheckTarget;
 }
 
+export type NaturalResult =
+  | "none"
+  | "critical-success"
+  | "attack-threat"
+  | "attack-failure";
+
 export interface ResolutionResult {
   request: CheckRequest;
   modifierTotal: number;
@@ -29,5 +35,6 @@ export interface ResolutionResult {
   margin: number;
   degree: number;
   outcome: "success" | "failure";
+  naturalResult: NaturalResult;
   explanation: string;
 }
