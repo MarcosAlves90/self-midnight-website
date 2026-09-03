@@ -4,7 +4,7 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "../../encounter-state";
-import { createSessionState } from "../../session-state";
+import { applySessionEvent, createSessionState } from "../../session-state";
 import type { Effect, Power } from "../../powers";
 import {
   executePowerAttackWithDamageResistance,
@@ -42,6 +42,36 @@ function createStartedEncounter() {
     participant: { id: "villain-1", label: "Vilão", initiative: 5 },
   }).state;
   return applyEncounterEvent(encounter, { type: "start-encounter" }).state;
+}
+
+function createSessionWithIncapacitatedTarget() {
+  return applySessionEvent(createSessionState(), {
+    type: "apply-condition",
+    condition: {
+      id: "incapacitated:villain-1",
+      participantId: "villain-1",
+      conditionId: "incapacitado",
+      label: "Incapacitado",
+      components: ["condition"],
+      source: "damage-resistance",
+      duration: { kind: "until-recovery" },
+    },
+  }).state;
+}
+
+function createSessionWithMoribundTarget() {
+  return applySessionEvent(createSessionState(), {
+    type: "apply-condition",
+    condition: {
+      id: "moribund:villain-1",
+      participantId: "villain-1",
+      conditionId: "moribundo",
+      label: "Moribundo",
+      components: ["condition"],
+      source: "damage-resistance",
+      duration: { kind: "until-recovery" },
+    },
+  }).state;
 }
 
 function request(): PowerAttackWithDamageResistanceRequest {
@@ -85,6 +115,7 @@ describe("executePowerAttackWithDamageResistance", () => {
     expect(
       result.attack.execution.encounter.actionsByParticipant["hero-1"].standard,
     ).toBe(0);
+    expect(result.moribundFortitude).toBeNull();
   });
 
   it("does not roll resistance after a miss", () => {
@@ -100,6 +131,106 @@ describe("executePowerAttackWithDamageResistance", () => {
     expect(rollD20).toHaveBeenCalledTimes(1);
     expect(result.attack.execution.resolution.outcome).toBe("miss");
     expect(result.resistance).toBeNull();
+    expect(result.moribundFortitude).toBeNull();
+  });
+
+  it("runs the immediate Fortitude check when damage creates Moribundo", () => {
+    const rollD20 = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1);
+    const rollMoribundFortitude = vi.fn().mockReturnValue(20);
+    const currentRequest = {
+      ...request(),
+      moribundFortitudeModifiers: [],
+    };
+
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionWithIncapacitatedTarget(),
+      currentRequest,
+      rollD20,
+      rollMoribundFortitude,
+    );
+
+    expect(result.consequence?.degree).toBe(3);
+    expect(result.moribundFortitude?.status).toBe("stabilized");
+    expect(rollD20).toHaveBeenCalledTimes(2);
+    expect(rollMoribundFortitude).toHaveBeenCalledTimes(1);
+    expect(result.session.participants["villain-1"].conditions).toEqual([]);
+  });
+
+  it("propagates immediate Fortitude death when the new Moribundo check fails", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionWithIncapacitatedTarget(),
+      { ...request(), moribundFortitudeModifiers: [] },
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
+      vi.fn().mockReturnValue(1),
+    );
+
+    expect(result.moribundFortitude?.status).toBe("dead");
+    expect(result.moribundFortitude?.totalFailureDegrees).toBe(3);
+    expect(result.session.participants["villain-1"].conditions).toMatchObject([
+      { conditionId: "morto", source: "damage-resistance" },
+    ]);
+  });
+
+  it("leaves newly created Moribundo pending when the immediate check is omitted", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionWithIncapacitatedTarget(),
+      request(),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
+    );
+
+    expect(result.moribundFortitude).toBeNull();
+    expect(result.session.participants["villain-1"].conditions).toMatchObject([
+      { conditionId: "moribundo", source: "damage-resistance" },
+    ]);
+  });
+
+  it("does not repeat an immediate check when damage advances existing Moribundo to Morto", () => {
+    const rollMoribundFortitude = vi.fn().mockReturnValue(20);
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionWithMoribundTarget(),
+      { ...request(), moribundFortitudeModifiers: [] },
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(14),
+      rollMoribundFortitude,
+    );
+
+    expect(result.moribundFortitude).toBeNull();
+    expect(rollMoribundFortitude).not.toHaveBeenCalled();
+    expect(result.session.participants["villain-1"].conditions).toMatchObject([
+      { conditionId: "morto", source: "damage-resistance" },
+    ]);
+  });
+
+  it("rejects malformed immediate Fortitude inputs before the attack rolls", () => {
+    const attackRoller = vi.fn().mockReturnValue(15);
+
+    expect(() =>
+      executePowerAttackWithDamageResistance(
+        createStartedEncounter(),
+        createSessionState(),
+        {
+          ...request(),
+          moribundFortitudeModifiers: "invalid" as unknown as readonly [],
+        },
+        attackRoller,
+      ),
+    ).toThrow("moribund fortitude modifiers must be a list");
+
+    expect(attackRoller).not.toHaveBeenCalled();
+
+    expect(() =>
+      executePowerAttackWithDamageResistance(
+        createStartedEncounter(),
+        createSessionState(),
+        { ...request(), moribundFortitudeModifiers: [] },
+        attackRoller,
+        "invalid" as unknown as () => number,
+      ),
+    ).toThrow("moribund fortitude roller must be a function");
+    expect(attackRoller).not.toHaveBeenCalled();
   });
 
   it("returns a resisted result without consuming another action", () => {

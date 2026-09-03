@@ -420,6 +420,7 @@ describe("power-uses public API", () => {
     );
 
     expect(result.resistance?.request.save).toBe("resistencia");
+    expect(result.moribundFortitude).toBeNull();
   });
 
   it("exposes Cure execution through the public barrel", () => {
