@@ -39,8 +39,8 @@ Updated the Obsidian notes `02 Mapa De Cobertura Atual`, `04 Gaps - Combate, Con
 ## Publication
 
 - Functional commit: `7d8ff25` — `feat(power-uses): add automatic cure stabilization`.
-- Documentation commit: pending.
-- Publication-record commit: pending.
+- Documentation commit: `cb7632c` — `docs: publish cure stabilization ledger`.
+- Publication record: `cb7632c` is the pushed commit containing this ledger.
 - Target branch: `release/general`; `origin/main` remains untouched.
 
 ## Remaining gaps
