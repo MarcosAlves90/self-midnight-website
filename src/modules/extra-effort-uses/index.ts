@@ -20,6 +20,11 @@ export type {
   ExtraEffortSaveRequest,
   ExtraEffortSaveResult,
 } from "./domain/types";
+export { executeExtraEffortSpeed } from "./domain/execute-extra-effort-speed";
+export type {
+  ExtraEffortSpeedRequest,
+  ExtraEffortSpeedResult,
+} from "./domain/types";
 export { executeExtraEffortReroll } from "./domain/execute-extra-effort-reroll";
 export type {
   ExtraEffortRerollRequest,

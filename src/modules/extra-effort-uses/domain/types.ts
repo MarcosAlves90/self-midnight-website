@@ -94,6 +94,21 @@ export interface ExtraEffortSaveResult {
   event: Extract<SessionEvent, { type: "use-extra-effort" }>;
 }
 
+export interface ExtraEffortSpeedRequest {
+  participantId: string;
+  turnKey: string;
+  currentRank: number;
+}
+
+export interface ExtraEffortSpeedResult {
+  request: ExtraEffortSpeedRequest;
+  currentRank: number;
+  effectiveRank: number;
+  expires: "start-of-next-turn";
+  session: SessionState;
+  event: Extract<SessionEvent, { type: "use-extra-effort" }>;
+}
+
 export interface ExtraEffortRerollRequest {
   participantId: string;
   turnKey: string;
