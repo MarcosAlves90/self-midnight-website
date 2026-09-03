@@ -22,12 +22,12 @@
 - Create: `src/modules/power-uses/domain/execute-power-cure-at-distance.test.ts`
 - Modify: `src/modules/power-uses/index.test.ts`
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 Cover range validation, attack hit/miss, automatic touch, one action, no Cure
 roll on miss, once-per-turn guard, and public barrel exposure.
 
-- [ ] **Step 2: Run focused tests to verify RED**
+- [x] **Step 2: Run focused tests to verify RED**
 
 Expected: FAIL because the at-distance operation and contract do not exist.
 
@@ -39,9 +39,9 @@ Expected: FAIL because the at-distance operation and contract do not exist.
 - Modify: `src/modules/power-uses/index.ts`
 - Modify: `src/modules/combat-actions/domain/consume-encounter-action.ts`
 
-- [ ] **Step 1: Add explicit touch request/result types**
-- [ ] **Step 2: Compose attack resolution and Cure action consumption**
-- [ ] **Step 3: Run focused tests to verify GREEN**
+- [x] **Step 1: Add explicit touch request/result types**
+- [x] **Step 2: Compose attack resolution and Cure action consumption**
+- [x] **Step 3: Run focused tests to verify GREEN**
 
 ### Task 3: Verify, document, and publish
 
@@ -53,15 +53,15 @@ Expected: FAIL because the at-distance operation and contract do not exist.
 - Modify: `/Users/marcos.lopes/Documents/@black-water-v/_black/6. O Encontro das Eras/6.1 [AI SYSTEM]/Diário - 2026-09-02 - Investigação M&M.md`
 - Create: `.superpowers/sdd/2026-09-03-cure-at-distance/progress.md`
 
-- [ ] **Step 1: Run the full verification gate**
-- [ ] **Step 2: Update Obsidian and SDD ledger**
-- [ ] **Step 3: Commit functional changes**
+- [x] **Step 1: Run the full verification gate**
+- [x] **Step 2: Update Obsidian and SDD ledger**
+- [x] **Step 3: Commit functional changes**
 
 ```bash
 git commit -m "feat(power-uses): support ranged Cure touch"
 ```
 
-- [ ] **Step 4: Commit documentation and push**
+- [x] **Step 4: Commit documentation and push**
 
 ```bash
 git commit -m "docs: publish ranged Cure ledger"
