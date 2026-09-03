@@ -30,6 +30,7 @@ describe("hero-point-uses public barrel", () => {
     };
 
     expect(executeHeroPointReroll(session, request, () => 18)).toMatchObject({
+      rerolledD20: 18,
       reroll: { result: { total: 23 } },
       session: { participants: { "hero-1": { heroPoints: 0 } } },
     });
