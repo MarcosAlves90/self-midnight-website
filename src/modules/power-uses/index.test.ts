@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  applyEncounterEvent,
-  createEncounterState,
-} from "../encounter-state";
+import { applyEncounterEvent, createEncounterState } from "../encounter-state";
 import type { EncounterState } from "../encounter-state";
 import {
   executePowerAttack,
@@ -19,6 +16,8 @@ import {
   type PowerSavingThrowWithConsequencesRequest,
   executePowerSavingThrowWithConsequenceTable,
   type PowerSavingThrowWithConsequenceTableRequest,
+  executePowerSavingThrowWithAffliction,
+  type PowerSavingThrowWithAfflictionRequest,
   executePowerUse,
   type PowerUseRequest,
 } from ".";
@@ -309,7 +308,9 @@ describe("power-uses public API", () => {
         modifiers: [],
         difficulty: { label: "CD", value: 15, kind: "cd" },
       },
-      rules: [{ failureDegree: 1, consequences: [{ kind: "damage", amount: 1 }] }],
+      rules: [
+        { failureDegree: 1, consequences: [{ kind: "damage", amount: 1 }] },
+      ],
     };
 
     const result = executePowerSavingThrowWithConsequenceTable(
@@ -320,5 +321,46 @@ describe("power-uses public API", () => {
     );
 
     expect(result.application?.events).toHaveLength(1);
+  });
+
+  it("exposes option-driven affliction execution", () => {
+    const request: PowerSavingThrowWithAfflictionRequest = {
+      use: {
+        power: {
+          id: "power-1",
+          name: "Laço mental",
+          effects: [
+            {
+              id: "aflicao",
+              name: "Aflição",
+              baseCost: 1,
+              description: "Condição",
+              category: "ataque",
+              action: "padrao",
+              range: "perto",
+              duration: "instantaneo",
+            },
+          ],
+          rank: 5,
+          descriptors: [],
+          modifiers: [],
+        },
+        actorId: "hero-1",
+        targetId: "villain-1",
+        rule: { effectId: "aflicao", actionType: "standard" },
+        modifiers: [],
+      },
+      conditionInstanceIdPrefix: "use-1",
+    };
+
+    const result = executePowerSavingThrowWithAffliction(
+      startedEncounter(),
+      { participants: {} },
+      request,
+      () => 15,
+    );
+
+    expect(result.stages).toHaveLength(3);
+    expect(result.application.stage).toBeNull();
   });
 });
