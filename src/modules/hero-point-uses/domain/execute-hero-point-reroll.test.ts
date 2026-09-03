@@ -40,6 +40,7 @@ describe("executeHeroPointReroll", () => {
 
     expect(result.request).toBe(request);
     expect(result.reroll.request.previous).toBe(previous);
+    expect(result.rerolledD20).toBe(18);
     expect(result.reroll.result.total).toBe(23);
     expect(result.session.participants["hero-1"].heroPoints).toBe(1);
     expect(result.event).toEqual({
@@ -47,6 +48,46 @@ describe("executeHeroPointReroll", () => {
       participantId: "hero-1",
       purpose: "reroll",
     });
+  });
+
+  it("adds ten to a second d20 from 1 through 10", () => {
+    const result = executeHeroPointReroll(
+      sessionWithHeroPoints(),
+      request,
+      () => 3,
+    );
+
+    expect(result.rerolledD20).toBe(3);
+    expect(result.reroll.result.request.d20).toBe(13);
+    expect(result.reroll.result.total).toBe(18);
+  });
+
+  it("keeps the better initial result after improving the second roll", () => {
+    const initial = resolveCheck({
+      ...previous.request,
+      d20: 15,
+    });
+
+    const result = executeHeroPointReroll(
+      sessionWithHeroPoints(),
+      { participantId: "hero-1", previous: initial },
+      () => 1,
+    );
+
+    expect(result.rerolledD20).toBe(1);
+    expect(result.reroll.result.request.d20).toBe(15);
+    expect(result.reroll.result.total).toBe(20);
+  });
+
+  it.each([11, 20])("keeps a second d20 of %s unchanged", (d20) => {
+    const result = executeHeroPointReroll(
+      sessionWithHeroPoints(),
+      request,
+      () => d20,
+    );
+
+    expect(result.rerolledD20).toBe(d20);
+    expect(result.reroll.result.request.d20).toBe(d20);
   });
 
   it("rejects an empty balance before consulting the roller", () => {
@@ -98,6 +139,16 @@ describe("executeHeroPointReroll", () => {
         () => 18,
       ),
     ).toThrow("reroll previous result must be an object");
+
+    expect(session.participants["hero-1"].heroPoints).toBe(1);
+  });
+
+  it("rejects an invalid raw second d20 without exposing consumed state", () => {
+    const session = sessionWithHeroPoints();
+
+    expect(() => executeHeroPointReroll(session, request, () => 21)).toThrow(
+      "d20 must be an integer from 1 to 20",
+    );
 
     expect(session.participants["hero-1"].heroPoints).toBe(1);
   });

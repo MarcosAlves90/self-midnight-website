@@ -48,6 +48,17 @@ function validateSession(session: SessionState): void {
   }
 }
 
+function readD20(roller: D20Roller | undefined): number {
+  const d20 =
+    roller === undefined ? Math.floor(Math.random() * 20) + 1 : roller();
+
+  if (!Number.isInteger(d20) || d20 < 1 || d20 > 20) {
+    throw new Error("d20 must be an integer from 1 to 20");
+  }
+
+  return d20;
+}
+
 export function executeHeroPointReroll(
   session: SessionState,
   request: HeroPointRerollRequest,
@@ -62,11 +73,17 @@ export function executeHeroPointReroll(
     purpose: "reroll",
   };
   const spent = applySessionEvent(session, event);
-  const reroll = rerollCheck({ previous: request.previous }, rollD20);
+  let rerolledD20 = 0;
+  const reroll = rerollCheck({ previous: request.previous }, () => {
+    rerolledD20 = readD20(rollD20);
+    const improvedD20 = rerolledD20 <= 10 ? rerolledD20 + 10 : rerolledD20;
+    return Math.max(request.previous.request.d20, improvedD20);
+  });
 
   return {
     request,
     reroll,
+    rerolledD20,
     session: spent.state,
     event,
   };

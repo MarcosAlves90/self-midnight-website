@@ -9,6 +9,7 @@ export interface HeroPointRerollRequest {
 export interface HeroPointRerollResult {
   request: HeroPointRerollRequest;
   reroll: RerollCheckResolution;
+  rerolledD20: number;
   session: SessionState;
   event: Extract<SessionEvent, { type: "spend-hero-point" }>;
 }
