@@ -11,7 +11,7 @@
 | Task | Scope | Status |
 |---|---|---|
 | 1 | Seleção e aplicação pura | complete |
-| 2 | API pública | not started |
+| 2 | API pública | complete |
 | 3 | Revisão, documentação e gates | not started |
 
 ## Decision log
@@ -25,4 +25,10 @@
 - `applyAfflictionStage` validates a non-empty declarative stage table, selects the greatest reached failure threshold, and delegates the selected condition to `applySavingThrowConsequence`.
 - Resisted saves and failures below the first threshold return no-op without changing the session.
 - `npm test -- --run src/modules/combat-consequences/domain/apply-affliction-stage.test.ts`: 9 passed.
+- `npm run type`: passed.
+
+## Task 2 result
+
+- Exposed `applyAfflictionStage`, `AfflictionStage` and `AfflictionStageResult` from `src/modules/combat-consequences`.
+- `npm test -- --run src/modules/combat-consequences/index.test.ts src/modules/combat-consequences/domain/apply-affliction-stage.test.ts src/modules/combat-consequences/domain/apply-saving-throw-consequence.test.ts`: 19 passed.
 - `npm run type`: passed.

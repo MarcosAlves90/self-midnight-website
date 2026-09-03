@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import { resolveSavingThrow } from "../combat-resolution";
 import { createSessionState } from "../session-state";
 import {
+  applyAfflictionStage,
   applySavingThrowConsequence,
   type SavingThrowConsequence,
 } from ".";
+import type { AfflictionStage } from ".";
 
 describe("combat-consequences public API", () => {
   it("applies an explicit failed-save consequence through the module barrel", () => {
@@ -32,6 +34,51 @@ describe("combat-consequences public API", () => {
     );
 
     expect(result.state.participants["hero-1"].damage).toBe(2);
+    expect(result.changed).toBe(true);
+  });
+
+  it("exposes affliction stage selection through the module barrel", () => {
+    const resolution = resolveSavingThrow(
+      {
+        attackerId: "villain-1",
+        targetId: "hero-1",
+        effectId: "affliction-1",
+        save: "fortitude",
+        modifiers: [],
+        difficulty: { label: "CD", value: 15, kind: "cd" },
+      },
+      () => 10,
+    );
+    const stages: readonly AfflictionStage[] = [
+      {
+        failureDegree: 1,
+        condition: {
+          id: "stage-1",
+          participantId: "hero-1",
+          conditionId: "impaired",
+          label: "Impedido",
+          components: ["action"],
+        },
+      },
+      {
+        failureDegree: 2,
+        condition: {
+          id: "stage-2",
+          participantId: "hero-1",
+          conditionId: "disabled",
+          label: "Debilitado",
+          components: ["action", "defense"],
+        },
+      },
+    ];
+
+    const result = applyAfflictionStage(
+      createSessionState(),
+      resolution,
+      stages,
+    );
+
+    expect(result.stage?.failureDegree).toBe(2);
     expect(result.changed).toBe(true);
   });
 });
