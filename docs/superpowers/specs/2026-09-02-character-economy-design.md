@@ -120,7 +120,7 @@ Criar `src/modules/character-build/domain/economy.ts` e `validation.ts`.
 export interface CharacterBudgetInput {
   powerLevel: number;
   extraPoints: number;
-  attributes: Array<{ value: number }>;
+  attributes: Array<{ id: string; value: number }>;
   defenses: {
     aparar: number;
     esquiva: number;
