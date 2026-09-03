@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   advanceConditionDurations,
   applySessionEvent,
+  collectTemporaryModifiers,
   createSessionState,
 } from ".";
 import type {
+  CheckKind,
   ConditionInstance,
   ConditionDuration,
   ExtraEffortBenefit,
@@ -13,6 +15,7 @@ import type {
   HeroPointPurpose,
   SessionEvent,
   SessionState,
+  TemporaryModifier,
 } from ".";
 
 describe("session state public barrel", () => {
@@ -37,13 +40,28 @@ describe("session state public barrel", () => {
       type: "apply-condition",
       condition,
     };
+    const checkKind: CheckKind = "pericia";
+    const temporaryModifier: TemporaryModifier = {
+      id: "temporary-modifier-1",
+      participantId: "hero-1",
+      label: "Cobertura",
+      value: 2,
+      appliesTo: [checkKind],
+    };
 
     const applied = applySessionEvent(state, event);
-    const advanced = advanceConditionDurations(applied.state);
+    const withModifier = applySessionEvent(applied.state, {
+      type: "apply-temporary-modifier",
+      modifier: temporaryModifier,
+    });
+    const advanced = advanceConditionDurations(withModifier.state);
 
     expect(advanced.participants["hero-1"].conditions).toEqual([
       { ...condition, duration: { kind: "rounds", remaining: 1 } },
     ]);
+    expect(
+      collectTemporaryModifiers(advanced, "hero-1", checkKind),
+    ).toEqual([{ label: "Cobertura", value: 2 }]);
     expect({ purpose, benefit, extraEffort }).toEqual({
       purpose: "inspiration",
       benefit: "bonus",

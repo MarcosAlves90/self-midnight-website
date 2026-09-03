@@ -1,8 +1,10 @@
 export {
   advanceConditionDurations,
   applySessionEvent,
+  collectTemporaryModifiers,
   createSessionState,
 } from "./domain/session-state";
+export type { CheckKind } from "../check-resolution";
 export type {
   ConditionDuration,
   ConditionInstance,
@@ -12,4 +14,5 @@ export type {
   ParticipantSessionState,
   SessionEvent,
   SessionState,
+  TemporaryModifier,
 } from "./domain/types";
