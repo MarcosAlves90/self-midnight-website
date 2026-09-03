@@ -187,6 +187,14 @@ function validateTemporaryModifier(modifier: TemporaryModifier): void {
   ) {
     throw new Error("temporary modifier fields must be own properties");
   }
+  if (
+    (!Object.prototype.hasOwnProperty.call(modifier, "appliesTo") &&
+      "appliesTo" in modifier) ||
+    (!Object.prototype.hasOwnProperty.call(modifier, "source") &&
+      "source" in modifier)
+  ) {
+    throw new Error("temporary modifier fields must be own properties");
+  }
   assertNonEmpty(
     modifier.id,
     "temporary modifier id must not be empty",
@@ -253,6 +261,12 @@ function cloneTemporaryModifiers(
 function getTemporaryModifiers(
   participant: ParticipantSessionState,
 ): readonly TemporaryModifier[] | undefined {
+  if (
+    !Object.prototype.hasOwnProperty.call(participant, "temporaryModifiers") &&
+    "temporaryModifiers" in participant
+  ) {
+    throw new Error("temporary modifier fields must be own properties");
+  }
   return Object.prototype.hasOwnProperty.call(participant, "temporaryModifiers")
     ? participant.temporaryModifiers
     : undefined;

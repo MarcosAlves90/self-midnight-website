@@ -585,6 +585,64 @@ describe("session state", () => {
     ).toThrow("temporary modifier fields must be own properties");
   });
 
+  it.each(["appliesTo", "source"])(
+    "does not mask an inherited modifier %s field",
+    (field) => {
+      const modifier: TemporaryModifier = {
+        id: "modifier-1",
+        participantId: "hero-1",
+        label: "Bônus",
+        value: 1,
+      };
+      const inheritedModifier = Object.create({
+        [field]: field === "appliesTo" ? ["pericia"] : "origem",
+      }) as TemporaryModifier;
+      Object.assign(inheritedModifier, modifier);
+
+      const state = {
+        participants: {
+          "hero-1": {
+            conditions: [],
+            damage: 0,
+            fatigue: 0,
+            heroPoints: 1,
+            extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+            temporaryModifiers: [inheritedModifier],
+          },
+        },
+      } as unknown as SessionState;
+
+      expect(() =>
+        collectTemporaryModifiers(state, "hero-1", "pericia"),
+      ).toThrow(/own properties|temporary modifiers/);
+    },
+  );
+
+  it("does not mask an inherited participant temporaryModifiers field", () => {
+    const modifier: TemporaryModifier = {
+      id: "modifier-1",
+      participantId: "hero-1",
+      label: "Bônus",
+      value: 1,
+    };
+    const participant = Object.create({ temporaryModifiers: [modifier] });
+    Object.assign(participant, {
+      conditions: [],
+      damage: 0,
+      fatigue: 0,
+      heroPoints: 1,
+      extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+    });
+
+    expect(() =>
+      collectTemporaryModifiers(
+        { participants: { "hero-1": participant } } as SessionState,
+        "hero-1",
+        "pericia",
+      ),
+    ).toThrow("temporary modifier fields must be own properties");
+  });
+
   it("normalizes omitted legacy resource fields without masking corruption", () => {
     const legacyState = {
       participants: {
