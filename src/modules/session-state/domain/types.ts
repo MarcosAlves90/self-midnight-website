@@ -5,6 +5,7 @@ import type {
 
 export type ConditionDuration =
   | { kind: "rounds"; remaining: number }
+  | { kind: "turns"; remaining: number }
   | { kind: "scene" }
   | { kind: "until-recovery" }
   | { kind: "permanent" };

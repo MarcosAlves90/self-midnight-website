@@ -1,11 +1,19 @@
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import {
+  applyDamageResistanceConsequences,
+  DAMAGE_RESISTANCE_SOURCE,
+  type DamageResistanceConsequenceResult,
+} from "../../combat-consequences";
+import {
   resolveSavingThrow,
   type SavingThrowResolution,
 } from "../../combat-resolution";
 import type { EncounterState } from "../../encounter-state";
 import { getPowerEffectProfile, type Power } from "../../powers";
-import type { SessionState } from "../../session-state";
+import {
+  collectTemporaryModifiers,
+  type SessionState,
+} from "../../session-state";
 import {
   executePowerAttack,
   type PowerAttackUseRequest,
@@ -21,6 +29,7 @@ export interface PowerAttackWithDamageResistanceResult {
   request: PowerAttackWithDamageResistanceRequest;
   attack: PowerAttackUseResult;
   resistance: SavingThrowResolution | null;
+  consequence: DamageResistanceConsequenceResult | null;
   session: SessionState;
 }
 
@@ -81,7 +90,13 @@ export function executePowerAttackWithDamageResistance(
 
   const attack = executePowerAttack(encounter, request.use, rollD20);
   if (attack.execution.resolution.outcome === "miss") {
-    return { request, attack, resistance: null, session };
+    return {
+      request,
+      attack,
+      resistance: null,
+      consequence: null,
+      session,
+    };
   }
 
   const resistance = resolveSavingThrow(
@@ -90,11 +105,30 @@ export function executePowerAttackWithDamageResistance(
       targetId: request.use.targetId,
       effectId: request.use.rule.effectId,
       save: "resistencia",
-      modifiers: request.resistanceModifiers,
+      modifiers: [
+        ...request.resistanceModifiers,
+        ...collectTemporaryModifiers(
+          session,
+          request.use.targetId,
+          "salvamento",
+          DAMAGE_RESISTANCE_SOURCE,
+        ),
+      ],
       difficulty: getDifficulty(attack.effect.rank),
     },
     rollD20,
   );
+  const consequence = applyDamageResistanceConsequences(
+    session,
+    resistance,
+    encounter.activeParticipantId,
+  );
 
-  return { request, attack, resistance, session };
+  return {
+    request,
+    attack,
+    resistance,
+    consequence,
+    session: consequence.state,
+  };
 }

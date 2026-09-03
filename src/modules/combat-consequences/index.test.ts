@@ -6,6 +6,7 @@ import {
   applyAttackConsequence,
   applyAttackConsequences,
   applyAfflictionStage,
+  applyDamageResistanceConsequences,
   applySavingThrowConsequence,
   applySavingThrowConsequences,
   selectSavingThrowConsequences,
@@ -132,6 +133,29 @@ describe("combat-consequences public API", () => {
     );
 
     expect(result.stage?.failureDegree).toBe(2);
+    expect(result.changed).toBe(true);
+  });
+
+  it("exposes damage resistance consequences through the module barrel", () => {
+    const resolution = resolveSavingThrow(
+      {
+        attackerId: "hero-1",
+        targetId: "villain-1",
+        effectId: "dano",
+        save: "resistencia",
+        modifiers: [],
+        difficulty: { label: "CD", value: 15, kind: "cd" },
+      },
+      () => 14,
+    );
+
+    const result = applyDamageResistanceConsequences(
+      createSessionState(),
+      resolution,
+      "hero-1",
+    );
+
+    expect(result.degree).toBe(1);
     expect(result.changed).toBe(true);
   });
 

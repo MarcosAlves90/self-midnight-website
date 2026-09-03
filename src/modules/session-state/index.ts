@@ -1,6 +1,7 @@
 export {
   advanceConditionDurations,
   advanceSessionDurations,
+  advanceSessionTurnDurations,
   applySessionEvent,
   collectTemporaryModifiers,
   createSessionState,

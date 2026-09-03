@@ -97,6 +97,28 @@ describe("advanceEncounterTurn", () => {
     expect(result.session).toEqual(createSessionState());
   });
 
+  it("expires turn durations when the owning participant's turn ends", () => {
+    const encounter = createStartedEncounter();
+    let session = createSessionState();
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "condition-bob",
+        participantId: "bob",
+        conditionId: "tonto",
+        label: "Tonto",
+        components: ["condition"],
+        duration: { kind: "turns", remaining: 1 },
+      },
+    }).state;
+
+    const toBob = advanceEncounterTurn(encounter, session);
+    expect(toBob.session.participants.bob.conditions).toHaveLength(1);
+
+    const toAlice = advanceEncounterTurn(toBob.encounter, toBob.session);
+    expect(toAlice.session.participants.bob.conditions).toEqual([]);
+  });
+
   it("does not mutate either aggregate", () => {
     const encounter = createStartedEncounter();
     const session = createSessionWithExtraEffort();

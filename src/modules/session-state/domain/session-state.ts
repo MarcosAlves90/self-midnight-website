@@ -54,7 +54,7 @@ function validateConditionDuration(duration: ConditionDuration): void {
     throw new Error("condition duration fields must be own properties");
   }
 
-  if (duration.kind === "rounds") {
+  if (duration.kind === "rounds" || duration.kind === "turns") {
     if (!Object.prototype.hasOwnProperty.call(duration, "remaining")) {
       throw new Error("condition duration fields must be own properties");
     }
@@ -360,6 +360,45 @@ function advanceConditionList(
   });
 }
 
+function advanceTurnDuration(
+  duration: ConditionDuration | undefined,
+  participantId: string,
+  endedParticipantId: string,
+) {
+  if (duration === undefined) return { keep: true as const, duration };
+  validateConditionDuration(duration);
+  if (duration.kind !== "turns" || participantId !== endedParticipantId) {
+    return { keep: true as const, duration: cloneDuration(duration) };
+  }
+  if (duration.remaining <= 1) {
+    return { keep: false as const };
+  }
+  return {
+    keep: true as const,
+    duration: { kind: "turns" as const, remaining: duration.remaining - 1 },
+  };
+}
+
+function advanceTurnConditionList(
+  conditions: readonly ConditionInstance[],
+  endedParticipantId: string,
+): ConditionInstance[] {
+  return conditions.flatMap((condition) => {
+    const duration = advanceTurnDuration(
+      condition.duration,
+      condition.participantId,
+      endedParticipantId,
+    );
+    if (!duration.keep) return [];
+    return [
+      {
+        ...cloneCondition(condition),
+        ...(duration.duration === undefined ? {} : { duration: duration.duration }),
+      },
+    ];
+  });
+}
+
 function advanceTemporaryModifierList(
   modifiers: readonly TemporaryModifier[],
 ): TemporaryModifier[] {
@@ -486,6 +525,30 @@ export function advanceSessionDurations(state: SessionState): SessionState {
     nextParticipant.conditions = advanceConditionList(nextParticipant.conditions);
     nextParticipant.temporaryModifiers = advanceTemporaryModifierList(
       nextParticipant.temporaryModifiers,
+    );
+    participants[participantId] = nextParticipant;
+  }
+
+  return { participants };
+}
+
+export function advanceSessionTurnDurations(
+  state: SessionState,
+  endedParticipantId: string,
+): SessionState {
+  assertNonEmpty(
+    endedParticipantId,
+    "ended participant id must not be empty",
+  );
+  const participants: Record<string, ParticipantSessionState> = {};
+
+  for (const [participantId, participant] of Object.entries(
+    state.participants,
+  )) {
+    const nextParticipant = cloneParticipant(participant);
+    nextParticipant.conditions = advanceTurnConditionList(
+      nextParticipant.conditions,
+      endedParticipantId,
     );
     participants[participantId] = nextParticipant;
   }
@@ -777,9 +840,13 @@ export function collectTemporaryModifiers(
   state: SessionState,
   participantId: string,
   kind: CheckKind,
+  source?: string,
 ): readonly CheckModifier[] {
   assertNonEmpty(participantId, "participant id must not be empty");
   validateCheckKind(kind);
+  if (source !== undefined) {
+    assertNonEmpty(source, "temporary modifier source must not be empty");
+  }
   const participant = hasOwnParticipant(state, participantId)
     ? state.participants[participantId]
     : undefined;
@@ -790,7 +857,8 @@ export function collectTemporaryModifiers(
   return cloneTemporaryModifiers(getTemporaryModifiers(participant))
     .filter(
       (modifier) =>
-        modifier.appliesTo === undefined || modifier.appliesTo.includes(kind),
+        (source === undefined || modifier.source === source) &&
+        (modifier.appliesTo === undefined || modifier.appliesTo.includes(kind)),
     )
     .map(({ label, value }) => ({ label, value }));
 }

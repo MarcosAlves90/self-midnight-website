@@ -78,6 +78,10 @@ describe("executePowerAttackWithDamageResistance", () => {
       kind: "cd",
     });
     expect(result.resistance?.outcome).toBe("failed");
+    expect(result.consequence?.degree).toBe(2);
+    expect(result.session.participants["villain-1"].conditions).toMatchObject([
+      { conditionId: "tonto", duration: { kind: "turns", remaining: 1 } },
+    ]);
     expect(
       result.attack.execution.encounter.actionsByParticipant["hero-1"].standard,
     ).toBe(0);
@@ -114,6 +118,28 @@ describe("executePowerAttackWithDamageResistance", () => {
       move: 1,
       free: 1,
     });
+  });
+
+  it("automatically includes prior damage penalties in the next resistance", () => {
+    const first = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      request(),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9),
+    );
+
+    const second = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      first.session,
+      request(),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(15),
+    );
+
+    expect(second.resistance?.request.modifiers).toEqual([
+      { label: "Resistência", value: 5 },
+      { label: "Dano: penalidade de Resistência", value: -1 },
+    ]);
+    expect(second.resistance?.outcome).toBe("failed");
   });
 
   it("uses an effective rank override and rejects non-damage effects", () => {

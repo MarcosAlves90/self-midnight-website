@@ -3,6 +3,7 @@ import {
   type EncounterState,
 } from "../../encounter-state";
 import {
+  advanceSessionTurnDurations,
   advanceSessionDurations,
   applySessionEvent,
   type SessionState,
@@ -37,8 +38,12 @@ export function advanceEncounterTurn(
     throw new Error("encounter turn must have an active participant");
   }
 
-  const fatigueApplied = getPendingFatigue(session, activeParticipantId);
-  let nextSession = session;
+  const endingParticipantId = encounter.activeParticipantId;
+  let nextSession =
+    endingParticipantId === null
+      ? session
+      : advanceSessionTurnDurations(session, endingParticipantId);
+  const fatigueApplied = getPendingFatigue(nextSession, activeParticipantId);
 
   if (fatigueApplied > 0) {
     nextSession = applySessionEvent(nextSession, {

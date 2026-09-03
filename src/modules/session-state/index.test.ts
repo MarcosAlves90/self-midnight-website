@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   advanceConditionDurations,
   advanceSessionDurations,
+  advanceSessionTurnDurations,
   applySessionEvent,
   collectTemporaryModifiers,
   createSessionState,
@@ -59,6 +60,7 @@ describe("session state public barrel", () => {
     });
     const advanced = advanceConditionDurations(withModifier.state);
     const advancedSession = advanceSessionDurations(withModifier.state);
+    const advancedTurn = advanceSessionTurnDurations(withModifier.state, "hero-1");
     const endedScene = endSessionScene(advancedSession);
     const recovered = recoverSessionState(endedScene);
 
@@ -70,6 +72,9 @@ describe("session state public barrel", () => {
     ).toEqual([{ label: "Cobertura", value: 2 }]);
     expect(recovered.participants["hero-1"].temporaryModifiers).toEqual([
       temporaryModifier,
+    ]);
+    expect(advancedTurn.participants["hero-1"].conditions).toEqual([
+      condition,
     ]);
     expect({ purpose, benefit, extraEffort }).toEqual({
       purpose: "inspiration",

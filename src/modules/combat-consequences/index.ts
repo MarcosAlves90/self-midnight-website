@@ -12,6 +12,13 @@ export type {
   AfflictionStageResult,
 } from "./domain/apply-affliction-stage";
 export {
+  applyDamageResistanceConsequences,
+  DAMAGE_RESISTANCE_SOURCE,
+} from "./domain/apply-damage-resistance-consequences";
+export type {
+  DamageResistanceConsequenceResult,
+} from "./domain/apply-damage-resistance-consequences";
+export {
   applySavingThrowConsequence,
 } from "./domain/apply-saving-throw-consequence";
 export {
