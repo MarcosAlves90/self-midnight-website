@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveSavingThrow } from "../combat-resolution";
+import { resolveAttack, resolveSavingThrow } from "../combat-resolution";
 import { createSessionState } from "../session-state";
 import {
+  applyAttackConsequence,
   applyAfflictionStage,
   applySavingThrowConsequence,
   applySavingThrowConsequences,
   selectSavingThrowConsequences,
+  type AttackConsequence,
   type SavingThrowConsequence,
   validateSavingThrowConsequenceRules,
 } from ".";
@@ -37,6 +39,29 @@ describe("combat-consequences public API", () => {
     );
 
     expect(result.state.participants["hero-1"].damage).toBe(2);
+    expect(result.changed).toBe(true);
+  });
+
+  it("exposes an explicit attack consequence through the module barrel", () => {
+    const resolution = resolveAttack(
+      {
+        attackerId: "hero-1",
+        targetId: "villain-1",
+        effectId: "strike-1",
+        modifiers: [],
+        targetDefense: { label: "Esquiva", value: 15, kind: "defesa" },
+      },
+      () => 15,
+    );
+    const consequence: AttackConsequence = { kind: "damage", amount: 2 };
+
+    const result = applyAttackConsequence(
+      createSessionState(),
+      resolution,
+      consequence,
+    );
+
+    expect(result.state.participants["villain-1"].damage).toBe(2);
     expect(result.changed).toBe(true);
   });
 

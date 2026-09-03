@@ -1,3 +1,7 @@
+export { applyAttackConsequence } from "./domain/apply-attack-consequence";
+export type {
+  AttackConsequenceResult,
+} from "./domain/apply-attack-consequence";
 export { applyAfflictionStage } from "./domain/apply-affliction-stage";
 export type {
   AfflictionStage,
@@ -10,6 +14,8 @@ export {
   applySavingThrowConsequences,
 } from "./domain/apply-saving-throw-consequences";
 export type {
+  AttackConsequence,
+  CombatConsequence,
   SavingThrowConsequence,
   SavingThrowConsequenceResult,
 } from "./domain/types";
