@@ -12,7 +12,7 @@
 |---|---|---|
 | 1 | Seleção e aplicação pura | complete |
 | 2 | API pública | complete |
-| 3 | Revisão, documentação e gates | not started |
+| 3 | Revisão, documentação e gates | complete |
 
 ## Decision log
 
@@ -32,3 +32,9 @@
 - Exposed `applyAfflictionStage`, `AfflictionStage` and `AfflictionStageResult` from `src/modules/combat-consequences`.
 - `npm test -- --run src/modules/combat-consequences/index.test.ts src/modules/combat-consequences/domain/apply-affliction-stage.test.ts src/modules/combat-consequences/domain/apply-saving-throw-consequence.test.ts`: 19 passed.
 - `npm run type`: passed.
+
+## Task 3 result
+
+- Local review completed; no unresolved finding remained in the stage selection or event delegation.
+- Updated Obsidian notes `04 Gaps - Combate, Condições e Recursos De Sessão.md`, `05 Gaps - Poderes, Limites e Resolução.md` and `10 Backlog Priorizado - Plataforma M&M.md` with the declarative-stage boundary and remaining rule gaps.
+- Full validation: `npm run type` passed; `npm run lint` passed with 0 errors and 4 pre-existing warnings; `npm test -- --run` passed with 51 files and 292 tests; `npm run build` passed with 18 generated pages; `git diff --check` passed.
