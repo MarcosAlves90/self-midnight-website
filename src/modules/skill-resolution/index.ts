@@ -6,7 +6,12 @@ export {
   getCharacterSkillCheckModifiers,
   resolveCharacterSkillCheck,
 } from "./domain/resolve-character-skill";
+export { resolveOpposedCharacterSkillCheck } from "./domain/resolve-opposed-character-skill";
 export type {
+  CharacterOpposedSkillCheckRequest,
+  CharacterOpposedSkillCheckResolution,
+  CharacterOpposedSkillSideRequest,
+  CharacterOpposedSkillSideResolution,
   CharacterSkillCheckRequest,
   CharacterSkillCheckResolution,
   RoutineSkillCheckResolution,

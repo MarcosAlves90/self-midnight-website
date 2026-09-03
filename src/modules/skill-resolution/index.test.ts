@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   getCharacterSkillCheckModifiers,
   resolveCharacterSkillCheck,
+  resolveOpposedCharacterSkillCheck,
   resolveRoutineSkillCheck,
   resolveSkillCheck,
 } from ".";
@@ -85,5 +86,36 @@ describe("skill-resolution public API", () => {
 
     expect(resolveRoutineSkillCheck(request).mode).toBe("routine");
     expect(resolveRoutineSkillCheck(request).check.request.d20).toBe(10);
+  });
+
+  it("exports the character opposed adapter from the module boundary", () => {
+    const side = {
+      actorId: "hero-1",
+      label: "Furtividade",
+      skill: {
+        id: "FURTIVIDADE",
+        name: "Furtividade",
+        attribute: "AGI",
+        value: 2,
+      },
+      attributes: [
+        {
+          id: "AGI",
+          name: "Agilidade",
+          abbreviation: "AGI",
+          color: "amber",
+          value: 3,
+          type: "attribute" as const,
+        },
+      ],
+    };
+
+    const result = resolveOpposedCharacterSkillCheck(
+      { first: side, second: { ...side, actorId: "villain-1" } },
+      () => 10,
+    );
+
+    expect(result.first.actorId).toBe("hero-1");
+    expect(result.second.skillId).toBe("FURTIVIDADE");
   });
 });
