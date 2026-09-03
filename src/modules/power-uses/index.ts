@@ -20,3 +20,8 @@ export type {
   PowerSavingThrowWithConsequencesRequest,
   PowerSavingThrowWithConsequencesResult,
 } from "./domain/execute-power-saving-consequence";
+export { executePowerUse } from "./domain/execute-power-use";
+export type {
+  PowerUseRequest,
+  PowerUseResult,
+} from "./domain/execute-power-use";

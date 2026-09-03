@@ -11,7 +11,7 @@
 | Task | Scope | Status |
 |---|---|---|
 | 1 | Contrato e dispatch | complete |
-| 2 | API pública | in progress |
+| 2 | API pública | complete |
 | 3 | Revisão, documentação e gates | not started |
 
 ## Decision log
@@ -26,4 +26,11 @@
 - O dispatcher não faz uma segunda rolagem, não duplica consumo e não infere a operação por campos editoriais.
 - `kind` inválido é rejeitado antes de chamar o roller; a entrada permanece imutável.
 - `npm test -- --run src/modules/power-uses/domain/execute-power-use.test.ts`: 4 testes passaram.
+- `npm run type`: passou.
+
+## Task 2 result
+
+- `executePowerUse`, `PowerUseRequest` e `PowerUseResult` foram expostos pelo barrel público de `power-uses`.
+- O teste de contrato confirmou o dispatch de ataque por uma importação pública.
+- Testes focados do dispatcher e adaptadores: 17 passaram.
 - `npm run type`: passou.

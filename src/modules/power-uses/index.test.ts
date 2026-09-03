@@ -14,6 +14,8 @@ import {
   executePowerSavingThrowWithConsequences,
   type PowerSavingThrowWithConsequenceRequest,
   type PowerSavingThrowWithConsequencesRequest,
+  executePowerUse,
+  type PowerUseRequest,
 } from ".";
 
 function startedEncounter(): EncounterState {
@@ -185,5 +187,40 @@ describe("power-uses public API", () => {
     );
 
     expect(result.consequences.events).toHaveLength(2);
+  });
+
+  it("exposes the discriminated power use dispatcher", () => {
+    const request: PowerUseRequest = {
+      kind: "attack",
+      power: {
+        id: "power-1",
+        name: "Golpe",
+        effects: [
+          {
+            id: "strike-1",
+            name: "Dano",
+            baseCost: 1,
+            description: "Ataque",
+            category: "ataque",
+            action: "padrao",
+            range: "perto",
+            duration: "instantaneo",
+          },
+        ],
+        rank: 5,
+        descriptors: [],
+        modifiers: [],
+      },
+      actorId: "hero-1",
+      targetId: "villain-1",
+      rule: { effectId: "strike-1", actionType: "standard" },
+      modifiers: [],
+      targetDefense: { label: "Esquiva", value: 15, kind: "defesa" },
+    };
+
+    const result = executePowerUse(startedEncounter(), request, () => 15);
+
+    expect(result.kind).toBe("attack");
+    expect(result.execution.resolution.outcome).toBe("hit");
   });
 });
