@@ -8,6 +8,7 @@ import {
   resolveCharacterChooseTwentySkillCheck,
   resolveCharacterComparativeSkillCheck,
   resolveCharacterSkillCheck,
+  resolveCharacterSkillMasteryCheck,
   resolveCharacterRoutineSkillCheck,
   resolveCharacterTeamworkCheck,
   resolveOpposedCharacterSkillCheck,
@@ -17,6 +18,7 @@ import {
 } from ".";
 import type {
   CharacterSkillCheckRequest,
+  CharacterSkillMasteryCheckRequest,
   CharacterComparativeSkillCheckRequest,
   CharacterTeamworkCheckRequest,
   SkillCheckRequest,
@@ -252,5 +254,40 @@ describe("skill-resolution public API", () => {
     };
 
     expect(resolveSkillMasteryCheck(request).mode).toBe("skill-mastery");
+  });
+
+  it("exports character Skill Mastery from the module boundary", () => {
+    const request: CharacterSkillMasteryCheckRequest = {
+      skill: {
+        skillId: "ATLETISMO",
+        skills: [
+          {
+            id: "ATLETISMO",
+            name: "Atletismo",
+            attribute: "FOR",
+            value: 2,
+          },
+        ],
+        attributes: [
+          {
+            id: "FOR",
+            name: "Força",
+            abbreviation: "FOR",
+            color: "red",
+            value: 3,
+            type: "attribute",
+          },
+        ],
+        target: { label: "CD", value: 15, kind: "cd" },
+      },
+      masteredSkillIds: ["ATLETISMO"],
+    };
+
+    expect(resolveCharacterSkillMasteryCheck(request)).toMatchObject({
+      skill: {
+        mode: "skill-mastery",
+        check: { request: { d20: 10 }, total: 15 },
+      },
+    });
   });
 });

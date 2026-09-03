@@ -14,6 +14,9 @@ export {
   resolveCharacterChooseTwentySkillCheck,
   resolveCharacterRoutineSkillCheck,
 } from "./domain/resolve-character-fixed-skill";
+export {
+  resolveCharacterSkillMasteryCheck,
+} from "./domain/resolve-character-skill-mastery";
 export { resolveCharacterTeamworkCheck } from "./domain/resolve-character-teamwork";
 export {
   resolveCharacterComparativeSkillCheck,
@@ -35,6 +38,8 @@ export type {
   CharacterComparativeSkillSideResolution,
   CharacterChooseOneSkillCheckResolution,
   CharacterChooseTwentySkillCheckResolution,
+  CharacterSkillMasteryCheckRequest,
+  CharacterSkillMasteryCheckResolution,
   CharacterRoutineSkillCheckResolution,
   CharacterTeamworkCheckRequest,
   CharacterTeamworkCheckResolution,
