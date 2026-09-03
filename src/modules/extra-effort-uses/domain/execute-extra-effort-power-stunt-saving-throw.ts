@@ -1,8 +1,8 @@
 import type { D20Roller } from "../../check-resolution";
 import type { EncounterState } from "../../encounter-state";
 import {
-  executePowerSavingThrow,
-  type PowerSavingThrowUseResult,
+  executePowerSavingThrowWithSession,
+  type PowerSavingThrowWithSessionResult,
 } from "../../power-uses";
 import type { SessionState } from "../../session-state";
 import { executeExtraEffortPowerStunt } from "./execute-extra-effort-power-stunt";
@@ -76,20 +76,22 @@ export function executeExtraEffortPowerStuntSavingThrow(
     alternativePowerId: request.alternativePowerId,
     alternativeEffectId: request.alternativeEffectId,
   });
-  const use: PowerSavingThrowUseResult = executePowerSavingThrow(
-    encounter,
-    {
-      ...request.use,
-      power: power.alternative,
-    },
-    rollD20,
-  );
+  const use: PowerSavingThrowWithSessionResult =
+    executePowerSavingThrowWithSession(
+      encounter,
+      power.session,
+      {
+        ...request.use,
+        power: power.alternative,
+      },
+      rollD20,
+    );
 
   return {
     request,
     power,
     use,
-    session: power.session,
+    session: use.session,
     encounter: use.execution.encounter,
   };
 }

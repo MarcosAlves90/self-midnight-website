@@ -59,6 +59,7 @@ const AREA_MODIFIER_ID = "area";
 const PERCEPTION_MODIFIER_ID = "percepcao-extra";
 const EMPATHETIC_MODIFIER_ID = "empatico";
 const EMPATHETIC_SOURCE = "cure:empatico";
+const DISEASE_POISON_SOURCE = "cure:disease-poison";
 const FATIGUE_CONDITION_ORDER = ["exausto", "fatigado"] as const;
 const FATIGUE_CONDITION_COST: Record<
   (typeof FATIGUE_CONDITION_ORDER)[number],
@@ -108,6 +109,25 @@ export interface PowerCureUseResult {
   events: readonly SessionEvent[];
   healed: number;
   resurrection: PowerCureResurrectionResult | null;
+}
+
+export interface PowerCureDiseasePoisonUseRequest {
+  power: Power;
+  actorId: string;
+  targetId: string;
+  rule: PowerCureRule;
+}
+
+export interface PowerCureDiseasePoisonUseResult {
+  request: PowerCureDiseasePoisonUseRequest;
+  powerId: string;
+  effectId: string;
+  effect: PowerEffectProfile;
+  encounter: EncounterState;
+  action: EncounterEvent;
+  session: SessionState;
+  events: readonly SessionEvent[];
+  bonus: number;
 }
 
 export interface PowerCureRetryRequest {
@@ -252,6 +272,20 @@ function validateRequest(request: PowerCureUseRequest): void {
   ) {
     throw new Error("resurrection minutes since death must be non-negative");
   }
+}
+
+function validateDiseasePoisonRequest(
+  request: PowerCureDiseasePoisonUseRequest,
+): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("power cure disease poison request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["power", "actorId", "targetId", "rule"],
+    "power cure disease poison request fields must be own properties",
+  );
+  validateRequest({ ...request, modifiers: [] });
 }
 
 function hasParticipant(session: SessionState, participantId: string): boolean {
@@ -741,6 +775,70 @@ export function executePowerCure(
     rollD20,
     consumeEncounterCureAction,
   );
+}
+
+export function executePowerCureDiseasePoison(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerCureDiseasePoisonUseRequest,
+): PowerCureDiseasePoisonUseResult {
+  validateDiseasePoisonRequest(request);
+  const effect = getPowerEffectProfile(request.power, request.rule.effectId);
+  if (effect.effectId !== CURE_EFFECT_ID) {
+    throw new Error("power cure disease poison must use cura effect");
+  }
+  if (
+    hasPowerModifier(request.power, request.rule.effectId, AREA_MODIFIER_ID)
+  ) {
+    throw new Error("power cure disease poison area requires area operation");
+  }
+  if (!hasParticipant(session, request.actorId)) {
+    throw new Error(
+      "power cure disease poison actor must be a session participant",
+    );
+  }
+  if (!hasParticipant(session, request.targetId)) {
+    throw new Error(
+      "power cure disease poison target must be a session participant",
+    );
+  }
+
+  const modifier: TemporaryModifier = {
+    id: getNextSessionInstanceId(
+      session,
+      request.targetId,
+      DISEASE_POISON_SOURCE,
+    ),
+    participantId: request.targetId,
+    label: "Cura contra doença e veneno",
+    value: effect.rank,
+    appliesTo: ["salvamento"],
+    appliesToDescriptors: ["doença", "veneno"],
+    consumption: "next-applicable-check",
+    source: DISEASE_POISON_SOURCE,
+  };
+  const event: Extract<SessionEvent, { type: "apply-temporary-modifier" }> = {
+    type: "apply-temporary-modifier",
+    modifier,
+  };
+  const applied = applySessionEvent(session, event);
+  const consumed = consumeEncounterCureAction(
+    encounter,
+    request.actorId,
+    request.rule.actionType,
+  );
+
+  return {
+    request,
+    powerId: request.power.id,
+    effectId: effect.effectId,
+    effect,
+    encounter: consumed.encounter,
+    action: consumed.action,
+    session: applied.state,
+    events: [event],
+    bonus: effect.rank,
+  };
 }
 
 function validatePowerCureAreaRequest(request: PowerCureAreaUseRequest): void {

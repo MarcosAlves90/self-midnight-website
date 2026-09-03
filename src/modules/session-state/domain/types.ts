@@ -60,8 +60,16 @@ export interface TemporaryModifier {
   label: string;
   value: number;
   appliesTo?: readonly CheckKind[];
+  appliesToDescriptors?: readonly string[];
+  consumption?: "next-applicable-check";
   source?: string;
   duration?: ConditionDuration;
+}
+
+export interface SessionCheckModifierConsumption {
+  state: SessionState;
+  modifiers: readonly CheckModifier[];
+  events: readonly SessionEvent[];
 }
 
 export interface SessionState {

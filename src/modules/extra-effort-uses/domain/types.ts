@@ -31,7 +31,7 @@ import type {
   PowerAttackUseRequest,
   PowerAttackUseResult,
   PowerSavingThrowUseRequest,
-  PowerSavingThrowUseResult,
+  PowerSavingThrowWithSessionResult,
 } from "../../power-uses";
 import type { Power, PowerEffectProfile } from "../../powers";
 
@@ -169,7 +169,7 @@ export interface ExtraEffortPowerSavingThrowRequest {
 export interface ExtraEffortPowerSavingThrowResult {
   request: ExtraEffortPowerSavingThrowRequest;
   power: ExtraEffortPowerResult;
-  use: PowerSavingThrowUseResult;
+  use: PowerSavingThrowWithSessionResult;
   session: SessionState;
   encounter: EncounterState;
 }
@@ -185,7 +185,7 @@ export interface ExtraEffortPowerStuntSavingThrowRequest {
 export interface ExtraEffortPowerStuntSavingThrowResult {
   request: ExtraEffortPowerStuntSavingThrowRequest;
   power: ExtraEffortPowerStuntResult;
-  use: PowerSavingThrowUseResult;
+  use: PowerSavingThrowWithSessionResult;
   session: SessionState;
   encounter: EncounterState;
 }

@@ -20,6 +20,7 @@ export type {
   PowerAttackWithDamageResistanceResult,
 } from "./domain/execute-power-attack-damage-resistance";
 export { executePowerSavingThrow } from "./domain/execute-power-saving-throw";
+export { executePowerSavingThrowWithSession } from "./domain/execute-power-saving-throw-with-session";
 export { getPowerSavingThrowDifficulty } from "./domain/power-saving-difficulty";
 export type { PowerSavingThrowDifficulty } from "./domain/power-saving-difficulty";
 export type {
@@ -27,6 +28,7 @@ export type {
   PowerSavingThrowUseRequest,
   PowerSavingThrowUseResult,
 } from "./domain/execute-power-saving-throw";
+export type { PowerSavingThrowWithSessionResult } from "./domain/execute-power-saving-throw-with-session";
 export {
   executePowerSavingThrowWithConsequence,
   executePowerSavingThrowWithConsequences,
@@ -57,12 +59,15 @@ export {
   executePowerCureArea,
   executePowerCureAtDistance,
   executePowerCure,
+  executePowerCureDiseasePoison,
   executePowerCureRetry,
   executePowerCureAtPerception,
 } from "./domain/execute-power-cure";
 export type {
   PowerCureAreaUseRequest,
   PowerCureAreaUseResult,
+  PowerCureDiseasePoisonUseRequest,
+  PowerCureDiseasePoisonUseResult,
   PowerCureAtDistanceUseRequest,
   PowerCureAtDistanceUseResult,
   PowerCureAtPerceptionUseRequest,

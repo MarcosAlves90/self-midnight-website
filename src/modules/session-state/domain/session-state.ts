@@ -5,6 +5,7 @@ import type {
   ExtraEffortState,
   HeroPointPurpose,
   ParticipantSessionState,
+  SessionCheckModifierConsumption,
   SessionEvent,
   SessionState,
   TemporaryModifier,
@@ -44,6 +45,43 @@ const CHECK_KINDS: readonly CheckKind[] = [
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error(message);
+  }
+}
+
+function normalizeDescriptor(value: string): string {
+  return value
+    .trim()
+    .toLocaleLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function validateDescriptorList(
+  descriptors: readonly string[],
+  message: string,
+): void {
+  if (!Array.isArray(descriptors) || descriptors.length === 0) {
+    throw new Error(message);
+  }
+  for (const descriptor of descriptors) {
+    assertNonEmpty(descriptor, message);
+  }
+  if (
+    new Set(descriptors.map(normalizeDescriptor)).size !== descriptors.length
+  ) {
+    throw new Error(message);
+  }
+}
+
+function validateDescriptorQuery(descriptors: readonly string[]): void {
+  if (!Array.isArray(descriptors)) {
+    throw new Error("temporary modifier descriptors must be a list of text");
+  }
+  for (const descriptor of descriptors) {
+    assertNonEmpty(
+      descriptor,
+      "temporary modifier descriptors must contain non-empty text",
+    );
   }
 }
 
@@ -235,6 +273,10 @@ function validateTemporaryModifier(modifier: TemporaryModifier): void {
   if (
     (!Object.prototype.hasOwnProperty.call(modifier, "appliesTo") &&
       "appliesTo" in modifier) ||
+    (!Object.prototype.hasOwnProperty.call(modifier, "appliesToDescriptors") &&
+      "appliesToDescriptors" in modifier) ||
+    (!Object.prototype.hasOwnProperty.call(modifier, "consumption") &&
+      "consumption" in modifier) ||
     (!Object.prototype.hasOwnProperty.call(modifier, "source") &&
       "source" in modifier)
   ) {
@@ -271,6 +313,18 @@ function validateTemporaryModifier(modifier: TemporaryModifier): void {
       );
     }
   }
+  if (modifier.appliesToDescriptors !== undefined) {
+    validateDescriptorList(
+      modifier.appliesToDescriptors,
+      "temporary modifier appliesToDescriptors must be a non-empty list of unique text",
+    );
+  }
+  if (
+    modifier.consumption !== undefined &&
+    modifier.consumption !== "next-applicable-check"
+  ) {
+    throw new Error("temporary modifier consumption is invalid");
+  }
   if (modifier.source !== undefined) {
     assertNonEmpty(
       modifier.source,
@@ -291,6 +345,9 @@ function cloneTemporaryModifier(
     ...(modifier.appliesTo === undefined
       ? {}
       : { appliesTo: [...modifier.appliesTo] }),
+    ...(modifier.appliesToDescriptors === undefined
+      ? {}
+      : { appliesToDescriptors: [...modifier.appliesToDescriptors] }),
     ...(modifier.duration === undefined
       ? {}
       : { duration: cloneDuration(modifier.duration) }),
@@ -851,11 +908,15 @@ export function collectTemporaryModifiers(
   participantId: string,
   kind: CheckKind,
   source?: string,
+  descriptors?: readonly string[],
 ): readonly CheckModifier[] {
   assertNonEmpty(participantId, "participant id must not be empty");
   validateCheckKind(kind);
   if (source !== undefined) {
     assertNonEmpty(source, "temporary modifier source must not be empty");
+  }
+  if (descriptors !== undefined) {
+    validateDescriptorQuery(descriptors);
   }
   const participant = hasOwnParticipant(state, participantId)
     ? state.participants[participantId]
@@ -868,7 +929,71 @@ export function collectTemporaryModifiers(
     .filter(
       (modifier) =>
         (source === undefined || modifier.source === source) &&
-        (modifier.appliesTo === undefined || modifier.appliesTo.includes(kind)),
+        (modifier.appliesTo === undefined ||
+          modifier.appliesTo.includes(kind)) &&
+        matchesDescriptorScope(modifier, descriptors),
     )
     .map(({ label, value }) => ({ label, value }));
+}
+
+function matchesDescriptorScope(
+  modifier: TemporaryModifier,
+  descriptors: readonly string[] | undefined,
+): boolean {
+  if (modifier.appliesToDescriptors === undefined) return true;
+  if (descriptors === undefined || descriptors.length === 0) return false;
+  const normalized = new Set(descriptors.map(normalizeDescriptor));
+  return modifier.appliesToDescriptors.some((descriptor) =>
+    normalized.has(normalizeDescriptor(descriptor)),
+  );
+}
+
+export function consumeTemporaryModifiersForCheck(
+  state: SessionState,
+  participantId: string,
+  kind: CheckKind,
+  descriptors: readonly string[],
+  source?: string,
+): SessionCheckModifierConsumption {
+  const modifiers = collectTemporaryModifiers(
+    state,
+    participantId,
+    kind,
+    source,
+    descriptors,
+  );
+  const participant = hasOwnParticipant(state, participantId)
+    ? state.participants[participantId]
+    : undefined;
+  if (participant === undefined) {
+    return { state, modifiers, events: [] };
+  }
+
+  let nextState = state;
+  const events: SessionEvent[] = [];
+  for (const modifier of cloneTemporaryModifiers(
+    getTemporaryModifiers(participant),
+  )) {
+    if (
+      modifier.consumption !== "next-applicable-check" ||
+      (modifier.appliesTo !== undefined &&
+        !modifier.appliesTo.includes(kind)) ||
+      !matchesDescriptorScope(modifier, descriptors) ||
+      (source !== undefined && modifier.source !== source)
+    ) {
+      continue;
+    }
+    const event: SessionEvent = {
+      type: "remove-temporary-modifier",
+      participantId,
+      modifierId: modifier.id,
+    };
+    const applied = applySessionEvent(nextState, event);
+    if (applied.changed) {
+      nextState = applied.state;
+      events.push(event);
+    }
+  }
+
+  return { state: nextState, modifiers, events };
 }

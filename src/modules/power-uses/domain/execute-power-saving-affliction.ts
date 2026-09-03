@@ -13,11 +13,13 @@ import {
 } from "../../powers";
 import type { SessionState } from "../../session-state";
 import {
-  executePowerSavingThrow,
   type PowerSavingThrowRule,
   type PowerSavingThrowUseRequest,
-  type PowerSavingThrowUseResult,
 } from "./execute-power-saving-throw";
+import {
+  executePowerSavingThrowWithSession,
+  type PowerSavingThrowWithSessionResult,
+} from "./execute-power-saving-throw-with-session";
 import {
   AFLICAO_GRAU_1_CONDICOES,
   AFLICAO_GRAU_2_CONDICOES,
@@ -38,7 +40,7 @@ export interface PowerSavingThrowWithAfflictionRequest {
 
 export interface PowerSavingThrowWithAfflictionResult {
   request: PowerSavingThrowWithAfflictionRequest;
-  use: PowerSavingThrowUseResult;
+  use: PowerSavingThrowWithSessionResult;
   stages: readonly AfflictionStage[];
   application: AfflictionStageResult;
 }
@@ -164,8 +166,9 @@ export function executePowerSavingThrowWithAffliction(
     request.use.targetId,
     request.conditionInstanceIdPrefix,
   );
-  const use = executePowerSavingThrow(
+  const use = executePowerSavingThrowWithSession(
     encounter,
+    session,
     {
       ...request.use,
       rule: { ...request.use.rule, save },
@@ -173,7 +176,7 @@ export function executePowerSavingThrowWithAffliction(
     rollD20,
   );
   const application = applyAfflictionStage(
-    session,
+    use.session,
     use.execution.resolution,
     stages,
   );

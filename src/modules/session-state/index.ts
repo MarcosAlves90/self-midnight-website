@@ -4,6 +4,7 @@ export {
   advanceSessionTurnDurations,
   applySessionEvent,
   collectTemporaryModifiers,
+  consumeTemporaryModifiersForCheck,
   createSessionState,
   endSessionScene,
   recoverSessionState,
@@ -17,6 +18,7 @@ export type {
   HeroPointPurpose,
   ParticipantSessionState,
   SessionEvent,
+  SessionCheckModifierConsumption,
   SessionState,
   TemporaryModifier,
 } from "./domain/types";

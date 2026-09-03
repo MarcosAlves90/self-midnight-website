@@ -7,10 +7,12 @@ import {
   type SavingThrowConsequencesResult,
 } from "../../combat-consequences";
 import {
-  executePowerSavingThrow,
   type PowerSavingThrowUseRequest,
-  type PowerSavingThrowUseResult,
 } from "./execute-power-saving-throw";
+import {
+  executePowerSavingThrowWithSession,
+  type PowerSavingThrowWithSessionResult,
+} from "./execute-power-saving-throw-with-session";
 import type { SessionState } from "../../session-state";
 
 export interface PowerSavingThrowWithConsequenceRequest {
@@ -20,7 +22,7 @@ export interface PowerSavingThrowWithConsequenceRequest {
 
 export interface PowerSavingThrowWithConsequenceResult {
   request: PowerSavingThrowWithConsequenceRequest;
-  use: PowerSavingThrowUseResult;
+  use: PowerSavingThrowWithSessionResult;
   consequence: SavingThrowConsequenceResult;
 }
 
@@ -31,7 +33,7 @@ export interface PowerSavingThrowWithConsequencesRequest {
 
 export interface PowerSavingThrowWithConsequencesResult {
   request: PowerSavingThrowWithConsequencesRequest;
-  use: PowerSavingThrowUseResult;
+  use: PowerSavingThrowWithSessionResult;
   consequences: SavingThrowConsequencesResult;
 }
 
@@ -84,9 +86,14 @@ export function executePowerSavingThrowWithConsequences(
   rollD20?: D20Roller,
 ): PowerSavingThrowWithConsequencesResult {
   validateConsequencesRequest(request);
-  const use = executePowerSavingThrow(encounter, request.use, rollD20);
-  const consequences = applySavingThrowConsequences(
+  const use = executePowerSavingThrowWithSession(
+    encounter,
     session,
+    request.use,
+    rollD20,
+  );
+  const consequences = applySavingThrowConsequences(
+    use.session,
     use.execution.resolution,
     request.consequences,
   );
