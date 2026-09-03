@@ -1,5 +1,4 @@
 import {
-  applyEncounterEvent,
   type EncounterActionType,
   type EncounterEvent,
   type EncounterState,
@@ -10,12 +9,10 @@ import {
   type AttackResolution,
 } from "../../combat-resolution";
 import type { D20Roller } from "../../check-resolution";
-
-const ACTION_TYPES: readonly EncounterActionType[] = [
-  "standard",
-  "move",
-  "free",
-];
+import {
+  consumeEncounterAction,
+  validateEncounterActionType,
+} from "./consume-encounter-action";
 
 export interface AttackExecutionRequest {
   attack: AttackRequest;
@@ -48,9 +45,7 @@ function validateRequest(request: AttackExecutionRequest): void {
     ["attack", "actionType"],
     "attack execution request fields must be own properties",
   );
-  if (!ACTION_TYPES.includes(request.actionType)) {
-    throw new Error("attack action type is invalid");
-  }
+  validateEncounterActionType(request.actionType, "attack action type is invalid");
 }
 
 export function executeAttack(
@@ -60,17 +55,16 @@ export function executeAttack(
 ): AttackExecutionResult {
   validateRequest(request);
   const resolution = resolveAttack(request.attack, rollD20);
-  const action: EncounterEvent = {
-    type: "spend-action",
-    participantId: request.attack.attackerId,
-    actionType: request.actionType,
-  };
-  const applied = applyEncounterEvent(encounter, action);
+  const consumed = consumeEncounterAction(
+    encounter,
+    request.attack.attackerId,
+    request.actionType,
+  );
 
   return {
     request,
     resolution,
-    encounter: applied.state,
-    action,
+    encounter: consumed.encounter,
+    action: consumed.action,
   };
 }

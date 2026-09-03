@@ -1,0 +1,36 @@
+import {
+  applyEncounterEvent,
+  type EncounterActionType,
+  type EncounterEvent,
+  type EncounterState,
+} from "../../encounter-state";
+
+const ACTION_TYPES: readonly EncounterActionType[] = [
+  "standard",
+  "move",
+  "free",
+];
+
+export function validateEncounterActionType(
+  actionType: unknown,
+  message: string,
+): void {
+  if (!ACTION_TYPES.includes(actionType as EncounterActionType)) {
+    throw new Error(message);
+  }
+}
+
+export function consumeEncounterAction(
+  encounter: EncounterState,
+  participantId: string,
+  actionType: EncounterActionType,
+): { encounter: EncounterState; action: EncounterEvent } {
+  validateEncounterActionType(actionType, "encounter action type is invalid");
+  const action: EncounterEvent = {
+    type: "spend-action",
+    participantId,
+    actionType,
+  };
+  const applied = applyEncounterEvent(encounter, action);
+  return { encounter: applied.state, action };
+}
