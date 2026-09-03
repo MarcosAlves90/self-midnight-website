@@ -1,7 +1,7 @@
 # Design: estado de consequências de sessão
 
-**Data:** 2026-09-02  
-**Status:** aprovado para implementação  
+**Data:** 2026-09-02
+**Status:** aprovado para implementação
 **Dependência:** `check-resolution`
 
 ## Objetivo
