@@ -149,6 +149,15 @@ function validateCondition(condition: ConditionInstance): void {
     throw new Error("condition stage must be a positive integer");
   }
 
+  if (
+    condition.failureDegrees !== undefined &&
+    (!Number.isInteger(condition.failureDegrees) || condition.failureDegrees < 0)
+  ) {
+    throw new Error(
+      "condition failure degrees must be a non-negative integer",
+    );
+  }
+
   if (condition.duration !== undefined) {
     validateConditionDuration(condition.duration);
   }

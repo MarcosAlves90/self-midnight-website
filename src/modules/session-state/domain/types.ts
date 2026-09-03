@@ -19,6 +19,7 @@ export interface ConditionInstance {
   source?: string;
   duration?: ConditionDuration;
   stage?: number;
+  failureDegrees?: number;
 }
 
 export interface ParticipantSessionState {

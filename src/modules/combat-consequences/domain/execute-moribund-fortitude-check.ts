@@ -1,0 +1,201 @@
+import {
+  resolveSavingThrow,
+  type SavingThrowResolution,
+} from "../../combat-resolution";
+import type { CheckModifier, D20Roller } from "../../check-resolution";
+import {
+  applySessionEvent,
+  type ConditionInstance,
+  type SessionEvent,
+  type SessionState,
+} from "../../session-state";
+
+export interface MoribundFortitudeCheckRequest {
+  participantId: string;
+  modifiers: readonly CheckModifier[];
+}
+
+export type MoribundFortitudeStatus = "continues" | "stabilized" | "dead";
+
+export interface MoribundFortitudeCheckResult {
+  request: MoribundFortitudeCheckRequest;
+  resolution: SavingThrowResolution;
+  status: MoribundFortitudeStatus;
+  totalFailureDegrees: number;
+  session: SessionState;
+  events: readonly SessionEvent[];
+}
+
+function assertNonEmpty(value: unknown, message: string): void {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+}
+
+function assertOwnProperties(
+  value: object,
+  fields: readonly string[],
+  message: string,
+): void {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
+    throw new Error(message);
+  }
+}
+
+function validateSession(session: SessionState): void {
+  if (typeof session !== "object" || session === null) {
+    throw new Error("session state must be an object");
+  }
+  if (
+    typeof session.participants !== "object" ||
+    session.participants === null
+  ) {
+    throw new Error("session participants must be an object");
+  }
+}
+
+function validateRequest(request: MoribundFortitudeCheckRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("moribund fortitude request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["participantId", "modifiers"],
+    "moribund fortitude request fields must be own properties",
+  );
+  assertNonEmpty(
+    request.participantId,
+    "moribund fortitude participant id must not be empty",
+  );
+  if (!Array.isArray(request.modifiers)) {
+    throw new Error("moribund fortitude modifiers must be a list");
+  }
+}
+
+function getMoribundCondition(
+  session: SessionState,
+  participantId: string,
+): ConditionInstance {
+  const condition = session.participants[participantId]?.conditions.find(
+    (candidate) => candidate.conditionId === "moribundo",
+  );
+  if (condition === undefined) {
+    throw new Error("participant must have moribundo condition");
+  }
+  return condition;
+}
+
+function replaceCondition(
+  session: SessionState,
+  condition: ConditionInstance,
+): { session: SessionState; events: readonly SessionEvent[] } {
+  const removeEvent: Extract<SessionEvent, { type: "remove-condition" }> = {
+    type: "remove-condition",
+    participantId: condition.participantId,
+    conditionInstanceId: condition.id,
+  };
+  const removed = applySessionEvent(session, removeEvent);
+  const applyEvent: Extract<SessionEvent, { type: "apply-condition" }> = {
+    type: "apply-condition",
+    condition,
+  };
+  const applied = applySessionEvent(removed.state, applyEvent);
+  return {
+    session: applied.state,
+    events: [removeEvent, applyEvent],
+  };
+}
+
+function replaceWithDeath(
+  session: SessionState,
+  condition: ConditionInstance,
+): { session: SessionState; events: readonly SessionEvent[] } {
+  const deadCondition = { ...condition };
+  delete deadCondition.failureDegrees;
+  deadCondition.conditionId = "morto";
+  deadCondition.label = "Morto";
+  deadCondition.duration = { kind: "permanent" };
+  return replaceCondition(session, deadCondition);
+}
+
+export function executeMoribundFortitudeCheck(
+  session: SessionState,
+  request: MoribundFortitudeCheckRequest,
+  rollD20?: D20Roller,
+): MoribundFortitudeCheckResult {
+  validateSession(session);
+  validateRequest(request);
+  const condition = getMoribundCondition(session, request.participantId);
+  const resolution = resolveSavingThrow(
+    {
+      attackerId: request.participantId,
+      targetId: request.participantId,
+      effectId: "moribundo",
+      save: "fortitude",
+      modifiers: request.modifiers,
+      difficulty: { label: "CD de Fortitude", value: 15, kind: "cd" },
+    },
+    rollD20,
+  );
+
+  if (resolution.outcome === "resisted") {
+    if (resolution.check.degree < 2) {
+      return {
+        request,
+        resolution,
+        status: "continues",
+        totalFailureDegrees: condition.failureDegrees ?? 0,
+        session,
+        events: [],
+      };
+    }
+    const removed = applySessionEvent(session, {
+      type: "remove-condition",
+      participantId: request.participantId,
+      conditionInstanceId: condition.id,
+    });
+    return {
+      request,
+      resolution,
+      status: "stabilized",
+      totalFailureDegrees: condition.failureDegrees ?? 0,
+      session: removed.state,
+      events: [
+        {
+          type: "remove-condition",
+          participantId: request.participantId,
+          conditionInstanceId: condition.id,
+        },
+      ],
+    };
+  }
+
+  const totalFailureDegrees =
+    (condition.failureDegrees ?? 0) + Math.abs(resolution.check.degree);
+  if (totalFailureDegrees >= 3) {
+    const dead = replaceWithDeath(session, condition);
+    return {
+      request,
+      resolution,
+      status: "dead",
+      totalFailureDegrees,
+      session: dead.session,
+      events: dead.events,
+    };
+  }
+
+  const updated = replaceCondition(session, {
+    ...condition,
+    failureDegrees: totalFailureDegrees,
+  });
+  return {
+    request,
+    resolution,
+    status: "continues",
+    totalFailureDegrees,
+    session: updated.session,
+    events: updated.events,
+  };
+}

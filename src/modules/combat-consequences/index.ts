@@ -19,6 +19,14 @@ export type {
   DamageResistanceConsequenceResult,
 } from "./domain/apply-damage-resistance-consequences";
 export {
+  executeMoribundFortitudeCheck,
+} from "./domain/execute-moribund-fortitude-check";
+export type {
+  MoribundFortitudeCheckRequest,
+  MoribundFortitudeCheckResult,
+  MoribundFortitudeStatus,
+} from "./domain/execute-moribund-fortitude-check";
+export {
   applySavingThrowConsequence,
 } from "./domain/apply-saving-throw-consequence";
 export {

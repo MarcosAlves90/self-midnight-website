@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { resolveAttack, resolveSavingThrow } from "../combat-resolution";
-import { createSessionState } from "../session-state";
+import { applySessionEvent, createSessionState } from "../session-state";
 import {
   applyAttackConsequence,
   applyAttackConsequences,
@@ -9,6 +9,7 @@ import {
   applyDamageResistanceConsequences,
   applySavingThrowConsequence,
   applySavingThrowConsequences,
+  executeMoribundFortitudeCheck,
   selectSavingThrowConsequences,
   type AttackConsequence,
   type SavingThrowConsequence,
@@ -157,6 +158,28 @@ describe("combat-consequences public API", () => {
 
     expect(result.degree).toBe(1);
     expect(result.changed).toBe(true);
+  });
+
+  it("exposes the Moribundo Fortitude check through the module barrel", () => {
+    let session = createSessionState();
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "moribund-1",
+        participantId: "hero-1",
+        conditionId: "moribundo",
+        label: "Moribundo",
+        components: ["condition"],
+      },
+    }).state;
+
+    const result = executeMoribundFortitudeCheck(
+      session,
+      { participantId: "hero-1", modifiers: [] },
+      () => 15,
+    );
+
+    expect(result.status).toBe("continues");
   });
 
   it("exposes multiple saving throw consequences through the module barrel", () => {
