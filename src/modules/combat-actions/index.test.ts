@@ -7,6 +7,7 @@ import {
 import type { EncounterState } from "../encounter-state";
 import {
   convertEncounterAction,
+  consumeEncounterAction,
   executeAttack,
   type AttackExecutionRequest,
   executeSavingThrow,
@@ -27,6 +28,25 @@ function startedEncounter(): EncounterState {
 }
 
 describe("combat-actions public API", () => {
+  it("emits a reaction for a non-active participant without spending a slot", () => {
+    const result = consumeEncounterAction(
+      startedEncounter(),
+      "villain-1",
+      "reaction",
+    );
+
+    expect(result.action).toEqual({
+      type: "spend-action",
+      participantId: "villain-1",
+      actionType: "reaction",
+    });
+    expect(result.encounter.actionsByParticipant["villain-1"]).toEqual({
+      standard: 1,
+      move: 1,
+      free: 1,
+    });
+  });
+
   it("exposes standard-to-move conversion through the public API", () => {
     const result = convertEncounterAction(startedEncounter(), "hero-1");
 

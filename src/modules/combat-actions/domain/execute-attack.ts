@@ -11,7 +11,7 @@ import {
 import type { D20Roller } from "../../check-resolution";
 import {
   consumeEncounterAction,
-  validateEncounterActionType,
+  validateTurnActionType,
 } from "./consume-encounter-action";
 
 export interface AttackExecutionRequest {
@@ -45,7 +45,7 @@ function validateRequest(request: AttackExecutionRequest): void {
     ["attack", "actionType"],
     "attack execution request fields must be own properties",
   );
-  validateEncounterActionType(request.actionType, "attack action type is invalid");
+  validateTurnActionType(request.actionType, "attack action type is invalid");
 }
 
 export function executeAttack(

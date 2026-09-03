@@ -7,7 +7,7 @@ import {
 } from "../../combat-resolution";
 import {
   consumeEncounterAction,
-  validateEncounterActionType,
+  validateTurnActionType,
 } from "./consume-encounter-action";
 
 export interface SavingThrowExecutionRequest {
@@ -41,7 +41,7 @@ function validateRequest(request: SavingThrowExecutionRequest): void {
     ["savingThrow", "actionType"],
     "saving throw execution request fields must be own properties",
   );
-  validateEncounterActionType(
+  validateTurnActionType(
     request.actionType,
     "saving throw action type is invalid",
   );

@@ -10,6 +10,13 @@ const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
   "move",
   "free",
+  "reaction",
+];
+
+const BUDGET_ACTION_TYPES: readonly (keyof ActionBudget)[] = [
+  "standard",
+  "move",
+  "free",
 ];
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -191,7 +198,7 @@ function assertValidActionBudget(budget: ActionBudget): void {
   if (
     typeof budget !== "object" ||
     budget === null ||
-    ACTION_TYPES.some(
+    BUDGET_ACTION_TYPES.some(
       (actionType) =>
         !Object.prototype.hasOwnProperty.call(budget, actionType) ||
         !Number.isInteger(budget[actionType]) ||
@@ -414,6 +421,9 @@ export function applyEncounterEvent(
 
       if (!hasOwnParticipant(state.participants, event.participantId)) {
         throw new Error("participant was not found");
+      }
+      if (event.actionType === "reaction") {
+        return { state, changed: false };
       }
       if (state.activeParticipantId !== event.participantId) {
         throw new Error("only the active participant can spend an action");

@@ -10,3 +10,4 @@ export type {
 } from "./domain/execute-saving-throw";
 export { convertEncounterAction } from "./domain/convert-encounter-action";
 export type { ActionConversionResult } from "./domain/convert-encounter-action";
+export { consumeEncounterAction } from "./domain/consume-encounter-action";

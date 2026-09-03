@@ -9,6 +9,13 @@ const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
   "move",
   "free",
+  "reaction",
+];
+
+const TURN_ACTION_TYPES: readonly EncounterActionType[] = [
+  "standard",
+  "move",
+  "free",
 ];
 
 export function validateEncounterActionType(
@@ -16,6 +23,15 @@ export function validateEncounterActionType(
   message: string,
 ): void {
   if (!ACTION_TYPES.includes(actionType as EncounterActionType)) {
+    throw new Error(message);
+  }
+}
+
+export function validateTurnActionType(
+  actionType: unknown,
+  message: string,
+): void {
+  if (!TURN_ACTION_TYPES.includes(actionType as EncounterActionType)) {
     throw new Error(message);
   }
 }

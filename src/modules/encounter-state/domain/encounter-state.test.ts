@@ -595,6 +595,42 @@ describe("encounter state", () => {
     });
   });
 
+  it("allows a reaction outside the active turn without consuming a budget", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    const before = state;
+    const event = {
+      type: "spend-action",
+      participantId: "bob",
+      actionType: "reaction",
+    } as unknown as EncounterEvent;
+
+    const result = apply(state, event);
+
+    expect(result).toEqual({ changed: false, state: before });
+    expect(result.state.actionsByParticipant).toEqual({
+      alice: { standard: 1, move: 1, free: 1 },
+      bob: { standard: 1, move: 1, free: 1 },
+    });
+    expect(event).toEqual({
+      type: "spend-action",
+      participantId: "bob",
+      actionType: "reaction",
+    });
+
+    expect(() =>
+      apply(createEncounterState("scene-2"), event),
+    ).toThrow(/started/);
+    expect(() =>
+      apply(result.state, {
+        ...event,
+        participantId: "missing",
+      } as unknown as EncounterEvent),
+    ).toThrow(/participant/);
+  });
+
   it("requires the active participant and an available standard action", () => {
     let state = createEncounterState("scene-1");
     state = apply(state, { type: "add-participant", participant: alice }).state;
