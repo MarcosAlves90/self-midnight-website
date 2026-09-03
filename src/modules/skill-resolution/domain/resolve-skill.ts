@@ -1,0 +1,109 @@
+import {
+  rollCheck,
+  type CheckModifier,
+  type CheckTarget,
+  type D20Roller,
+} from "../../check-resolution";
+import type { SkillCheckRequest, SkillCheckResolution } from "./types";
+
+function assertNonEmpty(value: unknown, message: string): void {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+}
+
+function assertOwnProperties(
+  value: object,
+  fields: readonly string[],
+  message: string,
+): void {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
+    throw new Error(message);
+  }
+}
+
+function validateModifiers(modifiers: readonly CheckModifier[]): void {
+  if (!Array.isArray(modifiers)) {
+    throw new Error("modifiers must be a list");
+  }
+
+  for (const modifier of modifiers) {
+    if (typeof modifier !== "object" || modifier === null) {
+      throw new Error("modifier must be an object");
+    }
+
+    assertOwnProperties(
+      modifier,
+      ["label", "value"],
+      "modifier fields must be own properties",
+    );
+    assertNonEmpty(modifier.label, "modifier label must be a non-empty string");
+
+    if (!Number.isFinite(modifier.value)) {
+      throw new Error("modifier value must be finite");
+    }
+  }
+}
+
+function validateTarget(target: CheckTarget): void {
+  if (typeof target !== "object" || target === null) {
+    throw new Error("target must be an object");
+  }
+
+  assertOwnProperties(
+    target,
+    ["label", "value", "kind"],
+    "target fields must be own properties",
+  );
+  assertNonEmpty(target.label, "target label must be a non-empty string");
+
+  if (!Number.isFinite(target.value)) {
+    throw new Error("target value must be finite");
+  }
+
+  if (target.kind !== "cd" && target.kind !== "defesa") {
+    throw new Error("target kind is invalid");
+  }
+}
+
+function validateRequest(request: SkillCheckRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("skill check request must be an object");
+  }
+
+  assertOwnProperties(
+    request,
+    ["skillId", "modifiers", "target"],
+    "skill check request fields must be own properties",
+  );
+  assertNonEmpty(request.skillId, "skill id must not be empty");
+  validateModifiers(request.modifiers);
+  validateTarget(request.target);
+}
+
+function validateRoller(rollD20: D20Roller | undefined): void {
+  if (rollD20 !== undefined && typeof rollD20 !== "function") {
+    throw new Error("roller must be a function");
+  }
+}
+
+export function resolveSkillCheck(
+  request: SkillCheckRequest,
+  rollD20?: D20Roller,
+): SkillCheckResolution {
+  validateRequest(request);
+  validateRoller(rollD20);
+
+  const check = rollCheck(
+    {
+      kind: "pericia",
+      modifiers: request.modifiers,
+      target: request.target,
+    },
+    rollD20,
+  );
+
+  return { request, check };
+}
