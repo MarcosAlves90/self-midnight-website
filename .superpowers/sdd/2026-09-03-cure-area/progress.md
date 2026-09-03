@@ -50,7 +50,7 @@ and specialized extras are intentionally not inferred here.
 ## Publication
 
 - Functional commit: `a5cf1a9` — `feat(power-uses): support Cure area targets`.
-- Documentation commit: pending after this ledger and Obsidian synchronization.
+- Documentation commit: `6ef38bf` — `docs: publish Cure area ledger`.
 - Target: `release/general`; `origin/main` remains untouched.
 
 ## Remaining gaps
