@@ -12,6 +12,7 @@ import {
   executeExtraEffortSave,
   executeExtraEffortSavingThrow,
   executeExtraEffortSkill,
+  executeExtraEffortSkillMastery,
   executeExtraEffortSpeed,
   executeExtraEffortStrength,
 } from ".";
@@ -25,6 +26,7 @@ import type {
   ExtraEffortSaveRequest,
   ExtraEffortSavingThrowRequest,
   ExtraEffortSkillRequest,
+  ExtraEffortSkillMasteryRequest,
   ExtraEffortSpeedRequest,
   ExtraEffortStrengthRequest,
 } from ".";
@@ -179,6 +181,54 @@ describe("extra-effort-uses public barrel", () => {
 
     expect(result.resolution.skill.check.modifierTotal).toBe(10);
     expect(result.resolution.skill.check.total).toBe(17);
+  });
+
+  it("exports the skill mastery composition and carries the bonus into resolution", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+    const request: ExtraEffortSkillMasteryRequest = {
+      extraEffort: {
+        participantId: "hero-1",
+        turnKey: "round-1:hero-1",
+        checkKind: "pericia",
+        mode: "circumstance",
+      },
+      participantId: "hero-1",
+      skill: {
+        skill: {
+          skillId: "INVESTIGACAO",
+          skills: [
+            {
+              id: "INVESTIGACAO",
+              name: "Investigação",
+              attribute: "INT",
+              value: 4,
+              others: 1,
+            },
+          ],
+          attributes: [
+            {
+              id: "INT",
+              name: "Intelecto",
+              abbreviation: "INT",
+              color: "blue",
+              value: 3,
+              type: "attribute",
+            },
+          ],
+          target: { label: "CD", value: 20, kind: "cd" },
+        },
+        masteredSkillIds: ["INVESTIGACAO"],
+      },
+    };
+
+    const result = executeExtraEffortSkillMastery(session, request);
+
+    expect(result.resolution.skill.check.modifierTotal).toBe(10);
+    expect(result.resolution.skill.check.total).toBe(20);
   });
 
   it("exports the reroll benefit operation and request contract", () => {

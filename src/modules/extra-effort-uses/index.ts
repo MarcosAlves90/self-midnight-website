@@ -26,6 +26,11 @@ export type {
   ExtraEffortSkillRequest,
   ExtraEffortSkillResult,
 } from "./domain/types";
+export { executeExtraEffortSkillMastery } from "./domain/execute-extra-effort-skill-mastery";
+export type {
+  ExtraEffortSkillMasteryRequest,
+  ExtraEffortSkillMasteryResult,
+} from "./domain/types";
 export { executeExtraEffortPower } from "./domain/execute-extra-effort-power";
 export type { ExtraEffortPowerRequest, ExtraEffortPowerResult } from "./domain/types";
 export { executeExtraEffortPowerStunt } from "./domain/execute-extra-effort-power-stunt";

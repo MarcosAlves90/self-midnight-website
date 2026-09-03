@@ -20,6 +20,8 @@ import type {
 import type {
   CharacterSkillCheckRequest,
   CharacterSkillCheckResolution,
+  CharacterSkillMasteryCheckRequest,
+  CharacterSkillMasteryCheckResolution,
 } from "../../skill-resolution";
 import type { Power, PowerEffectProfile } from "../../powers";
 
@@ -100,6 +102,19 @@ export interface ExtraEffortSkillResult {
   request: ExtraEffortSkillRequest;
   bonus: ExtraEffortBonusResult;
   resolution: CharacterSkillCheckResolution;
+  session: SessionState;
+}
+
+export interface ExtraEffortSkillMasteryRequest {
+  extraEffort: ExtraEffortSkillBonusRequest;
+  participantId: string;
+  skill: CharacterSkillMasteryCheckRequest;
+}
+
+export interface ExtraEffortSkillMasteryResult {
+  request: ExtraEffortSkillMasteryRequest;
+  bonus: ExtraEffortBonusResult;
+  resolution: CharacterSkillMasteryCheckResolution;
   session: SessionState;
 }
 
