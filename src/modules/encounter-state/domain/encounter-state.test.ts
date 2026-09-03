@@ -5,6 +5,7 @@ import {
   createEncounterState,
 } from "./encounter-state";
 import type {
+  ActionBudget,
   EncounterEvent,
   EncounterParticipant,
   EncounterState,
@@ -44,10 +45,11 @@ describe("encounter state", () => {
       id: "scene-1",
       started: false,
       round: 0,
-      participants: {},
-      initiativeOrder: [],
-      activeParticipantId: null,
-    });
+    participants: {},
+    initiativeOrder: [],
+    activeParticipantId: null,
+    actionsByParticipant: {},
+  });
   });
 
   it("orders participants by initiative, tiebreaker, and id", () => {
@@ -181,6 +183,7 @@ describe("encounter state", () => {
         },
         initiativeOrder: ["bob", "alice"],
         activeParticipantId: null,
+        actionsByParticipant: {},
       },
     });
 
@@ -235,6 +238,10 @@ describe("encounter state", () => {
         started: true,
         round: 1,
         activeParticipantId: "cara",
+        actionsByParticipant: {
+          alice: { standard: 1, move: 1, free: 1 },
+          cara: { standard: 1, move: 1, free: 1 },
+        },
       },
     });
   });
@@ -367,6 +374,7 @@ describe("encounter state", () => {
       participants: {},
       initiativeOrder: [],
       activeParticipantId: null,
+      actionsByParticipant: {},
     });
     expect(event).toEqual({ type: "add-participant", participant });
     expect(added.state.participants.alice).toEqual(participant);
@@ -397,5 +405,270 @@ describe("encounter state", () => {
     }).state;
     withoutBob.participants.alice.label = "Alterada novamente";
     expect(withBob.participants.alice.label).toBe("Alterada");
+  });
+
+  it("spends only the selected action slot of the active participant", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, {
+      type: "add-participant",
+      participant: alice,
+    }).state;
+    state = apply(state, {
+      type: "add-participant",
+      participant: bob,
+    }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+
+    state = apply(state, {
+      type: "spend-action",
+      participantId: "alice",
+      actionType: "standard",
+    }).state;
+    expect(state.actionsByParticipant.alice).toEqual({
+      standard: 0,
+      move: 1,
+      free: 1,
+    });
+
+    state = apply(state, {
+      type: "spend-action",
+      participantId: "alice",
+      actionType: "move",
+    }).state;
+    expect(state.actionsByParticipant.alice).toEqual({
+      standard: 0,
+      move: 0,
+      free: 1,
+    });
+
+    state = apply(state, {
+      type: "spend-action",
+      participantId: "alice",
+      actionType: "free",
+    }).state;
+    expect(state.actionsByParticipant.alice).toEqual({
+      standard: 0,
+      move: 0,
+      free: 0,
+    });
+    expect(state.actionsByParticipant.bob).toEqual({
+      standard: 1,
+      move: 1,
+      free: 1,
+    });
+  });
+
+  it("allows spending only during the matching active turn", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, {
+      type: "add-participant",
+      participant: alice,
+    }).state;
+    state = apply(state, {
+      type: "add-participant",
+      participant: bob,
+    }).state;
+
+    expect(() =>
+      apply(state, {
+        type: "spend-action",
+        participantId: "alice",
+        actionType: "standard",
+      }),
+    ).toThrow(/started/);
+
+    state = apply(state, { type: "start-encounter" }).state;
+
+    expect(() =>
+      apply(state, {
+        type: "spend-action",
+        participantId: "bob",
+        actionType: "standard",
+      }),
+    ).toThrow(/active participant/);
+    expect(() =>
+      apply(state, {
+        type: "spend-action",
+        participantId: "missing",
+        actionType: "standard",
+      }),
+    ).toThrow(/participant/);
+    expect(() =>
+      apply(state, {
+        type: "spend-action",
+        participantId: "alice",
+        actionType: "invalid",
+      } as unknown as EncounterEvent),
+    ).toThrow(/action type/);
+  });
+
+  it("rejects spending an exhausted action without going negative", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, {
+      type: "add-participant",
+      participant: alice,
+    }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    state = apply(state, {
+      type: "spend-action",
+      participantId: "alice",
+      actionType: "standard",
+    }).state;
+    const exhausted = state;
+
+    expect(() =>
+      apply(state, {
+        type: "spend-action",
+        participantId: "alice",
+        actionType: "standard",
+      }),
+    ).toThrow(/standard action/);
+    expect(exhausted.actionsByParticipant.alice.standard).toBe(0);
+    expect(exhausted.actionsByParticipant.alice.standard).toBeGreaterThanOrEqual(
+      0,
+    );
+  });
+
+  it("resets only the new active participant when advancing the turn", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, {
+      type: "add-participant",
+      participant: alice,
+    }).state;
+    state = apply(state, {
+      type: "add-participant",
+      participant: bob,
+    }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    state = apply(state, {
+      type: "spend-action",
+      participantId: "alice",
+      actionType: "standard",
+    }).state;
+    state = apply(state, {
+      type: "spend-action",
+      participantId: "alice",
+      actionType: "free",
+    }).state;
+
+    const bobTurn = apply(state, { type: "advance-turn" }).state;
+    expect(bobTurn).toMatchObject({
+      round: 1,
+      activeParticipantId: "bob",
+      actionsByParticipant: {
+        alice: { standard: 0, move: 1, free: 0 },
+        bob: { standard: 1, move: 1, free: 1 },
+      },
+    });
+
+    const spentBob = apply(bobTurn, {
+      type: "spend-action",
+      participantId: "bob",
+      actionType: "move",
+    }).state;
+    const aliceTurn = apply(spentBob, { type: "advance-turn" }).state;
+
+    expect(aliceTurn).toMatchObject({
+      round: 2,
+      activeParticipantId: "alice",
+      actionsByParticipant: {
+        alice: { standard: 1, move: 1, free: 1 },
+        bob: { standard: 1, move: 0, free: 1 },
+      },
+    });
+  });
+
+  it("keeps action budgets immutable across spending transitions", () => {
+    let state = createEncounterState("scene-1");
+    const participant = { ...alice };
+    state = apply(state, {
+      type: "add-participant",
+      participant,
+    }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    const event: EncounterEvent = {
+      type: "spend-action",
+      participantId: "alice",
+      actionType: "standard",
+    };
+    const before = state;
+
+    const result = apply(state, event);
+
+    expect(result.state).not.toBe(before);
+    expect(result.state.actionsByParticipant).not.toBe(
+      before.actionsByParticipant,
+    );
+    expect(result.state.actionsByParticipant.alice).not.toBe(
+      before.actionsByParticipant.alice,
+    );
+    expect(before.actionsByParticipant.alice).toEqual({
+      standard: 1,
+      move: 1,
+      free: 1,
+    });
+    expect(before.participants.alice).toEqual(participant);
+    expect(event).toEqual({
+      type: "spend-action",
+      participantId: "alice",
+      actionType: "standard",
+    });
+
+    const changedBudget = result.state.actionsByParticipant.alice as ActionBudget;
+    changedBudget.standard = 99;
+    expect(before.actionsByParticipant.alice.standard).toBe(1);
+    expect(before.participants.alice.label).toBe("Alice");
+  });
+
+  it("supports special participant ids in action budgets", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, {
+      type: "add-participant",
+      participant: { ...alice, id: "__proto__", initiative: 20 },
+    }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+
+    expect(
+      Object.prototype.hasOwnProperty.call(
+        state.actionsByParticipant,
+        "__proto__",
+      ),
+    ).toBe(true);
+    expect(state.actionsByParticipant["__proto__"]).toEqual({
+      standard: 1,
+      move: 1,
+      free: 1,
+    });
+
+    const result = apply(state, {
+      type: "spend-action",
+      participantId: "__proto__",
+      actionType: "free",
+    });
+    expect(result.state.actionsByParticipant["__proto__"].free).toBe(0);
+  });
+
+  it("rejects invalid runtime spend-action payloads safely", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, {
+      type: "add-participant",
+      participant: alice,
+    }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+
+    expect(() =>
+      apply(state, {
+        type: "spend-action",
+        participantId: null,
+        actionType: "standard",
+      } as unknown as EncounterEvent),
+    ).toThrow(/participant id/);
+    expect(() =>
+      apply(state, {
+        type: "spend-action",
+        participantId: "alice",
+        actionType: null,
+      } as unknown as EncounterEvent),
+    ).toThrow(/action type/);
   });
 });

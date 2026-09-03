@@ -5,6 +5,14 @@ export interface EncounterParticipant {
   tiebreaker?: number;
 }
 
+export type EncounterActionType = "standard" | "move" | "free";
+
+export interface ActionBudget {
+  standard: number;
+  move: number;
+  free: number;
+}
+
 export interface EncounterState {
   id: string;
   started: boolean;
@@ -12,6 +20,7 @@ export interface EncounterState {
   participants: Readonly<Record<string, EncounterParticipant>>;
   initiativeOrder: readonly string[];
   activeParticipantId: string | null;
+  actionsByParticipant: Readonly<Record<string, ActionBudget>>;
 }
 
 export type EncounterEvent =
@@ -24,4 +33,9 @@ export type EncounterEvent =
       tiebreaker?: number;
     }
   | { type: "start-encounter" }
+  | {
+      type: "spend-action";
+      participantId: string;
+      actionType: EncounterActionType;
+    }
   | { type: "advance-turn" };

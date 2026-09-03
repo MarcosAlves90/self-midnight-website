@@ -1,8 +1,16 @@
 import type {
+  ActionBudget,
   EncounterEvent,
+  EncounterActionType,
   EncounterParticipant,
   EncounterState,
 } from "./types";
+
+const ACTION_TYPES: readonly EncounterActionType[] = [
+  "standard",
+  "move",
+  "free",
+];
 
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
@@ -64,11 +72,38 @@ function cloneParticipants(
   );
 }
 
+function createActionBudget(): ActionBudget {
+  return { standard: 1, move: 1, free: 1 };
+}
+
+function cloneActionBudget(budget: ActionBudget): ActionBudget {
+  return { ...budget };
+}
+
+function cloneActionBudgets(
+  actionsByParticipant: Readonly<Record<string, ActionBudget>>,
+): Record<string, ActionBudget> {
+  if (
+    typeof actionsByParticipant !== "object" ||
+    actionsByParticipant === null
+  ) {
+    throw new Error("action budgets must be an object");
+  }
+
+  return Object.fromEntries(
+    Object.entries(actionsByParticipant).map(([participantId, budget]) => [
+      participantId,
+      cloneActionBudget(budget),
+    ]),
+  );
+}
+
 function cloneState(state: EncounterState): EncounterState {
   return {
     ...state,
     participants: cloneParticipants(state.participants),
     initiativeOrder: [...state.initiativeOrder],
+    actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
   };
 }
 
@@ -134,6 +169,25 @@ function assertNotStarted(state: EncounterState): void {
   }
 }
 
+function assertValidActionType(
+  value: unknown,
+): asserts value is EncounterActionType {
+  if (!ACTION_TYPES.includes(value as EncounterActionType)) {
+    throw new Error("encounter action type is invalid");
+  }
+}
+
+function assertValidActionBudget(budget: ActionBudget): void {
+  if (
+    ACTION_TYPES.some(
+      (actionType) =>
+        !Number.isInteger(budget[actionType]) || budget[actionType] < 0,
+    )
+  ) {
+    throw new Error("action budget is invalid");
+  }
+}
+
 export function createEncounterState(id: string): EncounterState {
   assertNonEmpty(id, "encounter id must be a non-empty string");
 
@@ -144,6 +198,7 @@ export function createEncounterState(id: string): EncounterState {
     participants: {},
     initiativeOrder: [],
     activeParticipantId: null,
+    actionsByParticipant: {},
   };
 }
 
@@ -174,6 +229,7 @@ export function applyEncounterEvent(
           ...state,
           participants,
           initiativeOrder: sortParticipantIds(participants),
+          actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
         },
         changed: true,
       };
@@ -203,6 +259,7 @@ export function applyEncounterEvent(
           ...state,
           participants,
           initiativeOrder: sortParticipantIds(participants),
+          actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
         },
         changed: true,
       };
@@ -248,6 +305,7 @@ export function applyEncounterEvent(
           ...state,
           participants: updatedParticipants,
           initiativeOrder: sortParticipantIds(updatedParticipants),
+          actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
         },
         changed: true,
       };
@@ -266,7 +324,63 @@ export function applyEncounterEvent(
       nextState.started = true;
       nextState.round = 1;
       nextState.activeParticipantId = nextState.initiativeOrder[0];
+      nextState.actionsByParticipant = Object.fromEntries(
+        nextState.initiativeOrder.map((participantId) => [
+          participantId,
+          createActionBudget(),
+        ]),
+      );
       return { state: nextState, changed: true };
+    }
+
+    case "spend-action": {
+      if (!state.started) {
+        throw new Error("encounter must be started before spending an action");
+      }
+      assertNonEmpty(
+        event.participantId,
+        "participant id must be a non-empty string",
+      );
+      assertValidActionType(event.actionType);
+
+      if (!hasOwnParticipant(state.participants, event.participantId)) {
+        throw new Error("participant was not found");
+      }
+      if (state.activeParticipantId !== event.participantId) {
+        throw new Error("only the active participant can spend an action");
+      }
+
+      if (
+        !Object.prototype.hasOwnProperty.call(
+          state.actionsByParticipant,
+          event.participantId,
+        )
+      ) {
+        throw new Error("action budget was not found");
+      }
+      const budget = state.actionsByParticipant[event.participantId];
+      if (typeof budget !== "object" || budget === null) {
+        throw new Error("action budget was not found");
+      }
+      assertValidActionBudget(budget);
+      if (budget[event.actionType] === 0) {
+        throw new Error(`${event.actionType} action has no remaining balance`);
+      }
+
+      const actionsByParticipant = cloneActionBudgets(
+        state.actionsByParticipant,
+      );
+      actionsByParticipant[event.participantId] = {
+        ...budget,
+        [event.actionType]: budget[event.actionType] - 1,
+      };
+      return {
+        state: {
+          ...state,
+          actionsByParticipant,
+        },
+        changed: true,
+      };
     }
 
     case "advance-turn": {
@@ -287,6 +401,8 @@ export function applyEncounterEvent(
       nextState.activeParticipantId = state.initiativeOrder[
         wrapsRound ? 0 : activeIndex + 1
       ];
+      nextState.actionsByParticipant[nextState.activeParticipantId] =
+        createActionBudget();
       if (wrapsRound) {
         nextState.round += 1;
       }
