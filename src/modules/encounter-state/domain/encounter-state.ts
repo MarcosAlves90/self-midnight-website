@@ -48,13 +48,12 @@ function cloneParticipant(
 function cloneParticipants(
   participants: Readonly<Record<string, EncounterParticipant>>,
 ): Record<string, EncounterParticipant> {
-  const clone: Record<string, EncounterParticipant> = {};
-
-  for (const [id, participant] of Object.entries(participants)) {
-    clone[id] = cloneParticipant(participant);
-  }
-
-  return clone;
+  return Object.fromEntries(
+    Object.entries(participants).map(([id, participant]) => [
+      id,
+      cloneParticipant(participant),
+    ]),
+  );
 }
 
 function cloneState(state: EncounterState): EncounterState {
@@ -80,9 +79,29 @@ function sortParticipantIds(
         return rightTiebreaker - leftTiebreaker;
       }
 
-      return left.id.localeCompare(right.id);
+      if (left.id < right.id) return -1;
+      if (left.id > right.id) return 1;
+      return 0;
     })
     .map((participant) => participant.id);
+}
+
+function hasOwnParticipant(
+  participants: Readonly<Record<string, EncounterParticipant>>,
+  participantId: string,
+): boolean {
+  return Object.prototype.hasOwnProperty.call(participants, participantId);
+}
+
+function withParticipant(
+  participants: Readonly<Record<string, EncounterParticipant>>,
+  participantId: string,
+  participant: EncounterParticipant,
+): Record<string, EncounterParticipant> {
+  return Object.fromEntries([
+    ...Object.entries(participants),
+    [participantId, participant],
+  ]);
 }
 
 function assertNotStarted(state: EncounterState): void {
@@ -108,17 +127,24 @@ export function applyEncounterEvent(
   state: EncounterState,
   event: EncounterEvent,
 ): { state: EncounterState; changed: boolean } {
+  if (typeof event !== "object" || event === null) {
+    throw new Error("encounter event must be an object");
+  }
+
   switch (event.type) {
     case "add-participant": {
       assertNotStarted(state);
       validateParticipant(event.participant);
 
-      if (state.participants[event.participant.id] !== undefined) {
+      if (hasOwnParticipant(state.participants, event.participant.id)) {
         throw new Error("participant id must be unique");
       }
 
-      const participants = cloneParticipants(state.participants);
-      participants[event.participant.id] = cloneParticipant(event.participant);
+      const participants = withParticipant(
+        state.participants,
+        event.participant.id,
+        cloneParticipant(event.participant),
+      );
       return {
         state: {
           ...state,
@@ -134,14 +160,17 @@ export function applyEncounterEvent(
         event.participantId,
         "participant id must be a non-empty string",
       );
+      assertNotStarted(state);
 
-      if (state.participants[event.participantId] === undefined) {
+      if (!hasOwnParticipant(state.participants, event.participantId)) {
         return { state, changed: false };
       }
 
-      assertNotStarted(state);
-      const participants = cloneParticipants(state.participants);
-      delete participants[event.participantId];
+      const participants = Object.fromEntries(
+        Object.entries(state.participants).filter(
+          ([participantId]) => participantId !== event.participantId,
+        ),
+      );
       return {
         state: {
           ...state,
@@ -169,24 +198,29 @@ export function applyEncounterEvent(
         );
       }
 
-      const participant = state.participants[event.participantId];
-      if (participant === undefined) {
+      if (!hasOwnParticipant(state.participants, event.participantId)) {
         throw new Error("participant was not found");
       }
+      const participant = state.participants[event.participantId];
 
       const participants = cloneParticipants(state.participants);
-      participants[event.participantId] = {
+      const updatedParticipant = {
         ...participant,
         initiative: event.initiative,
         ...(event.tiebreaker === undefined
           ? {}
           : { tiebreaker: event.tiebreaker }),
       };
+      const updatedParticipants = withParticipant(
+        participants,
+        event.participantId,
+        updatedParticipant,
+      );
       return {
         state: {
           ...state,
-          participants,
-          initiativeOrder: sortParticipantIds(participants),
+          participants: updatedParticipants,
+          initiativeOrder: sortParticipantIds(updatedParticipants),
         },
         changed: true,
       };

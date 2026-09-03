@@ -58,6 +58,38 @@ describe("encounter state", () => {
     expect(state.initiativeOrder).toEqual(["alice", "cara", "bob"]);
   });
 
+  it("uses locale-independent lexical ordering for the final tie", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, {
+      type: "add-participant",
+      participant: { ...alice, id: "ä", initiative: 12 },
+    }).state;
+    state = apply(state, {
+      type: "add-participant",
+      participant: { ...bob, id: "z", initiative: 12 },
+    }).state;
+
+    expect(state.initiativeOrder).toEqual(["z", "ä"]);
+  });
+
+  it("supports special object-key participant ids", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, {
+      type: "add-participant",
+      participant: { ...alice, id: "__proto__" },
+    }).state;
+    state = apply(state, {
+      type: "add-participant",
+      participant: { ...bob, id: "constructor" },
+    }).state;
+
+    expect(Object.prototype.hasOwnProperty.call(state.participants, "__proto__")).toBe(
+      true,
+    );
+    expect(state.participants["__proto__"]).toMatchObject({ id: "__proto__" });
+    expect(state.participants.constructor).toMatchObject({ id: "constructor" });
+  });
+
   it("uses zero as the missing tiebreaker", () => {
     let state = createEncounterState("scene-1");
     state = apply(state, {
@@ -165,6 +197,9 @@ describe("encounter state", () => {
     expect(() =>
       apply(state, { type: "remove-participant", participantId: "alice" }),
     ).toThrow(/already started/);
+    expect(() =>
+      apply(state, { type: "remove-participant", participantId: "missing" }),
+    ).toThrow(/already started/);
   });
 
   it("starts with the first participant and round one", () => {
@@ -192,6 +227,21 @@ describe("encounter state", () => {
     expect(() =>
       apply(createEncounterState("scene-1"), { type: "advance-turn" }),
     ).toThrow(/started/);
+  });
+
+  it("rejects null and undefined runtime events", () => {
+    expect(() =>
+      applyEncounterEvent(
+        createEncounterState("scene-1"),
+        null as unknown as EncounterEvent,
+      ),
+    ).toThrow("encounter event must be an object");
+    expect(() =>
+      applyEncounterEvent(
+        createEncounterState("scene-1"),
+        undefined as unknown as EncounterEvent,
+      ),
+    ).toThrow("encounter event must be an object");
   });
 
   it("advances to the next participant", () => {
