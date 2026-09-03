@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { rollCheck } from "./roll-check";
-import { resolveOpposedCheck, resolveRoutineOpposedCheck } from "..";
+import {
+  resolveComparativeCheck,
+  resolveOpposedCheck,
+  resolveRoutineOpposedCheck,
+} from "..";
 import type {
+  ComparativeCheckRequest,
   OpposedCheckRequest,
   RoutineOpposedCheckRequest,
 } from "..";
@@ -58,5 +63,14 @@ describe("rollCheck", () => {
     expect(resolveRoutineOpposedCheck(routine, () => 10).routine.total).toBe(
       14,
     );
+  });
+
+  it("exposes comparative checks from the public module boundary", () => {
+    const comparative: ComparativeCheckRequest = {
+      first: { label: "Força A", rank: 5 },
+      second: { label: "Força B", rank: 4 },
+    };
+
+    expect(resolveComparativeCheck(comparative).winner).toBe("first");
   });
 });

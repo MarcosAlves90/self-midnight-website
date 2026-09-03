@@ -1,5 +1,6 @@
 export {
   resolveCheck,
+  resolveComparativeCheck,
   resolveOpposedCheck,
   resolveRoutineOpposedCheck,
 } from "./domain/resolve-check";
@@ -9,6 +10,10 @@ export type {
   CheckModifier,
   CheckRequest,
   CheckTarget,
+  ComparativeCheckRequest,
+  ComparativeCheckResolution,
+  ComparativeCheckSideRequest,
+  ComparativeCheckTieBreak,
   NaturalResult,
   OpposedCheckRequest,
   OpposedCheckResolution,
