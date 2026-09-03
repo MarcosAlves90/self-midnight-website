@@ -12,7 +12,7 @@
 |---|---|---|
 | 1 | Contrato e composição | complete |
 | 2 | API pública | complete |
-| 3 | Revisão, documentação e gates | not started |
+| 3 | Revisão, documentação e gates | complete |
 
 ## Decision log
 
@@ -27,6 +27,20 @@
 - O fluxo plural cobre ordem de eventos, resistência, lista vazia antes do consumo, erro posterior sem transição parcial e imutabilidade.
 - `npm test -- --run src/modules/power-uses/domain/execute-power-saving-consequence.test.ts`: 10 testes passaram.
 - `npm run type`: passou.
+
+## Task 3 review notes
+
+- Revisão local concluída: a ponte plural reutiliza `executePowerSavingThrow` e `applySavingThrowConsequences`; a API singular mantém seu formato de resultado.
+- As notas Obsidian de combate, poderes e backlog foram atualizadas em `6.1 [AI SYSTEM]`.
+
+## Task 3 result
+
+- `npm run type`: passou.
+- `npm run lint`: 0 erros; 4 warnings preexistentes em `block-navigation.js`, `prettify.js`, `sorter.js` e `eslint.config.mjs`.
+- `npm test -- --run`: 59 arquivos e 338 testes passaram.
+- `npm run build`: passou; 18 rotas geradas, com o warning já conhecido de edge runtime desabilitando static generation nessa página.
+- `git diff --check`: passou.
+- Revisão local: a API plural centraliza resolução, ação e consequências; a API singular preserva o contrato anterior.
 
 ## Task 2 result
 
