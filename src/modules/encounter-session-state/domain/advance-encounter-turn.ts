@@ -46,6 +46,11 @@ import {
 } from "../../power-uses/domain/execute-secondary-power-attack-damage-resistance";
 import type { SecondaryDamageResistanceRequest } from "../../power-uses/domain/execute-power-attack-damage-resistance";
 import {
+  executeSecondaryPowerAttackWithAffliction,
+  type SecondaryAfflictionRequest,
+  type SecondaryPowerAttackWithAfflictionResult,
+} from "../../power-uses/domain/execute-secondary-power-attack-affliction";
+import {
   advanceSessionTurnDurations,
   advanceSessionDurations,
   applySessionEvent,
@@ -81,6 +86,10 @@ export interface AdvanceEncounterTurnOptions {
   rollSecondaryDamageResistance?: (
     request: SecondaryDamageResistanceRequest,
   ) => number;
+  secondaryAfflictionResistances?: Readonly<
+    Record<string, readonly SecondaryAfflictionRequest[]>
+  >;
+  rollSecondaryAffliction?: (request: SecondaryAfflictionRequest) => number;
   homingPowerAttacks?: Readonly<
     Record<string, readonly PowerHomingAttackRequest[]>
   >;
@@ -107,6 +116,7 @@ export interface AdvanceEncounterTurnResult {
   progressiveSimultaneousWeakenSaves: readonly ProgressiveSimultaneousPowerWeakenResult[];
   afflictionRecoverySaves: readonly AfflictionRecoverySaveResult[];
   secondaryDamageResistances: readonly SecondaryPowerAttackWithDamageResistanceResult[];
+  secondaryAfflictionResistances: readonly SecondaryPowerAttackWithAfflictionResult[];
   homingPowerAttacks: readonly PowerAttackUseResult[];
   homingDamageResistances: readonly PowerAttackWithDamageResistanceResult[];
   homingWeakens: readonly PowerAttackWithWeakenResult[];
@@ -385,6 +395,54 @@ function validateOptions(
       assertNonEmpty(
         request.initialTurnKey,
         "secondary damage resistance initial turn key must not be empty",
+      );
+    }
+  }
+
+  for (const [participantId, requests] of Object.entries(
+    options.secondaryAfflictionResistances ?? {},
+  )) {
+    assertNonEmpty(
+      participantId,
+      "secondary affliction scheduled participant id must not be empty",
+    );
+    if (!Array.isArray(requests)) {
+      throw new Error("secondary affliction requests must be a list");
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        encounter.participants,
+        participantId,
+      )
+    ) {
+      throw new Error(
+        "secondary affliction scheduled participant must exist in encounter",
+      );
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(session.participants, participantId)
+    ) {
+      throw new Error(
+        "secondary affliction scheduled participant must exist in session",
+      );
+    }
+    for (const request of requests) {
+      if (typeof request !== "object" || request === null) {
+        throw new Error("secondary affliction request must be an object");
+      }
+      if (request.use.actorId !== participantId) {
+        throw new Error(
+          "secondary affliction schedule actor must match participant key",
+        );
+      }
+      if (!Object.prototype.hasOwnProperty.call(request, "initialTurnKey")) {
+        throw new Error(
+          "secondary affliction initial turn key must be provided",
+        );
+      }
+      assertNonEmpty(
+        request.initialTurnKey,
+        "secondary affliction initial turn key must not be empty",
       );
     }
   }
@@ -860,6 +918,25 @@ export function advanceEncounterTurn(
     }
   }
 
+  const secondaryAfflictionResistances: SecondaryPowerAttackWithAfflictionResult[] =
+    [];
+  if (endingParticipantId !== null) {
+    const rollSecondaryAffliction = options?.rollSecondaryAffliction;
+    for (const request of options?.secondaryAfflictionResistances?.[
+      endingParticipantId
+    ] ?? []) {
+      const result = executeSecondaryPowerAttackWithAffliction(
+        nextSession,
+        request,
+        rollSecondaryAffliction === undefined
+          ? undefined
+          : () => rollSecondaryAffliction(request),
+      );
+      nextSession = result.session;
+      secondaryAfflictionResistances.push(result);
+    }
+  }
+
   const progressiveAfflictionSaves: ProgressiveAfflictionSaveResult[] = [];
   const rollProgressiveAffliction = options?.rollProgressiveAffliction;
   for (const request of options?.progressiveAfflictionSaves?.[
@@ -943,6 +1020,7 @@ export function advanceEncounterTurn(
     progressiveSimultaneousWeakenSaves,
     afflictionRecoverySaves,
     secondaryDamageResistances,
+    secondaryAfflictionResistances,
     homingPowerAttacks,
     homingDamageResistances,
     homingWeakens,

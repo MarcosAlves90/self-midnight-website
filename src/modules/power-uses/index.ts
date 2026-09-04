@@ -72,6 +72,11 @@ export type {
   PowerMultiattackAfflictionTarget,
   PowerMultiattackAfflictionTargetResult,
 } from "./domain/execute-power-attack-multiattack-affliction";
+export { executeSecondaryPowerAttackWithAffliction } from "./domain/execute-secondary-power-attack-affliction";
+export type {
+  SecondaryAfflictionRequest,
+  SecondaryPowerAttackWithAfflictionResult,
+} from "./domain/execute-secondary-power-attack-affliction";
 export {
   executePowerAttackWithAffliction,
   executeHomingPowerAttackWithAffliction,

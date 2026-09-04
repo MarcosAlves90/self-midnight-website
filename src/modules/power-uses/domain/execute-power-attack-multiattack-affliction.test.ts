@@ -5,7 +5,7 @@ import {
   createEncounterState,
 } from "../../encounter-state";
 import { createSessionState, type SessionState } from "../../session-state";
-import type { Effect, Power } from "../../powers";
+import type { Effect, ModifierInstance, Power } from "../../powers";
 import {
   executePowerMultiattackWithAffliction,
   type PowerMultiattackAfflictionRequest,
@@ -51,6 +51,25 @@ const power: Power = {
   },
 };
 
+const secondaryPower: Power = {
+  ...power,
+  id: "secondary-affliction-multiattack-power",
+  modifiers: [
+    ...power.modifiers,
+    {
+      id: "secondary-effect-1",
+      modifierId: "efeito-secundario",
+      modifier: {
+        id: "efeito-secundario",
+        name: "Efeito Secundário",
+        type: "extra",
+        costPerRank: 1,
+        description: "Repete o efeito no turno seguinte.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -85,7 +104,9 @@ function sessionForTargets(): SessionState {
   };
 }
 
-function request(): PowerMultiattackAfflictionRequest {
+function request(
+  overrides: Partial<PowerMultiattackAfflictionRequest> = {},
+): PowerMultiattackAfflictionRequest {
   return {
     power,
     actorId: "hero-1",
@@ -105,6 +126,7 @@ function request(): PowerMultiattackAfflictionRequest {
         conditionInstanceIdPrefix: "multi-2",
       },
     ],
+    ...overrides,
   };
 }
 
@@ -160,6 +182,33 @@ describe("executePowerMultiattackWithAffliction", () => {
     expect(result.action.type).toBe("spend-action");
   });
 
+  it("emits one full-rank Affliction Secondary Effect schedule per hit", () => {
+    const result = executePowerMultiattackWithAffliction(
+      createStartedEncounter(),
+      sessionForTargets(),
+      request({ power: secondaryPower }),
+      vi
+        .fn()
+        .mockReturnValueOnce(12)
+        .mockReturnValueOnce(12)
+        .mockReturnValueOnce(10)
+        .mockReturnValueOnce(10),
+    );
+
+    expect(
+      result.attacks.map((target) => target.secondaryEffect?.save),
+    ).toEqual(["vontade", "vontade"]);
+    expect(
+      result.secondaryAfflictions.map((secondary) => secondary.initialTurnKey),
+    ).toEqual(["1:hero-1", "1:hero-1"]);
+    expect(
+      result.secondaryAfflictions.map(
+        (secondary) => secondary.stages[0].condition.id,
+      ),
+    ).toEqual(["multi-1:degree-1", "multi-2:degree-1"]);
+    expect(result.secondaryAfflictions).toHaveLength(2);
+  });
+
   it("keeps a miss independent from the hit and its resistance", () => {
     const rollD20 = vi
       .fn()
@@ -170,7 +219,7 @@ describe("executePowerMultiattackWithAffliction", () => {
     const result = executePowerMultiattackWithAffliction(
       createStartedEncounter(),
       sessionForTargets(),
-      request(),
+      request({ power: secondaryPower }),
       rollD20,
     );
 
@@ -183,6 +232,9 @@ describe("executePowerMultiattackWithAffliction", () => {
     expect(result.session.participants["villain-2"].conditions).toEqual([
       expect.objectContaining({ id: "multi-2:degree-2" }),
     ]);
+    expect(result.attacks[0].secondaryEffect).toBeUndefined();
+    expect(result.secondaryAfflictions).toHaveLength(1);
+    expect(result.secondaryAfflictions[0].use.targetId).toBe("villain-2");
   });
 
   it("does not mutate the session input while chaining target events", () => {

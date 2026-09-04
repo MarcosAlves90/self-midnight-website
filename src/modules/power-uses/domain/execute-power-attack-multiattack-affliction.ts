@@ -26,10 +26,12 @@ import {
   type PowerAfflictionAttackContext,
   type PowerAttackWithAfflictionRequest,
 } from "./execute-power-attack-affliction";
+import type { SecondaryAfflictionRequest } from "./execute-secondary-power-attack-affliction";
 import { hasPowerModifier } from "./power-object-target";
 
 const PROGRESSIVE_MODIFIER_ID = "progressiva";
 const CONCENTRATION_MODIFIER_ID = "concentracao";
+const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
 export interface PowerMultiattackAfflictionTarget extends PowerMultiattackTarget {
   resistanceModifiers: readonly CheckModifier[];
@@ -50,6 +52,7 @@ export interface PowerMultiattackAfflictionTargetResult {
   resistance: SavingThrowResolution | null;
   stages: readonly AfflictionStage[];
   application: AfflictionStageResult | null;
+  secondaryEffect?: SecondaryAfflictionRequest;
   events: readonly SessionEvent[];
 }
 
@@ -59,6 +62,7 @@ export interface PowerMultiattackAfflictionResult {
   encounter: EncounterState;
   session: SessionState;
   events: readonly SessionEvent[];
+  secondaryAfflictions: readonly SecondaryAfflictionRequest[];
   action: ReturnType<typeof executePowerMultiattack>["action"];
 }
 
@@ -244,6 +248,42 @@ function createMissResult(
   };
 }
 
+function createSecondaryEffect(
+  request: PowerMultiattackAfflictionRequest,
+  target: PowerMultiattackAfflictionTarget,
+  stagePlan: ReturnType<typeof createAfflictionStages>,
+  initialTurnKey: string,
+): SecondaryAfflictionRequest | undefined {
+  if (
+    !hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      SECONDARY_EFFECT_MODIFIER_ID,
+    )
+  ) {
+    return undefined;
+  }
+
+  return {
+    use: {
+      power: request.power,
+      actorId: request.actorId,
+      targetId: target.targetId,
+      rule: request.rule,
+      modifiers: request.modifiers,
+      targetDefense: target.targetDefense,
+    },
+    resistanceModifiers: target.resistanceModifiers,
+    conditionInstanceIdPrefix: target.conditionInstanceIdPrefix,
+    ...(target.targetCharacter === undefined
+      ? {}
+      : { targetCharacter: target.targetCharacter }),
+    save: stagePlan.save,
+    stages: stagePlan.stages,
+    initialTurnKey,
+  };
+}
+
 export function executePowerMultiattackWithAffliction(
   encounter: EncounterState,
   session: SessionState,
@@ -264,8 +304,10 @@ export function executePowerMultiattackWithAffliction(
     toAttackRequest(request),
     rollD20,
   );
+  const initialTurnKey = `${multiattack.encounter.round}:${request.actorId}`;
   let currentSession = session;
   const targetResults: PowerMultiattackAfflictionTargetResult[] = [];
+  const secondaryAfflictions: SecondaryAfflictionRequest[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of multiattack.attacks.entries()) {
@@ -275,6 +317,15 @@ export function executePowerMultiattackWithAffliction(
       targetResults.push(createMissResult(attack, stagePlan.stages));
       continue;
     }
+
+    const secondaryEffect = createSecondaryEffect(
+      request,
+      target,
+      stagePlan,
+      initialTurnKey,
+    );
+    if (secondaryEffect !== undefined)
+      secondaryAfflictions.push(secondaryEffect);
 
     const afflictionRequest = toAfflictionRequest(request, target, attack);
     const resolution = resolvePowerAfflictionAfterHit({
@@ -293,6 +344,7 @@ export function executePowerMultiattackWithAffliction(
       resistance: resolution.resistance,
       stages: stagePlan.stages,
       application: resolution.application,
+      ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
       events: resolution.events,
     });
   }
@@ -303,6 +355,7 @@ export function executePowerMultiattackWithAffliction(
     encounter: multiattack.encounter,
     session: currentSession,
     events,
+    secondaryAfflictions,
     action: multiattack.action,
   };
 }

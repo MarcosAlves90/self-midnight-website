@@ -5,12 +5,14 @@ import {
   createEncounterState,
 } from "../../encounter-state";
 import type { Effect, ModifierInstance, Power } from "../../powers";
-import type {
-  AfflictionRecoverySaveRequest,
-  ProgressiveAfflictionSaveRequest,
+import {
+  createAfflictionStages,
+  type AfflictionRecoverySaveRequest,
+  type ProgressiveAfflictionSaveRequest,
 } from "../../power-uses/domain/execute-power-saving-affliction";
 import type { PowerHomingAttackRequest } from "../../power-uses/domain/execute-power-attack";
 import type { PowerHomingDamageResistanceRequest } from "../../power-uses/domain/execute-power-attack-damage-resistance";
+import type { SecondaryAfflictionRequest } from "../../power-uses/domain/execute-secondary-power-attack-affliction";
 import type { PowerHomingWeakenRequest } from "../../power-uses/domain/execute-power-attack-weaken";
 import type { ProgressivePowerWeakenRequest } from "../../power-uses/domain/execute-power-attack-weaken";
 import type { ProgressiveSimultaneousPowerWeakenRequest } from "../../power-uses/domain/execute-progressive-simultaneous-weaken";
@@ -63,6 +65,25 @@ const recoveryPower: Power = {
   id: "recovery-power",
   name: "Laço recuperável",
   modifiers: [],
+};
+
+const secondaryAfflictionPower: Power = {
+  ...recoveryPower,
+  id: "secondary-affliction-power",
+  name: "Laço secundário",
+  modifiers: [
+    {
+      id: "secondary-effect-1",
+      modifierId: "efeito-secundario",
+      modifier: {
+        id: "efeito-secundario",
+        name: "Efeito Secundário",
+        type: "extra",
+        costPerRank: 1,
+        description: "Repete o efeito no turno seguinte.",
+      },
+    } satisfies ModifierInstance,
+  ],
 };
 
 const secondaryDamageEffect: Effect = {
@@ -458,6 +479,31 @@ function secondaryDamageResistanceRequest() {
   };
 }
 
+function secondaryAfflictionRequest(): SecondaryAfflictionRequest {
+  const stages = createAfflictionStages(
+    secondaryAfflictionPower,
+    "aflicao",
+    "bob",
+    "secondary-affliction-1",
+  );
+
+  return {
+    use: {
+      power: secondaryAfflictionPower,
+      actorId: "alice",
+      targetId: "bob",
+      rule: { effectId: "aflicao", actionType: "standard" },
+      modifiers: [],
+      targetDefense: { label: "Esquiva", value: 15, kind: "defesa" },
+    },
+    resistanceModifiers: [],
+    conditionInstanceIdPrefix: "secondary-affliction-1",
+    save: stages.save,
+    stages: stages.stages,
+    initialTurnKey: "1:alice",
+  };
+}
+
 function createSessionWithRecoveryAffliction(targetId = "alice") {
   return applySessionEvent(createSessionState(), {
     type: "apply-condition",
@@ -513,6 +559,33 @@ describe("advanceEncounterTurn", () => {
     expect(result.encounter.actionsByParticipant).toEqual(
       encounter.actionsByParticipant,
     );
+  });
+
+  it("runs Secondary Affliction resistance for the attacker whose turn ended", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithParticipants();
+    const actionBudgets = structuredClone(encounter.actionsByParticipant);
+    const roller = vi.fn(() => 10);
+
+    const result = advanceEncounterTurn(encounter, session, {
+      secondaryAfflictionResistances: {
+        alice: [secondaryAfflictionRequest()],
+      },
+      rollSecondaryAffliction: roller,
+    } as never);
+
+    expect(result.secondaryAfflictionResistances).toHaveLength(1);
+    expect(result.secondaryAfflictionResistances[0].resistance.outcome).toBe(
+      "failed",
+    );
+    expect(result.session.participants.bob.conditions).toEqual([
+      expect.objectContaining({
+        id: "secondary-affliction-1:degree-2",
+        conditionId: "atordoado",
+      }),
+    ]);
+    expect(roller).toHaveBeenCalledTimes(1);
+    expect(result.encounter.actionsByParticipant).toEqual(actionBudgets);
   });
 
   it("applies pending fatigue at the participant's next turn", () => {
