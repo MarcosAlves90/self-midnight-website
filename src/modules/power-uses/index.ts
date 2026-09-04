@@ -131,6 +131,19 @@ export type {
   SecondaryPowerAttackWithWeakenResult,
   SecondaryWeakenRequest,
 } from "./domain/execute-secondary-power-attack-weaken";
+export {
+  consumeSecondaryEffectSchedules,
+  createSecondaryEffectSchedule,
+  enqueueSecondaryEffectSchedules,
+  validateSecondaryEffectSchedule,
+  validateSecondaryEffectScheduleState,
+} from "./domain/secondary-effect-schedule";
+export type {
+  SecondaryEffectKind,
+  SecondaryEffectSchedule,
+  SecondaryEffectScheduleConsumption,
+  SecondaryEffectScheduleState,
+} from "./domain/secondary-effect-schedule";
 export { executePowerAttackWithSimultaneousWeaken } from "./domain/execute-power-attack-simultaneous-weaken";
 export type {
   SimultaneousPowerAttackWithWeakenRequest,
