@@ -31,6 +31,11 @@ import {
   type PowerHomingAttackRequest,
 } from "../../power-uses/domain/execute-power-attack";
 import {
+  executeHomingPowerAttackWithDamageResistance,
+  type PowerAttackWithDamageResistanceResult,
+  type PowerHomingDamageResistanceRequest,
+} from "../../power-uses/domain/execute-power-attack-damage-resistance";
+import {
   executeSecondaryPowerAttackWithDamageResistance,
   type SecondaryPowerAttackWithDamageResistanceResult,
 } from "../../power-uses/domain/execute-secondary-power-attack-damage-resistance";
@@ -75,6 +80,12 @@ export interface AdvanceEncounterTurnOptions {
     Record<string, readonly PowerHomingAttackRequest[]>
   >;
   rollHomingPowerAttack?: (request: PowerHomingAttackRequest) => number;
+  homingDamageResistances?: Readonly<
+    Record<string, readonly PowerHomingDamageResistanceRequest[]>
+  >;
+  rollHomingDamageResistance?: (
+    request: PowerHomingDamageResistanceRequest,
+  ) => number;
 }
 
 export interface AdvanceEncounterTurnResult {
@@ -90,6 +101,7 @@ export interface AdvanceEncounterTurnResult {
   afflictionRecoverySaves: readonly AfflictionRecoverySaveResult[];
   secondaryDamageResistances: readonly SecondaryPowerAttackWithDamageResistanceResult[];
   homingPowerAttacks: readonly PowerAttackUseResult[];
+  homingDamageResistances: readonly PowerAttackWithDamageResistanceResult[];
 }
 
 function getPendingFatigue(
@@ -215,6 +227,21 @@ function validateOptions(
     typeof options.rollHomingPowerAttack !== "function"
   ) {
     throw new Error("homing attack roller must be a function");
+  }
+
+  if (
+    options.homingDamageResistances !== undefined &&
+    (typeof options.homingDamageResistances !== "object" ||
+      options.homingDamageResistances === null ||
+      Array.isArray(options.homingDamageResistances))
+  ) {
+    throw new Error("homing damage resistance schedule must be an object");
+  }
+  if (
+    options.rollHomingDamageResistance !== undefined &&
+    typeof options.rollHomingDamageResistance !== "function"
+  ) {
+    throw new Error("homing damage resistance roller must be a function");
   }
 
   for (const [participantId, modifiers] of Object.entries(
@@ -400,6 +427,64 @@ function validateOptions(
       ) {
         throw new Error(
           "homing scheduled attempts remaining must be a positive integer",
+        );
+      }
+    }
+  }
+
+  for (const [participantId, requests] of Object.entries(
+    options.homingDamageResistances ?? {},
+  )) {
+    assertNonEmpty(
+      participantId,
+      "homing damage resistance scheduled participant id must not be empty",
+    );
+    if (!Array.isArray(requests)) {
+      throw new Error("homing damage resistance requests must be a list");
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        encounter.participants,
+        participantId,
+      )
+    ) {
+      throw new Error(
+        "homing damage resistance scheduled participant must exist in encounter",
+      );
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(session.participants, participantId)
+    ) {
+      throw new Error(
+        "homing damage resistance scheduled participant must exist in session",
+      );
+    }
+    for (const request of requests) {
+      if (
+        typeof request !== "object" ||
+        request === null ||
+        typeof request.use !== "object" ||
+        request.use === null ||
+        typeof request.use.use !== "object" ||
+        request.use.use === null
+      ) {
+        throw new Error("homing damage resistance request must be an object");
+      }
+      if (request.use.use.actorId !== participantId) {
+        throw new Error(
+          "homing damage resistance schedule actor must match participant key",
+        );
+      }
+      assertNonEmpty(
+        request.nextTurnKey,
+        "homing damage resistance scheduled next turn key must not be empty",
+      );
+      if (
+        !Number.isInteger(request.attemptsRemaining) ||
+        request.attemptsRemaining <= 0
+      ) {
+        throw new Error(
+          "homing damage resistance scheduled attempts remaining must be a positive integer",
         );
       }
     }
@@ -636,6 +721,24 @@ export function advanceEncounterTurn(
     homingPowerAttacks.push(result);
   }
 
+  const homingDamageResistances: PowerAttackWithDamageResistanceResult[] = [];
+  const rollHomingDamageResistance = options?.rollHomingDamageResistance;
+  for (const request of options?.homingDamageResistances?.[
+    activeParticipantId
+  ] ?? []) {
+    const result = executeHomingPowerAttackWithDamageResistance(
+      nextEncounter,
+      nextSession,
+      request,
+      rollHomingDamageResistance === undefined
+        ? undefined
+        : () => rollHomingDamageResistance(request),
+    );
+    nextEncounter = result.encounter;
+    nextSession = result.session;
+    homingDamageResistances.push(result);
+  }
+
   const afflictionRecoverySaves: AfflictionRecoverySaveResult[] = [];
   if (endingParticipantId !== null) {
     const rollAfflictionRecovery = options?.rollAfflictionRecovery;
@@ -759,5 +862,6 @@ export function advanceEncounterTurn(
     afflictionRecoverySaves,
     secondaryDamageResistances,
     homingPowerAttacks,
+    homingDamageResistances,
   };
 }

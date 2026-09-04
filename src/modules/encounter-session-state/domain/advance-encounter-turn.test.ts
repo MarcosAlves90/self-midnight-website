@@ -10,6 +10,7 @@ import type {
   ProgressiveAfflictionSaveRequest,
 } from "../../power-uses/domain/execute-power-saving-affliction";
 import type { PowerHomingAttackRequest } from "../../power-uses/domain/execute-power-attack";
+import type { PowerHomingDamageResistanceRequest } from "../../power-uses/domain/execute-power-attack-damage-resistance";
 import type { ProgressivePowerWeakenRequest } from "../../power-uses/domain/execute-power-attack-weaken";
 import type { ProgressiveSimultaneousPowerWeakenRequest } from "../../power-uses/domain/execute-progressive-simultaneous-weaken";
 import { applySessionEvent, createSessionState } from "../../session-state";
@@ -194,6 +195,19 @@ const homingPower: Power = {
   ],
 };
 
+const homingDamagePower: Power = {
+  ...homingPower,
+  id: "homing-damage-power-1",
+  name: "Rajada teleguiada de dano",
+  effects: [
+    {
+      ...homingPower.effects[0],
+      id: "dano",
+      name: "Dano",
+    },
+  ],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -321,6 +335,24 @@ function homingRequest(): PowerHomingAttackRequest {
       rule: { effectId: "ranged-strike-1", actionType: "standard" },
       modifiers: [],
       targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+    },
+    attemptsRemaining: 1,
+    nextTurnKey: "1:bob",
+  };
+}
+
+function homingDamageRequest(): PowerHomingDamageResistanceRequest {
+  return {
+    use: {
+      use: {
+        power: homingDamagePower,
+        actorId: "bob",
+        targetId: "alice",
+        rule: { effectId: "dano", actionType: "standard" },
+        modifiers: [],
+        targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+      },
+      resistanceModifiers: [],
     },
     attemptsRemaining: 1,
     nextTurnKey: "1:bob",
@@ -819,5 +851,40 @@ describe("advanceEncounterTurn", () => {
       move: 1,
       free: 1,
     });
+  });
+
+  it("runs a scheduled Homing Damage retry and propagates its session consequences", () => {
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(9);
+    const result = advanceEncounterTurn(
+      createStartedEncounter(),
+      createSessionWithParticipants(),
+      {
+        homingDamageResistances: { bob: [homingDamageRequest()] },
+        rollHomingDamageResistance: roller,
+      },
+    );
+
+    expect(result.activeParticipantId).toBe("bob");
+    expect(result.homingDamageResistances).toHaveLength(1);
+    expect(result.homingDamageResistances[0].attack.execution.action).toEqual({
+      type: "spend-action",
+      participantId: "bob",
+      actionType: "free",
+    });
+    expect(result.homingDamageResistances[0].resistance?.outcome).toBe(
+      "failed",
+    );
+    expect(result.session.participants.alice.conditions).toMatchObject([
+      { conditionId: "abatido" },
+    ]);
+    expect(result.encounter.actionsByParticipant.bob).toEqual({
+      standard: 1,
+      move: 1,
+      free: 1,
+    });
+    expect(roller).toHaveBeenCalledWith(homingDamageRequest());
   });
 });
