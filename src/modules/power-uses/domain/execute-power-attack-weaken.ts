@@ -28,6 +28,11 @@ import {
   hasPowerModifier,
 } from "./power-object-target";
 import { getMultiattackResistanceBonus } from "./multiattack-resolution";
+import type { SecondaryWeakenRequest } from "./execute-secondary-power-attack-weaken";
+import {
+  createSecondaryEffectSchedule,
+  type SecondaryEffectSchedule,
+} from "./secondary-effect-schedule";
 import {
   getWeakenDifficulty,
   getWeakenEffectiveRank,
@@ -87,6 +92,8 @@ export interface PowerAttackWithWeakenResult {
   weakenedTrait: WeakenedTrait | null;
   lostPoints: number;
   status: PowerAttackWithWeakenStatus;
+  secondaryEffect?: SecondaryWeakenRequest;
+  secondaryEffectSchedule?: SecondaryEffectSchedule & { kind: "weaken" };
   homing?: PowerHomingWeakenRequest;
   session: SessionState;
   events: readonly SessionEvent[];
@@ -177,6 +184,31 @@ function createHomingWeakenRetry(
     use: request,
     attemptsRemaining: attack.homing.attemptsRemaining,
     nextTurnKey: attack.homing.nextTurnKey,
+  };
+}
+
+function createSecondaryEffect(
+  request: PowerAttackWithWeakenRequest,
+  attack: PowerAttackUseResult,
+): SecondaryWeakenRequest | undefined {
+  if (
+    !hasPowerModifier(
+      request.use.power,
+      request.use.rule.effectId,
+      "efeito-secundario",
+    )
+  ) {
+    return undefined;
+  }
+
+  return {
+    use: request.use,
+    traitId: request.traitId,
+    resistanceModifiers: request.resistanceModifiers,
+    ...(request.targetIsInsubstantial === undefined
+      ? {}
+      : { targetIsInsubstantial: request.targetIsInsubstantial }),
+    initialTurnKey: `${attack.execution.encounter.round}:${request.use.actorId}`,
   };
 }
 
@@ -445,11 +477,21 @@ export function executePowerAttackWithWeaken(
     resistanceDifficultyBonus: multiattackResistanceBonus,
     rollD20,
   });
+  const secondaryEffect = createSecondaryEffect(request, attack);
 
   return {
     request,
     attack,
     ...resolution,
+    ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
+    ...(secondaryEffect === undefined
+      ? {}
+      : {
+          secondaryEffectSchedule: createSecondaryEffectSchedule(
+            "weaken",
+            secondaryEffect,
+          ),
+        }),
   };
 }
 

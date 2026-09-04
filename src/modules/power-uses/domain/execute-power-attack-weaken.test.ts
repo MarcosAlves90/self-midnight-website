@@ -220,6 +220,30 @@ const homingWeakenPowerWithTwoApplications: Power = {
   ],
 };
 
+const secondaryEffectModifier: ModifierInstance = {
+  id: "secondary-effect-1",
+  modifierId: "efeito-secundario",
+  modifier: {
+    id: "efeito-secundario",
+    name: "Efeito Secundário",
+    type: "extra",
+    costPerRank: 1,
+    description: "Repete o efeito na rodada seguinte.",
+  },
+};
+
+const secondaryPower: Power = {
+  ...power,
+  id: "secondary-weaken-power-1",
+  modifiers: [secondaryEffectModifier],
+};
+
+const homingSecondaryWeakenPower: Power = {
+  ...homingWeakenPower,
+  id: "homing-secondary-weaken-power-1",
+  modifiers: [...homingWeakenPower.modifiers, secondaryEffectModifier],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -273,6 +297,20 @@ function homingWeakenRequest(): PowerAttackWithWeakenRequest {
   return {
     ...current,
     use: { ...current.use, power: homingWeakenPower },
+  };
+}
+
+function secondaryRequest(): PowerAttackWithWeakenRequest {
+  return {
+    ...request(),
+    use: { ...request().use, power: secondaryPower },
+  };
+}
+
+function homingSecondaryWeakenRequest(): PowerAttackWithWeakenRequest {
+  return {
+    ...request(),
+    use: { ...request().use, power: homingSecondaryWeakenPower },
   };
 }
 
@@ -330,6 +368,41 @@ describe("executePowerAttackWithWeaken", () => {
     expect(result.lostPoints).toBe(3);
   });
 
+  it("exposes a Secondary Weaken request and schedule after a hit", () => {
+    const rollD20 = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(12);
+
+    const result = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      secondaryRequest(),
+      rollD20,
+    );
+
+    expect(result.secondaryEffect).toMatchObject({
+      initialTurnKey: "1:hero-1",
+      traitId: "forca",
+    });
+    expect(result.secondaryEffectSchedule).toMatchObject({
+      kind: "weaken",
+      dueTurnKey: "2:hero-1",
+    });
+    expect(result.secondaryEffectSchedule?.request).toBe(
+      result.secondaryEffect,
+    );
+  });
+
+  it("does not expose a Secondary Weaken schedule after a miss", () => {
+    const result = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      secondaryRequest(),
+      () => 1,
+    );
+
+    expect(result.secondaryEffect).toBeUndefined();
+    expect(result.secondaryEffectSchedule).toBeUndefined();
+  });
+
   it("preserves the full Weaken request in a Homing retry after a miss", () => {
     const result = executePowerAttackWithWeaken(
       createStartedEncounter(),
@@ -370,6 +443,22 @@ describe("executePowerAttackWithWeaken", () => {
       }),
     );
     expect(result.homing).toBeUndefined();
+  });
+
+  it("carries Secondary Weaken through a Homing hit", () => {
+    const result = executeHomingPowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      {
+        use: homingSecondaryWeakenRequest(),
+        attemptsRemaining: 1,
+        nextTurnKey: "1:hero-1",
+      },
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(12),
+    );
+
+    expect(result.secondaryEffect).toBeDefined();
+    expect(result.secondaryEffectSchedule?.dueTurnKey).toBe("2:hero-1");
   });
 
   it("adds two to Weaken resistance DC at attack degree two", () => {
