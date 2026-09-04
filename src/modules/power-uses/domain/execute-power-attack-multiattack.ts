@@ -1,0 +1,265 @@
+import type { D20Roller } from "../../check-resolution";
+import {
+  resolveAttack,
+  resolveDefenselessAttack,
+  type AttackResolution,
+  type AttackTarget,
+} from "../../combat-resolution";
+import {
+  executePowerAttack,
+  type PowerAttackUseRequest,
+} from "./execute-power-attack";
+import { countModifierApplications, type Power } from "../../powers";
+import type { EncounterEvent, EncounterState } from "../../encounter-state";
+
+const HOMING_MODIFIER_ID = "teleguiado";
+
+export interface PowerMultiattackTarget {
+  targetId: string;
+  targetDefense: AttackTarget;
+}
+
+export interface PowerMultiattackUseRequest extends Omit<
+  PowerAttackUseRequest,
+  "targetId" | "targetDefense"
+> {
+  targets: readonly PowerMultiattackTarget[];
+}
+
+export interface PowerMultiattackAttackResult {
+  targetId: string;
+  resolution: AttackResolution;
+  criticalHit: boolean;
+}
+
+export interface PowerMultiattackUseResult {
+  request: PowerMultiattackUseRequest;
+  attacks: readonly PowerMultiattackAttackResult[];
+  encounter: EncounterState;
+  action: EncounterEvent;
+}
+
+function assertNonEmpty(value: unknown, message: string): void {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+}
+
+function assertOwnProperties(
+  value: object,
+  fields: readonly string[],
+  message: string,
+): void {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
+    throw new Error(message);
+  }
+}
+
+function validateTarget(target: PowerMultiattackTarget): void {
+  if (typeof target !== "object" || target === null) {
+    throw new Error("multiattack target must be an object");
+  }
+  assertOwnProperties(
+    target,
+    ["targetId", "targetDefense"],
+    "multiattack target fields must be own properties",
+  );
+  assertNonEmpty(target.targetId, "multiattack target id must not be empty");
+  if (
+    typeof target.targetDefense !== "object" ||
+    target.targetDefense === null
+  ) {
+    throw new Error("multiattack target defense must be an object");
+  }
+  assertOwnProperties(
+    target.targetDefense,
+    ["label", "value", "kind"],
+    "target fields must be own properties",
+  );
+  assertNonEmpty(
+    target.targetDefense.label,
+    "target label must be a non-empty string",
+  );
+  if (!Number.isFinite(target.targetDefense.value)) {
+    throw new Error("target value must be finite");
+  }
+  if (target.targetDefense.kind !== "defesa") {
+    throw new Error("attack target must be a defense");
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(
+      target.targetDefense,
+      "defenseless",
+    ) &&
+    "defenseless" in target.targetDefense
+  ) {
+    throw new Error("target fields must be own properties");
+  }
+  if (
+    target.targetDefense.defenseless !== undefined &&
+    typeof target.targetDefense.defenseless !== "boolean"
+  ) {
+    throw new Error("target defenseless flag must be boolean");
+  }
+}
+
+function validateRequest(request: PowerMultiattackUseRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("multiattack request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["power", "actorId", "rule", "modifiers", "targets"],
+    "multiattack request fields must be own properties",
+  );
+  assertNonEmpty(request.actorId, "multiattack actor id must not be empty");
+  if (typeof request.power !== "object" || request.power === null) {
+    throw new Error("multiattack power must be an object");
+  }
+  if (!Array.isArray(request.power.modifiers)) {
+    throw new Error("multiattack power modifiers must be a list");
+  }
+  if (!Array.isArray(request.modifiers)) {
+    throw new Error("multiattack modifiers must be a list");
+  }
+  if (typeof request.rule !== "object" || request.rule === null) {
+    throw new Error("multiattack rule must be an object");
+  }
+  if (request.rule.actionType !== "standard") {
+    throw new Error("multiattack multiple targets requires standard action");
+  }
+  if (
+    request.rule.reactionTrigger !== undefined ||
+    request.rule.reactionTriggerId !== undefined
+  ) {
+    throw new Error("multiattack multiple targets does not support reaction");
+  }
+  if (
+    countModifierApplications(
+      request.power.modifiers,
+      request.rule.effectId,
+      "multiataque",
+    ) === 0
+  ) {
+    throw new Error("multiattack requires multiataque modifier");
+  }
+  if (
+    countModifierApplications(
+      request.power.modifiers,
+      request.rule.effectId,
+      HOMING_MODIFIER_ID,
+    ) > 0
+  ) {
+    throw new Error("multiattack multiple targets does not support homing");
+  }
+  if (!Array.isArray(request.targets) || request.targets.length < 2) {
+    throw new Error("multiattack requires at least two targets");
+  }
+  const targetIds = new Set<string>();
+  for (const target of request.targets) {
+    validateTarget(target);
+    if (targetIds.has(target.targetId)) {
+      throw new Error("multiattack target ids must be unique");
+    }
+    targetIds.add(target.targetId);
+  }
+}
+
+function createTargetUse(
+  request: PowerMultiattackUseRequest,
+  target: PowerMultiattackTarget,
+): PowerAttackUseRequest {
+  return {
+    power: request.power,
+    actorId: request.actorId,
+    targetId: target.targetId,
+    rule: request.rule,
+    modifiers: [
+      ...request.modifiers,
+      { label: "Multiattack", value: -request.targets.length },
+    ],
+    targetDefense: target.targetDefense,
+  };
+}
+
+function isConfirmedNaturalCritical(resolution: AttackResolution): boolean {
+  return (
+    resolution.check.naturalResult === "attack-threat" &&
+    resolution.check.total >= resolution.check.request.target.value
+  );
+}
+
+function resolveAdditionalTarget(
+  use: PowerAttackUseRequest,
+  rollD20: D20Roller | undefined,
+): PowerMultiattackAttackResult {
+  const defenselessMode =
+    use.rule.defenselessMode ??
+    (use.targetDefense.defenseless === true ? "normal" : undefined);
+  const defenseless =
+    defenselessMode === undefined
+      ? undefined
+      : resolveDefenselessAttack(
+          {
+            attack: {
+              attackerId: use.actorId,
+              targetId: use.targetId,
+              effectId: use.rule.effectId,
+              modifiers: use.modifiers,
+              targetDefense: use.targetDefense,
+            },
+            mode: defenselessMode,
+          },
+          rollD20,
+        );
+  const resolution =
+    defenseless?.attack ??
+    resolveAttack(
+      {
+        attackerId: use.actorId,
+        targetId: use.targetId,
+        effectId: use.rule.effectId,
+        modifiers: use.modifiers,
+        targetDefense: use.targetDefense,
+      },
+      rollD20,
+    );
+  return {
+    targetId: use.targetId,
+    resolution,
+    criticalHit:
+      (defenseless?.criticalHit ?? false) ||
+      isConfirmedNaturalCritical(resolution),
+  };
+}
+
+export function executePowerMultiattack(
+  encounter: EncounterState,
+  request: PowerMultiattackUseRequest,
+  rollD20?: D20Roller,
+): PowerMultiattackUseResult {
+  validateRequest(request);
+  const [firstTarget, ...additionalTargets] = request.targets;
+  const firstUse = createTargetUse(request, firstTarget);
+  const first = executePowerAttack(encounter, firstUse, rollD20);
+  const attacks: PowerMultiattackAttackResult[] = [
+    {
+      targetId: first.request.targetId,
+      resolution: first.execution.resolution,
+      criticalHit: first.execution.criticalHit,
+    },
+  ];
+  for (const target of additionalTargets) {
+    attacks.push(
+      resolveAdditionalTarget(createTargetUse(request, target), rollD20),
+    );
+  }
+  return {
+    request,
+    attacks,
+    encounter: first.execution.encounter,
+    action: first.execution.action,
+  };
+}

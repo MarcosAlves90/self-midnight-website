@@ -1,0 +1,231 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "../../encounter-state";
+import type { ModifierInstance, Power } from "../../powers";
+import {
+  executePowerMultiattack,
+  type PowerMultiattackUseRequest,
+} from "./execute-power-attack-multiattack";
+
+const power: Power = {
+  id: "multiattack-power-1",
+  name: "Rajada múltipla",
+  effects: [
+    {
+      id: "dano",
+      name: "Dano",
+      baseCost: 1,
+      description: "Dano físico",
+      category: "ataque",
+      action: "padrao",
+      range: "distancia",
+      duration: "instantaneo",
+    },
+  ],
+  rank: 5,
+  descriptors: [],
+  modifiers: [
+    {
+      id: "multiattack-1",
+      modifierId: "multiataque",
+      modifier: {
+        id: "multiataque",
+        name: "Multiataque",
+        type: "extra",
+        costPerRank: 1,
+        description: "Atinge múltiplos alvos.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
+function createStartedEncounter() {
+  let encounter = createEncounterState("encounter-1");
+  for (const participant of [
+    { id: "hero-1", label: "Herói", initiative: 10 },
+    { id: "villain-1", label: "Vilão 1", initiative: 5 },
+    { id: "villain-2", label: "Vilão 2", initiative: 1 },
+  ]) {
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-participant",
+      participant,
+    }).state;
+  }
+  return applyEncounterEvent(encounter, { type: "start-encounter" }).state;
+}
+
+function target(targetId: string, value = 10) {
+  return {
+    targetId,
+    targetDefense: { label: "Esquiva", value, kind: "defesa" as const },
+  };
+}
+
+function request(
+  overrides: Partial<PowerMultiattackUseRequest> = {},
+): PowerMultiattackUseRequest {
+  return {
+    power,
+    actorId: "hero-1",
+    rule: { effectId: "dano", actionType: "standard" },
+    modifiers: [],
+    targets: [target("villain-1"), target("villain-2")],
+    ...overrides,
+  };
+}
+
+const invalidCases: Array<
+  [string, Partial<PowerMultiattackUseRequest>, string]
+> = [
+  [
+    "missing Multiattack",
+    { power: { ...power, modifiers: [] } },
+    "multiattack",
+  ],
+  ["one target", { targets: [target("villain-1")] }, "at least two targets"],
+  [
+    "duplicate targets",
+    { targets: [target("villain-1"), target("villain-1")] },
+    "target ids must be unique",
+  ],
+  [
+    "non-standard action",
+    { rule: { effectId: "dano", actionType: "free" } },
+    "requires standard action",
+  ],
+];
+
+describe("executePowerMultiattack", () => {
+  it("rolls once per target with the total-target penalty and one action", () => {
+    const encounter = createStartedEncounter();
+    const roller = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(15);
+
+    const result = executePowerMultiattack(encounter, request(), roller);
+
+    expect(result.attacks).toHaveLength(2);
+    expect(result.attacks[0].resolution.outcome).toBe("miss");
+    expect(result.attacks[1].resolution.outcome).toBe("hit");
+    expect(
+      result.attacks.map((attack) => attack.resolution.request.modifiers),
+    ).toEqual([
+      [{ label: "Multiattack", value: -2 }],
+      [{ label: "Multiattack", value: -2 }],
+    ]);
+    expect(roller).toHaveBeenCalledTimes(2);
+    expect(result.action).toEqual({
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "standard",
+    });
+    expect(result.encounter.actionsByParticipant["hero-1"]).toMatchObject({
+      standard: 0,
+      move: 1,
+      free: 1,
+    });
+  });
+
+  it("keeps rolling later targets after an earlier target misses", () => {
+    const result = executePowerMultiattack(
+      createStartedEncounter(),
+      request(),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20),
+    );
+
+    expect(result.attacks.map((attack) => attack.resolution.outcome)).toEqual([
+      "miss",
+      "hit",
+    ]);
+  });
+
+  it.each(invalidCases)(
+    "rejects %s before rolling",
+    (_label, overrides, message) => {
+      const roller = vi.fn(() => 15);
+
+      expect(() =>
+        executePowerMultiattack(
+          createStartedEncounter(),
+          request(overrides),
+          roller,
+        ),
+      ).toThrow(message);
+      expect(roller).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects an invalid target defense before consuming the action", () => {
+    const encounter = createStartedEncounter();
+    const before = structuredClone(encounter);
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerMultiattack(
+        encounter,
+        request({
+          targets: [
+            target("villain-1"),
+            {
+              targetId: "villain-2",
+              targetDefense: {
+                label: "Esquiva",
+                value: 10,
+                kind: "ataque" as never,
+              } as never,
+            },
+          ],
+        }),
+        roller,
+      ),
+    ).toThrow("attack target must be a defense");
+    expect(roller).not.toHaveBeenCalled();
+    expect(encounter).toEqual(before);
+  });
+
+  it("rejects an empty target id before rolling", () => {
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerMultiattack(
+        createStartedEncounter(),
+        request({ targets: [target(""), target("villain-2")] }),
+        roller,
+      ),
+    ).toThrow("multiattack target id must not be empty");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("rejects Homing composition until its multiple-target contract exists", () => {
+    const homingPower: Power = {
+      ...power,
+      id: "multiattack-homing-power-1",
+      modifiers: [
+        ...power.modifiers,
+        {
+          id: "homing-1",
+          modifierId: "teleguiado",
+          modifier: {
+            id: "teleguiado",
+            name: "Teleguiado",
+            type: "extra",
+            costPerRank: 1,
+            isFlat: true,
+            description: "Tenta novamente.",
+          },
+        } satisfies ModifierInstance,
+      ],
+    };
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerMultiattack(
+        createStartedEncounter(),
+        request({ power: homingPower }),
+        roller,
+      ),
+    ).toThrow("does not support homing");
+    expect(roller).not.toHaveBeenCalled();
+  });
+});

@@ -13,6 +13,13 @@ export {
   getMultiattackResistanceBonus,
   MULTIATTACK_MODIFIER_ID,
 } from "./domain/multiattack-resolution";
+export { executePowerMultiattack } from "./domain/execute-power-attack-multiattack";
+export type {
+  PowerMultiattackAttackResult,
+  PowerMultiattackTarget,
+  PowerMultiattackUseRequest,
+  PowerMultiattackUseResult,
+} from "./domain/execute-power-attack-multiattack";
 export {
   executePowerAttackWithConsequence,
   executePowerAttackWithConsequences,
