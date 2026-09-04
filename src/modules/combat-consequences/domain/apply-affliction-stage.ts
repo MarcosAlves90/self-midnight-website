@@ -22,6 +22,10 @@ export interface AfflictionStageResult {
   changed: boolean;
 }
 
+export interface AfflictionStageOptions {
+  cumulative?: boolean;
+}
+
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error(message);
@@ -33,7 +37,9 @@ function assertOwnProperties(
   fields: readonly string[],
   message: string,
 ): void {
-  if (fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))) {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
     throw new Error(message);
   }
 }
@@ -129,6 +135,27 @@ function validateStages(
   }
 }
 
+function validateOptions(options: AfflictionStageOptions): void {
+  if (typeof options !== "object" || options === null) {
+    throw new Error("affliction stage options must be an object");
+  }
+  if (
+    "cumulative" in options &&
+    !Object.prototype.hasOwnProperty.call(options, "cumulative")
+  ) {
+    throw new Error("affliction stage option fields must be own properties");
+  }
+  if (Object.keys(options).some((field) => field !== "cumulative")) {
+    throw new Error("affliction stage option fields must be own properties");
+  }
+  if (
+    options.cumulative !== undefined &&
+    typeof options.cumulative !== "boolean"
+  ) {
+    throw new Error("affliction stage cumulative option is invalid");
+  }
+}
+
 function selectStage(
   resolution: SavingThrowResolution,
   stages: readonly AfflictionStage[],
@@ -184,20 +211,37 @@ export function applyAfflictionStage(
   state: SessionState,
   resolution: SavingThrowResolution,
   stages: readonly AfflictionStage[],
+  options: AfflictionStageOptions = {},
 ): AfflictionStageResult {
   validateResolution(resolution);
   validateStages(stages, resolution.request.targetId);
+  validateOptions(options);
 
-  const stage = selectStage(resolution, stages);
-  if (stage === null) {
+  const selectedStage = selectStage(resolution, stages);
+  if (selectedStage === null) {
     return noOpResult(resolution, state);
   }
 
   const relatedConditions = getRelatedConditions(
     state,
     resolution.request.targetId,
-    stage.condition.source,
+    selectedStage.condition.source,
   );
+  const cumulativeFailureDegree =
+    Math.abs(resolution.check.degree) +
+    relatedConditions.reduce(
+      (total, condition) => total + getConditionStage(condition),
+      0,
+    );
+  const stage = options.cumulative
+    ? (stages.reduce<AfflictionStage | null>((selected, candidate) => {
+        return candidate.failureDegree <= cumulativeFailureDegree &&
+          (selected === null ||
+            candidate.failureDegree > selected.failureDegree)
+          ? candidate
+          : selected;
+      }, null) ?? selectedStage)
+    : selectedStage;
   const highestExistingStage = relatedConditions.reduce(
     (highest, condition) => Math.max(highest, getConditionStage(condition)),
     0,

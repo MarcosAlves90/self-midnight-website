@@ -36,6 +36,24 @@ const power: Power = {
   },
 };
 
+const cumulativePower: Power = {
+  ...power,
+  modifiers: [
+    {
+      id: "cumulativo-1",
+      modifierId: "cumulativo",
+      modifier: {
+        id: "cumulativo",
+        name: "Cumulativo",
+        type: "extra",
+        costPerRank: 1,
+        appliesTo: ["aflicao"],
+        description: "Soma graus de falha",
+      },
+    },
+  ],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -59,6 +77,31 @@ function request() {
       modifiers: [],
     },
     conditionInstanceIdPrefix: "use-1",
+  };
+}
+
+function sessionWithAfflictionStage(stage: number) {
+  return {
+    participants: {
+      "villain-1": {
+        conditions: [
+          {
+            id: `existing-stage-${stage}`,
+            participantId: "villain-1",
+            conditionId: stage === 1 ? "tonto" : "atordoado",
+            label: stage === 1 ? "Tonto" : "Atordoado",
+            components: ["condition"],
+            source: "power:power-1:effect:aflicao",
+            stage,
+          },
+        ],
+        damage: 0,
+        fatigue: 0,
+        heroPoints: 1,
+        extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+        temporaryModifiers: [],
+      },
+    },
   };
 }
 
@@ -158,5 +201,45 @@ describe("executePowerSavingThrowWithAffliction", () => {
 
     expect(power).toEqual(beforePower);
     expect(currentRequest).toEqual(beforeRequest);
+  });
+
+  it("sums the current failure with the same affliction when cumulative", () => {
+    const session = sessionWithAfflictionStage(1);
+
+    const result = executePowerSavingThrowWithAffliction(
+      createStartedEncounter(),
+      session,
+      { ...request(), use: { ...request().use, power: cumulativePower } },
+      () => 14,
+    );
+
+    expect(result.application.stage?.failureDegree).toBe(2);
+    expect(
+      result.application.state.participants["villain-1"].conditions,
+    ).toEqual([
+      expect.objectContaining({
+        conditionId: "atordoado",
+        stage: 2,
+      }),
+    ]);
+  });
+
+  it("does not activate cumulative semantics when the modifier targets another effect", () => {
+    const scopedPower: Power = {
+      ...cumulativePower,
+      modifiers: cumulativePower.modifiers.map((entry) => ({
+        ...entry,
+        modifier: { ...entry.modifier, appliesTo: ["dano"] },
+      })),
+    };
+    const result = executePowerSavingThrowWithAffliction(
+      createStartedEncounter(),
+      sessionWithAfflictionStage(1),
+      { ...request(), use: { ...request().use, power: scopedPower } },
+      () => 14,
+    );
+
+    expect(result.application.stage?.failureDegree).toBe(1);
+    expect(result.application.changed).toBe(false);
   });
 });

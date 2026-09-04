@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import { resolveSavingThrow } from "../../combat-resolution";
 import { applySessionEvent, createSessionState } from "../../session-state";
 import type { ConditionInstance } from "../../session-state";
-import { applyAfflictionStage, type AfflictionStage } from "./apply-affliction-stage";
+import {
+  applyAfflictionStage,
+  type AfflictionStage,
+} from "./apply-affliction-stage";
 
 const request = {
   attackerId: "villain-1",
@@ -39,19 +42,22 @@ describe("affliction stages", () => {
     [14, "stage-1"],
     [10, "stage-2"],
     [5, "stage-3"],
-  ] as const)("selects the condition for failure degree %s", (d20, conditionId) => {
-    const result = applyAfflictionStage(
-      createSessionState(),
-      resolveSavingThrowFor(d20),
-      stages,
-    );
+  ] as const)(
+    "selects the condition for failure degree %s",
+    (d20, conditionId) => {
+      const result = applyAfflictionStage(
+        createSessionState(),
+        resolveSavingThrowFor(d20),
+        stages,
+      );
 
-    expect(result.stage?.condition.id).toBe(conditionId);
-    expect(result.state.participants["hero-1"].conditions).toEqual([
-      condition(conditionId),
-    ]);
-    expect(result.changed).toBe(true);
-  });
+      expect(result.stage?.condition.id).toBe(conditionId);
+      expect(result.state.participants["hero-1"].conditions).toEqual([
+        condition(conditionId),
+      ]);
+      expect(result.changed).toBe(true);
+    },
+  );
 
   it("selects stages by threshold even when the table is unsorted", () => {
     const result = applyAfflictionStage(
@@ -80,7 +86,12 @@ describe("affliction stages", () => {
       stages.slice(1),
     );
 
-    expect(resisted).toMatchObject({ state, stage: null, event: null, changed: false });
+    expect(resisted).toMatchObject({
+      state,
+      stage: null,
+      event: null,
+      changed: false,
+    });
     expect(belowFirstStage).toMatchObject({
       state,
       stage: null,
@@ -92,7 +103,10 @@ describe("affliction stages", () => {
   it.each([
     [
       "duplicate failure degree",
-      [{ failureDegree: 1, condition: condition("one") }, { failureDegree: 1, condition: condition("other") }],
+      [
+        { failureDegree: 1, condition: condition("one") },
+        { failureDegree: 1, condition: condition("other") },
+      ],
       "affliction stage failure degrees must be unique",
     ],
     [
@@ -102,23 +116,34 @@ describe("affliction stages", () => {
     ],
     [
       "condition target",
-      [{ failureDegree: 1, condition: condition("other-target", "other-hero") }],
+      [
+        {
+          failureDegree: 1,
+          condition: condition("other-target", "other-hero"),
+        },
+      ],
       "condition participant must match saving throw target",
     ],
-  ] as const)("rejects %s before changing state", (_label, invalidStages, message) => {
-    const state = createSessionState();
+  ] as const)(
+    "rejects %s before changing state",
+    (_label, invalidStages, message) => {
+      const state = createSessionState();
 
-    expect(() =>
-      applyAfflictionStage(state, resolveSavingThrowFor(10), invalidStages),
-    ).toThrow(message);
-    expect(state).toEqual(createSessionState());
-  });
+      expect(() =>
+        applyAfflictionStage(state, resolveSavingThrowFor(10), invalidStages),
+      ).toThrow(message);
+      expect(state).toEqual(createSessionState());
+    },
+  );
 
   it("does not mutate the state or the stage table", () => {
     const state = createSessionState();
     const inputStages = stages.map((stage) => ({
       ...stage,
-      condition: { ...stage.condition, components: [...stage.condition.components] },
+      condition: {
+        ...stage.condition,
+        components: [...stage.condition.components],
+      },
     }));
     const before = structuredClone(inputStages);
 
@@ -185,6 +210,70 @@ describe("affliction stages", () => {
       state,
       changed: false,
       event: null,
+      events: [],
+    });
+  });
+
+  it("adds the current failure degree to the existing stage when cumulative", () => {
+    const source = "power:power-1:effect:aflicao";
+    const existing = {
+      ...condition("existing"),
+      source,
+      stage: 1,
+    };
+    const state = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: existing,
+    }).state;
+    const afflictionStages = stages.map((stage) => ({
+      ...stage,
+      condition: { ...stage.condition, source, stage: stage.failureDegree },
+    }));
+
+    const result = applyAfflictionStage(
+      state,
+      resolveSavingThrowFor(14),
+      afflictionStages,
+      { cumulative: true },
+    );
+
+    expect(result.stage?.failureDegree).toBe(2);
+    expect(result.events.map((event) => event.type)).toEqual([
+      "remove-condition",
+      "apply-condition",
+    ]);
+    expect(result.state.participants["hero-1"].conditions).toEqual([
+      { ...condition("stage-2"), source, stage: 2 },
+    ]);
+  });
+
+  it("does not duplicate an affliction after the cumulative maximum", () => {
+    const source = "power:power-1:effect:aflicao";
+    const existing = {
+      ...condition("existing"),
+      source,
+      stage: 3,
+    };
+    const state = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: existing,
+    }).state;
+    const afflictionStages = stages.map((stage) => ({
+      ...stage,
+      condition: { ...stage.condition, source, stage: stage.failureDegree },
+    }));
+
+    const result = applyAfflictionStage(
+      state,
+      resolveSavingThrowFor(5),
+      afflictionStages,
+      { cumulative: true },
+    );
+
+    expect(result).toMatchObject({
+      state,
+      stage: { failureDegree: 3 },
+      changed: false,
       events: [],
     });
   });

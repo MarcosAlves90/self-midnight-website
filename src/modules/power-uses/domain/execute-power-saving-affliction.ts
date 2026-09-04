@@ -50,6 +50,7 @@ const STAGE_OPTIONS = [
   { failureDegree: 2, key: "aflicaoGrau2", options: AFLICAO_GRAU_2_CONDICOES },
   { failureDegree: 3, key: "aflicaoGrau3", options: AFLICAO_GRAU_3_CONDICOES },
 ] as const;
+const CUMULATIVE_MODIFIER_ID = "cumulativo";
 
 type AfflictionResistance = Extract<SavingThrowKind, "fortitude" | "vontade">;
 
@@ -91,6 +92,18 @@ function validateRequest(request: PowerSavingThrowWithAfflictionRequest): void {
 
 function getEffectOptions(power: Power, effectId: string): EffectOptions {
   return power.effectOptions?.[effectId] ?? {};
+}
+
+function hasPowerModifier(
+  power: Power,
+  effectId: string,
+  modifierId: string,
+): boolean {
+  return power.modifiers.some((modifier) => {
+    if (modifier.modifierId !== modifierId) return false;
+    const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
+    return appliesTo === undefined || appliesTo.includes(effectId);
+  });
 }
 
 function readResistance(options: EffectOptions): AfflictionResistance {
@@ -179,6 +192,13 @@ export function executePowerSavingThrowWithAffliction(
     use.session,
     use.execution.resolution,
     stages,
+    {
+      cumulative: hasPowerModifier(
+        request.use.power,
+        request.use.rule.effectId,
+        CUMULATIVE_MODIFIER_ID,
+      ),
+    },
   );
 
   return { request, use, stages, application };

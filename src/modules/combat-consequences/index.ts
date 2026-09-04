@@ -9,6 +9,7 @@ export type {
 export { applyAfflictionStage } from "./domain/apply-affliction-stage";
 export type {
   AfflictionStage,
+  AfflictionStageOptions,
   AfflictionStageResult,
 } from "./domain/apply-affliction-stage";
 export {
