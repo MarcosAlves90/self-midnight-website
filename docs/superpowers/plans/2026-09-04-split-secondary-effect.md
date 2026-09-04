@@ -21,7 +21,8 @@ successful Split target at its allocated rank.
 
 ## Result
 
-Published as `e5f0c6c` on `origin/release/general`. Focused tests pass (61);
+Published as `e5f0c6c` plus coverage test `de528ce` on
+`origin/release/general`. Focused tests pass (61);
 the full suite passes with 159 files and 1,227 tests. Type checking, lint,
 targeted formatting, diff check and production build also pass.
 
