@@ -27,5 +27,5 @@ Persistent em todos os caminhos de Healing que as removem.
 
 ## Publication
 
-- Commit funcional: a publicar após o gate final.
+- Commit funcional: `f80e380`, publicado em `origin/release/general`.
 - Commit documental: a publicar após atualizar o ledger do vault.
