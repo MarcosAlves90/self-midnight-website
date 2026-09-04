@@ -1,7 +1,7 @@
 # Multiattack Single-Target Design
 
-**Date:** 2026-09-04  
-**Status:** approved for implementation  
+**Date:** 2026-09-04
+**Status:** implemented and verified
 **Primary rule source:** Mutants & Masterminds Deluxe Hero's Handbook, English PDF, Chapter 6, printed p. 195 (PDF physical p. 196)
 
 ## Problem
@@ -68,6 +68,15 @@ executors pass that bonus only to their primary resistance check.
 - focused helper, Damage, Weaken, and Impervious tests;
 - full Vitest suite;
 - `npm run type`, lint, Prettier, diff check, and production build.
+
+## Result
+
+- `getMultiattackResistanceBonus` maps an effect-scoped `multiataque` modifier and the successful attack degree to the source-defined `0/2/5` resistance bonus.
+- Damage and Weaken apply the bonus only to their primary resistance after the attack; Impervious still evaluates the base effect rank first.
+- TDD focused verification passed with 80 tests; the full suite passed with 150 files and 1,152 tests.
+- `npm run type`, Prettier, diff check, and production build passed. Lint passed with zero errors and four pre-existing warnings; the build retained the existing non-blocking Edge Runtime warning.
+- Published commits: `93e370a` (`feat(powers): calculate multiattack resistance bonus`) and `f472396` (`feat(powers): apply single-target multiattack bonus`).
+- The remaining boundary is intentional: multiple-target lists, target-count penalties, covering attacks, arcs, line of sight, range/geometry, automatic target discovery, and other compositions remain separate gaps.
 
 ## Related notes
 
