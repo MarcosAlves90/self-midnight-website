@@ -2,19 +2,27 @@ import {
   executeAttack,
   type AttackExecutionResult,
 } from "../../combat-actions";
-import type { AttackRequest } from "../../combat-resolution";
+import type {
+  AttackRequest,
+  AttackTarget,
+  DefenselessAttackMode,
+} from "../../combat-resolution";
 import type { D20Roller } from "../../check-resolution";
-import type { EncounterActionType, EncounterState } from "../../encounter-state";
+import type {
+  EncounterActionType,
+  EncounterState,
+} from "../../encounter-state";
 import {
   getPowerEffectProfile,
   type Power,
   type PowerEffectProfile,
 } from "../../powers";
-import type { CheckModifier, CheckTarget } from "../../check-resolution";
+import type { CheckModifier } from "../../check-resolution";
 
 export interface PowerAttackRule {
   effectId: string;
   actionType: EncounterActionType;
+  defenselessMode?: DefenselessAttackMode;
 }
 
 export interface PowerAttackUseRequest {
@@ -23,7 +31,7 @@ export interface PowerAttackUseRequest {
   targetId: string;
   rule: PowerAttackRule;
   modifiers: readonly CheckModifier[];
-  targetDefense: CheckTarget & { kind: "defesa" };
+  targetDefense: AttackTarget;
 }
 
 export interface PowerAttackUseResult {
@@ -45,7 +53,9 @@ function assertOwnProperties(
   fields: readonly string[],
   message: string,
 ): void {
-  if (fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))) {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
     throw new Error(message);
   }
 }
@@ -69,7 +79,20 @@ function validateRequest(request: PowerAttackUseRequest): void {
     ["effectId", "actionType"],
     "power attack rule fields must be own properties",
   );
+  if (
+    !Object.prototype.hasOwnProperty.call(request.rule, "defenselessMode") &&
+    "defenselessMode" in request.rule
+  ) {
+    throw new Error("power attack rule fields must be own properties");
+  }
   assertNonEmpty(request.rule.effectId, "power effect id must not be empty");
+  if (
+    request.rule.defenselessMode !== undefined &&
+    request.rule.defenselessMode !== "routine" &&
+    request.rule.defenselessMode !== "normal"
+  ) {
+    throw new Error("power attack defenseless mode is invalid");
+  }
 }
 
 export function executePowerAttack(
@@ -89,7 +112,13 @@ export function executePowerAttack(
   };
   const execution = executeAttack(
     encounter,
-    { attack, actionType: request.rule.actionType },
+    {
+      attack,
+      actionType: request.rule.actionType,
+      ...(request.rule.defenselessMode === undefined
+        ? {}
+        : { defenselessMode: request.rule.defenselessMode }),
+    },
     rollD20,
   );
 

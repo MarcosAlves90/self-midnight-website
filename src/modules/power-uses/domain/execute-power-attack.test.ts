@@ -109,7 +109,9 @@ describe("power attack use", () => {
     expect(() =>
       executePowerAttack(
         createStartedEncounter(),
-        useRequest({ rule: { effectId: "missing-effect", actionType: "standard" } }),
+        useRequest({
+          rule: { effectId: "missing-effect", actionType: "standard" },
+        }),
         rollD20,
       ),
     ).toThrow("power effect was not found");
@@ -125,5 +127,34 @@ describe("power attack use", () => {
 
     expect(power).toEqual(beforePower);
     expect(request).toEqual(beforeRequest);
+  });
+
+  it("forwards routine mode to the attack action engine for defenseless targets", () => {
+    const rollD20 = vi.fn(() => 1);
+
+    const result = executePowerAttack(
+      createStartedEncounter(),
+      useRequest({
+        rule: {
+          effectId: "strike-1",
+          actionType: "standard",
+          defenselessMode: "routine",
+        },
+        targetDefense: {
+          label: "Esquiva",
+          value: 0,
+          kind: "defesa",
+          defenseless: true,
+        },
+      }),
+      rollD20,
+    );
+
+    expect(rollD20).not.toHaveBeenCalled();
+    expect(result.execution.resolution.check.request.d20).toBe(10);
+    expect(result.execution.defenseless).toMatchObject({
+      mode: "routine",
+      criticalHit: false,
+    });
   });
 });
