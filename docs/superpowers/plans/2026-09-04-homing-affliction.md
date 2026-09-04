@@ -116,3 +116,5 @@ files / 1,203 tests, TypeScript, lint with zero errors and four pre-existing
 warnings, Prettier, `git diff --check` and production build. The next gap is
 selected after reopening the English PDF; Multiattack, maintenance, senses,
 geometry and UI remain separate contracts.
+
+Publication: `c426688` on `origin/release/general`.
