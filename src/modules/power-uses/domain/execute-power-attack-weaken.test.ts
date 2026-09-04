@@ -129,6 +129,7 @@ describe("executePowerAttackWithWeaken", () => {
       points: 3,
       maximum: 5,
       source: "power:power-weaken-1:effect:enfraquecer",
+      descriptors: ["sombrio"],
     });
     expect(result.events).toEqual([
       {

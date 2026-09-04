@@ -52,4 +52,24 @@ describe("weakened trait session state", () => {
 
     expect(result.participants["hero-1"].weakenedTraits).toEqual([]);
   });
+
+  it("preserves source descriptors for restorative matching", () => {
+    const state = applySessionEvent(createSessionState(), {
+      type: "apply-weakened-trait",
+      weakenedTrait: { ...weakenedTrait, descriptors: ["doença", "veneno"] },
+    }).state;
+
+    expect(state.participants["hero-1"].weakenedTraits).toEqual([
+      { ...weakenedTrait, descriptors: ["doença", "veneno"] },
+    ]);
+  });
+
+  it("rejects duplicate weakened source descriptors after normalization", () => {
+    expect(() =>
+      applySessionEvent(createSessionState(), {
+        type: "apply-weakened-trait",
+        weakenedTrait: { ...weakenedTrait, descriptors: ["Doença", "doenca"] },
+      }),
+    ).toThrow("weakened trait descriptors must not contain duplicates");
+  });
 });

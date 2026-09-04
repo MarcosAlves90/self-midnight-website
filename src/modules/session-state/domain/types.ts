@@ -74,6 +74,7 @@ export interface WeakenedTrait {
   points: number;
   maximum: number;
   source?: string;
+  descriptors?: readonly string[];
   incurable?: boolean;
 }
 

@@ -110,6 +110,30 @@ function hasParticipant(session: SessionState, participantId: string): boolean {
   );
 }
 
+function normalizeDescriptor(value: string): string {
+  return value
+    .trim()
+    .toLocaleLowerCase("pt-BR")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function matchesRestorativeDescriptors(
+  healingDescriptors: readonly string[],
+  weakenedDescriptors: readonly string[] | undefined,
+): boolean {
+  if (weakenedDescriptors === undefined) return true;
+  if (healingDescriptors.length === 0 || weakenedDescriptors.length === 0) {
+    return healingDescriptors.length === weakenedDescriptors.length;
+  }
+  const normalizedHealing = new Set(
+    healingDescriptors.map(normalizeDescriptor),
+  );
+  return weakenedDescriptors.some((descriptor) =>
+    normalizedHealing.has(normalizeDescriptor(descriptor)),
+  );
+}
+
 function hasPowerModifier(
   power: Power,
   effectId: string,
@@ -169,6 +193,14 @@ export function executePowerCureRestorative(
     throw new Error(
       "power cure restorative requires persistente for incurable trait",
     );
+  }
+  if (
+    !matchesRestorativeDescriptors(
+      request.power.descriptors,
+      weakenedTrait.descriptors,
+    )
+  ) {
+    throw new Error("power cure restorative descriptors do not match");
   }
 
   const restoredPoints = Math.min(effect.rank, weakenedTrait.points);

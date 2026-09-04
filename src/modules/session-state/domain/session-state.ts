@@ -74,6 +74,23 @@ function validateDescriptorList(
   }
 }
 
+function validateDescriptorMetadata(descriptors: readonly string[]): void {
+  if (!Array.isArray(descriptors)) {
+    throw new Error("weakened trait descriptors must be a list of text");
+  }
+  for (const descriptor of descriptors) {
+    assertNonEmpty(
+      descriptor,
+      "weakened trait descriptors must contain non-empty text",
+    );
+  }
+  if (
+    new Set(descriptors.map(normalizeDescriptor)).size !== descriptors.length
+  ) {
+    throw new Error("weakened trait descriptors must not contain duplicates");
+  }
+}
+
 function validateDescriptorQuery(descriptors: readonly string[]): void {
   if (!Array.isArray(descriptors)) {
     throw new Error("temporary modifier descriptors must be a list of text");
@@ -377,6 +394,12 @@ function validateWeakenedTrait(weakenedTrait: WeakenedTrait): void {
     throw new Error("weakened trait fields must be own properties");
   }
   if (
+    !Object.prototype.hasOwnProperty.call(weakenedTrait, "descriptors") &&
+    "descriptors" in weakenedTrait
+  ) {
+    throw new Error("weakened trait fields must be own properties");
+  }
+  if (
     !Object.prototype.hasOwnProperty.call(weakenedTrait, "incurable") &&
     "incurable" in weakenedTrait
   ) {
@@ -403,6 +426,9 @@ function validateWeakenedTrait(weakenedTrait: WeakenedTrait): void {
       weakenedTrait.source,
       "weakened trait source must not be empty",
     );
+  }
+  if (weakenedTrait.descriptors !== undefined) {
+    validateDescriptorMetadata(weakenedTrait.descriptors);
   }
   if (
     weakenedTrait.incurable !== undefined &&

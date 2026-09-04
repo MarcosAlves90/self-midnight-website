@@ -77,7 +77,11 @@ function startedEncounter(): EncounterState {
   return applyEncounterEvent(encounter, { type: "start-encounter" }).state;
 }
 
-function sessionWithWeakenedTrait(points = 5, incurable = false): SessionState {
+function sessionWithWeakenedTrait(
+  points = 5,
+  incurable = false,
+  descriptors?: readonly string[],
+): SessionState {
   let session = applySessionEvent(createSessionState(), {
     type: "apply-weakened-trait",
     weakenedTrait: {
@@ -88,6 +92,7 @@ function sessionWithWeakenedTrait(points = 5, incurable = false): SessionState {
       maximum: 5,
       source: "power:power-weaken-1:effect:enfraquecer",
       ...(incurable ? { incurable: true } : {}),
+      ...(descriptors === undefined ? {} : { descriptors }),
     },
   }).state;
   return applySessionEvent(session, {
@@ -211,5 +216,38 @@ describe("executePowerCureRestorative", () => {
       ),
     ).toThrow("has no weakened trait");
     expect(encounter.actionsByParticipant["hero-1"].standard).toBe(1);
+  });
+
+  it("restores a loss when Healing shares a normalized descriptor", () => {
+    const result = executePowerCureRestorative(
+      startedEncounter(),
+      sessionWithWeakenedTrait(5, false, ["DOENÇA"]),
+      request({ ...restorativePower, descriptors: [" doenca "] }),
+    );
+
+    expect(result.restoredPoints).toBe(3);
+  });
+
+  it("rejects an incompatible descriptor before consuming the action", () => {
+    const encounter = startedEncounter();
+
+    expect(() =>
+      executePowerCureRestorative(
+        encounter,
+        sessionWithWeakenedTrait(5, false, ["doença"]),
+        request({ ...restorativePower, descriptors: ["magia"] }),
+      ),
+    ).toThrow("descriptors do not match");
+    expect(encounter.actionsByParticipant["hero-1"].standard).toBe(1);
+  });
+
+  it("does not treat a descriptorless Healing as matching a described loss", () => {
+    expect(() =>
+      executePowerCureRestorative(
+        startedEncounter(),
+        sessionWithWeakenedTrait(5, false, ["doença"]),
+        request(),
+      ),
+    ).toThrow("descriptors do not match");
   });
 });

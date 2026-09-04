@@ -207,6 +207,7 @@ export function executePowerAttackWithWeaken(
     points: alreadyLost + loss,
     maximum,
     source: `power:${attack.powerId}:effect:${attack.effectId}`,
+    descriptors: [...attack.request.power.descriptors],
     ...(hasPowerModifier(
       attack.request.power,
       attack.effectId,
