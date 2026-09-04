@@ -17,14 +17,17 @@ respeitando Incurable/Persistent.
       remover pontos sem mutação parcial.
 - [x] **4. Catálogo/API** — expor Restorative/Persistent quando aplicável,
       contratos no barrel e regressões públicas.
-- [ ] **5. Validação e publicação** — suíte, typecheck, lint, Prettier, diff
-      check, build, SDD/Obsidian e push em `origin/release/general`.
+- [x] **5. Validação e publicação** — suíte, typecheck, lint, Prettier, diff
+  check, build, SDD/Obsidian e push em `origin/release/general`.
 
 ## Validation evidence
 
-- Pendente.
+- Suíte completa: 144 arquivos, 1019 testes aprovados.
+- Typecheck, lint, Prettier, `git -c core.whitespace=cr-at-eol diff --check` e
+  build aprovados; lint mantém quatro avisos preexistentes fora da fatia.
+- SDD atualizado e ledger publicado na base Obsidian `6.1 [AI SYSTEM]`.
 
 ## Publication
 
-- Commit funcional: pendente.
+- Commit funcional: `2e21f46` (`feat(cure): restore weakened traits`).
 - Commit documental: pendente.

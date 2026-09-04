@@ -1,7 +1,7 @@
 # Design — Cura Restauradora contra Enfraquecer
 
 **Data:** 2026-09-04  
-**Status:** em implementação  
+**Status:** concluído
 **Escopo:** restauração explícita de pontos temporariamente perdidos por Weaken
 
 ## Evidência normativa primária
