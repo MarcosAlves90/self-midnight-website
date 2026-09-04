@@ -13,6 +13,7 @@ import DefenseWarning from "@/components/ui/custom/warning-icon";
 import { rollDice } from "@/lib/dice-system";
 import { DiceIcon } from "@/components/ui/icons/dice-icon";
 import type { RuleViolation } from "@/modules/character-build";
+import { projectCharacterDefenses } from "@/modules/character-defense";
 
 interface SingleLimitWarning {
   pair: string;
@@ -285,12 +286,21 @@ export default function AdvancedStatus() {
   const vigorColor = getAttrColor("VIG");
   const prontidaoColor = getAttrColor("PRO");
 
+  const defenseProjection = useMemo(
+    () =>
+      projectCharacterDefenses({
+        attributes,
+        defenses,
+      }),
+    [attributes, defenses],
+  );
+
   // Defense totals
-  const apararTotal = luta + apararState.value;
-  const esquivaTotal = agilidade + esquivaState.value;
-  const fortitudeTotal = vigor + fortitudeState.value;
-  const resistenciaTotal = vigor + resistenciaState.value;
-  const vontadeTotal = prontidao + vontadeState.value;
+  const apararTotal = defenseProjection.aparar.total;
+  const esquivaTotal = defenseProjection.esquiva.total;
+  const fortitudeTotal = defenseProjection.fortitude.total;
+  const resistenciaTotal = defenseProjection.resistencia.total;
+  const vontadeTotal = defenseProjection.vontade.total;
 
   const budget = buildReport?.budget;
   const totalPowerPoints = budget?.initial ?? 0;
