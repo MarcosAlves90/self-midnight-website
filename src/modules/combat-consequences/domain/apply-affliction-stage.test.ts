@@ -277,4 +277,66 @@ describe("affliction stages", () => {
       events: [],
     });
   });
+
+  it("applies every configured additional condition in stage order", () => {
+    const additional = {
+      ...condition("stage-1-extra"),
+      source: "power:power-1:effect:aflicao",
+      stage: 1,
+    };
+    const afflictionStages = stages.map((stage) => ({
+      ...stage,
+      condition: {
+        ...stage.condition,
+        source: "power:power-1:effect:aflicao",
+        stage: stage.failureDegree,
+      },
+      ...(stage.failureDegree === 1
+        ? { additionalConditions: [additional] }
+        : {}),
+    }));
+
+    const result = applyAfflictionStage(
+      createSessionState(),
+      resolveSavingThrowFor(14),
+      afflictionStages,
+    );
+
+    expect(result.events.map((event) => event.type)).toEqual([
+      "apply-condition",
+      "apply-condition",
+    ]);
+    expect(result.state.participants["hero-1"].conditions).toEqual([
+      expect.objectContaining({ id: "stage-1" }),
+      expect.objectContaining({ id: "stage-1-extra" }),
+    ]);
+  });
+
+  it("counts a repeated stage once for cumulative semantics when it has extra conditions", () => {
+    const source = "power:power-1:effect:aflicao";
+    const existing = [
+      { ...condition("existing"), source, stage: 1 },
+      { ...condition("existing-extra"), source, stage: 1 },
+    ];
+    let state = createSessionState();
+    for (const current of existing) {
+      state = applySessionEvent(state, {
+        type: "apply-condition",
+        condition: current,
+      }).state;
+    }
+    const afflictionStages = stages.map((stage) => ({
+      ...stage,
+      condition: { ...stage.condition, source, stage: stage.failureDegree },
+    }));
+
+    const result = applyAfflictionStage(
+      state,
+      resolveSavingThrowFor(14),
+      afflictionStages,
+      { cumulative: true },
+    );
+
+    expect(result.stage?.failureDegree).toBe(2);
+  });
 });

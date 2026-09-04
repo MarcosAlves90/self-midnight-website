@@ -77,6 +77,52 @@ const progressivePower: Power = {
   ],
 };
 
+const extraConditionPower: Power = {
+  ...power,
+  modifiers: [
+    {
+      id: "condicao-extra-1",
+      modifierId: "condicao-extra",
+      modifier: {
+        id: "condicao-extra",
+        name: "Condição Extra",
+        type: "extra",
+        costPerRank: 1,
+        appliesTo: ["aflicao"],
+        description: "Adiciona uma condição por grau",
+      },
+    },
+  ],
+  effectOptions: {
+    aflicao: {
+      ...power.effectOptions?.aflicao,
+      aflicaoGrau1Extras: ["impedido"],
+      aflicaoGrau2Extras: ["vulneravel"],
+      aflicaoGrau3Extras: ["desatento"],
+    },
+  },
+};
+
+const doubleExtraConditionPower: Power = {
+  ...extraConditionPower,
+  modifiers: [
+    ...extraConditionPower.modifiers,
+    {
+      id: "condicao-extra-2",
+      modifierId: "condicao-extra",
+      modifier: extraConditionPower.modifiers[0].modifier,
+    },
+  ],
+  effectOptions: {
+    aflicao: {
+      ...extraConditionPower.effectOptions?.aflicao,
+      aflicaoGrau1Extras: ["impedido", "fatigado"],
+      aflicaoGrau2Extras: ["vulneravel", "exausto"],
+      aflicaoGrau3Extras: ["desatento", "controlado"],
+    },
+  },
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -123,6 +169,32 @@ function sessionWithAfflictionStage(stage: number) {
         heroPoints: 1,
         extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
         temporaryModifiers: [],
+      },
+    },
+  };
+
+  const extraConditionPower: Power = {
+    ...power,
+    modifiers: [
+      {
+        id: "condicao-extra-1",
+        modifierId: "condicao-extra",
+        modifier: {
+          id: "condicao-extra",
+          name: "Condição Extra",
+          type: "extra",
+          costPerRank: 1,
+          appliesTo: ["aflicao"],
+          description: "Adiciona uma condição por grau",
+        },
+      },
+    ],
+    effectOptions: {
+      aflicao: {
+        ...power.effectOptions?.aflicao,
+        aflicaoGrau1Extras: ["impedido"],
+        aflicaoGrau2Extras: ["vulneravel"],
+        aflicaoGrau3Extras: ["desatento"],
       },
     },
   };
@@ -364,5 +436,104 @@ describe("executeProgressiveAfflictionSave", () => {
     expect(result.session.participants["villain-1"].temporaryModifiers).toEqual(
       [],
     );
+  });
+
+  it("applies one configured extra condition per extra modifier application", () => {
+    const result = executePowerSavingThrowWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      {
+        ...request(),
+        use: { ...request().use, power: extraConditionPower },
+      },
+      () => 10,
+    );
+
+    expect(result.application.events.map((event) => event.type)).toEqual([
+      "apply-condition",
+      "apply-condition",
+    ]);
+    expect(
+      result.application.state.participants["villain-1"].conditions,
+    ).toEqual([
+      expect.objectContaining({
+        conditionId: "atordoado",
+        stage: 2,
+      }),
+      expect.objectContaining({
+        conditionId: "vulneravel",
+        stage: 2,
+      }),
+    ]);
+  });
+
+  it("rejects an extra modifier without one configured condition per degree", () => {
+    const rollD20 = vi.fn(() => 10);
+    const invalidPower: Power = {
+      ...extraConditionPower,
+      effectOptions: {
+        aflicao: {
+          ...extraConditionPower.effectOptions?.aflicao,
+          aflicaoGrau2Extras: [],
+        },
+      },
+    };
+
+    expect(() =>
+      executePowerSavingThrowWithAffliction(
+        createStartedEncounter(),
+        createSessionState(),
+        {
+          ...request(),
+          use: { ...request().use, power: invalidPower },
+        },
+        rollD20,
+      ),
+    ).toThrow("affliction extra condition options must match modifier count");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("defaults missing extra condition choices to the first catalog option", () => {
+    const { aflicaoGrau1Extras: _ignored, ...legacyOptions } =
+      extraConditionPower.effectOptions!.aflicao;
+    const legacyPower: Power = {
+      ...extraConditionPower,
+      effectOptions: { aflicao: legacyOptions },
+    };
+
+    const result = executePowerSavingThrowWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      {
+        ...request(),
+        use: { ...request().use, power: legacyPower },
+      },
+      () => 14,
+    );
+
+    expect(
+      result.application.state.participants["villain-1"].conditions.map(
+        (condition) => condition.conditionId,
+      ),
+    ).toEqual(["tonto", "tonto"]);
+  });
+
+  it("applies one additional condition for each extra modifier application", () => {
+    const result = executePowerSavingThrowWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      {
+        ...request(),
+        use: { ...request().use, power: doubleExtraConditionPower },
+      },
+      () => 10,
+    );
+
+    expect(result.application.events).toHaveLength(3);
+    expect(
+      result.application.state.participants["villain-1"].conditions.map(
+        (condition) => condition.conditionId,
+      ),
+    ).toEqual(["atordoado", "vulneravel", "exausto"]);
   });
 });

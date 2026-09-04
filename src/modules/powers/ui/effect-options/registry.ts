@@ -12,6 +12,7 @@ interface EffectOptionConfig {
     options: EffectOptions;
     rank: number;
     onChange: (opts: EffectOptions) => void;
+    extraConditionCount?: number;
   }>;
   title: string;
   description: string;

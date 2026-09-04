@@ -14,10 +14,17 @@ interface QuickEffectOptionsProps {
   options: EffectOptions;
   rank: number;
   onUpdate: (opts: EffectOptions) => void;
+  extraConditionCount?: number;
 }
 
 export const QuickEffectOptions = memo(
-  ({ effect, options, rank, onUpdate }: QuickEffectOptionsProps) => {
+  ({
+    effect,
+    options,
+    rank,
+    onUpdate,
+    extraConditionCount = 0,
+  }: QuickEffectOptionsProps) => {
     const [isBaseOpen, setIsBaseOpen] = useState(false);
     const [isSpecificModalOpen, setIsSpecificModalOpen] = useState(false);
     const isClient = typeof window !== "undefined";
@@ -289,6 +296,7 @@ export const QuickEffectOptions = memo(
                   options={options}
                   rank={options.rank ?? rank}
                   onChange={onUpdate}
+                  extraConditionCount={extraConditionCount}
                 />
               </div>
               

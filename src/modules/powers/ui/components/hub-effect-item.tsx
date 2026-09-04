@@ -56,6 +56,16 @@ export const HubEffectItem = memo(({
     overrideHandlers?.availableExtras ?? context.availableExtras;
   const resolvedFlaws =
     overrideHandlers?.availableFlaws ?? context.availableFlaws;
+
+  const extraConditionCount = useMemo(
+    () =>
+      selectedModifierInstances.filter((instance) => {
+        if (instance.modifierId !== "condicao-extra") return false;
+        const targets = instance.appliesTo ?? instance.modifier.appliesTo;
+        return targets === undefined || targets.includes(effect.id);
+      }).length,
+    [effect.id, selectedModifierInstances],
+  );
   
   const currentEffectCost = useMemo(() => calculatePowerCost(
     [effect],
@@ -123,6 +133,7 @@ export const HubEffectItem = memo(({
               effect={effect}
               options={effectOptions[effect.id] || {}}
               rank={rank}
+              extraConditionCount={extraConditionCount}
               onUpdate={(opts) =>
                 onUpdateEffectOptions(effect.id, opts)
               }

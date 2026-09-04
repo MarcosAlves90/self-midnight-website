@@ -11,6 +11,7 @@ import type { SavingThrowConsequenceResult } from "./types";
 export interface AfflictionStage {
   failureDegree: number;
   condition: ConditionInstance;
+  additionalConditions?: readonly ConditionInstance[];
 }
 
 export interface AfflictionStageResult {
@@ -133,6 +134,20 @@ function validateStages(
     }
     failureDegrees.add(stage.failureDegree);
     validateConditionTarget(stage.condition, targetId);
+    if (
+      "additionalConditions" in stage &&
+      !Object.prototype.hasOwnProperty.call(stage, "additionalConditions")
+    ) {
+      throw new Error("affliction stage fields must be own properties");
+    }
+    if (stage.additionalConditions !== undefined) {
+      if (!Array.isArray(stage.additionalConditions)) {
+        throw new Error("affliction additional conditions must be a list");
+      }
+      for (const additionalCondition of stage.additionalConditions) {
+        validateConditionTarget(additionalCondition, targetId);
+      }
+    }
   }
 }
 
@@ -250,12 +265,12 @@ export function applyAfflictionStage(
     resolution.request.targetId,
     selectedStage.condition.source,
   );
+  const highestExistingStage = relatedConditions.reduce(
+    (highest, condition) => Math.max(highest, getConditionStage(condition)),
+    0,
+  );
   const cumulativeFailureDegree =
-    Math.abs(resolution.check.degree) +
-    relatedConditions.reduce(
-      (total, condition) => total + getConditionStage(condition),
-      0,
-    );
+    Math.abs(resolution.check.degree) + highestExistingStage;
   const stage = options.cumulative
     ? (stages.reduce<AfflictionStage | null>((selected, candidate) => {
         return candidate.failureDegree <= cumulativeFailureDegree &&
@@ -265,10 +280,6 @@ export function applyAfflictionStage(
           : selected;
       }, null) ?? selectedStage)
     : selectedStage;
-  const highestExistingStage = relatedConditions.reduce(
-    (highest, condition) => Math.max(highest, getConditionStage(condition)),
-    0,
-  );
   if (highestExistingStage >= stage.failureDegree) {
     return noOpResult(resolution, state, stage);
   }
@@ -286,18 +297,31 @@ export function applyAfflictionStage(
     if (removed.changed) events.push(event);
   }
 
-  const applied: SavingThrowConsequenceResult = applySavingThrowConsequence(
-    nextState,
-    resolution,
-    { kind: "condition", condition: stage.condition },
-  );
-  if (applied.event !== null) events.push(applied.event);
+  let appliedState = nextState;
+  let firstEvent: SessionEvent | null = null;
+  let changed = false;
+  for (const condition of [
+    stage.condition,
+    ...(stage.additionalConditions ?? []),
+  ]) {
+    const applied: SavingThrowConsequenceResult = applySavingThrowConsequence(
+      appliedState,
+      resolution,
+      { kind: "condition", condition },
+    );
+    appliedState = applied.state;
+    if (firstEvent === null && applied.event !== null) {
+      firstEvent = applied.event;
+    }
+    if (applied.event !== null) events.push(applied.event);
+    changed ||= applied.changed;
+  }
   return {
     resolution,
     stage,
-    state: applied.state,
-    event: applied.event,
+    state: appliedState,
+    event: firstEvent,
     events,
-    changed: applied.changed,
+    changed,
   };
 }

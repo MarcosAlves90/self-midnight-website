@@ -88,6 +88,7 @@ const STAGE_OPTIONS = [
   { failureDegree: 3, key: "aflicaoGrau3", options: AFLICAO_GRAU_3_CONDICOES },
 ] as const;
 const CUMULATIVE_MODIFIER_ID = "cumulativo";
+const EXTRA_CONDITION_MODIFIER_ID = "condicao-extra";
 
 type AfflictionResistance = Extract<SavingThrowKind, "fortitude" | "vontade">;
 
@@ -131,16 +132,24 @@ function getEffectOptions(power: Power, effectId: string): EffectOptions {
   return power.effectOptions?.[effectId] ?? {};
 }
 
+function countPowerModifiers(
+  power: Power,
+  effectId: string,
+  modifierId: string,
+): number {
+  return power.modifiers.filter((modifier) => {
+    if (modifier.modifierId !== modifierId) return false;
+    const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
+    return appliesTo === undefined || appliesTo.includes(effectId);
+  }).length;
+}
+
 function hasPowerModifier(
   power: Power,
   effectId: string,
   modifierId: string,
 ): boolean {
-  return power.modifiers.some((modifier) => {
-    if (modifier.modifierId !== modifierId) return false;
-    const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
-    return appliesTo === undefined || appliesTo.includes(effectId);
-  });
+  return countPowerModifiers(power, effectId, modifierId) > 0;
 }
 
 function validateProgressiveRequest(
@@ -243,6 +252,39 @@ function readConditionId(
   return choice;
 }
 
+function readExtraConditionIds(
+  options: EffectOptions,
+  key: string,
+  choices: readonly { id: string; label: string }[],
+  count: number,
+): readonly { id: string; label: string }[] {
+  const selected = options[key];
+  if (count === 0) {
+    if (selected !== undefined) {
+      throw new Error("affliction extra condition requires modifier");
+    }
+    return [];
+  }
+  if (selected === undefined) {
+    return Array.from({ length: count }, () => choices[0]);
+  }
+  if (!Array.isArray(selected) || selected.length !== count) {
+    throw new Error(
+      "affliction extra condition options must match modifier count",
+    );
+  }
+  return selected.map((value) => {
+    if (typeof value !== "string") {
+      throw new Error("affliction extra condition option is invalid");
+    }
+    const choice = choices.find((item) => item.id === value);
+    if (choice === undefined) {
+      throw new Error("affliction extra condition option is invalid");
+    }
+    return choice;
+  });
+}
+
 function createStages(
   power: Power,
   effectId: string,
@@ -256,9 +298,20 @@ function createStages(
 
   const options = getEffectOptions(power, effectId);
   const save = readResistance(options);
+  const extraConditionCount = countPowerModifiers(
+    power,
+    effectId,
+    EXTRA_CONDITION_MODIFIER_ID,
+  );
   const stages = STAGE_OPTIONS.map(
     ({ failureDegree, key, options: choices }) => {
       const choice = readConditionId(options, key, choices);
+      const additionalChoices = readExtraConditionIds(
+        options,
+        `${key}Extras`,
+        choices,
+        extraConditionCount,
+      );
       return {
         failureDegree,
         condition: {
@@ -270,6 +323,21 @@ function createStages(
           source: `power:${power.id}:effect:${effectId}`,
           stage: failureDegree,
         },
+        ...(additionalChoices.length === 0
+          ? {}
+          : {
+              additionalConditions: additionalChoices.map(
+                (additionalChoice, index) => ({
+                  id: `${conditionInstanceIdPrefix}:degree-${failureDegree}:extra-${index + 1}`,
+                  participantId: targetId,
+                  conditionId: additionalChoice.id,
+                  label: additionalChoice.label,
+                  components: ["condition"],
+                  source: `power:${power.id}:effect:${effectId}`,
+                  stage: failureDegree,
+                }),
+              ),
+            }),
       };
     },
   );
