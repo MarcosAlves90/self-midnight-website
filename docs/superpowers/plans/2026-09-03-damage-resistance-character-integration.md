@@ -37,29 +37,29 @@ acertado. A CD do efeito e os requests sem ficha permanecem estáveis.
 - Produces: `targetCharacter` opcional no request de resistência e projeção
   automática após um ataque acertado.
 
-- [ ] **Step 1: Escrever teste vermelho**
+- [x] **Step 1: Escrever teste vermelho**
 
   Cobrir ficha + modificadores manuais/temporários, VIG enfraquecida,
   compatibilidade sem ficha e miss sem consumo.
 
-- [ ] **Step 2: Confirmar RED**
+- [x] **Step 2: Confirmar RED**
 
   Run: `npm test -- --run src/modules/power-uses/domain/execute-power-attack-damage-resistance-character.test.ts`
 
   Expected: FAIL porque o request ainda não aceita a ficha nem a usa.
 
-- [ ] **Step 3: Implementar o mínimo**
+- [x] **Step 3: Implementar o mínimo**
 
   Adicionar `targetCharacter` opcional e, somente após hit, inserir o
   modificador de `resistencia` antes dos demais modificadores.
 
-- [ ] **Step 4: Confirmar GREEN**
+- [x] **Step 4: Confirmar GREEN**
 
   Run: `npm test -- --run src/modules/power-uses/domain/execute-power-attack-damage-resistance-character.test.ts`
 
   Expected: PASS; miss e requests sem ficha mantêm o caminho existente.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   ```bash
   git add src/modules/power-uses/domain/execute-power-attack-damage-resistance.ts src/modules/power-uses/domain/execute-power-attack-damage-resistance-character.test.ts docs/superpowers/specs/2026-09-03-damage-resistance-character-integration-design.md docs/superpowers/plans/2026-09-03-damage-resistance-character-integration.md
@@ -72,16 +72,16 @@ acertado. A CD do efeito e os requests sem ficha permanecem estáveis.
 - Create: `.superpowers/sdd/2026-09-03-damage-resistance-character-integration/progress.md`
 - Modify: notas relacionadas em `6.1 [AI SYSTEM]`.
 
-- [ ] **Step 1: Rodar gates completos**
+- [x] **Step 1: Rodar gates completos**
 
   Run: `npm test -- --run && npm run type && npm run lint && npm run build && git diff --check`
 
-- [ ] **Step 2: Registrar ledger e atualizar Obsidian**
+- [x] **Step 2: Registrar ledger e atualizar Obsidian**
 
   Separar regra do livro, evidência do código, compatibilidade, limites e
   próxima lacuna; registrar os hashes reais.
 
-- [ ] **Step 3: Commit e push**
+- [x] **Step 3: Commit e push**
 
   ```bash
   git add -f .superpowers/sdd/2026-09-03-damage-resistance-character-integration/progress.md
@@ -89,7 +89,7 @@ acertado. A CD do efeito e os requests sem ficha permanecem estáveis.
   git push origin release/general
   ```
 
-- [ ] **Step 4: Verificar publicação**
+- [x] **Step 4: Verificar publicação**
 
   Run: `git status --short && git log -3 --oneline`
 
