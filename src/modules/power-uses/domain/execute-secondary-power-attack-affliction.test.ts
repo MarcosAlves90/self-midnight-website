@@ -92,6 +92,23 @@ describe("executeSecondaryPowerAttackWithAffliction", () => {
     expect(roller).toHaveBeenCalledTimes(1);
   });
 
+  it("uses a split effect rank when the delayed request carries one", () => {
+    const secondary = {
+      ...request(),
+      effectRank: 2,
+    } as SecondaryAfflictionRequest;
+    const roller = vi.fn(() => 10);
+
+    const result = executeSecondaryPowerAttackWithAffliction(
+      createSessionState(),
+      secondary,
+      roller,
+    );
+
+    expect(result.resistance.request.difficulty.value).toBe(12);
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
   it("requires the Secondary Effect modifier before rolling", () => {
     const secondary = request();
     const invalidRequest = {

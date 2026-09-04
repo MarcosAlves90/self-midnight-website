@@ -20,6 +20,7 @@ export interface SecondaryAfflictionRequest extends PowerAttackWithAfflictionReq
   save: AfflictionResistance;
   stages: readonly AfflictionStage[];
   initialTurnKey: string;
+  effectRank?: number;
 }
 
 export interface SecondaryPowerAttackWithAfflictionResult {
@@ -82,6 +83,22 @@ function validateRequest(request: SecondaryAfflictionRequest): void {
     request.initialTurnKey,
     "secondary affliction initial turn key must not be empty",
   );
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "effectRank") &&
+    "effectRank" in request
+  ) {
+    throw new Error(
+      "secondary affliction request fields must be own properties",
+    );
+  }
+  if (
+    request.effectRank !== undefined &&
+    (!Number.isInteger(request.effectRank) || request.effectRank < 0)
+  ) {
+    throw new Error(
+      "secondary affliction effect rank must be a non-negative integer",
+    );
+  }
   if (typeof request.use !== "object" || request.use === null) {
     throw new Error("secondary affliction use must be an object");
   }
@@ -122,6 +139,9 @@ function toAttackContext(
     powerId: request.use.power.id,
     effectId: request.use.rule.effectId,
     effect,
+    ...(request.effectRank === undefined
+      ? {}
+      : { effectRank: request.effectRank }),
     request: request.use,
   };
 }

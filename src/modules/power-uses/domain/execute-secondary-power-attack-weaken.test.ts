@@ -85,6 +85,21 @@ describe("executeSecondaryPowerAttackWithWeaken", () => {
     expect(roller).toHaveBeenCalledTimes(1);
   });
 
+  it("uses a split effect rank when the delayed request carries one", () => {
+    const secondary = { ...request(), effectRank: 2 } as SecondaryWeakenRequest;
+    const roller = vi.fn(() => 1);
+
+    const result = executeSecondaryPowerAttackWithWeaken(
+      createSessionState(),
+      secondary,
+      roller,
+    );
+
+    expect(result.resistance.request.difficulty.value).toBe(12);
+    expect(result.lostPoints).toBe(2);
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
   it("requires the Secondary Effect modifier before rolling", () => {
     const secondary = request();
     const invalidRequest = {

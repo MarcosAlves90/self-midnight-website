@@ -1,8 +1,5 @@
 import type { D20Roller } from "../../check-resolution";
-import {
-  getPowerEffectProfile,
-  type Power,
-} from "../../powers";
+import { getPowerEffectProfile, type Power } from "../../powers";
 import type { SessionState } from "../../session-state";
 import {
   resolvePowerWeakenAfterHit,
@@ -17,6 +14,7 @@ const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
 export interface SecondaryWeakenRequest extends PowerAttackWithWeakenRequest {
   initialTurnKey: string;
+  effectRank?: number;
 }
 
 export interface SecondaryPowerAttackWithWeakenResult extends PowerWeakenResolution {
@@ -54,6 +52,20 @@ function validateRequest(request: SecondaryWeakenRequest): void {
     request.initialTurnKey,
     "secondary weaken initial turn key must not be empty",
   );
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "effectRank") &&
+    "effectRank" in request
+  ) {
+    throw new Error("secondary weaken request fields must be own properties");
+  }
+  if (
+    request.effectRank !== undefined &&
+    (!Number.isInteger(request.effectRank) || request.effectRank < 0)
+  ) {
+    throw new Error(
+      "secondary weaken effect rank must be a non-negative integer",
+    );
+  }
   if (typeof request.use !== "object" || request.use === null) {
     throw new Error("secondary weaken use must be an object");
   }
@@ -89,10 +101,10 @@ function toAttackContext(
   return {
     powerId: request.use.power.id,
     effectId: request.use.rule.effectId,
-    effect: getPowerEffectProfile(
-      request.use.power,
-      request.use.rule.effectId,
-    ),
+    effect: getPowerEffectProfile(request.use.power, request.use.rule.effectId),
+    ...(request.effectRank === undefined
+      ? {}
+      : { effectRank: request.effectRank }),
     request: request.use,
   };
 }
