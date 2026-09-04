@@ -11,8 +11,10 @@ import {
 } from "../../session-state";
 import type { Effect, Power } from "../../powers";
 import {
+  executeAfflictionRecoverySave,
   executePowerSavingThrowWithAffliction,
   executeProgressiveAfflictionSave,
+  type AfflictionRecoverySaveRequest,
   type ProgressiveAfflictionSaveRequest,
 } from "./execute-power-saving-affliction";
 
@@ -273,6 +275,19 @@ function progressiveRequest(
     effectId: "aflicao",
     modifiers: [],
     conditionInstanceIdPrefix: "maintenance-1",
+    ...overrides,
+  };
+}
+
+function recoveryRequest(
+  overrides: Partial<AfflictionRecoverySaveRequest> = {},
+): AfflictionRecoverySaveRequest {
+  return {
+    power,
+    actorId: "hero-1",
+    targetId: "villain-1",
+    effectId: "aflicao",
+    modifiers: [],
     ...overrides,
   };
 }
@@ -569,6 +584,69 @@ describe("executePowerSavingThrowWithAffliction", () => {
 
     expect(result.application.stage?.failureDegree).toBe(1);
     expect(result.application.changed).toBe(false);
+  });
+});
+
+describe("executeAfflictionRecoverySave", () => {
+  it("removes related first- and second-degree conditions on a resisted save", () => {
+    const result = executeAfflictionRecoverySave(
+      sessionWithAfflictionStage(1),
+      recoveryRequest(),
+      () => 15,
+    );
+
+    expect(result.status).toBe("ended");
+    expect(result.resolution.outcome).toBe("resisted");
+    expect(result.stage).toBeNull();
+    expect(result.session.participants["villain-1"].conditions).toEqual([]);
+    expect(result.events).toEqual([
+      {
+        type: "remove-condition",
+        participantId: "villain-1",
+        conditionInstanceId: "existing-stage-1",
+      },
+    ]);
+  });
+
+  it("maintains the current condition when the recovery save fails", () => {
+    const session = sessionWithAfflictionStage(2);
+    const result = executeAfflictionRecoverySave(
+      session,
+      recoveryRequest(),
+      () => 14,
+    );
+
+    expect(result.status).toBe("maintained");
+    expect(result.resolution.outcome).toBe("failed");
+    expect(result.stage?.failureDegree).toBe(2);
+    expect(result.session).toEqual(session);
+    expect(result.events).toEqual([]);
+  });
+
+  it("requires recovery instead of rolling against a third-degree condition", () => {
+    const rollD20 = vi.fn(() => 20);
+
+    expect(() =>
+      executeAfflictionRecoverySave(
+        sessionWithAfflictionStage(3),
+        recoveryRequest(),
+        rollD20,
+      ),
+    ).toThrow("affliction third degree requires recovery");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("keeps progressive maintenance exclusive to its dedicated operation", () => {
+    const rollD20 = vi.fn(() => 20);
+
+    expect(() =>
+      executeAfflictionRecoverySave(
+        sessionWithAfflictionStage(1),
+        recoveryRequest({ power: progressivePower }),
+        rollD20,
+      ),
+    ).toThrow("affliction recovery does not support progressiva");
+    expect(rollD20).not.toHaveBeenCalled();
   });
 });
 

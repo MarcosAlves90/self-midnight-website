@@ -54,10 +54,13 @@ export type {
   PowerSavingThrowWithConsequenceTableResult,
 } from "./domain/execute-power-saving-table";
 export {
+  executeAfflictionRecoverySave,
   executePowerSavingThrowWithAffliction,
   executeProgressiveAfflictionSave,
 } from "./domain/execute-power-saving-affliction";
 export type {
+  AfflictionRecoverySaveRequest,
+  AfflictionRecoverySaveResult,
   PowerAfflictionUseRequest,
   ProgressiveAfflictionSaveRequest,
   ProgressiveAfflictionSaveResult,

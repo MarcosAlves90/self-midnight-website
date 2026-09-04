@@ -86,6 +86,27 @@ export interface ProgressiveAfflictionSaveResult {
   stage: AfflictionStage | null;
 }
 
+export interface AfflictionRecoverySaveRequest {
+  power: Power;
+  actorId: string;
+  targetId: string;
+  effectId: string;
+  modifiers: readonly CheckModifier[];
+  difficulty?: CheckTarget & { kind: "cd" };
+}
+
+export interface AfflictionRecoverySaveResult {
+  request: AfflictionRecoverySaveRequest;
+  powerId: string;
+  effectId: string;
+  effect: ReturnType<typeof getPowerEffectProfile>;
+  resolution: SavingThrowResolution;
+  session: SessionState;
+  events: readonly SessionEvent[];
+  status: "ended" | "maintained";
+  stage: AfflictionStage | null;
+}
+
 const STAGE_OPTIONS = [
   { failureDegree: 1, key: "aflicaoGrau1", options: AFLICAO_GRAU_1_CONDICOES },
   { failureDegree: 2, key: "aflicaoGrau2", options: AFLICAO_GRAU_2_CONDICOES },
@@ -211,6 +232,40 @@ function validateProgressiveRequest(
   }
 }
 
+function validateRecoveryRequest(request: AfflictionRecoverySaveRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("affliction recovery request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["power", "actorId", "targetId", "effectId", "modifiers"],
+    "affliction recovery request fields must be own properties",
+  );
+  if (
+    Object.prototype.hasOwnProperty.call(request, "difficulty") === false &&
+    "difficulty" in request
+  ) {
+    throw new Error(
+      "affliction recovery request fields must be own properties",
+    );
+  }
+  assertNonEmpty(
+    request.actorId,
+    "affliction recovery actor id must not be empty",
+  );
+  assertNonEmpty(
+    request.targetId,
+    "affliction recovery target id must not be empty",
+  );
+  assertNonEmpty(
+    request.effectId,
+    "affliction recovery effect id must not be empty",
+  );
+  if (!Array.isArray(request.modifiers)) {
+    throw new Error("affliction recovery modifiers must be a list");
+  }
+}
+
 function getRelatedConditions(
   state: SessionState,
   targetId: string,
@@ -226,6 +281,26 @@ function getRelatedConditions(
 
 function getConditionStage(condition: ConditionInstance): number {
   return condition.stage ?? 1;
+}
+
+function removeConditions(
+  session: SessionState,
+  targetId: string,
+  conditions: readonly ConditionInstance[],
+): { session: SessionState; events: SessionEvent[] } {
+  let nextSession = session;
+  const events: SessionEvent[] = [];
+  for (const condition of conditions) {
+    const event: SessionEvent = {
+      type: "remove-condition",
+      participantId: targetId,
+      conditionInstanceId: condition.id,
+    };
+    const removed = applySessionEvent(nextSession, event);
+    nextSession = removed.state;
+    if (removed.changed) events.push(event);
+  }
+  return { session: nextSession, events };
 }
 
 function hasSessionParticipant(
@@ -414,6 +489,98 @@ export function executePowerSavingThrowWithAffliction(
   return { request, use, stages, application };
 }
 
+export function executeAfflictionRecoverySave(
+  session: SessionState,
+  request: AfflictionRecoverySaveRequest,
+  rollD20?: D20Roller,
+): AfflictionRecoverySaveResult {
+  validateRecoveryRequest(request);
+  if (!hasSessionParticipant(session, request.targetId)) {
+    throw new Error("affliction recovery target must be a session participant");
+  }
+  if (hasPowerModifier(request.power, request.effectId, "progressiva")) {
+    throw new Error("affliction recovery does not support progressiva");
+  }
+
+  const effect = getPowerEffectProfile(request.power, request.effectId);
+  const { save, stages } = createStages(
+    request.power,
+    request.effectId,
+    request.targetId,
+    "recovery",
+  );
+  const source = stages[0]?.condition.source;
+  const relatedConditions = getRelatedConditions(
+    session,
+    request.targetId,
+    source,
+  );
+  if (relatedConditions.length === 0) {
+    throw new Error("affliction recovery target has no active condition");
+  }
+
+  const currentStage = relatedConditions.reduce(
+    (highest, condition) => Math.max(highest, getConditionStage(condition)),
+    0,
+  );
+  if (currentStage >= 3) {
+    throw new Error("affliction third degree requires recovery");
+  }
+
+  const temporary = consumeTemporaryModifiersForCheck(
+    session,
+    request.targetId,
+    "salvamento",
+    request.power.descriptors,
+  );
+  const resolution = resolveSavingThrow(
+    {
+      attackerId: request.actorId,
+      targetId: request.targetId,
+      effectId: request.effectId,
+      save,
+      modifiers: [...request.modifiers, ...temporary.modifiers],
+      difficulty: request.difficulty ?? {
+        label: "CD",
+        value: effect.rank + 10,
+        kind: "cd",
+      },
+    },
+    rollD20,
+  );
+
+  if (resolution.outcome === "resisted") {
+    const removed = removeConditions(
+      temporary.state,
+      request.targetId,
+      relatedConditions,
+    );
+    return {
+      request,
+      powerId: request.power.id,
+      effectId: effect.effectId,
+      effect,
+      resolution,
+      session: removed.session,
+      events: [...temporary.events, ...removed.events],
+      status: "ended",
+      stage: null,
+    };
+  }
+
+  return {
+    request,
+    powerId: request.power.id,
+    effectId: effect.effectId,
+    effect,
+    resolution,
+    session: temporary.state,
+    events: temporary.events,
+    status: "maintained",
+    stage: stages.find((stage) => stage.failureDegree === currentStage) ?? null,
+  };
+}
+
 export function executeProgressiveAfflictionSave(
   session: SessionState,
   request: ProgressiveAfflictionSaveRequest,
@@ -477,24 +644,19 @@ export function executeProgressiveAfflictionSave(
   const events: SessionEvent[] = [...temporary.events];
 
   if (resolution.outcome === "resisted") {
-    for (const condition of relatedConditions) {
-      const event: SessionEvent = {
-        type: "remove-condition",
-        participantId: request.targetId,
-        conditionInstanceId: condition.id,
-      };
-      const removed = applySessionEvent(nextSession, event);
-      nextSession = removed.state;
-      if (removed.changed) events.push(event);
-    }
+    const removed = removeConditions(
+      nextSession,
+      request.targetId,
+      relatedConditions,
+    );
     return {
       request,
       powerId: request.power.id,
       effectId: effect.effectId,
       effect,
       resolution,
-      session: nextSession,
-      events,
+      session: removed.session,
+      events: [...events, ...removed.events],
       status: "ended",
       stage: null,
     };
