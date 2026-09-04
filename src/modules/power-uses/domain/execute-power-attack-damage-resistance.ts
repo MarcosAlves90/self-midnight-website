@@ -331,6 +331,7 @@ export function resolvePowerDamageResistance(
     resistance,
     input.activeParticipantId,
     {
+      effectSource: `power:${request.use.power.id}:effect:${request.use.rule.effectId}`,
       incurable: hasPowerModifier(
         request.use.power,
         request.use.rule.effectId,

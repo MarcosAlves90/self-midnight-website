@@ -19,6 +19,7 @@ export interface ConditionInstance {
   label: string;
   components: readonly string[];
   source?: string;
+  effectSource?: string;
   incurable?: boolean;
   duration?: ConditionDuration;
   stage?: number;
@@ -68,6 +69,7 @@ export interface TemporaryModifier {
   appliesToDescriptors?: readonly string[];
   consumption?: "next-applicable-check";
   source?: string;
+  effectSource?: string;
   incurable?: boolean;
   duration?: ConditionDuration;
 }

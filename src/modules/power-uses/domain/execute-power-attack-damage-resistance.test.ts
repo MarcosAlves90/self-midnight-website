@@ -63,6 +63,26 @@ const incurablePower: Power = {
   ],
 };
 
+const reversibleDamagePower: Power = {
+  ...power,
+  id: "power-reversible-damage-1",
+  modifiers: [
+    {
+      id: "reversible-damage-1",
+      modifierId: "reversivel",
+      modifier: {
+        id: "reversivel",
+        name: "Reversível",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        appliesTo: ["dano"],
+        description: "Remove o dano à vontade.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 const secondaryPower: Power = {
   ...power,
   id: "power-secondary-1",
@@ -327,6 +347,33 @@ describe("executePowerAttackWithDamageResistance", () => {
     ]);
     expect(result.session.participants["villain-1"].temporaryModifiers).toEqual(
       [expect.objectContaining({ incurable: true })],
+    );
+  });
+
+  it("preserves the originating effect for Reversible damage consequences", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      {
+        ...request(),
+        use: { ...request().use, power: reversibleDamagePower },
+      },
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9),
+    );
+
+    expect(result.session.participants["villain-1"].conditions).toEqual([
+      expect.objectContaining({
+        source: "damage-resistance",
+        effectSource: "power:power-reversible-damage-1:effect:dano",
+      }),
+    ]);
+    expect(result.session.participants["villain-1"].temporaryModifiers).toEqual(
+      [
+        expect.objectContaining({
+          source: "damage-resistance",
+          effectSource: "power:power-reversible-damage-1:effect:dano",
+        }),
+      ],
     );
   });
 

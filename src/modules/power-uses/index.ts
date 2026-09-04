@@ -65,6 +65,12 @@ export type {
   PowerSavingThrowWithSessionRequest,
   PowerSavingThrowWithSessionResult,
 } from "./domain/execute-power-saving-throw-with-session";
+export { executePowerReversible } from "./domain/execute-power-reversible";
+export type {
+  PowerReversibleRule,
+  PowerReversibleUseRequest,
+  PowerReversibleUseResult,
+} from "./domain/execute-power-reversible";
 export {
   executePowerSavingThrowWithConsequence,
   executePowerSavingThrowWithConsequences,

@@ -194,9 +194,17 @@ function validateCondition(condition: ConditionInstance): void {
       "condition source must be a non-empty string",
     );
   }
+  if (condition.effectSource !== undefined) {
+    assertNonEmpty(
+      condition.effectSource,
+      "condition effect source must be a non-empty string",
+    );
+  }
   if (
-    !Object.prototype.hasOwnProperty.call(condition, "incurable") &&
-    "incurable" in condition
+    (!Object.prototype.hasOwnProperty.call(condition, "effectSource") &&
+      "effectSource" in condition) ||
+    (!Object.prototype.hasOwnProperty.call(condition, "incurable") &&
+      "incurable" in condition)
   ) {
     throw new Error("condition fields must be own properties");
   }
@@ -322,6 +330,8 @@ function validateTemporaryModifier(modifier: TemporaryModifier): void {
       "consumption" in modifier) ||
     (!Object.prototype.hasOwnProperty.call(modifier, "source") &&
       "source" in modifier) ||
+    (!Object.prototype.hasOwnProperty.call(modifier, "effectSource") &&
+      "effectSource" in modifier) ||
     (!Object.prototype.hasOwnProperty.call(modifier, "incurable") &&
       "incurable" in modifier)
   ) {
@@ -365,6 +375,12 @@ function validateTemporaryModifier(modifier: TemporaryModifier): void {
     assertNonEmpty(
       modifier.source,
       "temporary modifier source must not be empty",
+    );
+  }
+  if (modifier.effectSource !== undefined) {
+    assertNonEmpty(
+      modifier.effectSource,
+      "temporary modifier effect source must not be empty",
     );
   }
   if (

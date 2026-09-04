@@ -32,6 +32,7 @@ export interface DamageResistanceConsequenceResult {
 
 export interface DamageResistanceConsequenceOptions {
   incurable?: boolean;
+  effectSource?: string;
 }
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -191,6 +192,7 @@ function applyDamagePenalty(
   state: SessionState,
   participantId: string,
   incurable: boolean,
+  effectSource: string | undefined,
 ): { state: SessionState; event: SessionEvent } {
   const event: Extract<SessionEvent, { type: "apply-temporary-modifier" }> = {
     type: "apply-temporary-modifier",
@@ -201,6 +203,7 @@ function applyDamagePenalty(
       value: -1,
       appliesTo: ["salvamento"],
       source: DAMAGE_RESISTANCE_SOURCE,
+      ...(effectSource === undefined ? {} : { effectSource }),
       ...(incurable ? { incurable: true } : {}),
       duration: { kind: "until-recovery" },
     },
@@ -215,6 +218,7 @@ function applyDamageCondition(
   activeParticipantId: string | null,
   current: ConditionInstance | undefined,
   incurable: boolean,
+  effectSource: string | undefined,
 ): { state: SessionState; events: SessionEvent[] } {
   let nextState = state;
   const events: SessionEvent[] = [];
@@ -243,6 +247,7 @@ function applyDamageCondition(
       label: definition.label,
       components: ["condition"],
       source: DAMAGE_RESISTANCE_SOURCE,
+      ...(effectSource === undefined ? {} : { effectSource }),
       ...(incurable || current?.incurable === true ? { incurable: true } : {}),
       duration: definition.duration,
     },
@@ -260,6 +265,12 @@ export function applyDamageResistanceConsequences(
   options: DamageResistanceConsequenceOptions = {},
 ): DamageResistanceConsequenceResult {
   validateResolution(resolution);
+  if (options.effectSource !== undefined) {
+    assertNonEmpty(
+      options.effectSource,
+      "damage resistance effect source must be a non-empty string",
+    );
+  }
   assertNonEmpty(
     activeParticipantId ?? resolution.request.targetId,
     "active participant id must not be empty",
@@ -280,6 +291,7 @@ export function applyDamageResistanceConsequences(
     state,
     targetId,
     options.incurable === true,
+    options.effectSource,
   );
   let nextState = penalty.state;
   const events: SessionEvent[] = [penalty.event];
@@ -292,6 +304,7 @@ export function applyDamageResistanceConsequences(
       activeParticipantId,
       current,
       options.incurable === true,
+      options.effectSource,
     );
     nextState = condition.state;
     events.push(...condition.events);
