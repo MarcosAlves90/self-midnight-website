@@ -40,6 +40,7 @@ import {
   type PowerSavingThrowWithConsequenceTableRequest,
   executePowerSavingThrowWithAffliction,
   type PowerSavingThrowWithAfflictionRequest,
+  getMultiattackResistanceBonus,
   executePowerUse,
   type PowerUseRequest,
 } from ".";
@@ -742,5 +743,9 @@ describe("power-uses public API", () => {
 
   it("exposes perception-range Cure through the public barrel", () => {
     expect(executePowerCureAtPerception).toBeTypeOf("function");
+  });
+
+  it("exposes the Multiattack resistance bonus through the public barrel", () => {
+    expect(getMultiattackResistanceBonus).toBeTypeOf("function");
   });
 });

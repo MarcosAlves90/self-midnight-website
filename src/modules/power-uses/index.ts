@@ -10,6 +10,10 @@ export type {
   PowerHomingAttackRequest,
 } from "./domain/execute-power-attack";
 export {
+  getMultiattackResistanceBonus,
+  MULTIATTACK_MODIFIER_ID,
+} from "./domain/multiattack-resolution";
+export {
   executePowerAttackWithConsequence,
   executePowerAttackWithConsequences,
 } from "./domain/execute-power-attack-consequence";
