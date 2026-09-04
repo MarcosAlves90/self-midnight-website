@@ -15,6 +15,7 @@ interface QuickEffectOptionsProps {
   rank: number;
   onUpdate: (opts: EffectOptions) => void;
   extraConditionCount?: number;
+  maxAfflictionDegree?: number;
 }
 
 export const QuickEffectOptions = memo(
@@ -24,6 +25,7 @@ export const QuickEffectOptions = memo(
     rank,
     onUpdate,
     extraConditionCount = 0,
+    maxAfflictionDegree = 3,
   }: QuickEffectOptionsProps) => {
     const [isBaseOpen, setIsBaseOpen] = useState(false);
     const [isSpecificModalOpen, setIsSpecificModalOpen] = useState(false);
@@ -297,6 +299,7 @@ export const QuickEffectOptions = memo(
                   rank={options.rank ?? rank}
                   onChange={onUpdate}
                   extraConditionCount={extraConditionCount}
+                  maxAfflictionDegree={maxAfflictionDegree}
                 />
               </div>
               

@@ -10,6 +10,7 @@ interface EffectSpecificOptionsProps {
   rank?: number;
   onChange: (opts: EffectOptions) => void;
   extraConditionCount?: number;
+  maxAfflictionDegree?: number;
 }
 
 const EffectSpecificOptions: FC<EffectSpecificOptionsProps> = ({
@@ -18,6 +19,7 @@ const EffectSpecificOptions: FC<EffectSpecificOptionsProps> = ({
   rank = 1,
   onChange,
   extraConditionCount = 0,
+  maxAfflictionDegree = 3,
 }) => {
   const config = EFFECT_OPTIONS_REGISTRY[effectId];
 
@@ -44,6 +46,7 @@ const EffectSpecificOptions: FC<EffectSpecificOptionsProps> = ({
           rank={rank}
           onChange={onChange}
           extraConditionCount={extraConditionCount}
+          maxAfflictionDegree={maxAfflictionDegree}
         />
       </div>
     </div>

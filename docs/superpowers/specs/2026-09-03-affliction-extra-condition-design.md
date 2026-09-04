@@ -14,7 +14,7 @@ O catálogo já oferecia o modificador `condicao-extra`, mas o executor só deri
 ## Decisão
 
 - Cada aplicação do modificador `condicao-extra` é representada por um item em `aflicaoGrau1Extras`, `aflicaoGrau2Extras` e `aflicaoGrau3Extras` dentro das opções do efeito `aflicao`.
-- A quantidade de itens exigida é exatamente a quantidade de instâncias do modificador aplicadas ao efeito; a contagem respeita `appliesTo`.
+- A quantidade de itens exigida é exatamente a quantidade de aplicações do modificador aplicadas ao efeito; a contagem soma a graduação das instâncias e respeita `appliesTo`.
 - Quando um poder legado tem o modificador, mas ainda não possui o array de um grau, o motor materializa a primeira opção do catálogo para cada aplicação; um array presente com quantidade ou valor inválido continua sendo rejeitado.
 - Cada condição adicional é validada contra o catálogo permitido para seu grau, recebe um ID derivado do prefixo da execução e é aplicada na ordem declarada.
 - A condição principal continua em `stage.condition` para preservar o contrato existente; adicionais ficam em `stage.additionalConditions`.

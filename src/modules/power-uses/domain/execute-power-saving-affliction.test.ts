@@ -123,6 +123,32 @@ const doubleExtraConditionPower: Power = {
   },
 };
 
+const rankedExtraConditionPower: Power = {
+  ...doubleExtraConditionPower,
+  modifiers: doubleExtraConditionPower.modifiers.slice(0, 1).map((modifier) => ({
+    ...modifier,
+    options: { rank: 2 },
+  })),
+};
+
+const limitedDegreePower: Power = {
+  ...power,
+  modifiers: [
+    {
+      id: "grau-limitado-1",
+      modifierId: "grau-limitado",
+      modifier: {
+        id: "grau-limitado",
+        name: "Grau Limitado",
+        type: "falha",
+        costPerRank: -1,
+        appliesTo: ["aflicao"],
+        description: "Limita a dois graus",
+      },
+    },
+  ],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -535,5 +561,88 @@ describe("executeProgressiveAfflictionSave", () => {
         (condition) => condition.conditionId,
       ),
     ).toEqual(["atordoado", "vulneravel", "exausto"]);
+  });
+
+  it("uses a modifier rank as repeated applications", () => {
+    const result = executePowerSavingThrowWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      {
+        ...request(),
+        use: { ...request().use, power: rankedExtraConditionPower },
+      },
+      () => 10,
+    );
+
+    expect(result.application.events).toHaveLength(3);
+  });
+
+  it("limits an affliction to two degrees with one application", () => {
+    const result = executePowerSavingThrowWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      {
+        ...request(),
+        use: { ...request().use, power: limitedDegreePower },
+      },
+      () => 5,
+    );
+
+    expect(result.stages).toHaveLength(2);
+    expect(result.application.stage?.failureDegree).toBe(2);
+    expect(
+      result.application.state.participants["villain-1"].conditions,
+    ).toEqual([
+      expect.objectContaining({ conditionId: "atordoado", stage: 2 }),
+    ]);
+  });
+
+  it("limits an affliction to one degree with two applications", () => {
+    const powerWithTwoApplications: Power = {
+      ...limitedDegreePower,
+      modifiers: limitedDegreePower.modifiers.map((modifier) => ({
+        ...modifier,
+        options: { rank: 2 },
+      })),
+    };
+
+    const result = executePowerSavingThrowWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      {
+        ...request(),
+        use: { ...request().use, power: powerWithTwoApplications },
+      },
+      () => 5,
+    );
+
+    expect(result.stages).toHaveLength(1);
+    expect(result.application.stage?.failureDegree).toBe(1);
+    expect(
+      result.application.state.participants["villain-1"].conditions,
+    ).toEqual([expect.objectContaining({ conditionId: "tonto", stage: 1 })]);
+  });
+
+  it("does not limit an affliction when the flaw targets another effect", () => {
+    const result = executePowerSavingThrowWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      {
+        ...request(),
+        use: {
+          ...request().use,
+          power: {
+            ...limitedDegreePower,
+            modifiers: limitedDegreePower.modifiers.map((modifier) => ({
+              ...modifier,
+              modifier: { ...modifier.modifier, appliesTo: ["dano"] },
+            })),
+          },
+        },
+      },
+      () => 5,
+    );
+
+    expect(result.application.stage?.failureDegree).toBe(3);
   });
 });

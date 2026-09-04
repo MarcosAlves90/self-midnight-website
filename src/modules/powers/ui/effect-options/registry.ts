@@ -13,6 +13,7 @@ interface EffectOptionConfig {
     rank: number;
     onChange: (opts: EffectOptions) => void;
     extraConditionCount?: number;
+    maxAfflictionDegree?: number;
   }>;
   title: string;
   description: string;

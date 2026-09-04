@@ -11,6 +11,10 @@ import { EffectModifierManager } from "../effect-modifier-manager";
 import { Effect, EffectOptions, Modifier, ModifierInstance } from "../types";
 import { calculatePowerCost } from "@/modules/powers";
 import { usePowerBuilderContext } from "../context/PowerBuilderContext";
+import {
+  countModifierApplications,
+  getAfflictionMaximumDegree,
+} from "../../domain/modifier-applications";
 
 interface HubEffectItemProps {
   effect: Effect;
@@ -59,11 +63,23 @@ export const HubEffectItem = memo(({
 
   const extraConditionCount = useMemo(
     () =>
-      selectedModifierInstances.filter((instance) => {
-        if (instance.modifierId !== "condicao-extra") return false;
-        const targets = instance.appliesTo ?? instance.modifier.appliesTo;
-        return targets === undefined || targets.includes(effect.id);
-      }).length,
+      countModifierApplications(
+        selectedModifierInstances,
+        effect.id,
+        "condicao-extra",
+      ),
+    [effect.id, selectedModifierInstances],
+  );
+
+  const maxAfflictionDegree = useMemo(
+    () =>
+      getAfflictionMaximumDegree(
+        countModifierApplications(
+          selectedModifierInstances,
+          effect.id,
+          "grau-limitado",
+        ),
+      ),
     [effect.id, selectedModifierInstances],
   );
   
@@ -134,6 +150,7 @@ export const HubEffectItem = memo(({
               options={effectOptions[effect.id] || {}}
               rank={rank}
               extraConditionCount={extraConditionCount}
+              maxAfflictionDegree={maxAfflictionDegree}
               onUpdate={(opts) =>
                 onUpdateEffectOptions(effect.id, opts)
               }

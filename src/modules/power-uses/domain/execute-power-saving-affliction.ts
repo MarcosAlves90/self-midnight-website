@@ -40,6 +40,10 @@ import {
   AFLICAO_GRAU_2_CONDICOES,
   AFLICAO_GRAU_3_CONDICOES,
 } from "@/lib/powers/effect-constants";
+import {
+  countModifierApplications,
+  getAfflictionMaximumDegree,
+} from "../../powers/domain/modifier-applications";
 
 export type PowerAfflictionUseRequest = Omit<
   PowerSavingThrowUseRequest,
@@ -89,6 +93,7 @@ const STAGE_OPTIONS = [
 ] as const;
 const CUMULATIVE_MODIFIER_ID = "cumulativo";
 const EXTRA_CONDITION_MODIFIER_ID = "condicao-extra";
+const LIMITED_DEGREE_MODIFIER_ID = "grau-limitado";
 
 type AfflictionResistance = Extract<SavingThrowKind, "fortitude" | "vontade">;
 
@@ -132,24 +137,16 @@ function getEffectOptions(power: Power, effectId: string): EffectOptions {
   return power.effectOptions?.[effectId] ?? {};
 }
 
-function countPowerModifiers(
-  power: Power,
-  effectId: string,
-  modifierId: string,
-): number {
-  return power.modifiers.filter((modifier) => {
-    if (modifier.modifierId !== modifierId) return false;
-    const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
-    return appliesTo === undefined || appliesTo.includes(effectId);
-  }).length;
-}
-
 function hasPowerModifier(
   power: Power,
   effectId: string,
   modifierId: string,
 ): boolean {
-  return countPowerModifiers(power, effectId, modifierId) > 0;
+  return power.modifiers.some((modifier) => {
+    if (modifier.modifierId !== modifierId) return false;
+    const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
+    return appliesTo === undefined || appliesTo.includes(effectId);
+  });
 }
 
 function validateProgressiveRequest(
@@ -298,10 +295,18 @@ function createStages(
 
   const options = getEffectOptions(power, effectId);
   const save = readResistance(options);
-  const extraConditionCount = countPowerModifiers(
-    power,
+  const extraConditionCount = countModifierApplications(
+    power.modifiers,
     effectId,
     EXTRA_CONDITION_MODIFIER_ID,
+  );
+  const limitedDegreeApplications = countModifierApplications(
+    power.modifiers,
+    effectId,
+    LIMITED_DEGREE_MODIFIER_ID,
+  );
+  const maxFailureDegree = getAfflictionMaximumDegree(
+    limitedDegreeApplications,
   );
   const stages = STAGE_OPTIONS.map(
     ({ failureDegree, key, options: choices }) => {
@@ -340,7 +345,7 @@ function createStages(
             }),
       };
     },
-  );
+  ).filter((stage) => stage.failureDegree <= maxFailureDegree);
 
   return { save, stages };
 }

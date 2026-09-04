@@ -18,6 +18,7 @@ interface AflicaoOptionsProps {
   rank: number;
   onChange: (opts: EffectOptions) => void;
   extraConditionCount?: number;
+  maxAfflictionDegree?: number;
 }
 
 const TESTE_LABEL_BY_ID = Object.fromEntries(
@@ -50,6 +51,7 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
   rank,
   onChange,
   extraConditionCount = 0,
+  maxAfflictionDegree = 3,
 }) => {
   const resistenciaId =
     (options.aflicaoResistencia as string | undefined) || "fortitude";
@@ -136,7 +138,7 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
       </div>
 
       <div className="grid grid-cols-1 gap-2">
-        {DEGREE_CONFIG.map((degree) => {
+        {DEGREE_CONFIG.slice(0, maxAfflictionDegree).map((degree) => {
           const selectedValue =
             (options[degree.key] as string | undefined) || degree.options[0].id;
 
