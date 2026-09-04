@@ -6,6 +6,7 @@ import {
 } from "../../encounter-state";
 import type { EncounterState } from "../../encounter-state";
 import type { Effect, Power } from "../../powers";
+import { applySessionEvent, createSessionState } from "../../session-state";
 import {
   executePowerAttack,
   type PowerAttackUseRequest,
@@ -59,6 +60,28 @@ function useRequest(
 }
 
 describe("power attack use", () => {
+  it("forwards session restrictions to the attack action engine", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "dazed-1",
+        participantId: "hero-1",
+        conditionId: "tonto",
+        label: "Tonto",
+        components: ["action"],
+      },
+    }).state;
+
+    expect(() =>
+      executePowerAttack(
+        createStartedEncounter(),
+        useRequest({ rule: { effectId: "strike-1", actionType: "move" } }),
+        () => 15,
+        session,
+      ),
+    ).toThrow("dazed participant cannot take move or full action");
+  });
+
   it("executes an existing power effect through the attack action engine", () => {
     const rollD20 = vi.fn(() => 15);
 

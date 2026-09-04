@@ -12,6 +12,7 @@ import type {
   SavingThrowRequest,
 } from "../../combat-resolution";
 import type { CheckModifier, CheckTarget } from "../../check-resolution";
+import type { SessionState } from "../../session-state";
 import {
   getPowerEffectProfile,
   type Power,
@@ -53,7 +54,9 @@ function assertOwnProperties(
   fields: readonly string[],
   message: string,
 ): void {
-  if (fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))) {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
     throw new Error(message);
   }
 }
@@ -75,8 +78,14 @@ function validateRequest(request: PowerSavingThrowUseRequest): void {
       "power saving throw use request fields must be own properties",
     );
   }
-  assertNonEmpty(request.actorId, "power saving throw actor id must not be empty");
-  assertNonEmpty(request.targetId, "power saving throw target id must not be empty");
+  assertNonEmpty(
+    request.actorId,
+    "power saving throw actor id must not be empty",
+  );
+  assertNonEmpty(
+    request.targetId,
+    "power saving throw target id must not be empty",
+  );
   if (typeof request.rule !== "object" || request.rule === null) {
     throw new Error("power saving throw rule must be an object");
   }
@@ -92,6 +101,7 @@ export function executePowerSavingThrow(
   encounter: EncounterState,
   request: PowerSavingThrowUseRequest,
   rollD20?: D20Roller,
+  session?: SessionState,
 ): PowerSavingThrowUseResult {
   validateRequest(request);
   const effect = getPowerEffectProfile(request.power, request.rule.effectId);
@@ -109,6 +119,7 @@ export function executePowerSavingThrow(
     encounter,
     { savingThrow, actionType: request.rule.actionType },
     rollD20,
+    session,
   );
 
   return {

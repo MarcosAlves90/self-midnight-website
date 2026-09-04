@@ -40,7 +40,9 @@ function assertOwnProperties(
   fields: readonly string[],
   message: string,
 ): void {
-  if (fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))) {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
     throw new Error(message);
   }
 }
@@ -72,7 +74,10 @@ function validateConsequencesRequest(
     ["use", "consequences"],
     "power attack consequences request fields must be own properties",
   );
-  if (!Array.isArray(request.consequences) || request.consequences.length === 0) {
+  if (
+    !Array.isArray(request.consequences) ||
+    request.consequences.length === 0
+  ) {
     throw new Error("attack consequences must not be empty");
   }
 }
@@ -84,7 +89,7 @@ export function executePowerAttackWithConsequences(
   rollD20?: D20Roller,
 ): PowerAttackWithConsequencesResult {
   validateConsequencesRequest(request);
-  const use = executePowerAttack(encounter, request.use, rollD20);
+  const use = executePowerAttack(encounter, request.use, rollD20, session);
   const application = applyAttackConsequences(
     session,
     use.execution.resolution,

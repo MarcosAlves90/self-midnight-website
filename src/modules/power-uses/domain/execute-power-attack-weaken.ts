@@ -112,7 +112,7 @@ export function executePowerAttackWithWeaken(
   rollD20?: D20Roller,
 ): PowerAttackWithWeakenResult {
   validateRequest(request);
-  const attack = executePowerAttack(encounter, request.use, rollD20);
+  const attack = executePowerAttack(encounter, request.use, rollD20, session);
   if (attack.effectId !== WEAKEN_EFFECT_ID) {
     throw new Error("power effect is not weaken");
   }

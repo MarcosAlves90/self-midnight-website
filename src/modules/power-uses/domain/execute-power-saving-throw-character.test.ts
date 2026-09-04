@@ -5,10 +5,7 @@ import {
   createEncounterState,
 } from "../../encounter-state";
 import type { EncounterState } from "../../encounter-state";
-import {
-  applySessionEvent,
-  createSessionState,
-} from "../../session-state";
+import { applySessionEvent, createSessionState } from "../../session-state";
 import type { Effect, Power } from "../../powers";
 import {
   executePowerSavingThrowWithSession,
@@ -83,6 +80,30 @@ function savingRequest(
 }
 
 describe("power saving throw character integration", () => {
+  it("forwards session restrictions to the saving throw action engine", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "dazed-1",
+        participantId: "hero-1",
+        conditionId: "tonto",
+        label: "Tonto",
+        components: ["action"],
+      },
+    }).state;
+
+    expect(() =>
+      executePowerSavingThrowWithSession(
+        createStartedEncounter(),
+        session,
+        savingRequest({
+          rule: { effectId: "stun-1", actionType: "full", save: "fortitude" },
+        }),
+        () => 15,
+      ),
+    ).toThrow("dazed participant cannot take move or full action");
+  });
+
   it("adds the target character save before caller and temporary modifiers", () => {
     let session = createSessionState();
     session = applySessionEvent(session, {

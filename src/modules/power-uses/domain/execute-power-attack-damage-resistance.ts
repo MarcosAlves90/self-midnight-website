@@ -151,7 +151,7 @@ export function executePowerAttackWithDamageResistance(
   validateMoribundFortitudeRoller(rollMoribundFortitude);
   validateDamageEffect(request.use.power, request.use.rule.effectId);
 
-  const attack = executePowerAttack(encounter, request.use, rollD20);
+  const attack = executePowerAttack(encounter, request.use, rollD20, session);
   if (attack.execution.resolution.outcome === "miss") {
     return {
       request,

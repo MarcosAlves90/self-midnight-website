@@ -18,6 +18,7 @@ import {
   type PowerEffectProfile,
 } from "../../powers";
 import type { CheckModifier } from "../../check-resolution";
+import type { SessionState } from "../../session-state";
 
 export interface PowerAttackRule {
   effectId: string;
@@ -99,6 +100,7 @@ export function executePowerAttack(
   encounter: EncounterState,
   request: PowerAttackUseRequest,
   rollD20?: D20Roller,
+  session?: SessionState,
 ): PowerAttackUseResult {
   validateRequest(request);
   const effect = getPowerEffectProfile(request.power, request.rule.effectId);
@@ -120,6 +122,7 @@ export function executePowerAttack(
         : { defenselessMode: request.rule.defenselessMode }),
     },
     rollD20,
+    session,
   );
 
   return {

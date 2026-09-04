@@ -5,7 +5,7 @@ import {
   createEncounterState,
 } from "../../encounter-state";
 import type { EncounterState } from "../../encounter-state";
-import { createSessionState } from "../../session-state";
+import { applySessionEvent, createSessionState } from "../../session-state";
 import type { AttackConsequence } from "../../combat-consequences";
 import type { Effect, Power } from "../../powers";
 import type { PowerAttackUseRequest } from "./execute-power-attack";
@@ -73,6 +73,30 @@ function createSingularRequest(
 }
 
 describe("power attack consequences", () => {
+  it("forwards session restrictions before applying consequences", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "dazed-1",
+        participantId: "hero-1",
+        conditionId: "tonto",
+        label: "Tonto",
+        components: ["action"],
+      },
+    }).state;
+    const request = createPluralRequest([{ kind: "damage", amount: 2 }]);
+    request.use.rule = { ...request.use.rule, actionType: "move" };
+
+    expect(() =>
+      executePowerAttackWithConsequences(
+        createStartedEncounter(),
+        session,
+        request,
+        () => 15,
+      ),
+    ).toThrow("dazed participant cannot take move or full action");
+  });
+
   it("applies ordered consequences after a hit with one roll and action", () => {
     const rollD20 = vi.fn(() => 15);
     const result = executePowerAttackWithConsequences(
@@ -95,7 +119,9 @@ describe("power attack consequences", () => {
     );
 
     expect(rollD20).toHaveBeenCalledTimes(1);
-    expect(result.use.execution.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+    expect(
+      result.use.execution.encounter.actionsByParticipant["hero-1"].standard,
+    ).toBe(0);
     expect(result.application.events.map((event) => event.type)).toEqual([
       "record-damage",
       "apply-condition",

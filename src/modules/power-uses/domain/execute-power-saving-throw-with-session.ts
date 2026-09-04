@@ -15,13 +15,14 @@ import {
   type PowerSavingThrowUseResult,
 } from "./execute-power-saving-throw";
 
-export interface PowerSavingThrowWithSessionRequest
-  extends PowerSavingThrowUseRequest {
+export interface PowerSavingThrowWithSessionRequest extends PowerSavingThrowUseRequest {
   targetCharacter?: CharacterSavingThrowModifierRequest["character"];
 }
 
-export interface PowerSavingThrowWithSessionResult
-  extends Omit<PowerSavingThrowUseResult, "request"> {
+export interface PowerSavingThrowWithSessionResult extends Omit<
+  PowerSavingThrowUseResult,
+  "request"
+> {
   request: PowerSavingThrowWithSessionRequest;
   session: SessionState;
   events: readonly SessionEvent[];
@@ -62,6 +63,7 @@ export function executePowerSavingThrowWithSession(
     encounter,
     enrichedRequest,
     rollD20,
+    session,
   );
 
   return {

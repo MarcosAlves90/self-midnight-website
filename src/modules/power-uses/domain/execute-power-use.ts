@@ -1,5 +1,6 @@
 import type { D20Roller } from "../../check-resolution";
 import type { EncounterState } from "../../encounter-state";
+import type { SessionState } from "../../session-state";
 import {
   executePowerAttack,
   type PowerAttackUseRequest,
@@ -35,18 +36,19 @@ export function executePowerUse(
   encounter: EncounterState,
   request: PowerUseRequest,
   rollD20?: D20Roller,
+  session?: SessionState,
 ): PowerUseResult {
   validateRequest(request);
 
   if (request.kind === "attack") {
     return {
       kind: "attack",
-      ...executePowerAttack(encounter, request, rollD20),
+      ...executePowerAttack(encounter, request, rollD20, session),
     };
   }
 
   return {
     kind: "saving-throw",
-    ...executePowerSavingThrow(encounter, request, rollD20),
+    ...executePowerSavingThrow(encounter, request, rollD20, session),
   };
 }

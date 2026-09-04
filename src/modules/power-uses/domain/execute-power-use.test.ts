@@ -6,10 +6,8 @@ import {
 } from "../../encounter-state";
 import type { EncounterState } from "../../encounter-state";
 import type { Power } from "../../powers";
-import {
-  executePowerUse,
-  type PowerUseRequest,
-} from "./execute-power-use";
+import { applySessionEvent, createSessionState } from "../../session-state";
+import { executePowerUse, type PowerUseRequest } from "./execute-power-use";
 
 const power: Power = {
   id: "power-1",
@@ -75,6 +73,31 @@ const savingThrowRequest: PowerUseRequest = {
 };
 
 describe("power use dispatcher", () => {
+  it("forwards session restrictions to the selected power executor", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "dazed-1",
+        participantId: "hero-1",
+        conditionId: "tonto",
+        label: "Tonto",
+        components: ["action"],
+      },
+    }).state;
+
+    expect(() =>
+      executePowerUse(
+        startedEncounter(),
+        {
+          ...attackRequest,
+          rule: { ...attackRequest.rule, actionType: "move" },
+        },
+        () => 15,
+        session,
+      ),
+    ).toThrow("dazed participant cannot take move or full action");
+  });
+
   it("dispatches an attack without adding another resolution", () => {
     const rollD20 = vi.fn(() => 15);
     const result = executePowerUse(startedEncounter(), attackRequest, rollD20);
@@ -88,7 +111,11 @@ describe("power use dispatcher", () => {
   });
 
   it("dispatches a saving throw with its specialized result", () => {
-    const result = executePowerUse(startedEncounter(), savingThrowRequest, () => 10);
+    const result = executePowerUse(
+      startedEncounter(),
+      savingThrowRequest,
+      () => 10,
+    );
 
     expect(result).toMatchObject({
       kind: "saving-throw",
