@@ -18,7 +18,7 @@ export function hasPowerModifier(
   });
 }
 
-export function assertPowerCureTargetCanBeUsedOnObject(
+export function assertPowerTargetCanBeUsedOnObject(
   session: SessionState,
   power: Power,
   effectId: string,

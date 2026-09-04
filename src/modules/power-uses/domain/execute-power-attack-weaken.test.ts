@@ -4,7 +4,10 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "../../encounter-state";
-import { createSessionState } from "../../session-state";
+import {
+  applySessionEvent,
+  createSessionState,
+} from "../../session-state";
 import type { Effect, ModifierInstance, Power } from "../../powers";
 import {
   executePowerAttackWithWeaken,
@@ -56,6 +59,25 @@ const incurablePower: Power = {
   ],
 };
 
+const affectsObjectsPower: Power = {
+  ...power,
+  id: "power-weaken-objects-1",
+  modifiers: [
+    {
+      id: "affects-objects-1",
+      modifierId: "afeta-objetos",
+      modifier: {
+        id: "afeta-objetos",
+        name: "Afeta Objetos",
+        type: "extra",
+        costPerRank: 1,
+        appliesTo: ["enfraquecer"],
+        description: "Permite enfraquecer objetos.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -85,6 +107,14 @@ function request(
     resistanceModifiers: [],
     ...overrides,
   };
+}
+
+function createObjectSession() {
+  return applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "villain-1",
+    kind: "object",
+  }).state;
 }
 
 describe("executePowerAttackWithWeaken", () => {
@@ -210,6 +240,39 @@ describe("executePowerAttackWithWeaken", () => {
 
     expect(result.weakenedTrait).toEqual(
       expect.objectContaining({ incurable: true }),
+    );
+  });
+
+  it("rejects an object target without Affects Objects before rolling", () => {
+    const rollD20 = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12);
+
+    expect(() =>
+      executePowerAttackWithWeaken(
+        createStartedEncounter(),
+        createObjectSession(),
+        request(),
+        rollD20,
+      ),
+    ).toThrow("power weaken requires afeta-objetos for object target");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("weakens an object with Affects Objects", () => {
+    const result = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createObjectSession(),
+      request({
+        use: {
+          ...request().use,
+          power: affectsObjectsPower,
+        },
+      }),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
+    );
+
+    expect(result.status).toBe("weakened");
+    expect(result.weakenedTrait).toEqual(
+      expect.objectContaining({ participantId: "villain-1", points: 3 }),
     );
   });
 });

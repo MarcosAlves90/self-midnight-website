@@ -17,9 +17,9 @@ import {
 } from "../../session-state";
 import type { PowerCureRule } from "./execute-power-cure";
 import {
-  assertPowerCureTargetCanBeUsedOnObject,
+  assertPowerTargetCanBeUsedOnObject,
   hasPowerModifier,
-} from "./power-cure-target";
+} from "./power-object-target";
 
 const CURE_EFFECT_ID = "cura";
 const STABILIZE_MODIFIER_ID = "estabilizar";
@@ -158,7 +158,7 @@ export function executePowerCureStabilize(
       "power cure stabilize target must be a session participant",
     );
   }
-  assertPowerCureTargetCanBeUsedOnObject(
+  assertPowerTargetCanBeUsedOnObject(
     session,
     request.power,
     request.rule.effectId,

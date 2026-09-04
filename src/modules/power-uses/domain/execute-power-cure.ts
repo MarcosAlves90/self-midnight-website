@@ -37,9 +37,9 @@ import {
   removeAfflictionRecoveryConditions,
 } from "./execute-power-saving-affliction";
 import {
-  assertPowerCureTargetCanBeUsedOnObject,
+  assertPowerTargetCanBeUsedOnObject,
   hasPowerModifier,
-} from "./power-cure-target";
+} from "./power-object-target";
 
 const CURE_EFFECT_ID = "cura";
 const CURE_DIFFICULTY = {
@@ -815,7 +815,7 @@ function executePowerCureInternal(
   if (!hasParticipant(session, request.targetId)) {
     throw new Error("power cure target must be a session participant");
   }
-  assertPowerCureTargetCanBeUsedOnObject(
+  assertPowerTargetCanBeUsedOnObject(
     session,
     request.power,
     request.rule.effectId,
@@ -1260,7 +1260,7 @@ export function executePowerCureArea(
     if (!hasParticipant(session, targetId)) {
       throw new Error("power cure area target must be a session participant");
     }
-    assertPowerCureTargetCanBeUsedOnObject(
+    assertPowerTargetCanBeUsedOnObject(
       session,
       request.power,
       request.rule.effectId,
@@ -1453,7 +1453,7 @@ export function executePowerCureAtDistance(
       "power cure at distance target must be a session participant",
     );
   }
-  assertPowerCureTargetCanBeUsedOnObject(
+  assertPowerTargetCanBeUsedOnObject(
     session,
     request.power,
     request.rule.effectId,

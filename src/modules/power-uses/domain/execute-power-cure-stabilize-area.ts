@@ -18,9 +18,9 @@ import {
 import { hasPowerCureStabilizeExtra } from "./execute-power-cure-stabilize";
 import type { PowerCureRule } from "./execute-power-cure";
 import {
-  assertPowerCureTargetCanBeUsedOnObject,
+  assertPowerTargetCanBeUsedOnObject,
   hasPowerModifier,
-} from "./power-cure-target";
+} from "./power-object-target";
 
 const CURE_EFFECT_ID = "cura";
 const AREA_MODIFIER_ID = "area";
@@ -162,7 +162,7 @@ export function executePowerCureStabilizeArea(
         "power cure stabilize area target must be a session participant",
       );
     }
-    assertPowerCureTargetCanBeUsedOnObject(
+    assertPowerTargetCanBeUsedOnObject(
       session,
       request.power,
       request.rule.effectId,

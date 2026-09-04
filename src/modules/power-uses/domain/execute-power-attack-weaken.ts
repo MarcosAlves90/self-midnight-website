@@ -17,6 +17,10 @@ import {
   type PowerAttackUseRequest,
   type PowerAttackUseResult,
 } from "./execute-power-attack";
+import {
+  assertPowerTargetCanBeUsedOnObject,
+  hasPowerModifier,
+} from "./power-object-target";
 
 const WEAKEN_EFFECT_ID = "enfraquecer";
 const INCURABLE_MODIFIER_ID = "incuravel";
@@ -106,18 +110,6 @@ function getWeakenedTraitId(
   return `power:${power.powerId}:effect:${power.effectId}:trait:${traitId}`;
 }
 
-function hasPowerModifier(
-  power: PowerAttackUseResult["request"]["power"],
-  effectId: string,
-  modifierId: string,
-): boolean {
-  return power.modifiers.some((modifier) => {
-    if (modifier.modifierId !== modifierId) return false;
-    const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
-    return appliesTo === undefined || appliesTo.includes(effectId);
-  });
-}
-
 export function executePowerAttackWithWeaken(
   encounter: EncounterState,
   session: SessionState,
@@ -125,6 +117,13 @@ export function executePowerAttackWithWeaken(
   rollD20?: D20Roller,
 ): PowerAttackWithWeakenResult {
   validateRequest(request);
+  assertPowerTargetCanBeUsedOnObject(
+    session,
+    request.use.power,
+    request.use.rule.effectId,
+    request.use.targetId,
+    "power weaken requires afeta-objetos for object target",
+  );
   const attack = executePowerAttack(encounter, request.use, rollD20, session);
   if (attack.effectId !== WEAKEN_EFFECT_ID) {
     throw new Error("power effect is not weaken");
