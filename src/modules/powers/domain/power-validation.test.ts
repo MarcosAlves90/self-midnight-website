@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   checkPowerLimitDomain,
   getPowerLimitEvaluations,
+  isReactionActionCompatible,
 } from "./power-validation";
 import type { Effect, Modifier, ModifierInstance, Power } from "./types";
 import { getPowerReactionActionViolations } from "./power-validation";
@@ -133,6 +134,13 @@ describe("power limit validation", () => {
       };
 
       expect(getPowerReactionActionViolations(power)).toEqual([]);
+    },
+  );
+
+  it.each(["movimento", "reacao", "nenhuma"] as const)(
+    "marks %s as incompatible with Reaction",
+    (action) => {
+      expect(isReactionActionCompatible(action)).toBe(false);
     },
   );
 

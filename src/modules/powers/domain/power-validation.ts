@@ -8,6 +8,9 @@ export interface PowerReactionActionViolation {
   action: ActionType;
 }
 
+export const isReactionActionCompatible = (action: ActionType): boolean =>
+  action === "padrao" || action === "livre";
+
 export const getPowerReactionActionViolations = (
   power: Power,
   powerIndex = 0,
@@ -15,7 +18,7 @@ export const getPowerReactionActionViolations = (
   return power.effects.flatMap((effect) => {
     const action = getPowerEffectProfile(power, effect.id).action;
 
-    if (action === "padrao" || action === "livre") return [];
+    if (isReactionActionCompatible(action)) return [];
 
     return power.modifiers.flatMap((instance, modifierIndex) => {
       if (instance.modifierId !== "reacao") return [];

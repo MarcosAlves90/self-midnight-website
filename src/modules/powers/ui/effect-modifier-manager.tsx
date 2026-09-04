@@ -1,12 +1,16 @@
 "use client";
 
 import { FC, memo, useState, useMemo, useCallback, useDeferredValue, useEffect } from "react";
-import { Modifier, ModifierInstance } from "./types";
+import { Effect, EffectOptions, Modifier, ModifierInstance } from "./types";
 import { Tip } from "@/components/ui/tip";
 import { Plus, Trash2, Search, X, ArrowRight, Minus } from "lucide-react";
+import { filterModifiersForEffectAction } from "../application/modifier-filter";
+import { getPowerModifierCostPerRankDomain } from "../domain/power-cost";
 
 interface EffectModifierManagerProps {
   effectId: string;
+  effect: Effect;
+  effectOptions: EffectOptions;
   selectedModifierInstances: ModifierInstance[];
   onAddModifier: (modifier: Modifier, effectId: string) => void;
   onRemoveModifier: (id: string) => void;
@@ -23,6 +27,8 @@ type IndexedModifier = Modifier & {
 export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
   ({
     effectId,
+    effect,
+    effectOptions,
     selectedModifierInstances,
     onAddModifier,
     onRemoveModifier,
@@ -34,15 +40,21 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
     const [search, setSearch] = useState("");
     const [activeTab, setActiveTab] = useState<"extra" | "falha">("extra");
     const deferredSearch = useDeferredValue(search);
+    const effectAction = effectOptions.action ?? effect.action;
+
+    const compatibleExtras = useMemo(
+      () => filterModifiersForEffectAction(availableExtras, effectAction),
+      [availableExtras, effectAction],
+    );
 
     const indexedExtras = useMemo<IndexedModifier[]>(
       () =>
-        availableExtras.map((modifier) => ({
+        compatibleExtras.map((modifier) => ({
           ...modifier,
           searchName: modifier.name.toLowerCase(),
           searchDescription: modifier.description.toLowerCase(),
         })),
-      [availableExtras],
+      [compatibleExtras],
     );
 
     const indexedFlaws = useMemo<IndexedModifier[]>(
@@ -203,6 +215,8 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
                     </div>
                     <div className="bg-background/40 border border-emerald-500/20 p-3 min-h-50">
                       <SelectedModifiersList
+                        effect={effect}
+                        effectOptions={effectOptions}
                         modifiers={effectModifiers}
                         onRemove={onRemoveModifier}
                         onUpdateModifierOptions={onUpdateModifierOptions}
@@ -399,6 +413,8 @@ const ModifierPickerPanel = memo(
 ModifierPickerPanel.displayName = "ModifierPickerPanel";
 
 interface SelectedModifiersListProps {
+  effect: Effect;
+  effectOptions: EffectOptions;
   modifiers: ModifierInstance[];
   onRemove: (id: string) => void;
   onUpdateModifierOptions: (id: string, opts: Record<string, unknown>) => void;
@@ -406,17 +422,27 @@ interface SelectedModifiersListProps {
 }
 
 interface SelectedModifierRowProps {
+  effect: Effect;
+  effectOptions: EffectOptions;
   inst: ModifierInstance;
   onRemove: (id: string) => void;
   onUpdateModifierOptions: (id: string, opts: Record<string, unknown>) => void;
 }
 
 const SelectedModifierRow = memo(
-  ({ inst, onRemove, onUpdateModifierOptions }: SelectedModifierRowProps) => {
+  ({
+    effect,
+    effectOptions,
+    inst,
+    onRemove,
+    onUpdateModifierOptions,
+  }: SelectedModifierRowProps) => {
     const isExtra = inst.modifier.type === "extra";
     const isPerRank = !inst.modifier.isFlat;
     const modifierRank = Math.max(1, Number(inst.options?.rank ?? 1) || 1);
-    const displayedCost = inst.modifier.costPerRank * modifierRank;
+    const displayedCost =
+      getPowerModifierCostPerRankDomain(effect, effectOptions, inst) *
+      modifierRank;
 
     const handleDecrease = useCallback(() => {
       onUpdateModifierOptions(inst.id, {
@@ -508,11 +534,20 @@ const SelectedModifierRow = memo(
 SelectedModifierRow.displayName = "SelectedModifierRow";
 
 const SelectedModifiersList = memo(
-  ({ modifiers, onRemove, onUpdateModifierOptions, showEmpty }: SelectedModifiersListProps) => (
+  ({
+    effect,
+    effectOptions,
+    modifiers,
+    onRemove,
+    onUpdateModifierOptions,
+    showEmpty,
+  }: SelectedModifiersListProps) => (
     <div className="grid grid-cols-1 gap-1.5">
       {modifiers.map((inst) => (
         <SelectedModifierRow
           key={inst.id}
+          effect={effect}
+          effectOptions={effectOptions}
           inst={inst}
           onRemove={onRemove}
           onUpdateModifierOptions={onUpdateModifierOptions}

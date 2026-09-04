@@ -1,4 +1,13 @@
-import { Effect, Modifier } from "../domain/types";
+import type { ActionType, Effect, Modifier } from "../domain/types";
+import { isReactionActionCompatible } from "../domain/power-validation";
+
+export const filterModifiersForEffectAction = (
+  modifiers: Modifier[],
+  effectAction: ActionType,
+): Modifier[] => {
+  if (isReactionActionCompatible(effectAction)) return modifiers;
+  return modifiers.filter((modifier) => modifier.id !== "reacao");
+};
 
 export const filterModifiersForEffects = (
   modifiers: Modifier[],
@@ -15,7 +24,9 @@ export const filterModifiersForEffects = (
     const appliesToSelectedEffects =
       !modifier.appliesTo ||
       modifier.appliesTo.some((effectId) =>
-        selectedEffects.some((selectedEffect) => selectedEffect.id === effectId),
+        selectedEffects.some(
+          (selectedEffect) => selectedEffect.id === effectId,
+        ),
       );
 
     return matchesQuery && appliesToSelectedEffects;

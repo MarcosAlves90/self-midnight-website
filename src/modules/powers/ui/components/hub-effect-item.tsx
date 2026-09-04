@@ -160,6 +160,8 @@ export const HubEffectItem = memo(({
           <div className="space-y-4">
             <EffectModifierManager
               effectId={effect.id}
+              effect={effect}
+              effectOptions={effectOptions[effect.id] || {}}
               selectedModifierInstances={selectedModifierInstances}
               onAddModifier={onAddModifier}
               onRemoveModifier={onRemoveModifier}
