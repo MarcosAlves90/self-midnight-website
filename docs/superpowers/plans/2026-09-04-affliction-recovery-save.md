@@ -11,7 +11,7 @@
   existentes.
 - [x] Executar GREEN, suíte e validações estáticas.
 - [x] Atualizar o ledger do SDD e o Obsidian.
-- [ ] Commitar e publicar na `origin/release/general`.
+- [x] Commitar e publicar na `origin/release/general` (`82dfda9`).
 
 ## Risco controlado
 
