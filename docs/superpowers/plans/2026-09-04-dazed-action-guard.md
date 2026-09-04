@@ -10,7 +10,7 @@
 - [x] Encaminhar sessão aos executores básicos de ataque/salvamento.
 - [x] Executar GREEN, suíte e validações estáticas.
 - [x] Atualizar o ledger do SDD e o Obsidian.
-- [ ] Commitar e publicar na `origin/release/general`.
+- [x] Commitar e publicar na `origin/release/general`.
 
 ## Risco controlado
 
