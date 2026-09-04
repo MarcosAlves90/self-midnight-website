@@ -5,6 +5,18 @@ export const WEAKEN_EFFECT_ID = "enfraquecer";
 export const INCURABLE_MODIFIER_ID = "incuravel";
 export const CONCENTRATION_WEAKEN_MODIFIER_ID = "concentracao-enfraquecer";
 
+function hasModifierForEffect(
+  power: Power,
+  effectId: string,
+  modifierId: string,
+): boolean {
+  return power.modifiers.some((modifier) => {
+    if (modifier.modifierId !== modifierId) return false;
+    const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
+    return appliesTo === undefined || appliesTo.includes(effectId);
+  });
+}
+
 export function getWeakenResistance(
   power: Power,
   effectId: string,
@@ -14,6 +26,14 @@ export function getWeakenResistance(
   if (configured === undefined) return "fortitude";
   if (configured !== "fortitude" && configured !== "vontade") {
     throw new Error("weaken resistance must be fortitude or vontade");
+  }
+  if (
+    configured === "vontade" &&
+    !hasModifierForEffect(power, effectId, "resistencia-alternativa")
+  ) {
+    throw new Error(
+      "weaken alternate resistance requires resistencia-alternativa",
+    );
   }
   return configured;
 }

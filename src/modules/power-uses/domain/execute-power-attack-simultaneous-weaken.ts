@@ -171,6 +171,10 @@ export function executePowerAttackWithSimultaneousWeaken(
   rollD20?: D20Roller,
 ): SimultaneousPowerAttackWithWeakenResult {
   validateRequest(request);
+  const resistanceSave = getWeakenResistance(
+    request.use.power,
+    WEAKEN_EFFECT_ID,
+  );
   if (request.use.rule.effectId !== WEAKEN_EFFECT_ID) {
     throw new Error("power effect is not weaken");
   }
@@ -222,7 +226,7 @@ export function executePowerAttackWithSimultaneousWeaken(
       attackerId: request.use.actorId,
       targetId: request.use.targetId,
       effectId: WEAKEN_EFFECT_ID,
-      save: getWeakenResistance(request.use.power, WEAKEN_EFFECT_ID),
+      save: resistanceSave,
       modifiers: [...request.resistanceModifiers, ...temporary.modifiers],
       difficulty: getWeakenDifficulty(attack.effect.rank),
     },

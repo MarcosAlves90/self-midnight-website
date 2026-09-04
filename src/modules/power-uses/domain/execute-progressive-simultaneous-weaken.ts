@@ -153,6 +153,7 @@ export function executeProgressiveSimultaneousPowerWeaken(
   rollD20?: D20Roller,
 ): ProgressiveSimultaneousPowerWeakenResult {
   validateRequest(request);
+  const resistanceSave = getWeakenResistance(request.power, request.effectId);
   if (request.effectId !== WEAKEN_EFFECT_ID) {
     throw new Error("power effect is not weaken");
   }
@@ -200,7 +201,7 @@ export function executeProgressiveSimultaneousPowerWeaken(
       attackerId: request.actorId,
       targetId: request.targetId,
       effectId: request.effectId,
-      save: getWeakenResistance(request.power, request.effectId),
+      save: resistanceSave,
       modifiers: [...request.resistanceModifiers, ...temporary.modifiers],
       difficulty: getWeakenDifficulty(request.power.rank),
     },

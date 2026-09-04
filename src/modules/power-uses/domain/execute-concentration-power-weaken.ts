@@ -3,6 +3,7 @@ import {
   executeSavingThrow,
   type SavingThrowExecutionResult,
 } from "../../combat-actions";
+import type { SavingThrowKind } from "../../combat-resolution";
 import type { EncounterEvent, EncounterState } from "../../encounter-state";
 import type { Power } from "../../powers";
 import {
@@ -118,6 +119,7 @@ function executeMaintenanceSave(
   session: SessionState,
   request: ConcentrationPowerWeakenRequest,
   modifiers: readonly CheckModifier[],
+  resistanceSave: SavingThrowKind,
   rollD20?: D20Roller,
 ): SavingThrowExecutionResult {
   return executeSavingThrow(
@@ -127,7 +129,7 @@ function executeMaintenanceSave(
         attackerId: request.actorId,
         targetId: request.targetId,
         effectId: request.effectId,
-        save: getWeakenResistance(request.power, request.effectId),
+        save: resistanceSave,
         modifiers,
         difficulty: getWeakenDifficulty(request.power.rank),
       },
@@ -145,6 +147,7 @@ export function executeConcentrationPowerWeaken(
   rollD20?: D20Roller,
 ): ConcentrationPowerWeakenResult {
   validateRequest(request);
+  const resistanceSave = getWeakenResistance(request.power, request.effectId);
   if (request.effectId !== WEAKEN_EFFECT_ID) {
     throw new Error("power effect is not weaken");
   }
@@ -197,6 +200,7 @@ export function executeConcentrationPowerWeaken(
     session,
     request,
     [...request.resistanceModifiers, ...temporary.modifiers],
+    resistanceSave,
     rollD20,
   );
   const resistance = execution.resolution;

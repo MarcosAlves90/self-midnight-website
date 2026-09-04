@@ -4,10 +4,7 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "../../encounter-state";
-import {
-  applySessionEvent,
-  createSessionState,
-} from "../../session-state";
+import { applySessionEvent, createSessionState } from "../../session-state";
 import type { Effect, ModifierInstance, Power } from "../../powers";
 import {
   executeProgressivePowerWeaken,
@@ -40,6 +37,36 @@ const power: Power = {
       enfraquecerAlvo: "forca",
     },
   },
+};
+
+const willResistancePower: Power = {
+  ...power,
+  id: "power-weaken-will-1",
+  effectOptions: {
+    enfraquecer: {
+      enfraquecerResistencia: "vontade",
+      enfraquecerAlvo: "forca",
+    },
+  },
+  modifiers: [
+    {
+      id: "alternate-resistance-1",
+      modifierId: "resistencia-alternativa",
+      modifier: {
+        id: "resistencia-alternativa",
+        name: "Resistência Alternativa",
+        type: "extra",
+        costPerRank: 1,
+        description: "Usa uma resistência diferente.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
+const willWithoutAlternateResistancePower: Power = {
+  ...willResistancePower,
+  id: "power-weaken-will-without-extra-1",
+  modifiers: [],
 };
 
 const incurablePower: Power = {
@@ -172,6 +199,49 @@ function progressiveRequest(
 }
 
 describe("executePowerAttackWithWeaken", () => {
+  it("rejects alternate Will resistance before attacking without its extra", () => {
+    const encounter = createStartedEncounter();
+    const before = structuredClone(encounter);
+    const rollD20 = vi.fn(() => 10);
+
+    expect(() =>
+      executePowerAttackWithWeaken(
+        encounter,
+        createSessionState(),
+        request({
+          use: {
+            ...request().use,
+            power: willWithoutAlternateResistancePower,
+          },
+        }),
+        rollD20,
+      ),
+    ).toThrow("weaken alternate resistance requires resistencia-alternativa");
+    expect(rollD20).not.toHaveBeenCalled();
+    expect(encounter).toEqual(before);
+  });
+
+  it("uses Alternate Resistance for Will without changing the Weaken DC", () => {
+    const result = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        use: {
+          ...request().use,
+          power: willResistancePower,
+        },
+      }),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
+    );
+
+    expect(result.resistance?.request.save).toBe("vontade");
+    expect(result.resistance?.request.difficulty).toEqual({
+      label: "CD de Enfraquecer",
+      value: 15,
+      kind: "cd",
+    });
+  });
+
   it("requires a hit before rolling the resistance check", () => {
     const rollD20 = vi.fn(() => 1);
 

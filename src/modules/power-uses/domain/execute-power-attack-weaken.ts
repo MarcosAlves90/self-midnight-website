@@ -154,6 +154,10 @@ export function executePowerAttackWithWeaken(
   rollD20?: D20Roller,
 ): PowerAttackWithWeakenResult {
   validateRequest(request);
+  const resistanceSave = getWeakenResistance(
+    request.use.power,
+    request.use.rule.effectId,
+  );
   assertPowerTargetCanBeUsedOnObject(
     session,
     request.use.power,
@@ -191,7 +195,7 @@ export function executePowerAttackWithWeaken(
       attackerId: request.use.actorId,
       targetId: request.use.targetId,
       effectId: request.use.rule.effectId,
-      save: getWeakenResistance(request.use.power, request.use.rule.effectId),
+      save: resistanceSave,
       modifiers: [...request.resistanceModifiers, ...temporary.modifiers],
       difficulty: getWeakenDifficulty(attack.effect.rank),
     },
@@ -293,6 +297,7 @@ export function executeProgressivePowerWeaken(
   rollD20?: D20Roller,
 ): ProgressivePowerWeakenResult {
   validateProgressiveRequest(request);
+  const resistanceSave = getWeakenResistance(request.power, request.effectId);
   if (
     !Object.prototype.hasOwnProperty.call(
       session.participants,
@@ -336,7 +341,7 @@ export function executeProgressivePowerWeaken(
       attackerId: request.actorId,
       targetId: request.targetId,
       effectId: request.effectId,
-      save: getWeakenResistance(request.power, request.effectId),
+      save: resistanceSave,
       modifiers: [...request.resistanceModifiers, ...temporary.modifiers],
       difficulty: getWeakenDifficulty(request.power.rank),
     },
