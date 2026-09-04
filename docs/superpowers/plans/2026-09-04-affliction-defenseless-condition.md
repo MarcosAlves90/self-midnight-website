@@ -8,7 +8,7 @@
 - [x] Adicionar `indefeso` ao catálogo canônico de segundo grau.
 - [x] Executar GREEN, suíte e validações estáticas.
 - [x] Atualizar o ledger do SDD e o Obsidian.
-- [ ] Commitar e publicar na `origin/release/general`.
+- [x] Commitar e publicar na `origin/release/general` (`8a1fd98`).
 
 ## Risco controlado
 
