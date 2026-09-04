@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ATTACKED_REACTION_TRIGGER_KIND,
   applyEncounterEvent,
   createEncounterState,
 } from ".";
@@ -33,5 +34,6 @@ describe("encounter-state public API", () => {
     expect(budget.standard).toBe(1);
     expect(result.state.participants.hero).toEqual(participant);
     expect(result.state.initiativeOrder).toEqual(["hero"]);
+    expect(ATTACKED_REACTION_TRIGGER_KIND).toBe("attacked");
   });
 });

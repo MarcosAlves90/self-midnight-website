@@ -4,6 +4,13 @@ export {
   createEncounterState,
   validateEncounterReactionTrigger,
 } from "./domain/encounter-state";
+export {
+  ATTACKED_REACTION_TRIGGER_KIND,
+  encounterReactionTriggerCatalog,
+  getEncounterReactionTriggerDefinition,
+  isKnownEncounterReactionTriggerKind,
+  REACTION_TRIGGER_KINDS,
+} from "./domain/reaction-trigger-catalog";
 export type {
   ActionBudget,
   EncounterActionConversion,
@@ -14,3 +21,8 @@ export type {
   EncounterReactionTrigger,
   EncounterState,
 } from "./domain/types";
+export type {
+  EncounterReactionTriggerCatalog,
+  EncounterReactionTriggerDefinition,
+  EncounterReactionTriggerKind,
+} from "./domain/reaction-trigger-catalog";

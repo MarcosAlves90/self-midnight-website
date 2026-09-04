@@ -1,4 +1,5 @@
 import {
+  ATTACKED_REACTION_TRIGGER_KIND,
   applyEncounterEvent,
   type EncounterActionType,
   type EncounterEvent,
@@ -124,7 +125,7 @@ export function executeAttack(
       ? undefined
       : {
           id: request.reactionTriggerId,
-          kind: "attacked",
+          kind: ATTACKED_REACTION_TRIGGER_KIND,
           participantId: request.attack.targetId,
         };
   const encounterWithEmittedReactionTrigger =

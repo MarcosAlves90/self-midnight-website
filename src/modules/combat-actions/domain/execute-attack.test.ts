@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  ATTACKED_REACTION_TRIGGER_KIND,
   applyEncounterEvent,
   createEncounterState,
 } from "../../encounter-state";
@@ -94,7 +95,7 @@ describe("attack action execution", () => {
 
       expect(result.emittedReactionTrigger).toEqual({
         id: "attack-1",
-        kind: "attacked",
+        kind: ATTACKED_REACTION_TRIGGER_KIND,
         participantId: "villain-1",
       });
       expect(result.encounter.reactionTriggersById).toEqual({
