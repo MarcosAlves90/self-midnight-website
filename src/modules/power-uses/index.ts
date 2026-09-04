@@ -217,6 +217,11 @@ export type {
   PowerSavingThrowWithAfflictionResult,
 } from "./domain/execute-power-saving-affliction";
 export { executePowerUse } from "./domain/execute-power-use";
+export { findMatchingPowerReactions } from "./domain/reaction-occurrence-discovery";
+export type {
+  PowerReactionCandidate,
+  PowerReactionMatch,
+} from "./domain/reaction-occurrence-discovery";
 export type {
   PowerUseRequest,
   PowerUseResult,
