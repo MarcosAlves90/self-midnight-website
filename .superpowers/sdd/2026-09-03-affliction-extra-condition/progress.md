@@ -32,6 +32,14 @@
 ## Implementation evidence
 
 - `condicao-extra` é contado somente quando a instância se aplica ao efeito.
+- A contagem soma a graduação efetiva das instâncias, permitindo duas
+  aplicações em uma única instância de graduação 2.
+
+## Follow-up
+
+- `4c44cd1` centralizou a contagem de aplicações por graduação e escopo; isso
+  corrige a mesma interpretação para `Condição Extra` sem alterar o contrato
+  dos poderes legados.
 - Arrays por grau têm comprimento exato e IDs de condição determinísticos por
   execução; ausência de arrays em poderes legados usa o primeiro item do
   catálogo, enquanto arrays explícitos inválidos são rejeitados.
