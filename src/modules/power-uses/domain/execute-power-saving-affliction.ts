@@ -1,17 +1,32 @@
-import type { D20Roller } from "../../check-resolution";
+import type {
+  CheckModifier,
+  CheckTarget,
+  D20Roller,
+} from "../../check-resolution";
 import {
   applyAfflictionStage,
   type AfflictionStage,
   type AfflictionStageResult,
 } from "../../combat-consequences";
-import type { SavingThrowKind } from "../../combat-resolution";
+import {
+  resolveSavingThrow,
+  type SavingThrowKind,
+  type SavingThrowRequest,
+  type SavingThrowResolution,
+} from "../../combat-resolution";
 import type { EncounterState } from "../../encounter-state";
 import {
   getPowerEffectProfile,
   type EffectOptions,
   type Power,
 } from "../../powers";
-import type { SessionState } from "../../session-state";
+import {
+  applySessionEvent,
+  consumeTemporaryModifiersForCheck,
+  type ConditionInstance,
+  type SessionEvent,
+  type SessionState,
+} from "../../session-state";
 import {
   type PowerSavingThrowRule,
   type PowerSavingThrowUseRequest,
@@ -43,6 +58,28 @@ export interface PowerSavingThrowWithAfflictionResult {
   use: PowerSavingThrowWithSessionResult;
   stages: readonly AfflictionStage[];
   application: AfflictionStageResult;
+}
+
+export interface ProgressiveAfflictionSaveRequest {
+  power: Power;
+  actorId: string;
+  targetId: string;
+  effectId: string;
+  modifiers: readonly CheckModifier[];
+  difficulty?: CheckTarget & { kind: "cd" };
+  conditionInstanceIdPrefix: string;
+}
+
+export interface ProgressiveAfflictionSaveResult {
+  request: ProgressiveAfflictionSaveRequest;
+  powerId: string;
+  effectId: string;
+  effect: ReturnType<typeof getPowerEffectProfile>;
+  resolution: SavingThrowResolution;
+  session: SessionState;
+  events: readonly SessionEvent[];
+  status: "ended" | "progressed" | "maintained";
+  stage: AfflictionStage | null;
 }
 
 const STAGE_OPTIONS = [
@@ -104,6 +141,80 @@ function hasPowerModifier(
     const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
     return appliesTo === undefined || appliesTo.includes(effectId);
   });
+}
+
+function validateProgressiveRequest(
+  request: ProgressiveAfflictionSaveRequest,
+): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("progressive affliction request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    [
+      "power",
+      "actorId",
+      "targetId",
+      "effectId",
+      "modifiers",
+      "conditionInstanceIdPrefix",
+    ],
+    "progressive affliction request fields must be own properties",
+  );
+  if (
+    Object.prototype.hasOwnProperty.call(request, "difficulty") === false &&
+    "difficulty" in request
+  ) {
+    throw new Error(
+      "progressive affliction request fields must be own properties",
+    );
+  }
+  assertNonEmpty(
+    request.actorId,
+    "progressive affliction actor id must not be empty",
+  );
+  assertNonEmpty(
+    request.targetId,
+    "progressive affliction target id must not be empty",
+  );
+  assertNonEmpty(
+    request.effectId,
+    "progressive affliction effect id must not be empty",
+  );
+  assertNonEmpty(
+    request.conditionInstanceIdPrefix,
+    "progressive affliction condition instance id prefix must not be empty",
+  );
+  if (!Array.isArray(request.modifiers)) {
+    throw new Error("progressive affliction modifiers must be a list");
+  }
+}
+
+function getRelatedConditions(
+  state: SessionState,
+  targetId: string,
+  source: string | undefined,
+): readonly ConditionInstance[] {
+  if (source === undefined) return [];
+  return (
+    state.participants[targetId]?.conditions.filter(
+      (condition) => condition.source === source,
+    ) ?? []
+  );
+}
+
+function getConditionStage(condition: ConditionInstance): number {
+  return condition.stage ?? 1;
+}
+
+function hasSessionParticipant(
+  session: SessionState,
+  participantId: string,
+): boolean {
+  return Object.prototype.hasOwnProperty.call(
+    session.participants,
+    participantId,
+  );
 }
 
 function readResistance(options: EffectOptions): AfflictionResistance {
@@ -202,4 +313,126 @@ export function executePowerSavingThrowWithAffliction(
   );
 
   return { request, use, stages, application };
+}
+
+export function executeProgressiveAfflictionSave(
+  session: SessionState,
+  request: ProgressiveAfflictionSaveRequest,
+  rollD20?: D20Roller,
+): ProgressiveAfflictionSaveResult {
+  validateProgressiveRequest(request);
+  if (!hasSessionParticipant(session, request.targetId)) {
+    throw new Error(
+      "progressive affliction target must be a session participant",
+    );
+  }
+  if (!hasPowerModifier(request.power, request.effectId, "progressiva")) {
+    throw new Error("progressive affliction requires progressiva modifier");
+  }
+
+  const effect = getPowerEffectProfile(request.power, request.effectId);
+  const { save, stages } = createStages(
+    request.power,
+    request.effectId,
+    request.targetId,
+    request.conditionInstanceIdPrefix,
+  );
+  const source = stages[0].condition.source;
+  const relatedConditions = getRelatedConditions(
+    session,
+    request.targetId,
+    source,
+  );
+  if (relatedConditions.length === 0) {
+    throw new Error("progressive affliction target has no active condition");
+  }
+
+  const currentStage = relatedConditions.reduce(
+    (highest, condition) => Math.max(highest, getConditionStage(condition)),
+    0,
+  );
+  if (currentStage >= 3) {
+    throw new Error("progressive affliction third degree requires recovery");
+  }
+
+  const temporary = consumeTemporaryModifiersForCheck(
+    session,
+    request.targetId,
+    "salvamento",
+    request.power.descriptors,
+  );
+  const savingThrow: SavingThrowRequest = {
+    attackerId: request.actorId,
+    targetId: request.targetId,
+    effectId: request.effectId,
+    save,
+    modifiers: [...request.modifiers, ...temporary.modifiers],
+    difficulty: request.difficulty ?? {
+      label: "CD",
+      value: effect.rank + 10,
+      kind: "cd",
+    },
+  };
+  const resolution = resolveSavingThrow(savingThrow, rollD20);
+  let nextSession = temporary.state;
+  const events: SessionEvent[] = [...temporary.events];
+
+  if (resolution.outcome === "resisted") {
+    for (const condition of relatedConditions) {
+      const event: SessionEvent = {
+        type: "remove-condition",
+        participantId: request.targetId,
+        conditionInstanceId: condition.id,
+      };
+      const removed = applySessionEvent(nextSession, event);
+      nextSession = removed.state;
+      if (removed.changed) events.push(event);
+    }
+    return {
+      request,
+      powerId: request.power.id,
+      effectId: effect.effectId,
+      effect,
+      resolution,
+      session: nextSession,
+      events,
+      status: "ended",
+      stage: null,
+    };
+  }
+
+  const nextStage = stages.find(
+    (stage) => stage.failureDegree === currentStage + 1,
+  );
+  if (nextStage === undefined) {
+    return {
+      request,
+      powerId: request.power.id,
+      effectId: effect.effectId,
+      effect,
+      resolution,
+      session: nextSession,
+      events,
+      status: "maintained",
+      stage:
+        stages.find((stage) => stage.failureDegree === currentStage) ?? null,
+    };
+  }
+
+  const application = applyAfflictionStage(nextSession, resolution, stages, {
+    forcedFailureDegree: nextStage.failureDegree,
+  });
+  nextSession = application.state;
+  events.push(...application.events);
+  return {
+    request,
+    powerId: request.power.id,
+    effectId: effect.effectId,
+    effect,
+    resolution,
+    session: nextSession,
+    events,
+    status: application.changed ? "progressed" : "maintained",
+    stage: application.stage,
+  };
 }

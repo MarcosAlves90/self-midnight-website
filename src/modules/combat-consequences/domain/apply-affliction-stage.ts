@@ -24,6 +24,7 @@ export interface AfflictionStageResult {
 
 export interface AfflictionStageOptions {
   cumulative?: boolean;
+  forcedFailureDegree?: number;
 }
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -145,7 +146,11 @@ function validateOptions(options: AfflictionStageOptions): void {
   ) {
     throw new Error("affliction stage option fields must be own properties");
   }
-  if (Object.keys(options).some((field) => field !== "cumulative")) {
+  if (
+    Object.keys(options).some(
+      (field) => field !== "cumulative" && field !== "forcedFailureDegree",
+    )
+  ) {
     throw new Error("affliction stage option fields must be own properties");
   }
   if (
@@ -154,17 +159,31 @@ function validateOptions(options: AfflictionStageOptions): void {
   ) {
     throw new Error("affliction stage cumulative option is invalid");
   }
+  if (
+    options.forcedFailureDegree !== undefined &&
+    (!Number.isInteger(options.forcedFailureDegree) ||
+      options.forcedFailureDegree <= 0)
+  ) {
+    throw new Error("affliction stage forced degree option is invalid");
+  }
+  if (options.cumulative && options.forcedFailureDegree !== undefined) {
+    throw new Error(
+      "affliction stage cumulative and forced degree options are incompatible",
+    );
+  }
 }
 
 function selectStage(
   resolution: SavingThrowResolution,
   stages: readonly AfflictionStage[],
+  forcedFailureDegree?: number,
 ): AfflictionStage | null {
   if (resolution.outcome === "resisted") {
     return null;
   }
 
-  const failureDegree = Math.abs(resolution.check.degree);
+  const failureDegree =
+    forcedFailureDegree ?? Math.abs(resolution.check.degree);
   return stages.reduce<AfflictionStage | null>(
     (selected, stage) =>
       stage.failureDegree <= failureDegree &&
@@ -217,7 +236,11 @@ export function applyAfflictionStage(
   validateStages(stages, resolution.request.targetId);
   validateOptions(options);
 
-  const selectedStage = selectStage(resolution, stages);
+  const selectedStage = selectStage(
+    resolution,
+    stages,
+    options.forcedFailureDegree,
+  );
   if (selectedStage === null) {
     return noOpResult(resolution, state);
   }

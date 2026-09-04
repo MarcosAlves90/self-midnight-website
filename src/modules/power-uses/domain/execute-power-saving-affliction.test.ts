@@ -4,9 +4,13 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "../../encounter-state";
-import { createSessionState } from "../../session-state";
+import { applySessionEvent, createSessionState } from "../../session-state";
 import type { Effect, Power } from "../../powers";
-import { executePowerSavingThrowWithAffliction } from "./execute-power-saving-affliction";
+import {
+  executePowerSavingThrowWithAffliction,
+  executeProgressiveAfflictionSave,
+  type ProgressiveAfflictionSaveRequest,
+} from "./execute-power-saving-affliction";
 
 const effect: Effect = {
   id: "aflicao",
@@ -49,6 +53,25 @@ const cumulativePower: Power = {
         costPerRank: 1,
         appliesTo: ["aflicao"],
         description: "Soma graus de falha",
+      },
+    },
+  ],
+};
+
+const progressivePower: Power = {
+  ...power,
+  descriptors: ["doença"],
+  modifiers: [
+    {
+      id: "progressiva-1",
+      modifierId: "progressiva",
+      modifier: {
+        id: "progressiva",
+        name: "Progressiva",
+        type: "extra",
+        costPerRank: 2,
+        appliesTo: ["aflicao"],
+        description: "Aumenta um grau na próxima rodada",
       },
     },
   ],
@@ -103,6 +126,38 @@ function sessionWithAfflictionStage(stage: number) {
       },
     },
   };
+}
+
+function progressiveRequest(
+  overrides: Partial<ProgressiveAfflictionSaveRequest> = {},
+): ProgressiveAfflictionSaveRequest {
+  return {
+    power: progressivePower,
+    actorId: "hero-1",
+    targetId: "villain-1",
+    effectId: "aflicao",
+    modifiers: [],
+    conditionInstanceIdPrefix: "maintenance-1",
+    ...overrides,
+  };
+}
+
+function addDiseaseProtection(
+  session: ReturnType<typeof sessionWithAfflictionStage>,
+) {
+  return applySessionEvent(session, {
+    type: "apply-temporary-modifier",
+    modifier: {
+      id: "treatment:disease-poison:villain-1:1",
+      participantId: "villain-1",
+      label: "Tratamento contra doença",
+      value: 5,
+      appliesTo: ["salvamento"],
+      appliesToDescriptors: ["doença"],
+      consumption: "next-applicable-check",
+      source: "treatment:disease-poison",
+    },
+  }).state;
 }
 
 describe("executePowerSavingThrowWithAffliction", () => {
@@ -241,5 +296,73 @@ describe("executePowerSavingThrowWithAffliction", () => {
 
     expect(result.application.stage?.failureDegree).toBe(1);
     expect(result.application.changed).toBe(false);
+  });
+});
+
+describe("executeProgressiveAfflictionSave", () => {
+  it("ends the current stage when the maintenance save succeeds", () => {
+    const result = executeProgressiveAfflictionSave(
+      sessionWithAfflictionStage(1),
+      progressiveRequest(),
+      () => 15,
+    );
+
+    expect(result.status).toBe("ended");
+    expect(result.stage).toBeNull();
+    expect(result.resolution.outcome).toBe("resisted");
+    expect(result.session.participants["villain-1"].conditions).toEqual([]);
+    expect(result.events.map((event) => event.type)).toEqual([
+      "remove-condition",
+    ]);
+  });
+
+  it("advances exactly one degree when the maintenance save fails", () => {
+    const result = executeProgressiveAfflictionSave(
+      sessionWithAfflictionStage(1),
+      progressiveRequest(),
+      () => 5,
+    );
+
+    expect(result.status).toBe("progressed");
+    expect(result.resolution.outcome).toBe("failed");
+    expect(result.stage?.failureDegree).toBe(2);
+    expect(result.session.participants["villain-1"].conditions).toEqual([
+      expect.objectContaining({
+        conditionId: "atordoado",
+        stage: 2,
+      }),
+    ]);
+  });
+
+  it("does not roll a third-degree affliction because it requires recovery", () => {
+    const rollD20 = vi.fn(() => 1);
+
+    expect(() =>
+      executeProgressiveAfflictionSave(
+        sessionWithAfflictionStage(3),
+        progressiveRequest(),
+        rollD20,
+      ),
+    ).toThrow("progressive affliction third degree requires recovery");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("consumes a matching temporary save bonus before resolving maintenance", () => {
+    const session = addDiseaseProtection(sessionWithAfflictionStage(1));
+    const result = executeProgressiveAfflictionSave(
+      session,
+      progressiveRequest(),
+      () => 10,
+    );
+
+    expect(result.status).toBe("ended");
+    expect(result.resolution.check.total).toBe(15);
+    expect(result.events.map((event) => event.type)).toEqual([
+      "remove-temporary-modifier",
+      "remove-condition",
+    ]);
+    expect(result.session.participants["villain-1"].temporaryModifiers).toEqual(
+      [],
+    );
   });
 });
