@@ -1,0 +1,267 @@
+import type { CheckModifier, D20Roller } from "../../check-resolution";
+import type { EncounterState } from "../../encounter-state";
+import { countModifierApplications, getPowerEffectProfile } from "../../powers";
+import type {
+  SessionEvent,
+  SessionState,
+  WeakenedTrait,
+} from "../../session-state";
+import type { SavingThrowResolution } from "../../combat-resolution";
+import {
+  executePowerSplitAttack,
+  type PowerSplitAttackRequest,
+  type PowerSplitAttackResult,
+  type PowerSplitTarget,
+} from "./execute-power-attack-split";
+import {
+  resolvePowerWeakenAfterHit,
+  validatePowerAttackWithWeakenRequest,
+  type PowerAttackWithWeakenRequest,
+  type PowerAttackWithWeakenStatus,
+  type PowerWeakenAttackContext,
+} from "./execute-power-attack-weaken";
+import { CONCENTRATION_WEAKEN_MODIFIER_ID } from "./weaken-resolution";
+
+const PROGRESSIVE_MODIFIER_ID = "progressiva";
+
+export interface PowerSplitWeakenTarget extends PowerSplitTarget {
+  traitId: string;
+  resistanceModifiers: readonly CheckModifier[];
+  targetIsInsubstantial?: boolean;
+}
+
+export interface PowerSplitWeakenRequest extends Omit<
+  PowerSplitAttackRequest,
+  "targets"
+> {
+  targets: readonly PowerSplitWeakenTarget[];
+}
+
+export interface PowerSplitWeakenTargetResult {
+  targetId: string;
+  rank: number;
+  attack: PowerSplitAttackResult;
+  resistance: SavingThrowResolution | null;
+  weakenedTrait: WeakenedTrait | null;
+  lostPoints: number;
+  status: PowerAttackWithWeakenStatus;
+  events: readonly SessionEvent[];
+}
+
+export interface PowerSplitWeakenResult {
+  request: PowerSplitWeakenRequest;
+  attacks: readonly PowerSplitWeakenTargetResult[];
+  encounter: EncounterState;
+  session: SessionState;
+  events: readonly SessionEvent[];
+  action: ReturnType<typeof executePowerSplitAttack>["action"];
+}
+
+function assertNonEmpty(value: unknown, message: string): void {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+}
+
+function assertOwnProperties(
+  value: object,
+  fields: readonly string[],
+  message: string,
+): void {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
+    throw new Error(message);
+  }
+}
+
+function validateTarget(target: PowerSplitWeakenTarget): void {
+  if (typeof target !== "object" || target === null) {
+    throw new Error("split weaken target must be an object");
+  }
+  assertOwnProperties(
+    target,
+    ["targetId", "targetDefense", "rank", "traitId", "resistanceModifiers"],
+    "split weaken target fields must be own properties",
+  );
+  assertNonEmpty(target.traitId, "split weaken trait id must not be empty");
+  if (
+    !Object.prototype.hasOwnProperty.call(target, "targetIsInsubstantial") &&
+    "targetIsInsubstantial" in target
+  ) {
+    throw new Error("split weaken target fields must be own properties");
+  }
+  if (
+    target.targetIsInsubstantial !== undefined &&
+    typeof target.targetIsInsubstantial !== "boolean"
+  ) {
+    throw new Error("split weaken target insubstantial flag must be boolean");
+  }
+}
+
+function validateRequest(
+  session: SessionState,
+  request: PowerSplitWeakenRequest,
+): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("split weaken request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["power", "actorId", "rule", "modifiers", "targets"],
+    "split weaken request fields must be own properties",
+  );
+  assertNonEmpty(request.actorId, "split weaken actor id must not be empty");
+  if (typeof request.power !== "object" || request.power === null) {
+    throw new Error("split weaken power must be an object");
+  }
+  if (!Array.isArray(request.power.modifiers)) {
+    throw new Error("split weaken power modifiers must be a list");
+  }
+  if (!Array.isArray(request.modifiers)) {
+    throw new Error("split weaken modifiers must be a list");
+  }
+  if (typeof request.rule !== "object" || request.rule === null) {
+    throw new Error("split weaken rule must be an object");
+  }
+  if (!Array.isArray(request.targets) || request.targets.length < 2) {
+    throw new Error("split weaken requires at least two targets");
+  }
+  for (const target of request.targets) {
+    validateTarget(target);
+    validatePowerAttackWithWeakenRequest(session, {
+      use: {
+        power: request.power,
+        actorId: request.actorId,
+        targetId: target.targetId,
+        rule: request.rule,
+        modifiers: request.modifiers,
+        targetDefense: target.targetDefense,
+      },
+      traitId: target.traitId,
+      resistanceModifiers: target.resistanceModifiers,
+      ...(target.targetIsInsubstantial === undefined
+        ? {}
+        : { targetIsInsubstantial: target.targetIsInsubstantial }),
+    });
+  }
+  if (
+    countModifierApplications(
+      request.power.modifiers,
+      request.rule.effectId,
+      PROGRESSIVE_MODIFIER_ID,
+    ) > 0
+  ) {
+    throw new Error("split weaken does not support progressive");
+  }
+  if (
+    countModifierApplications(
+      request.power.modifiers,
+      request.rule.effectId,
+      CONCENTRATION_WEAKEN_MODIFIER_ID,
+    ) > 0
+  ) {
+    throw new Error("split weaken does not support concentration");
+  }
+}
+
+function toWeakenRequest(
+  request: PowerSplitWeakenRequest,
+  target: PowerSplitWeakenTarget,
+  attack: PowerSplitAttackResult,
+): PowerAttackWithWeakenRequest {
+  return {
+    use: {
+      power: request.power,
+      actorId: request.actorId,
+      targetId: target.targetId,
+      rule: request.rule,
+      modifiers: request.modifiers,
+      targetDefense: target.targetDefense,
+    },
+    traitId: target.traitId,
+    resistanceModifiers: target.resistanceModifiers,
+    ...(target.targetIsInsubstantial === undefined
+      ? {}
+      : { targetIsInsubstantial: target.targetIsInsubstantial }),
+  };
+}
+
+function toAttackContext(
+  request: PowerAttackWithWeakenRequest,
+  rank: number,
+): PowerWeakenAttackContext {
+  return {
+    powerId: request.use.power.id,
+    effectId: request.use.rule.effectId,
+    effect: getPowerEffectProfile(request.use.power, request.use.rule.effectId),
+    effectRank: rank,
+    request: request.use,
+  };
+}
+
+function createMissResult(
+  attack: PowerSplitAttackResult,
+): PowerSplitWeakenTargetResult {
+  return {
+    targetId: attack.targetId,
+    rank: attack.rank,
+    attack,
+    resistance: null,
+    weakenedTrait: null,
+    lostPoints: 0,
+    status: "miss",
+    events: [],
+  };
+}
+
+export function executePowerSplitWithWeaken(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerSplitWeakenRequest,
+  rollD20?: D20Roller,
+): PowerSplitWeakenResult {
+  validateRequest(session, request);
+  const split = executePowerSplitAttack(encounter, request, rollD20);
+  let currentSession = session;
+  const targetResults: PowerSplitWeakenTargetResult[] = [];
+  const events: SessionEvent[] = [];
+
+  for (const [index, attack] of split.attacks.entries()) {
+    const target = request.targets[index];
+    if (attack.resolution.outcome === "miss") {
+      targetResults.push(createMissResult(attack));
+      continue;
+    }
+
+    const weakenRequest = toWeakenRequest(request, target, attack);
+    const resolution = resolvePowerWeakenAfterHit({
+      attack: toAttackContext(weakenRequest, attack.rank),
+      request: weakenRequest,
+      session: currentSession,
+      resistanceDifficultyBonus: 0,
+      rollD20,
+    });
+    currentSession = resolution.session;
+    events.push(...resolution.events);
+    targetResults.push({
+      targetId: attack.targetId,
+      rank: attack.rank,
+      attack,
+      resistance: resolution.resistance,
+      weakenedTrait: resolution.weakenedTrait,
+      lostPoints: resolution.lostPoints,
+      status: resolution.status,
+      events: resolution.events,
+    });
+  }
+
+  return {
+    request,
+    attacks: targetResults,
+    encounter: split.encounter,
+    session: currentSession,
+    events,
+    action: split.action,
+  };
+}

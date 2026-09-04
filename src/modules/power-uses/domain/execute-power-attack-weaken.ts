@@ -106,6 +106,7 @@ export interface PowerWeakenAttackContext {
   effectId: string;
   effect: PowerEffectProfile;
   request: PowerAttackUseRequest;
+  effectRank?: number;
 }
 
 export interface PowerWeakenAfterHitRequest {
@@ -288,6 +289,10 @@ export function resolvePowerWeakenAfterHit(
   input: PowerWeakenAfterHitRequest,
 ): PowerWeakenResolution {
   const { request, attack } = input;
+  const effectRank = input.attack.effectRank ?? attack.effect.rank;
+  if (!Number.isInteger(effectRank) || effectRank < 0) {
+    throw new Error("weaken effect rank must be a non-negative integer");
+  }
   const resistanceSave = getWeakenResistance(
     request.use.power,
     request.use.rule.effectId,
@@ -301,7 +306,7 @@ export function resolvePowerWeakenAfterHit(
   const effectiveRank = getWeakenEffectiveRank(
     request.use.power,
     WEAKEN_EFFECT_ID,
-    attack.effect.rank,
+    effectRank,
     request.targetIsInsubstantial,
   );
   const resistance = resolveSavingThrow(
