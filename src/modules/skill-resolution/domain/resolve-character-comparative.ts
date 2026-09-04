@@ -2,6 +2,7 @@ import {
   resolveComparativeCheck,
   type D20Roller,
 } from "../../check-resolution";
+import { getWeakenedTraitPoints } from "../../session-state";
 import type {
   CharacterComparativeSkillCheckRequest,
   CharacterComparativeSkillCheckResolution,
@@ -15,7 +16,11 @@ function assertNonEmpty(value: unknown, message: string): void {
 }
 
 function getSkillRank(side: CharacterComparativeSkillSideRequest): number {
-  const rank = side.skill.value ?? 0;
+  const rank =
+    (side.skill.value ?? 0) -
+    (side.session === undefined
+      ? 0
+      : getWeakenedTraitPoints(side.session, side.actorId, side.skill.id));
 
   if (!Number.isInteger(rank) || rank < 0) {
     throw new Error("comparative skill rank must be a non-negative integer");

@@ -17,6 +17,7 @@ describe("EnfraquecerOptions", () => {
     expect(markup).toContain("Fortitude");
     expect(markup).toContain("Vontade");
     expect(markup).toContain("CD 15");
+    expect(markup).toContain('placeholder="ex.: FOR"');
     expect(markup).toContain("1 ponto retorna no fim de cada turno do alvo");
   });
 });

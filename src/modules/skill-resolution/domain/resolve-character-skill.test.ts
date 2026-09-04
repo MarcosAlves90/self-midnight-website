@@ -5,6 +5,7 @@ import {
   resolveCharacterSkillCheck,
 } from "./resolve-character-skill";
 import type { CharacterSkillCheckRequest } from "./types";
+import { applySessionEvent, createSessionState } from "../../session-state";
 
 const request: CharacterSkillCheckRequest = {
   skillId: "INVESTIGACAO",
@@ -146,5 +147,49 @@ describe("resolveCharacterSkillCheck", () => {
     resolveCharacterSkillCheck(request, () => 7);
 
     expect(request).toEqual(original);
+  });
+
+  it("projects weakened ability and skill ranks before rolling", () => {
+    let session = createSessionState();
+    session = applySessionEvent(session, {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        id: "weak-int",
+        participantId: "hero-1",
+        traitId: "INT",
+        points: 2,
+        maximum: 5,
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        id: "weak-investigacao",
+        participantId: "hero-1",
+        traitId: "INVESTIGACAO",
+        points: 1,
+        maximum: 5,
+      },
+    }).state;
+
+    const projected = getCharacterSkillCheckModifiers({
+      skill: request.skills[0],
+      attributes: request.attributes,
+      session,
+      participantId: "hero-1",
+    });
+
+    expect(projected).toEqual([
+      { label: "Intelecto", value: 1 },
+      { label: "Investigação", value: 3 },
+      { label: "Outros", value: 1 },
+    ]);
+
+    const result = resolveCharacterSkillCheck(
+      { ...request, session, participantId: "hero-1" },
+      () => 7,
+    );
+
+    expect(result.skill.check.total).toBe(14);
   });
 });

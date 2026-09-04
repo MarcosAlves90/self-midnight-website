@@ -65,6 +65,9 @@ function getParticipantModifiers(
     ...getCharacterSkillCheckModifiers({
       skill: participant.skill,
       attributes: participant.attributes,
+      ...(participant.session === undefined
+        ? {}
+        : { session: participant.session, participantId: participant.actorId }),
     }),
     ...(participant.modifiers ?? []),
   ];

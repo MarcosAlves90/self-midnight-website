@@ -674,6 +674,27 @@ export function createSessionState(): SessionState {
   return { participants: {} };
 }
 
+export function getWeakenedTraitPoints(
+  state: SessionState,
+  participantId: string,
+  traitId: string,
+): number {
+  assertNonEmpty(participantId, "participant id must not be empty");
+  assertNonEmpty(traitId, "trait id must not be empty");
+  const participant = hasOwnParticipant(state, participantId)
+    ? state.participants[participantId]
+    : undefined;
+  if (participant === undefined) return 0;
+
+  const normalizedTraitId = normalizeDescriptor(traitId);
+  return (cloneWeakenedTraits(getWeakenedTraits(participant)) ?? [])
+    .filter(
+      (weakenedTrait) =>
+        normalizeDescriptor(weakenedTrait.traitId) === normalizedTraitId,
+    )
+    .reduce((total, weakenedTrait) => total + weakenedTrait.points, 0);
+}
+
 export function advanceConditionDurations(state: SessionState): SessionState {
   const participants: Record<string, ParticipantSessionState> = {};
 

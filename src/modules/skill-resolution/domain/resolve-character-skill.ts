@@ -4,6 +4,7 @@ import type {
   D20Roller,
 } from "../../check-resolution";
 import type { Attribute, Skill } from "@/lib/types/character";
+import { getWeakenedTraitPoints } from "../../session-state";
 import type {
   CharacterSkillCheckRequest,
   CharacterSkillCheckResolution,
@@ -27,6 +28,18 @@ function validateCollection(value: unknown, name: string): void {
   if (!Array.isArray(value)) {
     throw new Error(`${name} must be a list`);
   }
+}
+
+function getWeakenedPoints(
+  session: SkillModifierProjectionInput["session"],
+  participantId: SkillModifierProjectionInput["participantId"],
+  traitId: string,
+): number {
+  if (session === undefined && participantId === undefined) return 0;
+  if (session === undefined || participantId === undefined) {
+    throw new Error("weakened projection requires session and participant id");
+  }
+  return getWeakenedTraitPoints(session, participantId, traitId);
 }
 
 function getSkill(
@@ -71,6 +84,15 @@ function validateRequest(request: CharacterSkillCheckRequest): void {
   if (request.modifiers !== undefined && !Array.isArray(request.modifiers)) {
     throw new Error("modifiers must be a list");
   }
+  if (
+    (request.session === undefined) !==
+    (request.participantId === undefined)
+  ) {
+    throw new Error("weakened projection requires session and participant id");
+  }
+  if (request.participantId !== undefined) {
+    assertNonEmpty(request.participantId, "participant id must not be empty");
+  }
 }
 
 export function buildCharacterSkillCheckRequest(
@@ -82,6 +104,8 @@ export function buildCharacterSkillCheckRequest(
   const modifiers = getCharacterSkillCheckModifiers({
     skill,
     attributes: request.attributes,
+    session: request.session,
+    participantId: request.participantId,
   });
 
   return {
@@ -106,13 +130,18 @@ export function resolveCharacterSkillCheck(
 export function getCharacterSkillCheckModifiers({
   skill,
   attributes,
+  session,
+  participantId,
 }: SkillModifierProjectionInput): readonly CheckModifier[] {
   const attribute = getAttribute(attributes, skill.attribute);
   validateSkillValues(skill, attribute);
 
+  const attributeLoss = getWeakenedPoints(session, participantId, attribute.id);
+  const skillLoss = getWeakenedPoints(session, participantId, skill.id);
+
   const modifiers = [
-    { label: attribute.name, value: attribute.value },
-    { label: skill.name, value: skill.value ?? 0 },
+    { label: attribute.name, value: attribute.value - attributeLoss },
+    { label: skill.name, value: (skill.value ?? 0) - skillLoss },
   ];
 
   if ((skill.others ?? 0) !== 0) {

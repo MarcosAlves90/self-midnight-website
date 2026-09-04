@@ -45,6 +45,9 @@ function toOpposedSide(side: CharacterOpposedSkillSideRequest) {
       ...getCharacterSkillCheckModifiers({
         skill: side.skill,
         attributes: side.attributes,
+        ...(side.session === undefined
+          ? {}
+          : { session: side.session, participantId: side.actorId }),
       }),
       ...(side.modifiers ?? []),
     ],

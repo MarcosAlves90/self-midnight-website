@@ -6,6 +6,7 @@ import type {
   ResolutionResult,
 } from "../../check-resolution";
 import type { Attribute, Skill } from "@/lib/types/character";
+import type { SessionState } from "../../session-state";
 
 export interface SkillCheckRequest {
   skillId: string;
@@ -47,6 +48,8 @@ export interface CharacterSkillCheckRequest {
   attributes: readonly Attribute[];
   target: CheckTarget;
   modifiers?: readonly CheckModifier[];
+  session?: SessionState;
+  participantId?: string;
 }
 
 export interface CharacterSkillCheckResolution {
@@ -82,6 +85,8 @@ export interface CharacterChooseTwentySkillCheckResolution {
 export interface SkillModifierProjectionInput {
   skill: Skill;
   attributes: readonly Attribute[];
+  session?: SessionState;
+  participantId?: string;
 }
 
 export interface CharacterSkillParticipantRequest {
@@ -90,6 +95,7 @@ export interface CharacterSkillParticipantRequest {
   skill: Skill;
   attributes: readonly Attribute[];
   modifiers?: readonly CheckModifier[];
+  session?: SessionState;
 }
 
 export type CharacterOpposedSkillSideRequest = CharacterSkillParticipantRequest;
@@ -144,6 +150,7 @@ export interface CharacterComparativeSkillSideRequest {
   actorId: string;
   label: string;
   skill: Skill;
+  session?: SessionState;
 }
 
 export interface CharacterComparativeSkillCheckRequest {

@@ -7,6 +7,7 @@ export {
   consumeTemporaryModifiersForCheck,
   createSessionState,
   endSessionScene,
+  getWeakenedTraitPoints,
   recoverSessionState,
 } from "./domain/session-state";
 export type { CheckKind } from "../check-resolution";

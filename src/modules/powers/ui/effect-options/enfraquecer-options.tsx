@@ -57,14 +57,14 @@ export const EnfraquecerOptions: FC<EnfraquecerOptionsProps> = ({
 
           <label className="space-y-1">
             <span className="text-[9px] text-muted-foreground font-bold uppercase tracking-[0.1em]">
-              Característica afetada
+              ID da característica afetada
             </span>
             <input
               value={trait}
               onChange={(event) =>
                 onChange({ ...options, enfraquecerAlvo: event.target.value })
               }
-              placeholder="ex.: Força"
+              placeholder="ex.: FOR"
               className="w-full h-8 px-2 bg-background/50 border border-white/10 text-[11px] text-foreground outline-none focus:border-amber-500/40"
             />
           </label>
