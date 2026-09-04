@@ -16,37 +16,37 @@ autorização continuam nos contratos existentes.
 
 ## Tarefas
 
-- [ ] **1. Escrever testes RED**
+- [x] **1. Escrever testes RED**
 
   Cobrir lista canônica, metadados, lookup, imutabilidade, tipo desconhecido e
   preservação de triggers customizados.
 
-- [ ] **2. Implementar o catálogo**
+- [x] **2. Implementar o catálogo**
 
   Adicionar constantes, definições congeladas, lookup e predicado de tipos;
   exportar pela fachada de `encounter-state`.
 
-- [ ] **3. Integrar a fonte de ataque**
+- [x] **3. Integrar a fonte de ataque**
 
   Fazer `executeAttack` usar a constante catalogada de `attacked`, mantendo o
   resultado e os invariantes da fatia anterior.
 
-- [ ] **4. Validar a fatia**
+- [x] **4. Validar a fatia**
 
   Executar testes focados, suíte completa, typecheck, lint, Prettier, diff check
   e build.
 
-- [ ] **5. Registrar SDD e Obsidian**
+- [x] **5. Registrar SDD e Obsidian**
 
   Atualizar progresso, backlog, índice, mapa de cobertura e os cinco ledgers
   temáticos com a fonte, limites e próximo gap.
 
-- [ ] **6. Commit e push**
+- [x] **6. Commit e push**
 
   Usar Conventional Commit e publicar em `origin/release/general`, mantendo
   `origin/main` intacta.
 
 ## Publication
 
-- Commit funcional: pendente.
+- Commit funcional: `cab7ee2`, publicado em `origin/release/general`.
 - Commit documental: pendente.
