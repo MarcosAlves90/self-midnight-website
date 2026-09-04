@@ -44,6 +44,16 @@ const power: Power = {
   },
 };
 
+const defenselessAfflictionPower: Power = {
+  ...power,
+  effectOptions: {
+    aflicao: {
+      ...power.effectOptions?.aflicao,
+      aflicaoGrau2: "indefeso",
+    },
+  },
+};
+
 const cumulativePower: Power = {
   ...power,
   modifiers: [
@@ -311,6 +321,35 @@ describe("executePowerSavingThrowWithAffliction", () => {
         id: "use-1:degree-2",
         conditionId: "atordoado",
         participantId: "villain-1",
+        stage: 2,
+      }),
+    ]);
+  });
+
+  it("accepts defenseless as the selected second-degree condition", () => {
+    const result = executePowerSavingThrowWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      {
+        ...request(),
+        use: { ...request().use, power: defenselessAfflictionPower },
+      },
+      () => 10,
+    );
+
+    expect(result.application?.stage).toMatchObject({
+      failureDegree: 2,
+      condition: {
+        conditionId: "indefeso",
+        label: "Indefeso",
+        stage: 2,
+      },
+    });
+    expect(
+      result.application?.state.participants["villain-1"].conditions,
+    ).toEqual([
+      expect.objectContaining({
+        conditionId: "indefeso",
         stage: 2,
       }),
     ]);
