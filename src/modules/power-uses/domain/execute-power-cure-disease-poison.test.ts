@@ -13,9 +13,11 @@ import {
   type SessionState,
 } from "../../session-state";
 import {
+  executePowerCureDiseasePoisonArea,
   executePowerCureDiseasePoison,
   executePowerSavingThrowWithConsequence,
   executePowerSavingThrowWithSession,
+  type PowerCureDiseasePoisonAreaUseRequest,
   type PowerCureDiseasePoisonUseRequest,
   type PowerSavingThrowUseRequest,
 } from "../../power-uses";
@@ -49,6 +51,24 @@ const curePower: Power = {
   rank: 5,
   descriptors: ["biológico"],
   modifiers: [],
+};
+
+const cureAreaPower: Power = {
+  ...curePower,
+  id: "cure-area-1",
+  modifiers: [
+    {
+      id: "area",
+      modifierId: "area",
+      modifier: {
+        id: "area",
+        name: "Área",
+        type: "extra",
+        costPerRank: 1,
+        description: "Vários alvos",
+      },
+    },
+  ],
 };
 
 const diseasePower: Power = {
@@ -103,6 +123,18 @@ function cureRequest(
     power: curePower,
     actorId: "hero-1",
     targetId: "villain-1",
+    rule: { effectId: "cura", actionType: "standard" },
+    ...overrides,
+  };
+}
+
+function areaCureRequest(
+  overrides: Partial<PowerCureDiseasePoisonAreaUseRequest> = {},
+): PowerCureDiseasePoisonAreaUseRequest {
+  return {
+    power: cureAreaPower,
+    actorId: "hero-1",
+    targetIds: ["hero-1", "villain-1"],
     rule: { effectId: "cura", actionType: "standard" },
     ...overrides,
   };
@@ -318,5 +350,83 @@ describe("Cure disease and poison bonus", () => {
         cureRequest({ power: areaPower }),
       ),
     ).toThrow("power cure disease poison area requires area operation");
+  });
+
+  it("grants the rank bonus to every selected target with one Cure action", () => {
+    const result = executePowerCureDiseasePoisonArea(
+      createStartedEncounter(),
+      createSession(),
+      areaCureRequest(),
+    );
+
+    expect(result.bonus).toBe(5);
+    expect(result.bonusByTarget).toEqual({ "hero-1": 5, "villain-1": 5 });
+    expect(result.events).toHaveLength(2);
+    expect(result.action.type).toBe("spend-action");
+    expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+    for (const targetId of ["hero-1", "villain-1"]) {
+      expect(result.session.participants[targetId].temporaryModifiers).toEqual([
+        expect.objectContaining({
+          participantId: targetId,
+          value: 5,
+          source: "cure:disease-poison",
+        }),
+      ]);
+    }
+  });
+
+  it("keeps each area's protection independent for the next matching save", () => {
+    const result = executePowerCureDiseasePoisonArea(
+      createStartedEncounter(),
+      createSession(),
+      areaCureRequest(),
+    );
+
+    const save = executePowerSavingThrowWithSession(
+      result.encounter,
+      result.session,
+      savingRequest({
+        rule: { effectId: "poison", actionType: "free", save: "fortitude" },
+      }),
+      () => 10,
+    );
+
+    expect(save.session.participants["villain-1"].temporaryModifiers).toEqual(
+      [],
+    );
+    expect(save.session.participants["hero-1"].temporaryModifiers).toHaveLength(
+      1,
+    );
+  });
+
+  it("rejects invalid area targets before creating partial protection", () => {
+    const session = createSession();
+    const before = structuredClone(session);
+
+    expect(() =>
+      executePowerCureDiseasePoisonArea(
+        createStartedEncounter(),
+        session,
+        areaCureRequest({ targetIds: ["villain-1", "villain-1"] }),
+      ),
+    ).toThrow("power cure disease poison area target ids must be unique");
+
+    expect(session).toEqual(before);
+  });
+
+  it("shares Cure's once-per-turn guard with the area operation", () => {
+    const first = executePowerCureDiseasePoisonArea(
+      createStartedEncounter(),
+      createSession(),
+      areaCureRequest(),
+    );
+
+    expect(() =>
+      executePowerCureDiseasePoisonArea(
+        first.encounter,
+        first.session,
+        areaCureRequest(),
+      ),
+    ).toThrow("power cure can only be used once per turn");
   });
 });

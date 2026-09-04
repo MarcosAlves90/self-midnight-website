@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { applyEncounterEvent, createEncounterState } from "../encounter-state";
 import type { EncounterState } from "../encounter-state";
-import { applySessionEvent, createSessionState } from "../session-state";
+import {
+  applySessionEvent,
+  createSessionState,
+  type SessionState,
+} from "../session-state";
 import {
   executePowerAttack,
   getPowerSavingThrowDifficulty,
@@ -19,10 +23,12 @@ import {
   executePowerCureArea,
   executePowerCureAtDistance,
   executePowerCureAtPerception,
+  executePowerCureDiseasePoisonArea,
   executePowerCureRetry,
   executePowerCureStabilize,
   executePowerCureUse,
   type PowerCureUseRequest,
+  type PowerCureDiseasePoisonAreaUseRequest,
   type PowerCureStabilizeUseRequest,
   type PowerSavingThrowWithConsequenceRequest,
   type PowerSavingThrowWithConsequencesRequest,
@@ -45,6 +51,29 @@ function startedEncounter(): EncounterState {
     participant: { id: "villain-1", label: "Vilão", initiative: 5 },
   }).state;
   return applyEncounterEvent(state, { type: "start-encounter" }).state;
+}
+
+function sessionForEncounter(): SessionState {
+  return {
+    participants: {
+      "hero-1": {
+        conditions: [],
+        damage: 0,
+        fatigue: 0,
+        heroPoints: 1,
+        extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+        temporaryModifiers: [],
+      },
+      "villain-1": {
+        conditions: [],
+        damage: 0,
+        fatigue: 0,
+        heroPoints: 1,
+        extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+        temporaryModifiers: [],
+      },
+    },
+  };
 }
 
 describe("power-uses public API", () => {
@@ -486,6 +515,53 @@ describe("power-uses public API", () => {
     );
 
     expect(result.healed).toBe(1);
+  });
+
+  it("exposes area disease and poison Cure through the public barrel", () => {
+    const request: PowerCureDiseasePoisonAreaUseRequest = {
+      power: {
+        id: "power-cure-disease-area-1",
+        name: "Cura em Área",
+        effects: [
+          {
+            id: "cura",
+            name: "Cura",
+            baseCost: 2,
+            description: "Proteção contra doença e veneno",
+            category: "geral",
+            action: "padrao",
+            range: "perto",
+            duration: "instantaneo",
+          },
+        ],
+        rank: 3,
+        descriptors: [],
+        modifiers: [
+          {
+            id: "area-1",
+            modifierId: "area",
+            modifier: {
+              id: "area",
+              name: "Área",
+              type: "extra",
+              costPerRank: 1,
+              description: "Vários alvos",
+            },
+          },
+        ],
+      },
+      actorId: "hero-1",
+      targetIds: ["hero-1", "villain-1"],
+      rule: { effectId: "cura", actionType: "standard" },
+    };
+
+    const result = executePowerCureDiseasePoisonArea(
+      startedEncounter(),
+      sessionForEncounter(),
+      request,
+    );
+
+    expect(result.bonusByTarget).toEqual({ "hero-1": 3, "villain-1": 3 });
   });
 
   it("exposes automatic Cure stabilization through the public barrel", () => {

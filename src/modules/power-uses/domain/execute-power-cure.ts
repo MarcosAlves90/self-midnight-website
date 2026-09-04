@@ -130,6 +130,26 @@ export interface PowerCureDiseasePoisonUseResult {
   bonus: number;
 }
 
+export interface PowerCureDiseasePoisonAreaUseRequest {
+  power: Power;
+  actorId: string;
+  targetIds: readonly string[];
+  rule: PowerCureRule;
+}
+
+export interface PowerCureDiseasePoisonAreaUseResult {
+  request: PowerCureDiseasePoisonAreaUseRequest;
+  powerId: string;
+  effectId: string;
+  effect: PowerEffectProfile;
+  encounter: EncounterState;
+  action: EncounterEvent;
+  session: SessionState;
+  events: readonly SessionEvent[];
+  bonus: number;
+  bonusByTarget: Readonly<Record<string, number>>;
+}
+
 export interface PowerCureRetryRequest {
   participantId: string;
   turnKey: string;
@@ -288,6 +308,48 @@ function validateDiseasePoisonRequest(
   validateRequest({ ...request, modifiers: [] });
 }
 
+function validateDiseasePoisonAreaRequest(
+  request: PowerCureDiseasePoisonAreaUseRequest,
+): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("power cure disease poison area request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["power", "actorId", "targetIds", "rule"],
+    "power cure disease poison area request fields must be own properties",
+  );
+  assertNonEmpty(
+    request.actorId,
+    "power cure disease poison area actor id must not be empty",
+  );
+  if (!Array.isArray(request.targetIds) || request.targetIds.length === 0) {
+    throw new Error(
+      "power cure disease poison area target ids must not be empty",
+    );
+  }
+  const targets = new Set<string>();
+  for (const targetId of request.targetIds) {
+    assertNonEmpty(
+      targetId,
+      "power cure disease poison area target id must not be empty",
+    );
+    if (targets.has(targetId)) {
+      throw new Error(
+        "power cure disease poison area target ids must be unique",
+      );
+    }
+    targets.add(targetId);
+  }
+  validateRequest({
+    power: request.power,
+    actorId: request.actorId,
+    targetId: request.targetIds[0],
+    rule: request.rule,
+    modifiers: [],
+  });
+}
+
 function hasParticipant(session: SessionState, participantId: string): boolean {
   return Object.prototype.hasOwnProperty.call(
     session.participants,
@@ -328,6 +390,23 @@ function hasPowerModifier(
 
 function hasEnergizingExtra(power: Power, effectId: string): boolean {
   return hasPowerModifier(power, effectId, ENERGIZING_MODIFIER_ID);
+}
+
+function createDiseasePoisonProtection(
+  session: SessionState,
+  targetId: string,
+  bonus: number,
+): TemporaryModifier {
+  return {
+    id: getNextSessionInstanceId(session, targetId, DISEASE_POISON_SOURCE),
+    participantId: targetId,
+    label: "Cura contra doença e veneno",
+    value: bonus,
+    appliesTo: ["salvamento"],
+    appliesToDescriptors: ["doença", "veneno"],
+    consumption: "next-applicable-check",
+    source: DISEASE_POISON_SOURCE,
+  };
 }
 
 function getFatigueConditions(
@@ -803,20 +882,11 @@ export function executePowerCureDiseasePoison(
     );
   }
 
-  const modifier: TemporaryModifier = {
-    id: getNextSessionInstanceId(
-      session,
-      request.targetId,
-      DISEASE_POISON_SOURCE,
-    ),
-    participantId: request.targetId,
-    label: "Cura contra doença e veneno",
-    value: effect.rank,
-    appliesTo: ["salvamento"],
-    appliesToDescriptors: ["doença", "veneno"],
-    consumption: "next-applicable-check",
-    source: DISEASE_POISON_SOURCE,
-  };
+  const modifier = createDiseasePoisonProtection(
+    session,
+    request.targetId,
+    effect.rank,
+  );
   const event: Extract<SessionEvent, { type: "apply-temporary-modifier" }> = {
     type: "apply-temporary-modifier",
     modifier,
@@ -838,6 +908,92 @@ export function executePowerCureDiseasePoison(
     session: applied.state,
     events: [event],
     bonus: effect.rank,
+  };
+}
+
+export function executePowerCureDiseasePoisonArea(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerCureDiseasePoisonAreaUseRequest,
+): PowerCureDiseasePoisonAreaUseResult {
+  validateDiseasePoisonAreaRequest(request);
+  const effect = getPowerEffectProfile(request.power, request.rule.effectId);
+  if (effect.effectId !== CURE_EFFECT_ID) {
+    throw new Error("power cure disease poison area must use cura effect");
+  }
+  if (
+    !hasPowerModifier(request.power, request.rule.effectId, AREA_MODIFIER_ID)
+  ) {
+    throw new Error("power cure disease poison area requires area modifier");
+  }
+  if (
+    hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      RESURRECTION_MODIFIER_ID,
+    )
+  ) {
+    throw new Error(
+      "power cure disease poison area does not support ressurreicao",
+    );
+  }
+  if (
+    hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      STABILIZE_MODIFIER_ID,
+    )
+  ) {
+    throw new Error(
+      "power cure disease poison area does not support estabilizar",
+    );
+  }
+  if (!hasParticipant(session, request.actorId)) {
+    throw new Error(
+      "power cure disease poison area actor must be a session participant",
+    );
+  }
+  for (const targetId of request.targetIds) {
+    if (!hasParticipant(session, targetId)) {
+      throw new Error(
+        "power cure disease poison area target must be a session participant",
+      );
+    }
+  }
+
+  const consumed = consumeEncounterCureAction(
+    encounter,
+    request.actorId,
+    request.rule.actionType,
+  );
+  let nextSession = session;
+  const events: SessionEvent[] = [];
+  const bonusByTarget: Record<string, number> = {};
+  for (const targetId of request.targetIds) {
+    const event: Extract<SessionEvent, { type: "apply-temporary-modifier" }> = {
+      type: "apply-temporary-modifier",
+      modifier: createDiseasePoisonProtection(
+        nextSession,
+        targetId,
+        effect.rank,
+      ),
+    };
+    nextSession = applySessionEvent(nextSession, event).state;
+    events.push(event);
+    bonusByTarget[targetId] = effect.rank;
+  }
+
+  return {
+    request,
+    powerId: request.power.id,
+    effectId: effect.effectId,
+    effect,
+    encounter: consumed.encounter,
+    action: consumed.action,
+    session: nextSession,
+    events,
+    bonus: effect.rank,
+    bonusByTarget,
   };
 }
 
