@@ -117,6 +117,23 @@ function request(): PowerAttackWithDamageResistanceRequest {
   };
 }
 
+function defenselessCriticalRequest(): PowerAttackWithDamageResistanceRequest {
+  const current = request();
+  return {
+    ...current,
+    use: {
+      ...current.use,
+      targetDefense: {
+        label: "Esquiva",
+        value: 0,
+        kind: "defesa",
+        defenseless: true,
+      },
+    },
+    criticalEffect: "increased-effect",
+  };
+}
+
 function diseaseRequest(): PowerAttackWithDamageResistanceRequest {
   const current = request();
   return {
@@ -169,6 +186,38 @@ describe("executePowerAttackWithDamageResistance", () => {
     expect(result.attack.execution.resolution.outcome).toBe("miss");
     expect(result.resistance).toBeNull();
     expect(result.moribundFortitude).toBeNull();
+  });
+
+  it("increases damage resistance DC by five for a selected critical effect", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      defenselessCriticalRequest(),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(1),
+    );
+
+    expect(result.attack.execution.criticalHit).toBe(true);
+    expect(result.resistance?.request.difficulty).toEqual({
+      label: "CD de Resistência",
+      value: 25,
+      kind: "cd",
+    });
+  });
+
+  it("does not increase damage resistance DC when the attack is not critical", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      { ...request(), criticalEffect: "increased-effect" },
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
+    );
+
+    expect(result.attack.execution.criticalHit).toBe(false);
+    expect(result.resistance?.request.difficulty).toEqual({
+      label: "CD de Resistência",
+      value: 20,
+      kind: "cd",
+    });
   });
 
   it("runs the immediate Fortitude check when damage creates Moribundo", () => {

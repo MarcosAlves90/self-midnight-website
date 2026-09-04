@@ -26,6 +26,7 @@ export interface AttackExecutionRequest {
 export interface AttackExecutionResult {
   request: AttackExecutionRequest;
   resolution: AttackResolution;
+  criticalHit: boolean;
   defenseless?: DefenselessAttackResolution;
   encounter: EncounterState;
   action: EncounterEvent;
@@ -68,6 +69,13 @@ function validateRequest(request: AttackExecutionRequest): void {
   }
 }
 
+function isConfirmedNaturalCritical(resolution: AttackResolution): boolean {
+  return (
+    resolution.check.naturalResult === "attack-threat" &&
+    resolution.check.total >= resolution.check.request.target.value
+  );
+}
+
 export function executeAttack(
   encounter: EncounterState,
   request: AttackExecutionRequest,
@@ -87,6 +95,9 @@ export function executeAttack(
         );
   const resolution =
     defenseless?.attack ?? resolveAttack(request.attack, rollD20);
+  const criticalHit =
+    (defenseless?.criticalHit ?? false) ||
+    isConfirmedNaturalCritical(resolution);
   const consumed = consumeEncounterAction(
     encounter,
     request.attack.attackerId,
@@ -96,6 +107,7 @@ export function executeAttack(
   return {
     request,
     resolution,
+    criticalHit,
     ...(defenseless === undefined ? {} : { defenseless }),
     encounter: consumed.encounter,
     action: consumed.action,

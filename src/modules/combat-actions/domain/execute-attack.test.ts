@@ -187,6 +187,35 @@ describe("attack action execution", () => {
 
     expect(result.resolution.outcome).toBe("hit");
     expect(result.defenseless?.criticalHit).toBe(true);
+    expect(result.criticalHit).toBe(true);
+  });
+
+  it("confirms natural twenty as critical only when the total reaches defense", () => {
+    const confirmed = executeAttack(
+      createStartedEncounter(),
+      executionRequest({
+        attack: {
+          ...attack,
+          targetDefense: { label: "Esquiva", value: 22, kind: "defesa" },
+        },
+      }),
+      () => 20,
+    );
+    const threatOnly = executeAttack(
+      createStartedEncounter(),
+      executionRequest({
+        attack: {
+          ...attack,
+          targetDefense: { label: "Esquiva", value: 30, kind: "defesa" },
+        },
+      }),
+      () => 20,
+    );
+
+    expect(confirmed.resolution.outcome).toBe("hit");
+    expect(confirmed.criticalHit).toBe(true);
+    expect(threatOnly.resolution.outcome).toBe("hit");
+    expect(threatOnly.criticalHit).toBe(false);
   });
 
   it("rejects routine mode for a target without the defenseless marker", () => {

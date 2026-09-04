@@ -28,6 +28,7 @@ import {
 export interface PowerAttackWithDamageResistanceRequest {
   use: PowerAttackUseRequest;
   resistanceModifiers: readonly CheckModifier[];
+  criticalEffect?: "increased-effect";
   targetCharacter?: CharacterSavingThrowModifierRequest["character"];
   moribundFortitudeModifiers?: readonly CheckModifier[];
 }
@@ -65,6 +66,20 @@ function validateRequest(
     ["use", "resistanceModifiers"],
     "power attack damage resistance request fields must be own properties",
   );
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "criticalEffect") &&
+    "criticalEffect" in request
+  ) {
+    throw new Error(
+      "power attack damage resistance request fields must be own properties",
+    );
+  }
+  if (
+    request.criticalEffect !== undefined &&
+    request.criticalEffect !== "increased-effect"
+  ) {
+    throw new Error("damage critical effect is invalid");
+  }
   if (!Array.isArray(request.resistanceModifiers)) {
     throw new Error("damage resistance modifiers must be a list");
   }
@@ -100,13 +115,20 @@ function createsMoribundo(
   );
 }
 
-function getDifficulty(rank: number) {
+function getDifficulty(
+  rank: number,
+  criticalHit: boolean,
+  criticalEffect: "increased-effect" | undefined,
+) {
   if (!Number.isInteger(rank) || rank < 0) {
     throw new Error("damage resistance rank must be a non-negative integer");
   }
   return {
     label: "CD de Resistência",
-    value: rank + 15,
+    value:
+      rank +
+      15 +
+      (criticalHit && criticalEffect === "increased-effect" ? 5 : 0),
     kind: "cd" as const,
   };
 }
@@ -170,7 +192,11 @@ export function executePowerAttackWithDamageResistance(
         ...request.resistanceModifiers,
         ...temporary.modifiers,
       ],
-      difficulty: getDifficulty(attack.effect.rank),
+      difficulty: getDifficulty(
+        attack.effect.rank,
+        attack.execution.criticalHit,
+        request.criticalEffect,
+      ),
     },
     rollD20,
   );
