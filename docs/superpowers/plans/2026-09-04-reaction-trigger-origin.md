@@ -36,7 +36,7 @@ produtores existentes encaminham a origem.
   Executar testes focados, suíte completa, typecheck, lint, Prettier, diff check
   e build.
 
-- [ ] **5. Registrar SDD e Obsidian**
+- [x] **5. Registrar SDD e Obsidian**
 
   Atualizar progresso, backlog, índice, mapa de cobertura e os cinco ledgers
   temáticos com fonte, limites e próximo gap.
@@ -57,5 +57,5 @@ produtores existentes encaminham a origem.
 
 ## Publication
 
-- Commit funcional: pendente.
+- Commit funcional: `72498bf`, publicado em `origin/release/general`.
 - Commit documental: pendente.
