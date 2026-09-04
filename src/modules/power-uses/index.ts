@@ -126,6 +126,11 @@ export type {
   PowerAttackWithWeakenResult,
   PowerAttackWithWeakenStatus,
 } from "./domain/execute-power-attack-weaken";
+export { executeSecondaryPowerAttackWithWeaken } from "./domain/execute-secondary-power-attack-weaken";
+export type {
+  SecondaryPowerAttackWithWeakenResult,
+  SecondaryWeakenRequest,
+} from "./domain/execute-secondary-power-attack-weaken";
 export { executePowerAttackWithSimultaneousWeaken } from "./domain/execute-power-attack-simultaneous-weaken";
 export type {
   SimultaneousPowerAttackWithWeakenRequest,
