@@ -3,14 +3,14 @@
 ## Fatia
 
 - [x] Confirmar a regra de Dazed no PDF primário.
-- [ ] Adicionar regressões para dispatcher, wrapper de ataque e wrapper de
-      salvamento com sessão.
-- [ ] Executar RED antes da implementação.
-- [ ] Encaminhar SessionState por todos os wrappers de poder que já o recebem.
-- [ ] Manter APIs sem sessão compatíveis.
-- [ ] Executar GREEN, suíte e validações estáticas.
-- [ ] Atualizar o ledger do SDD e o Obsidian.
-- [ ] Commitar e publicar na origin/release/general.
+- [x] Adicionar regressões para dispatcher, wrapper de ataque e wrapper de
+  salvamento com sessão.
+- [x] Executar RED antes da implementação.
+- [x] Encaminhar SessionState por todos os wrappers de poder que já o recebem.
+- [x] Manter APIs sem sessão compatíveis.
+- [x] Executar GREEN, suíte e validações estáticas.
+- [x] Atualizar o ledger do SDD e o Obsidian.
+- [x] Commitar e publicar na origin/release/general.
 
 ## Critério de aceite
 
