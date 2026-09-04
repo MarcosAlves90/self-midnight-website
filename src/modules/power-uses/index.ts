@@ -3,6 +3,7 @@ export {
   executePowerAttack,
 } from "./domain/execute-power-attack";
 export type {
+  PowerHomingBreakReason,
   PowerAttackRule,
   PowerAttackUseRequest,
   PowerAttackUseResult,

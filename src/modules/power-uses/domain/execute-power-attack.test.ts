@@ -10,6 +10,7 @@ import { applySessionEvent, createSessionState } from "../../session-state";
 import {
   executePowerAttack,
   executeHomingPowerAttack,
+  type PowerHomingBreakReason,
   type PowerAttackUseRequest,
 } from "./execute-power-attack";
 
@@ -125,6 +126,50 @@ function homingRequest(
 }
 
 describe("power attack use", () => {
+  it.each<PowerHomingBreakReason>([
+    "concealment",
+    "countered",
+    "different-target",
+  ])("does not schedule Homing after a %s lock break", (homingBreakReason) => {
+    const result = executePowerAttack(
+      createStartedEncounter(),
+      homingRequest({
+        rule: {
+          effectId: "ranged-strike-1",
+          actionType: "standard",
+          homingBreakReason,
+        },
+      }),
+      () => 1,
+    );
+
+    expect(result.execution.resolution.outcome).toBe("miss");
+    expect(result.homing).toBeUndefined();
+  });
+
+  it("rejects a scheduled Homing retry after its lock is broken before rolling", () => {
+    let encounter = createStartedEncounter();
+    encounter = applyEncounterEvent(encounter, { type: "advance-turn" }).state;
+    encounter = applyEncounterEvent(encounter, { type: "advance-turn" }).state;
+    const roller = vi.fn(() => 15);
+    const retry = {
+      use: homingRequest({
+        rule: {
+          effectId: "ranged-strike-1",
+          actionType: "standard",
+          homingBreakReason: "countered",
+        },
+      }),
+      attemptsRemaining: 2,
+      nextTurnKey: "2:hero-1",
+    };
+
+    expect(() => executeHomingPowerAttack(encounter, retry, roller)).toThrow(
+      "homing retry lock is no longer valid",
+    );
+    expect(roller).not.toHaveBeenCalled();
+  });
+
   it("returns bounded Homing retries after a ranged attack misses", () => {
     const result = executePowerAttack(
       createStartedEncounter(),

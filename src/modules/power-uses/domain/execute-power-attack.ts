@@ -23,12 +23,18 @@ import type { CheckModifier } from "../../check-resolution";
 import type { SessionState } from "../../session-state";
 import { assertPowerReactionTriggerMatches } from "./validate-power-reaction-trigger";
 
+export type PowerHomingBreakReason =
+  | "concealment"
+  | "countered"
+  | "different-target";
+
 export interface PowerAttackRule {
   effectId: string;
   actionType: EncounterActionType;
   defenselessMode?: DefenselessAttackMode;
   reactionTrigger?: EncounterReactionTrigger;
   reactionTriggerId?: string;
+  homingBreakReason?: PowerHomingBreakReason;
 }
 
 export interface PowerAttackUseRequest {
@@ -112,6 +118,12 @@ function validateRequest(request: PowerAttackUseRequest): void {
   ) {
     throw new Error("power attack rule fields must be own properties");
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(request.rule, "homingBreakReason") &&
+    "homingBreakReason" in request.rule
+  ) {
+    throw new Error("power attack rule fields must be own properties");
+  }
   assertNonEmpty(request.rule.effectId, "power effect id must not be empty");
   if (request.rule.reactionTriggerId !== undefined) {
     assertNonEmpty(
@@ -125,6 +137,14 @@ function validateRequest(request: PowerAttackUseRequest): void {
     request.rule.defenselessMode !== "normal"
   ) {
     throw new Error("power attack defenseless mode is invalid");
+  }
+  if (
+    request.rule.homingBreakReason !== undefined &&
+    request.rule.homingBreakReason !== "concealment" &&
+    request.rule.homingBreakReason !== "countered" &&
+    request.rule.homingBreakReason !== "different-target"
+  ) {
+    throw new Error("power attack Homing break reason is invalid");
   }
 }
 
@@ -177,7 +197,11 @@ function createHomingRetry(
   execution: AttackExecutionResult,
   attemptsRemaining: number,
 ): PowerHomingAttackRequest | undefined {
-  if (attemptsRemaining === 0 || execution.resolution.outcome !== "miss") {
+  if (
+    attemptsRemaining === 0 ||
+    execution.resolution.outcome !== "miss" ||
+    request.rule.homingBreakReason !== undefined
+  ) {
     return undefined;
   }
   return {
@@ -265,6 +289,10 @@ export function executeHomingPowerAttack(
   session?: SessionState,
 ): PowerAttackUseResult {
   validateHomingRequest(request);
+  validateRequest(request.use);
+  if (request.use.rule.homingBreakReason !== undefined) {
+    throw new Error("homing retry lock is no longer valid");
+  }
   if (encounter.activeParticipantId !== request.use.actorId) {
     throw new Error("homing retry actor must be the active participant");
   }
