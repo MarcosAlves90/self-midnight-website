@@ -11,6 +11,7 @@ import type {
 } from "../../power-uses/domain/execute-power-saving-affliction";
 import type { PowerHomingAttackRequest } from "../../power-uses/domain/execute-power-attack";
 import type { PowerHomingDamageResistanceRequest } from "../../power-uses/domain/execute-power-attack-damage-resistance";
+import type { PowerHomingWeakenRequest } from "../../power-uses/domain/execute-power-attack-weaken";
 import type { ProgressivePowerWeakenRequest } from "../../power-uses/domain/execute-power-attack-weaken";
 import type { ProgressiveSimultaneousPowerWeakenRequest } from "../../power-uses/domain/execute-progressive-simultaneous-weaken";
 import { applySessionEvent, createSessionState } from "../../session-state";
@@ -208,6 +209,27 @@ const homingDamagePower: Power = {
   ],
 };
 
+const homingWeakenPower: Power = {
+  ...progressiveWeakenPower,
+  id: "homing-weaken-power-1",
+  name: "Dreno teleguiado",
+  effects: [{ ...progressiveWeakenEffect, range: "distancia" }],
+  modifiers: [
+    {
+      id: "homing-weaken-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no próximo turno.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -352,6 +374,25 @@ function homingDamageRequest(): PowerHomingDamageResistanceRequest {
         modifiers: [],
         targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
       },
+      resistanceModifiers: [],
+    },
+    attemptsRemaining: 1,
+    nextTurnKey: "1:bob",
+  };
+}
+
+function homingWeakenRequest(): PowerHomingWeakenRequest {
+  return {
+    use: {
+      use: {
+        power: homingWeakenPower,
+        actorId: "bob",
+        targetId: "alice",
+        rule: { effectId: "enfraquecer", actionType: "standard" },
+        modifiers: [],
+        targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+      },
+      traitId: "forca",
       resistanceModifiers: [],
     },
     attemptsRemaining: 1,
@@ -854,10 +895,7 @@ describe("advanceEncounterTurn", () => {
   });
 
   it("runs a scheduled Homing Damage retry and propagates its session consequences", () => {
-    const roller = vi
-      .fn()
-      .mockReturnValueOnce(15)
-      .mockReturnValueOnce(9);
+    const roller = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9);
     const result = advanceEncounterTurn(
       createStartedEncounter(),
       createSessionWithParticipants(),
@@ -886,5 +924,30 @@ describe("advanceEncounterTurn", () => {
       free: 1,
     });
     expect(roller).toHaveBeenCalledWith(homingDamageRequest());
+  });
+
+  it("runs a scheduled Homing Weaken retry and propagates its trait ledger", () => {
+    const roller = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(12);
+    const result = advanceEncounterTurn(
+      createStartedEncounter(),
+      createSessionWithParticipants(),
+      {
+        homingWeakens: { bob: [homingWeakenRequest()] },
+        rollHomingWeaken: roller,
+      },
+    );
+
+    expect(result.activeParticipantId).toBe("bob");
+    expect(result.homingWeakens).toHaveLength(1);
+    expect(result.homingWeakens[0].attack.execution.action).toEqual({
+      type: "spend-action",
+      participantId: "bob",
+      actionType: "free",
+    });
+    expect(result.homingWeakens[0].status).toBe("weakened");
+    expect(result.session.participants.alice.weakenedTraits).toMatchObject([
+      { participantId: "alice", traitId: "forca", points: 3 },
+    ]);
+    expect(roller).toHaveBeenCalledWith(homingWeakenRequest());
   });
 });

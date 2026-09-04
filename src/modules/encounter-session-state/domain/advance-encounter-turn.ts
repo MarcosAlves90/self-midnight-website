@@ -36,6 +36,11 @@ import {
   type PowerHomingDamageResistanceRequest,
 } from "../../power-uses/domain/execute-power-attack-damage-resistance";
 import {
+  executeHomingPowerAttackWithWeaken,
+  type PowerAttackWithWeakenResult,
+  type PowerHomingWeakenRequest,
+} from "../../power-uses/domain/execute-power-attack-weaken";
+import {
   executeSecondaryPowerAttackWithDamageResistance,
   type SecondaryPowerAttackWithDamageResistanceResult,
 } from "../../power-uses/domain/execute-secondary-power-attack-damage-resistance";
@@ -86,6 +91,8 @@ export interface AdvanceEncounterTurnOptions {
   rollHomingDamageResistance?: (
     request: PowerHomingDamageResistanceRequest,
   ) => number;
+  homingWeakens?: Readonly<Record<string, readonly PowerHomingWeakenRequest[]>>;
+  rollHomingWeaken?: (request: PowerHomingWeakenRequest) => number;
 }
 
 export interface AdvanceEncounterTurnResult {
@@ -102,6 +109,7 @@ export interface AdvanceEncounterTurnResult {
   secondaryDamageResistances: readonly SecondaryPowerAttackWithDamageResistanceResult[];
   homingPowerAttacks: readonly PowerAttackUseResult[];
   homingDamageResistances: readonly PowerAttackWithDamageResistanceResult[];
+  homingWeakens: readonly PowerAttackWithWeakenResult[];
 }
 
 function getPendingFatigue(
@@ -491,6 +499,64 @@ function validateOptions(
   }
 
   for (const [participantId, requests] of Object.entries(
+    options.homingWeakens ?? {},
+  )) {
+    assertNonEmpty(
+      participantId,
+      "homing weaken scheduled participant id must not be empty",
+    );
+    if (!Array.isArray(requests)) {
+      throw new Error("homing weaken requests must be a list");
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        encounter.participants,
+        participantId,
+      )
+    ) {
+      throw new Error(
+        "homing weaken scheduled participant must exist in encounter",
+      );
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(session.participants, participantId)
+    ) {
+      throw new Error(
+        "homing weaken scheduled participant must exist in session",
+      );
+    }
+    for (const request of requests) {
+      if (
+        typeof request !== "object" ||
+        request === null ||
+        typeof request.use !== "object" ||
+        request.use === null ||
+        typeof request.use.use !== "object" ||
+        request.use.use === null
+      ) {
+        throw new Error("homing weaken request must be an object");
+      }
+      if (request.use.use.actorId !== participantId) {
+        throw new Error(
+          "homing weaken schedule actor must match participant key",
+        );
+      }
+      assertNonEmpty(
+        request.nextTurnKey,
+        "homing weaken scheduled next turn key must not be empty",
+      );
+      if (
+        !Number.isInteger(request.attemptsRemaining) ||
+        request.attemptsRemaining <= 0
+      ) {
+        throw new Error(
+          "homing weaken scheduled attempts remaining must be a positive integer",
+        );
+      }
+    }
+  }
+
+  for (const [participantId, requests] of Object.entries(
     options.progressiveWeakenSaves ?? {},
   )) {
     assertNonEmpty(
@@ -739,6 +805,22 @@ export function advanceEncounterTurn(
     homingDamageResistances.push(result);
   }
 
+  const homingWeakens: PowerAttackWithWeakenResult[] = [];
+  const rollHomingWeaken = options?.rollHomingWeaken;
+  for (const request of options?.homingWeakens?.[activeParticipantId] ?? []) {
+    const result = executeHomingPowerAttackWithWeaken(
+      nextEncounter,
+      nextSession,
+      request,
+      rollHomingWeaken === undefined
+        ? undefined
+        : () => rollHomingWeaken(request),
+    );
+    nextEncounter = result.attack.execution.encounter;
+    nextSession = result.session;
+    homingWeakens.push(result);
+  }
+
   const afflictionRecoverySaves: AfflictionRecoverySaveResult[] = [];
   if (endingParticipantId !== null) {
     const rollAfflictionRecovery = options?.rollAfflictionRecovery;
@@ -863,5 +945,6 @@ export function advanceEncounterTurn(
     secondaryDamageResistances,
     homingPowerAttacks,
     homingDamageResistances,
+    homingWeakens,
   };
 }
