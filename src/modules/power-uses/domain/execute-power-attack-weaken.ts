@@ -23,6 +23,7 @@ import {
   assertPowerTargetCanBeUsedOnObject,
   hasPowerModifier,
 } from "./power-object-target";
+import { getMultiattackResistanceBonus } from "./multiattack-resolution";
 import {
   getWeakenDifficulty,
   getWeakenEffectiveRank,
@@ -290,6 +291,11 @@ export function executePowerAttackWithWeaken(
     attack.effect.rank,
     request.targetIsInsubstantial,
   );
+  const multiattackResistanceBonus = getMultiattackResistanceBonus(
+    request.use.power,
+    request.use.rule.effectId,
+    attack.execution.resolution.check.degree,
+  );
   const resistance = resolveSavingThrow(
     {
       attackerId: request.use.actorId,
@@ -297,7 +303,10 @@ export function executePowerAttackWithWeaken(
       effectId: request.use.rule.effectId,
       save: resistanceSave,
       modifiers: [...request.resistanceModifiers, ...temporary.modifiers],
-      difficulty: getWeakenDifficulty(effectiveRank),
+      difficulty: getWeakenDifficulty(
+        effectiveRank,
+        multiattackResistanceBonus,
+      ),
     },
     rollD20,
   );

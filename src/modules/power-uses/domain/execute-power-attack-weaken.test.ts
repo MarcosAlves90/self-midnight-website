@@ -41,6 +41,24 @@ const power: Power = {
   },
 };
 
+const multiattackWeakenPower: Power = {
+  ...power,
+  id: "power-multiattack-weaken-1",
+  modifiers: [
+    {
+      id: "multiattack-weaken-1",
+      modifierId: "multiataque",
+      modifier: {
+        id: "multiataque",
+        name: "Multiataque",
+        type: "extra",
+        costPerRank: 1,
+        description: "Atinge um alvo múltiplas vezes.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 const willResistancePower: Power = {
   ...power,
   id: "power-weaken-will-1",
@@ -231,6 +249,23 @@ function request(
   };
 }
 
+function multiattackRequest(
+  targetDefenseValue: number,
+): PowerAttackWithWeakenRequest {
+  const current = request();
+  return {
+    ...current,
+    use: {
+      ...current.use,
+      power: multiattackWeakenPower,
+      targetDefense: {
+        ...current.use.targetDefense,
+        value: targetDefenseValue,
+      },
+    },
+  };
+}
+
 function homingWeakenRequest(): PowerAttackWithWeakenRequest {
   const current = request();
   return {
@@ -310,6 +345,30 @@ describe("executePowerAttackWithWeaken", () => {
       }),
     );
     expect(result.homing).toBeUndefined();
+  });
+
+  it("adds two to Weaken resistance DC at attack degree two", () => {
+    const result = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      multiattackRequest(10),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(12),
+    );
+
+    expect(result.attack.execution.resolution.check.degree).toBe(2);
+    expect(result.resistance?.request.difficulty.value).toBe(17);
+  });
+
+  it("adds five to Weaken resistance DC at attack degree three or higher", () => {
+    const result = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      multiattackRequest(9),
+      vi.fn().mockReturnValueOnce(19).mockReturnValueOnce(12),
+    );
+
+    expect(result.attack.execution.resolution.check.degree).toBe(3);
+    expect(result.resistance?.request.difficulty.value).toBe(20);
   });
 
   it("decrements the specialized Homing budget after another miss", () => {

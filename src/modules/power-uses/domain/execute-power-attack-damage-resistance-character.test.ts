@@ -265,6 +265,44 @@ describe("damage resistance character integration", () => {
     expect(rollD20).toHaveBeenCalledTimes(1);
   });
 
+  it("checks Impervious before applying the Multiattack resistance bonus", () => {
+    const multiattackPower: Power = {
+      ...power,
+      id: "power-multiattack-impervious-1",
+      modifiers: [
+        {
+          id: "multiattack-impervious-1",
+          modifierId: "multiataque",
+          modifier: {
+            id: "multiataque",
+            name: "Multiataque",
+            type: "extra",
+            costPerRank: 1,
+            description: "Atinge um alvo múltiplas vezes.",
+          },
+        } satisfies ModifierInstance,
+      ],
+    };
+    const rollD20 = vi.fn(() => 19);
+
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        use: { ...request().use, power: multiattackPower },
+        targetCharacter: {
+          ...targetCharacter,
+          powers: [imperviousProtectionPower],
+        },
+      }),
+      rollD20,
+    );
+
+    expect(result.resistance).toBeNull();
+    expect(result.consequence).toBeNull();
+    expect(rollD20).toHaveBeenCalledTimes(1);
+  });
+
   it("uses the Penetrating rank when Impervious would ignore the Damage", () => {
     const result = executePowerAttackWithDamageResistance(
       createStartedEncounter(),

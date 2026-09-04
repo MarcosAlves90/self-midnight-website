@@ -30,6 +30,7 @@ import {
   type SessionEvent,
   type SessionState,
 } from "../../session-state";
+import { getMultiattackResistanceBonus } from "./multiattack-resolution";
 import {
   executePowerAttack,
   getCurrentTurnKey,
@@ -215,6 +216,7 @@ function getDifficulty(
   rank: number,
   criticalHit: boolean,
   criticalEffect: "increased-effect" | undefined,
+  resistanceDifficultyBonus = 0,
 ) {
   if (!Number.isInteger(rank) || rank < 0) {
     throw new Error("damage resistance rank must be a non-negative integer");
@@ -224,7 +226,8 @@ function getDifficulty(
     value:
       rank +
       15 +
-      (criticalHit && criticalEffect === "increased-effect" ? 5 : 0),
+      (criticalHit && criticalEffect === "increased-effect" ? 5 : 0) +
+      resistanceDifficultyBonus,
     kind: "cd" as const,
   };
 }
@@ -314,6 +317,7 @@ interface DamageResistanceResolutionInput {
   rank: number;
   criticalHit: boolean;
   criticalEffect?: "increased-effect";
+  resistanceDifficultyBonus?: number;
   activeParticipantId: string | null;
   rollD20?: D20Roller;
   rollMoribundFortitude?: D20Roller;
@@ -355,6 +359,7 @@ export function resolvePowerDamageResistance(
         input.rank,
         input.criticalHit,
         input.criticalEffect,
+        input.resistanceDifficultyBonus,
       ),
     },
     input.rollD20,
@@ -502,6 +507,12 @@ export function executePowerAttackWithDamageResistance(
     };
   }
 
+  const multiattackResistanceBonus = getMultiattackResistanceBonus(
+    request.use.power,
+    request.use.rule.effectId,
+    attack.execution.resolution.check.degree,
+  );
+
   const resolution = resolvePowerDamageResistance({
     encounter: attack.execution.encounter,
     session,
@@ -509,6 +520,7 @@ export function executePowerAttackWithDamageResistance(
     rank: resistanceRank,
     criticalHit: attack.execution.criticalHit,
     criticalEffect: request.criticalEffect,
+    resistanceDifficultyBonus: multiattackResistanceBonus,
     activeParticipantId: encounter.activeParticipantId,
     rollD20,
     rollMoribundFortitude,

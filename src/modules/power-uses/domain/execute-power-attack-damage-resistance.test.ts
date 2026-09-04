@@ -39,6 +39,24 @@ const power: Power = {
   modifiers: [],
 };
 
+const multiattackDamagePower: Power = {
+  ...power,
+  id: "power-multiattack-damage-1",
+  modifiers: [
+    {
+      id: "multiattack-damage-1",
+      modifierId: "multiataque",
+      modifier: {
+        id: "multiataque",
+        name: "Multiataque",
+        type: "extra",
+        costPerRank: 1,
+        description: "Atinge um alvo múltiplas vezes.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 const diseasePower: Power = {
   ...power,
   id: "power-disease-1",
@@ -209,6 +227,23 @@ function request(): PowerAttackWithDamageResistanceRequest {
       targetDefense: { label: "Esquiva", value: 15, kind: "defesa" },
     },
     resistanceModifiers: [{ label: "Resistência", value: 5 }],
+  };
+}
+
+function multiattackDamageRequest(
+  targetDefenseValue: number,
+): PowerAttackWithDamageResistanceRequest {
+  const current = request();
+  return {
+    ...current,
+    use: {
+      ...current.use,
+      power: multiattackDamagePower,
+      targetDefense: {
+        ...current.use.targetDefense,
+        value: targetDefenseValue,
+      },
+    },
   };
 }
 
@@ -451,6 +486,42 @@ describe("executePowerAttackWithDamageResistance", () => {
       result.attack.execution.encounter.actionsByParticipant["hero-1"].standard,
     ).toBe(0);
     expect(result.moribundFortitude).toBeNull();
+  });
+
+  it("adds two to Damage resistance DC at attack degree two", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      multiattackDamageRequest(10),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9),
+    );
+
+    expect(result.attack.execution.resolution.check.degree).toBe(2);
+    expect(result.resistance?.request.difficulty.value).toBe(22);
+  });
+
+  it("adds five to Damage resistance DC at attack degree three or higher", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      multiattackDamageRequest(9),
+      vi.fn().mockReturnValueOnce(19).mockReturnValueOnce(9),
+    );
+
+    expect(result.attack.execution.resolution.check.degree).toBe(3);
+    expect(result.resistance?.request.difficulty.value).toBe(25);
+  });
+
+  it("does not add a Multiattack bonus at attack degree one", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      multiattackDamageRequest(10),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(9),
+    );
+
+    expect(result.attack.execution.resolution.check.degree).toBe(1);
+    expect(result.resistance?.request.difficulty.value).toBe(20);
   });
 
   it("records a damaged occurrence when resistance fails", () => {

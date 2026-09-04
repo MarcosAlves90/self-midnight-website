@@ -69,13 +69,13 @@ export function getWeakenEffectiveRank(
   return applications === 1 ? Math.floor(rank / 2) : rank;
 }
 
-export function getWeakenDifficulty(rank: number) {
+export function getWeakenDifficulty(rank: number, resistanceBonus = 0) {
   if (!Number.isInteger(rank) || rank < 0) {
     throw new Error("weaken rank must be a non-negative integer");
   }
   return {
     label: "CD de Enfraquecer",
-    value: rank + 10,
+    value: rank + 10 + resistanceBonus,
     kind: "cd" as const,
   };
 }

@@ -31,7 +31,7 @@ const power: Power = {
   modifiers: [],
 };
 
-function modifier(appliesTo?: readonly string[]): ModifierInstance {
+function modifier(appliesTo?: string[]): ModifierInstance {
   return {
     id: "multiataque-1",
     modifierId: "multiataque",
