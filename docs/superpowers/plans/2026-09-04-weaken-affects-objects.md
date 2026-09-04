@@ -42,9 +42,11 @@ de qualquer mutação.
 - [x] Run focused tests, full tests, typecheck, lint, Prettier, build and diff
   check.
 - [x] Record source, evidence and limits in the Obsidian vault.
-- [ ] Commit implementation and ledger separately when external notes are
-  ready, then push `release/general`.
+- [x] Commit and push the implementation; record the ledger publication.
 
 Validation evidence: 67 focused regression tests passed, followed by 144 test
 files and 1044 tests. Typecheck, build, Prettier and `git diff --check` passed;
 lint has no errors and retains four pre-existing warnings outside this slice.
+
+Implementation commit `fd8e272` is published to `origin/release/general`; the
+Obsidian note and task ledger record the same publication.

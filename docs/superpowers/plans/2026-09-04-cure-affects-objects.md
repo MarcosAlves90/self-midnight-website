@@ -123,6 +123,8 @@ git add src/modules/power-uses
 git commit -m "feat(cure): support healing object damage"
 ```
 
+Implementation commit `b599f45` is published to `origin/release/general`.
+
 ### Task 3: Gates e documentação
 
 **Files:**
@@ -141,9 +143,8 @@ Run: `npm test -- --run`, `npm run type`, `npm run lint`, `npm run build` e
 Atualizar spec, plano, nota de pesquisa, índice/backlog e gaps com a fonte,
 limites, testes e hashes reais; preservar links Obsidian.
 
-- [x] **Step 3: Commit and push the ledger**
+- [x] **Step 3: Update and publish the ledger**
 
-```text
-Implementation and ledger commits are published after the final validation
-gate.
-```
+The spec and plan were included in `b599f45`; the external Obsidian research
+and task ledgers record the evidence and publication hash. The next
+source-backed slice is `Affects Objects` in `Weaken` (Chapter 6, p. 186).
