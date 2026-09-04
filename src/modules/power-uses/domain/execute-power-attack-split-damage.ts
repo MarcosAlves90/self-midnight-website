@@ -13,6 +13,7 @@ import {
   hasPowerModifier,
   resolvePowerDamageResistance,
   validateDamageEffect,
+  type SecondaryDamageResistanceRequest,
   type PowerAttackWithDamageResistanceRequest,
 } from "./execute-power-attack-damage-resistance";
 import {
@@ -45,6 +46,7 @@ export interface PowerSplitDamageTargetResult {
   resistance: SavingThrowResolution | null;
   consequence: DamageResistanceConsequenceResult | null;
   moribundFortitude: MoribundFortitudeCheckResult | null;
+  secondaryEffect?: SecondaryDamageResistanceRequest;
   events: readonly SessionEvent[];
 }
 
@@ -54,6 +56,7 @@ export interface PowerSplitDamageResult {
   encounter: EncounterState;
   session: SessionState;
   events: readonly SessionEvent[];
+  secondaryEffects: readonly SecondaryDamageResistanceRequest[];
   action: PowerSplitAttackUseResult["action"];
 }
 
@@ -165,15 +168,6 @@ function validateRequest(
     request.power,
     request.rule.effectId,
   );
-  if (
-    hasPowerModifier(
-      request.power,
-      request.rule.effectId,
-      SECONDARY_EFFECT_MODIFIER_ID,
-    )
-  ) {
-    throw new Error("split damage does not support secondary effect");
-  }
   return damageProfile;
 }
 
@@ -191,6 +185,40 @@ function createMissResult(
   };
 }
 
+function createSecondaryEffect(
+  request: PowerSplitDamageRequest,
+  target: PowerSplitDamageTarget,
+  attack: PowerSplitAttackResult,
+  initialTurnKey: string,
+): SecondaryDamageResistanceRequest | undefined {
+  if (
+    !hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      SECONDARY_EFFECT_MODIFIER_ID,
+    )
+  ) {
+    return undefined;
+  }
+
+  return {
+    use: {
+      power: request.power,
+      actorId: request.actorId,
+      targetId: target.targetId,
+      rule: request.rule,
+      modifiers: request.modifiers,
+      targetDefense: target.targetDefense,
+    },
+    resistanceModifiers: target.resistanceModifiers,
+    ...(target.targetCharacter === undefined
+      ? {}
+      : { targetCharacter: target.targetCharacter }),
+    initialTurnKey,
+    damageRank: attack.rank,
+  };
+}
+
 export function executePowerSplitWithDamageResistance(
   encounter: EncounterState,
   session: SessionState,
@@ -204,9 +232,11 @@ export function executePowerSplitWithDamageResistance(
     "penetrante",
   );
   const split = executePowerSplitAttack(encounter, request, rollD20);
+  const initialTurnKey = `${split.encounter.round}:${request.actorId}`;
   let currentEncounter = split.encounter;
   let currentSession = session;
   const targetResults: PowerSplitDamageTargetResult[] = [];
+  const secondaryEffects: SecondaryDamageResistanceRequest[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of split.attacks.entries()) {
@@ -215,6 +245,14 @@ export function executePowerSplitWithDamageResistance(
       targetResults.push(createMissResult(attack));
       continue;
     }
+
+    const secondaryEffect = createSecondaryEffect(
+      request,
+      target,
+      attack,
+      initialTurnKey,
+    );
+    if (secondaryEffect !== undefined) secondaryEffects.push(secondaryEffect);
 
     const targetImpervious = getTargetImpervious(
       target.targetCharacter,
@@ -234,6 +272,7 @@ export function executePowerSplitWithDamageResistance(
         resistance: null,
         consequence: null,
         moribundFortitude: null,
+        ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
         events: [],
       });
       continue;
@@ -273,6 +312,7 @@ export function executePowerSplitWithDamageResistance(
       resistance: resolution.resistance,
       consequence: resolution.consequence,
       moribundFortitude: resolution.moribundFortitude,
+      ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
       events: resolution.events,
     });
   }
@@ -283,6 +323,7 @@ export function executePowerSplitWithDamageResistance(
     encounter: currentEncounter,
     session: currentSession,
     events,
+    secondaryEffects,
     action: split.action,
   };
 }

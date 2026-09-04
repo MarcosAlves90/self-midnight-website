@@ -46,6 +46,22 @@ function validateRequest(request: SecondaryDamageResistanceRequest): void {
   if (!Array.isArray(request.resistanceModifiers)) {
     throw new Error("secondary damage resistance modifiers must be a list");
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "damageRank") &&
+    "damageRank" in request
+  ) {
+    throw new Error(
+      "secondary damage resistance request fields must be own properties",
+    );
+  }
+  if (
+    request.damageRank !== undefined &&
+    (!Number.isInteger(request.damageRank) || request.damageRank < 0)
+  ) {
+    throw new Error(
+      "secondary damage resistance rank must be a non-negative integer",
+    );
+  }
   assertNonEmpty(
     request.initialTurnKey,
     "secondary damage resistance initial turn key must not be empty",
@@ -108,7 +124,7 @@ export function executeSecondaryPowerAttackWithDamageResistance(
     PENETRATING_MODIFIER_ID,
   );
   const resistanceRank = getDamageResistanceRank(
-    damageProfile.rank,
+    request.damageRank ?? damageProfile.rank,
     getTargetImpervious(request.targetCharacter, session, request.use.targetId),
     penetratingRank,
   );

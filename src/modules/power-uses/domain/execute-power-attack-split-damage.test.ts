@@ -170,6 +170,40 @@ describe("executePowerSplitWithDamageResistance", () => {
     expect(roller).toHaveBeenCalledTimes(3);
   });
 
+  it("emits one reduced-rank Secondary Effect schedule per hit", () => {
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(20);
+
+    const result = executePowerSplitWithDamageResistance(
+      createStartedEncounter(),
+      createSession(),
+      request({
+        power: {
+          ...power,
+          modifiers: [splitModifier, secondaryEffectModifier],
+        },
+      }),
+      roller,
+    );
+
+    expect(
+      result.attacks.map((attack) => attack.secondaryEffect?.damageRank),
+    ).toEqual([2, 3]);
+    expect(result.secondaryEffects.map((effect) => effect.damageRank)).toEqual([
+      2, 3,
+    ]);
+    expect(
+      result.secondaryEffects.map((effect) => effect.initialTurnKey),
+    ).toEqual(["1:hero-1", "1:hero-1"]);
+    expect(
+      result.secondaryEffects.map((effect) => effect.use.targetId),
+    ).toEqual(["villain-1", "villain-2"]);
+  });
+
   it.each([
     [
       "invalid resistance modifiers",
@@ -183,16 +217,6 @@ describe("executePowerSplitWithDamageResistance", () => {
         ],
       },
       "modifier label must be a non-empty string",
-    ],
-    [
-      "Secondary Effect",
-      {
-        power: {
-          ...power,
-          modifiers: [splitModifier, secondaryEffectModifier],
-        },
-      },
-      "does not support secondary effect",
     ],
   ] as Array<[string, Partial<PowerSplitDamageRequest>, string]>)(
     "rejects %s before rolling",

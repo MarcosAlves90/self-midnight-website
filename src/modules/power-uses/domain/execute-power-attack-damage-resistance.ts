@@ -58,6 +58,7 @@ export interface SecondaryDamageResistanceRequest extends Omit<
   "criticalEffect"
 > {
   initialTurnKey: string;
+  damageRank?: number;
 }
 
 export interface PowerHomingDamageResistanceRequest {
