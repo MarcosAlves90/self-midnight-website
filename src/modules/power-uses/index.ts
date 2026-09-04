@@ -30,6 +30,13 @@ export type {
   PowerSplitAttackUseResult,
   PowerSplitTarget,
 } from "./domain/execute-power-attack-split";
+export { executePowerSplitWithDamageResistance } from "./domain/execute-power-attack-split-damage";
+export type {
+  PowerSplitDamageRequest,
+  PowerSplitDamageResult,
+  PowerSplitDamageTarget,
+  PowerSplitDamageTargetResult,
+} from "./domain/execute-power-attack-split-damage";
 export { executePowerMultiattackWithDamageResistance } from "./domain/execute-power-attack-multiattack-damage";
 export type {
   PowerMultiattackDamageRequest,

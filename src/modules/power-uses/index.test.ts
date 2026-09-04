@@ -45,6 +45,7 @@ import {
   getMultiattackResistanceBonus,
   executePowerMultiattack,
   executePowerSplitAttack,
+  executePowerSplitWithDamageResistance,
   executePowerMultiattackWithDamageResistance,
   executePowerMultiattackWithWeaken,
   executePowerMultiattackWithAffliction,
@@ -91,6 +92,10 @@ function sessionForEncounter(): SessionState {
 describe("power-uses public API", () => {
   it("exposes Split attack execution", () => {
     expect(executePowerSplitAttack).toBeTypeOf("function");
+  });
+
+  it("exposes Split Damage execution", () => {
+    expect(executePowerSplitWithDamageResistance).toBeTypeOf("function");
   });
 
   it("exposes Homing Affliction composition", () => {
