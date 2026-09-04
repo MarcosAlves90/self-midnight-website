@@ -9,7 +9,9 @@ import type { Effect, Power } from "../../powers";
 import { executePowerAttack } from "./execute-power-attack";
 import {
   executePowerAttackWithAffliction,
+  executeHomingPowerAttackWithAffliction,
   resolvePowerAfflictionAfterHit,
+  type PowerHomingAfflictionRequest,
   type PowerAttackWithAfflictionRequest,
 } from "./execute-power-attack-affliction";
 import { createAfflictionStages } from "./execute-power-saving-affliction";
@@ -42,6 +44,38 @@ const power: Power = {
   },
 };
 
+const homingPower: Power = {
+  ...power,
+  id: "homing-power-1",
+  effects: [{ ...effect, range: "distancia" }],
+  modifiers: [
+    {
+      id: "teleguiado-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        description: "Tenta novamente no próximo turno.",
+      },
+    },
+  ],
+};
+
+const homingPowerWithTwoAttempts: Power = {
+  ...homingPower,
+  id: "homing-power-2",
+  modifiers: [
+    ...homingPower.modifiers,
+    {
+      id: "teleguiado-2",
+      modifierId: "teleguiado",
+      modifier: homingPower.modifiers[0].modifier,
+    },
+  ],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -68,6 +102,29 @@ function request(): PowerAttackWithAfflictionRequest {
     resistanceModifiers: [],
     conditionInstanceIdPrefix: "attack-1",
   };
+}
+
+function homingRequest(): PowerAttackWithAfflictionRequest {
+  return {
+    ...request(),
+    use: { ...request().use, power: homingPower },
+  };
+}
+
+function homingRetryRequest(
+  attemptsRemaining = 1,
+): PowerHomingAfflictionRequest {
+  return {
+    use: homingRequest(),
+    attemptsRemaining,
+    nextTurnKey: "2:hero-1",
+  };
+}
+
+function createEncounterAtNextHeroTurn() {
+  let encounter = createStartedEncounter();
+  encounter = applyEncounterEvent(encounter, { type: "advance-turn" }).state;
+  return applyEncounterEvent(encounter, { type: "advance-turn" }).state;
 }
 
 describe("executePowerAttackWithAffliction", () => {
@@ -214,6 +271,109 @@ describe("executePowerAttackWithAffliction", () => {
         rollD20,
       ),
     ).toThrow();
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("returns a Homing continuation after an initial ranged miss", () => {
+    const rollD20 = vi.fn(() => 1);
+
+    const result = executePowerAttackWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      homingRequest(),
+      rollD20,
+    );
+
+    expect(result.resistance).toBeNull();
+    expect(result.homing).toMatchObject({
+      use: homingRequest(),
+      attemptsRemaining: 1,
+      nextTurnKey: "2:hero-1",
+    });
+    expect(rollD20).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries Homing with a free action and applies Affliction after a hit", () => {
+    const rollD20 = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(10);
+
+    const result = executeHomingPowerAttackWithAffliction(
+      createEncounterAtNextHeroTurn(),
+      createSessionState(),
+      homingRetryRequest(),
+      rollD20,
+    );
+
+    expect(result.attack.execution.action).toMatchObject({
+      type: "spend-action",
+      actionType: "free",
+    });
+    expect(result.resistance?.outcome).toBe("failed");
+    expect(result.application?.stage?.condition.conditionId).toBe("atordoado");
+    expect(result.homing).toBeUndefined();
+    expect(rollD20).toHaveBeenCalledTimes(2);
+  });
+
+  it("carries the remaining Homing budget after another miss", () => {
+    const retry = homingRetryRequest(2);
+    const retryWithTwoApplications: PowerHomingAfflictionRequest = {
+      ...retry,
+      use: {
+        ...retry.use,
+        use: { ...retry.use.use, power: homingPowerWithTwoAttempts },
+      },
+    };
+
+    const result = executeHomingPowerAttackWithAffliction(
+      createEncounterAtNextHeroTurn(),
+      createSessionState(),
+      retryWithTwoApplications,
+      () => 1,
+    );
+
+    expect(result.resistance).toBeNull();
+    expect(result.homing).toMatchObject({
+      attemptsRemaining: 1,
+      nextTurnKey: "3:hero-1",
+    });
+  });
+
+  it("rejects a stale Homing retry before rolling", () => {
+    const rollD20 = vi.fn(() => 15);
+
+    expect(() =>
+      executeHomingPowerAttackWithAffliction(
+        createEncounterAtNextHeroTurn(),
+        createSessionState(),
+        { ...homingRetryRequest(), nextTurnKey: "1:hero-1" },
+        rollD20,
+      ),
+    ).toThrow("homing retry turn key does not match encounter turn");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("rejects a broken Homing lock before rolling", () => {
+    const rollD20 = vi.fn(() => 15);
+
+    expect(() =>
+      executeHomingPowerAttackWithAffliction(
+        createEncounterAtNextHeroTurn(),
+        createSessionState(),
+        {
+          ...homingRetryRequest(),
+          use: {
+            ...homingRetryRequest().use,
+            use: {
+              ...homingRetryRequest().use.use,
+              rule: {
+                ...homingRetryRequest().use.use.rule,
+                homingBreakReason: "concealment",
+              },
+            },
+          },
+        },
+        rollD20,
+      ),
+    ).toThrow("homing retry lock is no longer valid");
     expect(rollD20).not.toHaveBeenCalled();
   });
 });

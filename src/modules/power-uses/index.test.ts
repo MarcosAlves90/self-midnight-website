@@ -15,6 +15,7 @@ import {
   type PowerAttackWithConsequencesRequest,
   executePowerAttackWithDamageResistance,
   executePowerAttackWithAffliction,
+  executeHomingPowerAttackWithAffliction,
   type PowerAttackWithDamageResistanceRequest,
   executeSecondaryPowerAttackWithDamageResistance,
   executePowerSavingThrow,
@@ -87,6 +88,10 @@ function sessionForEncounter(): SessionState {
 }
 
 describe("power-uses public API", () => {
+  it("exposes Homing Affliction composition", () => {
+    expect(executeHomingPowerAttackWithAffliction).toBeTypeOf("function");
+  });
+
   it("exposes multi-target Affliction composition", () => {
     expect(executePowerMultiattackWithAffliction).toBeTypeOf("function");
   });

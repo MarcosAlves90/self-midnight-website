@@ -11,12 +11,15 @@ import {
   type SavingThrowResolution,
 } from "../../combat-resolution";
 import type { EncounterState } from "../../encounter-state";
+import { countModifierApplications } from "../../powers/domain/modifier-applications";
 import {
   consumeTemporaryModifiersForCheck,
   type SessionEvent,
   type SessionState,
 } from "../../session-state";
 import {
+  getCurrentTurnKey,
+  getNextTurnKey,
   executePowerAttack,
   type PowerAttackUseRequest,
   type PowerAttackUseResult,
@@ -35,6 +38,12 @@ export interface PowerAttackWithAfflictionRequest {
   targetCharacter?: CharacterSavingThrowModifierRequest["character"];
 }
 
+export interface PowerHomingAfflictionRequest {
+  use: PowerAttackWithAfflictionRequest;
+  attemptsRemaining: number;
+  nextTurnKey: string;
+}
+
 export interface PowerAttackWithAfflictionResult {
   request: PowerAttackWithAfflictionRequest;
   attack: PowerAttackUseResult;
@@ -44,6 +53,7 @@ export interface PowerAttackWithAfflictionResult {
   encounter: EncounterState;
   session: SessionState;
   events: readonly SessionEvent[];
+  homing?: PowerHomingAfflictionRequest;
 }
 
 export interface PowerAfflictionAttackContext {
@@ -118,6 +128,44 @@ function validateRequest(request: PowerAttackWithAfflictionRequest): void {
   ) {
     throw new Error("affliction target character must be an object");
   }
+}
+
+function createHomingAfflictionRetry(
+  request: PowerAttackWithAfflictionRequest,
+  attack: PowerAttackUseResult,
+): PowerHomingAfflictionRequest | undefined {
+  if (attack.homing === undefined) return undefined;
+  return {
+    use: request,
+    attemptsRemaining: attack.homing.attemptsRemaining,
+    nextTurnKey: attack.homing.nextTurnKey,
+  };
+}
+
+function validateHomingRequest(request: PowerHomingAfflictionRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("homing affliction request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["use", "attemptsRemaining", "nextTurnKey"],
+    "homing affliction request fields must be own properties",
+  );
+  if (typeof request.use !== "object" || request.use === null) {
+    throw new Error("homing affliction use must be an object");
+  }
+  if (
+    !Number.isInteger(request.attemptsRemaining) ||
+    request.attemptsRemaining <= 0
+  ) {
+    throw new Error(
+      "homing affliction attempts remaining must be a positive integer",
+    );
+  }
+  assertNonEmpty(
+    request.nextTurnKey,
+    "homing affliction next turn key must not be empty",
+  );
 }
 
 function createResistanceModifiers(
@@ -215,6 +263,7 @@ export function executePowerAttackWithAffliction(
   const attack = executePowerAttack(encounter, request.use, rollD20, session);
 
   if (attack.execution.resolution.outcome === "miss") {
+    const homing = createHomingAfflictionRetry(request, attack);
     return {
       request,
       attack,
@@ -224,6 +273,7 @@ export function executePowerAttackWithAffliction(
       encounter: attack.execution.encounter,
       session,
       events: [],
+      ...(homing === undefined ? {} : { homing }),
     };
   }
 
@@ -245,5 +295,74 @@ export function executePowerAttackWithAffliction(
     encounter: attack.execution.encounter,
     session: resolution.session,
     events: resolution.events,
+  };
+}
+
+export function executeHomingPowerAttackWithAffliction(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerHomingAfflictionRequest,
+  rollD20?: D20Roller,
+): PowerAttackWithAfflictionResult {
+  validateHomingRequest(request);
+  validateRequest(request.use);
+  if (request.use.use.rule.homingBreakReason !== undefined) {
+    throw new Error("homing retry lock is no longer valid");
+  }
+  if (encounter.activeParticipantId !== request.use.use.actorId) {
+    throw new Error(
+      "homing affliction retry actor must be the active participant",
+    );
+  }
+  if (request.nextTurnKey !== getCurrentTurnKey(encounter)) {
+    throw new Error("homing retry turn key does not match encounter turn");
+  }
+
+  const configuredAttempts = countModifierApplications(
+    request.use.use.power.modifiers,
+    request.use.use.rule.effectId,
+    "teleguiado",
+  );
+  if (configuredAttempts === 0) {
+    throw new Error("homing retry requires teleguiado modifier");
+  }
+  if (request.attemptsRemaining > configuredAttempts) {
+    throw new Error("homing attempts remaining exceed configured applications");
+  }
+
+  const retryRequest: PowerAttackWithAfflictionRequest = {
+    ...request.use,
+    use: {
+      ...request.use.use,
+      rule: { ...request.use.use.rule, actionType: "free" },
+    },
+  };
+  const result = executePowerAttackWithAffliction(
+    encounter,
+    session,
+    retryRequest,
+    rollD20,
+  );
+  const attemptsRemaining = request.attemptsRemaining - 1;
+  if (
+    attemptsRemaining === 0 ||
+    result.attack.execution.resolution.outcome !== "miss"
+  ) {
+    const { homing: _ignored, ...withoutHoming } = result;
+    return withoutHoming;
+  }
+
+  return {
+    ...result,
+    homing: {
+      use: retryRequest,
+      attemptsRemaining,
+      nextTurnKey:
+        result.attack.homing?.nextTurnKey ??
+        getNextTurnKey(
+          result.attack.execution.encounter,
+          retryRequest.use.actorId,
+        ),
+    },
   };
 }

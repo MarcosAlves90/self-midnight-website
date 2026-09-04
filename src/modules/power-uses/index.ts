@@ -43,6 +43,7 @@ export type {
 } from "./domain/execute-power-attack-multiattack-affliction";
 export {
   executePowerAttackWithAffliction,
+  executeHomingPowerAttackWithAffliction,
   resolvePowerAfflictionAfterHit,
 } from "./domain/execute-power-attack-affliction";
 export type {
@@ -51,6 +52,7 @@ export type {
   PowerAfflictionResolution,
   PowerAttackWithAfflictionRequest,
   PowerAttackWithAfflictionResult,
+  PowerHomingAfflictionRequest,
 } from "./domain/execute-power-attack-affliction";
 export {
   executePowerAttackWithConsequence,
