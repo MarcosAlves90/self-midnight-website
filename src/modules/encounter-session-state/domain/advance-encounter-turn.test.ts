@@ -10,6 +10,7 @@ import type {
   ProgressiveAfflictionSaveRequest,
 } from "../../power-uses/domain/execute-power-saving-affliction";
 import type { ProgressivePowerWeakenRequest } from "../../power-uses/domain/execute-power-attack-weaken";
+import type { ProgressiveSimultaneousPowerWeakenRequest } from "../../power-uses/domain/execute-progressive-simultaneous-weaken";
 import { applySessionEvent, createSessionState } from "../../session-state";
 import { advanceEncounterTurn } from "./advance-encounter-turn";
 
@@ -91,6 +92,39 @@ const progressiveWeakenPower: Power = {
         description: "Enfraquece novamente a cada turno.",
       },
     },
+  ],
+};
+
+const progressiveSimultaneousWeakenPower: Power = {
+  ...progressiveWeakenPower,
+  id: "progressive-simultaneous-weaken-power",
+  name: "Dreno progressivo simultâneo",
+  modifiers: [
+    {
+      id: "broad-1",
+      modifierId: "amplo",
+      modifier: {
+        id: "amplo",
+        name: "Amplo",
+        type: "extra",
+        costPerRank: 1,
+        appliesTo: ["enfraquecer"],
+        description: "Conjunto amplo.",
+      },
+    },
+    {
+      id: "simultaneous-1",
+      modifierId: "simultaneo",
+      modifier: {
+        id: "simultaneo",
+        name: "Simultâneo",
+        type: "extra",
+        costPerRank: 1,
+        appliesTo: ["enfraquecer"],
+        description: "Traços simultâneos.",
+      },
+    },
+    ...progressiveWeakenPower.modifiers,
   ],
 };
 
@@ -181,6 +215,25 @@ function createSessionWithProgressiveWeaken() {
   }).state;
 }
 
+function createSessionWithProgressiveSimultaneousWeaken() {
+  let session = createSessionState();
+  for (const traitId of ["forca", "agilidade"]) {
+    session = applySessionEvent(session, {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        id: `power:${progressiveSimultaneousWeakenPower.id}:effect:enfraquecer:trait:${traitId}`,
+        participantId: "alice",
+        traitId,
+        points: 3,
+        maximum: 5,
+        source: `power:${progressiveSimultaneousWeakenPower.id}:effect:enfraquecer`,
+        progressive: true,
+      },
+    }).state;
+  }
+  return session;
+}
+
 function progressiveAfflictionRequest(): ProgressiveAfflictionSaveRequest {
   return {
     power: progressivePower,
@@ -199,6 +252,17 @@ function progressiveWeakenRequest(): ProgressivePowerWeakenRequest {
     targetId: "alice",
     effectId: "enfraquecer",
     traitId: "forca",
+    resistanceModifiers: [],
+  };
+}
+
+function progressiveSimultaneousWeakenRequest(): ProgressiveSimultaneousPowerWeakenRequest {
+  return {
+    power: progressiveSimultaneousWeakenPower,
+    actorId: "bob",
+    targetId: "alice",
+    effectId: "enfraquecer",
+    traitIds: ["forca", "agilidade"],
     resistanceModifiers: [],
   };
 }
@@ -490,6 +554,29 @@ describe("advanceEncounterTurn", () => {
       }),
     ).toThrow("progressive weaken schedule target must match participant key");
     expect(encounter).toEqual(before);
+  });
+
+  it("runs Progressive plus Simultaneous Weaken with one shared save", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithProgressiveSimultaneousWeaken();
+    const roller = vi.fn(() => 20);
+    const request = progressiveSimultaneousWeakenRequest();
+
+    const result = advanceEncounterTurn(encounter, session, {
+      progressiveSimultaneousWeakenSaves: { alice: [request] },
+      rollProgressiveSimultaneousWeaken: roller,
+    });
+
+    expect(result.progressiveSimultaneousWeakenSaves).toHaveLength(1);
+    expect(result.progressiveSimultaneousWeakenSaves[0].status).toBe("ended");
+    expect(roller).toHaveBeenCalledTimes(1);
+    expect(roller).toHaveBeenCalledWith(request);
+    expect(result.progressiveWeakenSaves).toEqual([]);
+    expect(
+      result.session.participants.alice.weakenedTraits?.some(
+        (trait) => trait.progressive,
+      ),
+    ).toBe(false);
   });
 
   it("runs normal Affliction recovery when the scheduled target ends its turn", () => {

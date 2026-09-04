@@ -37,6 +37,12 @@ export type {
   SimultaneousPowerAttackWithWeakenResult,
   SimultaneousPowerAttackWithWeakenStatus,
 } from "./domain/execute-power-attack-simultaneous-weaken";
+export { executeProgressiveSimultaneousPowerWeaken } from "./domain/execute-progressive-simultaneous-weaken";
+export type {
+  ProgressiveSimultaneousPowerWeakenRequest,
+  ProgressiveSimultaneousPowerWeakenResult,
+  ProgressiveSimultaneousPowerWeakenStatus,
+} from "./domain/execute-progressive-simultaneous-weaken";
 export { executeConcentrationPowerWeaken } from "./domain/execute-concentration-power-weaken";
 export type {
   ConcentrationPowerWeakenRequest,

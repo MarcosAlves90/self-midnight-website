@@ -21,6 +21,11 @@ import {
   type ProgressivePowerWeakenResult,
 } from "../../power-uses/domain/execute-power-attack-weaken";
 import {
+  executeProgressiveSimultaneousPowerWeaken,
+  type ProgressiveSimultaneousPowerWeakenRequest,
+  type ProgressiveSimultaneousPowerWeakenResult,
+} from "../../power-uses/domain/execute-progressive-simultaneous-weaken";
+import {
   advanceSessionTurnDurations,
   advanceSessionDurations,
   applySessionEvent,
@@ -40,6 +45,12 @@ export interface AdvanceEncounterTurnOptions {
     Record<string, readonly ProgressivePowerWeakenRequest[]>
   >;
   rollProgressiveWeaken?: (request: ProgressivePowerWeakenRequest) => number;
+  progressiveSimultaneousWeakenSaves?: Readonly<
+    Record<string, readonly ProgressiveSimultaneousPowerWeakenRequest[]>
+  >;
+  rollProgressiveSimultaneousWeaken?: (
+    request: ProgressiveSimultaneousPowerWeakenRequest,
+  ) => number;
   afflictionRecoverySaves?: Readonly<
     Record<string, readonly AfflictionRecoverySaveRequest[]>
   >;
@@ -55,6 +66,7 @@ export interface AdvanceEncounterTurnResult {
   moribundFortitude: readonly MoribundFortitudeCheckResult[];
   progressiveAfflictionSaves: readonly ProgressiveAfflictionSaveResult[];
   progressiveWeakenSaves: readonly ProgressivePowerWeakenResult[];
+  progressiveSimultaneousWeakenSaves: readonly ProgressiveSimultaneousPowerWeakenResult[];
   afflictionRecoverySaves: readonly AfflictionRecoverySaveResult[];
 }
 
@@ -121,6 +133,24 @@ function validateOptions(
     typeof options.rollProgressiveWeaken !== "function"
   ) {
     throw new Error("progressive weaken roller must be a function");
+  }
+  if (
+    options.progressiveSimultaneousWeakenSaves !== undefined &&
+    (typeof options.progressiveSimultaneousWeakenSaves !== "object" ||
+      options.progressiveSimultaneousWeakenSaves === null ||
+      Array.isArray(options.progressiveSimultaneousWeakenSaves))
+  ) {
+    throw new Error(
+      "progressive simultaneous weaken schedule must be an object",
+    );
+  }
+  if (
+    options.rollProgressiveSimultaneousWeaken !== undefined &&
+    typeof options.rollProgressiveSimultaneousWeaken !== "function"
+  ) {
+    throw new Error(
+      "progressive simultaneous weaken roller must be a function",
+    );
   }
   if (
     options.afflictionRecoverySaves !== undefined &&
@@ -277,7 +307,74 @@ function validateOptions(
         "progressive weaken trait id must not be empty",
       );
       if (!Array.isArray(request.resistanceModifiers)) {
-        throw new Error("progressive weaken resistance modifiers must be a list");
+        throw new Error(
+          "progressive weaken resistance modifiers must be a list",
+        );
+      }
+    }
+  }
+
+  for (const [participantId, requests] of Object.entries(
+    options.progressiveSimultaneousWeakenSaves ?? {},
+  )) {
+    assertNonEmpty(
+      participantId,
+      "progressive simultaneous weaken scheduled participant id must not be empty",
+    );
+    if (!Array.isArray(requests)) {
+      throw new Error(
+        "progressive simultaneous weaken requests must be a list",
+      );
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        encounter.participants,
+        participantId,
+      )
+    ) {
+      throw new Error(
+        "progressive simultaneous weaken scheduled participant must exist in encounter",
+      );
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(session.participants, participantId)
+    ) {
+      throw new Error(
+        "progressive simultaneous weaken scheduled participant must exist in session",
+      );
+    }
+    for (const request of requests) {
+      if (typeof request !== "object" || request === null) {
+        throw new Error(
+          "progressive simultaneous weaken request must be an object",
+        );
+      }
+      if (request.targetId !== participantId) {
+        throw new Error(
+          "progressive simultaneous weaken schedule target must match participant key",
+        );
+      }
+      assertNonEmpty(
+        request.actorId,
+        "progressive simultaneous weaken actor id must not be empty",
+      );
+      assertNonEmpty(
+        request.targetId,
+        "progressive simultaneous weaken target id must not be empty",
+      );
+      assertNonEmpty(
+        request.effectId,
+        "progressive simultaneous weaken effect id must not be empty",
+      );
+      if (!Array.isArray(request.traitIds)) {
+        throw new Error(
+          "progressive simultaneous weaken trait ids must be a list",
+        );
+      }
+      if (!Array.isArray(request.resistanceModifiers)) {
+        throw new Error(
+          "progressive simultaneous weaken resistance modifiers must be a list",
+        );
       }
     }
   }
@@ -424,6 +521,26 @@ export function advanceEncounterTurn(
     }
   }
 
+  const progressiveSimultaneousWeakenSaves: ProgressiveSimultaneousPowerWeakenResult[] =
+    [];
+  if (endingParticipantId !== null) {
+    const rollProgressiveSimultaneousWeaken =
+      options?.rollProgressiveSimultaneousWeaken;
+    for (const request of options?.progressiveSimultaneousWeakenSaves?.[
+      endingParticipantId
+    ] ?? []) {
+      const result = executeProgressiveSimultaneousPowerWeaken(
+        nextSession,
+        request,
+        rollProgressiveSimultaneousWeaken === undefined
+          ? undefined
+          : () => rollProgressiveSimultaneousWeaken(request),
+      );
+      nextSession = result.session;
+      progressiveSimultaneousWeakenSaves.push(result);
+    }
+  }
+
   const moribundFortitude: MoribundFortitudeCheckResult[] = [];
   if (roundAdvanced && options?.moribundFortitude !== undefined) {
     for (const participantId of nextEncounter.initiativeOrder) {
@@ -450,6 +567,7 @@ export function advanceEncounterTurn(
     moribundFortitude,
     progressiveAfflictionSaves,
     progressiveWeakenSaves,
+    progressiveSimultaneousWeakenSaves,
     afflictionRecoverySaves,
   };
 }
