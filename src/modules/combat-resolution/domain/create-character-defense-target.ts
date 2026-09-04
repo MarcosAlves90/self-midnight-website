@@ -1,11 +1,12 @@
 import type { Attribute, CharacterDocument } from "@/lib/types/character";
 import {
   CHARACTER_DEFENSE_IDS,
+  getActiveDefenseCondition,
   projectCharacterDefenses,
   type CharacterDefenseId,
 } from "../../character-defense";
 import type { SessionState } from "../../session-state";
-import type { CheckTarget } from "../../check-resolution";
+import type { AttackTarget } from "./types";
 
 const DEFENSE_LABELS: Readonly<Record<CharacterDefenseId, string>> = {
   aparar: "Aparar",
@@ -34,7 +35,7 @@ function isDefenseId(value: unknown): value is CharacterDefenseId {
 
 export function createCharacterDefenseTarget(
   request: CharacterDefenseTargetRequest,
-): CheckTarget & { kind: "defesa" } {
+): AttackTarget {
   if (typeof request !== "object" || request === null) {
     throw new Error("defense target request must be an object");
   }
@@ -51,9 +52,16 @@ export function createCharacterDefenseTarget(
     session: request.session,
     participantId: request.participantId,
   });
+  const isActiveDefense =
+    request.defense === "aparar" || request.defense === "esquiva";
+  const defenseless =
+    isActiveDefense &&
+    getActiveDefenseCondition(request.session, request.participantId) ===
+      "indefeso";
   return {
     label: DEFENSE_LABELS[request.defense],
     value: projection[request.defense].total,
     kind: "defesa",
+    ...(defenseless ? { defenseless: true } : {}),
   };
 }

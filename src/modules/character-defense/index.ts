@@ -1,4 +1,7 @@
-export { projectCharacterDefenses } from "./domain/project-character-defenses";
+export {
+  getActiveDefenseCondition,
+  projectCharacterDefenses,
+} from "./domain/project-character-defenses";
 export { projectCharacterToughness } from "./domain/project-character-toughness";
 export {
   CHARACTER_DEFENSE_IDS,

@@ -4,12 +4,31 @@ import type {
   ResolutionResult,
 } from "../../check-resolution";
 
+export interface AttackTarget extends CheckTarget {
+  kind: "defesa";
+  defenseless?: boolean;
+}
+
 export interface AttackRequest {
   attackerId: string;
   targetId: string;
   effectId: string;
   modifiers: readonly CheckModifier[];
-  targetDefense: CheckTarget & { kind: "defesa" };
+  targetDefense: AttackTarget;
+}
+
+export type DefenselessAttackMode = "routine" | "normal";
+
+export interface DefenselessAttackRequest {
+  attack: AttackRequest;
+  mode: DefenselessAttackMode;
+}
+
+export interface DefenselessAttackResolution {
+  request: DefenselessAttackRequest;
+  attack: AttackResolution;
+  mode: DefenselessAttackMode;
+  criticalHit: boolean;
 }
 
 export interface AttackResolution {

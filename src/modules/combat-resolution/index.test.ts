@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type { AttackRequest, SavingThrowRequest } from ".";
-import { resolveAttack, resolveSavingThrow } from ".";
+import type {
+  AttackRequest,
+  DefenselessAttackRequest,
+  SavingThrowRequest,
+} from ".";
+import { resolveAttack, resolveDefenselessAttack, resolveSavingThrow } from ".";
 
 const attack: AttackRequest = {
   attackerId: "hero-1",
@@ -20,9 +24,23 @@ const savingThrow: SavingThrowRequest = {
   difficulty: { label: "CD", value: 15, kind: "cd" },
 };
 
+const defenselessAttack: DefenselessAttackRequest = {
+  attack: {
+    ...attack,
+    targetDefense: { ...attack.targetDefense, value: 0, defenseless: true },
+  },
+  mode: "routine",
+};
+
 describe("combat-resolution public API", () => {
   it("exports attack and saving throw adapters without internal imports", () => {
     expect(resolveAttack(attack, () => 15).outcome).toBe("hit");
     expect(resolveSavingThrow(savingThrow, () => 15).outcome).toBe("resisted");
+  });
+
+  it("exports the explicit defenseless attack resolver", () => {
+    expect(resolveDefenselessAttack(defenselessAttack).attack.outcome).toBe(
+      "hit",
+    );
   });
 });

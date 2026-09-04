@@ -36,7 +36,7 @@ function getWeakenedPoints(
   return getWeakenedTraitPoints(session, participantId, attributeId);
 }
 
-function getActiveDefenseCondition(
+export function getActiveDefenseCondition(
   session: SessionState | undefined,
   participantId: string | undefined,
 ): ActiveDefenseCondition {

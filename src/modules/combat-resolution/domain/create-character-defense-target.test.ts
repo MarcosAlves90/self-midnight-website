@@ -121,7 +121,12 @@ describe("createCharacterDefenseTarget", () => {
         session,
         participantId: "villain-1",
       }),
-    ).toEqual({ label: "Esquiva", value: 0, kind: "defesa" });
+    ).toEqual({
+      label: "Esquiva",
+      value: 0,
+      kind: "defesa",
+      defenseless: true,
+    });
   });
 
   it("rejects an unknown defense and an incomplete session pair", () => {
