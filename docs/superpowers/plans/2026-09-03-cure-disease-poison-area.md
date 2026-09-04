@@ -8,9 +8,9 @@
       imutabilidade e guarda de ação por turno.
 - [x] Implementar o contrato público, a criação DRY dos modificadores e a
       operação em área, exportando tipos e função pelo módulo de poderes.
-- [ ] Rodar testes focados, typecheck, lint, Prettier, build e suíte completa.
-- [ ] Atualizar o ledger SDD e as notas Obsidian com evidências e commits.
-- [ ] Fazer commit e push em `origin/release/general`, mantendo `origin/main`
+- [x] Rodar testes focados, typecheck, lint, Prettier, build e suíte completa.
+- [x] Atualizar o ledger SDD e as notas Obsidian com evidências e commits.
+- [x] Fazer commit e push em `origin/release/general`, mantendo `origin/main`
       inalterada.
 
 ## Critérios de aceite
