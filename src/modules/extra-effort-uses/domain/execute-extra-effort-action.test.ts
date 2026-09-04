@@ -4,10 +4,7 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "../../encounter-state";
-import {
-  applySessionEvent,
-  createSessionState,
-} from "../../session-state";
+import { applySessionEvent, createSessionState } from "../../session-state";
 import { executeExtraEffortAction } from "./execute-extra-effort-action";
 import type { EncounterState } from "../../encounter-state";
 import type { SessionState } from "../../session-state";
@@ -41,7 +38,46 @@ function sessionWithHero(): SessionState {
   }).state;
 }
 
+function sessionWithCondition(
+  conditionId: string,
+  label: string,
+): SessionState {
+  return applySessionEvent(createSessionState(), {
+    type: "apply-condition",
+    condition: {
+      id: `${conditionId}-1`,
+      participantId: "hero-1",
+      conditionId,
+      label,
+      components: ["action"],
+    },
+  }).state;
+}
+
 describe("executeExtraEffortAction", () => {
+  it.each([
+    ["tonto", "Tonto", "dazed participant cannot gain an extra action"],
+    ["atordoado", "Atordoado", "stunned participant cannot take any action"],
+  ] as const)(
+    "rejects the action benefit for %s before changing either state",
+    (conditionId, label, message) => {
+      const encounter = startedEncounter();
+      const session = sessionWithCondition(conditionId, label);
+      const beforeEncounter = structuredClone(encounter);
+      const beforeSession = structuredClone(session);
+
+      expect(() =>
+        executeExtraEffortAction(encounter, session, {
+          participantId: "hero-1",
+          turnKey: "round-1:hero-1",
+          actionType: "standard",
+        }),
+      ).toThrow(message);
+      expect(session).toEqual(beforeSession);
+      expect(encounter).toEqual(beforeEncounter);
+    },
+  );
+
   it.each(["standard", "move"] as const)(
     "grants one extra %s action and records pending fatigue",
     (actionType) => {

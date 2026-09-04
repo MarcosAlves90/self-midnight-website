@@ -3,11 +3,10 @@ import type {
   EncounterGrantableActionType,
   EncounterState,
 } from "../../encounter-state";
-import {
-  applyEncounterEvent,
-} from "../../encounter-state";
+import { applyEncounterEvent } from "../../encounter-state";
 import {
   applySessionEvent,
+  getSessionActionRestriction,
   type SessionEvent,
   type SessionState,
 } from "../../session-state";
@@ -38,7 +37,9 @@ function validateRequest(request: ExtraEffortActionRequest): void {
   }
   for (const field of ["participantId", "turnKey", "actionType"] as const) {
     if (!Object.prototype.hasOwnProperty.call(request, field)) {
-      throw new Error("extra-effort action request fields must be own properties");
+      throw new Error(
+        "extra-effort action request fields must be own properties",
+      );
     }
   }
   assertNonEmpty(
@@ -60,6 +61,17 @@ export function executeExtraEffortAction(
   request: ExtraEffortActionRequest,
 ): ExtraEffortActionResult {
   validateRequest(request);
+
+  const restriction = getSessionActionRestriction(
+    session,
+    request.participantId,
+  );
+  if (restriction === "stunned") {
+    throw new Error("stunned participant cannot take any action");
+  }
+  if (restriction === "dazed") {
+    throw new Error("dazed participant cannot gain an extra action");
+  }
 
   const sessionEvent: Extract<SessionEvent, { type: "use-extra-effort" }> = {
     type: "use-extra-effort",
