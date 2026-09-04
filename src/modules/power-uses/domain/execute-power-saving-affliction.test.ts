@@ -13,6 +13,7 @@ import type { Effect, Power } from "../../powers";
 import {
   executeAfflictionRecoverySave,
   executeAfflictionThirdDegreeRecovery,
+  createAfflictionStages,
   executePowerSavingThrowWithAffliction,
   executeProgressiveAfflictionSave,
   type AfflictionRecoverySaveRequest,
@@ -235,6 +236,25 @@ function request() {
     conditionInstanceIdPrefix: "use-1",
   };
 }
+
+describe("createAfflictionStages", () => {
+  it("derives the resistance and configured conditions without executing an action", () => {
+    const result = createAfflictionStages(
+      power,
+      "aflicao",
+      "villain-1",
+      "preview-1",
+    );
+
+    expect(result.save).toBe("vontade");
+    expect(result.stages).toHaveLength(3);
+    expect(result.stages[1].condition).toMatchObject({
+      id: "preview-1:degree-2",
+      conditionId: "atordoado",
+      participantId: "villain-1",
+    });
+  });
+});
 
 function sessionWithAfflictionStage(stage: number) {
   return {

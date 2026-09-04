@@ -159,7 +159,10 @@ const INSTANT_RECOVERY_MODIFIER_ID = "recuperacao-instantanea";
 const SLEEP_MODIFIER_ID = "sonifero";
 const TREATMENT_SKILL_ID = "TRATAMENTO";
 
-type AfflictionResistance = Extract<SavingThrowKind, "fortitude" | "vontade">;
+export type AfflictionResistance = Extract<
+  SavingThrowKind,
+  "fortitude" | "vontade"
+>;
 
 function assertNonEmpty(
   value: unknown,
@@ -539,7 +542,7 @@ function readExtraConditionIds(
   });
 }
 
-function createStages(
+export function createAfflictionStages(
   power: Power,
   effectId: string,
   targetId: string,
@@ -631,7 +634,7 @@ export function executePowerSavingThrowWithAffliction(
   rollD20?: D20Roller,
 ): PowerSavingThrowWithAfflictionResult {
   validateRequest(request);
-  const { save, stages } = createStages(
+  const { save, stages } = createAfflictionStages(
     request.use.power,
     request.use.rule.effectId,
     request.use.targetId,
@@ -676,7 +679,7 @@ export function executeAfflictionRecoverySave(
   }
 
   const effect = getPowerEffectProfile(request.power, request.effectId);
-  const { save, stages } = createStages(
+  const { save, stages } = createAfflictionStages(
     request.power,
     request.effectId,
     request.targetId,
@@ -871,7 +874,7 @@ export function executeProgressiveAfflictionSave(
   }
 
   const effect = getPowerEffectProfile(request.power, request.effectId);
-  const { save, stages } = createStages(
+  const { save, stages } = createAfflictionStages(
     request.power,
     request.effectId,
     request.targetId,

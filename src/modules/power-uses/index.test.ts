@@ -14,6 +14,7 @@ import {
   executePowerAttackWithConsequences,
   type PowerAttackWithConsequencesRequest,
   executePowerAttackWithDamageResistance,
+  executePowerAttackWithAffliction,
   type PowerAttackWithDamageResistanceRequest,
   executeSecondaryPowerAttackWithDamageResistance,
   executePowerSavingThrow,
@@ -85,6 +86,10 @@ function sessionForEncounter(): SessionState {
 }
 
 describe("power-uses public API", () => {
+  it("exposes the initial Affliction attack composition", () => {
+    expect(executePowerAttackWithAffliction).toBeTypeOf("function");
+  });
+
   it("exposes secondary Damage resistance through the public API", () => {
     expect(executeSecondaryPowerAttackWithDamageResistance).toBeTypeOf(
       "function",

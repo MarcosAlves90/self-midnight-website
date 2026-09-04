@@ -34,6 +34,11 @@ export type {
   PowerMultiattackWeakenTarget,
   PowerMultiattackWeakenTargetResult,
 } from "./domain/execute-power-attack-multiattack-weaken";
+export { executePowerAttackWithAffliction } from "./domain/execute-power-attack-affliction";
+export type {
+  PowerAttackWithAfflictionRequest,
+  PowerAttackWithAfflictionResult,
+} from "./domain/execute-power-attack-affliction";
 export {
   executePowerAttackWithConsequence,
   executePowerAttackWithConsequences,
@@ -125,6 +130,7 @@ export type {
 export {
   executeAfflictionRecoverySave,
   executeAfflictionThirdDegreeRecovery,
+  createAfflictionStages,
   executePowerSavingThrowWithAffliction,
   executeProgressiveAfflictionSave,
 } from "./domain/execute-power-saving-affliction";
@@ -134,6 +140,7 @@ export type {
   AfflictionThirdDegreeRecovery,
   AfflictionThirdDegreeRecoveryRequest,
   AfflictionThirdDegreeRecoveryResult,
+  AfflictionResistance,
   PowerAfflictionUseRequest,
   ProgressiveAfflictionSaveRequest,
   ProgressiveAfflictionSaveResult,
