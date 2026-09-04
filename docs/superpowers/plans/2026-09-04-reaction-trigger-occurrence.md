@@ -203,3 +203,9 @@ git add docs/superpowers/specs/2026-09-04-reaction-trigger-occurrence-design.md 
 git commit -m "feat(encounter): record reaction trigger occurrences"
 git push origin release/general
 ```
+
+## Publication
+
+- Functional commit: `ab81873`, published to `origin/release/general`.
+- SDD and Obsidian ledgers were updated with the functional commit; the
+  documentation commit follows after this ledger entry.
