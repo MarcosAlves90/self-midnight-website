@@ -34,23 +34,23 @@ divergente do motor.
 - Modify: `src/modules/advantages/catalog.ts`
 - Modify: `src/modules/advantages/catalog.test.ts`
 
-- [ ] **Step 1: Escrever testes vermelhos**
+- [x] **Step 1: Escrever testes vermelhos**
 
   Cobrir Protection permanente, rank em `effectOptions`, Defensive Roll ativo,
   supressão por Vulnerável/Indefeso, VIG enfraquecida e Protection sustentada.
 
-- [ ] **Step 2: Confirmar RED**
+- [x] **Step 2: Confirmar RED**
 
   Run: `npm test -- --run src/modules/character-defense/domain/project-character-toughness.test.ts src/modules/advantages/catalog.test.ts`
 
   Expected: FAIL porque o módulo e a vantagem canônica ainda não existem.
 
-- [ ] **Step 3: Implementar o mínimo**
+- [x] **Step 3: Implementar o mínimo**
 
   Criar a projeção e registrar `rolamento_defensivo`; manter Protection
   sustentada fora do total por falta de estado ativo.
 
-- [ ] **Step 4: Confirmar GREEN**
+- [x] **Step 4: Confirmar GREEN**
 
   Run: `npm test -- --run src/modules/character-defense/domain/project-character-toughness.test.ts src/modules/advantages/catalog.test.ts`
 
@@ -63,38 +63,38 @@ divergente do motor.
 - Modify: `src/components/pages/status/advanced-status/advanced-status.tsx`
 - Modify: testes de integração de salvamento/dano quando necessário.
 
-- [ ] **Step 1: Escrever regressões de consumidor**
+- [x] **Step 1: Escrever regressões de consumidor**
 
   Confirmar que Resistência de salvamento e dano usam Toughness projetada, sem
   mudar Fortitude/Vontade ou requests legados.
 
-- [ ] **Step 2: Implementar integração**
+- [x] **Step 2: Implementar integração**
 
   Usar `projectCharacterToughness` apenas para `resistencia` e encaminhar
   poderes/vantagens da ficha na tela de status.
 
-- [ ] **Step 3: Confirmar GREEN**
+- [x] **Step 3: Confirmar GREEN**
 
   Run: `npm test -- --run`.
 
 ### Task 3: Validar e publicar
 
-- [ ] **Step 1: Rodar gates completos**
+- [x] **Step 1: Rodar gates completos**
 
   Run: `npm test -- --run && npm run type && npm run lint && npm run build && git diff --check`.
 
-- [ ] **Step 2: Registrar ledger e atualizar Obsidian**
+- [x] **Step 2: Registrar ledger e atualizar Obsidian**
 
   Separar regra, evidência, limites, estado de ativação ausente e hashes reais.
 
-- [ ] **Step 3: Commit e push**
+- [x] **Step 3: Commit e push**
 
   ```bash
   git commit -m "feat(character-defense): project toughness sources"
   git push origin release/general
   ```
 
-- [ ] **Step 4: Commit da documentação e push**
+- [x] **Step 4: Commit da documentação e push**
 
   ```bash
   git commit -m "docs: finalize toughness sources ledger"
