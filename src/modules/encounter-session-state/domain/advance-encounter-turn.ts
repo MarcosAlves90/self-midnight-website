@@ -26,6 +26,11 @@ import {
   type ProgressiveSimultaneousPowerWeakenResult,
 } from "../../power-uses/domain/execute-progressive-simultaneous-weaken";
 import {
+  executeSecondaryPowerAttackWithDamageResistance,
+  type SecondaryPowerAttackWithDamageResistanceResult,
+} from "../../power-uses/domain/execute-secondary-power-attack-damage-resistance";
+import type { SecondaryDamageResistanceRequest } from "../../power-uses/domain/execute-power-attack-damage-resistance";
+import {
   advanceSessionTurnDurations,
   advanceSessionDurations,
   applySessionEvent,
@@ -55,6 +60,12 @@ export interface AdvanceEncounterTurnOptions {
     Record<string, readonly AfflictionRecoverySaveRequest[]>
   >;
   rollAfflictionRecovery?: (request: AfflictionRecoverySaveRequest) => number;
+  secondaryDamageResistances?: Readonly<
+    Record<string, readonly SecondaryDamageResistanceRequest[]>
+  >;
+  rollSecondaryDamageResistance?: (
+    request: SecondaryDamageResistanceRequest,
+  ) => number;
 }
 
 export interface AdvanceEncounterTurnResult {
@@ -68,6 +79,7 @@ export interface AdvanceEncounterTurnResult {
   progressiveWeakenSaves: readonly ProgressivePowerWeakenResult[];
   progressiveSimultaneousWeakenSaves: readonly ProgressiveSimultaneousPowerWeakenResult[];
   afflictionRecoverySaves: readonly AfflictionRecoverySaveResult[];
+  secondaryDamageResistances: readonly SecondaryPowerAttackWithDamageResistanceResult[];
 }
 
 function getPendingFatigue(
@@ -166,6 +178,20 @@ function validateOptions(
   ) {
     throw new Error("affliction recovery roller must be a function");
   }
+  if (
+    options.secondaryDamageResistances !== undefined &&
+    (typeof options.secondaryDamageResistances !== "object" ||
+      options.secondaryDamageResistances === null ||
+      Array.isArray(options.secondaryDamageResistances))
+  ) {
+    throw new Error("secondary damage resistance schedule must be an object");
+  }
+  if (
+    options.rollSecondaryDamageResistance !== undefined &&
+    typeof options.rollSecondaryDamageResistance !== "function"
+  ) {
+    throw new Error("secondary damage resistance roller must be a function");
+  }
 
   for (const [participantId, modifiers] of Object.entries(
     options.moribundFortitude ?? {},
@@ -251,6 +277,56 @@ function validateOptions(
       if (!Array.isArray(request.modifiers)) {
         throw new Error("progressive affliction modifiers must be a list");
       }
+    }
+  }
+
+  for (const [participantId, requests] of Object.entries(
+    options.secondaryDamageResistances ?? {},
+  )) {
+    assertNonEmpty(
+      participantId,
+      "secondary damage resistance scheduled participant id must not be empty",
+    );
+    if (!Array.isArray(requests)) {
+      throw new Error("secondary damage resistance requests must be a list");
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        encounter.participants,
+        participantId,
+      )
+    ) {
+      throw new Error(
+        "secondary damage resistance scheduled participant must exist in encounter",
+      );
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(session.participants, participantId)
+    ) {
+      throw new Error(
+        "secondary damage resistance scheduled participant must exist in session",
+      );
+    }
+    for (const request of requests) {
+      if (typeof request !== "object" || request === null) {
+        throw new Error(
+          "secondary damage resistance request must be an object",
+        );
+      }
+      if (request.use.actorId !== participantId) {
+        throw new Error(
+          "secondary damage resistance schedule actor must match participant key",
+        );
+      }
+      if (!Object.prototype.hasOwnProperty.call(request, "initialTurnKey")) {
+        throw new Error(
+          "secondary damage resistance initial turn key must be provided",
+        );
+      }
+      assertNonEmpty(
+        request.initialTurnKey,
+        "secondary damage resistance initial turn key must not be empty",
+      );
     }
   }
 
@@ -487,6 +563,27 @@ export function advanceEncounterTurn(
     }
   }
 
+  const secondaryDamageResistances: SecondaryPowerAttackWithDamageResistanceResult[] =
+    [];
+  if (endingParticipantId !== null) {
+    const rollSecondaryDamageResistance =
+      options?.rollSecondaryDamageResistance;
+    for (const request of options?.secondaryDamageResistances?.[
+      endingParticipantId
+    ] ?? []) {
+      const result = executeSecondaryPowerAttackWithDamageResistance(
+        nextEncounter,
+        nextSession,
+        request,
+        rollSecondaryDamageResistance === undefined
+          ? undefined
+          : () => rollSecondaryDamageResistance(request),
+      );
+      nextSession = result.session;
+      secondaryDamageResistances.push(result);
+    }
+  }
+
   const progressiveAfflictionSaves: ProgressiveAfflictionSaveResult[] = [];
   const rollProgressiveAffliction = options?.rollProgressiveAffliction;
   for (const request of options?.progressiveAfflictionSaves?.[
@@ -569,5 +666,6 @@ export function advanceEncounterTurn(
     progressiveWeakenSaves,
     progressiveSimultaneousWeakenSaves,
     afflictionRecoverySaves,
+    secondaryDamageResistances,
   };
 }

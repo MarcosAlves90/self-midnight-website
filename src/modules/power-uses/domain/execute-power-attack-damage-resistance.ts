@@ -37,6 +37,7 @@ import {
 } from "./execute-power-attack";
 
 const INCURABLE_MODIFIER_ID = "incuravel";
+const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 const PENETRATING_MODIFIER_ID = "penetrante";
 
 export interface PowerAttackWithDamageResistanceRequest {
@@ -48,12 +49,20 @@ export interface PowerAttackWithDamageResistanceRequest {
   moribundFortitudeModifiers?: readonly CheckModifier[];
 }
 
+export interface SecondaryDamageResistanceRequest extends Omit<
+  PowerAttackWithDamageResistanceRequest,
+  "criticalEffect"
+> {
+  initialTurnKey: string;
+}
+
 export interface PowerAttackWithDamageResistanceResult {
   request: PowerAttackWithDamageResistanceRequest;
   attack: PowerAttackUseResult;
   resistance: SavingThrowResolution | null;
   consequence: DamageResistanceConsequenceResult | null;
   moribundFortitude: MoribundFortitudeCheckResult | null;
+  secondaryEffect?: SecondaryDamageResistanceRequest;
   emittedReactionTrigger?: EncounterReactionTrigger;
   encounter: EncounterState;
   session: SessionState;
@@ -170,7 +179,7 @@ function getDifficulty(
   };
 }
 
-function validateDamageEffect(
+export function validateDamageEffect(
   power: Power,
   effectId: string,
 ): PowerEffectProfile {
@@ -189,7 +198,7 @@ function validateDamageEffect(
   return profile;
 }
 
-function getDamageResistanceRank(
+export function getDamageResistanceRank(
   effectRank: number,
   targetImpervious: number,
   penetratingRank: number,
@@ -201,7 +210,24 @@ function getDamageResistanceRank(
   return effectRank;
 }
 
-function hasPowerModifier(
+export function getTargetImpervious(
+  targetCharacter: CharacterSavingThrowModifierRequest["character"] | undefined,
+  session: SessionState,
+  participantId: string,
+): number {
+  if (targetCharacter === undefined) return 0;
+
+  return projectCharacterToughness({
+    attributes: targetCharacter.attributes,
+    defenses: targetCharacter.defenses,
+    powers: targetCharacter.powers,
+    advantages: targetCharacter.advantages,
+    session,
+    participantId,
+  }).impervious;
+}
+
+export function hasPowerModifier(
   power: Power,
   effectId: string,
   modifierId: string,
@@ -211,6 +237,134 @@ function hasPowerModifier(
     const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
     return appliesTo === undefined || appliesTo.includes(effectId);
   });
+}
+
+interface DamageResistanceRequestLike {
+  use: PowerAttackUseRequest;
+  resistanceModifiers: readonly CheckModifier[];
+  damageReactionTriggerId?: string;
+  targetCharacter?: CharacterSavingThrowModifierRequest["character"];
+  moribundFortitudeModifiers?: readonly CheckModifier[];
+}
+
+export interface DamageResistanceResolution {
+  resistance: SavingThrowResolution;
+  consequence: DamageResistanceConsequenceResult;
+  moribundFortitude: MoribundFortitudeCheckResult | null;
+  emittedReactionTrigger?: EncounterReactionTrigger;
+  encounter: EncounterState;
+  session: SessionState;
+  events: readonly SessionEvent[];
+}
+
+interface DamageResistanceResolutionInput {
+  encounter: EncounterState;
+  session: SessionState;
+  request: DamageResistanceRequestLike;
+  rank: number;
+  criticalHit: boolean;
+  criticalEffect?: "increased-effect";
+  activeParticipantId: string | null;
+  rollD20?: D20Roller;
+  rollMoribundFortitude?: D20Roller;
+}
+
+export function resolvePowerDamageResistance(
+  input: DamageResistanceResolutionInput,
+): DamageResistanceResolution {
+  const { request } = input;
+  const temporary = consumeTemporaryModifiersForCheck(
+    input.session,
+    request.use.targetId,
+    "salvamento",
+    request.use.power.descriptors,
+  );
+  const characterModifiers =
+    request.targetCharacter === undefined
+      ? []
+      : [
+          createCharacterSavingThrowModifier({
+            character: request.targetCharacter,
+            save: "resistencia",
+            session: input.session,
+            participantId: request.use.targetId,
+          }),
+        ];
+  const resistance = resolveSavingThrow(
+    {
+      attackerId: request.use.actorId,
+      targetId: request.use.targetId,
+      effectId: request.use.rule.effectId,
+      save: "resistencia",
+      modifiers: [
+        ...characterModifiers,
+        ...request.resistanceModifiers,
+        ...temporary.modifiers,
+      ],
+      difficulty: getDifficulty(
+        input.rank,
+        input.criticalHit,
+        input.criticalEffect,
+      ),
+    },
+    input.rollD20,
+  );
+  const emittedReactionTrigger =
+    request.damageReactionTriggerId === undefined ||
+    resistance.outcome !== "failed"
+      ? undefined
+      : {
+          id: request.damageReactionTriggerId,
+          kind: DAMAGED_REACTION_TRIGGER_KIND,
+          participantId: request.use.targetId,
+          sourceParticipantId: request.use.actorId,
+        };
+  const encounterWithDamageTrigger =
+    emittedReactionTrigger === undefined
+      ? input.encounter
+      : applyEncounterEvent(input.encounter, {
+          type: "record-reaction-trigger",
+          trigger: emittedReactionTrigger,
+        }).state;
+  const consequence = applyDamageResistanceConsequences(
+    temporary.state,
+    resistance,
+    input.activeParticipantId,
+    {
+      incurable: hasPowerModifier(
+        request.use.power,
+        request.use.rule.effectId,
+        INCURABLE_MODIFIER_ID,
+      ),
+    },
+  );
+  const moribundFortitudeModifiers = request.moribundFortitudeModifiers;
+  const moribundFortitude =
+    moribundFortitudeModifiers !== undefined &&
+    createsMoribundo(consequence, request.use.targetId)
+      ? executeMoribundFortitudeCheck(
+          consequence.state,
+          {
+            participantId: request.use.targetId,
+            modifiers: moribundFortitudeModifiers,
+          },
+          input.rollMoribundFortitude,
+        )
+      : null;
+
+  return {
+    resistance,
+    consequence,
+    moribundFortitude,
+    ...(emittedReactionTrigger === undefined ? {} : { emittedReactionTrigger }),
+    encounter: encounterWithDamageTrigger,
+    session: moribundFortitude?.session ?? consequence.state,
+    events: [
+      ...temporary.events,
+      ...consequence.events,
+      ...(moribundFortitude?.events ?? []),
+    ],
+  };
 }
 
 export function executePowerAttackWithDamageResistance(
@@ -246,17 +400,36 @@ export function executePowerAttackWithDamageResistance(
     };
   }
 
-  const targetImpervious =
-    request.targetCharacter === undefined
-      ? 0
-      : projectCharacterToughness({
-          attributes: request.targetCharacter.attributes,
-          defenses: request.targetCharacter.defenses,
-          powers: request.targetCharacter.powers,
-          advantages: request.targetCharacter.advantages,
-          session,
-          participantId: request.use.targetId,
-        }).impervious;
+  const secondaryEffect: SecondaryDamageResistanceRequest | undefined =
+    hasPowerModifier(
+      request.use.power,
+      request.use.rule.effectId,
+      SECONDARY_EFFECT_MODIFIER_ID,
+    )
+      ? {
+          use: request.use,
+          resistanceModifiers: request.resistanceModifiers,
+          ...(request.damageReactionTriggerId === undefined
+            ? {}
+            : {
+                damageReactionTriggerId: `${request.damageReactionTriggerId}:secondary`,
+              }),
+          ...(request.targetCharacter === undefined
+            ? {}
+            : { targetCharacter: request.targetCharacter }),
+          ...(request.moribundFortitudeModifiers === undefined
+            ? {}
+            : {
+                moribundFortitudeModifiers: request.moribundFortitudeModifiers,
+              }),
+          initialTurnKey: `${attack.execution.encounter.round}:${request.use.actorId}`,
+        }
+      : undefined;
+  const targetImpervious = getTargetImpervious(
+    request.targetCharacter,
+    session,
+    request.use.targetId,
+  );
   const resistanceRank = getDamageResistanceRank(
     damageProfile.rank,
     targetImpervious,
@@ -269,104 +442,29 @@ export function executePowerAttackWithDamageResistance(
       resistance: null,
       consequence: null,
       moribundFortitude: null,
+      ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
       encounter: attack.execution.encounter,
       session,
       events: [],
     };
   }
 
-  const temporary = consumeTemporaryModifiersForCheck(
+  const resolution = resolvePowerDamageResistance({
+    encounter: attack.execution.encounter,
     session,
-    request.use.targetId,
-    "salvamento",
-    request.use.power.descriptors,
-  );
-  const characterModifiers =
-    request.targetCharacter === undefined
-      ? []
-      : [
-          createCharacterSavingThrowModifier({
-            character: request.targetCharacter,
-            save: "resistencia",
-            session,
-            participantId: request.use.targetId,
-          }),
-        ];
-  const resistance = resolveSavingThrow(
-    {
-      attackerId: request.use.actorId,
-      targetId: request.use.targetId,
-      effectId: request.use.rule.effectId,
-      save: "resistencia",
-      modifiers: [
-        ...characterModifiers,
-        ...request.resistanceModifiers,
-        ...temporary.modifiers,
-      ],
-      difficulty: getDifficulty(
-        resistanceRank,
-        attack.execution.criticalHit,
-        request.criticalEffect,
-      ),
-    },
+    request,
+    rank: resistanceRank,
+    criticalHit: attack.execution.criticalHit,
+    criticalEffect: request.criticalEffect,
+    activeParticipantId: encounter.activeParticipantId,
     rollD20,
-  );
-  const emittedReactionTrigger =
-    request.damageReactionTriggerId === undefined ||
-    resistance.outcome !== "failed"
-      ? undefined
-      : {
-          id: request.damageReactionTriggerId,
-          kind: DAMAGED_REACTION_TRIGGER_KIND,
-          participantId: request.use.targetId,
-          sourceParticipantId: request.use.actorId,
-        };
-  const encounterWithDamageTrigger =
-    emittedReactionTrigger === undefined
-      ? attack.execution.encounter
-      : applyEncounterEvent(attack.execution.encounter, {
-          type: "record-reaction-trigger",
-          trigger: emittedReactionTrigger,
-        }).state;
-  const consequence = applyDamageResistanceConsequences(
-    temporary.state,
-    resistance,
-    encounter.activeParticipantId,
-    {
-      incurable: hasPowerModifier(
-        request.use.power,
-        request.use.rule.effectId,
-        INCURABLE_MODIFIER_ID,
-      ),
-    },
-  );
-  const moribundFortitudeModifiers = request.moribundFortitudeModifiers;
-  const moribundFortitude =
-    moribundFortitudeModifiers !== undefined &&
-    createsMoribundo(consequence, request.use.targetId)
-      ? executeMoribundFortitudeCheck(
-          consequence.state,
-          {
-            participantId: request.use.targetId,
-            modifiers: moribundFortitudeModifiers,
-          },
-          rollMoribundFortitude,
-        )
-      : null;
+    rollMoribundFortitude,
+  });
 
   return {
     request,
     attack,
-    resistance,
-    consequence,
-    moribundFortitude,
-    ...(emittedReactionTrigger === undefined ? {} : { emittedReactionTrigger }),
-    encounter: encounterWithDamageTrigger,
-    session: moribundFortitude?.session ?? consequence.state,
-    events: [
-      ...temporary.events,
-      ...consequence.events,
-      ...(moribundFortitude?.events ?? []),
-    ],
+    ...resolution,
+    ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
   };
 }

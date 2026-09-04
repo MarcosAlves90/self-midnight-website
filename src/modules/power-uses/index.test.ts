@@ -15,6 +15,7 @@ import {
   type PowerAttackWithConsequencesRequest,
   executePowerAttackWithDamageResistance,
   type PowerAttackWithDamageResistanceRequest,
+  executeSecondaryPowerAttackWithDamageResistance,
   executePowerSavingThrow,
   type PowerSavingThrowUseRequest,
   executePowerSavingThrowWithConsequence,
@@ -80,6 +81,12 @@ function sessionForEncounter(): SessionState {
 }
 
 describe("power-uses public API", () => {
+  it("exposes secondary Damage resistance through the public API", () => {
+    expect(executeSecondaryPowerAttackWithDamageResistance).toBeTypeOf(
+      "function",
+    );
+  });
+
   it("exposes the power saving difficulty derivation", () => {
     expect(getPowerSavingThrowDifficulty(5)).toEqual({
       label: "CD",

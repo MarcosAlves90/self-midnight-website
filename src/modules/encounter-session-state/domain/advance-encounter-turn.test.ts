@@ -4,7 +4,7 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "../../encounter-state";
-import type { Effect, Power } from "../../powers";
+import type { Effect, ModifierInstance, Power } from "../../powers";
 import type {
   AfflictionRecoverySaveRequest,
   ProgressiveAfflictionSaveRequest,
@@ -60,6 +60,38 @@ const recoveryPower: Power = {
   id: "recovery-power",
   name: "Laço recuperável",
   modifiers: [],
+};
+
+const secondaryDamageEffect: Effect = {
+  id: "dano",
+  name: "Dano",
+  baseCost: 1,
+  description: "Dano secundário",
+  category: "ataque",
+  action: "padrao",
+  range: "perto",
+  duration: "instantaneo",
+};
+
+const secondaryDamagePower: Power = {
+  id: "secondary-damage-power",
+  name: "Dano secundário",
+  effects: [secondaryDamageEffect],
+  rank: 5,
+  descriptors: [],
+  modifiers: [
+    {
+      id: "secondary-effect-1",
+      modifierId: "efeito-secundario",
+      modifier: {
+        id: "efeito-secundario",
+        name: "Efeito Secundário",
+        type: "extra",
+        costPerRank: 1,
+        description: "Repete o efeito no turno seguinte.",
+      },
+    } satisfies ModifierInstance,
+  ],
 };
 
 const progressiveWeakenEffect: Effect = {
@@ -277,6 +309,21 @@ function afflictionRecoveryRequest(): AfflictionRecoverySaveRequest {
   };
 }
 
+function secondaryDamageResistanceRequest() {
+  return {
+    use: {
+      power: secondaryDamagePower,
+      actorId: "alice",
+      targetId: "bob",
+      rule: { effectId: "dano", actionType: "standard" as const },
+      modifiers: [],
+      targetDefense: { label: "Esquiva", value: 15, kind: "defesa" as const },
+    },
+    resistanceModifiers: [],
+    initialTurnKey: "1:alice",
+  };
+}
+
 function createSessionWithRecoveryAffliction(targetId = "alice") {
   return applySessionEvent(createSessionState(), {
     type: "apply-condition",
@@ -293,6 +340,47 @@ function createSessionWithRecoveryAffliction(targetId = "alice") {
 }
 
 describe("advanceEncounterTurn", () => {
+  it("runs Secondary Effect resistance for the attacker whose turn ended", () => {
+    const encounter = createStartedEncounter();
+    let session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "condition-bob",
+        participantId: "bob",
+        conditionId: "saudavel",
+        label: "Normal",
+        components: ["condition"],
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "condition-alice",
+        participantId: "alice",
+        conditionId: "saudavel",
+        label: "Normal",
+        components: ["condition"],
+      },
+    }).state;
+    const roller = vi.fn(() => 20);
+
+    const result = advanceEncounterTurn(encounter, session, {
+      secondaryDamageResistances: {
+        alice: [secondaryDamageResistanceRequest()],
+      },
+      rollSecondaryDamageResistance: roller,
+    } as never);
+
+    expect(
+      (result as { secondaryDamageResistances?: readonly unknown[] })
+        .secondaryDamageResistances,
+    ).toHaveLength(1);
+    expect(roller).toHaveBeenCalledTimes(1);
+    expect(result.encounter.actionsByParticipant).toEqual(
+      encounter.actionsByParticipant,
+    );
+  });
+
   it("applies pending fatigue at the participant's next turn", () => {
     const encounter = createStartedEncounter();
     const session = createSessionWithExtraEffort();

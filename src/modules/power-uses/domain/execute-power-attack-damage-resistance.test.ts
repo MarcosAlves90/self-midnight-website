@@ -12,8 +12,10 @@ import {
 import type { Effect, ModifierInstance, Power } from "../../powers";
 import {
   executePowerAttackWithDamageResistance,
+  type SecondaryDamageResistanceRequest,
   type PowerAttackWithDamageResistanceRequest,
 } from "./execute-power-attack-damage-resistance";
+import { executeSecondaryPowerAttackWithDamageResistance } from "./execute-secondary-power-attack-damage-resistance";
 
 const effect: Effect = {
   id: "dano",
@@ -56,6 +58,24 @@ const incurablePower: Power = {
         isFlat: true,
         appliesTo: ["dano"],
         description: "Não pode ser removido por Cura.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
+const secondaryPower: Power = {
+  ...power,
+  id: "power-secondary-1",
+  modifiers: [
+    {
+      id: "secondary-1",
+      modifierId: "efeito-secundario",
+      modifier: {
+        id: "efeito-secundario",
+        name: "Efeito Secundário",
+        type: "extra",
+        costPerRank: 1,
+        description: "Repete o efeito no turno seguinte.",
       },
     } satisfies ModifierInstance,
   ],
@@ -161,6 +181,14 @@ function diseaseRequest(): PowerAttackWithDamageResistanceRequest {
   };
 }
 
+function secondaryRequest(): SecondaryDamageResistanceRequest {
+  return {
+    ...request(),
+    use: { ...request().use, power: secondaryPower },
+    initialTurnKey: "1:hero-1",
+  };
+}
+
 function recordReactionTrigger(
   encounter: ReturnType<typeof createStartedEncounter>,
   trigger: { id: string; kind: string; participantId: string },
@@ -172,6 +200,39 @@ function recordReactionTrigger(
 }
 
 describe("executePowerAttackWithDamageResistance", () => {
+  it("emits a secondary resistance request after a hit", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      {
+        ...request(),
+        use: { ...request().use, power: secondaryPower },
+      },
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(20),
+    );
+
+    expect(result.attack.execution.resolution.outcome).toBe("hit");
+    expect(result.secondaryEffect).toMatchObject({
+      use: { power: secondaryPower, actorId: "hero-1", targetId: "villain-1" },
+      initialTurnKey: "1:hero-1",
+    });
+  });
+
+  it("does not emit a secondary request after a miss", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      {
+        ...request(),
+        use: { ...request().use, power: secondaryPower },
+      },
+      vi.fn().mockReturnValueOnce(1),
+    );
+
+    expect(result.attack.execution.resolution.outcome).toBe("miss");
+    expect(result.secondaryEffect).toBeUndefined();
+  });
+
   it("derives the damage resistance save after a hit", () => {
     const rollD20 = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9);
 
@@ -586,5 +647,34 @@ describe("executePowerAttackWithDamageResistance", () => {
 
     expect(currentRequest).toEqual(beforeRequest);
     expect(session).toEqual(beforeSession);
+  });
+
+  it("resolves the secondary resistance without another attack or action", () => {
+    const encounter = createStartedEncounter();
+    const afterAnotherParticipantTurn = applyEncounterEvent(encounter, {
+      type: "advance-turn",
+    }).state;
+    const rollD20 = vi.fn(() => 9);
+
+    const result = executeSecondaryPowerAttackWithDamageResistance(
+      afterAnotherParticipantTurn,
+      createSessionState(),
+      secondaryRequest(),
+      rollD20,
+    );
+
+    expect(result.resistance).toMatchObject({
+      request: {
+        difficulty: {
+          label: "CD de Resistência",
+          value: 20,
+          kind: "cd",
+        },
+      },
+    });
+    expect(rollD20).toHaveBeenCalledTimes(1);
+    expect(result.encounter.actionsByParticipant).toEqual(
+      afterAnotherParticipantTurn.actionsByParticipant,
+    );
   });
 });

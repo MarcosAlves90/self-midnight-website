@@ -18,7 +18,10 @@ export { executePowerAttackWithDamageResistance } from "./domain/execute-power-a
 export type {
   PowerAttackWithDamageResistanceRequest,
   PowerAttackWithDamageResistanceResult,
+  SecondaryDamageResistanceRequest,
 } from "./domain/execute-power-attack-damage-resistance";
+export { executeSecondaryPowerAttackWithDamageResistance } from "./domain/execute-secondary-power-attack-damage-resistance";
+export type { SecondaryPowerAttackWithDamageResistanceResult } from "./domain/execute-secondary-power-attack-damage-resistance";
 export {
   executePowerAttackWithWeaken,
   executeProgressivePowerWeaken,
