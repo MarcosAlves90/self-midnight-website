@@ -14,6 +14,10 @@ const DEFENSE_ATTRIBUTE_IDS: Readonly<Record<CharacterDefenseId, string>> = {
   vontade: "PRO",
 };
 
+const ACTIVE_DEFENSE_IDS = new Set<CharacterDefenseId>(["aparar", "esquiva"]);
+
+type ActiveDefenseCondition = "normal" | "vulneravel" | "indefeso";
+
 function assertSessionPair(
   session: SessionState | undefined,
   participantId: string | undefined,
@@ -30,6 +34,33 @@ function getWeakenedPoints(
 ): number {
   if (session === undefined || participantId === undefined) return 0;
   return getWeakenedTraitPoints(session, participantId, attributeId);
+}
+
+function getActiveDefenseCondition(
+  session: SessionState | undefined,
+  participantId: string | undefined,
+): ActiveDefenseCondition {
+  if (session === undefined || participantId === undefined) return "normal";
+
+  const conditions = session.participants[participantId]?.conditions ?? [];
+  if (conditions.some((condition) => condition.conditionId === "indefeso")) {
+    return "indefeso";
+  }
+  if (conditions.some((condition) => condition.conditionId === "vulneravel")) {
+    return "vulneravel";
+  }
+  return "normal";
+}
+
+function applyActiveDefenseCondition(
+  defenseId: CharacterDefenseId,
+  total: number,
+  condition: ActiveDefenseCondition,
+): number {
+  if (!ACTIVE_DEFENSE_IDS.has(defenseId)) return total;
+  if (condition === "indefeso") return 0;
+  if (condition === "vulneravel") return Math.ceil(total / 2);
+  return total;
 }
 
 function getAttributeValue(
@@ -73,6 +104,10 @@ export function projectCharacterDefenses(
     }
   }
   assertSessionPair(input.session, input.participantId);
+  const activeDefenseCondition = getActiveDefenseCondition(
+    input.session,
+    input.participantId,
+  );
 
   const projection = Object.fromEntries(
     CHARACTER_DEFENSE_IDS.map((id) => {
@@ -84,6 +119,7 @@ export function projectCharacterDefenses(
         input.participantId,
         attributeId,
       );
+      const total = base - weakened + invested;
       return [
         id,
         {
@@ -92,7 +128,7 @@ export function projectCharacterDefenses(
           base,
           invested,
           weakened,
-          total: base - weakened + invested,
+          total: applyActiveDefenseCondition(id, total, activeDefenseCondition),
         },
       ];
     }),

@@ -103,6 +103,27 @@ describe("createCharacterDefenseTarget", () => {
     ).toMatchObject({ label: "Esquiva", value: 6, kind: "defesa" });
   });
 
+  it("projects active-defense conditions into attack targets", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "defenseless-1",
+        participantId: "villain-1",
+        conditionId: "indefeso",
+        label: "Indefeso",
+        components: ["defesa-ativa"],
+      },
+    }).state;
+
+    expect(
+      createCharacterDefenseTarget({
+        ...request("esquiva"),
+        session,
+        participantId: "villain-1",
+      }),
+    ).toEqual({ label: "Esquiva", value: 0, kind: "defesa" });
+  });
+
   it("rejects an unknown defense and an incomplete session pair", () => {
     expect(() =>
       createCharacterDefenseTarget({

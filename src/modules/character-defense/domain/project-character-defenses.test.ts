@@ -128,6 +128,92 @@ describe("projectCharacterDefenses", () => {
     });
   });
 
+  it("halves active defenses for vulnerable participants and rounds up", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "vulnerable-1",
+        participantId: "hero-1",
+        conditionId: "vulneravel",
+        label: "Vulnerável",
+        components: ["defesa-ativa"],
+      },
+    }).state;
+
+    const result = projectCharacterDefenses({
+      attributes,
+      defenses,
+      session,
+      participantId: "hero-1",
+    });
+
+    expect(result.aparar.total).toBe(3);
+    expect(result.esquiva.total).toBe(3);
+    expect(result.fortitude.total).toBe(7);
+    expect(result.resistencia.total).toBe(8);
+    expect(result.vontade.total).toBe(5);
+  });
+
+  it("sets active defenses to zero while defenseless", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "defenseless-1",
+        participantId: "hero-1",
+        conditionId: "indefeso",
+        label: "Indefeso",
+        components: ["defesa-ativa"],
+      },
+    }).state;
+
+    const result = projectCharacterDefenses({
+      attributes,
+      defenses,
+      session,
+      participantId: "hero-1",
+    });
+
+    expect(result.aparar.total).toBe(0);
+    expect(result.esquiva.total).toBe(0);
+    expect(result.fortitude.total).toBe(7);
+    expect(result.resistencia.total).toBe(8);
+    expect(result.vontade.total).toBe(5);
+  });
+
+  it("gives defenseless precedence over vulnerable regardless of condition order", () => {
+    let session = createSessionState();
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "vulnerable-1",
+        participantId: "hero-1",
+        conditionId: "vulneravel",
+        label: "Vulnerável",
+        components: ["defesa-ativa"],
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "defenseless-1",
+        participantId: "hero-1",
+        conditionId: "indefeso",
+        label: "Indefeso",
+        components: ["defesa-ativa"],
+      },
+    }).state;
+
+    const result = projectCharacterDefenses({
+      attributes,
+      defenses,
+      session,
+      participantId: "hero-1",
+    });
+
+    expect(result.aparar.total).toBe(0);
+    expect(result.esquiva.total).toBe(0);
+  });
+
   it("requires session and participant id as a pair", () => {
     expect(() =>
       projectCharacterDefenses({
