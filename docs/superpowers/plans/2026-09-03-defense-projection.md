@@ -34,27 +34,27 @@
 - Consumes: `Attribute`-like `{ id, value }[]`, `SessionState` e `getWeakenedTraitPoints`.
 - Produces: `CharacterDefenseId`, `CharacterDefenseProjectionInput`, `ProjectedCharacterDefense` e `projectCharacterDefenses`.
 
-- [ ] **Step 1: Escrever os testes vermelhos**
+- [x] **Step 1: Escrever os testes vermelhos**
 
   Cobrir o mapeamento das cinco defesas, os totais sem sessão, a perda no atributo associado, isolamento por participante/traço, preservação do investimento e validação do par sessão/participante.
 
-- [ ] **Step 2: Rodar os testes para confirmar RED**
+- [x] **Step 2: Rodar os testes para confirmar RED**
 
   Run: `npm test -- --run src/modules/character-defense/domain/project-character-defenses.test.ts`
 
   Expected: FAIL porque o módulo e a função ainda não existem.
 
-- [ ] **Step 3: Implementar o mínimo**
+- [x] **Step 3: Implementar o mínimo**
 
   Declarar o mapa fixo `aparar→LUT`, `esquiva→AGI`, `fortitude→VIG`, `resistencia→VIG`, `vontade→PRO`; localizar o atributo, obter a perda por ID quando a sessão existir e retornar `base`, `invested`, `weakened` e `total` sem alterar as entradas.
 
-- [ ] **Step 4: Rodar o foco e confirmar GREEN**
+- [x] **Step 4: Rodar o foco e confirmar GREEN**
 
   Run: `npm test -- --run src/modules/character-defense/domain/project-character-defenses.test.ts`
 
   Expected: PASS para todos os casos do contrato.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   ```bash
   git add src/modules/character-defense
@@ -73,27 +73,27 @@
 - Consumes: `projectCharacterDefenses` da Task 1.
 - Produces: totais da ficha derivados pelo contrato compartilhado, sem mudança no formato persistido.
 
-- [ ] **Step 1: Adicionar teste de integração do contrato usado pela ficha**
+- [x] **Step 1: Adicionar teste de integração do contrato usado pela ficha**
 
   Exercitar o mesmo conjunto de atributos e pontos investidos exibido pela ficha e afirmar que cada total é o valor `total` do adaptador.
 
-- [ ] **Step 2: Rodar o teste para confirmar a lacuna**
+- [x] **Step 2: Rodar o teste para confirmar a lacuna**
 
   Run: `npm test -- --run src/modules/character-defense/domain/project-character-defenses.test.ts`
 
   Expected: o teste de contrato novo permanece RED até a projeção existir; não alterar produção antes da Task 1.
 
-- [ ] **Step 3: Integrar o adaptador**
+- [x] **Step 3: Integrar o adaptador**
 
   Calcular uma projeção memoizada com `attributes` e `defenses`, substituir os cinco cálculos locais pelos campos `.total` e manter o input editável ligado a `.invested`.
 
-- [ ] **Step 4: Rodar foco e gates**
+- [x] **Step 4: Rodar foco e gates**
 
   Run: `npm test -- --run src/modules/character-defense/domain/project-character-defenses.test.ts && npm run type && npm run lint && npm run build && git diff --check`
 
   Expected: PASS; warnings de lint já existentes devem ser reportados, não convertidos em escopo incidental.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   ```bash
   git add src/components/pages/status/advanced-status/advanced-status.tsx
@@ -117,15 +117,15 @@
 - Consumes: evidência dos testes/gates e hashes das Tasks 1–2.
 - Produces: ledger SDD completo, links Obsidian, limitações e próxima fatia explícitos.
 
-- [ ] **Step 1: Registrar RED/GREEN, gates e limites no ledger**
+- [x] **Step 1: Registrar RED/GREEN, gates e limites no ledger**
 
   Incluir os comandos executados, contagens reais, warnings preexistentes e os hashes funcionais antes de publicar o ledger.
 
-- [ ] **Step 2: Atualizar as notas**
+- [x] **Step 2: Atualizar as notas**
 
   Registrar a regra das páginas 109–110, o mapeamento explícito, a integração da ficha e o limite de que combate ainda precisa receber um alvo derivado de ficha.
 
-- [ ] **Step 3: Commit e push da documentação**
+- [x] **Step 3: Commit e push da documentação**
 
   ```bash
   git add -f .superpowers/sdd/2026-09-03-defense-projection/progress.md
@@ -133,7 +133,7 @@
   git push origin release/general
   ```
 
-- [ ] **Step 4: Verificar publicação**
+- [x] **Step 4: Verificar publicação**
 
   Run: `git status --short && git log -3 --oneline && git ls-remote origin refs/heads/release/general`
 
