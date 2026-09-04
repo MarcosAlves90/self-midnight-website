@@ -94,6 +94,7 @@ const STAGE_OPTIONS = [
 const CUMULATIVE_MODIFIER_ID = "cumulativo";
 const EXTRA_CONDITION_MODIFIER_ID = "condicao-extra";
 const LIMITED_DEGREE_MODIFIER_ID = "grau-limitado";
+const INSTANT_RECOVERY_MODIFIER_ID = "recuperacao-instantanea";
 
 type AfflictionResistance = Extract<SavingThrowKind, "fortitude" | "vontade">;
 
@@ -147,6 +148,20 @@ function hasPowerModifier(
     const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
     return appliesTo === undefined || appliesTo.includes(effectId);
   });
+}
+
+function getAfflictionConditionDuration(
+  power: Power,
+  effectId: string,
+  effectDuration: ReturnType<typeof getPowerEffectProfile>["duration"],
+): ConditionInstance["duration"] {
+  if (
+    effectDuration !== "instantaneo" ||
+    !hasPowerModifier(power, effectId, INSTANT_RECOVERY_MODIFIER_ID)
+  ) {
+    return undefined;
+  }
+  return { kind: "rounds", remaining: 1 };
 }
 
 function validateProgressiveRequest(
@@ -308,6 +323,11 @@ function createStages(
   const maxFailureDegree = getAfflictionMaximumDegree(
     limitedDegreeApplications,
   );
+  const conditionDuration = getAfflictionConditionDuration(
+    power,
+    effectId,
+    profile.duration,
+  );
   const stages = STAGE_OPTIONS.map(
     ({ failureDegree, key, options: choices }) => {
       const choice = readConditionId(options, key, choices);
@@ -327,6 +347,9 @@ function createStages(
           components: ["condition"],
           source: `power:${power.id}:effect:${effectId}`,
           stage: failureDegree,
+          ...(conditionDuration === undefined
+            ? {}
+            : { duration: conditionDuration }),
         },
         ...(additionalChoices.length === 0
           ? {}
@@ -340,6 +363,9 @@ function createStages(
                   components: ["condition"],
                   source: `power:${power.id}:effect:${effectId}`,
                   stage: failureDegree,
+                  ...(conditionDuration === undefined
+                    ? {}
+                    : { duration: conditionDuration }),
                 }),
               ),
             }),

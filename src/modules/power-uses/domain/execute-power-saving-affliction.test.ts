@@ -4,7 +4,11 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "../../encounter-state";
-import { applySessionEvent, createSessionState } from "../../session-state";
+import {
+  advanceSessionDurations,
+  applySessionEvent,
+  createSessionState,
+} from "../../session-state";
 import type { Effect, Power } from "../../powers";
 import {
   executePowerSavingThrowWithAffliction,
@@ -147,6 +151,29 @@ const limitedDegreePower: Power = {
       },
     },
   ],
+};
+
+const instantRecoveryModifier = {
+  id: "recuperacao-instantanea-1",
+  modifierId: "recuperacao-instantanea",
+  modifier: {
+    id: "recuperacao-instantanea",
+    name: "Recuperação Instantânea",
+    type: "falha" as const,
+    costPerRank: -1,
+    appliesTo: ["aflicao"],
+    description: "Recupera no fim da duração",
+  },
+};
+
+const instantRecoveryPower: Power = {
+  ...power,
+  modifiers: [instantRecoveryModifier],
+};
+
+const instantRecoveryExtraConditionPower: Power = {
+  ...extraConditionPower,
+  modifiers: [...extraConditionPower.modifiers, instantRecoveryModifier],
 };
 
 function createStartedEncounter() {
@@ -320,6 +347,115 @@ describe("executePowerSavingThrowWithAffliction", () => {
     expect(result.use.execution.resolution.outcome).toBe("resisted");
     expect(result.application).toMatchObject({ stage: null, changed: false });
     expect(session).toEqual(createSessionState());
+  });
+
+  it("gives instant recovery afflictions a one-round duration", () => {
+    const result = executePowerSavingThrowWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      { ...request(), use: { ...request().use, power: instantRecoveryPower } },
+      () => 10,
+    );
+
+    expect(
+      result.application.state.participants["villain-1"].conditions,
+    ).toEqual([
+      expect.objectContaining({
+        conditionId: "atordoado",
+        duration: { kind: "rounds", remaining: 1 },
+      }),
+    ]);
+  });
+
+  it("expires instant recovery conditions when the round advances", () => {
+    const result = executePowerSavingThrowWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      { ...request(), use: { ...request().use, power: instantRecoveryPower } },
+      () => 10,
+    );
+
+    const nextSession = advanceSessionDurations(result.application.state);
+
+    expect(nextSession.participants["villain-1"].conditions).toEqual([]);
+  });
+
+  it("applies the one-round duration to extra conditions too", () => {
+    const result = executePowerSavingThrowWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      {
+        ...request(),
+        use: {
+          ...request().use,
+          power: instantRecoveryExtraConditionPower,
+        },
+      },
+      () => 10,
+    );
+
+    expect(
+      result.application.state.participants["villain-1"].conditions,
+    ).toEqual([
+      expect.objectContaining({
+        conditionId: "atordoado",
+        duration: { kind: "rounds", remaining: 1 },
+      }),
+      expect.objectContaining({
+        conditionId: "vulneravel",
+        duration: { kind: "rounds", remaining: 1 },
+      }),
+    ]);
+  });
+
+  it("does not activate when the modifier targets another effect", () => {
+    const unrelatedPower: Power = {
+      ...instantRecoveryPower,
+      modifiers: [
+        {
+          ...instantRecoveryModifier,
+          modifier: {
+            ...instantRecoveryModifier.modifier,
+            appliesTo: ["dano"],
+          },
+        },
+      ],
+    };
+
+    const result = executePowerSavingThrowWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      { ...request(), use: { ...request().use, power: unrelatedPower } },
+      () => 10,
+    );
+
+    expect(
+      result.application.state.participants["villain-1"].conditions[0].duration,
+    ).toBeUndefined();
+  });
+
+  it("does not invent a one-round duration for sustained effects", () => {
+    const sustainedPower: Power = {
+      ...instantRecoveryPower,
+      effectOptions: {
+        ...power.effectOptions,
+        aflicao: {
+          ...power.effectOptions?.aflicao,
+          duration: "sustentado",
+        },
+      },
+    };
+
+    const result = executePowerSavingThrowWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      { ...request(), use: { ...request().use, power: sustainedPower } },
+      () => 10,
+    );
+
+    expect(
+      result.application.state.participants["villain-1"].conditions[0].duration,
+    ).toBeUndefined();
   });
 
   it("rejects an invalid configured option before rolling", () => {
