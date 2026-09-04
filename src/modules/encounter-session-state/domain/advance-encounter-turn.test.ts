@@ -4,8 +4,51 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "../../encounter-state";
+import type { Effect, Power } from "../../powers";
+import type { ProgressiveAfflictionSaveRequest } from "../../power-uses/domain/execute-power-saving-affliction";
 import { applySessionEvent, createSessionState } from "../../session-state";
 import { advanceEncounterTurn } from "./advance-encounter-turn";
+
+const afflictionEffect: Effect = {
+  id: "aflicao",
+  name: "Aflição",
+  baseCost: 1,
+  description: "Condição",
+  category: "ataque",
+  action: "padrao",
+  range: "perto",
+  duration: "instantaneo",
+};
+
+const progressivePower: Power = {
+  id: "progressive-power",
+  name: "Laço progressivo",
+  effects: [afflictionEffect],
+  rank: 5,
+  descriptors: [],
+  modifiers: [
+    {
+      id: "progressiva-1",
+      modifierId: "progressiva",
+      modifier: {
+        id: "progressiva",
+        name: "Progressiva",
+        type: "extra",
+        costPerRank: 2,
+        appliesTo: ["aflicao"],
+        description: "Aumenta um grau",
+      },
+    },
+  ],
+  effectOptions: {
+    aflicao: {
+      aflicaoResistencia: "vontade",
+      aflicaoGrau1: "tonto",
+      aflicaoGrau2: "atordoado",
+      aflicaoGrau3: "incapacitado",
+    },
+  },
+};
 
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
@@ -62,6 +105,32 @@ function createSessionWithMoribundParticipants() {
     },
   }).state;
   return session;
+}
+
+function createSessionWithProgressiveAffliction() {
+  return applySessionEvent(createSessionState(), {
+    type: "apply-condition",
+    condition: {
+      id: "progressive-alice-degree-1",
+      participantId: "alice",
+      conditionId: "tonto",
+      label: "Tonto",
+      components: ["condition"],
+      source: "power:progressive-power:effect:aflicao",
+      stage: 1,
+    },
+  }).state;
+}
+
+function progressiveAfflictionRequest(): ProgressiveAfflictionSaveRequest {
+  return {
+    power: progressivePower,
+    actorId: "bob",
+    targetId: "alice",
+    effectId: "aflicao",
+    modifiers: [],
+    conditionInstanceIdPrefix: "turn-maintenance",
+  };
 }
 
 describe("advanceEncounterTurn", () => {
@@ -223,6 +292,68 @@ describe("advanceEncounterTurn", () => {
         ) => number,
       }),
     ).toThrow("moribund fortitude roller must be a function");
+    expect(encounter).toEqual(before);
+  });
+
+  it("runs progressive maintenance only when the scheduled target starts its turn", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithProgressiveAffliction();
+    const rollProgressiveAffliction = vi.fn(() => 15);
+    const options = {
+      progressiveAfflictionSaves: {
+        alice: [progressiveAfflictionRequest()],
+      },
+      rollProgressiveAffliction,
+    };
+
+    const toBob = advanceEncounterTurn(encounter, session, options);
+    expect(toBob.activeParticipantId).toBe("bob");
+    expect(toBob.progressiveAfflictionSaves).toEqual([]);
+    expect(rollProgressiveAffliction).not.toHaveBeenCalled();
+
+    const toAlice = advanceEncounterTurn(
+      toBob.encounter,
+      toBob.session,
+      options,
+    );
+
+    expect(toAlice.activeParticipantId).toBe("alice");
+    expect(toAlice.progressiveAfflictionSaves).toHaveLength(1);
+    expect(toAlice.progressiveAfflictionSaves[0].status).toBe("ended");
+    expect(rollProgressiveAffliction).toHaveBeenCalledWith(
+      progressiveAfflictionRequest(),
+    );
+    expect(toAlice.session.participants.alice.conditions).toEqual([]);
+  });
+
+  it("does not spend an encounter action for scheduled progressive maintenance", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithProgressiveAffliction();
+    const actionBudgets = structuredClone(encounter.actionsByParticipant);
+
+    const toBob = advanceEncounterTurn(encounter, session);
+    const result = advanceEncounterTurn(toBob.encounter, toBob.session, {
+      progressiveAfflictionSaves: {
+        alice: [progressiveAfflictionRequest()],
+      },
+      rollProgressiveAffliction: () => 15,
+    });
+
+    expect(result.encounter.actionsByParticipant).toEqual(actionBudgets);
+  });
+
+  it("rejects a scheduled progressive request whose target key does not match", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithProgressiveAffliction();
+    const before = structuredClone(encounter);
+
+    expect(() =>
+      advanceEncounterTurn(encounter, session, {
+        progressiveAfflictionSaves: {
+          alice: [{ ...progressiveAfflictionRequest(), targetId: "bob" }],
+        },
+      }),
+    ).toThrow("progressive schedule target must match participant key");
     expect(encounter).toEqual(before);
   });
 });

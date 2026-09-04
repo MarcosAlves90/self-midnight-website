@@ -8,6 +8,11 @@ import {
   type MoribundFortitudeCheckResult,
 } from "../../combat-consequences";
 import {
+  executeProgressiveAfflictionSave,
+  type ProgressiveAfflictionSaveRequest,
+  type ProgressiveAfflictionSaveResult,
+} from "../../power-uses/domain/execute-power-saving-affliction";
+import {
   advanceSessionTurnDurations,
   advanceSessionDurations,
   applySessionEvent,
@@ -17,6 +22,12 @@ import {
 export interface AdvanceEncounterTurnOptions {
   moribundFortitude?: Readonly<Record<string, readonly CheckModifier[]>>;
   rollMoribundFortitude?: (participantId: string) => number;
+  progressiveAfflictionSaves?: Readonly<
+    Record<string, readonly ProgressiveAfflictionSaveRequest[]>
+  >;
+  rollProgressiveAffliction?: (
+    request: ProgressiveAfflictionSaveRequest,
+  ) => number;
 }
 
 export interface AdvanceEncounterTurnResult {
@@ -26,6 +37,7 @@ export interface AdvanceEncounterTurnResult {
   fatigueApplied: number;
   roundAdvanced: boolean;
   moribundFortitude: readonly MoribundFortitudeCheckResult[];
+  progressiveAfflictionSaves: readonly ProgressiveAfflictionSaveResult[];
 }
 
 function getPendingFatigue(
@@ -64,6 +76,20 @@ function validateOptions(
   ) {
     throw new Error("moribund fortitude roller must be a function");
   }
+  if (
+    options.progressiveAfflictionSaves !== undefined &&
+    (typeof options.progressiveAfflictionSaves !== "object" ||
+      options.progressiveAfflictionSaves === null ||
+      Array.isArray(options.progressiveAfflictionSaves))
+  ) {
+    throw new Error("progressive affliction schedule must be an object");
+  }
+  if (
+    options.rollProgressiveAffliction !== undefined &&
+    typeof options.rollProgressiveAffliction !== "function"
+  ) {
+    throw new Error("progressive affliction roller must be a function");
+  }
 
   for (const [participantId, modifiers] of Object.entries(
     options.moribundFortitude ?? {},
@@ -91,6 +117,64 @@ function validateOptions(
       )
     ) {
       throw new Error("scheduled participant must have moribundo condition");
+    }
+  }
+
+  for (const [participantId, requests] of Object.entries(
+    options.progressiveAfflictionSaves ?? {},
+  )) {
+    assertNonEmpty(
+      participantId,
+      "progressive scheduled participant id must not be empty",
+    );
+    if (!Array.isArray(requests)) {
+      throw new Error("progressive affliction requests must be a list");
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        encounter.participants,
+        participantId,
+      )
+    ) {
+      throw new Error(
+        "progressive scheduled participant must exist in encounter",
+      );
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(session.participants, participantId)
+    ) {
+      throw new Error(
+        "progressive scheduled participant must exist in session",
+      );
+    }
+    for (const request of requests) {
+      if (typeof request !== "object" || request === null) {
+        throw new Error("progressive affliction request must be an object");
+      }
+      if (request.targetId !== participantId) {
+        throw new Error(
+          "progressive schedule target must match participant key",
+        );
+      }
+      assertNonEmpty(
+        request.actorId,
+        "progressive affliction actor id must not be empty",
+      );
+      assertNonEmpty(
+        request.targetId,
+        "progressive affliction target id must not be empty",
+      );
+      assertNonEmpty(
+        request.effectId,
+        "progressive affliction effect id must not be empty",
+      );
+      assertNonEmpty(
+        request.conditionInstanceIdPrefix,
+        "progressive affliction condition instance id prefix must not be empty",
+      );
+      if (!Array.isArray(request.modifiers)) {
+        throw new Error("progressive affliction modifiers must be a list");
+      }
     }
   }
 }
@@ -130,6 +214,22 @@ export function advanceEncounterTurn(
     nextSession = advanceSessionDurations(nextSession);
   }
 
+  const progressiveAfflictionSaves: ProgressiveAfflictionSaveResult[] = [];
+  const rollProgressiveAffliction = options?.rollProgressiveAffliction;
+  for (const request of options?.progressiveAfflictionSaves?.[
+    activeParticipantId
+  ] ?? []) {
+    const result = executeProgressiveAfflictionSave(
+      nextSession,
+      request,
+      rollProgressiveAffliction === undefined
+        ? undefined
+        : () => rollProgressiveAffliction(request),
+    );
+    nextSession = result.session;
+    progressiveAfflictionSaves.push(result);
+  }
+
   const moribundFortitude: MoribundFortitudeCheckResult[] = [];
   if (roundAdvanced && options?.moribundFortitude !== undefined) {
     for (const participantId of nextEncounter.initiativeOrder) {
@@ -154,5 +254,6 @@ export function advanceEncounterTurn(
     fatigueApplied,
     roundAdvanced,
     moribundFortitude,
+    progressiveAfflictionSaves,
   };
 }
