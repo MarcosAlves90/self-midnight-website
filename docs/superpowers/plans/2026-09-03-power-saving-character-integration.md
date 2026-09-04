@@ -25,7 +25,6 @@
 **Files:**
 - Create: `src/modules/power-uses/domain/execute-power-saving-throw-character.test.ts`
 - Modify: `src/modules/power-uses/domain/execute-power-saving-throw-with-session.ts`
-- Modify: `src/modules/power-uses/domain/execute-power-saving-throw.ts`
 - Modify: `src/modules/power-uses/index.ts`
 - Create: `docs/superpowers/specs/2026-09-03-power-saving-character-integration-design.md`
 - Create: `docs/superpowers/plans/2026-09-03-power-saving-character-integration.md`
@@ -34,27 +33,27 @@
 - Consumes: `createCharacterSavingThrowModifier`, `PowerSavingThrowUseRequest`, `SessionState` e `targetId`.
 - Produces: `PowerSavingThrowWithSessionRequest` e projeção automática no executor com sessão.
 
-- [ ] **Step 1: Escrever teste vermelho**
+- [x] **Step 1: Escrever teste vermelho**
 
   Testar que ficha + sessão adicionam o bônus projetado, preservam modificadores externos/temporários, mantêm CD e deixam request legado sem ficha inalterado.
 
-- [ ] **Step 2: Confirmar RED**
+- [x] **Step 2: Confirmar RED**
 
   Run: `npm test -- --run src/modules/power-uses/domain/execute-power-saving-throw-character.test.ts`
 
   Expected: FAIL porque o tipo/integração ainda não existe.
 
-- [ ] **Step 3: Implementar o mínimo**
+- [x] **Step 3: Implementar o mínimo**
 
   Adicionar `targetCharacter` opcional ao request e, no wrapper com sessão, inserir `createCharacterSavingThrowModifier({ character: request.targetCharacter, save: request.rule.save, session, participantId: request.targetId })` antes dos demais modificadores.
 
-- [ ] **Step 4: Confirmar GREEN**
+- [x] **Step 4: Confirmar GREEN**
 
   Run: `npm test -- --run src/modules/power-uses/domain/execute-power-saving-throw-character.test.ts`
 
   Expected: PASS; requests sem ficha continuam sem bônus implícito.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   ```bash
   git add src/modules/power-uses docs/superpowers/specs/2026-09-03-power-saving-character-integration-design.md docs/superpowers/plans/2026-09-03-power-saving-character-integration.md
@@ -76,17 +75,17 @@
 - Consumes: Task 1, gates e hash do commit.
 - Produces: ledger SDD e notas com a ordem dos modificadores, compatibilidade e limites.
 
-- [ ] **Step 1: Rodar gates completos**
+- [x] **Step 1: Rodar gates completos**
 
   Run: `npm test -- --run && npm run type && npm run lint && npm run build && git diff --check`
 
   Expected: suíte verde; somente warnings preexistentes conhecidos podem permanecer.
 
-- [ ] **Step 2: Registrar ledger e atualizar Obsidian**
+- [x] **Step 2: Registrar ledger e atualizar Obsidian**
 
   Documentar RED/GREEN, validação, regra primária, commits e próxima lacuna sem inventar integração de UI.
 
-- [ ] **Step 3: Commit e push**
+- [x] **Step 3: Commit e push**
 
   ```bash
   git add -f .superpowers/sdd/2026-09-03-power-saving-character-integration/progress.md
@@ -94,7 +93,7 @@
   git push origin release/general
   ```
 
-- [ ] **Step 4: Verificar publicação**
+- [x] **Step 4: Verificar publicação**
 
   Run: `git status --short && git log -3 --oneline`
 
