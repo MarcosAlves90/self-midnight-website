@@ -966,4 +966,19 @@ describe("executePowerAttackWithDamageResistance", () => {
       afterAnotherParticipantTurn.actionsByParticipant,
     );
   });
+
+  it("uses an explicit reduced rank for a secondary resistance", () => {
+    const result = executeSecondaryPowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      { ...secondaryRequest(), damageRank: 2 },
+      vi.fn(() => 20),
+    );
+
+    expect(result.resistance?.request.difficulty).toEqual({
+      label: "CD de Resistência",
+      value: 17,
+      kind: "cd",
+    });
+  });
 });
