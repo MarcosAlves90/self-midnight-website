@@ -56,6 +56,12 @@ import {
   type SecondaryWeakenRequest,
 } from "../../power-uses/domain/execute-secondary-power-attack-weaken";
 import {
+  consumeSecondaryEffectSchedules,
+  enqueueSecondaryEffectSchedules,
+  type SecondaryEffectSchedule,
+  type SecondaryEffectScheduleState,
+} from "../../power-uses/domain/secondary-effect-schedule";
+import {
   advanceSessionTurnDurations,
   advanceSessionDurations,
   applySessionEvent,
@@ -99,6 +105,8 @@ export interface AdvanceEncounterTurnOptions {
     Record<string, readonly SecondaryWeakenRequest[]>
   >;
   rollSecondaryWeaken?: (request: SecondaryWeakenRequest) => number;
+  secondaryEffectSchedule?: SecondaryEffectScheduleState;
+  secondaryEffectSchedules?: readonly SecondaryEffectSchedule[];
   homingPowerAttacks?: Readonly<
     Record<string, readonly PowerHomingAttackRequest[]>
   >;
@@ -127,6 +135,7 @@ export interface AdvanceEncounterTurnResult {
   secondaryDamageResistances: readonly SecondaryPowerAttackWithDamageResistanceResult[];
   secondaryAfflictionResistances: readonly SecondaryPowerAttackWithAfflictionResult[];
   secondaryWeakenResistances: readonly SecondaryPowerAttackWithWeakenResult[];
+  secondaryEffectSchedule: SecondaryEffectScheduleState;
   homingPowerAttacks: readonly PowerAttackUseResult[];
   homingDamageResistances: readonly PowerAttackWithDamageResistanceResult[];
   homingWeakens: readonly PowerAttackWithWeakenResult[];
@@ -508,9 +517,7 @@ function validateOptions(
         );
       }
       if (!Object.prototype.hasOwnProperty.call(request, "initialTurnKey")) {
-        throw new Error(
-          "secondary weaken initial turn key must be provided",
-        );
+        throw new Error("secondary weaken initial turn key must be provided");
       }
       assertNonEmpty(
         request.initialTurnKey,
@@ -872,6 +879,10 @@ export function advanceEncounterTurn(
   options?: AdvanceEncounterTurnOptions,
 ): AdvanceEncounterTurnResult {
   validateOptions(encounter, session, options);
+  const queuedSecondaryEffectSchedule = enqueueSecondaryEffectSchedules(
+    options?.secondaryEffectSchedule ?? { pending: [] },
+    options?.secondaryEffectSchedules ?? [],
+  );
   const encounterTransition = applyEncounterEvent(encounter, {
     type: "advance-turn",
   });
@@ -883,6 +894,14 @@ export function advanceEncounterTurn(
   }
 
   const endingParticipantId = encounter.activeParticipantId;
+  const secondaryEffectConsumption =
+    endingParticipantId === null
+      ? { due: [], state: queuedSecondaryEffectSchedule }
+      : consumeSecondaryEffectSchedules(
+          queuedSecondaryEffectSchedule,
+          `${encounter.round}:${endingParticipantId}`,
+        );
+  let secondaryEffectSchedule = secondaryEffectConsumption.state;
   let nextSession =
     endingParticipantId === null
       ? session
@@ -1009,8 +1028,7 @@ export function advanceEncounterTurn(
     }
   }
 
-  const secondaryWeakenResistances: SecondaryPowerAttackWithWeakenResult[] =
-    [];
+  const secondaryWeakenResistances: SecondaryPowerAttackWithWeakenResult[] = [];
   if (endingParticipantId !== null) {
     const rollSecondaryWeaken = options?.rollSecondaryWeaken;
     for (const request of options?.secondaryWeakenResistances?.[
@@ -1025,6 +1043,52 @@ export function advanceEncounterTurn(
       );
       nextSession = result.session;
       secondaryWeakenResistances.push(result);
+    }
+  }
+
+  for (const scheduled of secondaryEffectConsumption.due) {
+    switch (scheduled.kind) {
+      case "damage": {
+        const rollSecondaryDamageResistance =
+          options?.rollSecondaryDamageResistance;
+        const result = executeSecondaryPowerAttackWithDamageResistance(
+          nextEncounter,
+          nextSession,
+          scheduled.request,
+          rollSecondaryDamageResistance === undefined
+            ? undefined
+            : () => rollSecondaryDamageResistance(scheduled.request),
+        );
+        nextSession = result.session;
+        secondaryDamageResistances.push(result);
+        break;
+      }
+      case "affliction": {
+        const rollSecondaryAffliction = options?.rollSecondaryAffliction;
+        const result = executeSecondaryPowerAttackWithAffliction(
+          nextSession,
+          scheduled.request,
+          rollSecondaryAffliction === undefined
+            ? undefined
+            : () => rollSecondaryAffliction(scheduled.request),
+        );
+        nextSession = result.session;
+        secondaryAfflictionResistances.push(result);
+        break;
+      }
+      case "weaken": {
+        const rollSecondaryWeaken = options?.rollSecondaryWeaken;
+        const result = executeSecondaryPowerAttackWithWeaken(
+          nextSession,
+          scheduled.request,
+          rollSecondaryWeaken === undefined
+            ? undefined
+            : () => rollSecondaryWeaken(scheduled.request),
+        );
+        nextSession = result.session;
+        secondaryWeakenResistances.push(result);
+        break;
+      }
     }
   }
 
@@ -1113,6 +1177,7 @@ export function advanceEncounterTurn(
     secondaryDamageResistances,
     secondaryAfflictionResistances,
     secondaryWeakenResistances,
+    secondaryEffectSchedule,
     homingPowerAttacks,
     homingDamageResistances,
     homingWeakens,

@@ -17,6 +17,10 @@ import type { SecondaryWeakenRequest } from "../../power-uses/domain/execute-sec
 import type { PowerHomingWeakenRequest } from "../../power-uses/domain/execute-power-attack-weaken";
 import type { ProgressivePowerWeakenRequest } from "../../power-uses/domain/execute-power-attack-weaken";
 import type { ProgressiveSimultaneousPowerWeakenRequest } from "../../power-uses/domain/execute-progressive-simultaneous-weaken";
+import {
+  createSecondaryEffectSchedule,
+  type SecondaryEffectScheduleState,
+} from "../../power-uses/domain/secondary-effect-schedule";
 import { applySessionEvent, createSessionState } from "../../session-state";
 import { advanceEncounterTurn } from "./advance-encounter-turn";
 
@@ -650,6 +654,82 @@ describe("advanceEncounterTurn", () => {
     ]);
     expect(roller).toHaveBeenCalledTimes(1);
     expect(result.encounter.actionsByParticipant).toEqual(actionBudgets);
+  });
+
+  it("consumes queued Secondary Effects exactly at their due turn", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithParticipants();
+    const schedule = createSecondaryEffectSchedule(
+      "weaken",
+      secondaryWeakenRequest(),
+    );
+    const roller = vi.fn(() => 1);
+    const initialState: SecondaryEffectScheduleState = { pending: [] };
+
+    const toBob = advanceEncounterTurn(encounter, session, {
+      secondaryEffectSchedule: initialState,
+      secondaryEffectSchedules: [schedule],
+      rollSecondaryWeaken: roller,
+    } as never);
+    const toAlice = advanceEncounterTurn(toBob.encounter, toBob.session, {
+      secondaryEffectSchedule: toBob.secondaryEffectSchedule,
+      rollSecondaryWeaken: roller,
+    } as never);
+
+    expect(toBob.secondaryWeakenResistances).toEqual([]);
+    expect(toAlice.secondaryWeakenResistances).toEqual([]);
+    expect(toAlice.secondaryEffectSchedule.pending).toEqual([schedule]);
+
+    const due = advanceEncounterTurn(toAlice.encounter, toAlice.session, {
+      secondaryEffectSchedule: toAlice.secondaryEffectSchedule,
+      rollSecondaryWeaken: roller,
+    } as never);
+
+    expect(due.secondaryWeakenResistances).toHaveLength(1);
+    expect(due.secondaryEffectSchedule.pending).toEqual([]);
+    expect(roller).toHaveBeenCalledTimes(1);
+
+    const replay = advanceEncounterTurn(due.encounter, due.session, {
+      secondaryEffectSchedule: due.secondaryEffectSchedule,
+      rollSecondaryWeaken: roller,
+    } as never);
+
+    expect(replay.secondaryWeakenResistances).toEqual([]);
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
+  it("dispatches each queued Secondary Effect kind at the due turn", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithParticipants();
+    const schedules = [
+      createSecondaryEffectSchedule(
+        "damage",
+        secondaryDamageResistanceRequest(),
+      ),
+      createSecondaryEffectSchedule("affliction", secondaryAfflictionRequest()),
+    ];
+    const roller = vi.fn(() => 20);
+
+    const toBob = advanceEncounterTurn(encounter, session, {
+      secondaryEffectSchedules: schedules,
+      rollSecondaryDamageResistance: roller,
+      rollSecondaryAffliction: roller,
+    } as never);
+    const toAlice = advanceEncounterTurn(toBob.encounter, toBob.session, {
+      secondaryEffectSchedule: toBob.secondaryEffectSchedule,
+      rollSecondaryDamageResistance: roller,
+      rollSecondaryAffliction: roller,
+    } as never);
+    const due = advanceEncounterTurn(toAlice.encounter, toAlice.session, {
+      secondaryEffectSchedule: toAlice.secondaryEffectSchedule,
+      rollSecondaryDamageResistance: roller,
+      rollSecondaryAffliction: roller,
+    } as never);
+
+    expect(due.secondaryDamageResistances).toHaveLength(1);
+    expect(due.secondaryAfflictionResistances).toHaveLength(1);
+    expect(due.secondaryEffectSchedule.pending).toEqual([]);
+    expect(roller).toHaveBeenCalledTimes(2);
   });
 
   it("applies pending fatigue at the participant's next turn", () => {
