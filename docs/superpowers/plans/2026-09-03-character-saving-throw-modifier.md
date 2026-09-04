@@ -35,27 +35,27 @@
 - Consumes: `SavingThrowKind`, `CharacterDocument`-like data, `SessionState` e `projectCharacterDefenses`.
 - Produces: `CharacterSavingThrowModifierRequest` e `createCharacterSavingThrowModifier`.
 
-- [ ] **Step 1: Escrever teste vermelho**
+- [x] **Step 1: Escrever teste vermelho**
 
   Testar Fortitude/Resistência/Vontade, uso do modificador no `resolveSavingThrow`, perda de Vigor e rejeição de save/par inválido.
 
-- [ ] **Step 2: Confirmar RED**
+- [x] **Step 2: Confirmar RED**
 
   Run: `npm test -- --run src/modules/combat-resolution/domain/create-character-saving-throw-modifier.test.ts`
 
   Expected: FAIL porque a fábrica ainda não existe.
 
-- [ ] **Step 3: Implementar o mínimo**
+- [x] **Step 3: Implementar o mínimo**
 
   Validar o tipo, projetar as defesas, selecionar o campo correspondente e retornar `{ label, value }`.
 
-- [ ] **Step 4: Confirmar GREEN**
+- [x] **Step 4: Confirmar GREEN**
 
   Run: `npm test -- --run src/modules/combat-resolution/domain/create-character-saving-throw-modifier.test.ts`
 
   Expected: PASS em todos os casos.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   ```bash
   git add src/modules/combat-resolution docs/superpowers/specs/2026-09-03-character-saving-throw-modifier-design.md docs/superpowers/plans/2026-09-03-character-saving-throw-modifier.md
@@ -79,21 +79,21 @@
 - Consumes: resultado da Task 1, gates e hash do commit.
 - Produces: ledger SDD e notas Obsidian com a distinção bônus/CD documentada.
 
-- [ ] **Step 1: Rodar gates completos**
+- [x] **Step 1: Rodar gates completos**
 
   Run: `npm test -- --run && npm run type && npm run lint && npm run build && git diff --check`
 
   Expected: suíte verde; apenas os quatro warnings preexistentes conhecidos e o warning conhecido de edge runtime podem permanecer.
 
-- [ ] **Step 2: Registrar o ledger**
+- [x] **Step 2: Registrar o ledger**
 
   Documentar RED/GREEN, contagem, gates, contrato mínimo e limites.
 
-- [ ] **Step 3: Atualizar o Obsidian**
+- [x] **Step 3: Atualizar o Obsidian**
 
   Registrar a regra das páginas 15/109–110, a fábrica publicada, os links e a próxima lacuna.
 
-- [ ] **Step 4: Commit e push**
+- [x] **Step 4: Commit e push**
 
   ```bash
   git add -f .superpowers/sdd/2026-09-03-character-saving-throw-modifier/progress.md
@@ -101,7 +101,7 @@
   git push origin release/general
   ```
 
-- [ ] **Step 5: Verificar publicação**
+- [x] **Step 5: Verificar publicação**
 
   Run: `git status --short && git log -3 --oneline && git ls-remote origin refs/heads/release/general`
 
