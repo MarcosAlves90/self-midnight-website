@@ -26,6 +26,11 @@ import {
   type ProgressiveSimultaneousPowerWeakenResult,
 } from "../../power-uses/domain/execute-progressive-simultaneous-weaken";
 import {
+  executeHomingPowerAttack,
+  type PowerAttackUseResult,
+  type PowerHomingAttackRequest,
+} from "../../power-uses/domain/execute-power-attack";
+import {
   executeSecondaryPowerAttackWithDamageResistance,
   type SecondaryPowerAttackWithDamageResistanceResult,
 } from "../../power-uses/domain/execute-secondary-power-attack-damage-resistance";
@@ -66,6 +71,10 @@ export interface AdvanceEncounterTurnOptions {
   rollSecondaryDamageResistance?: (
     request: SecondaryDamageResistanceRequest,
   ) => number;
+  homingPowerAttacks?: Readonly<
+    Record<string, readonly PowerHomingAttackRequest[]>
+  >;
+  rollHomingPowerAttack?: (request: PowerHomingAttackRequest) => number;
 }
 
 export interface AdvanceEncounterTurnResult {
@@ -80,6 +89,7 @@ export interface AdvanceEncounterTurnResult {
   progressiveSimultaneousWeakenSaves: readonly ProgressiveSimultaneousPowerWeakenResult[];
   afflictionRecoverySaves: readonly AfflictionRecoverySaveResult[];
   secondaryDamageResistances: readonly SecondaryPowerAttackWithDamageResistanceResult[];
+  homingPowerAttacks: readonly PowerAttackUseResult[];
 }
 
 function getPendingFatigue(
@@ -191,6 +201,20 @@ function validateOptions(
     typeof options.rollSecondaryDamageResistance !== "function"
   ) {
     throw new Error("secondary damage resistance roller must be a function");
+  }
+  if (
+    options.homingPowerAttacks !== undefined &&
+    (typeof options.homingPowerAttacks !== "object" ||
+      options.homingPowerAttacks === null ||
+      Array.isArray(options.homingPowerAttacks))
+  ) {
+    throw new Error("homing attack schedule must be an object");
+  }
+  if (
+    options.rollHomingPowerAttack !== undefined &&
+    typeof options.rollHomingPowerAttack !== "function"
+  ) {
+    throw new Error("homing attack roller must be a function");
   }
 
   for (const [participantId, modifiers] of Object.entries(
@@ -327,6 +351,57 @@ function validateOptions(
         request.initialTurnKey,
         "secondary damage resistance initial turn key must not be empty",
       );
+    }
+  }
+
+  for (const [participantId, requests] of Object.entries(
+    options.homingPowerAttacks ?? {},
+  )) {
+    assertNonEmpty(
+      participantId,
+      "homing scheduled participant id must not be empty",
+    );
+    if (!Array.isArray(requests)) {
+      throw new Error("homing attack requests must be a list");
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        encounter.participants,
+        participantId,
+      )
+    ) {
+      throw new Error("homing scheduled participant must exist in encounter");
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(session.participants, participantId)
+    ) {
+      throw new Error("homing scheduled participant must exist in session");
+    }
+    for (const request of requests) {
+      if (typeof request !== "object" || request === null) {
+        throw new Error("homing attack request must be an object");
+      }
+      if (
+        typeof request.use !== "object" ||
+        request.use === null ||
+        request.use.actorId !== participantId
+      ) {
+        throw new Error(
+          "homing attack schedule actor must match participant key",
+        );
+      }
+      assertNonEmpty(
+        request.nextTurnKey,
+        "homing scheduled next turn key must not be empty",
+      );
+      if (
+        !Number.isInteger(request.attemptsRemaining) ||
+        request.attemptsRemaining <= 0
+      ) {
+        throw new Error(
+          "homing scheduled attempts remaining must be a positive integer",
+        );
+      }
     }
   }
 
@@ -519,7 +594,7 @@ export function advanceEncounterTurn(
   const encounterTransition = applyEncounterEvent(encounter, {
     type: "advance-turn",
   });
-  const nextEncounter = encounterTransition.state;
+  let nextEncounter = encounterTransition.state;
   const activeParticipantId = nextEncounter.activeParticipantId;
 
   if (activeParticipantId === null) {
@@ -543,6 +618,22 @@ export function advanceEncounterTurn(
   const roundAdvanced = nextEncounter.round > encounter.round;
   if (roundAdvanced) {
     nextSession = advanceSessionDurations(nextSession);
+  }
+
+  const homingPowerAttacks: PowerAttackUseResult[] = [];
+  const rollHomingPowerAttack = options?.rollHomingPowerAttack;
+  for (const request of options?.homingPowerAttacks?.[activeParticipantId] ??
+    []) {
+    const result = executeHomingPowerAttack(
+      nextEncounter,
+      request,
+      rollHomingPowerAttack === undefined
+        ? undefined
+        : () => rollHomingPowerAttack(request),
+      nextSession,
+    );
+    nextEncounter = result.execution.encounter;
+    homingPowerAttacks.push(result);
   }
 
   const afflictionRecoverySaves: AfflictionRecoverySaveResult[] = [];
@@ -667,5 +758,6 @@ export function advanceEncounterTurn(
     progressiveSimultaneousWeakenSaves,
     afflictionRecoverySaves,
     secondaryDamageResistances,
+    homingPowerAttacks,
   };
 }

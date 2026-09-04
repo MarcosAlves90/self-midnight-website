@@ -1,8 +1,12 @@
-export { executePowerAttack } from "./domain/execute-power-attack";
+export {
+  executeHomingPowerAttack,
+  executePowerAttack,
+} from "./domain/execute-power-attack";
 export type {
   PowerAttackRule,
   PowerAttackUseRequest,
   PowerAttackUseResult,
+  PowerHomingAttackRequest,
 } from "./domain/execute-power-attack";
 export {
   executePowerAttackWithConsequence,

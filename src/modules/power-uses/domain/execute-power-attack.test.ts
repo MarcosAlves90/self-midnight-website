@@ -9,6 +9,7 @@ import type { Effect, Power } from "../../powers";
 import { applySessionEvent, createSessionState } from "../../session-state";
 import {
   executePowerAttack,
+  executeHomingPowerAttack,
   type PowerAttackUseRequest,
 } from "./execute-power-attack";
 
@@ -43,6 +44,33 @@ const reactionPower: Power = {
       },
     },
   },
+};
+
+const homingPower: Power = {
+  ...power,
+  id: "homing-power-1",
+  effects: [
+    {
+      ...effect,
+      id: "ranged-strike-1",
+      range: "distancia",
+    },
+  ],
+  modifiers: [
+    {
+      id: "homing-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Ganha tentativas adicionais de ataque.",
+      },
+      options: { rank: 2 },
+    },
+  ],
 };
 
 function createStartedEncounter(): EncounterState {
@@ -82,7 +110,79 @@ function useRequest(
   };
 }
 
+function homingRequest(
+  overrides: Partial<PowerAttackUseRequest> = {},
+): PowerAttackUseRequest {
+  return {
+    power: homingPower,
+    actorId: "hero-1",
+    targetId: "villain-1",
+    rule: { effectId: "ranged-strike-1", actionType: "standard" },
+    modifiers: [{ label: "Ataque", value: 2 }],
+    targetDefense: { label: "Esquiva", value: 15, kind: "defesa" },
+    ...overrides,
+  };
+}
+
 describe("power attack use", () => {
+  it("returns bounded Homing retries after a ranged attack misses", () => {
+    const result = executePowerAttack(
+      createStartedEncounter(),
+      homingRequest(),
+      () => 1,
+    );
+
+    expect(result.homing).toMatchObject({
+      attemptsRemaining: 2,
+      nextTurnKey: "2:hero-1",
+      use: homingRequest(),
+    });
+  });
+
+  it("retries Homing only at the requested next turn and spends a free action", () => {
+    let encounter = createStartedEncounter();
+    encounter = applyEncounterEvent(encounter, { type: "advance-turn" }).state;
+    encounter = applyEncounterEvent(encounter, { type: "advance-turn" }).state;
+    const retry = {
+      use: homingRequest(),
+      attemptsRemaining: 2,
+      nextTurnKey: "2:hero-1",
+    };
+
+    const result = executeHomingPowerAttack(encounter, retry, () => 1);
+
+    expect(result.execution.action).toEqual({
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "free",
+    });
+    expect(result.homing).toMatchObject({
+      attemptsRemaining: 1,
+      nextTurnKey: "3:hero-1",
+    });
+    expect(result.execution.encounter.actionsByParticipant["hero-1"]).toEqual({
+      standard: 1,
+      move: 1,
+      free: 1,
+    });
+  });
+
+  it("rejects Homing on a non-ranged effect before rolling", () => {
+    const rollD20 = vi.fn(() => 1);
+
+    expect(() =>
+      executePowerAttack(
+        createStartedEncounter(),
+        useRequest({
+          power: { ...homingPower, effects: [effect] },
+          rule: { effectId: "strike-1", actionType: "standard" },
+        }),
+        rollD20,
+      ),
+    ).toThrow("homing requires distance range");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
   it("forwards session restrictions to the attack action engine", () => {
     const session = applySessionEvent(createSessionState(), {
       type: "apply-condition",

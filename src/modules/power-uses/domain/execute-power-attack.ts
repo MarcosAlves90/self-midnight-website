@@ -14,6 +14,7 @@ import type {
   EncounterState,
 } from "../../encounter-state";
 import {
+  countModifierApplications,
   getPowerEffectProfile,
   type Power,
   type PowerEffectProfile,
@@ -39,13 +40,22 @@ export interface PowerAttackUseRequest {
   targetDefense: AttackTarget;
 }
 
+export interface PowerHomingAttackRequest {
+  use: PowerAttackUseRequest;
+  attemptsRemaining: number;
+  nextTurnKey: string;
+}
+
 export interface PowerAttackUseResult {
   request: PowerAttackUseRequest;
   powerId: string;
   effectId: string;
   effect: PowerEffectProfile;
   execution: AttackExecutionResult;
+  homing?: PowerHomingAttackRequest;
 }
+
+const HOMING_MODIFIER_ID = "teleguiado";
 
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
@@ -118,6 +128,86 @@ function validateRequest(request: PowerAttackUseRequest): void {
   }
 }
 
+function getHomingApplications(request: PowerAttackUseRequest): number {
+  return countModifierApplications(
+    request.power.modifiers,
+    request.rule.effectId,
+    HOMING_MODIFIER_ID,
+  );
+}
+
+function validateHomingRange(
+  request: PowerAttackUseRequest,
+  effect: PowerEffectProfile,
+): number {
+  const applications = getHomingApplications(request);
+  if (applications > 0 && effect.range !== "distancia") {
+    throw new Error("homing requires distance range");
+  }
+  return applications;
+}
+
+function getCurrentTurnKey(encounter: EncounterState): string {
+  if (encounter.activeParticipantId === null) {
+    throw new Error("homing requires an active encounter turn");
+  }
+  return `${encounter.round}:${encounter.activeParticipantId}`;
+}
+
+function getNextTurnKey(
+  encounter: EncounterState,
+  participantId: string,
+): string {
+  const activeParticipantId = encounter.activeParticipantId;
+  if (activeParticipantId === null) {
+    throw new Error("homing requires an active encounter turn");
+  }
+  const participantIndex = encounter.initiativeOrder.indexOf(participantId);
+  const activeIndex = encounter.initiativeOrder.indexOf(activeParticipantId);
+  if (participantIndex < 0 || activeIndex < 0) {
+    throw new Error("homing participant must be in encounter initiative");
+  }
+  const round =
+    participantIndex > activeIndex ? encounter.round : encounter.round + 1;
+  return `${round}:${participantId}`;
+}
+
+function createHomingRetry(
+  request: PowerAttackUseRequest,
+  execution: AttackExecutionResult,
+  attemptsRemaining: number,
+): PowerHomingAttackRequest | undefined {
+  if (attemptsRemaining === 0 || execution.resolution.outcome !== "miss") {
+    return undefined;
+  }
+  return {
+    use: request,
+    attemptsRemaining,
+    nextTurnKey: getNextTurnKey(execution.encounter, request.actorId),
+  };
+}
+
+function validateHomingRequest(request: PowerHomingAttackRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("homing attack request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["use", "attemptsRemaining", "nextTurnKey"],
+    "homing attack request fields must be own properties",
+  );
+  if (typeof request.use !== "object" || request.use === null) {
+    throw new Error("homing attack use must be an object");
+  }
+  if (
+    !Number.isInteger(request.attemptsRemaining) ||
+    request.attemptsRemaining <= 0
+  ) {
+    throw new Error("homing attempts remaining must be a positive integer");
+  }
+  assertNonEmpty(request.nextTurnKey, "homing next turn key must not be empty");
+}
+
 export function executePowerAttack(
   encounter: EncounterState,
   request: PowerAttackUseRequest,
@@ -126,6 +216,7 @@ export function executePowerAttack(
 ): PowerAttackUseResult {
   validateRequest(request);
   const effect = getPowerEffectProfile(request.power, request.rule.effectId);
+  const homingApplications = validateHomingRange(request, effect);
   if (request.rule.actionType === "reaction") {
     assertPowerReactionTriggerMatches(effect, request.rule.reactionTrigger);
   }
@@ -156,11 +247,59 @@ export function executePowerAttack(
     session,
   );
 
+  const homing = createHomingRetry(request, execution, homingApplications);
   return {
     request,
     powerId: request.power.id,
     effectId: request.rule.effectId,
     effect,
     execution,
+    ...(homing === undefined ? {} : { homing }),
+  };
+}
+
+export function executeHomingPowerAttack(
+  encounter: EncounterState,
+  request: PowerHomingAttackRequest,
+  rollD20?: D20Roller,
+  session?: SessionState,
+): PowerAttackUseResult {
+  validateHomingRequest(request);
+  if (encounter.activeParticipantId !== request.use.actorId) {
+    throw new Error("homing retry actor must be the active participant");
+  }
+  if (request.nextTurnKey !== getCurrentTurnKey(encounter)) {
+    throw new Error("homing retry turn key does not match encounter turn");
+  }
+
+  const configuredAttempts = getHomingApplications(request.use);
+  if (configuredAttempts === 0) {
+    throw new Error("homing retry requires teleguiado modifier");
+  }
+  if (request.attemptsRemaining > configuredAttempts) {
+    throw new Error("homing attempts remaining exceed configured applications");
+  }
+
+  const retryUse: PowerAttackUseRequest = {
+    ...request.use,
+    rule: { ...request.use.rule, actionType: "free" },
+  };
+  const result = executePowerAttack(encounter, retryUse, rollD20, session);
+  const attemptsRemaining = request.attemptsRemaining - 1;
+  if (
+    attemptsRemaining === 0 ||
+    result.execution.resolution.outcome !== "miss"
+  ) {
+    const { homing: _ignored, ...withoutHoming } = result;
+    return withoutHoming;
+  }
+
+  return {
+    ...result,
+    homing: {
+      use: retryUse,
+      attemptsRemaining,
+      nextTurnKey: getNextTurnKey(result.execution.encounter, retryUse.actorId),
+    },
   };
 }

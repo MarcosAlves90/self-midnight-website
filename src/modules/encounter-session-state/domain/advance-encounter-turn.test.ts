@@ -9,6 +9,7 @@ import type {
   AfflictionRecoverySaveRequest,
   ProgressiveAfflictionSaveRequest,
 } from "../../power-uses/domain/execute-power-saving-affliction";
+import type { PowerHomingAttackRequest } from "../../power-uses/domain/execute-power-attack";
 import type { ProgressivePowerWeakenRequest } from "../../power-uses/domain/execute-power-attack-weaken";
 import type { ProgressiveSimultaneousPowerWeakenRequest } from "../../power-uses/domain/execute-progressive-simultaneous-weaken";
 import { applySessionEvent, createSessionState } from "../../session-state";
@@ -160,6 +161,39 @@ const progressiveSimultaneousWeakenPower: Power = {
   ],
 };
 
+const homingPower: Power = {
+  id: "homing-power-1",
+  name: "Rajada teleguiada",
+  effects: [
+    {
+      id: "ranged-strike-1",
+      name: "Rajada",
+      baseCost: 1,
+      description: "Ataque à distância.",
+      category: "ataque",
+      action: "padrao",
+      range: "distancia",
+      duration: "instantaneo",
+    },
+  ],
+  rank: 5,
+  descriptors: [],
+  modifiers: [
+    {
+      id: "homing-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no próximo turno.",
+      },
+    },
+  ],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -191,6 +225,18 @@ function createSessionWithExtraEffort() {
     turnKey: "round-1:alice",
     benefit: "bonus",
   }).state;
+}
+
+function createSessionWithParticipants() {
+  let session = createSessionState();
+  for (const participantId of ["alice", "bob"]) {
+    session = applySessionEvent(session, {
+      type: "register-participant",
+      participantId,
+      kind: "character",
+    }).state;
+  }
+  return session;
 }
 
 function createSessionWithMoribundParticipants() {
@@ -264,6 +310,21 @@ function createSessionWithProgressiveSimultaneousWeaken() {
     }).state;
   }
   return session;
+}
+
+function homingRequest(): PowerHomingAttackRequest {
+  return {
+    use: {
+      power: homingPower,
+      actorId: "bob",
+      targetId: "alice",
+      rule: { effectId: "ranged-strike-1", actionType: "standard" },
+      modifiers: [],
+      targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+    },
+    attemptsRemaining: 1,
+    nextTurnKey: "1:bob",
+  };
 }
 
 function progressiveAfflictionRequest(): ProgressiveAfflictionSaveRequest {
@@ -732,5 +793,31 @@ describe("advanceEncounterTurn", () => {
       }),
     ).toThrow("affliction recovery schedule target must match participant key");
     expect(encounter).toEqual(before);
+  });
+
+  it("runs a scheduled Homing retry at the actor's next turn using only a free action", () => {
+    const roller = vi.fn(() => 15);
+    const result = advanceEncounterTurn(
+      createStartedEncounter(),
+      createSessionWithParticipants(),
+      {
+        homingPowerAttacks: { bob: [homingRequest()] },
+        rollHomingPowerAttack: roller,
+      },
+    );
+
+    expect(result.activeParticipantId).toBe("bob");
+    expect(result.homingPowerAttacks).toHaveLength(1);
+    expect(result.homingPowerAttacks[0].execution.action).toEqual({
+      type: "spend-action",
+      participantId: "bob",
+      actionType: "free",
+    });
+    expect(roller).toHaveBeenCalledWith(homingRequest());
+    expect(result.encounter.actionsByParticipant.bob).toEqual({
+      standard: 1,
+      move: 1,
+      free: 1,
+    });
   });
 });
