@@ -4,6 +4,10 @@ import {
   type EncounterEvent,
   type EncounterState,
 } from "../../encounter-state";
+import {
+  getSessionActionRestriction,
+  type SessionState,
+} from "../../session-state";
 
 const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
@@ -42,8 +46,16 @@ export function consumeEncounterAction(
   encounter: EncounterState,
   participantId: string,
   actionType: EncounterActionType,
+  session?: SessionState,
 ): { encounter: EncounterState; action: EncounterEvent } {
   validateEncounterActionType(actionType, "encounter action type is invalid");
+  if (
+    session !== undefined &&
+    getSessionActionRestriction(session, participantId) === "dazed" &&
+    (actionType === "move" || actionType === "full")
+  ) {
+    throw new Error("dazed participant cannot take move or full action");
+  }
   const action: EncounterEvent = {
     type: "spend-action",
     participantId,

@@ -12,6 +12,7 @@ import {
   type DefenselessAttackResolution,
 } from "../../combat-resolution";
 import type { D20Roller } from "../../check-resolution";
+import type { SessionState } from "../../session-state";
 import {
   consumeEncounterAction,
   validateTurnActionType,
@@ -80,6 +81,7 @@ export function executeAttack(
   encounter: EncounterState,
   request: AttackExecutionRequest,
   rollD20?: D20Roller,
+  session?: SessionState,
 ): AttackExecutionResult {
   validateRequest(request);
   const targetDefense = request.attack.targetDefense;
@@ -102,6 +104,7 @@ export function executeAttack(
     encounter,
     request.attack.attackerId,
     request.actionType,
+    session,
   );
 
   return {

@@ -1,5 +1,10 @@
 import type { D20Roller } from "../../check-resolution";
-import type { EncounterActionType, EncounterEvent, EncounterState } from "../../encounter-state";
+import type { SessionState } from "../../session-state";
+import type {
+  EncounterActionType,
+  EncounterEvent,
+  EncounterState,
+} from "../../encounter-state";
 import {
   resolveSavingThrow,
   type SavingThrowRequest,
@@ -27,7 +32,9 @@ function assertOwnProperties(
   fields: readonly string[],
   message: string,
 ): void {
-  if (fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))) {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
     throw new Error(message);
   }
 }
@@ -51,6 +58,7 @@ export function executeSavingThrow(
   encounter: EncounterState,
   request: SavingThrowExecutionRequest,
   rollD20?: D20Roller,
+  session?: SessionState,
 ): SavingThrowExecutionResult {
   validateRequest(request);
   const resolution = resolveSavingThrow(request.savingThrow, rollD20);
@@ -58,6 +66,7 @@ export function executeSavingThrow(
     encounter,
     request.savingThrow.attackerId,
     request.actionType,
+    session,
   );
 
   return {

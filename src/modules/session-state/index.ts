@@ -10,6 +10,7 @@ export {
   getWeakenedTraitPoints,
   recoverSessionState,
 } from "./domain/session-state";
+export { getSessionActionRestriction } from "./domain/session-action-restriction";
 export type { CheckKind } from "../check-resolution";
 export type {
   ConditionDuration,
@@ -24,3 +25,4 @@ export type {
   TemporaryModifier,
   WeakenedTrait,
 } from "./domain/types";
+export type { SessionActionRestriction } from "./domain/session-action-restriction";

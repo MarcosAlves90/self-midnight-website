@@ -6,6 +6,7 @@ import {
 } from "../../encounter-state";
 import type { EncounterState } from "../../encounter-state";
 import type { AttackRequest } from "../../combat-resolution";
+import { applySessionEvent, createSessionState } from "../../session-state";
 import { executeAttack, type AttackExecutionRequest } from "./execute-attack";
 
 const attack: AttackRequest = {
@@ -83,6 +84,54 @@ describe("attack action execution", () => {
       move: 0,
       free: 1,
     });
+  });
+
+  it("rejects a move action for a dazed participant before changing the budget", () => {
+    const encounter = createStartedEncounter();
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "dazed-1",
+        participantId: "hero-1",
+        conditionId: "tonto",
+        label: "Tonto",
+        components: ["action"],
+      },
+    }).state;
+    const before = structuredClone(encounter);
+
+    expect(() =>
+      executeAttack(
+        encounter,
+        executionRequest({ actionType: "move" }),
+        () => 15,
+        session,
+      ),
+    ).toThrow("dazed participant cannot take move or full action");
+    expect(encounter).toEqual(before);
+  });
+
+  it("allows a standard action for a dazed participant", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "dazed-1",
+        participantId: "hero-1",
+        conditionId: "tonto",
+        label: "Tonto",
+        components: ["action"],
+      },
+    }).state;
+
+    const result = executeAttack(
+      createStartedEncounter(),
+      executionRequest(),
+      () => 15,
+      session,
+    );
+
+    expect(result.resolution.outcome).toBe("hit");
+    expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
   });
 
   it("rejects an attack by a non-active participant without mutating the encounter", () => {
