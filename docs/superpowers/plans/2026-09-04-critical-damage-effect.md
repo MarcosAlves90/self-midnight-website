@@ -24,6 +24,6 @@ com +5 somente para ataques críticos.
 
 ## Task 3: Validação e documentação
 
-- [ ] Rodar suíte, typecheck, lint, build, Prettier e `git diff --check`.
-- [ ] Atualizar ledger SDD e as notas Obsidian.
-- [ ] Commitar com Conventional Commits e publicar em `origin/release/general`.
+- [x] Rodar suíte, typecheck, lint, build, Prettier e `git diff --check`.
+- [x] Atualizar ledger SDD e as notas Obsidian.
+- [x] Commitar com Conventional Commits e publicar em `origin/release/general`.
