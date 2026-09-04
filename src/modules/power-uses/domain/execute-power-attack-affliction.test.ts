@@ -6,10 +6,13 @@ import {
 } from "../../encounter-state";
 import { createSessionState } from "../../session-state";
 import type { Effect, Power } from "../../powers";
+import { executePowerAttack } from "./execute-power-attack";
 import {
   executePowerAttackWithAffliction,
+  resolvePowerAfflictionAfterHit,
   type PowerAttackWithAfflictionRequest,
 } from "./execute-power-attack-affliction";
+import { createAfflictionStages } from "./execute-power-saving-affliction";
 
 const effect: Effect = {
   id: "aflicao",
@@ -68,6 +71,33 @@ function request(): PowerAttackWithAfflictionRequest {
 }
 
 describe("executePowerAttackWithAffliction", () => {
+  it("exposes the post-hit pipeline for composed attack results", () => {
+    const use = request();
+    const attack = executePowerAttack(
+      createStartedEncounter(),
+      use.use,
+      () => 15,
+    );
+    const stagePlan = createAfflictionStages(
+      power,
+      "aflicao",
+      "villain-1",
+      "composed-1",
+    );
+
+    const result = resolvePowerAfflictionAfterHit({
+      attack,
+      request: use,
+      session: createSessionState(),
+      save: stagePlan.save,
+      stages: stagePlan.stages,
+      rollD20: () => 10,
+    });
+
+    expect(result.resistance.outcome).toBe("failed");
+    expect(result.application.stage?.condition.conditionId).toBe("atordoado");
+  });
+
   it("resolves attack and affliction resistance as one standard action", () => {
     const rollD20 = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(10);
 

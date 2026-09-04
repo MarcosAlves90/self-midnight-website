@@ -46,6 +46,29 @@ export interface PowerAttackWithAfflictionResult {
   events: readonly SessionEvent[];
 }
 
+export interface PowerAfflictionAttackContext {
+  powerId: string;
+  effectId: string;
+  effect: PowerAttackUseResult["effect"];
+  request: PowerAttackUseRequest;
+}
+
+export interface PowerAfflictionAfterHitRequest {
+  attack: PowerAfflictionAttackContext;
+  request: PowerAttackWithAfflictionRequest;
+  save: AfflictionResistance;
+  stages: readonly AfflictionStage[];
+  session: SessionState;
+  rollD20?: D20Roller;
+}
+
+export interface PowerAfflictionResolution {
+  resistance: SavingThrowResolution;
+  application: AfflictionStageResult;
+  session: SessionState;
+  events: readonly SessionEvent[];
+}
+
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error(message);
@@ -135,6 +158,47 @@ function createResistanceModifiers(
   };
 }
 
+export function resolvePowerAfflictionAfterHit(
+  input: PowerAfflictionAfterHitRequest,
+): PowerAfflictionResolution {
+  const { attack, request } = input;
+  const resistanceModifiers = createResistanceModifiers(
+    input.session,
+    request,
+    input.save,
+  );
+  const resistance = resolveSavingThrow(
+    {
+      attackerId: request.use.actorId,
+      targetId: request.use.targetId,
+      effectId: request.use.rule.effectId,
+      save: input.save,
+      modifiers: resistanceModifiers.modifiers,
+      difficulty: getPowerSavingThrowDifficulty(attack.effect.rank),
+    },
+    input.rollD20,
+  );
+  const application = applyAfflictionStage(
+    resistanceModifiers.state,
+    resistance,
+    input.stages,
+    {
+      cumulative: hasPowerModifier(
+        request.use.power,
+        request.use.rule.effectId,
+        "cumulativo",
+      ),
+    },
+  );
+
+  return {
+    resistance,
+    application,
+    session: application.state,
+    events: [...resistanceModifiers.events, ...application.events],
+  };
+}
+
 export function executePowerAttackWithAffliction(
   encounter: EncounterState,
   session: SessionState,
@@ -163,39 +227,23 @@ export function executePowerAttackWithAffliction(
     };
   }
 
-  const resistanceModifiers = createResistanceModifiers(session, request, save);
-  const resistance = resolveSavingThrow(
-    {
-      attackerId: request.use.actorId,
-      targetId: request.use.targetId,
-      effectId: request.use.rule.effectId,
-      save,
-      modifiers: resistanceModifiers.modifiers,
-      difficulty: getPowerSavingThrowDifficulty(attack.effect.rank),
-    },
-    rollD20,
-  );
-  const application = applyAfflictionStage(
-    resistanceModifiers.state,
-    resistance,
+  const resolution = resolvePowerAfflictionAfterHit({
+    attack,
+    request,
+    save,
     stages,
-    {
-      cumulative: hasPowerModifier(
-        request.use.power,
-        request.use.rule.effectId,
-        "cumulativo",
-      ),
-    },
-  );
+    session,
+    rollD20,
+  });
 
   return {
     request,
     attack,
-    resistance,
+    resistance: resolution.resistance,
     stages,
-    application,
+    application: resolution.application,
     encounter: attack.execution.encounter,
-    session: application.state,
-    events: [...resistanceModifiers.events, ...application.events],
+    session: resolution.session,
+    events: resolution.events,
   };
 }

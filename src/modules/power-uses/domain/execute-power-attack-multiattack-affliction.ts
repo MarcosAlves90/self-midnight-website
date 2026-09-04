@@ -1,0 +1,308 @@
+import type { CheckModifier, D20Roller } from "../../check-resolution";
+import type {
+  AfflictionStage,
+  AfflictionStageResult,
+} from "../../combat-consequences";
+import type {
+  CharacterSavingThrowModifierRequest,
+  SavingThrowResolution,
+} from "../../combat-resolution";
+import type { EncounterState } from "../../encounter-state";
+import {
+  countModifierApplications,
+  getPowerEffectProfile,
+  type Power,
+} from "../../powers";
+import type { SessionEvent, SessionState } from "../../session-state";
+import { createAfflictionStages } from "./execute-power-saving-affliction";
+import {
+  executePowerMultiattack,
+  type PowerMultiattackAttackResult,
+  type PowerMultiattackTarget,
+  type PowerMultiattackUseRequest,
+} from "./execute-power-attack-multiattack";
+import {
+  resolvePowerAfflictionAfterHit,
+  type PowerAfflictionAttackContext,
+  type PowerAttackWithAfflictionRequest,
+} from "./execute-power-attack-affliction";
+import { hasPowerModifier } from "./power-object-target";
+
+const PROGRESSIVE_MODIFIER_ID = "progressiva";
+const CONCENTRATION_MODIFIER_ID = "concentracao";
+
+export interface PowerMultiattackAfflictionTarget extends PowerMultiattackTarget {
+  resistanceModifiers: readonly CheckModifier[];
+  conditionInstanceIdPrefix: string;
+  targetCharacter?: CharacterSavingThrowModifierRequest["character"];
+}
+
+export interface PowerMultiattackAfflictionRequest extends Omit<
+  PowerMultiattackUseRequest,
+  "targets"
+> {
+  targets: readonly PowerMultiattackAfflictionTarget[];
+}
+
+export interface PowerMultiattackAfflictionTargetResult {
+  targetId: string;
+  attack: PowerMultiattackAttackResult;
+  resistance: SavingThrowResolution | null;
+  stages: readonly AfflictionStage[];
+  application: AfflictionStageResult | null;
+  events: readonly SessionEvent[];
+}
+
+export interface PowerMultiattackAfflictionResult {
+  request: PowerMultiattackAfflictionRequest;
+  attacks: readonly PowerMultiattackAfflictionTargetResult[];
+  encounter: EncounterState;
+  session: SessionState;
+  events: readonly SessionEvent[];
+  action: ReturnType<typeof executePowerMultiattack>["action"];
+}
+
+function assertNonEmpty(value: unknown, message: string): void {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+}
+
+function assertOwnProperties(
+  value: object,
+  fields: readonly string[],
+  message: string,
+): void {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
+    throw new Error(message);
+  }
+}
+
+function validateTarget(target: PowerMultiattackAfflictionTarget): void {
+  if (typeof target !== "object" || target === null) {
+    throw new Error("multiattack affliction target must be an object");
+  }
+  assertOwnProperties(
+    target,
+    [
+      "targetId",
+      "targetDefense",
+      "resistanceModifiers",
+      "conditionInstanceIdPrefix",
+    ],
+    "multiattack affliction target fields must be own properties",
+  );
+  if (
+    !Object.prototype.hasOwnProperty.call(target, "targetCharacter") &&
+    "targetCharacter" in target
+  ) {
+    throw new Error(
+      "multiattack affliction target fields must be own properties",
+    );
+  }
+  assertNonEmpty(
+    target.conditionInstanceIdPrefix,
+    "multiattack affliction condition instance id prefix must not be empty",
+  );
+  if (!Array.isArray(target.resistanceModifiers)) {
+    throw new Error(
+      "multiattack affliction resistance modifiers must be a list",
+    );
+  }
+  if (
+    target.targetCharacter !== undefined &&
+    (typeof target.targetCharacter !== "object" ||
+      target.targetCharacter === null)
+  ) {
+    throw new Error(
+      "multiattack affliction target character must be an object",
+    );
+  }
+}
+
+function validateRequest(request: PowerMultiattackAfflictionRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("multiattack affliction request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["power", "actorId", "rule", "modifiers", "targets"],
+    "multiattack affliction request fields must be own properties",
+  );
+  assertNonEmpty(
+    request.actorId,
+    "multiattack affliction actor id must not be empty",
+  );
+  if (typeof request.power !== "object" || request.power === null) {
+    throw new Error("multiattack affliction power must be an object");
+  }
+  if (!Array.isArray(request.power.modifiers)) {
+    throw new Error("multiattack affliction power modifiers must be a list");
+  }
+  if (!Array.isArray(request.modifiers)) {
+    throw new Error("multiattack affliction modifiers must be a list");
+  }
+  if (typeof request.rule !== "object" || request.rule === null) {
+    throw new Error("multiattack affliction rule must be an object");
+  }
+  if (!Array.isArray(request.targets) || request.targets.length < 2) {
+    throw new Error("multiattack affliction requires at least two targets");
+  }
+  const targetIds = new Set<string>();
+  for (const target of request.targets) {
+    validateTarget(target);
+    if (targetIds.has(target.targetId)) {
+      throw new Error("multiattack affliction target ids must be unique");
+    }
+    targetIds.add(target.targetId);
+  }
+  if (
+    countModifierApplications(
+      request.power.modifiers,
+      request.rule.effectId,
+      PROGRESSIVE_MODIFIER_ID,
+    ) > 0
+  ) {
+    throw new Error("multiattack affliction does not support progressive");
+  }
+  if (
+    hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      CONCENTRATION_MODIFIER_ID,
+    )
+  ) {
+    throw new Error("multiattack affliction does not support concentration");
+  }
+}
+
+function toAttackRequest(
+  request: PowerMultiattackAfflictionRequest,
+): PowerMultiattackUseRequest {
+  return {
+    power: request.power,
+    actorId: request.actorId,
+    rule: request.rule,
+    modifiers: request.modifiers,
+    targets: request.targets.map(({ targetId, targetDefense }) => ({
+      targetId,
+      targetDefense,
+    })),
+  };
+}
+
+function toAfflictionRequest(
+  request: PowerMultiattackAfflictionRequest,
+  target: PowerMultiattackAfflictionTarget,
+  attack: PowerMultiattackAttackResult,
+): PowerAttackWithAfflictionRequest {
+  return {
+    use: {
+      power: request.power,
+      actorId: request.actorId,
+      targetId: target.targetId,
+      rule: request.rule,
+      modifiers: attack.resolution.request.modifiers,
+      targetDefense: target.targetDefense,
+    },
+    resistanceModifiers: target.resistanceModifiers,
+    conditionInstanceIdPrefix: target.conditionInstanceIdPrefix,
+    ...(target.targetCharacter === undefined
+      ? {}
+      : { targetCharacter: target.targetCharacter }),
+  };
+}
+
+function toAttackContext(
+  request: PowerAttackWithAfflictionRequest,
+): PowerAfflictionAttackContext {
+  const effect = getPowerEffectProfile(
+    request.use.power,
+    request.use.rule.effectId,
+  );
+  return {
+    powerId: request.use.power.id,
+    effectId: request.use.rule.effectId,
+    effect,
+    request: request.use,
+  };
+}
+
+function createMissResult(
+  attack: PowerMultiattackAttackResult,
+  stages: readonly AfflictionStage[],
+): PowerMultiattackAfflictionTargetResult {
+  return {
+    targetId: attack.targetId,
+    attack,
+    resistance: null,
+    stages,
+    application: null,
+    events: [],
+  };
+}
+
+export function executePowerMultiattackWithAffliction(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerMultiattackAfflictionRequest,
+  rollD20?: D20Roller,
+): PowerMultiattackAfflictionResult {
+  validateRequest(request);
+  const stagePlans = request.targets.map((target) =>
+    createAfflictionStages(
+      request.power,
+      request.rule.effectId,
+      target.targetId,
+      target.conditionInstanceIdPrefix,
+    ),
+  );
+  const multiattack = executePowerMultiattack(
+    encounter,
+    toAttackRequest(request),
+    rollD20,
+  );
+  let currentSession = session;
+  const targetResults: PowerMultiattackAfflictionTargetResult[] = [];
+  const events: SessionEvent[] = [];
+
+  for (const [index, attack] of multiattack.attacks.entries()) {
+    const target = request.targets[index];
+    const stagePlan = stagePlans[index];
+    if (attack.resolution.outcome === "miss") {
+      targetResults.push(createMissResult(attack, stagePlan.stages));
+      continue;
+    }
+
+    const afflictionRequest = toAfflictionRequest(request, target, attack);
+    const resolution = resolvePowerAfflictionAfterHit({
+      attack: toAttackContext(afflictionRequest),
+      request: afflictionRequest,
+      save: stagePlan.save,
+      stages: stagePlan.stages,
+      session: currentSession,
+      rollD20,
+    });
+    currentSession = resolution.session;
+    events.push(...resolution.events);
+    targetResults.push({
+      targetId: attack.targetId,
+      attack,
+      resistance: resolution.resistance,
+      stages: stagePlan.stages,
+      application: resolution.application,
+      events: resolution.events,
+    });
+  }
+
+  return {
+    request,
+    attacks: targetResults,
+    encounter: multiattack.encounter,
+    session: currentSession,
+    events,
+    action: multiattack.action,
+  };
+}

@@ -45,6 +45,7 @@ import {
   executePowerMultiattack,
   executePowerMultiattackWithDamageResistance,
   executePowerMultiattackWithWeaken,
+  executePowerMultiattackWithAffliction,
   executePowerUse,
   type PowerUseRequest,
 } from ".";
@@ -86,6 +87,10 @@ function sessionForEncounter(): SessionState {
 }
 
 describe("power-uses public API", () => {
+  it("exposes multi-target Affliction composition", () => {
+    expect(executePowerMultiattackWithAffliction).toBeTypeOf("function");
+  });
+
   it("exposes the initial Affliction attack composition", () => {
     expect(executePowerAttackWithAffliction).toBeTypeOf("function");
   });

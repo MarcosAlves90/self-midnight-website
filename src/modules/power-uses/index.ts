@@ -34,8 +34,21 @@ export type {
   PowerMultiattackWeakenTarget,
   PowerMultiattackWeakenTargetResult,
 } from "./domain/execute-power-attack-multiattack-weaken";
-export { executePowerAttackWithAffliction } from "./domain/execute-power-attack-affliction";
+export { executePowerMultiattackWithAffliction } from "./domain/execute-power-attack-multiattack-affliction";
 export type {
+  PowerMultiattackAfflictionRequest,
+  PowerMultiattackAfflictionResult,
+  PowerMultiattackAfflictionTarget,
+  PowerMultiattackAfflictionTargetResult,
+} from "./domain/execute-power-attack-multiattack-affliction";
+export {
+  executePowerAttackWithAffliction,
+  resolvePowerAfflictionAfterHit,
+} from "./domain/execute-power-attack-affliction";
+export type {
+  PowerAfflictionAfterHitRequest,
+  PowerAfflictionAttackContext,
+  PowerAfflictionResolution,
   PowerAttackWithAfflictionRequest,
   PowerAttackWithAfflictionResult,
 } from "./domain/execute-power-attack-affliction";
