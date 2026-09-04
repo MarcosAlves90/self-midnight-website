@@ -35,7 +35,7 @@
 - Produces: os mesmos resultados públicos dos dois executores, agora com as
   restrições de ação aplicadas antes da rolagem e sem expor consumo parcial.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Adicionar em cada teste um helper que aplique `tonto` ou `atordoado` ao
 participante `hero-1`. Para `executeExtraEffortAttack`, parametrizar um ataque
@@ -69,14 +69,14 @@ No teste do power stunt, manter o mesmo padrão com o request de ataque e
 confirmar que a sessão não expõe o uso de power stunt quando a ação é
 rejeitada.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `npm test -- --run src/modules/extra-effort-uses/domain/execute-extra-effort-attack.test.ts src/modules/extra-effort-uses/domain/execute-extra-effort-power-stunt-attack.test.ts`
 
 Expected: FAIL nos novos casos porque os wrappers chamam os motores de ataque
 sem o `SessionState` derivado.
 
-- [ ] **Step 3: Write minimal implementation**
+- [x] **Step 3: Write minimal implementation**
 
 Em `execute-extra-effort-attack.ts`, acrescente `bonus.session` como quarto
 argumento de `executeAttack`. Em
@@ -88,21 +88,21 @@ sessão, faça esse preflight no início de `executeAttack` e
 preservar o estado retornado apenas em caso de sucesso. Não altere a ordem dos
 argumentos existentes nem adicione uma nova camada de domínio.
 
-- [ ] **Step 4: Run focused tests to verify they pass**
+- [x] **Step 4: Run focused tests to verify they pass**
 
 Run: `npm test -- --run src/modules/extra-effort-uses/domain/execute-extra-effort-attack.test.ts src/modules/extra-effort-uses/domain/execute-extra-effort-power-stunt-attack.test.ts`
 
 Expected: PASS nos testes existentes e nos casos de Tonto/Atordoado; os
 participantes normais continuam consumindo ação e Esforço Extra como antes.
 
-- [ ] **Step 5: Run repository validation**
+- [x] **Step 5: Run repository validation**
 
 Run: `npm test -- --run`, `npm run type`, `npm run lint`, `npx prettier --check .`, `git diff --check` e `npm run build`.
 
 Expected: suíte, tipos e build aprovados; lint sem erros, preservando apenas
 avisos preexistentes documentados se aparecerem; sem diferenças de whitespace.
 
-- [ ] **Step 6: Update SDD and Obsidian ledger**
+- [x] **Step 6: Update SDD and Obsidian ledger**
 
 Criar `.superpowers/sdd/2026-09-04-extra-effort-attack-session-guard/progress.md`
 com fonte, RED/GREEN, testes, limitações e hash final. Acrescentar a mesma
@@ -110,7 +110,7 @@ atualização nas sete notas do vault `6.1 [AI SYSTEM]`, incluindo wikilinks
 existentes, capítulo/páginas do PDF, evidência de código, contagem final e
 commit publicado.
 
-- [ ] **Step 7: Commit and push**
+- [x] **Step 7: Commit and push**
 
 ```bash
 git add docs/superpowers/specs/2026-09-04-extra-effort-attack-session-guard-design.md docs/superpowers/plans/2026-09-04-extra-effort-attack-session-guard.md src/modules/extra-effort-uses/domain/execute-extra-effort-attack.ts src/modules/extra-effort-uses/domain/execute-extra-effort-power-stunt-attack.ts src/modules/extra-effort-uses/domain/execute-extra-effort-attack.test.ts src/modules/extra-effort-uses/domain/execute-extra-effort-power-stunt-attack.test.ts
