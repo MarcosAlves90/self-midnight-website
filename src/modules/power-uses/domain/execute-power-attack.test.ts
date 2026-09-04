@@ -367,6 +367,37 @@ describe("power attack use", () => {
     });
   });
 
+  it("rejects a Reaction effect executed as a normal action before rolling", () => {
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerAttack(
+        createStartedEncounter(),
+        useRequest({
+          power: reactionPower,
+          rule: { effectId: "strike-1", actionType: "standard" },
+        }),
+        roller,
+      ),
+    ).toThrow("power reaction action does not match effect action");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("rejects a reaction action for a non-Reaction effect before rolling", () => {
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerAttack(
+        createStartedEncounter(),
+        useRequest({
+          rule: { effectId: "strike-1", actionType: "reaction" },
+        }),
+        roller,
+      ),
+    ).toThrow("power reaction action does not match effect action");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
   it("executes a reaction only when its configured trigger kind matches", () => {
     const result = executePowerAttack(
       recordReactionTrigger(createStartedEncounter(), {

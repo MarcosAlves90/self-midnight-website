@@ -22,6 +22,7 @@ import {
 import type { CheckModifier } from "../../check-resolution";
 import type { SessionState } from "../../session-state";
 import { assertPowerReactionTriggerMatches } from "./validate-power-reaction-trigger";
+import { assertPowerReactionActionMatches } from "./validate-power-reaction-action";
 
 export type PowerHomingBreakReason =
   | "concealment"
@@ -240,6 +241,7 @@ export function executePowerAttack(
 ): PowerAttackUseResult {
   validateRequest(request);
   const effect = getPowerEffectProfile(request.power, request.rule.effectId);
+  assertPowerReactionActionMatches(effect, request.rule.actionType);
   const homingApplications = validateHomingRange(request, effect);
   if (request.rule.actionType === "reaction") {
     assertPowerReactionTriggerMatches(effect, request.rule.reactionTrigger);

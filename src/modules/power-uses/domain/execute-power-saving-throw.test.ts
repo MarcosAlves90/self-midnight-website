@@ -211,6 +211,45 @@ describe("power saving throw use", () => {
     });
   });
 
+  it("rejects a Reaction effect executed as a normal action before rolling", () => {
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerSavingThrow(
+        createStartedEncounter(),
+        useRequest({
+          power: reactionPower,
+          rule: {
+            effectId: "stun-1",
+            actionType: "standard",
+            save: "fortitude",
+          },
+        }),
+        roller,
+      ),
+    ).toThrow("power reaction action does not match effect action");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("rejects a reaction action for a non-Reaction effect before rolling", () => {
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerSavingThrow(
+        createStartedEncounter(),
+        useRequest({
+          rule: {
+            effectId: "stun-1",
+            actionType: "reaction",
+            save: "fortitude",
+          },
+        }),
+        roller,
+      ),
+    ).toThrow("power reaction action does not match effect action");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
   it("executes a reaction save only when its configured trigger kind matches", () => {
     const result = executePowerSavingThrow(
       recordReactionTrigger(createStartedEncounter(), {

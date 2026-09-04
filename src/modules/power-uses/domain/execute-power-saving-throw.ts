@@ -21,6 +21,7 @@ import {
 } from "../../powers";
 import { getPowerSavingThrowDifficulty } from "./power-saving-difficulty";
 import { assertPowerReactionTriggerMatches } from "./validate-power-reaction-trigger";
+import { assertPowerReactionActionMatches } from "./validate-power-reaction-action";
 
 export interface PowerSavingThrowRule {
   effectId: string;
@@ -114,6 +115,7 @@ export function executePowerSavingThrow(
 ): PowerSavingThrowUseResult {
   validateRequest(request);
   const effect = getPowerEffectProfile(request.power, request.rule.effectId);
+  assertPowerReactionActionMatches(effect, request.rule.actionType);
   if (request.rule.actionType === "reaction") {
     assertPowerReactionTriggerMatches(effect, request.rule.reactionTrigger);
   }
