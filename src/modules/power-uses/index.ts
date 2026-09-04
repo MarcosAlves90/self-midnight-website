@@ -80,6 +80,7 @@ export {
   executePowerCureArea,
   executePowerCureAtDistance,
   executePowerCure,
+  executePowerCureAfflictionRecovery,
   executePowerCureDiseasePoisonArea,
   executePowerCureDiseasePoison,
   executePowerCureRetry,
@@ -102,6 +103,8 @@ export type {
   PowerCureRetryResult,
   PowerCureUseRequest,
   PowerCureUseResult,
+  PowerCureAfflictionRecoveryRequest,
+  PowerCureAfflictionRecoveryResult,
 } from "./domain/execute-power-cure";
 export { executePowerCureStabilize } from "./domain/execute-power-cure-stabilize";
 export type {

@@ -141,6 +141,12 @@ export interface AfflictionThirdDegreeRecoveryResult {
   events: readonly SessionEvent[];
 }
 
+export interface AfflictionThirdDegreeRecoveryContext {
+  effect: ReturnType<typeof getPowerEffectProfile>;
+  conditions: readonly ConditionInstance[];
+  stage: number;
+}
+
 const STAGE_OPTIONS = [
   { failureDegree: 1, key: "aflicaoGrau1", options: AFLICAO_GRAU_1_CONDICOES },
   { failureDegree: 2, key: "aflicaoGrau2", options: AFLICAO_GRAU_2_CONDICOES },
@@ -415,6 +421,52 @@ function removeConditions(
     if (removed.changed) events.push(event);
   }
   return { session: nextSession, events };
+}
+
+export function getAfflictionThirdDegreeRecoveryContext(
+  session: SessionState,
+  power: Power,
+  effectId: string,
+  targetId: string,
+): AfflictionThirdDegreeRecoveryContext {
+  if (!hasSessionParticipant(session, targetId)) {
+    throw new Error(
+      "affliction third-degree recovery target must be a session participant",
+    );
+  }
+
+  const effect = getPowerEffectProfile(power, effectId);
+  if (effect.effectId !== "aflicao") {
+    throw new Error("power effect is not an affliction");
+  }
+
+  const source = `power:${power.id}:effect:${effectId}`;
+  const conditions = getRelatedConditions(session, targetId, source);
+  if (conditions.length === 0) {
+    throw new Error(
+      "affliction third-degree recovery target has no active condition",
+    );
+  }
+
+  const stage = conditions.reduce(
+    (highest, condition) => Math.max(highest, getConditionStage(condition)),
+    0,
+  );
+  if (stage < 3) {
+    throw new Error(
+      "affliction third-degree recovery requires a third-degree condition",
+    );
+  }
+
+  return { effect, conditions, stage };
+}
+
+export function removeAfflictionRecoveryConditions(
+  session: SessionState,
+  targetId: string,
+  conditions: readonly ConditionInstance[],
+): { session: SessionState; events: SessionEvent[] } {
+  return removeConditions(session, targetId, conditions);
 }
 
 function hasSessionParticipant(
@@ -701,38 +753,13 @@ export function executeAfflictionThirdDegreeRecovery(
   rollD20?: D20Roller,
 ): AfflictionThirdDegreeRecoveryResult {
   validateThirdDegreeRecoveryRequest(request);
-  if (!hasSessionParticipant(session, request.targetId)) {
-    throw new Error(
-      "affliction third-degree recovery target must be a session participant",
-    );
-  }
-
-  const effect = getPowerEffectProfile(request.power, request.effectId);
-  if (effect.effectId !== "aflicao") {
-    throw new Error("power effect is not an affliction");
-  }
-
-  const source = `power:${request.power.id}:effect:${request.effectId}`;
-  const relatedConditions = getRelatedConditions(
+  const context = getAfflictionThirdDegreeRecoveryContext(
     session,
+    request.power,
+    request.effectId,
     request.targetId,
-    source,
   );
-  if (relatedConditions.length === 0) {
-    throw new Error(
-      "affliction third-degree recovery target has no active condition",
-    );
-  }
-
-  const currentStage = relatedConditions.reduce(
-    (highest, condition) => Math.max(highest, getConditionStage(condition)),
-    0,
-  );
-  if (currentStage < 3) {
-    throw new Error(
-      "affliction third-degree recovery requires a third-degree condition",
-    );
-  }
+  const { effect, conditions: relatedConditions } = context;
 
   if (request.recovery.kind === "time") {
     if (request.recovery.minutes < 1) {
@@ -748,7 +775,7 @@ export function executeAfflictionThirdDegreeRecovery(
         events: [],
       };
     }
-    const removed = removeConditions(
+    const removed = removeAfflictionRecoveryConditions(
       session,
       request.targetId,
       relatedConditions,
@@ -803,7 +830,7 @@ export function executeAfflictionThirdDegreeRecovery(
     };
   }
 
-  const removed = removeConditions(
+  const removed = removeAfflictionRecoveryConditions(
     session,
     request.targetId,
     relatedConditions,

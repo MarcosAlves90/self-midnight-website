@@ -32,6 +32,10 @@ import {
   type SessionState,
   type TemporaryModifier,
 } from "../../session-state";
+import {
+  getAfflictionThirdDegreeRecoveryContext,
+  removeAfflictionRecoveryConditions,
+} from "./execute-power-saving-affliction";
 
 const CURE_EFFECT_ID = "cura";
 const CURE_DIFFICULTY = {
@@ -109,6 +113,29 @@ export interface PowerCureUseResult {
   events: readonly SessionEvent[];
   healed: number;
   resurrection: PowerCureResurrectionResult | null;
+}
+
+export interface PowerCureAfflictionRecoveryRequest {
+  power: Power;
+  actorId: string;
+  targetId: string;
+  rule: PowerCureRule;
+  modifiers: readonly CheckModifier[];
+  afflictionPower: Power;
+  afflictionEffectId: string;
+}
+
+export interface PowerCureAfflictionRecoveryResult {
+  request: PowerCureAfflictionRecoveryRequest;
+  powerId: string;
+  effectId: string;
+  effect: PowerEffectProfile;
+  resolution: ResolutionResult;
+  encounter: EncounterState;
+  action: EncounterEvent;
+  session: SessionState;
+  events: readonly SessionEvent[];
+  status: "ended" | "maintained";
 }
 
 export interface PowerCureDiseasePoisonUseRequest {
@@ -292,6 +319,38 @@ function validateRequest(request: PowerCureUseRequest): void {
   ) {
     throw new Error("resurrection minutes since death must be non-negative");
   }
+}
+
+function validateAfflictionRecoveryRequest(
+  request: PowerCureAfflictionRecoveryRequest,
+): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("power cure affliction recovery request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    [
+      "power",
+      "actorId",
+      "targetId",
+      "rule",
+      "modifiers",
+      "afflictionPower",
+      "afflictionEffectId",
+    ],
+    "power cure affliction recovery request fields must be own properties",
+  );
+  validateRequest({
+    power: request.power,
+    actorId: request.actorId,
+    targetId: request.targetId,
+    rule: request.rule,
+    modifiers: request.modifiers,
+  });
+  assertNonEmpty(
+    request.afflictionEffectId,
+    "affliction recovery effect id must not be empty",
+  );
 }
 
 function validateDiseasePoisonRequest(
@@ -854,6 +913,85 @@ export function executePowerCure(
     rollD20,
     consumeEncounterCureAction,
   );
+}
+
+export function executePowerCureAfflictionRecovery(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerCureAfflictionRecoveryRequest,
+  rollD20?: D20Roller,
+): PowerCureAfflictionRecoveryResult {
+  validateAfflictionRecoveryRequest(request);
+  const effect = getPowerEffectProfile(request.power, request.rule.effectId);
+  if (effect.effectId !== CURE_EFFECT_ID) {
+    throw new Error("power cure affliction recovery must use cura effect");
+  }
+  if (!hasParticipant(session, request.actorId)) {
+    throw new Error("power cure actor must be a session participant");
+  }
+  if (!hasParticipant(session, request.targetId)) {
+    throw new Error("power cure target must be a session participant");
+  }
+  if (request.actorId === request.targetId) {
+    throw new Error("power cure affliction recovery requires outside help");
+  }
+
+  const affliction = getAfflictionThirdDegreeRecoveryContext(
+    session,
+    request.afflictionPower,
+    request.afflictionEffectId,
+    request.targetId,
+  );
+  const resolution = rollCheck(
+    {
+      kind: "pericia",
+      modifiers: [{ label: "Cura", value: effect.rank }, ...request.modifiers],
+      target: {
+        label: "CD de Recuperação de Aflição",
+        value: affliction.effect.rank + 10,
+        kind: "cd",
+      },
+    },
+    rollD20,
+  );
+  const consumed = consumeEncounterCureAction(
+    encounter,
+    request.actorId,
+    request.rule.actionType,
+  );
+
+  if (resolution.outcome === "failure") {
+    return {
+      request,
+      powerId: request.power.id,
+      effectId: effect.effectId,
+      effect,
+      resolution,
+      encounter: consumed.encounter,
+      action: consumed.action,
+      session,
+      events: [],
+      status: "maintained",
+    };
+  }
+
+  const removed = removeAfflictionRecoveryConditions(
+    session,
+    request.targetId,
+    affliction.conditions,
+  );
+  return {
+    request,
+    powerId: request.power.id,
+    effectId: effect.effectId,
+    effect,
+    resolution,
+    encounter: consumed.encounter,
+    action: consumed.action,
+    session: removed.session,
+    events: removed.events,
+    status: "ended",
+  };
 }
 
 export function executePowerCureDiseasePoison(
