@@ -29,7 +29,7 @@ reutilizando essa projeção.
 
 ## Task 3: Validação e documentação
 
-- [ ] Rodar suíte, typecheck, lint, build, Prettier e `git diff --check`.
-- [ ] Atualizar o ledger SDD e as notas Obsidian com regra, evidência, commit e
+- [x] Rodar suíte, typecheck, lint, build, Prettier e `git diff --check`.
+- [x] Atualizar o ledger SDD e as notas Obsidian com regra, evidência, commit e
       limites remanescentes.
-- [ ] Commitar com Conventional Commits e publicar em `origin/release/general`.
+- [x] Commitar com Conventional Commits e publicar em `origin/release/general`.

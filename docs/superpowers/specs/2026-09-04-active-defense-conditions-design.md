@@ -35,7 +35,7 @@ ataque, preservando a composição da ficha e o estado da sessão sem mutação.
 
 - Produção de condições por manobras, poderes ou efeitos.
 - Ataques de rotina, críticos automáticos ou bônus circunstanciais derivados
-  de `Indefenseless`.
+  de `Indefeso`.
 - Estado de ativação/manutenção de Protection sustentada.
 - Limites de Power Level, UI específica de condições e persistência.
 
