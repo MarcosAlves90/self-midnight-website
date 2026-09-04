@@ -142,6 +142,12 @@ const homingDamagePower: Power = {
   ],
 };
 
+const homingSecondaryDamagePower: Power = {
+  ...homingDamagePower,
+  id: "power-homing-secondary-damage-1",
+  modifiers: [...homingDamagePower.modifiers, secondaryPower.modifiers[0]],
+};
+
 const homingDamagePowerWithTwoApplications: Power = {
   ...homingDamagePower,
   id: "power-homing-damage-2",
@@ -300,6 +306,17 @@ function specializedHomingRequest(): PowerHomingDamageResistanceRequest {
   };
 }
 
+function specializedHomingSecondaryRequest(): PowerHomingDamageResistanceRequest {
+  const current = specializedHomingRequest();
+  return {
+    ...current,
+    use: {
+      ...current.use,
+      use: { ...current.use.use, power: homingSecondaryDamagePower },
+    },
+  };
+}
+
 function recordReactionTrigger(
   encounter: ReturnType<typeof createStartedEncounter>,
   trigger: { id: string; kind: string; participantId: string },
@@ -344,6 +361,21 @@ describe("executePowerAttackWithDamageResistance", () => {
     expect(result.resistance?.outcome).toBe("failed");
     expect(result.consequence).not.toBeNull();
     expect(result.homing).toBeUndefined();
+  });
+
+  it("exposes the Secondary Damage schedule when a Homing retry hits", () => {
+    const result = executeHomingPowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      specializedHomingSecondaryRequest(),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9),
+    );
+
+    expect(result.secondaryEffect).toBeDefined();
+    expect(result.secondaryEffectSchedule).toMatchObject({
+      kind: "damage",
+      dueTurnKey: "2:hero-1",
+    });
   });
 
   it("decrements the specialized Homing budget after another miss", () => {
@@ -442,6 +474,13 @@ describe("executePowerAttackWithDamageResistance", () => {
       use: { power: secondaryPower, actorId: "hero-1", targetId: "villain-1" },
       initialTurnKey: "1:hero-1",
     });
+    expect(result.secondaryEffectSchedule).toMatchObject({
+      kind: "damage",
+      dueTurnKey: "2:hero-1",
+    });
+    expect(result.secondaryEffectSchedule?.request).toBe(
+      result.secondaryEffect,
+    );
   });
 
   it("does not emit a secondary request after a miss", () => {
@@ -457,6 +496,7 @@ describe("executePowerAttackWithDamageResistance", () => {
 
     expect(result.attack.execution.resolution.outcome).toBe("miss");
     expect(result.secondaryEffect).toBeUndefined();
+    expect(result.secondaryEffectSchedule).toBeUndefined();
   });
 
   it("derives the damage resistance save after a hit", () => {

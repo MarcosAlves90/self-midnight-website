@@ -38,6 +38,10 @@ import {
   type PowerAttackUseRequest,
   type PowerAttackUseResult,
 } from "./execute-power-attack";
+import {
+  createSecondaryEffectSchedule,
+  type SecondaryEffectSchedule,
+} from "./secondary-effect-schedule";
 
 const INCURABLE_MODIFIER_ID = "incuravel";
 const HOMING_MODIFIER_ID = "teleguiado";
@@ -74,6 +78,7 @@ export interface PowerAttackWithDamageResistanceResult {
   consequence: DamageResistanceConsequenceResult | null;
   moribundFortitude: MoribundFortitudeCheckResult | null;
   secondaryEffect?: SecondaryDamageResistanceRequest;
+  secondaryEffectSchedule?: SecondaryEffectSchedule & { kind: "damage" };
   homing?: PowerHomingDamageResistanceRequest;
   emittedReactionTrigger?: EncounterReactionTrigger;
   encounter: EncounterState;
@@ -484,6 +489,10 @@ export function executePowerAttackWithDamageResistance(
           initialTurnKey: `${attack.execution.encounter.round}:${request.use.actorId}`,
         }
       : undefined;
+  const secondaryEffectSchedule =
+    secondaryEffect === undefined
+      ? undefined
+      : createSecondaryEffectSchedule("damage", secondaryEffect);
   const targetImpervious = getTargetImpervious(
     request.targetCharacter,
     session,
@@ -502,6 +511,9 @@ export function executePowerAttackWithDamageResistance(
       consequence: null,
       moribundFortitude: null,
       ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
+      ...(secondaryEffectSchedule === undefined
+        ? {}
+        : { secondaryEffectSchedule }),
       encounter: attack.execution.encounter,
       session,
       events: [],
@@ -532,6 +544,9 @@ export function executePowerAttackWithDamageResistance(
     attack,
     ...resolution,
     ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
+    ...(secondaryEffectSchedule === undefined
+      ? {}
+      : { secondaryEffectSchedule }),
   };
 }
 
