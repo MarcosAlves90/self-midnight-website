@@ -31,27 +31,27 @@
 - Consumes: `SecondaryDamageResistanceRequest`, `SecondaryAfflictionRequest`, `SecondaryWeakenRequest`.
 - Produces: `SecondaryEffectSchedule`, `SecondaryEffectScheduleState`, `createSecondaryEffectSchedule`, `enqueueSecondaryEffectSchedules`, `consumeSecondaryEffectSchedules`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
   Criar requests mínimos de Damage e Weaken com `initialTurnKey: "1:alice"`. Verificar que uma agenda criada para Damage recebe id determinístico e `dueTurnKey: "2:alice"`; enfileirar a mesma agenda duas vezes deve deixar uma entrada. Enfileirar outra agenda da mesma origem/alvo deve substituir a anterior e preservar o novo vencimento. Enfileirar Weaken para outro alvo deve manter duas entradas.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
   Run: `npm test -- --run src/modules/power-uses/domain/secondary-effect-schedule.test.ts`
 
   Expected: FAIL porque o módulo e as operações de fila ainda não existem.
 
-- [ ] **Step 3: Write minimal implementation**
+- [x] **Step 3: Write minimal implementation**
 
   Definir união discriminada por `kind`, derivar a chave de identidade do `use` e converter `initialTurnKey` no próximo round. Validar estado/lista/chaves antes de mutar. `enqueueSecondaryEffectSchedules` substituirá a entrada com o mesmo `id`; `consumeSecondaryEffectSchedules` retornará `{ due, state }`, removendo apenas coincidências exatas.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
   Run: `npm test -- --run src/modules/power-uses/domain/secondary-effect-schedule.test.ts`
 
   Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   ```bash
   git add src/modules/power-uses/domain/secondary-effect-schedule.ts src/modules/power-uses/domain/secondary-effect-schedule.test.ts src/modules/power-uses/index.ts
@@ -72,27 +72,27 @@
 - Consumes: `createSecondaryEffectSchedule`.
 - Produces: `secondaryEffectSchedules` em cada resultado, além dos arrays legados.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
   Acrescentar aos testes de cada compositor uma expectativa de que um hit com `efeito-secundario` expõe um schedule com `dueTurnKey` no round seguinte e que miss não expõe entrada. Manter as expectativas existentes sobre `secondaryEffects`, `secondaryAfflictions` e `secondaryWeakens`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
   Run: `npm test -- --run src/modules/power-uses/domain/execute-power-attack-multiattack-damage.test.ts src/modules/power-uses/domain/execute-power-attack-multiattack-affliction.test.ts src/modules/power-uses/domain/execute-power-attack-multiattack-weaken.test.ts src/modules/power-uses/domain/execute-power-attack-split-damage.test.ts`
 
   Expected: FAIL porque os resultados ainda não têm `secondaryEffectSchedules`.
 
-- [ ] **Step 3: Write minimal implementation**
+- [x] **Step 3: Write minimal implementation**
 
   Ao criar cada request secundário existente, criar também sua entrada discriminada. Retornar os novos arrays sempre, inclusive vazios. Não alterar os requests legados, a ordem dos ataques ou a resolução imediata.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
   Run: `npm test -- --run src/modules/power-uses/domain/execute-power-attack-multiattack-damage.test.ts src/modules/power-uses/domain/execute-power-attack-multiattack-affliction.test.ts src/modules/power-uses/domain/execute-power-attack-multiattack-weaken.test.ts src/modules/power-uses/domain/execute-power-attack-split-damage.test.ts`
 
   Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   ```bash
   git add src/modules/power-uses/domain/execute-power-attack-multiattack-damage.ts src/modules/power-uses/domain/execute-power-attack-multiattack-affliction.ts src/modules/power-uses/domain/execute-power-attack-multiattack-weaken.ts src/modules/power-uses/domain/execute-power-attack-split-damage.ts src/modules/power-uses/domain/execute-power-attack-multiattack-damage.test.ts src/modules/power-uses/domain/execute-power-attack-multiattack-affliction.test.ts src/modules/power-uses/domain/execute-power-attack-multiattack-weaken.test.ts src/modules/power-uses/domain/execute-power-attack-split-damage.test.ts
@@ -110,27 +110,27 @@
 - Consumes: `SecondaryEffectScheduleState`, `SecondaryEffectSchedule`, `enqueueSecondaryEffectSchedules`, `consumeSecondaryEffectSchedules`.
 - Produces: opções `secondaryEffectSchedule` e `secondaryEffectSchedules`, resultado `secondaryEffectSchedule`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
   Usar um schedule de Weaken com `initialTurnKey: "1:alice"` e `dueTurnKey: "2:alice"`. Verificar que a primeira transição de Alice não rola, que o estado mantém a entrada, que a transição até o próximo fim de turno de Alice rola uma vez e que reapresentar o estado consumido não rola novamente. Verificar que uma agenda de Bob não é consumida no turno de Alice.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
   Run: `npm test -- --run src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts`
 
   Expected: FAIL porque `advanceEncounterTurn` ainda não conhece o estado de schedule nem a chave de vencimento.
 
-- [ ] **Step 3: Write minimal implementation**
+- [x] **Step 3: Write minimal implementation**
 
   Validar o estado/entradas antes da transição; enfileirar novas entradas, calcular a chave do turno que terminou e consumir coincidências exatas. Despachar `damage`, `affliction` e `weaken` para os executores existentes, encadeando apenas `nextSession`; retornar o estado pendente atualizado. Manter os caminhos legados sem misturá-los silenciosamente com a fila nova.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
   Run: `npm test -- --run src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts`
 
   Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   ```bash
   git add src/modules/encounter-session-state/domain/advance-encounter-turn.ts src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts
@@ -156,19 +156,19 @@
 - Consumes: commits funcionais das Tasks 1–3, gates e PDF primário.
 - Produces: registro de regra, identidade, timing, não-acúmulo, validação e limites remanescentes.
 
-- [ ] **Step 1: Run integrated verification**
+- [x] **Step 1: Run integrated verification**
 
   Run: `npm test -- --run`, `npm run type`, `npm run lint`, `npx prettier --check` nos arquivos da fatia, `npm run build` e `git diff --check`.
 
-- [ ] **Step 2: Update the implementation plan**
+- [x] **Step 2: Update the implementation plan**
 
   Marcar Tasks 1–4 concluídas e registrar os commits publicados.
 
-- [ ] **Step 3: Update Obsidian**
+- [x] **Step 3: Update Obsidian**
 
   Criar a nota com `Fonte primária`, `Gap`, `Contrato`, `Não-acúmulo`, `TDD/Validação`, `Limitações` e `Links relacionados`; atualizar README, índice, mapa, gaps, backlog, tarefas e diário.
 
-- [ ] **Step 4: Commit and push documentation**
+- [x] **Step 4: Commit and push documentation**
 
   ```bash
   git add docs/superpowers/plans/2026-09-04-secondary-effect-schedule.md docs/superpowers/specs/2026-09-04-secondary-effect-schedule-design.md
