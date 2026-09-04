@@ -58,6 +58,16 @@ function createStartedEncounter(): EncounterState {
   return applyEncounterEvent(state, { type: "start-encounter" }).state;
 }
 
+function recordReactionTrigger(
+  encounter: EncounterState,
+  trigger: { id: string; kind: string; participantId: string },
+): EncounterState {
+  return applyEncounterEvent(encounter, {
+    type: "record-reaction-trigger",
+    trigger,
+  } as never).state;
+}
+
 function useRequest(
   overrides: Partial<PowerAttackUseRequest> = {},
 ): PowerAttackUseRequest {
@@ -156,7 +166,11 @@ describe("power attack use", () => {
 
   it("forwards a contextual reaction outside the active turn", () => {
     const result = executePowerAttack(
-      createStartedEncounter(),
+      recordReactionTrigger(createStartedEncounter(), {
+        id: "attack-1",
+        kind: "attacked",
+        participantId: "villain-1",
+      }),
       useRequest({
         power: reactionPower,
         actorId: "villain-1",
@@ -189,7 +203,11 @@ describe("power attack use", () => {
 
   it("executes a reaction only when its configured trigger kind matches", () => {
     const result = executePowerAttack(
-      createStartedEncounter(),
+      recordReactionTrigger(createStartedEncounter(), {
+        id: "attack-1",
+        kind: "attacked",
+        participantId: "villain-1",
+      }),
       useRequest({
         power: reactionPower,
         actorId: "villain-1",

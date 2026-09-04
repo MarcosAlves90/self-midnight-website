@@ -76,6 +76,31 @@ export function validateEncounterReactionTrigger(
   );
 }
 
+export function assertEncounterReactionTriggerRecorded(
+  state: EncounterState,
+  trigger: EncounterReactionTrigger,
+): void {
+  const triggers = state.reactionTriggersById;
+  if (
+    triggers === undefined ||
+    typeof triggers !== "object" ||
+    triggers === null ||
+    Array.isArray(triggers) ||
+    !Object.prototype.hasOwnProperty.call(triggers, trigger.id)
+  ) {
+    throw new Error("reaction trigger was not recorded");
+  }
+
+  const recorded = triggers[trigger.id];
+  validateEncounterReactionTrigger(recorded);
+  if (
+    recorded.kind !== trigger.kind ||
+    recorded.participantId !== trigger.participantId
+  ) {
+    throw new Error("reaction trigger does not match recorded event");
+  }
+}
+
 function assertInteger(value: unknown, message: string): void {
   if (!Number.isInteger(value) || !Number.isFinite(value)) {
     throw new Error(message);
@@ -160,6 +185,33 @@ function cloneActionBudgets(
   );
 }
 
+function cloneReactionTriggers(
+  triggers: Readonly<Record<string, EncounterReactionTrigger>> | undefined,
+): Record<string, EncounterReactionTrigger> {
+  if (triggers === undefined) {
+    return {};
+  }
+  if (
+    typeof triggers !== "object" ||
+    triggers === null ||
+    Array.isArray(triggers)
+  ) {
+    throw new Error("reaction trigger ledger must be an object");
+  }
+
+  return Object.fromEntries(
+    Object.entries(triggers).map(([id, trigger]) => {
+      validateEncounterReactionTrigger(trigger);
+      if (trigger.id !== id) {
+        throw new Error(
+          "reaction trigger ledger key does not match trigger id",
+        );
+      }
+      return [id, { ...trigger }];
+    }),
+  );
+}
+
 function cloneState(state: EncounterState): EncounterState {
   return {
     ...state,
@@ -172,6 +224,13 @@ function cloneState(state: EncounterState): EncounterState {
           cureUseTurnByParticipant: {
             ...state.cureUseTurnByParticipant,
           },
+        }),
+    ...(state.reactionTriggersById === undefined
+      ? {}
+      : {
+          reactionTriggersById: cloneReactionTriggers(
+            state.reactionTriggersById,
+          ),
         }),
   };
 }
@@ -507,6 +566,7 @@ export function applyEncounterEvent(
           throw new Error("reaction trigger is required");
         }
         validateEncounterReactionTrigger(event.reactionTrigger);
+        assertEncounterReactionTriggerRecorded(state, event.reactionTrigger);
         return { state, changed: false };
       }
       if (event.reactionTrigger !== undefined) {
@@ -696,6 +756,38 @@ export function applyEncounterEvent(
             ...(state.cureUseTurnByParticipant ?? {}),
             [event.participantId]: event.turnKey,
           },
+        },
+        changed: true,
+      };
+    }
+
+    case "record-reaction-trigger": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before recording a reaction trigger",
+        );
+      }
+      validateEncounterReactionTrigger(event.trigger);
+      if (!hasOwnParticipant(state.participants, event.trigger.participantId)) {
+        throw new Error("participant was not found");
+      }
+
+      const reactionTriggersById = cloneReactionTriggers(
+        state.reactionTriggersById,
+      );
+      if (
+        Object.prototype.hasOwnProperty.call(
+          reactionTriggersById,
+          event.trigger.id,
+        )
+      ) {
+        throw new Error("reaction trigger id is already recorded");
+      }
+      reactionTriggersById[event.trigger.id] = { ...event.trigger };
+      return {
+        state: {
+          ...state,
+          reactionTriggersById,
         },
         changed: true,
       };

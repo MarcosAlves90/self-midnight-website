@@ -41,8 +41,16 @@ describe("combat-actions public API", () => {
   });
 
   it("emits a reaction for a non-active participant without spending a slot", () => {
+    const encounter = applyEncounterEvent(startedEncounter(), {
+      type: "record-reaction-trigger",
+      trigger: {
+        id: "attack-1",
+        kind: "targeted",
+        participantId: "villain-1",
+      },
+    } as never).state;
     const result = consumeEncounterAction(
-      startedEncounter(),
+      encounter,
       "villain-1",
       "reaction",
       undefined,

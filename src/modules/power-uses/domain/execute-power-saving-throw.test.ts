@@ -57,6 +57,16 @@ function createStartedEncounter(): EncounterState {
   return applyEncounterEvent(state, { type: "start-encounter" }).state;
 }
 
+function recordReactionTrigger(
+  encounter: EncounterState,
+  trigger: { id: string; kind: string; participantId: string },
+): EncounterState {
+  return applyEncounterEvent(encounter, {
+    type: "record-reaction-trigger",
+    trigger,
+  } as never).state;
+}
+
 function useRequest(
   overrides: Partial<PowerSavingThrowUseRequest> = {},
 ): PowerSavingThrowUseRequest {
@@ -165,7 +175,11 @@ describe("power saving throw use", () => {
 
   it("forwards a contextual reaction outside the active turn", () => {
     const result = executePowerSavingThrow(
-      createStartedEncounter(),
+      recordReactionTrigger(createStartedEncounter(), {
+        id: "attack-1",
+        kind: "attacked",
+        participantId: "villain-1",
+      }),
       useRequest({
         power: reactionPower,
         actorId: "villain-1",
@@ -199,7 +213,11 @@ describe("power saving throw use", () => {
 
   it("executes a reaction save only when its configured trigger kind matches", () => {
     const result = executePowerSavingThrow(
-      createStartedEncounter(),
+      recordReactionTrigger(createStartedEncounter(), {
+        id: "attack-1",
+        kind: "attacked",
+        participantId: "villain-1",
+      }),
       useRequest({
         power: reactionPower,
         actorId: "villain-1",

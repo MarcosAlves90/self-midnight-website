@@ -73,6 +73,7 @@ export function executeSavingThrow(
 ): SavingThrowExecutionResult {
   validateRequest(request);
   assertEncounterActionAllowed(
+    encounter,
     request.savingThrow.attackerId,
     request.actionType,
     session,

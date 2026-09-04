@@ -596,6 +596,14 @@ describe("encounter state", () => {
     state = apply(state, { type: "add-participant", participant: alice }).state;
     state = apply(state, { type: "add-participant", participant: bob }).state;
     state = apply(state, { type: "start-encounter" }).state;
+    state = apply(state, {
+      type: "record-reaction-trigger",
+      trigger: {
+        id: "attack-1",
+        kind: "targeted",
+        participantId: "bob",
+      },
+    } as never).state;
     const before = state;
     const event = {
       type: "spend-action",
@@ -651,6 +659,100 @@ describe("encounter state", () => {
         reactionTrigger: { id: "attack-1", kind: "attacked" } as never,
       }),
     ).toThrow("reaction trigger participant id must be a non-empty string");
+  });
+
+  it("records a reaction trigger without mutating the previous state", () => {
+    let state = createEncounterState("scene-4");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    const trigger = {
+      id: "attack-2",
+      kind: "attacked",
+      participantId: "bob",
+    };
+
+    const result = apply(state, {
+      type: "record-reaction-trigger",
+      trigger,
+    } as never);
+
+    expect(result.changed).toBe(true);
+    expect(result.state.reactionTriggersById).toEqual({
+      "attack-2": trigger,
+    });
+    expect(state.reactionTriggersById).toBeUndefined();
+  });
+
+  it("rejects a duplicate reaction trigger id", () => {
+    let state = createEncounterState("scene-6");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    const trigger = {
+      id: "attack-3",
+      kind: "attacked",
+      participantId: "bob",
+    };
+    state = apply(state, {
+      type: "record-reaction-trigger",
+      trigger,
+    } as never).state;
+
+    expect(() =>
+      apply(state, {
+        type: "record-reaction-trigger",
+        trigger,
+      } as never),
+    ).toThrow("reaction trigger id is already recorded");
+  });
+
+  it("rejects a reaction whose payload differs from the recorded event", () => {
+    let state = createEncounterState("scene-7");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    state = apply(state, {
+      type: "record-reaction-trigger",
+      trigger: {
+        id: "attack-4",
+        kind: "attacked",
+        participantId: "bob",
+      },
+    } as never).state;
+
+    expect(() =>
+      apply(state, {
+        type: "spend-action",
+        participantId: "bob",
+        actionType: "reaction",
+        reactionTrigger: {
+          id: "attack-4",
+          kind: "touched",
+          participantId: "bob",
+        },
+      }),
+    ).toThrow("reaction trigger does not match recorded event");
+  });
+
+  it("rejects a reaction without a previously recorded trigger", () => {
+    let state = createEncounterState("scene-5");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+
+    expect(() =>
+      apply(state, {
+        type: "spend-action",
+        participantId: "bob",
+        actionType: "reaction",
+        reactionTrigger: {
+          id: "unrecorded-1",
+          kind: "attacked",
+          participantId: "bob",
+        },
+      }),
+    ).toThrow("reaction trigger was not recorded");
   });
 
   it("grants one extra standard or move action from extra effort", () => {

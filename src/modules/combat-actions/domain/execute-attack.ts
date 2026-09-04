@@ -63,7 +63,10 @@ function validateRequest(request: AttackExecutionRequest): void {
   ) {
     throw new Error("attack execution request fields must be own properties");
   }
-  validateEncounterActionType(request.actionType, "attack action type is invalid");
+  validateEncounterActionType(
+    request.actionType,
+    "attack action type is invalid",
+  );
   if (
     request.defenselessMode !== undefined &&
     request.defenselessMode !== "routine" &&
@@ -94,6 +97,7 @@ export function executeAttack(
 ): AttackExecutionResult {
   validateRequest(request);
   assertEncounterActionAllowed(
+    encounter,
     request.attack.attackerId,
     request.actionType,
     session,

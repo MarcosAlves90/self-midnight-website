@@ -1,16 +1,16 @@
 import {
+  assertEncounterReactionTriggerRecorded,
   applyEncounterEvent,
   type EncounterActionType,
   type EncounterReactionTrigger,
   type EncounterEvent,
   type EncounterState,
+  validateEncounterReactionTrigger,
 } from "../../encounter-state";
 import {
   getSessionActionRestriction,
   type SessionState,
 } from "../../session-state";
-import { validateEncounterReactionTrigger } from "../../encounter-state";
-
 const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
   "move",
@@ -45,11 +45,13 @@ export function validateTurnActionType(
 }
 
 export function assertEncounterActionAllowed(
+  encounter: EncounterState,
   participantId: string,
   actionType: EncounterActionType,
   session?: SessionState,
   reactionTrigger?: EncounterReactionTrigger,
 ): void {
+  let reactionTriggerToRecord: EncounterReactionTrigger | undefined;
   validateEncounterActionType(actionType, "encounter action type is invalid");
   if (actionType === "reaction") {
     if (reactionTrigger === undefined) {
@@ -61,6 +63,7 @@ export function assertEncounterActionAllowed(
         "reaction trigger participant does not match action participant",
       );
     }
+    reactionTriggerToRecord = reactionTrigger;
   } else if (reactionTrigger !== undefined) {
     throw new Error("reaction trigger is only valid for reaction actions");
   }
@@ -76,6 +79,9 @@ export function assertEncounterActionAllowed(
       throw new Error("dazed participant cannot take move or full action");
     }
   }
+  if (reactionTriggerToRecord !== undefined) {
+    assertEncounterReactionTriggerRecorded(encounter, reactionTriggerToRecord);
+  }
 }
 
 export function consumeEncounterAction(
@@ -86,6 +92,7 @@ export function consumeEncounterAction(
   reactionTrigger?: EncounterReactionTrigger,
 ): { encounter: EncounterState; action: EncounterEvent } {
   assertEncounterActionAllowed(
+    encounter,
     participantId,
     actionType,
     session,

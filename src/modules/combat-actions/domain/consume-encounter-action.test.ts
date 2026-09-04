@@ -37,6 +37,16 @@ function stunnedSession() {
   }).state;
 }
 
+function recordReactionTrigger(
+  encounter: EncounterState,
+  trigger: { id: string; kind: string; participantId: string },
+): EncounterState {
+  return applyEncounterEvent(encounter, {
+    type: "record-reaction-trigger",
+    trigger,
+  } as never).state;
+}
+
 describe("encounter action consumption", () => {
   const reactionTrigger = {
     id: "attack-1",
@@ -46,7 +56,7 @@ describe("encounter action consumption", () => {
 
   it("requires an explicit trigger without spending a slot", () => {
     const result = consumeEncounterAction(
-      startedEncounter(),
+      recordReactionTrigger(startedEncounter(), reactionTrigger),
       "villain-1",
       "reaction",
       undefined,
@@ -64,6 +74,18 @@ describe("encounter action consumption", () => {
       move: 1,
       free: 1,
     });
+  });
+
+  it("rejects a reaction whose trigger was not recorded", () => {
+    expect(() =>
+      consumeEncounterAction(
+        startedEncounter(),
+        "villain-1",
+        "reaction",
+        undefined,
+        reactionTrigger,
+      ),
+    ).toThrow("reaction trigger was not recorded");
   });
 
   it.each([

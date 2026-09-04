@@ -34,6 +34,16 @@ function createStartedEncounter(): EncounterState {
   return applyEncounterEvent(state, { type: "start-encounter" }).state;
 }
 
+function recordReactionTrigger(
+  encounter: EncounterState,
+  trigger: { id: string; kind: string; participantId: string },
+): EncounterState {
+  return applyEncounterEvent(encounter, {
+    type: "record-reaction-trigger",
+    trigger,
+  } as never).state;
+}
+
 function executionRequest(
   overrides: Partial<SavingThrowExecutionRequest> = {},
 ): SavingThrowExecutionRequest {
@@ -177,7 +187,11 @@ describe("saving throw action execution", () => {
     const rollD20 = vi.fn(() => 15);
 
     const result = executeSavingThrow(
-      createStartedEncounter(),
+      recordReactionTrigger(createStartedEncounter(), {
+        id: "attack-1",
+        kind: "targeted",
+        participantId: "villain-1",
+      }),
       executionRequest({
         actionType: "reaction",
         reactionTrigger: {

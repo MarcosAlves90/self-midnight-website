@@ -1,4 +1,5 @@
 export {
+  assertEncounterReactionTriggerRecorded,
   applyEncounterEvent,
   createEncounterState,
   validateEncounterReactionTrigger,

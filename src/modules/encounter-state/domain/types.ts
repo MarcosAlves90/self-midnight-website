@@ -40,6 +40,7 @@ export interface EncounterState {
   activeParticipantId: string | null;
   actionsByParticipant: Readonly<Record<string, ActionBudget>>;
   cureUseTurnByParticipant?: Readonly<Record<string, string>>;
+  reactionTriggersById?: Readonly<Record<string, EncounterReactionTrigger>>;
 }
 
 export type EncounterEvent =
@@ -57,6 +58,10 @@ export type EncounterEvent =
       participantId: string;
       actionType: EncounterActionType;
       reactionTrigger?: EncounterReactionTrigger;
+    }
+  | {
+      type: "record-reaction-trigger";
+      trigger: EncounterReactionTrigger;
     }
   | {
       type: "record-cure-use";
