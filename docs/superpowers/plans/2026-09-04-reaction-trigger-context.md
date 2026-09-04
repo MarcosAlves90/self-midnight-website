@@ -35,7 +35,7 @@
 - Produces: `EncounterReactionTrigger`, evento `spend-action` com
   `reactionTrigger` quando reativo e validação pública do valor.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Adicionar casos que aceitem uma reação de participante não ativo com
 `{ id: "attack-1", kind: "targeted" }`, confirmem `changed: false`, saldo
@@ -78,14 +78,14 @@ it.each([
 });
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `npm test -- --run src/modules/combat-actions/domain/consume-encounter-action.test.ts src/modules/combat-actions/index.test.ts src/modules/encounter-state/domain/encounter-state.test.ts`
 
 Expected: FAIL porque o evento não possui campo de trigger e o consumidor não
 aceita o quinto argumento/contexto.
 
-- [ ] **Step 3: Write minimal implementation**
+- [x] **Step 3: Write minimal implementation**
 
 Adicionar `EncounterReactionTrigger` com `id`/`kind`; validar ambos no
 agregado. Acrescentar `reactionTrigger` opcional ao evento, exigir o campo
@@ -93,7 +93,7 @@ quando `actionType` for `reaction` e rejeitá-lo nas demais ações. Estender
 `consumeEncounterAction` e seu preflight com o quinto argumento opcional,
 preservando a chamada de reação fora do turno.
 
-- [ ] **Step 4: Run focused tests to verify they pass**
+- [x] **Step 4: Run focused tests to verify they pass**
 
 Run: `npm test -- --run src/modules/combat-actions/domain/consume-encounter-action.test.ts src/modules/combat-actions/index.test.ts src/modules/encounter-state/domain/encounter-state.test.ts`
 
@@ -118,21 +118,21 @@ determinísticas.
 - Produces: requests de execução com `reactionTrigger?`, resolução reativa
   fora do turno e orçamento preservado.
 
-- [ ] **Step 5: Write the failing tests**
+- [x] **Step 5: Write the failing tests**
 
 Adicionar uma execução de ataque e uma de salvamento por participante não
 ativo com `actionType: "reaction"` e trigger explícito; esperar resolução,
 evento contextual e orçamento intacto. Adicionar regressões para reação sem
 trigger e uma regra de poder que encaminhe o trigger.
 
-- [ ] **Step 6: Run tests to verify they fail**
+- [x] **Step 6: Run tests to verify they fail**
 
 Run: `npm test -- --run src/modules/combat-actions/domain/execute-attack.test.ts src/modules/combat-actions/domain/execute-saving-throw.test.ts src/modules/power-uses/domain/execute-power-attack.test.ts src/modules/power-uses/domain/execute-power-saving-throw.test.ts`
 
 Expected: FAIL porque os validadores atuais rejeitam `reaction` como ação de
 turno e os requests de poder não têm campo para transportar o trigger.
 
-- [ ] **Step 7: Write minimal implementation**
+- [x] **Step 7: Write minimal implementation**
 
 Aceitar `reaction` nos requests de ataque/salvamento somente com trigger
 validado, encaminhar o trigger ao `consumeEncounterAction` e manter o
@@ -140,28 +140,28 @@ preflight de sessão antes do roller. Acrescentar `reactionTrigger?` às regras
 de poder, permitir o campo opcional na validação e copiá-lo para os requests
 dos motores. Não alterar os caminhos `standard`, `move`, `full` ou `free`.
 
-- [ ] **Step 8: Run tests to verify they pass**
+- [x] **Step 8: Run tests to verify they pass**
 
 Run: `npm test -- --run src/modules/combat-actions/domain/execute-attack.test.ts src/modules/combat-actions/domain/execute-saving-throw.test.ts src/modules/power-uses/domain/execute-power-attack.test.ts src/modules/power-uses/domain/execute-power-saving-throw.test.ts`
 
 Expected: PASS com ações reativas fora do turno, trigger obrigatório e nenhum
 consumo de saldo.
 
-- [ ] **Step 9: Run repository validation**
+- [x] **Step 9: Run repository validation**
 
 Run: `npm test -- --run`, `npm run type`, `npm run lint`, `npx prettier --check .`, `git diff --check` e `npm run build`.
 
 Expected: suíte, tipos e build aprovados; lint sem erros, preservando apenas
 avisos preexistentes documentados.
 
-- [ ] **Step 10: Update SDD and Obsidian ledger**
+- [x] **Step 10: Update SDD and Obsidian ledger**
 
 Criar `.superpowers/sdd/2026-09-04-reaction-trigger-context/progress.md` com
 fonte, RED/GREEN, testes, limites e hash final. Acrescentar a fatia às sete
 notas do vault `6.1 [AI SYSTEM]`, com capítulo/página, evidência de código,
 contagem final, wikilinks existentes e commit publicado.
 
-- [ ] **Step 11: Commit and push**
+- [x] **Step 11: Commit and push**
 
 ```bash
 git add docs/superpowers/specs/2026-09-04-reaction-trigger-context-design.md docs/superpowers/plans/2026-09-04-reaction-trigger-context.md src/modules/encounter-state src/modules/combat-actions src/modules/power-uses
