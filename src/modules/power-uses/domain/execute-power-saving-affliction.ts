@@ -15,6 +15,11 @@ import {
   type SavingThrowResolution,
 } from "../../combat-resolution";
 import type { EncounterState } from "../../encounter-state";
+import type { Attribute, Skill } from "@/lib/types/character";
+import {
+  resolveCharacterSkillCheck,
+  type CharacterSkillCheckResolution,
+} from "../../skill-resolution";
 import {
   getPowerEffectProfile,
   type EffectOptions,
@@ -107,6 +112,35 @@ export interface AfflictionRecoverySaveResult {
   stage: AfflictionStage | null;
 }
 
+export type AfflictionThirdDegreeRecovery =
+  | { kind: "time"; minutes: number }
+  | {
+      kind: "treatment";
+      actorId: string;
+      skills: readonly Skill[];
+      attributes: readonly Attribute[];
+      modifiers?: readonly CheckModifier[];
+    };
+
+export interface AfflictionThirdDegreeRecoveryRequest {
+  power: Power;
+  targetId: string;
+  effectId: string;
+  recovery: AfflictionThirdDegreeRecovery;
+}
+
+export interface AfflictionThirdDegreeRecoveryResult {
+  request: AfflictionThirdDegreeRecoveryRequest;
+  powerId: string;
+  effectId: string;
+  effect: ReturnType<typeof getPowerEffectProfile>;
+  resolution: CharacterSkillCheckResolution | null;
+  status: "ended" | "maintained";
+  stage: AfflictionStage | null;
+  session: SessionState;
+  events: readonly SessionEvent[];
+}
+
 const STAGE_OPTIONS = [
   { failureDegree: 1, key: "aflicaoGrau1", options: AFLICAO_GRAU_1_CONDICOES },
   { failureDegree: 2, key: "aflicaoGrau2", options: AFLICAO_GRAU_2_CONDICOES },
@@ -116,6 +150,7 @@ const CUMULATIVE_MODIFIER_ID = "cumulativo";
 const EXTRA_CONDITION_MODIFIER_ID = "condicao-extra";
 const LIMITED_DEGREE_MODIFIER_ID = "grau-limitado";
 const INSTANT_RECOVERY_MODIFIER_ID = "recuperacao-instantanea";
+const TREATMENT_SKILL_ID = "TRATAMENTO";
 
 type AfflictionResistance = Extract<SavingThrowKind, "fortitude" | "vontade">;
 
@@ -263,6 +298,85 @@ function validateRecoveryRequest(request: AfflictionRecoverySaveRequest): void {
   );
   if (!Array.isArray(request.modifiers)) {
     throw new Error("affliction recovery modifiers must be a list");
+  }
+}
+
+function validateThirdDegreeRecoveryRequest(
+  request: AfflictionThirdDegreeRecoveryRequest,
+): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error(
+      "affliction third-degree recovery request must be an object",
+    );
+  }
+  assertOwnProperties(
+    request,
+    ["power", "targetId", "effectId", "recovery"],
+    "affliction third-degree recovery request fields must be own properties",
+  );
+  assertNonEmpty(
+    request.targetId,
+    "affliction third-degree recovery target id must not be empty",
+  );
+  assertNonEmpty(
+    request.effectId,
+    "affliction third-degree recovery effect id must not be empty",
+  );
+  if (
+    typeof request.recovery !== "object" ||
+    request.recovery === null ||
+    Array.isArray(request.recovery)
+  ) {
+    throw new Error(
+      "affliction third-degree recovery method must be an object",
+    );
+  }
+
+  if (request.recovery.kind === "time") {
+    assertOwnProperties(
+      request.recovery,
+      ["kind", "minutes"],
+      "affliction third-degree time recovery fields must be own properties",
+    );
+    if (
+      typeof request.recovery.minutes !== "number" ||
+      !Number.isFinite(request.recovery.minutes) ||
+      request.recovery.minutes < 0
+    ) {
+      throw new Error(
+        "affliction third-degree recovery minutes must be a non-negative number",
+      );
+    }
+    return;
+  }
+
+  if (request.recovery.kind !== "treatment") {
+    throw new Error("affliction third-degree recovery method is invalid");
+  }
+  assertOwnProperties(
+    request.recovery,
+    ["kind", "actorId", "skills", "attributes"],
+    "affliction third-degree treatment recovery fields must be own properties",
+  );
+  assertNonEmpty(
+    request.recovery.actorId,
+    "affliction third-degree treatment actor id must not be empty",
+  );
+  if (!Array.isArray(request.recovery.skills)) {
+    throw new Error("affliction third-degree treatment skills must be a list");
+  }
+  if (!Array.isArray(request.recovery.attributes)) {
+    throw new Error(
+      "affliction third-degree treatment attributes must be a list",
+    );
+  }
+  if (
+    request.recovery.modifiers !== undefined &&
+    !Array.isArray(request.recovery.modifiers)
+  ) {
+    throw new Error(
+      "affliction third-degree treatment modifiers must be a list",
+    );
   }
 }
 
@@ -578,6 +692,132 @@ export function executeAfflictionRecoverySave(
     events: temporary.events,
     status: "maintained",
     stage: stages.find((stage) => stage.failureDegree === currentStage) ?? null,
+  };
+}
+
+export function executeAfflictionThirdDegreeRecovery(
+  session: SessionState,
+  request: AfflictionThirdDegreeRecoveryRequest,
+  rollD20?: D20Roller,
+): AfflictionThirdDegreeRecoveryResult {
+  validateThirdDegreeRecoveryRequest(request);
+  if (!hasSessionParticipant(session, request.targetId)) {
+    throw new Error(
+      "affliction third-degree recovery target must be a session participant",
+    );
+  }
+
+  const effect = getPowerEffectProfile(request.power, request.effectId);
+  if (effect.effectId !== "aflicao") {
+    throw new Error("power effect is not an affliction");
+  }
+
+  const source = `power:${request.power.id}:effect:${request.effectId}`;
+  const relatedConditions = getRelatedConditions(
+    session,
+    request.targetId,
+    source,
+  );
+  if (relatedConditions.length === 0) {
+    throw new Error(
+      "affliction third-degree recovery target has no active condition",
+    );
+  }
+
+  const currentStage = relatedConditions.reduce(
+    (highest, condition) => Math.max(highest, getConditionStage(condition)),
+    0,
+  );
+  if (currentStage < 3) {
+    throw new Error(
+      "affliction third-degree recovery requires a third-degree condition",
+    );
+  }
+
+  if (request.recovery.kind === "time") {
+    if (request.recovery.minutes < 1) {
+      return {
+        request,
+        powerId: request.power.id,
+        effectId: effect.effectId,
+        effect,
+        resolution: null,
+        status: "maintained",
+        stage: null,
+        session,
+        events: [],
+      };
+    }
+    const removed = removeConditions(
+      session,
+      request.targetId,
+      relatedConditions,
+    );
+    return {
+      request,
+      powerId: request.power.id,
+      effectId: effect.effectId,
+      effect,
+      resolution: null,
+      status: "ended",
+      stage: null,
+      session: removed.session,
+      events: removed.events,
+    };
+  }
+
+  if (request.recovery.actorId === request.targetId) {
+    throw new Error("affliction treatment requires outside help");
+  }
+  if (!hasSessionParticipant(session, request.recovery.actorId)) {
+    throw new Error(
+      "affliction third-degree treatment actor must be a session participant",
+    );
+  }
+
+  const resolution = resolveCharacterSkillCheck(
+    {
+      skillId: TREATMENT_SKILL_ID,
+      skills: request.recovery.skills,
+      attributes: request.recovery.attributes,
+      target: {
+        label: "CD de Recuperação de Aflição",
+        value: effect.rank + 10,
+        kind: "cd",
+      },
+      modifiers: request.recovery.modifiers,
+    },
+    rollD20,
+  );
+  if (resolution.skill.check.outcome === "failure") {
+    return {
+      request,
+      powerId: request.power.id,
+      effectId: effect.effectId,
+      effect,
+      resolution,
+      status: "maintained",
+      stage: null,
+      session,
+      events: [],
+    };
+  }
+
+  const removed = removeConditions(
+    session,
+    request.targetId,
+    relatedConditions,
+  );
+  return {
+    request,
+    powerId: request.power.id,
+    effectId: effect.effectId,
+    effect,
+    resolution,
+    status: "ended",
+    stage: null,
+    session: removed.session,
+    events: removed.events,
   };
 }
 

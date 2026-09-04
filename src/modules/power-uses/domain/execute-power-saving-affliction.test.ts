@@ -12,9 +12,11 @@ import {
 import type { Effect, Power } from "../../powers";
 import {
   executeAfflictionRecoverySave,
+  executeAfflictionThirdDegreeRecovery,
   executePowerSavingThrowWithAffliction,
   executeProgressiveAfflictionSave,
   type AfflictionRecoverySaveRequest,
+  type AfflictionThirdDegreeRecoveryRequest,
   type ProgressiveAfflictionSaveRequest,
 } from "./execute-power-saving-affliction";
 
@@ -141,10 +143,12 @@ const doubleExtraConditionPower: Power = {
 
 const rankedExtraConditionPower: Power = {
   ...doubleExtraConditionPower,
-  modifiers: doubleExtraConditionPower.modifiers.slice(0, 1).map((modifier) => ({
-    ...modifier,
-    options: { rank: 2 },
-  })),
+  modifiers: doubleExtraConditionPower.modifiers
+    .slice(0, 1)
+    .map((modifier) => ({
+      ...modifier,
+      options: { rank: 2 },
+    })),
 };
 
 const limitedDegreePower: Power = {
@@ -292,6 +296,48 @@ function recoveryRequest(
   };
 }
 
+const treatmentSkill = {
+  id: "TRATAMENTO",
+  name: "Tratamento",
+  attribute: "INT",
+  value: 4,
+  onlyTrained: true,
+};
+
+const treatmentAttribute = {
+  id: "INT",
+  name: "Intelecto",
+  abbreviation: "INT",
+  color: "blue",
+  value: 3,
+  type: "attribute" as const,
+};
+
+function thirdDegreeRecoveryRequest(
+  overrides: Partial<AfflictionThirdDegreeRecoveryRequest> = {},
+): AfflictionThirdDegreeRecoveryRequest {
+  return {
+    power,
+    targetId: "villain-1",
+    effectId: "aflicao",
+    recovery: { kind: "time", minutes: 1 },
+    ...overrides,
+  };
+}
+
+function sessionWithTreatmentParticipant() {
+  return applySessionEvent(sessionWithAfflictionStage(3), {
+    type: "apply-condition",
+    condition: {
+      id: "treatment-actor-condition",
+      participantId: "hero-1",
+      conditionId: "alerta",
+      label: "Alerta",
+      components: ["condition"],
+    },
+  }).state;
+}
+
 function addDiseaseProtection(
   session: ReturnType<typeof sessionWithAfflictionStage>,
 ) {
@@ -377,7 +423,7 @@ describe("executePowerSavingThrowWithAffliction", () => {
       createStartedEncounter(),
       createSessionState(),
       { ...request(), use: { ...request().use, power: defaultPower } },
-      () => 5,
+      () => 8,
     );
 
     expect(result.use.execution.resolution.request.save).toBe("fortitude");
@@ -646,6 +692,128 @@ describe("executeAfflictionRecoverySave", () => {
         rollD20,
       ),
     ).toThrow("affliction recovery does not support progressiva");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+});
+
+describe("executeAfflictionThirdDegreeRecovery", () => {
+  it("removes a third-degree affliction after one minute of recovery", () => {
+    const result = executeAfflictionThirdDegreeRecovery(
+      sessionWithAfflictionStage(3),
+      thirdDegreeRecoveryRequest(),
+    );
+
+    expect(result.status).toBe("ended");
+    expect(result.resolution).toBeNull();
+    expect(result.events).toEqual([
+      {
+        type: "remove-condition",
+        participantId: "villain-1",
+        conditionInstanceId: "existing-stage-3",
+      },
+    ]);
+    expect(result.session.participants["villain-1"].conditions).toEqual([]);
+  });
+
+  it("keeps the third-degree affliction when less than one minute elapsed", () => {
+    const session = sessionWithAfflictionStage(3);
+    const result = executeAfflictionThirdDegreeRecovery(
+      session,
+      thirdDegreeRecoveryRequest({ recovery: { kind: "time", minutes: 0.5 } }),
+    );
+
+    expect(result.status).toBe("maintained");
+    expect(result.resolution).toBeNull();
+    expect(result.session).toBe(session);
+    expect(result.events).toEqual([]);
+  });
+
+  it("removes a third-degree affliction after successful Treatment", () => {
+    const result = executeAfflictionThirdDegreeRecovery(
+      sessionWithTreatmentParticipant(),
+      thirdDegreeRecoveryRequest({
+        recovery: {
+          kind: "treatment",
+          actorId: "hero-1",
+          skills: [treatmentSkill],
+          attributes: [treatmentAttribute],
+        },
+      }),
+      () => 8,
+    );
+
+    expect(result.status).toBe("ended");
+    expect(result.resolution?.skill.check.request.target).toEqual({
+      label: "CD de Recuperação de Aflição",
+      value: 15,
+      kind: "cd",
+    });
+    expect(result.events).toEqual([
+      {
+        type: "remove-condition",
+        participantId: "villain-1",
+        conditionInstanceId: "existing-stage-3",
+      },
+    ]);
+    expect(result.session.participants["villain-1"].conditions).toEqual([]);
+  });
+
+  it("keeps the third-degree affliction after failed Treatment", () => {
+    const session = sessionWithTreatmentParticipant();
+    const result = executeAfflictionThirdDegreeRecovery(
+      session,
+      thirdDegreeRecoveryRequest({
+        recovery: {
+          kind: "treatment",
+          actorId: "hero-1",
+          skills: [treatmentSkill],
+          attributes: [treatmentAttribute],
+        },
+      }),
+      () => 1,
+    );
+
+    expect(result.status).toBe("maintained");
+    expect(result.resolution?.skill.check.outcome).toBe("failure");
+    expect(result.session).toBe(session);
+    expect(result.events).toEqual([]);
+  });
+
+  it("requires third degree and outside help before rolling", () => {
+    const rollD20 = vi.fn(() => 20);
+
+    expect(() =>
+      executeAfflictionThirdDegreeRecovery(
+        sessionWithAfflictionStage(2),
+        thirdDegreeRecoveryRequest({
+          recovery: {
+            kind: "treatment",
+            actorId: "villain-1",
+            skills: [treatmentSkill],
+            attributes: [treatmentAttribute],
+          },
+        }),
+        rollD20,
+      ),
+    ).toThrow(
+      "affliction third-degree recovery requires a third-degree condition",
+    );
+    expect(rollD20).not.toHaveBeenCalled();
+
+    expect(() =>
+      executeAfflictionThirdDegreeRecovery(
+        sessionWithTreatmentParticipant(),
+        thirdDegreeRecoveryRequest({
+          recovery: {
+            kind: "treatment",
+            actorId: "villain-1",
+            skills: [treatmentSkill],
+            attributes: [treatmentAttribute],
+          },
+        }),
+        rollD20,
+      ),
+    ).toThrow("affliction treatment requires outside help");
     expect(rollD20).not.toHaveBeenCalled();
   });
 });
