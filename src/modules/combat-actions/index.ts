@@ -3,6 +3,11 @@ export type {
   AttackExecutionRequest,
   AttackExecutionResult,
 } from "./domain/execute-attack";
+export { recordContactOccurrence } from "./domain/record-contact";
+export type {
+  ContactOccurrenceRequest,
+  ContactOccurrenceResult,
+} from "./domain/record-contact";
 export { executeSavingThrow } from "./domain/execute-saving-throw";
 export type {
   SavingThrowExecutionRequest,

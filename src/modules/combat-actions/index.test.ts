@@ -6,6 +6,7 @@ import {
   convertEncounterAction,
   consumeEncounterAction,
   executeAttack,
+  recordContactOccurrence,
   type AttackExecutionRequest,
   executeSavingThrow,
   type SavingThrowExecutionRequest,
@@ -25,6 +26,20 @@ function startedEncounter(): EncounterState {
 }
 
 describe("combat-actions public API", () => {
+  it("records a contact occurrence through the public API", () => {
+    const result = recordContactOccurrence(startedEncounter(), {
+      sourceId: "hero-1",
+      targetId: "villain-1",
+      reactionTriggerId: "touch-1",
+    });
+
+    expect(result.emittedReactionTrigger).toMatchObject({
+      id: "touch-1",
+      kind: "touched",
+      participantId: "villain-1",
+    });
+  });
+
   it("consumes a full action through the public API", () => {
     const result = consumeEncounterAction(startedEncounter(), "hero-1", "full");
 
