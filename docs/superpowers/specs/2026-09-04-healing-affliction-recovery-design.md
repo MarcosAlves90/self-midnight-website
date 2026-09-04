@@ -12,7 +12,7 @@ remover Aflições silenciosamente.
 - PDF em inglês fornecido pelo usuário, _Mutants & Masterminds Deluxe Hero's
   Handbook_, Cap. 6, p. 149: o terceiro grau de Aflição pode ser encerrado por
   ajuda externa, como Treatment ou Healing, contra CD `10 + rank`.
-- Cap. 6, p. 163: Healing é um efeito de ação padrão, alcance Close e duração
+- Cap. 6, p. 162: Healing é um efeito de ação padrão, alcance Close e duração
   Instant; sua operação própria usa uma rolagem de Healing.
 - A especificação restringe a operação a uma ação explícita de Cura/Healing e
   a um alvo Aflição fornecido pelo chamador; geometria de alcance continua
