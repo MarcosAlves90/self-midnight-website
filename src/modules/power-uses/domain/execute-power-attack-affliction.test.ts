@@ -5,7 +5,7 @@ import {
   createEncounterState,
 } from "../../encounter-state";
 import { createSessionState } from "../../session-state";
-import type { Effect, Power } from "../../powers";
+import type { Effect, ModifierInstance, Power } from "../../powers";
 import { executePowerAttack } from "./execute-power-attack";
 import {
   executePowerAttackWithAffliction,
@@ -76,6 +76,30 @@ const homingPowerWithTwoAttempts: Power = {
   ],
 };
 
+const secondaryEffectModifier: ModifierInstance = {
+  id: "secondary-effect-1",
+  modifierId: "efeito-secundario",
+  modifier: {
+    id: "efeito-secundario",
+    name: "Efeito Secundário",
+    type: "extra",
+    costPerRank: 1,
+    description: "Repete o efeito na rodada seguinte.",
+  },
+};
+
+const secondaryPower: Power = {
+  ...power,
+  id: "secondary-affliction-power-1",
+  modifiers: [secondaryEffectModifier],
+};
+
+const homingSecondaryPower: Power = {
+  ...homingPower,
+  id: "homing-secondary-affliction-power-1",
+  modifiers: [...homingPower.modifiers, secondaryEffectModifier],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -108,6 +132,20 @@ function homingRequest(): PowerAttackWithAfflictionRequest {
   return {
     ...request(),
     use: { ...request().use, power: homingPower },
+  };
+}
+
+function secondaryRequest(): PowerAttackWithAfflictionRequest {
+  return {
+    ...request(),
+    use: { ...request().use, power: secondaryPower },
+  };
+}
+
+function homingSecondaryRequest(): PowerAttackWithAfflictionRequest {
+  return {
+    ...request(),
+    use: { ...request().use, power: homingSecondaryPower },
   };
 }
 
@@ -177,6 +215,41 @@ describe("executePowerAttackWithAffliction", () => {
       }),
     ]);
     expect(result.attack.execution.action.type).toBe("spend-action");
+  });
+
+  it("exposes a Secondary Affliction request and schedule after a hit", () => {
+    const rollD20 = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(10);
+
+    const result = executePowerAttackWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      secondaryRequest(),
+      rollD20,
+    );
+
+    expect(result.secondaryEffect).toMatchObject({
+      initialTurnKey: "1:hero-1",
+    });
+    expect(result.secondaryEffect?.effectRank).toBeUndefined();
+    expect(result.secondaryEffectSchedule).toMatchObject({
+      kind: "affliction",
+      dueTurnKey: "2:hero-1",
+    });
+    expect(result.secondaryEffectSchedule?.request).toBe(
+      result.secondaryEffect,
+    );
+  });
+
+  it("does not expose a Secondary Affliction schedule after a miss", () => {
+    const result = executePowerAttackWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      secondaryRequest(),
+      () => 1,
+    );
+
+    expect(result.secondaryEffect).toBeUndefined();
+    expect(result.secondaryEffectSchedule).toBeUndefined();
   });
 
   it("does not roll or apply resistance when the attack misses", () => {
@@ -311,6 +384,23 @@ describe("executePowerAttackWithAffliction", () => {
     expect(result.application?.stage?.condition.conditionId).toBe("atordoado");
     expect(result.homing).toBeUndefined();
     expect(rollD20).toHaveBeenCalledTimes(2);
+  });
+
+  it("carries Secondary Affliction through a Homing hit", () => {
+    const rollD20 = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(10);
+
+    const result = executeHomingPowerAttackWithAffliction(
+      createEncounterAtNextHeroTurn(),
+      createSessionState(),
+      {
+        ...homingRetryRequest(),
+        use: homingSecondaryRequest(),
+      },
+      rollD20,
+    );
+
+    expect(result.secondaryEffect).toBeDefined();
+    expect(result.secondaryEffectSchedule?.dueTurnKey).toBe("3:hero-1");
   });
 
   it("carries the remaining Homing budget after another miss", () => {

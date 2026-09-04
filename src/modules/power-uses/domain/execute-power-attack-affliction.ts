@@ -28,8 +28,15 @@ import {
   createAfflictionStages,
   type AfflictionResistance,
 } from "./execute-power-saving-affliction";
+import type { SecondaryAfflictionRequest } from "./execute-secondary-power-attack-affliction";
 import { getPowerSavingThrowDifficulty } from "./power-saving-difficulty";
 import { hasPowerModifier } from "./power-object-target";
+import {
+  createSecondaryEffectSchedule,
+  type SecondaryEffectSchedule,
+} from "./secondary-effect-schedule";
+
+const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
 export interface PowerAttackWithAfflictionRequest {
   use: PowerAttackUseRequest;
@@ -53,6 +60,8 @@ export interface PowerAttackWithAfflictionResult {
   encounter: EncounterState;
   session: SessionState;
   events: readonly SessionEvent[];
+  secondaryEffect?: SecondaryAfflictionRequest;
+  secondaryEffectSchedule?: SecondaryEffectSchedule & { kind: "affliction" };
   homing?: PowerHomingAfflictionRequest;
 }
 
@@ -129,6 +138,35 @@ function validateRequest(request: PowerAttackWithAfflictionRequest): void {
   ) {
     throw new Error("affliction target character must be an object");
   }
+}
+
+function createSecondaryEffect(
+  request: PowerAttackWithAfflictionRequest,
+  save: AfflictionResistance,
+  stages: readonly AfflictionStage[],
+  attack: PowerAttackUseResult,
+): SecondaryAfflictionRequest | undefined {
+  if (
+    !hasPowerModifier(
+      request.use.power,
+      request.use.rule.effectId,
+      SECONDARY_EFFECT_MODIFIER_ID,
+    )
+  ) {
+    return undefined;
+  }
+
+  return {
+    use: request.use,
+    resistanceModifiers: request.resistanceModifiers,
+    conditionInstanceIdPrefix: request.conditionInstanceIdPrefix,
+    ...(request.targetCharacter === undefined
+      ? {}
+      : { targetCharacter: request.targetCharacter }),
+    save,
+    stages,
+    initialTurnKey: `${attack.execution.encounter.round}:${request.use.actorId}`,
+  };
 }
 
 function createHomingAfflictionRetry(
@@ -290,6 +328,7 @@ export function executePowerAttackWithAffliction(
     session,
     rollD20,
   });
+  const secondaryEffect = createSecondaryEffect(request, save, stages, attack);
 
   return {
     request,
@@ -300,6 +339,15 @@ export function executePowerAttackWithAffliction(
     encounter: attack.execution.encounter,
     session: resolution.session,
     events: resolution.events,
+    ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
+    ...(secondaryEffect === undefined
+      ? {}
+      : {
+          secondaryEffectSchedule: createSecondaryEffectSchedule(
+            "affliction",
+            secondaryEffect,
+          ),
+        }),
   };
 }
 
