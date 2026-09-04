@@ -24,11 +24,12 @@ describe("catálogo de vantagens", () => {
     expect(advantageCatalog.ataque_aprimorado!.ranked).toBe(false);
     expect(advantageCatalog.ataque_poderoso!.ranked).toBe(true);
     expect(advantageCatalog.ataque_poderoso!.maxRanks).toBe(4);
+    expect(advantageCatalog.rolamento_defensivo!.ranked).toBe(true);
   });
 
   it("contém nomes-base das quatro listas do livro", () => {
     const namesByCategory = (category: string) => definitions().filter((a) => a.category === category).map((a) => a.name);
-    expect(namesByCategory("combate")).toEqual(expect.arrayContaining(["Ataque Aprimorado", "Ataque Poderoso", "Defesa Aprimorada", "Crítico Aprimorado", "Sacar Rápido"]));
+    expect(namesByCategory("combate")).toEqual(expect.arrayContaining(["Ataque Aprimorado", "Ataque Poderoso", "Defesa Aprimorada", "Crítico Aprimorado", "Rolamento Defensivo", "Sacar Rápido"]));
     expect(namesByCategory("pericia")).toEqual(expect.arrayContaining(["Especialização", "Inventor", "Memória Eidética", "Fascinar", "Linguista", "Bem Informado"]));
     expect(namesByCategory("sorte")).toEqual(expect.arrayContaining(["Sorte", "Esforço Extra", "Esforço Extraordinário", "Sorte do Aventureiro"]));
     expect(namesByCategory("geral")).toEqual(expect.arrayContaining(["Benefício", "Capanga", "Equipamento", "Atrativo", "Liderança", "Impassível", "Trabalho em Equipe"]));

@@ -1,3 +1,5 @@
+import type { AdvantageInstance } from "@/modules/advantages/domain/types";
+import type { Power } from "@/modules/powers/domain/types";
 import type { SessionState } from "../../session-state";
 
 export const CHARACTER_DEFENSE_IDS = [
@@ -13,6 +15,8 @@ export type CharacterDefenseId = (typeof CHARACTER_DEFENSE_IDS)[number];
 export interface CharacterDefenseProjectionInput {
   attributes: readonly { id: string; value: number }[];
   defenses?: Partial<Record<CharacterDefenseId, number>>;
+  powers?: readonly Power[];
+  advantages?: readonly AdvantageInstance[];
   session?: SessionState;
   participantId?: string;
 }
@@ -29,3 +33,18 @@ export interface ProjectedCharacterDefense {
 export type CharacterDefenseProjection = Readonly<
   Record<CharacterDefenseId, ProjectedCharacterDefense>
 >;
+
+export interface CharacterToughnessProjectionInput
+  extends CharacterDefenseProjectionInput {
+  powers?: readonly Power[];
+  advantages?: readonly AdvantageInstance[];
+}
+
+export interface CharacterToughnessProjection {
+  defenses: CharacterDefenseProjection;
+  base: ProjectedCharacterDefense;
+  protection: number;
+  defensiveRoll: number;
+  defensiveRollActive: boolean;
+  total: number;
+}

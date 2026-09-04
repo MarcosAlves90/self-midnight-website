@@ -13,7 +13,9 @@ import DefenseWarning from "@/components/ui/custom/warning-icon";
 import { rollDice } from "@/lib/dice-system";
 import { DiceIcon } from "@/components/ui/icons/dice-icon";
 import type { RuleViolation } from "@/modules/character-build";
-import { projectCharacterDefenses } from "@/modules/character-defense";
+import {
+  projectCharacterToughness,
+} from "@/modules/character-defense";
 
 interface SingleLimitWarning {
   pair: string;
@@ -171,7 +173,8 @@ export default function AdvancedStatus() {
   const { powerLevel, updatePowerLevel, extraPoints, updateExtraPoints } =
     useStatusContext();
 
-  const { markFieldDirty, buildReport } = useCharacterSheet();
+  const { markFieldDirty, buildReport, state: characterState } =
+    useCharacterSheet();
   const { defenses, updateDefense } = useDefenses();
 
   const [isEditMode, setIsEditMode] = useState(false);
@@ -286,20 +289,28 @@ export default function AdvancedStatus() {
   const vigorColor = getAttrColor("VIG");
   const prontidaoColor = getAttrColor("PRO");
 
-  const defenseProjection = useMemo(
+  const toughnessProjection = useMemo(
     () =>
-      projectCharacterDefenses({
+      projectCharacterToughness({
         attributes,
         defenses,
+        powers: characterState?.powers,
+        advantages: characterState?.advantages,
       }),
-    [attributes, defenses],
+    [
+      attributes,
+      defenses,
+      characterState?.powers,
+      characterState?.advantages,
+    ],
   );
+  const defenseProjection = toughnessProjection.defenses;
 
   // Defense totals
   const apararTotal = defenseProjection.aparar.total;
   const esquivaTotal = defenseProjection.esquiva.total;
   const fortitudeTotal = defenseProjection.fortitude.total;
-  const resistenciaTotal = defenseProjection.resistencia.total;
+  const resistenciaTotal = toughnessProjection.total;
   const vontadeTotal = defenseProjection.vontade.total;
 
   const budget = buildReport?.budget;

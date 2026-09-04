@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { applySessionEvent, createSessionState } from "../../session-state";
 import type { CharacterDefenseId } from "../../character-defense";
+import type { Effect, Power } from "../../powers";
 import { resolveSavingThrow } from "./resolve-combat";
 import type { SavingThrowKind } from "./types";
 import {
@@ -23,6 +24,26 @@ const character = {
     resistencia: 5,
     vontade: 3,
   },
+};
+
+const protectionEffect: Effect = {
+  id: "protecao",
+  name: "Proteção",
+  baseCost: 1,
+  description: "Bônus de Toughness",
+  category: "defesa",
+  action: "nenhuma",
+  range: "pessoal",
+  duration: "permanente",
+};
+
+const protectionPower: Power = {
+  id: "protection-1",
+  name: "Armadura",
+  effects: [protectionEffect],
+  rank: 4,
+  descriptors: [],
+  modifiers: [],
 };
 
 const request = (
@@ -98,6 +119,57 @@ describe("createCharacterSavingThrowModifier", () => {
         participantId: "hero-1",
       }),
     ).toEqual({ label: "Vontade", value: 5 });
+  });
+
+  it("uses Protection and Defensive Roll only for the Resistência modifier", () => {
+    const protectedCharacter = {
+      ...character,
+      powers: [protectionPower],
+      advantages: [
+        { id: "advantage-1", advantageId: "rolamento_defensivo", ranks: 2 },
+      ],
+    };
+
+    expect(
+      createCharacterSavingThrowModifier({
+        character: protectedCharacter,
+        save: "resistencia",
+      }),
+    ).toEqual({ label: "Resistência", value: 14 });
+    expect(
+      createCharacterSavingThrowModifier({
+        character: protectedCharacter,
+        save: "fortitude",
+      }),
+    ).toEqual({ label: "Fortitude", value: 7 });
+  });
+
+  it("suppresses Defensive Roll in an active-defense-disabled condition", () => {
+    const protectedCharacter = {
+      ...character,
+      advantages: [
+        { id: "advantage-1", advantageId: "rolamento_defensivo", ranks: 2 },
+      ],
+    };
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "vulneravel:hero-1",
+        participantId: "hero-1",
+        conditionId: "vulneravel",
+        label: "Vulnerável",
+        components: ["condition"],
+      },
+    }).state;
+
+    expect(
+      createCharacterSavingThrowModifier({
+        character: protectedCharacter,
+        save: "resistencia",
+        session,
+        participantId: "hero-1",
+      }),
+    ).toEqual({ label: "Resistência", value: 8 });
   });
 
   it("rejects an unknown save and an incomplete session pair", () => {
