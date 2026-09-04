@@ -49,12 +49,17 @@ export function consumeEncounterAction(
   session?: SessionState,
 ): { encounter: EncounterState; action: EncounterEvent } {
   validateEncounterActionType(actionType, "encounter action type is invalid");
-  if (
-    session !== undefined &&
-    getSessionActionRestriction(session, participantId) === "dazed" &&
-    (actionType === "move" || actionType === "full")
-  ) {
-    throw new Error("dazed participant cannot take move or full action");
+  if (session !== undefined) {
+    const restriction = getSessionActionRestriction(session, participantId);
+    if (restriction === "stunned") {
+      throw new Error("stunned participant cannot take any action");
+    }
+    if (
+      restriction === "dazed" &&
+      (actionType === "move" || actionType === "full")
+    ) {
+      throw new Error("dazed participant cannot take move or full action");
+    }
   }
   const action: EncounterEvent = {
     type: "spend-action",

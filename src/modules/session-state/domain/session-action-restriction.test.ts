@@ -3,17 +3,24 @@ import { describe, expect, it } from "vitest";
 import { applySessionEvent, createSessionState } from "./session-state";
 import { getSessionActionRestriction } from "./session-action-restriction";
 
-function sessionWithDazed(): ReturnType<typeof createSessionState> {
+function sessionWithCondition(
+  conditionId: string,
+  label: string,
+): ReturnType<typeof createSessionState> {
   return applySessionEvent(createSessionState(), {
     type: "apply-condition",
     condition: {
       id: "dazed-1",
       participantId: "hero-1",
-      conditionId: "tonto",
-      label: "Tonto",
+      conditionId,
+      label,
       components: ["action"],
     },
   }).state;
+}
+
+function sessionWithDazed(): ReturnType<typeof createSessionState> {
+  return sessionWithCondition("tonto", "Tonto");
 }
 
 describe("session action restriction", () => {
@@ -27,5 +34,33 @@ describe("session action restriction", () => {
     expect(getSessionActionRestriction(createSessionState(), "hero-1")).toBe(
       "none",
     );
+  });
+
+  it("identifies Atordoado and gives it priority over Tonto", () => {
+    const session = sessionWithCondition("atordoado", "Atordoado");
+
+    expect(getSessionActionRestriction(session, "hero-1")).toBe("stunned");
+  });
+
+  it("accepts the legacy stunned condition id", () => {
+    const session = sessionWithCondition("stunned", "Atordoado");
+
+    expect(getSessionActionRestriction(session, "hero-1")).toBe("stunned");
+  });
+
+  it("keeps Stunned as the stronger restriction when both conditions exist", () => {
+    const dazed = sessionWithDazed();
+    const session = applySessionEvent(dazed, {
+      type: "apply-condition",
+      condition: {
+        id: "stunned-1",
+        participantId: "hero-1",
+        conditionId: "atordoado",
+        label: "Atordoado",
+        components: ["action"],
+      },
+    }).state;
+
+    expect(getSessionActionRestriction(session, "hero-1")).toBe("stunned");
   });
 });
