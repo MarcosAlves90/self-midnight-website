@@ -46,14 +46,18 @@ describe("combat-actions public API", () => {
       "villain-1",
       "reaction",
       undefined,
-      { id: "attack-1", kind: "targeted" },
+      { id: "attack-1", kind: "targeted", participantId: "villain-1" },
     );
 
     expect(result.action).toEqual({
       type: "spend-action",
       participantId: "villain-1",
       actionType: "reaction",
-      reactionTrigger: { id: "attack-1", kind: "targeted" },
+      reactionTrigger: {
+        id: "attack-1",
+        kind: "targeted",
+        participantId: "villain-1",
+      },
     });
     expect(result.encounter.actionsByParticipant["villain-1"]).toEqual({
       standard: 1,

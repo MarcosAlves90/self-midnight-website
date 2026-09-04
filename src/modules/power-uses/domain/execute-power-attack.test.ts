@@ -164,7 +164,11 @@ describe("power attack use", () => {
         rule: {
           effectId: "strike-1",
           actionType: "reaction",
-          reactionTrigger: { id: "attack-1", kind: "attacked" },
+          reactionTrigger: {
+            id: "attack-1",
+            kind: "attacked",
+            participantId: "villain-1",
+          },
         },
       }),
       () => 15,
@@ -175,7 +179,11 @@ describe("power attack use", () => {
       type: "spend-action",
       participantId: "villain-1",
       actionType: "reaction",
-      reactionTrigger: { id: "attack-1", kind: "attacked" },
+      reactionTrigger: {
+        id: "attack-1",
+        kind: "attacked",
+        participantId: "villain-1",
+      },
     });
   });
 
@@ -189,7 +197,11 @@ describe("power attack use", () => {
         rule: {
           effectId: "strike-1",
           actionType: "reaction",
-          reactionTrigger: { id: "attack-1", kind: "attacked" },
+          reactionTrigger: {
+            id: "attack-1",
+            kind: "attacked",
+            participantId: "villain-1",
+          },
         },
       }),
       () => 15,
@@ -209,7 +221,11 @@ describe("power attack use", () => {
           rule: {
             effectId: "strike-1",
             actionType: "reaction",
-            reactionTrigger: { id: "damage-1", kind: "damaged" },
+            reactionTrigger: {
+              id: "damage-1",
+              kind: "damaged",
+              participantId: "hero-1",
+            },
           },
         }),
         rollD20,
@@ -229,7 +245,11 @@ describe("power attack use", () => {
           rule: {
             effectId: "strike-1",
             actionType: "reaction",
-            reactionTrigger: { id: "attack-1", kind: "attacked" },
+            reactionTrigger: {
+              id: "attack-1",
+              kind: "attacked",
+              participantId: "hero-1",
+            },
           },
         }),
         rollD20,

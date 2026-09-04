@@ -173,7 +173,11 @@ describe("power saving throw use", () => {
         rule: {
           effectId: "stun-1",
           actionType: "reaction",
-          reactionTrigger: { id: "attack-1", kind: "attacked" },
+          reactionTrigger: {
+            id: "attack-1",
+            kind: "attacked",
+            participantId: "villain-1",
+          },
           save: "fortitude",
         },
       }),
@@ -185,7 +189,11 @@ describe("power saving throw use", () => {
       type: "spend-action",
       participantId: "villain-1",
       actionType: "reaction",
-      reactionTrigger: { id: "attack-1", kind: "attacked" },
+      reactionTrigger: {
+        id: "attack-1",
+        kind: "attacked",
+        participantId: "villain-1",
+      },
     });
   });
 
@@ -199,7 +207,11 @@ describe("power saving throw use", () => {
         rule: {
           effectId: "stun-1",
           actionType: "reaction",
-          reactionTrigger: { id: "attack-1", kind: "attacked" },
+          reactionTrigger: {
+            id: "attack-1",
+            kind: "attacked",
+            participantId: "villain-1",
+          },
           save: "fortitude",
         },
       }),
@@ -220,7 +232,11 @@ describe("power saving throw use", () => {
           rule: {
             effectId: "stun-1",
             actionType: "reaction",
-            reactionTrigger: { id: "damage-1", kind: "damaged" },
+            reactionTrigger: {
+              id: "damage-1",
+              kind: "damaged",
+              participantId: "hero-1",
+            },
             save: "fortitude",
           },
         }),

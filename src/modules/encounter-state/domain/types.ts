@@ -15,6 +15,7 @@ export type EncounterActionType =
 export interface EncounterReactionTrigger {
   id: string;
   kind: string;
+  participantId: string;
 }
 
 export type EncounterActionConversion = {
@@ -62,7 +63,10 @@ export type EncounterEvent =
       participantId: string;
       turnKey: string;
     }
-  | ({ type: "convert-action"; participantId: string } & EncounterActionConversion)
+  | ({
+      type: "convert-action";
+      participantId: string;
+    } & EncounterActionConversion)
   | {
       type: "grant-action";
       participantId: string;

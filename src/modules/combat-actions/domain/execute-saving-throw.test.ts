@@ -180,7 +180,11 @@ describe("saving throw action execution", () => {
       createStartedEncounter(),
       executionRequest({
         actionType: "reaction",
-        reactionTrigger: { id: "attack-1", kind: "targeted" },
+        reactionTrigger: {
+          id: "attack-1",
+          kind: "targeted",
+          participantId: "villain-1",
+        },
         savingThrow: {
           ...savingThrow,
           attackerId: "villain-1",
@@ -195,7 +199,11 @@ describe("saving throw action execution", () => {
       type: "spend-action",
       participantId: "villain-1",
       actionType: "reaction",
-      reactionTrigger: { id: "attack-1", kind: "targeted" },
+      reactionTrigger: {
+        id: "attack-1",
+        kind: "targeted",
+        participantId: "villain-1",
+      },
     });
     expect(result.encounter.actionsByParticipant["villain-1"]).toEqual({
       standard: 1,
@@ -216,6 +224,37 @@ describe("saving throw action execution", () => {
       ),
     ).toThrow("reaction trigger is required");
     expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("rejects a reaction trigger assigned to another participant before rolling", () => {
+    const encounter = createStartedEncounter();
+    const rollD20 = vi.fn(() => 15);
+
+    expect(() =>
+      executeSavingThrow(
+        encounter,
+        executionRequest({
+          actionType: "reaction",
+          reactionTrigger: {
+            id: "attack-1",
+            kind: "targeted",
+            participantId: "hero-1",
+          } as never,
+          savingThrow: {
+            ...savingThrow,
+            attackerId: "villain-1",
+            targetId: "hero-1",
+          },
+        }),
+        rollD20,
+      ),
+    ).toThrow("reaction trigger participant does not match action participant");
+    expect(rollD20).not.toHaveBeenCalled();
+    expect(encounter.actionsByParticipant["villain-1"]).toEqual({
+      standard: 1,
+      move: 1,
+      free: 1,
+    });
   });
 
   it("does not consume an exhausted action", () => {

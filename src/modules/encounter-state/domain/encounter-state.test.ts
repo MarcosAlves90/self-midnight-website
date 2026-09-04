@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  applyEncounterEvent,
-  createEncounterState,
-} from "./encounter-state";
+import { applyEncounterEvent, createEncounterState } from "./encounter-state";
 import type {
   ActionBudget,
   EncounterEvent,
@@ -45,11 +42,11 @@ describe("encounter state", () => {
       id: "scene-1",
       started: false,
       round: 0,
-    participants: {},
-    initiativeOrder: [],
-    activeParticipantId: null,
-    actionsByParticipant: {},
-  });
+      participants: {},
+      initiativeOrder: [],
+      activeParticipantId: null,
+      actionsByParticipant: {},
+    });
   });
 
   it("orders participants by initiative, tiebreaker, and id", () => {
@@ -89,9 +86,9 @@ describe("encounter state", () => {
       participant: { ...bob, id: "constructor" },
     }).state;
 
-    expect(Object.prototype.hasOwnProperty.call(state.participants, "__proto__")).toBe(
-      true,
-    );
+    expect(
+      Object.prototype.hasOwnProperty.call(state.participants, "__proto__"),
+    ).toBe(true);
     expect(state.participants["__proto__"]).toMatchObject({ id: "__proto__" });
     expect(state.participants.constructor).toMatchObject({ id: "constructor" });
   });
@@ -129,11 +126,7 @@ describe("encounter state", () => {
     ["id", { ...alice, id: "" }, /participant id/],
     ["label", { ...alice, label: "  " }, /participant label/],
     ["initiative NaN", { ...alice, initiative: Number.NaN }, /initiative/],
-    [
-      "initiative fractional",
-      { ...alice, initiative: 1.5 },
-      /initiative/,
-    ],
+    ["initiative fractional", { ...alice, initiative: 1.5 }, /initiative/],
     [
       "initiative infinite",
       { ...alice, initiative: Number.POSITIVE_INFINITY },
@@ -141,14 +134,17 @@ describe("encounter state", () => {
     ],
     ["tiebreaker fractional", { ...alice, tiebreaker: 1.5 }, /tiebreaker/],
     ["tiebreaker infinite", { ...alice, tiebreaker: Infinity }, /tiebreaker/],
-  ] as const)("rejects invalid participant %s", (_field, participant, error) => {
-    expect(() =>
-      applyEncounterEvent(createEncounterState("scene-1"), {
-        type: "add-participant",
-        participant,
-      }),
-    ).toThrow(error);
-  });
+  ] as const)(
+    "rejects invalid participant %s",
+    (_field, participant, error) => {
+      expect(() =>
+        applyEncounterEvent(createEncounterState("scene-1"), {
+          type: "add-participant",
+          participant,
+        }),
+      ).toThrow(error);
+    },
+  );
 
   it("rejects an empty encounter id", () => {
     expect(() => createEncounterState("  ")).toThrow(/encounter id/);
@@ -262,9 +258,9 @@ describe("encounter state", () => {
       initiativeOrder: ["ghost"],
     } as EncounterState;
 
-    expect(() =>
-      apply(inconsistent, { type: "start-encounter" }),
-    ).toThrow("initiative order must match participants");
+    expect(() => apply(inconsistent, { type: "start-encounter" })).toThrow(
+      "initiative order must match participants",
+    );
   });
 
   it("rejects an active cursor that is absent from the initiative order", () => {
@@ -526,9 +522,9 @@ describe("encounter state", () => {
       }),
     ).toThrow(/standard action/);
     expect(exhausted.actionsByParticipant.alice.standard).toBe(0);
-    expect(exhausted.actionsByParticipant.alice.standard).toBeGreaterThanOrEqual(
-      0,
-    );
+    expect(
+      exhausted.actionsByParticipant.alice.standard,
+    ).toBeGreaterThanOrEqual(0);
   });
 
   it("converts one standard action into an additional move action", () => {
@@ -605,7 +601,11 @@ describe("encounter state", () => {
       type: "spend-action",
       participantId: "bob",
       actionType: "reaction",
-      reactionTrigger: { id: "attack-1", kind: "targeted" },
+      reactionTrigger: {
+        id: "attack-1",
+        kind: "targeted",
+        participantId: "bob",
+      },
     } as unknown as EncounterEvent;
 
     const result = apply(state, event);
@@ -619,18 +619,38 @@ describe("encounter state", () => {
       type: "spend-action",
       participantId: "bob",
       actionType: "reaction",
-      reactionTrigger: { id: "attack-1", kind: "targeted" },
+      reactionTrigger: {
+        id: "attack-1",
+        kind: "targeted",
+        participantId: "bob",
+      },
     });
 
-    expect(() =>
-      apply(createEncounterState("scene-2"), event),
-    ).toThrow(/started/);
+    expect(() => apply(createEncounterState("scene-2"), event)).toThrow(
+      /started/,
+    );
     expect(() =>
       apply(result.state, {
         ...event,
         participantId: "missing",
       } as unknown as EncounterEvent),
     ).toThrow(/participant/);
+  });
+
+  it("requires the reaction trigger to identify its participant", () => {
+    let state = createEncounterState("scene-3");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+
+    expect(() =>
+      apply(state, {
+        type: "spend-action",
+        participantId: "bob",
+        actionType: "reaction",
+        reactionTrigger: { id: "attack-1", kind: "attacked" } as never,
+      }),
+    ).toThrow("reaction trigger participant id must be a non-empty string");
   });
 
   it("grants one extra standard or move action from extra effort", () => {
@@ -683,9 +703,9 @@ describe("encounter state", () => {
     expect(() => apply(state, event)).toThrow(/started/);
 
     state = apply(state, { type: "start-encounter" }).state;
-    expect(() =>
-      apply(state, { ...event, participantId: "bob" }),
-    ).toThrow(/active participant/);
+    expect(() => apply(state, { ...event, participantId: "bob" })).toThrow(
+      /active participant/,
+    );
     expect(() =>
       apply(state, {
         ...event,
@@ -845,7 +865,8 @@ describe("encounter state", () => {
       actionType: "standard",
     });
 
-    const changedBudget = result.state.actionsByParticipant.alice as ActionBudget;
+    const changedBudget = result.state.actionsByParticipant
+      .alice as ActionBudget;
     changedBudget.standard = 99;
     expect(before.actionsByParticipant.alice.standard).toBe(1);
     expect(before.participants.alice.label).toBe("Alice");
@@ -946,9 +967,9 @@ describe("encounter state", () => {
       },
     } as EncounterState;
 
-    expect(() =>
-      apply(inconsistent, { type: "start-encounter" }),
-    ).toThrow("action budgets must be empty before starting");
+    expect(() => apply(inconsistent, { type: "start-encounter" })).toThrow(
+      "action budgets must be empty before starting",
+    );
   });
 
   it("consumes a full action atomically from standard and move balances", () => {
@@ -996,7 +1017,10 @@ describe("encounter state", () => {
   it("starts a legacy pre-action state with a missing budget map", () => {
     let state = createEncounterState("scene-1");
     state = apply(state, { type: "add-participant", participant: alice }).state;
-    const legacy = { ...state, actionsByParticipant: undefined } as unknown as EncounterState;
+    const legacy = {
+      ...state,
+      actionsByParticipant: undefined,
+    } as unknown as EncounterState;
 
     const started = apply(legacy, { type: "start-encounter" }).state;
 

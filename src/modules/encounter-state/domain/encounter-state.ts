@@ -65,6 +65,15 @@ export function validateEncounterReactionTrigger(
     candidate.kind,
     "reaction trigger kind must be a non-empty string",
   );
+  if (!Object.prototype.hasOwnProperty.call(candidate, "participantId")) {
+    throw new Error(
+      "reaction trigger participant id must be a non-empty string",
+    );
+  }
+  assertNonEmpty(
+    candidate.participantId,
+    "reaction trigger participant id must be a non-empty string",
+  );
 }
 
 function assertInteger(value: unknown, message: string): void {
@@ -136,7 +145,10 @@ function cloneActionBudgets(
     return {};
   }
 
-  if (typeof actionsByParticipant !== "object" || actionsByParticipant === null) {
+  if (
+    typeof actionsByParticipant !== "object" ||
+    actionsByParticipant === null
+  ) {
     throw new Error("action budgets must be an object");
   }
 
@@ -201,8 +213,8 @@ function assertValidInitiativeOrder(state: EncounterState): void {
   if (
     order.length !== participantIds.length ||
     uniqueIds.size !== order.length ||
-    order.some((participantId) =>
-      !hasOwnParticipant(state.participants, participantId),
+    order.some(
+      (participantId) => !hasOwnParticipant(state.participants, participantId),
     )
   ) {
     throw new Error("initiative order must match participants");
@@ -526,10 +538,7 @@ export function applyEncounterEvent(
       ) {
         throw new Error("full action requires standard and move actions");
       }
-      if (
-        event.actionType !== "full" &&
-        budget[event.actionType] === 0
-      ) {
+      if (event.actionType !== "full" && budget[event.actionType] === 0) {
         throw new Error(`${event.actionType} action has no remaining balance`);
       }
 
@@ -545,9 +554,7 @@ export function applyEncounterEvent(
             : 0),
         move:
           budget.move -
-          (event.actionType === "move" || event.actionType === "full"
-            ? 1
-            : 0),
+          (event.actionType === "move" || event.actionType === "full" ? 1 : 0),
       };
       return {
         state: {
@@ -560,7 +567,9 @@ export function applyEncounterEvent(
 
     case "convert-action": {
       if (!state.started) {
-        throw new Error("encounter must be started before converting an action");
+        throw new Error(
+          "encounter must be started before converting an action",
+        );
       }
       assertNonEmpty(
         event.participantId,
@@ -708,9 +717,8 @@ export function applyEncounterEvent(
 
       const wrapsRound = activeIndex === state.initiativeOrder.length - 1;
       const nextState = cloneState(state);
-      nextState.activeParticipantId = state.initiativeOrder[
-        wrapsRound ? 0 : activeIndex + 1
-      ];
+      nextState.activeParticipantId =
+        state.initiativeOrder[wrapsRound ? 0 : activeIndex + 1];
       const nextActionsByParticipant = cloneActionBudgets(
         currentActionsByParticipant,
       );

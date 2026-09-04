@@ -56,6 +56,11 @@ export function assertEncounterActionAllowed(
       throw new Error("reaction trigger is required");
     }
     validateEncounterReactionTrigger(reactionTrigger);
+    if (reactionTrigger.participantId !== participantId) {
+      throw new Error(
+        "reaction trigger participant does not match action participant",
+      );
+    }
   } else if (reactionTrigger !== undefined) {
     throw new Error("reaction trigger is only valid for reaction actions");
   }

@@ -38,7 +38,11 @@ function stunnedSession() {
 }
 
 describe("encounter action consumption", () => {
-  const reactionTrigger = { id: "attack-1", kind: "targeted" };
+  const reactionTrigger = {
+    id: "attack-1",
+    kind: "targeted",
+    participantId: "villain-1",
+  };
 
   it("requires an explicit trigger without spending a slot", () => {
     const result = consumeEncounterAction(
@@ -64,8 +68,14 @@ describe("encounter action consumption", () => {
 
   it.each([
     ["missing trigger", undefined],
-    ["empty trigger id", { id: "", kind: "targeted" }],
-    ["empty trigger kind", { id: "attack-1", kind: "" }],
+    [
+      "empty trigger id",
+      { id: "", kind: "targeted", participantId: "villain-1" },
+    ],
+    [
+      "empty trigger kind",
+      { id: "attack-1", kind: "", participantId: "villain-1" },
+    ],
   ] as const)("rejects reaction with %s", (_label, trigger) => {
     expect(() =>
       consumeEncounterAction(
@@ -102,7 +112,9 @@ describe("encounter action consumption", () => {
           "hero-1",
           actionType,
           stunnedSession(),
-          actionType === "reaction" ? reactionTrigger : undefined,
+          actionType === "reaction"
+            ? { ...reactionTrigger, participantId: "hero-1" }
+            : undefined,
         ),
       ).toThrow("stunned participant cannot take any action");
       expect(encounter).toEqual(before);
