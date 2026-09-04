@@ -38,7 +38,7 @@
 - [x] **Step 2: Normalize only degree-3 `incapacitado` to catalog `adormecido`.**
 - [x] **Step 3: Run Affliction-focused tests and verify GREEN.**
 
-### Task 3: Verify, document, and publish [ ]
+### Task 3: Verify, document, and publish [x]
 
 **Files:**
 
@@ -47,5 +47,5 @@
 - Create: Obsidian research note for Affliction Sleep.
 
 - [x] **Step 1: Run full tests, typecheck, lint, Prettier, diff check, and build.**
-- [ ] **Step 2: Commit with `feat(affliction): apply sleep extra` and push `origin/release/general`.**
-- [ ] **Step 3: Record the commit and validation evidence in Obsidian.**
+- [x] **Step 2: Commit with `feat(affliction): apply sleep extra` and push `origin/release/general`.**
+- [x] **Step 3: Record the commit and validation evidence in Obsidian.**
