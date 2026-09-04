@@ -149,6 +149,26 @@ describe("power attack use", () => {
     });
   });
 
+  it("forwards an emitted attack occurrence through the power action engine", () => {
+    const result = executePowerAttack(
+      createStartedEncounter(),
+      useRequest({
+        rule: {
+          effectId: "strike-1",
+          actionType: "standard",
+          reactionTriggerId: "power-attack-1",
+        },
+      }),
+      () => 15,
+    );
+
+    expect(result.execution.emittedReactionTrigger).toEqual({
+      id: "power-attack-1",
+      kind: "attacked",
+      participantId: "villain-1",
+    });
+  });
+
   it("rejects a rule whose effect is not present in the power before rolling", () => {
     const rollD20 = vi.fn(() => 15);
 

@@ -27,6 +27,7 @@ export interface PowerAttackRule {
   actionType: EncounterActionType;
   defenselessMode?: DefenselessAttackMode;
   reactionTrigger?: EncounterReactionTrigger;
+  reactionTriggerId?: string;
 }
 
 export interface PowerAttackUseRequest {
@@ -95,7 +96,19 @@ function validateRequest(request: PowerAttackUseRequest): void {
   ) {
     throw new Error("power attack rule fields must be own properties");
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(request.rule, "reactionTriggerId") &&
+    "reactionTriggerId" in request.rule
+  ) {
+    throw new Error("power attack rule fields must be own properties");
+  }
   assertNonEmpty(request.rule.effectId, "power effect id must not be empty");
+  if (request.rule.reactionTriggerId !== undefined) {
+    assertNonEmpty(
+      request.rule.reactionTriggerId,
+      "power attack reaction trigger id must not be empty",
+    );
+  }
   if (
     request.rule.defenselessMode !== undefined &&
     request.rule.defenselessMode !== "routine" &&
@@ -135,6 +148,9 @@ export function executePowerAttack(
       ...(request.rule.reactionTrigger === undefined
         ? {}
         : { reactionTrigger: request.rule.reactionTrigger }),
+      ...(request.rule.reactionTriggerId === undefined
+        ? {}
+        : { reactionTriggerId: request.rule.reactionTriggerId }),
     },
     rollD20,
     session,

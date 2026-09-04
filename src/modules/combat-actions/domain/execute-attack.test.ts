@@ -82,6 +82,93 @@ describe("attack action execution", () => {
     },
   );
 
+  it.each([15, 1])(
+    "records an attacked occurrence for the target before resolving the attack (%s)",
+    (d20) => {
+      const encounter = createStartedEncounter();
+      const result = executeAttack(
+        encounter,
+        executionRequest({ reactionTriggerId: "attack-1" }),
+        () => d20,
+      );
+
+      expect(result.emittedReactionTrigger).toEqual({
+        id: "attack-1",
+        kind: "attacked",
+        participantId: "villain-1",
+      });
+      expect(result.encounter.reactionTriggersById).toEqual({
+        "attack-1": {
+          id: "attack-1",
+          kind: "attacked",
+          participantId: "villain-1",
+        },
+      });
+    },
+  );
+
+  it("lets a reaction reference the occurrence produced by an attack", () => {
+    const attackResult = executeAttack(
+      createStartedEncounter(),
+      executionRequest({ reactionTriggerId: "attack-1" }),
+      () => 15,
+    );
+
+    const reactionResult = executeAttack(
+      attackResult.encounter,
+      {
+        attack: {
+          ...attack,
+          attackerId: "villain-1",
+          targetId: "hero-1",
+        },
+        actionType: "reaction",
+        reactionTrigger: {
+          id: "attack-1",
+          kind: "attacked",
+          participantId: "villain-1",
+        },
+      },
+      () => 15,
+    );
+
+    expect(reactionResult.resolution.outcome).toBe("hit");
+    expect(reactionResult.encounter.reactionTriggersById).toEqual(
+      attackResult.encounter.reactionTriggersById,
+    );
+  });
+
+  it("rejects a duplicate emitted occurrence before rolling", () => {
+    const encounter = recordReactionTrigger(createStartedEncounter(), {
+      id: "attack-1",
+      kind: "attacked",
+      participantId: "villain-1",
+    });
+    const rollD20 = vi.fn(() => 15);
+
+    expect(() =>
+      executeAttack(
+        encounter,
+        executionRequest({ reactionTriggerId: "attack-1" }),
+        rollD20,
+      ),
+    ).toThrow("reaction trigger id is already recorded");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("rejects an empty emitted occurrence id before rolling", () => {
+    const rollD20 = vi.fn(() => 15);
+
+    expect(() =>
+      executeAttack(
+        createStartedEncounter(),
+        executionRequest({ reactionTriggerId: "  " }),
+        rollD20,
+      ),
+    ).toThrow("attack reaction trigger id must not be empty");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
   it("consumes the action type explicitly provided by the caller", () => {
     const result = executeAttack(
       createStartedEncounter(),

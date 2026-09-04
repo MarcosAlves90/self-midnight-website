@@ -1,4 +1,5 @@
 import {
+  applyEncounterEvent,
   type EncounterActionType,
   type EncounterEvent,
   type EncounterReactionTrigger,
@@ -25,6 +26,7 @@ export interface AttackExecutionRequest {
   actionType: EncounterActionType;
   defenselessMode?: DefenselessAttackMode;
   reactionTrigger?: EncounterReactionTrigger;
+  reactionTriggerId?: string;
 }
 
 export interface AttackExecutionResult {
@@ -32,6 +34,7 @@ export interface AttackExecutionResult {
   resolution: AttackResolution;
   criticalHit: boolean;
   defenseless?: DefenselessAttackResolution;
+  emittedReactionTrigger?: EncounterReactionTrigger;
   encounter: EncounterState;
   action: EncounterEvent;
 }
@@ -80,6 +83,19 @@ function validateRequest(request: AttackExecutionRequest): void {
   ) {
     throw new Error("attack execution request fields must be own properties");
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "reactionTriggerId") &&
+    "reactionTriggerId" in request
+  ) {
+    throw new Error("attack execution request fields must be own properties");
+  }
+  if (
+    request.reactionTriggerId !== undefined &&
+    (typeof request.reactionTriggerId !== "string" ||
+      request.reactionTriggerId.trim() === "")
+  ) {
+    throw new Error("attack reaction trigger id must not be empty");
+  }
 }
 
 function isConfirmedNaturalCritical(resolution: AttackResolution): boolean {
@@ -103,6 +119,21 @@ export function executeAttack(
     session,
     request.reactionTrigger,
   );
+  const emittedReactionTrigger =
+    request.reactionTriggerId === undefined
+      ? undefined
+      : {
+          id: request.reactionTriggerId,
+          kind: "attacked",
+          participantId: request.attack.targetId,
+        };
+  const encounterWithEmittedReactionTrigger =
+    emittedReactionTrigger === undefined
+      ? encounter
+      : applyEncounterEvent(encounter, {
+          type: "record-reaction-trigger",
+          trigger: emittedReactionTrigger,
+        }).state;
   const targetDefense = request.attack.targetDefense;
   const defenselessMode =
     request.defenselessMode ??
@@ -120,7 +151,7 @@ export function executeAttack(
     (defenseless?.criticalHit ?? false) ||
     isConfirmedNaturalCritical(resolution);
   const consumed = consumeEncounterAction(
-    encounter,
+    encounterWithEmittedReactionTrigger,
     request.attack.attackerId,
     request.actionType,
     session,
@@ -132,6 +163,7 @@ export function executeAttack(
     resolution,
     criticalHit,
     ...(defenseless === undefined ? {} : { defenseless }),
+    ...(emittedReactionTrigger === undefined ? {} : { emittedReactionTrigger }),
     encounter: consumed.encounter,
     action: consumed.action,
   };
