@@ -22,10 +22,16 @@ import {
   type PowerAfflictionAttackContext,
   type PowerAttackWithAfflictionRequest,
 } from "./execute-power-attack-affliction";
+import type { SecondaryAfflictionRequest } from "./execute-secondary-power-attack-affliction";
 import { hasPowerModifier } from "./power-object-target";
+import {
+  createSecondaryEffectSchedule,
+  type SecondaryEffectSchedule,
+} from "./secondary-effect-schedule";
 
 const PROGRESSIVE_MODIFIER_ID = "progressiva";
 const CONCENTRATION_MODIFIER_ID = "concentracao";
+const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
 export interface PowerSplitAfflictionTarget extends PowerSplitTarget {
   resistanceModifiers: readonly CheckModifier[];
@@ -47,6 +53,7 @@ export interface PowerSplitAfflictionTargetResult {
   resistance: SavingThrowResolution | null;
   stages: readonly AfflictionStage[];
   application: AfflictionStageResult | null;
+  secondaryEffect?: SecondaryAfflictionRequest;
   events: readonly SessionEvent[];
 }
 
@@ -56,6 +63,10 @@ export interface PowerSplitAfflictionResult {
   encounter: EncounterState;
   session: SessionState;
   events: readonly SessionEvent[];
+  secondaryAfflictions: readonly SecondaryAfflictionRequest[];
+  secondaryEffectSchedules: readonly (SecondaryEffectSchedule & {
+    kind: "affliction";
+  })[];
   action: ReturnType<typeof executePowerSplitAttack>["action"];
 }
 
@@ -240,6 +251,44 @@ function createMissResult(
   };
 }
 
+function createSecondaryEffect(
+  request: PowerSplitAfflictionRequest,
+  target: PowerSplitAfflictionTarget,
+  stagePlan: ReturnType<typeof createAfflictionStages>,
+  attack: PowerSplitAttackResult,
+  initialTurnKey: string,
+): SecondaryAfflictionRequest | undefined {
+  if (
+    !hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      SECONDARY_EFFECT_MODIFIER_ID,
+    )
+  ) {
+    return undefined;
+  }
+
+  return {
+    use: {
+      power: request.power,
+      actorId: request.actorId,
+      targetId: target.targetId,
+      rule: request.rule,
+      modifiers: attack.resolution.request.modifiers,
+      targetDefense: target.targetDefense,
+    },
+    resistanceModifiers: target.resistanceModifiers,
+    conditionInstanceIdPrefix: target.conditionInstanceIdPrefix,
+    ...(target.targetCharacter === undefined
+      ? {}
+      : { targetCharacter: target.targetCharacter }),
+    save: stagePlan.save,
+    stages: stagePlan.stages,
+    initialTurnKey,
+    effectRank: attack.rank,
+  };
+}
+
 export function executePowerSplitWithAffliction(
   encounter: EncounterState,
   session: SessionState,
@@ -256,8 +305,13 @@ export function executePowerSplitWithAffliction(
     ),
   );
   const split = executePowerSplitAttack(encounter, request, rollD20);
+  const initialTurnKey = `${split.encounter.round}:${request.actorId}`;
   let currentSession = session;
   const targetResults: PowerSplitAfflictionTargetResult[] = [];
+  const secondaryAfflictions: SecondaryAfflictionRequest[] = [];
+  const secondaryEffectSchedules: (SecondaryEffectSchedule & {
+    kind: "affliction";
+  })[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of split.attacks.entries()) {
@@ -266,6 +320,20 @@ export function executePowerSplitWithAffliction(
     if (attack.resolution.outcome === "miss") {
       targetResults.push(createMissResult(attack, stagePlan.stages));
       continue;
+    }
+
+    const secondaryEffect = createSecondaryEffect(
+      request,
+      target,
+      stagePlan,
+      attack,
+      initialTurnKey,
+    );
+    if (secondaryEffect !== undefined) {
+      secondaryAfflictions.push(secondaryEffect);
+      secondaryEffectSchedules.push(
+        createSecondaryEffectSchedule("affliction", secondaryEffect),
+      );
     }
 
     const afflictionRequest = toAfflictionRequest(request, target, attack);
@@ -286,6 +354,7 @@ export function executePowerSplitWithAffliction(
       resistance: resolution.resistance,
       stages: stagePlan.stages,
       application: resolution.application,
+      ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
       events: resolution.events,
     });
   }
@@ -296,6 +365,8 @@ export function executePowerSplitWithAffliction(
     encounter: split.encounter,
     session: currentSession,
     events,
+    secondaryAfflictions,
+    secondaryEffectSchedules,
     action: split.action,
   };
 }
