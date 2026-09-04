@@ -368,6 +368,31 @@ describe("executePowerAttackWithWeaken", () => {
     expect(roller).not.toHaveBeenCalled();
   });
 
+  it("rejects a specialized Homing Weaken retry after its lock is broken", () => {
+    const roller = vi.fn(() => 15);
+    const current = specializedHomingWeakenRequest();
+    const brokenRequest: PowerHomingWeakenRequest = {
+      ...current,
+      use: {
+        ...current.use,
+        use: {
+          ...current.use.use,
+          rule: { ...current.use.use.rule, homingBreakReason: "countered" },
+        },
+      },
+    };
+
+    expect(() =>
+      executeHomingPowerAttackWithWeaken(
+        createStartedEncounter(),
+        createSessionState(),
+        brokenRequest,
+        roller,
+      ),
+    ).toThrow("homing retry lock is no longer valid");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
   it("rejects an insubstantial target before attacking without Affects Insubstantial", () => {
     const encounter = createStartedEncounter();
     const before = structuredClone(encounter);

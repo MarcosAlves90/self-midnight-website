@@ -366,6 +366,31 @@ describe("executePowerAttackWithDamageResistance", () => {
     expect(roller).not.toHaveBeenCalled();
   });
 
+  it("rejects a specialized Homing Damage retry after its lock is broken", () => {
+    const roller = vi.fn(() => 15);
+    const current = specializedHomingRequest();
+    const brokenRequest: PowerHomingDamageResistanceRequest = {
+      ...current,
+      use: {
+        ...current.use,
+        use: {
+          ...current.use.use,
+          rule: { ...current.use.use.rule, homingBreakReason: "countered" },
+        },
+      },
+    };
+
+    expect(() =>
+      executeHomingPowerAttackWithDamageResistance(
+        createStartedEncounter(),
+        createSessionState(),
+        brokenRequest,
+        roller,
+      ),
+    ).toThrow("homing retry lock is no longer valid");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
   it("emits a secondary resistance request after a hit", () => {
     const result = executePowerAttackWithDamageResistance(
       createStartedEncounter(),

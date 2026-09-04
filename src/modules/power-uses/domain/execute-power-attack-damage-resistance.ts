@@ -530,6 +530,9 @@ export function executeHomingPowerAttackWithDamageResistance(
   rollMoribundFortitude?: D20Roller,
 ): PowerAttackWithDamageResistanceResult {
   validateHomingDamageResistanceRequest(request);
+  if (request.use.use.rule.homingBreakReason !== undefined) {
+    throw new Error("homing retry lock is no longer valid");
+  }
   if (encounter.activeParticipantId !== request.use.use.actorId) {
     throw new Error(
       "homing damage resistance retry actor must be the active participant",
@@ -581,7 +584,10 @@ export function executeHomingPowerAttackWithDamageResistance(
       attemptsRemaining,
       nextTurnKey:
         result.attack.homing?.nextTurnKey ??
-        getNextTurnKey(result.attack.execution.encounter, retryRequest.use.actorId),
+        getNextTurnKey(
+          result.attack.execution.encounter,
+          retryRequest.use.actorId,
+        ),
     },
   };
 }

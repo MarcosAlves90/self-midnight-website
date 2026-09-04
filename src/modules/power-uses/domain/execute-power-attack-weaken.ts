@@ -398,6 +398,9 @@ export function executeHomingPowerAttackWithWeaken(
   rollD20?: D20Roller,
 ): PowerAttackWithWeakenResult {
   validateHomingWeakenRequest(request);
+  if (request.use.use.rule.homingBreakReason !== undefined) {
+    throw new Error("homing retry lock is no longer valid");
+  }
   if (encounter.activeParticipantId !== request.use.use.actorId) {
     throw new Error("homing weaken retry actor must be the active participant");
   }
