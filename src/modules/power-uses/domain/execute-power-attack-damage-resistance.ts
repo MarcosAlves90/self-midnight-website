@@ -7,7 +7,9 @@ import {
   type MoribundFortitudeCheckResult,
 } from "../../combat-consequences";
 import {
+  createCharacterSavingThrowModifier,
   resolveSavingThrow,
+  type CharacterSavingThrowModifierRequest,
   type SavingThrowResolution,
 } from "../../combat-resolution";
 import type { EncounterState } from "../../encounter-state";
@@ -26,6 +28,7 @@ import {
 export interface PowerAttackWithDamageResistanceRequest {
   use: PowerAttackUseRequest;
   resistanceModifiers: readonly CheckModifier[];
+  targetCharacter?: CharacterSavingThrowModifierRequest["character"];
   moribundFortitudeModifiers?: readonly CheckModifier[];
 }
 
@@ -145,6 +148,17 @@ export function executePowerAttackWithDamageResistance(
     "salvamento",
     request.use.power.descriptors,
   );
+  const characterModifiers =
+    request.targetCharacter === undefined
+      ? []
+      : [
+          createCharacterSavingThrowModifier({
+            character: request.targetCharacter,
+            save: "resistencia",
+            session,
+            participantId: request.use.targetId,
+          }),
+        ];
   const resistance = resolveSavingThrow(
     {
       attackerId: request.use.actorId,
@@ -152,6 +166,7 @@ export function executePowerAttackWithDamageResistance(
       effectId: request.use.rule.effectId,
       save: "resistencia",
       modifiers: [
+        ...characterModifiers,
         ...request.resistanceModifiers,
         ...temporary.modifiers,
       ],
