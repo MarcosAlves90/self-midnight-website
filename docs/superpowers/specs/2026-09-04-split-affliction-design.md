@@ -9,8 +9,10 @@ The supplied English Mutants & Masterminds Deluxe Hero's Handbook is the
 primary source. Chapter 6, p. 149 (physical PDF page 150), defines Affliction
 as an attack followed by Fortitude or Will resistance against `10 + rank`.
 Chapter 6, p. 196 (physical PDF page 197), defines Split as assigning the
-effect's ranks between explicit targets. Therefore each successful Split hit
-uses that target's allocated rank for the Affliction resistance.
+effect's ranks between explicit targets. The engine's explicit composition
+decision is that each successful Split hit uses that target's allocated rank
+for the Affliction resistance; the book describes the two rules in separate
+passages and does not state this composition verbatim.
 
 ## Scope
 

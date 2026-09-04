@@ -11,12 +11,18 @@ allocated rank.
 ## Steps
 
 - [x] Record the source rule, target-rank invariant and maintenance boundary.
-- [ ] Add failing focused tests for target-rank resistance, miss independence,
+- [x] Add failing focused tests for target-rank resistance, miss independence,
       stage application and Progressive/Concentration rejection.
-- [ ] Allow the Affliction post-hit helper to accept an explicit effect rank.
-- [ ] Implement the Split + Affliction composition and export its contract.
-- [ ] Run focused tests and the full verification gate.
-- [ ] Update the Obsidian ledger, commit and push to `origin/release/general`.
+- [x] Allow the Affliction post-hit helper to accept an explicit effect rank.
+- [x] Implement the Split + Affliction composition and export its contract.
+- [x] Run focused tests and the full verification gate.
+- [x] Update the Obsidian ledger, commit and push to `origin/release/general`.
+
+## Result
+
+Published as `76a486d` on `origin/release/general`. Focused tests pass (47);
+the full suite passes with 158 files and 1,221 tests. Type checking, lint,
+targeted formatting, diff check and production build also pass.
 
 ## Explicit non-goals
 
