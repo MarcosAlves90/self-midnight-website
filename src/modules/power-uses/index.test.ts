@@ -43,6 +43,7 @@ import {
   getMultiattackResistanceBonus,
   executePowerMultiattack,
   executePowerMultiattackWithDamageResistance,
+  executePowerMultiattackWithWeaken,
   executePowerUse,
   type PowerUseRequest,
 } from ".";
@@ -757,5 +758,9 @@ describe("power-uses public API", () => {
 
   it("exposes multiple-target Multiattack Damage through the public barrel", () => {
     expect(executePowerMultiattackWithDamageResistance).toBeTypeOf("function");
+  });
+
+  it("exposes multiple-target Multiattack Weaken through the public barrel", () => {
+    expect(executePowerMultiattackWithWeaken).toBeTypeOf("function");
   });
 });

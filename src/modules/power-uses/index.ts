@@ -27,6 +27,13 @@ export type {
   PowerMultiattackDamageTarget,
   PowerMultiattackDamageTargetResult,
 } from "./domain/execute-power-attack-multiattack-damage";
+export { executePowerMultiattackWithWeaken } from "./domain/execute-power-attack-multiattack-weaken";
+export type {
+  PowerMultiattackWeakenRequest,
+  PowerMultiattackWeakenResult,
+  PowerMultiattackWeakenTarget,
+  PowerMultiattackWeakenTargetResult,
+} from "./domain/execute-power-attack-multiattack-weaken";
 export {
   executePowerAttackWithConsequence,
   executePowerAttackWithConsequences,

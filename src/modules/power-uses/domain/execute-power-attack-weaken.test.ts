@@ -10,10 +10,12 @@ import {
   executeHomingPowerAttackWithWeaken,
   executeProgressivePowerWeaken,
   executePowerAttackWithWeaken,
+  resolvePowerWeakenAfterHit,
   type PowerHomingWeakenRequest,
   type ProgressivePowerWeakenRequest,
   type PowerAttackWithWeakenRequest,
 } from "./execute-power-attack-weaken";
+import { executePowerAttack } from "./execute-power-attack";
 
 const effect: Effect = {
   id: "enfraquecer",
@@ -305,6 +307,29 @@ function progressiveRequest(
 }
 
 describe("executePowerAttackWithWeaken", () => {
+  it("exposes the reusable post-hit Weaken resolver", () => {
+    const weakenRequest = request();
+    const session = createSessionState();
+    const attack = executePowerAttack(
+      createStartedEncounter(),
+      weakenRequest.use,
+      () => 15,
+      session,
+    );
+
+    const result = resolvePowerWeakenAfterHit({
+      attack,
+      request: weakenRequest,
+      session,
+      resistanceDifficultyBonus: 0,
+      rollD20: () => 12,
+    });
+
+    expect(result.status).toBe("weakened");
+    expect(result.resistance.request.difficulty.value).toBe(15);
+    expect(result.lostPoints).toBe(3);
+  });
+
   it("preserves the full Weaken request in a Homing retry after a miss", () => {
     const result = executePowerAttackWithWeaken(
       createStartedEncounter(),

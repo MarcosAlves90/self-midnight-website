@@ -1,0 +1,321 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "../../encounter-state";
+import { createSessionState } from "../../session-state";
+import type { ModifierInstance, Power } from "../../powers";
+import {
+  executePowerMultiattackWithWeaken,
+  type PowerMultiattackWeakenRequest,
+} from "./execute-power-attack-multiattack-weaken";
+
+const power: Power = {
+  id: "multiattack-weaken-power-1",
+  name: "Dreno múltiplo",
+  effects: [
+    {
+      id: "enfraquecer",
+      name: "Enfraquecer",
+      baseCost: 1,
+      description: "Reduz uma característica",
+      category: "ataque",
+      action: "padrao",
+      range: "perto",
+      duration: "instantaneo",
+    },
+  ],
+  rank: 5,
+  descriptors: [],
+  modifiers: [
+    {
+      id: "multiattack-weaken-1",
+      modifierId: "multiataque",
+      modifier: {
+        id: "multiataque",
+        name: "Multiataque",
+        type: "extra",
+        costPerRank: 1,
+        description: "Atinge múltiplos alvos.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
+function createStartedEncounter() {
+  let encounter = createEncounterState("encounter-1");
+  for (const participant of [
+    { id: "hero-1", label: "Herói", initiative: 10 },
+    { id: "villain-1", label: "Vilão 1", initiative: 5 },
+    { id: "villain-2", label: "Vilão 2", initiative: 1 },
+  ]) {
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-participant",
+      participant,
+    }).state;
+  }
+  return applyEncounterEvent(encounter, { type: "start-encounter" }).state;
+}
+
+function target(
+  targetId: string,
+  traitId = "forca",
+  resistanceModifiers: PowerMultiattackWeakenRequest["targets"][number]["resistanceModifiers"] = [],
+  targetDefenseValue = 10,
+  targetIsInsubstantial?: boolean,
+) {
+  return {
+    targetId,
+    targetDefense: {
+      label: "Esquiva",
+      value: targetDefenseValue,
+      kind: "defesa" as const,
+    },
+    traitId,
+    resistanceModifiers,
+    ...(targetIsInsubstantial === undefined ? {} : { targetIsInsubstantial }),
+  };
+}
+
+function request(
+  overrides: Partial<PowerMultiattackWeakenRequest> = {},
+): PowerMultiattackWeakenRequest {
+  return {
+    power,
+    actorId: "hero-1",
+    rule: { effectId: "enfraquecer", actionType: "standard" },
+    modifiers: [],
+    targets: [target("villain-1"), target("villain-2")],
+    ...overrides,
+  };
+}
+
+describe("executePowerMultiattackWithWeaken", () => {
+  it("resolves Weaken only for hits and consumes one action", () => {
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(12);
+
+    const result = executePowerMultiattackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request(),
+      roller,
+    );
+
+    expect(
+      result.attacks.map((entry) => entry.attack.resolution.outcome),
+    ).toEqual(["hit", "miss"]);
+    expect(result.attacks[0].status).toBe("weakened");
+    expect(result.attacks[0].lostPoints).toBe(3);
+    expect(result.attacks[1].status).toBe("miss");
+    expect(result.attacks[1].resistance).toBeNull();
+    expect(
+      result.session.participants["villain-1"].weakenedTraits,
+    ).toHaveLength(1);
+    expect(roller).toHaveBeenCalledTimes(3);
+    expect(result.action).toEqual({
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "standard",
+    });
+    expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+  });
+
+  it("chains independent resistance and trait results in target order", () => {
+    const result = executePowerMultiattackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        targets: [
+          target("villain-1", "forca", [{ label: "Resistência", value: 5 }]),
+          target("villain-2", "vigor", [{ label: "Resistência", value: 20 }]),
+        ],
+      }),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(20),
+    );
+
+    expect(result.attacks.map((entry) => entry.status)).toEqual([
+      "weakened",
+      "resisted",
+    ]);
+    expect(result.attacks[0].weakenedTrait).toMatchObject({
+      participantId: "villain-1",
+      traitId: "forca",
+      points: 5,
+    });
+    expect(result.attacks[1].weakenedTrait).toBeNull();
+    expect(result.events).toEqual([
+      ...result.attacks[0].events,
+      ...result.attacks[1].events,
+    ]);
+    expect(
+      result.session.participants["villain-1"].weakenedTraits,
+    ).toHaveLength(1);
+    expect(result.session.participants["villain-2"]).toBeUndefined();
+  });
+
+  it("uses alternate resistance supplied by the power without the single-target bonus", () => {
+    const alternatePower: Power = {
+      ...power,
+      id: "multiattack-weaken-alternate-power-1",
+      effectOptions: {
+        enfraquecer: { enfraquecerResistencia: "vontade" },
+      },
+      modifiers: [
+        ...power.modifiers,
+        {
+          id: "alternate-resistance-1",
+          modifierId: "resistencia-alternativa",
+          modifier: {
+            id: "resistencia-alternativa",
+            name: "Resistência Alternativa",
+            type: "extra",
+            costPerRank: 1,
+            description: "Usa Vontade.",
+          },
+        } satisfies ModifierInstance,
+      ],
+    };
+
+    const result = executePowerMultiattackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: alternatePower,
+        targets: [
+          target("villain-1", "forca", [{ label: "Vontade", value: 3 }], 5),
+          target("villain-2"),
+        ],
+      }),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(15),
+    );
+
+    expect(result.attacks[0].attack.resolution.check.degree).toBe(2);
+    expect(result.attacks[0].resistance?.request.save).toBe("vontade");
+    expect(result.attacks[0].resistance?.request.difficulty.value).toBe(15);
+  });
+
+  it("applies the effective Affects Insubstantial rank per target", () => {
+    const insubstantialPower: Power = {
+      ...power,
+      id: "multiattack-weaken-insubstantial-power-1",
+      modifiers: [
+        ...power.modifiers,
+        {
+          id: "affects-insubstantial-1",
+          modifierId: "afeta-intangivel",
+          modifier: {
+            id: "afeta-intangivel",
+            name: "Afeta Intangível",
+            type: "extra",
+            costPerRank: 1,
+            description: "Afeta alvos intangíveis.",
+          },
+        } satisfies ModifierInstance,
+      ],
+    };
+
+    const result = executePowerMultiattackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: insubstantialPower,
+        targets: [
+          target("villain-1", "forca", [], 10, true),
+          target("villain-2"),
+        ],
+      }),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(result.attacks[0].resistance?.request.difficulty.value).toBe(12);
+    expect(result.attacks[0].weakenedTrait?.maximum).toBe(2);
+    expect(result.attacks[0].lostPoints).toBe(2);
+  });
+
+  it.each([
+    ["trait id", { ...target("villain-1"), traitId: "" }, "trait id"],
+    [
+      "resistance modifiers",
+      { ...target("villain-1"), resistanceModifiers: undefined },
+      "resistance modifiers",
+    ],
+  ])("rejects missing %s before rolling", (_label, invalidTarget, message) => {
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerMultiattackWithWeaken(
+        createStartedEncounter(),
+        createSessionState(),
+        request({ targets: [invalidTarget as never, target("villain-2")] }),
+        roller,
+      ),
+    ).toThrow(message);
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "progressive",
+      "progressiva",
+      "Progressive",
+      "multiattack weaken does not support progressive",
+    ],
+    [
+      "concentration",
+      "concentracao-enfraquecer",
+      "Concentration",
+      "multiattack weaken does not support concentration",
+    ],
+  ])(
+    "rejects %s maintenance before consuming the action",
+    (_label, modifierId, name, message) => {
+      const unsupportedPower: Power = {
+        ...power,
+        id: `multiattack-weaken-${modifierId}`,
+        modifiers: [
+          ...power.modifiers,
+          {
+            id: `${modifierId}-1`,
+            modifierId,
+            modifier: {
+              id: modifierId,
+              name,
+              type: "extra",
+              costPerRank: 1,
+              description: "Manutenção especializada.",
+            },
+          } satisfies ModifierInstance,
+        ],
+      };
+      const roller = vi.fn(() => 15);
+
+      expect(() =>
+        executePowerMultiattackWithWeaken(
+          createStartedEncounter(),
+          createSessionState(),
+          request({ power: unsupportedPower }),
+          roller,
+        ),
+      ).toThrow(message);
+      expect(roller).not.toHaveBeenCalled();
+    },
+  );
+});

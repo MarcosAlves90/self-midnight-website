@@ -4,7 +4,11 @@ import {
   type SavingThrowResolution,
 } from "../../combat-resolution";
 import type { EncounterState } from "../../encounter-state";
-import { countModifierApplications, type Power } from "../../powers";
+import {
+  countModifierApplications,
+  type Power,
+  type PowerEffectProfile,
+} from "../../powers";
 import {
   applySessionEvent,
   consumeTemporaryModifiersForCheck,
@@ -86,6 +90,30 @@ export interface PowerAttackWithWeakenResult {
   homing?: PowerHomingWeakenRequest;
   session: SessionState;
   events: readonly SessionEvent[];
+}
+
+export interface PowerWeakenResolution {
+  resistance: SavingThrowResolution;
+  weakenedTrait: WeakenedTrait | null;
+  lostPoints: number;
+  status: PowerAttackWithWeakenStatus;
+  session: SessionState;
+  events: readonly SessionEvent[];
+}
+
+export interface PowerWeakenAttackContext {
+  powerId: string;
+  effectId: string;
+  effect: PowerEffectProfile;
+  request: PowerAttackUseRequest;
+}
+
+export interface PowerWeakenAfterHitRequest {
+  attack: PowerWeakenAttackContext;
+  request: PowerAttackWithWeakenRequest;
+  session: SessionState;
+  resistanceDifficultyBonus?: number;
+  rollD20?: D20Roller;
 }
 
 const HOMING_MODIFIER_ID = "teleguiado";
@@ -180,6 +208,31 @@ function validateRequest(request: PowerAttackWithWeakenRequest): void {
   }
 }
 
+export function validatePowerAttackWithWeakenRequest(
+  session: SessionState,
+  request: PowerAttackWithWeakenRequest,
+): void {
+  validateRequest(request);
+  if (request.use.rule.effectId !== WEAKEN_EFFECT_ID) {
+    throw new Error("power effect is not weaken");
+  }
+  getWeakenResistance(request.use.power, request.use.rule.effectId);
+  getWeakenEffectiveRank(
+    request.use.power,
+    WEAKEN_EFFECT_ID,
+    request.use.power.rank,
+    request.targetIsInsubstantial,
+  );
+  assertPowerTargetCanBeUsedOnObject(
+    session,
+    request.use.power,
+    request.use.rule.effectId,
+    request.use.targetId,
+    "power weaken requires afeta-objetos for object target",
+    "power weaken affects only objects",
+  );
+}
+
 function validateProgressiveRequest(
   request: ProgressivePowerWeakenRequest,
 ): void {
@@ -231,56 +284,16 @@ function validateProgressiveRequest(
   }
 }
 
-export function executePowerAttackWithWeaken(
-  encounter: EncounterState,
-  session: SessionState,
-  request: PowerAttackWithWeakenRequest,
-  rollD20?: D20Roller,
-): PowerAttackWithWeakenResult {
-  validateRequest(request);
-  if (request.use.rule.effectId !== WEAKEN_EFFECT_ID) {
-    throw new Error("power effect is not weaken");
-  }
+export function resolvePowerWeakenAfterHit(
+  input: PowerWeakenAfterHitRequest,
+): PowerWeakenResolution {
+  const { request, attack } = input;
   const resistanceSave = getWeakenResistance(
     request.use.power,
     request.use.rule.effectId,
   );
-  getWeakenEffectiveRank(
-    request.use.power,
-    WEAKEN_EFFECT_ID,
-    request.use.power.rank,
-    request.targetIsInsubstantial,
-  );
-  assertPowerTargetCanBeUsedOnObject(
-    session,
-    request.use.power,
-    request.use.rule.effectId,
-    request.use.targetId,
-    "power weaken requires afeta-objetos for object target",
-    "power weaken affects only objects",
-  );
-  const attack = executePowerAttack(encounter, request.use, rollD20, session);
-  if (attack.effectId !== WEAKEN_EFFECT_ID) {
-    throw new Error("power effect is not weaken");
-  }
-
-  if (attack.execution.resolution.outcome === "miss") {
-    const homing = createHomingWeakenRetry(request, attack);
-    return {
-      request,
-      attack,
-      resistance: null,
-      weakenedTrait: null,
-      lostPoints: 0,
-      status: "miss",
-      session,
-      events: [],
-      ...(homing === undefined ? {} : { homing }),
-    };
-  }
-
   const temporary = consumeTemporaryModifiersForCheck(
-    session,
+    input.session,
     request.use.targetId,
     "salvamento",
     request.use.power.descriptors,
@@ -291,11 +304,6 @@ export function executePowerAttackWithWeaken(
     attack.effect.rank,
     request.targetIsInsubstantial,
   );
-  const multiattackResistanceBonus = getMultiattackResistanceBonus(
-    request.use.power,
-    request.use.rule.effectId,
-    attack.execution.resolution.check.degree,
-  );
   const resistance = resolveSavingThrow(
     {
       attackerId: request.use.actorId,
@@ -305,16 +313,14 @@ export function executePowerAttackWithWeaken(
       modifiers: [...request.resistanceModifiers, ...temporary.modifiers],
       difficulty: getWeakenDifficulty(
         effectiveRank,
-        multiattackResistanceBonus,
+        input.resistanceDifficultyBonus,
       ),
     },
-    rollD20,
+    input.rollD20,
   );
 
   if (resistance.outcome === "resisted") {
     return {
-      request,
-      attack,
       resistance,
       weakenedTrait: null,
       lostPoints: 0,
@@ -334,19 +340,16 @@ export function executePowerAttackWithWeaken(
   ]?.weakenedTraits?.find(
     (weakenedTrait) => weakenedTrait.id === weakenedTraitId,
   );
-  const maximum = effectiveRank;
   const alreadyLost = current?.points ?? 0;
   const loss = getWeakenLoss(
     resistance.check.request.target.value,
     resistance.check.total,
-    maximum,
+    effectiveRank,
     alreadyLost,
   );
 
   if (loss === 0) {
     return {
-      request,
-      attack,
       resistance,
       weakenedTrait: current ?? null,
       lostPoints: 0,
@@ -361,7 +364,7 @@ export function executePowerAttackWithWeaken(
     participantId: request.use.targetId,
     traitId: request.traitId,
     points: alreadyLost + loss,
-    maximum,
+    maximum: effectiveRank,
     source: `power:${attack.powerId}:effect:${attack.effectId}`,
     descriptors: [...attack.request.power.descriptors],
     ...(hasPowerModifier(
@@ -389,14 +392,59 @@ export function executePowerAttackWithWeaken(
   const applied = applySessionEvent(temporary.state, event);
 
   return {
-    request,
-    attack,
     resistance,
     weakenedTrait,
     lostPoints: loss,
     status: "weakened",
     session: applied.state,
     events: [...temporary.events, event],
+  };
+}
+
+export function executePowerAttackWithWeaken(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerAttackWithWeakenRequest,
+  rollD20?: D20Roller,
+): PowerAttackWithWeakenResult {
+  validatePowerAttackWithWeakenRequest(session, request);
+  const attack = executePowerAttack(encounter, request.use, rollD20, session);
+  if (attack.effectId !== WEAKEN_EFFECT_ID) {
+    throw new Error("power effect is not weaken");
+  }
+
+  if (attack.execution.resolution.outcome === "miss") {
+    const homing = createHomingWeakenRetry(request, attack);
+    return {
+      request,
+      attack,
+      resistance: null,
+      weakenedTrait: null,
+      lostPoints: 0,
+      status: "miss",
+      session,
+      events: [],
+      ...(homing === undefined ? {} : { homing }),
+    };
+  }
+
+  const multiattackResistanceBonus = getMultiattackResistanceBonus(
+    request.use.power,
+    request.use.rule.effectId,
+    attack.execution.resolution.check.degree,
+  );
+  const resolution = resolvePowerWeakenAfterHit({
+    attack,
+    request,
+    session,
+    resistanceDifficultyBonus: multiattackResistanceBonus,
+    rollD20,
+  });
+
+  return {
+    request,
+    attack,
+    ...resolution,
   };
 }
 

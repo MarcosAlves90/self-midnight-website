@@ -1,0 +1,303 @@
+import type { CheckModifier, D20Roller } from "../../check-resolution";
+import type { EncounterState } from "../../encounter-state";
+import {
+  countModifierApplications,
+  getPowerEffectProfile,
+  type Power,
+} from "../../powers";
+import type {
+  SessionEvent,
+  SessionState,
+  WeakenedTrait,
+} from "../../session-state";
+import type { SavingThrowResolution } from "../../combat-resolution";
+import {
+  executePowerMultiattack,
+  type PowerMultiattackAttackResult,
+  type PowerMultiattackTarget,
+  type PowerMultiattackUseRequest,
+} from "./execute-power-attack-multiattack";
+import {
+  resolvePowerWeakenAfterHit,
+  validatePowerAttackWithWeakenRequest,
+  type PowerAttackWithWeakenRequest,
+  type PowerAttackWithWeakenStatus,
+  type PowerWeakenAttackContext,
+} from "./execute-power-attack-weaken";
+import { CONCENTRATION_WEAKEN_MODIFIER_ID } from "./weaken-resolution";
+
+const PROGRESSIVE_MODIFIER_ID = "progressiva";
+
+export interface PowerMultiattackWeakenTarget extends PowerMultiattackTarget {
+  traitId: string;
+  resistanceModifiers: readonly CheckModifier[];
+  targetIsInsubstantial?: boolean;
+}
+
+export interface PowerMultiattackWeakenRequest extends Omit<
+  PowerMultiattackUseRequest,
+  "targets"
+> {
+  targets: readonly PowerMultiattackWeakenTarget[];
+}
+
+export interface PowerMultiattackWeakenTargetResult {
+  targetId: string;
+  attack: PowerMultiattackAttackResult;
+  resistance: SavingThrowResolution | null;
+  weakenedTrait: WeakenedTrait | null;
+  lostPoints: number;
+  status: PowerAttackWithWeakenStatus;
+  events: readonly SessionEvent[];
+}
+
+export interface PowerMultiattackWeakenResult {
+  request: PowerMultiattackWeakenRequest;
+  attacks: readonly PowerMultiattackWeakenTargetResult[];
+  encounter: EncounterState;
+  session: SessionState;
+  events: readonly SessionEvent[];
+  action: ReturnType<typeof executePowerMultiattack>["action"];
+}
+
+function assertNonEmpty(value: unknown, message: string): void {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+}
+
+function assertOwnProperties(
+  value: object,
+  fields: readonly string[],
+  message: string,
+): void {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
+    throw new Error(message);
+  }
+}
+
+function validateTarget(target: PowerMultiattackWeakenTarget): void {
+  if (typeof target !== "object" || target === null) {
+    throw new Error("multiattack weaken target must be an object");
+  }
+  assertOwnProperties(
+    target,
+    ["targetId", "targetDefense", "traitId", "resistanceModifiers"],
+    "multiattack weaken target fields must be own properties",
+  );
+  if (
+    !Object.prototype.hasOwnProperty.call(target, "targetIsInsubstantial") &&
+    "targetIsInsubstantial" in target
+  ) {
+    throw new Error("multiattack weaken target fields must be own properties");
+  }
+  assertNonEmpty(
+    target.traitId,
+    "multiattack weaken trait id must not be empty",
+  );
+  if (!Array.isArray(target.resistanceModifiers)) {
+    throw new Error("multiattack weaken resistance modifiers must be a list");
+  }
+  if (
+    target.targetIsInsubstantial !== undefined &&
+    typeof target.targetIsInsubstantial !== "boolean"
+  ) {
+    throw new Error(
+      "multiattack weaken target insubstantial flag must be boolean",
+    );
+  }
+}
+
+function validateRequest(
+  session: SessionState,
+  request: PowerMultiattackWeakenRequest,
+): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("multiattack weaken request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["power", "actorId", "rule", "modifiers", "targets"],
+    "multiattack weaken request fields must be own properties",
+  );
+  assertNonEmpty(
+    request.actorId,
+    "multiattack weaken actor id must not be empty",
+  );
+  if (typeof request.power !== "object" || request.power === null) {
+    throw new Error("multiattack weaken power must be an object");
+  }
+  if (!Array.isArray(request.power.modifiers)) {
+    throw new Error("multiattack weaken power modifiers must be a list");
+  }
+  if (!Array.isArray(request.modifiers)) {
+    throw new Error("multiattack weaken modifiers must be a list");
+  }
+  if (typeof request.rule !== "object" || request.rule === null) {
+    throw new Error("multiattack weaken rule must be an object");
+  }
+  if (!Array.isArray(request.targets) || request.targets.length < 2) {
+    throw new Error("multiattack weaken requires at least two targets");
+  }
+  const targetIds = new Set<string>();
+  for (const target of request.targets) {
+    validateTarget(target);
+    if (targetIds.has(target.targetId)) {
+      throw new Error("multiattack weaken target ids must be unique");
+    }
+    targetIds.add(target.targetId);
+  }
+  if (
+    countModifierApplications(
+      request.power.modifiers,
+      request.rule.effectId,
+      PROGRESSIVE_MODIFIER_ID,
+    ) > 0
+  ) {
+    throw new Error("multiattack weaken does not support progressive");
+  }
+  if (
+    countModifierApplications(
+      request.power.modifiers,
+      request.rule.effectId,
+      CONCENTRATION_WEAKEN_MODIFIER_ID,
+    ) > 0
+  ) {
+    throw new Error("multiattack weaken does not support concentration");
+  }
+  for (const target of request.targets) {
+    validatePowerAttackWithWeakenRequest(session, {
+      use: {
+        power: request.power,
+        actorId: request.actorId,
+        targetId: target.targetId,
+        rule: request.rule,
+        modifiers: request.modifiers,
+        targetDefense: target.targetDefense,
+      },
+      traitId: target.traitId,
+      resistanceModifiers: target.resistanceModifiers,
+      ...(target.targetIsInsubstantial === undefined
+        ? {}
+        : { targetIsInsubstantial: target.targetIsInsubstantial }),
+    });
+  }
+}
+
+function toAttackRequest(
+  request: PowerMultiattackWeakenRequest,
+): PowerMultiattackUseRequest {
+  return {
+    power: request.power,
+    actorId: request.actorId,
+    rule: request.rule,
+    modifiers: request.modifiers,
+    targets: request.targets.map(({ targetId, targetDefense }) => ({
+      targetId,
+      targetDefense,
+    })),
+  };
+}
+
+function toWeakenRequest(
+  request: PowerMultiattackWeakenRequest,
+  target: PowerMultiattackWeakenTarget,
+  attack: PowerMultiattackAttackResult,
+): PowerAttackWithWeakenRequest {
+  return {
+    use: {
+      power: request.power,
+      actorId: request.actorId,
+      targetId: target.targetId,
+      rule: request.rule,
+      modifiers: attack.resolution.request.modifiers,
+      targetDefense: target.targetDefense,
+    },
+    traitId: target.traitId,
+    resistanceModifiers: target.resistanceModifiers,
+    ...(target.targetIsInsubstantial === undefined
+      ? {}
+      : { targetIsInsubstantial: target.targetIsInsubstantial }),
+  };
+}
+
+function createMissResult(
+  attack: PowerMultiattackAttackResult,
+): PowerMultiattackWeakenTargetResult {
+  return {
+    targetId: attack.targetId,
+    attack,
+    resistance: null,
+    weakenedTrait: null,
+    lostPoints: 0,
+    status: "miss",
+    events: [],
+  };
+}
+
+function toAttackContext(
+  request: PowerAttackWithWeakenRequest,
+): PowerWeakenAttackContext {
+  return {
+    powerId: request.use.power.id,
+    effectId: request.use.rule.effectId,
+    effect: getPowerEffectProfile(request.use.power, request.use.rule.effectId),
+    request: request.use,
+  };
+}
+
+export function executePowerMultiattackWithWeaken(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerMultiattackWeakenRequest,
+  rollD20?: D20Roller,
+): PowerMultiattackWeakenResult {
+  validateRequest(session, request);
+  const multiattack = executePowerMultiattack(
+    encounter,
+    toAttackRequest(request),
+    rollD20,
+  );
+  let currentSession = session;
+  const targetResults: PowerMultiattackWeakenTargetResult[] = [];
+  const events: SessionEvent[] = [];
+
+  for (const [index, attack] of multiattack.attacks.entries()) {
+    const target = request.targets[index];
+    if (attack.resolution.outcome === "miss") {
+      targetResults.push(createMissResult(attack));
+      continue;
+    }
+
+    const weakenRequest = toWeakenRequest(request, target, attack);
+    const resolution = resolvePowerWeakenAfterHit({
+      attack: toAttackContext(weakenRequest),
+      request: weakenRequest,
+      session: currentSession,
+      resistanceDifficultyBonus: 0,
+      rollD20,
+    });
+    currentSession = resolution.session;
+    events.push(...resolution.events);
+    targetResults.push({
+      targetId: attack.targetId,
+      attack,
+      resistance: resolution.resistance,
+      weakenedTrait: resolution.weakenedTrait,
+      lostPoints: resolution.lostPoints,
+      status: resolution.status,
+      events: resolution.events,
+    });
+  }
+
+  return {
+    request,
+    attacks: targetResults,
+    encounter: multiattack.encounter,
+    session: currentSession,
+    events,
+    action: multiattack.action,
+  };
+}
