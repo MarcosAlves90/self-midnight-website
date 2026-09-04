@@ -2,7 +2,7 @@
 
 ## Context
 
-The supplied English _Mutants & Masterminds Deluxe Hero's Handbook_ defines `Homing` in Chapter 6, printed page 194: a ranged attack effect gets additional chances to hit after a failed attack check. The retry occurs at the start of the user's next turn, costs only a free action to maintain, allows other actions, permits one check per round, and grants one additional check per rank of the extra.
+The supplied English _Mutants & Masterminds Deluxe Hero's Handbook_ defines `Homing` in Chapter 6, printed page 193 (PDF physical page 194): a ranged attack effect gets additional chances to hit after a failed attack check. The retry occurs at the start of the user's next turn, costs only a free action to maintain, allows other actions, permits one check per round, and grants one additional check per rank of the extra.
 
 The same rule also ends the lock when the miss is caused by concealment, when the effect is countered before hitting, or when it hits a different target. The current attack domain has no concealment, counter, or target-lock model, so those signals must remain explicit limits of this first slice.
 

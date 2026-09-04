@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-04  
 **Status:** implemented and verified  
-**Primary rule source:** Mutants & Masterminds Deluxe Hero's Handbook, English PDF, Chapter 6, p. 194 (physical PDF p. 195)
+**Primary rule source:** Mutants & Masterminds Deluxe Hero's Handbook, English PDF, Chapter 6, printed p. 193 (physical PDF p. 194)
 
 ## Problem
 
