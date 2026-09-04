@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Effect, Power } from "./types";
+import type { Effect, Modifier, ModifierInstance, Power } from "./types";
 import { getPowerEffectProfile } from "./power-effect-profile";
 
 const effect: Effect = {
@@ -13,6 +13,21 @@ const effect: Effect = {
   range: "perto",
   duration: "instantaneo",
 };
+
+const reactionModifier = {
+  id: "reacao",
+  name: "Reação",
+  type: "extra",
+  costPerRank: 1,
+  description: "Muda a ação do efeito para reação.",
+} satisfies Modifier;
+
+const reactionInstance = (): ModifierInstance => ({
+  id: "reaction-1",
+  modifierId: "reacao",
+  modifier: reactionModifier,
+  appliesTo: ["effect-1"],
+});
 
 function createPower(overrides: Partial<Power> = {}): Power {
   return {
@@ -62,6 +77,37 @@ describe("power effect profile", () => {
       range: "distancia",
       duration: "sustentado",
     });
+  });
+
+  it.each(["padrao", "livre"] as const)(
+    "derives reaction as the effective action from %s plus the Reaction extra",
+    (action) => {
+      const profile = getPowerEffectProfile(
+        createPower({
+          effects: [{ ...effect, action }],
+          modifiers: [reactionInstance()],
+        }),
+        "effect-1",
+      );
+
+      expect(profile.action).toBe("reacao");
+    },
+  );
+
+  it("preserves the configured action when Reaction does not target the effect", () => {
+    const profile = getPowerEffectProfile(
+      createPower({
+        modifiers: [
+          {
+            ...reactionInstance(),
+            appliesTo: ["other-effect"],
+          },
+        ],
+      }),
+      "effect-1",
+    );
+
+    expect(profile.action).toBe("padrao");
   });
 
   it("projects a configured reaction trigger", () => {

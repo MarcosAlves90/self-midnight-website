@@ -15,6 +15,7 @@ import {
   countModifierApplications,
   getAfflictionMaximumDegree,
 } from "../../domain/modifier-applications";
+import { getEffectivePowerEffectAction } from "../../domain/power-effect-profile";
 
 interface HubEffectItemProps {
   effect: Effect;
@@ -82,6 +83,13 @@ export const HubEffectItem = memo(({
       ),
     [effect.id, selectedModifierInstances],
   );
+
+  const currentEffectOptions = effectOptions[effect.id] || {};
+  const effectiveAction = getEffectivePowerEffectAction(
+    effect.id,
+    currentEffectOptions.action ?? effect.action,
+    selectedModifierInstances,
+  );
   
   const currentEffectCost = useMemo(() => calculatePowerCost(
     [effect],
@@ -147,7 +155,8 @@ export const HubEffectItem = memo(({
           <div className="space-y-4">
             <QuickEffectOptions
               effect={effect}
-              options={effectOptions[effect.id] || {}}
+              options={currentEffectOptions}
+              effectiveAction={effectiveAction}
               rank={rank}
               extraConditionCount={extraConditionCount}
               maxAfflictionDegree={maxAfflictionDegree}
@@ -161,7 +170,8 @@ export const HubEffectItem = memo(({
             <EffectModifierManager
               effectId={effect.id}
               effect={effect}
-              effectOptions={effectOptions[effect.id] || {}}
+              effectOptions={currentEffectOptions}
+              effectiveAction={effectiveAction}
               selectedModifierInstances={selectedModifierInstances}
               onAddModifier={onAddModifier}
               onRemoveModifier={onRemoveModifier}

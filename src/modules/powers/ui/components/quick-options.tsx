@@ -17,6 +17,7 @@ import type { ReactionTriggerDefinition } from "../../domain/types";
 interface QuickEffectOptionsProps {
   effect: Effect;
   options: EffectOptions;
+  effectiveAction?: ActionType;
   rank: number;
   onUpdate: (opts: EffectOptions) => void;
   extraConditionCount?: number;
@@ -27,6 +28,7 @@ export const QuickEffectOptions = memo(
   ({
     effect,
     options,
+    effectiveAction: providedEffectiveAction,
     rank,
     onUpdate,
     extraConditionCount = 0,
@@ -36,8 +38,8 @@ export const QuickEffectOptions = memo(
     const [isSpecificModalOpen, setIsSpecificModalOpen] = useState(false);
     const isClient = typeof window !== "undefined";
     const hasSpecificOptions = !!EFFECT_OPTIONS_REGISTRY[effect.id]?.component;
-    const effectiveAction = options.action || effect.action;
-
+    const effectiveAction =
+      providedEffectiveAction ?? options.action ?? effect.action;
 
     useEffect(() => {
       if (!isSpecificModalOpen && !isBaseOpen) return;

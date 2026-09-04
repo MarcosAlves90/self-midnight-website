@@ -16,7 +16,9 @@ export const getPowerReactionActionViolations = (
   powerIndex = 0,
 ): PowerReactionActionViolation[] => {
   return power.effects.flatMap((effect) => {
-    const action = getPowerEffectProfile(power, effect.id).action;
+    const profile = getPowerEffectProfile(power, effect.id);
+    const action =
+      power.effectOptions?.[effect.id]?.action ?? profile.effect.action;
 
     if (isReactionActionCompatible(action)) return [];
 

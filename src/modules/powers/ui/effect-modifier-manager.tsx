@@ -1,7 +1,13 @@
 "use client";
 
 import { FC, memo, useState, useMemo, useCallback, useDeferredValue, useEffect } from "react";
-import { Effect, EffectOptions, Modifier, ModifierInstance } from "./types";
+import {
+  ActionType,
+  Effect,
+  EffectOptions,
+  Modifier,
+  ModifierInstance,
+} from "./types";
 import { Tip } from "@/components/ui/tip";
 import { Plus, Trash2, Search, X, ArrowRight, Minus } from "lucide-react";
 import { filterModifiersForEffectAction } from "../application/modifier-filter";
@@ -11,6 +17,7 @@ interface EffectModifierManagerProps {
   effectId: string;
   effect: Effect;
   effectOptions: EffectOptions;
+  effectiveAction?: ActionType;
   selectedModifierInstances: ModifierInstance[];
   onAddModifier: (modifier: Modifier, effectId: string) => void;
   onRemoveModifier: (id: string) => void;
@@ -29,6 +36,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
     effectId,
     effect,
     effectOptions,
+    effectiveAction,
     selectedModifierInstances,
     onAddModifier,
     onRemoveModifier,
@@ -40,7 +48,8 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
     const [search, setSearch] = useState("");
     const [activeTab, setActiveTab] = useState<"extra" | "falha">("extra");
     const deferredSearch = useDeferredValue(search);
-    const effectAction = effectOptions.action ?? effect.action;
+    const effectAction =
+      effectiveAction ?? effectOptions.action ?? effect.action;
 
     const compatibleExtras = useMemo(
       () => filterModifiersForEffectAction(availableExtras, effectAction),

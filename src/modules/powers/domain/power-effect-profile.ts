@@ -3,6 +3,7 @@ import type {
   DurationType,
   Effect,
   EffectOptions,
+  ModifierInstance,
   Power,
   ReactionTriggerDefinition,
   RangeType,
@@ -16,6 +17,22 @@ export interface PowerEffectProfile {
   range: RangeType;
   duration: DurationType;
   reactionTrigger?: ReactionTriggerDefinition;
+}
+
+export function getEffectivePowerEffectAction(
+  effectId: string,
+  action: ActionType,
+  modifiers: readonly ModifierInstance[],
+): ActionType {
+  if (action !== "padrao" && action !== "livre") return action;
+
+  const hasReaction = modifiers.some((instance) => {
+    if (instance.modifierId !== "reacao") return false;
+    const targets = instance.appliesTo ?? instance.modifier.appliesTo;
+    return targets === undefined || targets.includes(effectId);
+  });
+
+  return hasReaction ? "reacao" : action;
 }
 
 const ACTION_TYPES: readonly ActionType[] = [
@@ -227,12 +244,16 @@ export function getPowerEffectProfile(
         typeof value === "number" && Number.isInteger(value) && value >= 0,
       "power effect rank must be a non-negative integer",
     ),
-    action: readOption(
-      options,
-      "action",
-      effect.action,
-      isActionType,
-      "power effect action is invalid",
+    action: getEffectivePowerEffectAction(
+      effect.id,
+      readOption(
+        options,
+        "action",
+        effect.action,
+        isActionType,
+        "power effect action is invalid",
+      ),
+      power.modifiers,
     ),
     range: readOption(
       options,

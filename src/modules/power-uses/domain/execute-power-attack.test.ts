@@ -47,6 +47,32 @@ const reactionPower: Power = {
   },
 };
 
+const reactionExtraPower: Power = {
+  ...power,
+  effectOptions: {
+    "strike-1": {
+      reactionTrigger: {
+        kind: "attacked",
+        description: "quando o usuário é atacado",
+      },
+    },
+  },
+  modifiers: [
+    {
+      id: "reaction-1",
+      modifierId: "reacao",
+      modifier: {
+        id: "reacao",
+        name: "Reação",
+        type: "extra",
+        costPerRank: 1,
+        description: "Muda a ação do efeito para reação.",
+      },
+      appliesTo: ["strike-1"],
+    },
+  ],
+};
+
 const homingPower: Power = {
   ...power,
   id: "homing-power-1",
@@ -364,6 +390,37 @@ describe("power attack use", () => {
         kind: "attacked",
         participantId: "villain-1",
       },
+    });
+  });
+
+  it("executes standard-action effects with Reaction as reaction actions", () => {
+    const result = executePowerAttack(
+      recordReactionTrigger(createStartedEncounter(), {
+        id: "attack-1",
+        kind: "attacked",
+        participantId: "villain-1",
+      }),
+      useRequest({
+        power: reactionExtraPower,
+        actorId: "villain-1",
+        targetId: "hero-1",
+        rule: {
+          effectId: "strike-1",
+          actionType: "reaction",
+          reactionTrigger: {
+            id: "attack-1",
+            kind: "attacked",
+            participantId: "villain-1",
+          },
+        },
+      }),
+      () => 15,
+    );
+
+    expect(result.effect.action).toBe("reacao");
+    expect(result.execution.action).toMatchObject({
+      type: "spend-action",
+      actionType: "reaction",
     });
   });
 
