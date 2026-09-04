@@ -13,6 +13,7 @@ import {
 import type { PowerHomingAttackRequest } from "../../power-uses/domain/execute-power-attack";
 import type { PowerHomingDamageResistanceRequest } from "../../power-uses/domain/execute-power-attack-damage-resistance";
 import type { SecondaryAfflictionRequest } from "../../power-uses/domain/execute-secondary-power-attack-affliction";
+import type { SecondaryWeakenRequest } from "../../power-uses/domain/execute-secondary-power-attack-weaken";
 import type { PowerHomingWeakenRequest } from "../../power-uses/domain/execute-power-attack-weaken";
 import type { ProgressivePowerWeakenRequest } from "../../power-uses/domain/execute-power-attack-weaken";
 import type { ProgressiveSimultaneousPowerWeakenRequest } from "../../power-uses/domain/execute-progressive-simultaneous-weaken";
@@ -148,6 +149,25 @@ const progressiveWeakenPower: Power = {
         description: "Enfraquece novamente a cada turno.",
       },
     },
+  ],
+};
+
+const secondaryWeakenPower: Power = {
+  ...progressiveWeakenPower,
+  id: "secondary-weaken-power",
+  name: "Dreno secundário",
+  modifiers: [
+    {
+      id: "secondary-effect-1",
+      modifierId: "efeito-secundario",
+      modifier: {
+        id: "efeito-secundario",
+        name: "Efeito Secundário",
+        type: "extra",
+        costPerRank: 1,
+        description: "Repete o efeito no turno seguinte.",
+      },
+    } satisfies ModifierInstance,
   ],
 };
 
@@ -504,6 +524,22 @@ function secondaryAfflictionRequest(): SecondaryAfflictionRequest {
   };
 }
 
+function secondaryWeakenRequest(): SecondaryWeakenRequest {
+  return {
+    use: {
+      power: secondaryWeakenPower,
+      actorId: "alice",
+      targetId: "bob",
+      rule: { effectId: "enfraquecer", actionType: "standard" },
+      modifiers: [],
+      targetDefense: { label: "Esquiva", value: 15, kind: "defesa" },
+    },
+    traitId: "forca",
+    resistanceModifiers: [],
+    initialTurnKey: "1:alice",
+  };
+}
+
 function createSessionWithRecoveryAffliction(targetId = "alice") {
   return applySessionEvent(createSessionState(), {
     type: "apply-condition",
@@ -582,6 +618,34 @@ describe("advanceEncounterTurn", () => {
       expect.objectContaining({
         id: "secondary-affliction-1:degree-2",
         conditionId: "atordoado",
+      }),
+    ]);
+    expect(roller).toHaveBeenCalledTimes(1);
+    expect(result.encounter.actionsByParticipant).toEqual(actionBudgets);
+  });
+
+  it("runs Secondary Weaken resistance for the attacker whose turn ended", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithParticipants();
+    const actionBudgets = structuredClone(encounter.actionsByParticipant);
+    const roller = vi.fn(() => 1);
+
+    const result = advanceEncounterTurn(encounter, session, {
+      secondaryWeakenResistances: {
+        alice: [secondaryWeakenRequest()],
+      },
+      rollSecondaryWeaken: roller,
+    } as never);
+    const secondaryWeakens = (
+      result as { secondaryWeakenResistances?: readonly unknown[] }
+    ).secondaryWeakenResistances;
+
+    expect(secondaryWeakens).toHaveLength(1);
+    expect(result.session.participants.bob.weakenedTraits).toEqual([
+      expect.objectContaining({
+        participantId: "bob",
+        traitId: "forca",
+        points: 5,
       }),
     ]);
     expect(roller).toHaveBeenCalledTimes(1);

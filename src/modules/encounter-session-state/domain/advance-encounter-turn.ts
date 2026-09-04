@@ -51,6 +51,11 @@ import {
   type SecondaryPowerAttackWithAfflictionResult,
 } from "../../power-uses/domain/execute-secondary-power-attack-affliction";
 import {
+  executeSecondaryPowerAttackWithWeaken,
+  type SecondaryPowerAttackWithWeakenResult,
+  type SecondaryWeakenRequest,
+} from "../../power-uses/domain/execute-secondary-power-attack-weaken";
+import {
   advanceSessionTurnDurations,
   advanceSessionDurations,
   applySessionEvent,
@@ -90,6 +95,10 @@ export interface AdvanceEncounterTurnOptions {
     Record<string, readonly SecondaryAfflictionRequest[]>
   >;
   rollSecondaryAffliction?: (request: SecondaryAfflictionRequest) => number;
+  secondaryWeakenResistances?: Readonly<
+    Record<string, readonly SecondaryWeakenRequest[]>
+  >;
+  rollSecondaryWeaken?: (request: SecondaryWeakenRequest) => number;
   homingPowerAttacks?: Readonly<
     Record<string, readonly PowerHomingAttackRequest[]>
   >;
@@ -117,6 +126,7 @@ export interface AdvanceEncounterTurnResult {
   afflictionRecoverySaves: readonly AfflictionRecoverySaveResult[];
   secondaryDamageResistances: readonly SecondaryPowerAttackWithDamageResistanceResult[];
   secondaryAfflictionResistances: readonly SecondaryPowerAttackWithAfflictionResult[];
+  secondaryWeakenResistances: readonly SecondaryPowerAttackWithWeakenResult[];
   homingPowerAttacks: readonly PowerAttackUseResult[];
   homingDamageResistances: readonly PowerAttackWithDamageResistanceResult[];
   homingWeakens: readonly PowerAttackWithWeakenResult[];
@@ -231,6 +241,20 @@ function validateOptions(
     typeof options.rollSecondaryDamageResistance !== "function"
   ) {
     throw new Error("secondary damage resistance roller must be a function");
+  }
+  if (
+    options.secondaryWeakenResistances !== undefined &&
+    (typeof options.secondaryWeakenResistances !== "object" ||
+      options.secondaryWeakenResistances === null ||
+      Array.isArray(options.secondaryWeakenResistances))
+  ) {
+    throw new Error("secondary weaken resistance schedule must be an object");
+  }
+  if (
+    options.rollSecondaryWeaken !== undefined &&
+    typeof options.rollSecondaryWeaken !== "function"
+  ) {
+    throw new Error("secondary weaken roller must be a function");
   }
   if (
     options.homingPowerAttacks !== undefined &&
@@ -443,6 +467,54 @@ function validateOptions(
       assertNonEmpty(
         request.initialTurnKey,
         "secondary affliction initial turn key must not be empty",
+      );
+    }
+  }
+
+  for (const [participantId, requests] of Object.entries(
+    options.secondaryWeakenResistances ?? {},
+  )) {
+    assertNonEmpty(
+      participantId,
+      "secondary weaken scheduled participant id must not be empty",
+    );
+    if (!Array.isArray(requests)) {
+      throw new Error("secondary weaken requests must be a list");
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        encounter.participants,
+        participantId,
+      )
+    ) {
+      throw new Error(
+        "secondary weaken scheduled participant must exist in encounter",
+      );
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(session.participants, participantId)
+    ) {
+      throw new Error(
+        "secondary weaken scheduled participant must exist in session",
+      );
+    }
+    for (const request of requests) {
+      if (typeof request !== "object" || request === null) {
+        throw new Error("secondary weaken request must be an object");
+      }
+      if (request.use.actorId !== participantId) {
+        throw new Error(
+          "secondary weaken schedule actor must match participant key",
+        );
+      }
+      if (!Object.prototype.hasOwnProperty.call(request, "initialTurnKey")) {
+        throw new Error(
+          "secondary weaken initial turn key must be provided",
+        );
+      }
+      assertNonEmpty(
+        request.initialTurnKey,
+        "secondary weaken initial turn key must not be empty",
       );
     }
   }
@@ -937,6 +1009,25 @@ export function advanceEncounterTurn(
     }
   }
 
+  const secondaryWeakenResistances: SecondaryPowerAttackWithWeakenResult[] =
+    [];
+  if (endingParticipantId !== null) {
+    const rollSecondaryWeaken = options?.rollSecondaryWeaken;
+    for (const request of options?.secondaryWeakenResistances?.[
+      endingParticipantId
+    ] ?? []) {
+      const result = executeSecondaryPowerAttackWithWeaken(
+        nextSession,
+        request,
+        rollSecondaryWeaken === undefined
+          ? undefined
+          : () => rollSecondaryWeaken(request),
+      );
+      nextSession = result.session;
+      secondaryWeakenResistances.push(result);
+    }
+  }
+
   const progressiveAfflictionSaves: ProgressiveAfflictionSaveResult[] = [];
   const rollProgressiveAffliction = options?.rollProgressiveAffliction;
   for (const request of options?.progressiveAfflictionSaves?.[
@@ -1021,6 +1112,7 @@ export function advanceEncounterTurn(
     afflictionRecoverySaves,
     secondaryDamageResistances,
     secondaryAfflictionResistances,
+    secondaryWeakenResistances,
     homingPowerAttacks,
     homingDamageResistances,
     homingWeakens,
