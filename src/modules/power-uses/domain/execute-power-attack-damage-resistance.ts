@@ -12,13 +12,19 @@ import {
   type CharacterSavingThrowModifierRequest,
   type SavingThrowResolution,
 } from "../../combat-resolution";
+import { projectCharacterToughness } from "../../character-defense";
 import {
   applyEncounterEvent,
   DAMAGED_REACTION_TRIGGER_KIND,
   type EncounterReactionTrigger,
   type EncounterState,
 } from "../../encounter-state";
-import { getPowerEffectProfile, type Power } from "../../powers";
+import {
+  countModifierApplications,
+  getPowerEffectProfile,
+  type Power,
+  type PowerEffectProfile,
+} from "../../powers";
 import {
   consumeTemporaryModifiersForCheck,
   type SessionEvent,
@@ -31,6 +37,7 @@ import {
 } from "./execute-power-attack";
 
 const INCURABLE_MODIFIER_ID = "incuravel";
+const PENETRATING_MODIFIER_ID = "penetrante";
 
 export interface PowerAttackWithDamageResistanceRequest {
   use: PowerAttackUseRequest;
@@ -163,11 +170,35 @@ function getDifficulty(
   };
 }
 
-function validateDamageEffect(power: Power, effectId: string): void {
+function validateDamageEffect(
+  power: Power,
+  effectId: string,
+): PowerEffectProfile {
   const profile = getPowerEffectProfile(power, effectId);
   if (profile.effectId !== "dano") {
     throw new Error("power effect is not damage");
   }
+  const penetratingRank = countModifierApplications(
+    power.modifiers,
+    effectId,
+    PENETRATING_MODIFIER_ID,
+  );
+  if (penetratingRank > profile.rank) {
+    throw new Error("damage penetrating rank cannot exceed effect rank");
+  }
+  return profile;
+}
+
+function getDamageResistanceRank(
+  effectRank: number,
+  targetImpervious: number,
+  penetratingRank: number,
+): number | null {
+  const imperviousThreshold = Math.ceil(targetImpervious / 2);
+  if (targetImpervious > 0 && effectRank <= imperviousThreshold) {
+    return penetratingRank > 0 ? penetratingRank : null;
+  }
+  return effectRank;
 }
 
 function hasPowerModifier(
@@ -191,10 +222,47 @@ export function executePowerAttackWithDamageResistance(
 ): PowerAttackWithDamageResistanceResult {
   validateRequest(request);
   validateMoribundFortitudeRoller(rollMoribundFortitude);
-  validateDamageEffect(request.use.power, request.use.rule.effectId);
+  const damageProfile = validateDamageEffect(
+    request.use.power,
+    request.use.rule.effectId,
+  );
+  const penetratingRank = countModifierApplications(
+    request.use.power.modifiers,
+    request.use.rule.effectId,
+    PENETRATING_MODIFIER_ID,
+  );
 
   const attack = executePowerAttack(encounter, request.use, rollD20, session);
   if (attack.execution.resolution.outcome === "miss") {
+    return {
+      request,
+      attack,
+      resistance: null,
+      consequence: null,
+      moribundFortitude: null,
+      encounter: attack.execution.encounter,
+      session,
+      events: [],
+    };
+  }
+
+  const targetImpervious =
+    request.targetCharacter === undefined
+      ? 0
+      : projectCharacterToughness({
+          attributes: request.targetCharacter.attributes,
+          defenses: request.targetCharacter.defenses,
+          powers: request.targetCharacter.powers,
+          advantages: request.targetCharacter.advantages,
+          session,
+          participantId: request.use.targetId,
+        }).impervious;
+  const resistanceRank = getDamageResistanceRank(
+    damageProfile.rank,
+    targetImpervious,
+    penetratingRank,
+  );
+  if (resistanceRank === null) {
     return {
       request,
       attack,
@@ -236,7 +304,7 @@ export function executePowerAttackWithDamageResistance(
         ...temporary.modifiers,
       ],
       difficulty: getDifficulty(
-        attack.effect.rank,
+        resistanceRank,
         attack.execution.criticalHit,
         request.criticalEffect,
       ),

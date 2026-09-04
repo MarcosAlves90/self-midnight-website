@@ -1,6 +1,6 @@
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
 import type { Power } from "@/modules/powers/domain/types";
-import { getPowerEffectProfile } from "../../powers";
+import { countModifierApplications, getPowerEffectProfile } from "../../powers";
 import { projectCharacterDefenses } from "./project-character-defenses";
 import type {
   CharacterToughnessProjection,
@@ -8,11 +8,9 @@ import type {
 } from "./types";
 
 const PROTECTION_EFFECT_ID = "protecao";
+const IMPERVIOUS_MODIFIER_ID = "impenetravel";
 const DEFENSIVE_ROLL_ADVANTAGE_ID = "rolamento_defensivo";
-const DEFENSIVE_ROLL_DISABLED_CONDITIONS = new Set([
-  "vulneravel",
-  "indefeso",
-]);
+const DEFENSIVE_ROLL_DISABLED_CONDITIONS = new Set(["vulneravel", "indefeso"]);
 
 function getProtectionRanks(powers: readonly Power[] | undefined): number {
   if (powers === undefined) return 0;
@@ -27,6 +25,28 @@ function getProtectionRanks(powers: readonly Power[] | undefined): number {
         const profile = getPowerEffectProfile(power, effect.id);
         return profile.duration === "permanente"
           ? effectTotal + profile.rank
+          : effectTotal;
+      }, 0)
+    );
+  }, 0);
+}
+
+function getImperviousRanks(powers: readonly Power[] | undefined): number {
+  if (powers === undefined) return 0;
+
+  return powers.reduce((total, power) => {
+    return (
+      total +
+      power.effects.reduce((effectTotal, effect) => {
+        if (effect.id !== PROTECTION_EFFECT_ID) return effectTotal;
+        const profile = getPowerEffectProfile(power, effect.id);
+        return profile.duration === "permanente"
+          ? effectTotal +
+              countModifierApplications(
+                power.modifiers,
+                effect.id,
+                IMPERVIOUS_MODIFIER_ID,
+              )
           : effectTotal;
       }, 0)
     );
@@ -55,8 +75,9 @@ function hasDisabledActiveDefense(
   }
 
   return (
-    input.session.participants[input.participantId]?.conditions.some((condition) =>
-      DEFENSIVE_ROLL_DISABLED_CONDITIONS.has(condition.conditionId),
+    input.session.participants[input.participantId]?.conditions.some(
+      (condition) =>
+        DEFENSIVE_ROLL_DISABLED_CONDITIONS.has(condition.conditionId),
     ) ?? false
   );
 }
@@ -66,6 +87,7 @@ export function projectCharacterToughness(
 ): CharacterToughnessProjection {
   const defenses = projectCharacterDefenses(input);
   const protection = getProtectionRanks(input.powers);
+  const impervious = getImperviousRanks(input.powers);
   const defensiveRollRanks = getDefensiveRollRanks(input.advantages);
   const defensiveRollActive =
     defensiveRollRanks > 0 && !hasDisabledActiveDefense(input);
@@ -75,6 +97,7 @@ export function projectCharacterToughness(
     defenses,
     base: defenses.resistencia,
     protection,
+    impervious,
     defensiveRoll,
     defensiveRollActive,
     total: defenses.resistencia.total + protection + defensiveRoll,

@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  applySessionEvent,
-  createSessionState,
-} from "../../session-state";
+import { applySessionEvent, createSessionState } from "../../session-state";
 import type { Effect, Power } from "../../powers";
 import { projectCharacterToughness } from "./project-character-toughness";
 
@@ -32,6 +29,25 @@ const sustainedProtectionPower: Power = {
   ...protectionPower,
   id: "protection-sustained-1",
   effectOptions: { protecao: { rank: 6, duration: "sustentado" } },
+};
+
+const imperviousProtectionPower: Power = {
+  ...protectionPower,
+  id: "protection-impervious-1",
+  modifiers: [
+    {
+      id: "impervious-1",
+      modifierId: "impenetravel",
+      modifier: {
+        id: "impenetravel",
+        name: "Impenetrável",
+        type: "extra",
+        costPerRank: 1,
+        description: "Ignora efeitos de baixa graduação.",
+      },
+      options: { rank: 9 },
+    },
+  ],
 };
 
 function createSessionWithCondition(conditionId: string) {
@@ -71,10 +87,21 @@ describe("projectCharacterToughness", () => {
     expect(projection.total).toBe(8);
   });
 
+  it("projects Impervious ranks from permanent Protection", () => {
+    const projection = projectCharacterToughness({
+      ...baseInput,
+      powers: [imperviousProtectionPower],
+    });
+
+    expect(projection.impervious).toBe(9);
+  });
+
   it("adds active Defensive Roll ranks", () => {
     const projection = projectCharacterToughness({
       ...baseInput,
-      advantages: [{ id: "advantage-1", advantageId: "rolamento_defensivo", ranks: 2 }],
+      advantages: [
+        { id: "advantage-1", advantageId: "rolamento_defensivo", ranks: 2 },
+      ],
     });
 
     expect(projection.defensiveRoll).toBe(2);
@@ -103,7 +130,9 @@ describe("projectCharacterToughness", () => {
   it("projects weakened VIG into the base without mutating the input", () => {
     const input = {
       ...baseInput,
-      advantages: [{ id: "advantage-1", advantageId: "rolamento_defensivo", ranks: 2 }],
+      advantages: [
+        { id: "advantage-1", advantageId: "rolamento_defensivo", ranks: 2 },
+      ],
       session: createSessionWithCondition("vulneravel"),
       participantId: "villain-1",
     };

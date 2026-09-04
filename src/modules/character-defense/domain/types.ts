@@ -34,8 +34,7 @@ export type CharacterDefenseProjection = Readonly<
   Record<CharacterDefenseId, ProjectedCharacterDefense>
 >;
 
-export interface CharacterToughnessProjectionInput
-  extends CharacterDefenseProjectionInput {
+export interface CharacterToughnessProjectionInput extends CharacterDefenseProjectionInput {
   powers?: readonly Power[];
   advantages?: readonly AdvantageInstance[];
 }
@@ -44,6 +43,7 @@ export interface CharacterToughnessProjection {
   defenses: CharacterDefenseProjection;
   base: ProjectedCharacterDefense;
   protection: number;
+  impervious: number;
   defensiveRoll: number;
   defensiveRollActive: boolean;
   total: number;

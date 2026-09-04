@@ -4,11 +4,8 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "../../encounter-state";
-import {
-  applySessionEvent,
-  createSessionState,
-} from "../../session-state";
-import type { Effect, Power } from "../../powers";
+import { applySessionEvent, createSessionState } from "../../session-state";
+import type { Effect, ModifierInstance, Power } from "../../powers";
 import {
   executePowerAttackWithDamageResistance,
   type PowerAttackWithDamageResistanceRequest,
@@ -50,6 +47,77 @@ const targetCharacter = {
   },
 };
 
+const protectionEffect: Effect = {
+  id: "protecao",
+  name: "Proteção",
+  baseCost: 1,
+  description: "Bônus de Toughness",
+  category: "defesa",
+  action: "nenhuma",
+  range: "pessoal",
+  duration: "permanente",
+};
+
+const imperviousProtectionPower: Power = {
+  id: "power-impervious-protection-1",
+  name: "Armadura impenetrável",
+  effects: [protectionEffect],
+  rank: 4,
+  descriptors: [],
+  modifiers: [
+    {
+      id: "impervious-1",
+      modifierId: "impenetravel",
+      modifier: {
+        id: "impenetravel",
+        name: "Impenetrável",
+        type: "extra",
+        costPerRank: 1,
+        description: "Ignora dano de baixa graduação.",
+      },
+      options: { rank: 9 },
+    } satisfies ModifierInstance,
+  ],
+  effectOptions: { protecao: { rank: 4 } },
+};
+
+const penetratingPower: Power = {
+  ...power,
+  id: "power-penetrating-1",
+  rank: 4,
+  modifiers: [
+    {
+      id: "penetrating-1",
+      modifierId: "penetrante",
+      modifier: {
+        id: "penetrante",
+        name: "Penetrante",
+        type: "extra",
+        costPerRank: 1,
+        description: "Supera resistência impenetrável.",
+      },
+      options: { rank: 2 },
+    } satisfies ModifierInstance,
+  ],
+};
+
+const invalidPenetratingPower: Power = {
+  ...penetratingPower,
+  id: "power-penetrating-invalid-1",
+  modifiers: [
+    {
+      ...penetratingPower.modifiers[0],
+      options: { rank: 5 },
+    },
+  ],
+};
+
+const fullRankPower: Power = {
+  ...power,
+  id: "power-full-rank-1",
+  rank: 6,
+};
+
 const temporaryModifier = {
   id: "cover-1",
   participantId: "villain-1",
@@ -73,7 +141,7 @@ function createStartedEncounter() {
 }
 
 type RequestOverrides = Partial<PowerAttackWithDamageResistanceRequest> & {
-  targetCharacter?: typeof targetCharacter;
+  targetCharacter?: typeof targetCharacter & { powers?: readonly Power[] };
 };
 
 function request(overrides: RequestOverrides = {}) {
@@ -176,5 +244,91 @@ describe("damage resistance character integration", () => {
     expect(result.session.participants["villain-1"].temporaryModifiers).toEqual(
       [temporaryModifier],
     );
+  });
+
+  it("ignores Damage at or below Impervious threshold", () => {
+    const rollD20 = vi.fn(() => 15);
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        targetCharacter: {
+          ...targetCharacter,
+          powers: [imperviousProtectionPower],
+        },
+      }),
+      rollD20,
+    );
+
+    expect(result.resistance).toBeNull();
+    expect(result.consequence).toBeNull();
+    expect(rollD20).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the Penetrating rank when Impervious would ignore the Damage", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        use: {
+          ...request().use,
+          power: penetratingPower,
+        },
+        targetCharacter: {
+          ...targetCharacter,
+          powers: [imperviousProtectionPower],
+        },
+      }),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(10),
+    );
+
+    expect(result.resistance?.request.difficulty).toEqual({
+      label: "CD de Resistência",
+      value: 17,
+      kind: "cd",
+    });
+  });
+
+  it("uses the full Damage rank above the Impervious threshold", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        use: {
+          ...request().use,
+          power: fullRankPower,
+        },
+        targetCharacter: {
+          ...targetCharacter,
+          powers: [imperviousProtectionPower],
+        },
+      }),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(10),
+    );
+
+    expect(result.resistance?.request.difficulty).toEqual({
+      label: "CD de Resistência",
+      value: 21,
+      kind: "cd",
+    });
+  });
+
+  it("rejects Penetrating rank above the Damage rank before attacking", () => {
+    const rollD20 = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerAttackWithDamageResistance(
+        createStartedEncounter(),
+        createSessionState(),
+        request({
+          use: {
+            ...request().use,
+            power: invalidPenetratingPower,
+          },
+        }),
+        rollD20,
+      ),
+    ).toThrow("damage penetrating rank cannot exceed effect rank");
+    expect(rollD20).not.toHaveBeenCalled();
   });
 });
