@@ -5,6 +5,7 @@ import {
 import {
   getPowerLimitEvaluations,
   getPowerReactionActionViolations,
+  getPowerReactionTriggerViolations,
 } from "@/modules/powers/domain/power-validation";
 import type { Power } from "@/modules/powers/domain/types";
 import { calculatePowerPointBreakdown } from "./economy";
@@ -301,6 +302,19 @@ const validatePowerLimits = (
         ),
       );
     });
+
+    getPowerReactionTriggerViolations(power, powerIndex).forEach(
+      (violation) => {
+        configurations.push(
+          makeViolation(
+            "power.reaction-trigger-missing",
+            violation.path,
+            "error",
+            "Efeito Reaction exige uma circunstância de gatilho configurada.",
+          ),
+        );
+      },
+    );
 
     notEvaluable.push(...getUnknownEffectOptionViolations(power, powerIndex));
   });

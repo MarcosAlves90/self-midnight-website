@@ -40,6 +40,30 @@ export const getPowerReactionActionViolations = (
   });
 };
 
+export interface PowerReactionTriggerViolation {
+  effectId: string;
+  path: string;
+}
+
+export const getPowerReactionTriggerViolations = (
+  power: Power,
+  powerIndex = 0,
+): PowerReactionTriggerViolation[] => {
+  return power.effects.flatMap((effect) => {
+    const profile = getPowerEffectProfile(power, effect.id);
+    if (profile.action !== "reacao" || profile.reactionTrigger !== undefined) {
+      return [];
+    }
+
+    return [
+      {
+        effectId: effect.id,
+        path: `powers[${powerIndex}].effectOptions.${effect.id}.reactionTrigger`,
+      },
+    ];
+  });
+};
+
 export interface PowerLimitEvaluation {
   effectId: string;
   path: string;

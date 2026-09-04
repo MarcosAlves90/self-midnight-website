@@ -320,6 +320,41 @@ describe("validateCharacterBuild", () => {
     ]);
   });
 
+  it("sinaliza Reaction sem circunstância configurada", () => {
+    const report = validateCharacterBuild({
+      ...baseInput,
+      powerLevel: 20,
+      powers: [
+        {
+          ...perceptionPower,
+          rank: 4,
+          modifiers: [
+            {
+              id: "reaction-1",
+              modifierId: "reacao",
+              modifier: {
+                id: "reacao",
+                name: "Reação",
+                type: "extra",
+                costPerRank: 1,
+                description: "Muda a ação para reação.",
+              },
+              appliesTo: ["effect-1"],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(report.violations).toEqual([
+      expect.objectContaining({
+        code: "power.reaction-trigger-missing",
+        path: "powers[0].effectOptions.effect-1.reactionTrigger",
+        severity: "error",
+      }),
+    ]);
+  });
+
   it("marca entrada incompleta como não avaliável sem lançar exceção", () => {
     const incomplete = {
       ...baseInput,

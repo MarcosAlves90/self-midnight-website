@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   checkPowerLimitDomain,
   getPowerLimitEvaluations,
+  getPowerReactionTriggerViolations,
   isReactionActionCompatible,
 } from "./power-validation";
 import type { Effect, Modifier, ModifierInstance, Power } from "./types";
@@ -158,5 +159,38 @@ describe("power limit validation", () => {
     };
 
     expect(getPowerReactionActionViolations(power)).toEqual([]);
+  });
+
+  it("reports a missing trigger for an intrinsic Reaction effect", () => {
+    const power = makePower({ ...attackEffect, action: "reacao" }, 4);
+
+    expect(getPowerReactionTriggerViolations(power)).toEqual([
+      {
+        effectId: attackEffect.id,
+        path: "powers[0].effectOptions.damage.reactionTrigger",
+      },
+    ]);
+  });
+
+  it("reports a missing trigger for a Reaction extra and accepts a configured one", () => {
+    const power = {
+      ...makePower(attackEffect, 4),
+      modifiers: [reactionInstance([attackEffect.id])],
+    };
+
+    expect(getPowerReactionTriggerViolations(power)).toHaveLength(1);
+    expect(
+      getPowerReactionTriggerViolations({
+        ...power,
+        effectOptions: {
+          [attackEffect.id]: {
+            reactionTrigger: {
+              kind: "attacked",
+              description: "quando o usuário é atacado",
+            },
+          },
+        },
+      }),
+    ).toEqual([]);
   });
 });
