@@ -35,27 +35,27 @@
 - Consumes: `CharacterDefenseId`, `projectCharacterDefenses`, `CharacterDocument` e `SessionState`.
 - Produces: `CharacterDefenseTargetRequest` e `createCharacterDefenseTarget`.
 
-- [ ] **Step 1: Escrever teste vermelho**
+- [x] **Step 1: Escrever teste vermelho**
 
   Testar os cinco labels/IDs, a soma do alvo, consumo por `resolveAttack`, perda transitória em `VIG` e rejeição de ID/par inválido.
 
-- [ ] **Step 2: Confirmar RED**
+- [x] **Step 2: Confirmar RED**
 
   Run: `npm test -- --run src/modules/combat-resolution/domain/create-character-defense-target.test.ts`
 
   Expected: FAIL porque o módulo ainda não existe.
 
-- [ ] **Step 3: Implementar o mínimo**
+- [x] **Step 3: Implementar o mínimo**
 
   Validar a requisição, chamar `projectCharacterDefenses`, selecionar a defesa e retornar `{ label, value: projection.total, kind: "defesa" }`.
 
-- [ ] **Step 4: Confirmar GREEN**
+- [x] **Step 4: Confirmar GREEN**
 
   Run: `npm test -- --run src/modules/combat-resolution/domain/create-character-defense-target.test.ts`
 
   Expected: PASS em todos os casos.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   ```bash
   git add src/modules/combat-resolution docs/superpowers/specs/2026-09-03-character-defense-target-design.md docs/superpowers/plans/2026-09-03-character-defense-target.md
@@ -79,21 +79,21 @@
 - Consumes: resultado da Task 1, gates e hash do commit.
 - Produces: ledger SDD e notas Obsidian com evidência, limite e próxima fatia.
 
-- [ ] **Step 1: Validar tudo**
+- [x] **Step 1: Validar tudo**
 
   Run: `npm test -- --run && npm run type && npm run lint && npm run build && git diff --check`
 
   Expected: suíte verde; lint pode manter apenas os quatro warnings preexistentes conhecidos e build pode manter o warning conhecido de edge runtime.
 
-- [ ] **Step 2: Registrar o ledger**
+- [x] **Step 2: Registrar o ledger**
 
   Documentar RED/GREEN, contagem da suíte, gates, decisões e limitação de não alterar o contrato de `resolveAttack`.
 
-- [ ] **Step 3: Atualizar o Obsidian**
+- [x] **Step 3: Atualizar o Obsidian**
 
   Registrar a regra do livro, o adaptador publicado, links para spec/plano e a próxima lacuna de targets de salvamento/efeitos derivados.
 
-- [ ] **Step 4: Commit e push**
+- [x] **Step 4: Commit e push**
 
   ```bash
   git add -f .superpowers/sdd/2026-09-03-character-defense-target/progress.md
@@ -101,7 +101,7 @@
   git push origin release/general
   ```
 
-- [ ] **Step 5: Verificar publicação**
+- [x] **Step 5: Verificar publicação**
 
   Run: `git status --short && git log -3 --oneline && git ls-remote origin refs/heads/release/general`
 
