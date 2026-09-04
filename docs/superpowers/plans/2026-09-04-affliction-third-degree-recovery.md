@@ -41,7 +41,7 @@ por `SessionEvent`.
   Atualizar progresso, backlog, índice, mapa de cobertura e os ledgers temáticos
   com fonte, limites, testes e próximo gap.
 
-- [ ] **6. Commit e push**
+- [x] **6. Commit e push**
 
   Usar Conventional Commit e publicar em `origin/release/general`, sem tocar
   em `origin/main`.
@@ -58,4 +58,4 @@ por `SessionEvent`.
 ## Publication
 
 - Commit funcional: `22a7233`, publicado em `origin/release/general`.
-- Commit documental: pendente.
+- Commit documental: `26d8dea`, publicado em `origin/release/general`.
