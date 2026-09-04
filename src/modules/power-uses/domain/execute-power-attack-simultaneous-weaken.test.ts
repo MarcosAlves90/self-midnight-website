@@ -11,6 +11,7 @@ import {
   type WeakenedTrait,
 } from "../../session-state";
 import type { Effect, ModifierInstance, Power } from "../../powers";
+import { EFFECT_SPECIFIC_EXTRAS } from "../../../lib/powers/modifiers";
 import { executePowerAttackWithSimultaneousWeaken as publicExecutor } from "../index";
 import {
   executePowerAttackWithSimultaneousWeaken,
@@ -30,7 +31,7 @@ const effect: Effect = {
 
 function modifierInstance(
   id: string,
-  modifierId: "amplo" | "simultaneo",
+  modifierId: "amplo" | "simultaneo" | "preciso-enfraquecer",
 ): ModifierInstance {
   return {
     id,
@@ -74,6 +75,16 @@ const missingSimultaneousPower: Power = {
   ...simultaneousPower,
   id: "power-broad-without-simultaneous",
   modifiers: [modifierInstance("broad-1", "amplo")],
+};
+
+const precisePower: Power = {
+  ...simultaneousPower,
+  id: "power-precise-simultaneous-weaken-1",
+  modifiers: [
+    modifierInstance("broad-1", "amplo"),
+    modifierInstance("simultaneous-1", "simultaneo"),
+    modifierInstance("precise-1", "preciso-enfraquecer"),
+  ],
 };
 
 function createStartedEncounter() {
@@ -304,5 +315,88 @@ describe("executePowerAttackWithSimultaneousWeaken", () => {
       ),
     ).toThrow("power weaken requires afeta-objetos for object target");
     expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("allows Precise to select a subset of the explicit Broad trait set", () => {
+    const result = executePowerAttackWithSimultaneousWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      simultaneousRequest({
+        use: { ...simultaneousRequest().use, power: precisePower },
+        traitIds: ["forca"],
+        availableTraitIds: ["forca", "agilidade"],
+      }),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
+    );
+
+    expect(result.weakenedTraits.map((trait) => trait.traitId)).toEqual([
+      "forca",
+    ]);
+  });
+
+  it("rejects a partial available set without Precise before rolling", () => {
+    const rollD20 = vi.fn(() => 10);
+
+    expect(() =>
+      executePowerAttackWithSimultaneousWeaken(
+        createStartedEncounter(),
+        createSessionState(),
+        simultaneousRequest({
+          traitIds: ["forca"],
+          availableTraitIds: ["forca", "agilidade"],
+        }),
+        rollD20,
+      ),
+    ).toThrow("precise weaken requires complete trait set");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("requires an available set when Precise is selected", () => {
+    const rollD20 = vi.fn(() => 10);
+
+    expect(() =>
+      executePowerAttackWithSimultaneousWeaken(
+        createStartedEncounter(),
+        createSessionState(),
+        simultaneousRequest({
+          use: { ...simultaneousRequest().use, power: precisePower },
+          traitIds: ["forca"],
+        }),
+        rollD20,
+      ),
+    ).toThrow("precise weaken requires available trait ids");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("rejects a Precise selection outside the available set", () => {
+    const rollD20 = vi.fn(() => 10);
+
+    expect(() =>
+      executePowerAttackWithSimultaneousWeaken(
+        createStartedEncounter(),
+        createSessionState(),
+        simultaneousRequest({
+          use: { ...simultaneousRequest().use, power: precisePower },
+          traitIds: ["presenca"],
+          availableTraitIds: ["forca", "agilidade"],
+        }),
+        rollD20,
+      ),
+    ).toThrow("precise weaken trait ids must be available");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("catalogs Precise Weaken as a flat effect-specific extra", () => {
+    const modifier = EFFECT_SPECIFIC_EXTRAS.find(
+      (candidate) => candidate.id === "preciso-enfraquecer",
+    );
+
+    expect(modifier).toMatchObject({
+      id: "preciso-enfraquecer",
+      type: "extra",
+      costPerRank: 1,
+      isFlat: true,
+      appliesTo: ["enfraquecer"],
+    });
   });
 });

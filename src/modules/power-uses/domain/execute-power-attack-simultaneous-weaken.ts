@@ -32,6 +32,7 @@ import {
 export interface SimultaneousPowerAttackWithWeakenRequest {
   use: PowerAttackUseRequest;
   traitIds: readonly string[];
+  availableTraitIds?: readonly string[];
   resistanceModifiers: readonly CheckModifier[];
 }
 
@@ -81,6 +82,14 @@ function validateRequest(
     ["use", "traitIds", "resistanceModifiers"],
     "simultaneous weaken request fields must be own properties",
   );
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "availableTraitIds") &&
+    "availableTraitIds" in request
+  ) {
+    throw new Error(
+      "simultaneous weaken request fields must be own properties",
+    );
+  }
   if (!Array.isArray(request.traitIds) || request.traitIds.length === 0) {
     throw new Error("simultaneous weaken trait ids must be a non-empty list");
   }
@@ -92,8 +101,56 @@ function validateRequest(
     }
     traitIds.add(traitId);
   }
+  if (request.availableTraitIds !== undefined) {
+    if (
+      !Array.isArray(request.availableTraitIds) ||
+      request.availableTraitIds.length === 0
+    ) {
+      throw new Error(
+        "simultaneous weaken available trait ids must be a non-empty list",
+      );
+    }
+    const availableTraitIds = new Set<string>();
+    for (const traitId of request.availableTraitIds) {
+      assertNonEmpty(
+        traitId,
+        "simultaneous weaken available trait id must not be empty",
+      );
+      if (availableTraitIds.has(traitId)) {
+        throw new Error(
+          "simultaneous weaken available trait ids must be unique",
+        );
+      }
+      availableTraitIds.add(traitId);
+    }
+  }
   if (!Array.isArray(request.resistanceModifiers)) {
     throw new Error("simultaneous weaken resistance modifiers must be a list");
+  }
+}
+
+function validateTraitSelection(
+  request: SimultaneousPowerAttackWithWeakenRequest,
+  hasPrecise: boolean,
+): void {
+  if (hasPrecise && request.availableTraitIds === undefined) {
+    throw new Error("precise weaken requires available trait ids");
+  }
+  if (request.availableTraitIds === undefined) return;
+
+  const availableTraitIds = new Set(request.availableTraitIds);
+  if (hasPrecise) {
+    if (request.traitIds.some((traitId) => !availableTraitIds.has(traitId))) {
+      throw new Error("precise weaken trait ids must be available");
+    }
+    return;
+  }
+
+  if (
+    request.traitIds.length !== request.availableTraitIds.length ||
+    request.traitIds.some((traitId) => !availableTraitIds.has(traitId))
+  ) {
+    throw new Error("precise weaken requires complete trait set");
   }
 }
 
@@ -123,6 +180,14 @@ export function executePowerAttackWithSimultaneousWeaken(
   if (!hasPowerModifier(request.use.power, WEAKEN_EFFECT_ID, "simultaneo")) {
     throw new Error("simultaneous weaken requires simultaneo modifier");
   }
+  validateTraitSelection(
+    request,
+    hasPowerModifier(
+      request.use.power,
+      WEAKEN_EFFECT_ID,
+      "preciso-enfraquecer",
+    ),
+  );
   assertPowerTargetCanBeUsedOnObject(
     session,
     request.use.power,

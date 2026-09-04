@@ -506,6 +506,16 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
       "Após acertar, mantenha Enfraquecer com uma ação padrão para impor um novo salvamento, sem novo ataque. (+1 PP por graduação)",
   },
   {
+    id: "preciso-enfraquecer",
+    name: "Preciso",
+    type: "extra",
+    costPerRank: 1,
+    isFlat: true,
+    appliesTo: ["enfraquecer"],
+    description:
+      "Permite escolher quais traços de um Enfraquecer amplo e simultâneo serão afetados. (+1 PP)",
+  },
+  {
     id: "aumentar-massa",
     name: "Aumentar Massa",
     type: "extra",
