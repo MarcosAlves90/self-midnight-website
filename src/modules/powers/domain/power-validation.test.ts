@@ -4,7 +4,8 @@ import {
   checkPowerLimitDomain,
   getPowerLimitEvaluations,
 } from "./power-validation";
-import type { Effect, Power } from "./types";
+import type { Effect, Modifier, ModifierInstance, Power } from "./types";
+import { getPowerReactionActionViolations } from "./power-validation";
 
 const attackEffect = {
   id: "damage",
@@ -32,6 +33,21 @@ const makePower = (effect: Effect, rank: number): Power => ({
   modifiers: [],
 });
 
+const reactionModifier = {
+  id: "reacao",
+  name: "Reação",
+  type: "extra",
+  costPerRank: 1,
+  description: "Muda a ação do efeito para reação.",
+} satisfies Modifier;
+
+const reactionInstance = (appliesTo?: string[]): ModifierInstance => ({
+  id: "reaction-1",
+  modifierId: reactionModifier.id,
+  modifier: reactionModifier,
+  appliesTo,
+});
+
 describe("power limit validation", () => {
   it("usa effectOptions.range como alcance efetivo ao calcular limite", () => {
     const power: Power = {
@@ -54,7 +70,9 @@ describe("power limit validation", () => {
   });
 
   it("marca poder como acima ou dentro do limite quando o limite é calculável", () => {
-    expect(getPowerLimitEvaluations(makePower(perceptionEffect, 11), 10)).toEqual([
+    expect(
+      getPowerLimitEvaluations(makePower(perceptionEffect, 11), 10),
+    ).toEqual([
       {
         effectId: "mind-blast",
         path: "powers[0].effects[0]",
@@ -64,7 +82,9 @@ describe("power limit validation", () => {
         status: "exceeded",
       },
     ]);
-    expect(getPowerLimitEvaluations(makePower(perceptionEffect, 10), 10)).toEqual([
+    expect(
+      getPowerLimitEvaluations(makePower(perceptionEffect, 10), 10),
+    ).toEqual([
       {
         effectId: "mind-blast",
         path: "powers[0].effects[0]",
@@ -77,7 +97,58 @@ describe("power limit validation", () => {
   });
 
   it("mantém checkPowerLimitDomain como wrapper booleano compatível", () => {
-    expect(checkPowerLimitDomain(makePower(perceptionEffect, 11), 10)).toBe(true);
-    expect(checkPowerLimitDomain(makePower(perceptionEffect, 10), 10)).toBe(false);
+    expect(checkPowerLimitDomain(makePower(perceptionEffect, 11), 10)).toBe(
+      true,
+    );
+    expect(checkPowerLimitDomain(makePower(perceptionEffect, 10), 10)).toBe(
+      false,
+    );
+  });
+
+  it.each(["movimento", "nenhuma", "reacao"] as const)(
+    "reports Reaction on unsupported effective action %s",
+    (action) => {
+      const power = {
+        ...makePower({ ...attackEffect, action }, 4),
+        modifiers: [reactionInstance([attackEffect.id])],
+      };
+
+      expect(getPowerReactionActionViolations(power)).toEqual([
+        {
+          effectId: attackEffect.id,
+          modifierIndex: 0,
+          path: "powers[0].modifiers[0]",
+          action,
+        },
+      ]);
+    },
+  );
+
+  it.each(["padrao", "livre"] as const)(
+    "accepts Reaction on supported effective action %s",
+    (action) => {
+      const power = {
+        ...makePower({ ...attackEffect, action }, 4),
+        modifiers: [reactionInstance([attackEffect.id])],
+      };
+
+      expect(getPowerReactionActionViolations(power)).toEqual([]);
+    },
+  );
+
+  it("uses effectOptions.action and respects modifier scope", () => {
+    const secondEffect = {
+      ...attackEffect,
+      id: "effect-2",
+      action: "livre",
+    } satisfies Effect;
+    const power: Power = {
+      ...makePower(attackEffect, 4),
+      effects: [attackEffect, secondEffect],
+      effectOptions: { [attackEffect.id]: { action: "movimento" } },
+      modifiers: [reactionInstance([secondEffect.id])],
+    };
+
+    expect(getPowerReactionActionViolations(power)).toEqual([]);
   });
 });

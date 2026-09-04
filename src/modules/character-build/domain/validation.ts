@@ -2,7 +2,10 @@ import {
   getAdvantageDefinition,
   validateAdvantageDefinition,
 } from "@/modules/advantages";
-import { getPowerLimitEvaluations } from "@/modules/powers/domain/power-validation";
+import {
+  getPowerLimitEvaluations,
+  getPowerReactionActionViolations,
+} from "@/modules/powers/domain/power-validation";
 import type { Power } from "@/modules/powers/domain/types";
 import { calculatePowerPointBreakdown } from "./economy";
 import type { CharacterBudgetInput, PowerPointBreakdown } from "./types";
@@ -88,9 +91,7 @@ const validateIncompleteInput = (
   return violations;
 };
 
-const validateAdvantages = (
-  input: CharacterBudgetInput,
-): RuleViolation[] => {
+const validateAdvantages = (input: CharacterBudgetInput): RuleViolation[] => {
   const violations: RuleViolation[] = [];
   const firstByAdvantageId = new Map<string, number>();
 
@@ -206,12 +207,13 @@ const defensePairs = [
   ["aparar", "resistencia"],
   ["fortitude", "vontade"],
 ] as const satisfies ReadonlyArray<
-  readonly [keyof CharacterBudgetInput["defenses"], keyof CharacterBudgetInput["defenses"]]
+  readonly [
+    keyof CharacterBudgetInput["defenses"],
+    keyof CharacterBudgetInput["defenses"],
+  ]
 >;
 
-const validateDefensePairs = (
-  input: CharacterBudgetInput,
-): RuleViolation[] => {
+const validateDefensePairs = (input: CharacterBudgetInput): RuleViolation[] => {
   const limit = input.powerLevel * 2;
 
   return defensePairs.flatMap(([left, right]) => {
@@ -252,8 +254,13 @@ const getUnknownEffectOptionViolations = (
 
 const validatePowerLimits = (
   input: CharacterBudgetInput,
-): { limits: RuleViolation[]; notEvaluable: RuleViolation[] } => {
+): {
+  limits: RuleViolation[];
+  configurations: RuleViolation[];
+  notEvaluable: RuleViolation[];
+} => {
   const limits: RuleViolation[] = [];
+  const configurations: RuleViolation[] = [];
   const notEvaluable: RuleViolation[] = [];
 
   input.powers.forEach((power, powerIndex) => {
@@ -284,10 +291,21 @@ const validatePowerLimits = (
       },
     );
 
+    getPowerReactionActionViolations(power, powerIndex).forEach((violation) => {
+      configurations.push(
+        makeViolation(
+          "power.reaction-action-invalid",
+          violation.path,
+          "error",
+          "Extra Reaction só pode alterar uma ação padrão ou livre.",
+        ),
+      );
+    });
+
     notEvaluable.push(...getUnknownEffectOptionViolations(power, powerIndex));
   });
 
-  return { limits, notEvaluable };
+  return { limits, configurations, notEvaluable };
 };
 
 export function validateCharacterBuild(
@@ -305,6 +323,7 @@ export function validateCharacterBuild(
       ...validateSkills(normalized),
       ...validateDefensePairs(normalized),
       ...powerViolations.limits,
+      ...powerViolations.configurations,
       ...validateIncompleteInput(input),
       ...powerViolations.notEvaluable,
     ],

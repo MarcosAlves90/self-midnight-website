@@ -1,5 +1,39 @@
-import type { Power, RangeType } from "./types";
+import type { ActionType, Power, RangeType } from "./types";
 import { getPowerEffectProfile } from "./power-effect-profile";
+
+export interface PowerReactionActionViolation {
+  effectId: string;
+  modifierIndex: number;
+  path: string;
+  action: ActionType;
+}
+
+export const getPowerReactionActionViolations = (
+  power: Power,
+  powerIndex = 0,
+): PowerReactionActionViolation[] => {
+  return power.effects.flatMap((effect) => {
+    const action = getPowerEffectProfile(power, effect.id).action;
+
+    if (action === "padrao" || action === "livre") return [];
+
+    return power.modifiers.flatMap((instance, modifierIndex) => {
+      if (instance.modifierId !== "reacao") return [];
+
+      const targets = instance.appliesTo || instance.modifier.appliesTo;
+      if (targets && !targets.includes(effect.id)) return [];
+
+      return [
+        {
+          effectId: effect.id,
+          modifierIndex,
+          path: `powers[${powerIndex}].modifiers[${modifierIndex}]`,
+          action,
+        },
+      ];
+    });
+  });
+};
 
 export interface PowerLimitEvaluation {
   effectId: string;

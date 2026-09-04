@@ -214,7 +214,11 @@ describe("validateCharacterBuild", () => {
       "defenses.aparar+resistencia",
       "defenses.fortitude+vontade",
     ]);
-    expect(report.violations.every((violation) => violation.code === "defense.pair-limit")).toBe(true);
+    expect(
+      report.violations.every(
+        (violation) => violation.code === "defense.pair-limit",
+      ),
+    ).toBe(true);
   });
 
   it("usa alcance efetivo para poder acima e dentro do limite calculável", () => {
@@ -277,6 +281,41 @@ describe("validateCharacterBuild", () => {
         code: "power.effect-option-unknown",
         path: "powers[0].effectOptions.missing",
         severity: "not-evaluable",
+      }),
+    ]);
+  });
+
+  it("sinaliza Reaction aplicada a ação não suportada sem lançar durante a edição", () => {
+    const report = validateCharacterBuild({
+      ...baseInput,
+      powers: [
+        {
+          ...perceptionPower,
+          rank: 4,
+          effects: [{ ...perceptionPower.effects[0], action: "movimento" }],
+          modifiers: [
+            {
+              id: "reaction-1",
+              modifierId: "reacao",
+              modifier: {
+                id: "reacao",
+                name: "Reação",
+                type: "extra",
+                costPerRank: 1,
+                description: "Muda a ação para reação.",
+              },
+              appliesTo: ["effect-1"],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(report.violations).toEqual([
+      expect.objectContaining({
+        code: "power.reaction-action-invalid",
+        path: "powers[0].modifiers[0]",
+        severity: "error",
       }),
     ]);
   });
