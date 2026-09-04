@@ -24,9 +24,12 @@ import {
   type PowerAttackWithWeakenStatus,
   type PowerWeakenAttackContext,
 } from "./execute-power-attack-weaken";
+import type { SecondaryWeakenRequest } from "./execute-secondary-power-attack-weaken";
+import { hasPowerModifier } from "./power-object-target";
 import { CONCENTRATION_WEAKEN_MODIFIER_ID } from "./weaken-resolution";
 
 const PROGRESSIVE_MODIFIER_ID = "progressiva";
+const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
 export interface PowerMultiattackWeakenTarget extends PowerMultiattackTarget {
   traitId: string;
@@ -48,6 +51,7 @@ export interface PowerMultiattackWeakenTargetResult {
   weakenedTrait: WeakenedTrait | null;
   lostPoints: number;
   status: PowerAttackWithWeakenStatus;
+  secondaryEffect?: SecondaryWeakenRequest;
   events: readonly SessionEvent[];
 }
 
@@ -57,6 +61,7 @@ export interface PowerMultiattackWeakenResult {
   encounter: EncounterState;
   session: SessionState;
   events: readonly SessionEvent[];
+  secondaryWeakens: readonly SecondaryWeakenRequest[];
   action: ReturnType<typeof executePowerMultiattack>["action"];
 }
 
@@ -248,6 +253,39 @@ function toAttackContext(
   };
 }
 
+function createSecondaryEffect(
+  request: PowerMultiattackWeakenRequest,
+  target: PowerMultiattackWeakenTarget,
+  initialTurnKey: string,
+): SecondaryWeakenRequest | undefined {
+  if (
+    !hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      SECONDARY_EFFECT_MODIFIER_ID,
+    )
+  ) {
+    return undefined;
+  }
+
+  return {
+    use: {
+      power: request.power,
+      actorId: request.actorId,
+      targetId: target.targetId,
+      rule: request.rule,
+      modifiers: request.modifiers,
+      targetDefense: target.targetDefense,
+    },
+    traitId: target.traitId,
+    resistanceModifiers: target.resistanceModifiers,
+    ...(target.targetIsInsubstantial === undefined
+      ? {}
+      : { targetIsInsubstantial: target.targetIsInsubstantial }),
+    initialTurnKey,
+  };
+}
+
 export function executePowerMultiattackWithWeaken(
   encounter: EncounterState,
   session: SessionState,
@@ -260,8 +298,10 @@ export function executePowerMultiattackWithWeaken(
     toAttackRequest(request),
     rollD20,
   );
+  const initialTurnKey = `${multiattack.encounter.round}:${request.actorId}`;
   let currentSession = session;
   const targetResults: PowerMultiattackWeakenTargetResult[] = [];
+  const secondaryWeakens: SecondaryWeakenRequest[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of multiattack.attacks.entries()) {
@@ -270,6 +310,13 @@ export function executePowerMultiattackWithWeaken(
       targetResults.push(createMissResult(attack));
       continue;
     }
+
+    const secondaryEffect = createSecondaryEffect(
+      request,
+      target,
+      initialTurnKey,
+    );
+    if (secondaryEffect !== undefined) secondaryWeakens.push(secondaryEffect);
 
     const weakenRequest = toWeakenRequest(request, target, attack);
     const resolution = resolvePowerWeakenAfterHit({
@@ -288,6 +335,7 @@ export function executePowerMultiattackWithWeaken(
       weakenedTrait: resolution.weakenedTrait,
       lostPoints: resolution.lostPoints,
       status: resolution.status,
+      ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
       events: resolution.events,
     });
   }
@@ -298,6 +346,7 @@ export function executePowerMultiattackWithWeaken(
     encounter: multiattack.encounter,
     session: currentSession,
     events,
+    secondaryWeakens,
     action: multiattack.action,
   };
 }

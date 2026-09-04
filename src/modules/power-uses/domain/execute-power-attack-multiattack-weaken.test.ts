@@ -43,12 +43,33 @@ const power: Power = {
   ],
 };
 
+const secondaryPower: Power = {
+  ...power,
+  id: "multiattack-weaken-secondary-power-1",
+  name: "Dreno múltiplo retardado",
+  modifiers: [
+    ...power.modifiers,
+    {
+      id: "secondary-effect-1",
+      modifierId: "efeito-secundario",
+      modifier: {
+        id: "efeito-secundario",
+        name: "Efeito Secundário",
+        type: "extra",
+        costPerRank: 1,
+        description: "Repete o efeito no turno seguinte.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   for (const participant of [
     { id: "hero-1", label: "Herói", initiative: 10 },
     { id: "villain-1", label: "Vilão 1", initiative: 5 },
     { id: "villain-2", label: "Vilão 2", initiative: 1 },
+    { id: "villain-3", label: "Vilão 3", initiative: 0 },
   ]) {
     encounter = applyEncounterEvent(encounter, {
       type: "add-participant",
@@ -92,6 +113,44 @@ function request(
 }
 
 describe("executePowerMultiattackWithWeaken", () => {
+  it("schedules Secondary Weaken only for successful targets", () => {
+    const result = executePowerMultiattackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: secondaryPower,
+        targets: [
+          target("villain-1"),
+          target("villain-2"),
+          target("villain-3"),
+        ],
+      }),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(
+      result.attacks.map((entry) => entry.attack.resolution.outcome),
+    ).toEqual(["hit", "miss", "hit"]);
+    expect(result.secondaryWeakens).toHaveLength(2);
+    expect(result.secondaryWeakens.map((entry) => entry.use.targetId)).toEqual([
+      "villain-1",
+      "villain-3",
+    ]);
+    expect(
+      result.secondaryWeakens.map((entry) => entry.initialTurnKey),
+    ).toEqual(["1:hero-1", "1:hero-1"]);
+    expect(result.attacks[0].secondaryEffect).toEqual(
+      result.secondaryWeakens[0],
+    );
+    expect(result.attacks[1].secondaryEffect).toBeUndefined();
+  });
+
   it("resolves Weaken only for hits and consumes one action", () => {
     const roller = vi
       .fn()

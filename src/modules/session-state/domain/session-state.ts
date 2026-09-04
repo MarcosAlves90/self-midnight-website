@@ -762,24 +762,6 @@ function hasTemporaryModifierId(
   );
 }
 
-function getWeakenedTraitParticipantId(
-  state: SessionState,
-  weakenedTraitId: string,
-): string | undefined {
-  for (const [participantId, participant] of Object.entries(
-    state.participants,
-  )) {
-    if (
-      cloneWeakenedTraits(getWeakenedTraits(participant))?.some(
-        (weakenedTrait) => weakenedTrait.id === weakenedTraitId,
-      )
-    ) {
-      return participantId;
-    }
-  }
-  return undefined;
-}
-
 function hasConditionInstanceId(state: SessionState, conditionId: string) {
   return Object.values(state.participants).some((participant) =>
     participant.conditions.some((condition) => condition.id === conditionId),
@@ -1150,16 +1132,6 @@ export function applySessionEvent(
 
     case "apply-weakened-trait": {
       validateWeakenedTrait(event.weakenedTrait);
-      const existingParticipantId = getWeakenedTraitParticipantId(
-        state,
-        event.weakenedTrait.id,
-      );
-      if (
-        existingParticipantId !== undefined &&
-        existingParticipantId !== event.weakenedTrait.participantId
-      ) {
-        throw new Error("weakened trait id must be unique");
-      }
       const participant = hasOwnParticipant(
         state,
         event.weakenedTrait.participantId,

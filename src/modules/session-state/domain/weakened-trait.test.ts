@@ -72,4 +72,23 @@ describe("weakened trait session state", () => {
       }),
     ).toThrow("weakened trait descriptors must not contain duplicates");
   });
+
+  it("allows the same weakened source on different participants", () => {
+    const first = applySessionEvent(createSessionState(), {
+      type: "apply-weakened-trait",
+      weakenedTrait,
+    });
+
+    const second = applySessionEvent(first.state, {
+      type: "apply-weakened-trait",
+      weakenedTrait: { ...weakenedTrait, participantId: "hero-2" },
+    });
+
+    expect(second.state.participants["hero-1"].weakenedTraits).toEqual([
+      weakenedTrait,
+    ]);
+    expect(second.state.participants["hero-2"].weakenedTraits).toEqual([
+      { ...weakenedTrait, participantId: "hero-2" },
+    ]);
+  });
 });
