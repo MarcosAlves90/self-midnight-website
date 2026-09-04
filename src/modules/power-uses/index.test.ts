@@ -21,11 +21,13 @@ import {
   executePowerSavingThrowWithConsequences,
   executePowerCure,
   executePowerCureArea,
+  executePowerCureAreaUse,
   executePowerCureAtDistance,
   executePowerCureAtPerception,
   executePowerCureDiseasePoisonArea,
   executePowerCureRetry,
   executePowerCureStabilize,
+  executePowerCureStabilizeArea,
   executePowerCureUse,
   type PowerCureUseRequest,
   type PowerCureDiseasePoisonAreaUseRequest,
@@ -715,6 +717,11 @@ describe("power-uses public API", () => {
 
   it("exposes area Cure through the public barrel", () => {
     expect(executePowerCureArea).toBeTypeOf("function");
+  });
+
+  it("exposes area Cure dispatch and stabilization through the public barrel", () => {
+    expect(executePowerCureAreaUse).toBeTypeOf("function");
+    expect(executePowerCureStabilizeArea).toBeTypeOf("function");
   });
 
   it("exposes ranged Cure touch through the public barrel", () => {

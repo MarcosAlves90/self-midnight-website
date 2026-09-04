@@ -117,5 +117,12 @@ export type {
   PowerCureStabilizeUseRequest,
   PowerCureStabilizeUseResult,
 } from "./domain/execute-power-cure-stabilize";
+export { executePowerCureStabilizeArea } from "./domain/execute-power-cure-stabilize-area";
+export type {
+  PowerCureStabilizeAreaUseRequest,
+  PowerCureStabilizeAreaUseResult,
+} from "./domain/execute-power-cure-stabilize-area";
+export { executePowerCureAreaUse } from "./domain/execute-power-cure-area-use";
+export type { PowerCureAreaDispatchResult } from "./domain/execute-power-cure-area-use";
 export { executePowerCureUse } from "./domain/execute-power-cure-use";
 export type { PowerCureDispatchResult } from "./domain/execute-power-cure-use";
