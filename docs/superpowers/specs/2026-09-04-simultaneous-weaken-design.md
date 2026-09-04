@@ -4,7 +4,7 @@
 
 ## Authority and scope
 
-- Primary source: supplied English *Mutants & Masterminds Deluxe Hero's Handbook*, Chapter 6, printed p. 188, `Weaken` extras.
+- Primary source: supplied English *Mutants & Masterminds Deluxe Hero's Handbook*, Chapter 6, printed p. 187, `Weaken` extras.
 - `Simultaneous` applies only to a `Broad Weaken`; one attack and one resistance check can affect every selected trait in the broad set.
 - On a failed resistance check, each selected trait loses the difference between the resistance DC and the check result, capped independently at the power rank.
 - The caller supplies explicit `traitIds`. The engine does not infer a trait catalog or silently select traits.

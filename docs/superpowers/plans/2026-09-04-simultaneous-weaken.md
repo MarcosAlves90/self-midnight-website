@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Use the supplied English PDF, Chapter 6, printed p. 188, as the rule authority.
+- Use the supplied English PDF, Chapter 6, printed p. 187, as the rule authority.
 - Keep `origin/main` untouched; publish to `origin/release/general` only.
 - Do not infer trait sets; require explicit `traitIds`.
 - Follow TDD: observe a meaningful failing test before production code.
