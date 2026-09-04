@@ -8,7 +8,7 @@
       escopo do modificador e duração não instantânea.
 - [x] Derivar a duração de sessão no executor de Aflição sem duplicar a regra
       entre condição principal e condições extras.
-- [ ] Rodar gates completos, atualizar o ledger SDD e as notas Obsidian.
+- [x] Rodar gates completos, atualizar o ledger SDD e as notas Obsidian.
 
 ## Critérios de aceite
 
