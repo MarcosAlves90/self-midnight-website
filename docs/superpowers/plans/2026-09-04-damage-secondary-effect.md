@@ -55,7 +55,7 @@
 - [x] **Step 2: Execute only requests for the participant whose turn ended and return their results.**
 - [x] **Step 3: Run the complete focused regression.**
 
-### Task 4: Verify, document, and publish [ ]
+### Task 4: Verify, document, and publish [x]
 
 **Files:**
 
@@ -64,5 +64,5 @@
 - Modify: `docs/superpowers/plans/2026-09-04-damage-secondary-effect.md`
 
 - [x] **Step 1: Run full tests, typecheck, lint, Prettier, diff check, and build.**
-- [ ] **Step 2: Commit with `feat(damage): support secondary effect` and push `origin/release/general`.**
-- [ ] **Step 3: Record the commit and validation evidence in Obsidian.**
+- [x] **Step 2: Commit with `feat(damage): support secondary effect` and push `origin/release/general`.**
+- [x] **Step 3: Record the commit and validation evidence in Obsidian.**
