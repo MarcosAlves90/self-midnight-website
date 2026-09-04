@@ -59,6 +59,18 @@ const concentrationModifier: ModifierInstance = {
   },
 };
 
+const secondaryEffectModifier: ModifierInstance = {
+  id: "secondary-effect-1",
+  modifierId: "efeito-secundario",
+  modifier: {
+    id: "efeito-secundario",
+    name: "Efeito Secundário",
+    type: "extra",
+    costPerRank: 1,
+    description: "Repete o efeito na rodada seguinte.",
+  },
+};
+
 const power: Power = {
   id: "split-weaken-power-1",
   name: "Dreno dividido",
@@ -171,6 +183,52 @@ describe("executePowerSplitWithWeaken", () => {
     expect(result.attacks[1].attack.resolution.outcome).toBe("hit");
     expect(result.attacks[1].resistance).not.toBeNull();
     expect(roller).toHaveBeenCalledTimes(3);
+  });
+
+  it("emits one reduced-rank Secondary Effect schedule per hit", () => {
+    const roller = vi.fn(() => 20);
+    const result = executePowerSplitWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: {
+          ...power,
+          modifiers: [splitModifier, secondaryEffectModifier],
+        },
+      }),
+      roller,
+    );
+
+    expect(result.attacks.map((attack) => attack.rank)).toEqual([2, 3]);
+    expect(
+      result.attacks.map((attack) => attack.secondaryEffect?.effectRank),
+    ).toEqual([2, 3]);
+    expect(
+      result.secondaryEffectSchedules.map((schedule) => schedule.dueTurnKey),
+    ).toEqual(["2:hero-1", "2:hero-1"]);
+    expect(result.secondaryWeakens).toHaveLength(2);
+  });
+
+  it("does not schedule a Secondary Effect for a miss", () => {
+    const roller = vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20);
+    roller.mockReturnValueOnce(20);
+    const result = executePowerSplitWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: {
+          ...power,
+          modifiers: [splitModifier, secondaryEffectModifier],
+        },
+      }),
+      roller,
+    );
+
+    expect(result.attacks[0].secondaryEffect).toBeUndefined();
+    expect(result.secondaryEffectSchedules).toHaveLength(1);
+    expect(result.secondaryEffectSchedules[0].request.use.targetId).toBe(
+      "villain-2",
+    );
   });
 
   it.each([

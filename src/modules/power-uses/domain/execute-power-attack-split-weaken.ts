@@ -20,9 +20,16 @@ import {
   type PowerAttackWithWeakenStatus,
   type PowerWeakenAttackContext,
 } from "./execute-power-attack-weaken";
+import type { SecondaryWeakenRequest } from "./execute-secondary-power-attack-weaken";
+import { hasPowerModifier } from "./power-object-target";
+import {
+  createSecondaryEffectSchedule,
+  type SecondaryEffectSchedule,
+} from "./secondary-effect-schedule";
 import { CONCENTRATION_WEAKEN_MODIFIER_ID } from "./weaken-resolution";
 
 const PROGRESSIVE_MODIFIER_ID = "progressiva";
+const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
 export interface PowerSplitWeakenTarget extends PowerSplitTarget {
   traitId: string;
@@ -45,6 +52,7 @@ export interface PowerSplitWeakenTargetResult {
   weakenedTrait: WeakenedTrait | null;
   lostPoints: number;
   status: PowerAttackWithWeakenStatus;
+  secondaryEffect?: SecondaryWeakenRequest;
   events: readonly SessionEvent[];
 }
 
@@ -54,6 +62,10 @@ export interface PowerSplitWeakenResult {
   encounter: EncounterState;
   session: SessionState;
   events: readonly SessionEvent[];
+  secondaryWeakens: readonly SecondaryWeakenRequest[];
+  secondaryEffectSchedules: readonly (SecondaryEffectSchedule & {
+    kind: "weaken";
+  })[];
   action: ReturnType<typeof executePowerSplitAttack>["action"];
 }
 
@@ -215,6 +227,41 @@ function createMissResult(
   };
 }
 
+function createSecondaryEffect(
+  request: PowerSplitWeakenRequest,
+  target: PowerSplitWeakenTarget,
+  attack: PowerSplitAttackResult,
+  initialTurnKey: string,
+): SecondaryWeakenRequest | undefined {
+  if (
+    !hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      SECONDARY_EFFECT_MODIFIER_ID,
+    )
+  ) {
+    return undefined;
+  }
+
+  return {
+    use: {
+      power: request.power,
+      actorId: request.actorId,
+      targetId: target.targetId,
+      rule: request.rule,
+      modifiers: request.modifiers,
+      targetDefense: target.targetDefense,
+    },
+    traitId: target.traitId,
+    resistanceModifiers: target.resistanceModifiers,
+    ...(target.targetIsInsubstantial === undefined
+      ? {}
+      : { targetIsInsubstantial: target.targetIsInsubstantial }),
+    initialTurnKey,
+    effectRank: attack.rank,
+  };
+}
+
 export function executePowerSplitWithWeaken(
   encounter: EncounterState,
   session: SessionState,
@@ -223,8 +270,13 @@ export function executePowerSplitWithWeaken(
 ): PowerSplitWeakenResult {
   validateRequest(session, request);
   const split = executePowerSplitAttack(encounter, request, rollD20);
+  const initialTurnKey = `${split.encounter.round}:${request.actorId}`;
   let currentSession = session;
   const targetResults: PowerSplitWeakenTargetResult[] = [];
+  const secondaryWeakens: SecondaryWeakenRequest[] = [];
+  const secondaryEffectSchedules: (SecondaryEffectSchedule & {
+    kind: "weaken";
+  })[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of split.attacks.entries()) {
@@ -232,6 +284,19 @@ export function executePowerSplitWithWeaken(
     if (attack.resolution.outcome === "miss") {
       targetResults.push(createMissResult(attack));
       continue;
+    }
+
+    const secondaryEffect = createSecondaryEffect(
+      request,
+      target,
+      attack,
+      initialTurnKey,
+    );
+    if (secondaryEffect !== undefined) {
+      secondaryWeakens.push(secondaryEffect);
+      secondaryEffectSchedules.push(
+        createSecondaryEffectSchedule("weaken", secondaryEffect),
+      );
     }
 
     const weakenRequest = toWeakenRequest(request, target, attack);
@@ -252,6 +317,7 @@ export function executePowerSplitWithWeaken(
       weakenedTrait: resolution.weakenedTrait,
       lostPoints: resolution.lostPoints,
       status: resolution.status,
+      ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
       events: resolution.events,
     });
   }
@@ -262,6 +328,8 @@ export function executePowerSplitWithWeaken(
     encounter: split.encounter,
     session: currentSession,
     events,
+    secondaryWeakens,
+    secondaryEffectSchedules,
     action: split.action,
   };
 }
