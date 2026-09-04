@@ -6,10 +6,12 @@ export {
 } from "./domain/encounter-state";
 export {
   ATTACKED_REACTION_TRIGGER_KIND,
+  DAMAGED_REACTION_TRIGGER_KIND,
   encounterReactionTriggerCatalog,
   getEncounterReactionTriggerDefinition,
   isKnownEncounterReactionTriggerKind,
   REACTION_TRIGGER_KINDS,
+  TOUCHED_REACTION_TRIGGER_KIND,
 } from "./domain/reaction-trigger-catalog";
 export type {
   ActionBudget,

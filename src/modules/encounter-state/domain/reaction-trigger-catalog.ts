@@ -19,6 +19,10 @@ export type EncounterReactionTriggerCatalog = Readonly<
 
 export const ATTACKED_REACTION_TRIGGER_KIND: EncounterReactionTriggerKind =
   "attacked";
+export const TOUCHED_REACTION_TRIGGER_KIND: EncounterReactionTriggerKind =
+  "touched";
+export const DAMAGED_REACTION_TRIGGER_KIND: EncounterReactionTriggerKind =
+  "damaged";
 
 const definitions: readonly EncounterReactionTriggerDefinition[] = [
   Object.freeze({
@@ -27,12 +31,12 @@ const definitions: readonly EncounterReactionTriggerDefinition[] = [
     description: "O participante é alvo de um ataque.",
   }),
   Object.freeze({
-    kind: "touched",
+    kind: TOUCHED_REACTION_TRIGGER_KIND,
     label: "Ao ser tocado",
     description: "O participante é tocado por outra entidade ou efeito.",
   }),
   Object.freeze({
-    kind: "damaged",
+    kind: DAMAGED_REACTION_TRIGGER_KIND,
     label: "Ao sofrer dano",
     description: "O participante sofre dano.",
   }),

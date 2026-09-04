@@ -12,7 +12,12 @@ import {
   type CharacterSavingThrowModifierRequest,
   type SavingThrowResolution,
 } from "../../combat-resolution";
-import type { EncounterState } from "../../encounter-state";
+import {
+  applyEncounterEvent,
+  DAMAGED_REACTION_TRIGGER_KIND,
+  type EncounterReactionTrigger,
+  type EncounterState,
+} from "../../encounter-state";
 import { getPowerEffectProfile, type Power } from "../../powers";
 import {
   consumeTemporaryModifiersForCheck,
@@ -28,6 +33,7 @@ import {
 export interface PowerAttackWithDamageResistanceRequest {
   use: PowerAttackUseRequest;
   resistanceModifiers: readonly CheckModifier[];
+  damageReactionTriggerId?: string;
   criticalEffect?: "increased-effect";
   targetCharacter?: CharacterSavingThrowModifierRequest["character"];
   moribundFortitudeModifiers?: readonly CheckModifier[];
@@ -39,6 +45,8 @@ export interface PowerAttackWithDamageResistanceResult {
   resistance: SavingThrowResolution | null;
   consequence: DamageResistanceConsequenceResult | null;
   moribundFortitude: MoribundFortitudeCheckResult | null;
+  emittedReactionTrigger?: EncounterReactionTrigger;
+  encounter: EncounterState;
   session: SessionState;
   events: readonly SessionEvent[];
 }
@@ -51,6 +59,12 @@ function assertOwnProperties(
   if (
     fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
   ) {
+    throw new Error(message);
+  }
+}
+
+function assertNonEmpty(value: unknown, message: string): void {
+  if (typeof value !== "string" || value.trim() === "") {
     throw new Error(message);
   }
 }
@@ -72,6 +86,20 @@ function validateRequest(
   ) {
     throw new Error(
       "power attack damage resistance request fields must be own properties",
+    );
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "damageReactionTriggerId") &&
+    "damageReactionTriggerId" in request
+  ) {
+    throw new Error(
+      "power attack damage resistance request fields must be own properties",
+    );
+  }
+  if (request.damageReactionTriggerId !== undefined) {
+    assertNonEmpty(
+      request.damageReactionTriggerId,
+      "power damage reaction trigger id must not be empty",
     );
   }
   if (
@@ -159,6 +187,7 @@ export function executePowerAttackWithDamageResistance(
       resistance: null,
       consequence: null,
       moribundFortitude: null,
+      encounter: attack.execution.encounter,
       session,
       events: [],
     };
@@ -200,6 +229,22 @@ export function executePowerAttackWithDamageResistance(
     },
     rollD20,
   );
+  const emittedReactionTrigger =
+    request.damageReactionTriggerId === undefined ||
+    resistance.outcome !== "failed"
+      ? undefined
+      : {
+          id: request.damageReactionTriggerId,
+          kind: DAMAGED_REACTION_TRIGGER_KIND,
+          participantId: request.use.targetId,
+        };
+  const encounterWithDamageTrigger =
+    emittedReactionTrigger === undefined
+      ? attack.execution.encounter
+      : applyEncounterEvent(attack.execution.encounter, {
+          type: "record-reaction-trigger",
+          trigger: emittedReactionTrigger,
+        }).state;
   const consequence = applyDamageResistanceConsequences(
     temporary.state,
     resistance,
@@ -225,6 +270,8 @@ export function executePowerAttackWithDamageResistance(
     resistance,
     consequence,
     moribundFortitude,
+    ...(emittedReactionTrigger === undefined ? {} : { emittedReactionTrigger }),
+    encounter: encounterWithDamageTrigger,
     session: moribundFortitude?.session ?? consequence.state,
     events: [
       ...temporary.events,

@@ -142,6 +142,16 @@ function diseaseRequest(): PowerAttackWithDamageResistanceRequest {
   };
 }
 
+function recordReactionTrigger(
+  encounter: ReturnType<typeof createStartedEncounter>,
+  trigger: { id: string; kind: string; participantId: string },
+) {
+  return applyEncounterEvent(encounter, {
+    type: "record-reaction-trigger",
+    trigger,
+  }).state;
+}
+
 describe("executePowerAttackWithDamageResistance", () => {
   it("derives the damage resistance save after a hit", () => {
     const rollD20 = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9);
@@ -170,6 +180,84 @@ describe("executePowerAttackWithDamageResistance", () => {
       result.attack.execution.encounter.actionsByParticipant["hero-1"].standard,
     ).toBe(0);
     expect(result.moribundFortitude).toBeNull();
+  });
+
+  it("records a damaged occurrence when resistance fails", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      { ...request(), damageReactionTriggerId: "damage-1" },
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9),
+    );
+
+    expect(result.emittedReactionTrigger).toEqual({
+      id: "damage-1",
+      kind: "damaged",
+      participantId: "villain-1",
+    });
+    expect(result.encounter.reactionTriggersById).toEqual({
+      "damage-1": {
+        id: "damage-1",
+        kind: "damaged",
+        participantId: "villain-1",
+      },
+    });
+  });
+
+  it("does not record damage when the attack misses", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      { ...request(), damageReactionTriggerId: "damage-1" },
+      vi.fn().mockReturnValueOnce(10),
+    );
+
+    expect(result.emittedReactionTrigger).toBeUndefined();
+    expect(result.encounter.reactionTriggersById).toBeUndefined();
+  });
+
+  it("does not record damage when resistance succeeds", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      { ...request(), damageReactionTriggerId: "damage-1" },
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(15),
+    );
+
+    expect(result.resistance?.outcome).toBe("resisted");
+    expect(result.emittedReactionTrigger).toBeUndefined();
+    expect(result.encounter.reactionTriggersById).toBeUndefined();
+  });
+
+  it("rejects an empty damage occurrence id before rolling", () => {
+    const rollD20 = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerAttackWithDamageResistance(
+        createStartedEncounter(),
+        createSessionState(),
+        { ...request(), damageReactionTriggerId: "  " },
+        rollD20,
+      ),
+    ).toThrow("power damage reaction trigger id must not be empty");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("rejects a duplicate damage occurrence after resolving the resistance", () => {
+    const encounter = recordReactionTrigger(createStartedEncounter(), {
+      id: "damage-1",
+      kind: "damaged",
+      participantId: "villain-1",
+    });
+
+    expect(() =>
+      executePowerAttackWithDamageResistance(
+        encounter,
+        createSessionState(),
+        { ...request(), damageReactionTriggerId: "damage-1" },
+        vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9),
+      ),
+    ).toThrow("reaction trigger id is already recorded");
   });
 
   it("does not roll resistance after a miss", () => {
