@@ -36,7 +36,7 @@ por `SessionEvent`.
   Atualizar barrel, testes focados, suíte, typecheck, lint, Prettier, diff check
   e build.
 
-- [ ] **5. Registrar SDD e Obsidian**
+- [x] **5. Registrar SDD e Obsidian**
 
   Atualizar progresso, backlog, índice, mapa de cobertura e os ledgers temáticos
   com fonte, limites, testes e próximo gap.
@@ -57,5 +57,5 @@ por `SessionEvent`.
 
 ## Publication
 
-- Commit funcional: pendente.
+- Commit funcional: `22a7233`, publicado em `origin/release/general`.
 - Commit documental: pendente.
