@@ -439,6 +439,12 @@ function validateWeakenedTrait(weakenedTrait: WeakenedTrait): void {
   ) {
     throw new Error("weakened trait fields must be own properties");
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(weakenedTrait, "progressive") &&
+    "progressive" in weakenedTrait
+  ) {
+    throw new Error("weakened trait fields must be own properties");
+  }
   assertNonEmpty(weakenedTrait.id, "weakened trait id must not be empty");
   assertNonEmpty(
     weakenedTrait.participantId,
@@ -469,6 +475,12 @@ function validateWeakenedTrait(weakenedTrait: WeakenedTrait): void {
     typeof weakenedTrait.incurable !== "boolean"
   ) {
     throw new Error("weakened trait incurable must be a boolean");
+  }
+  if (
+    weakenedTrait.progressive !== undefined &&
+    typeof weakenedTrait.progressive !== "boolean"
+  ) {
+    throw new Error("weakened trait progressive must be a boolean");
   }
 }
 
@@ -629,6 +641,7 @@ function recoverWeakenedTraitList(
   return weakenedTraits.flatMap((weakenedTrait) => {
     const cloned = cloneWeakenedTrait(weakenedTrait);
     if (cloned.participantId !== endedParticipantId) return [cloned];
+    if (cloned.progressive) return [cloned];
     if (cloned.points <= 1) return [];
     return [{ ...cloned, points: cloned.points - 1 }];
   });

@@ -10,7 +10,9 @@ import {
 } from "../../session-state";
 import type { Effect, ModifierInstance, Power } from "../../powers";
 import {
+  executeProgressivePowerWeaken,
   executePowerAttackWithWeaken,
+  type ProgressivePowerWeakenRequest,
   type PowerAttackWithWeakenRequest,
 } from "./execute-power-attack-weaken";
 
@@ -97,6 +99,25 @@ const affectsOnlyObjectsPower: Power = {
   ],
 };
 
+const progressivePower: Power = {
+  ...power,
+  id: "power-progressive-weaken-1",
+  modifiers: [
+    {
+      id: "progressive-1",
+      modifierId: "progressiva",
+      modifier: {
+        id: "progressiva",
+        name: "Progressiva",
+        type: "extra",
+        costPerRank: 2,
+        appliesTo: ["enfraquecer"],
+        description: "Enfraquece novamente a cada turno.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -134,6 +155,20 @@ function createObjectSession() {
     participantId: "villain-1",
     kind: "object",
   }).state;
+}
+
+function progressiveRequest(
+  overrides: Partial<ProgressivePowerWeakenRequest> = {},
+): ProgressivePowerWeakenRequest {
+  return {
+    power: progressivePower,
+    actorId: "hero-1",
+    targetId: "villain-1",
+    effectId: "enfraquecer",
+    traitId: "forca",
+    resistanceModifiers: [],
+    ...overrides,
+  };
 }
 
 describe("executePowerAttackWithWeaken", () => {
@@ -328,5 +363,81 @@ describe("executePowerAttackWithWeaken", () => {
       ),
     ).toThrow("power weaken affects only objects");
     expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("marks the initial loss as an active Progressive Weaken", () => {
+    const result = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        use: {
+          ...request().use,
+          power: progressivePower,
+        },
+      }),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
+    );
+
+    expect(result.weakenedTrait).toEqual(
+      expect.objectContaining({ points: 3, progressive: true }),
+    );
+  });
+
+  it("adds another loss on a failed Progressive Weaken save", () => {
+    const initial = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        use: {
+          ...request().use,
+          power: progressivePower,
+        },
+      }),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
+    );
+
+    const result = executeProgressivePowerWeaken(
+      initial.session,
+      progressiveRequest(),
+      () => 10,
+    );
+
+    expect(result.status).toBe("progressed");
+    expect(result.lostPoints).toBe(2);
+    expect(result.weakenedTrait).toEqual(
+      expect.objectContaining({ points: 5, progressive: true }),
+    );
+  });
+
+  it("stops Progressive Weaken after a successful save without restoring points", () => {
+    const initial = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        use: {
+          ...request().use,
+          power: progressivePower,
+        },
+      }),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
+    );
+
+    const result = executeProgressivePowerWeaken(
+      initial.session,
+      progressiveRequest(),
+      () => 20,
+    );
+
+    expect(result.status).toBe("ended");
+    expect(result.lostPoints).toBe(0);
+    expect(result.weakenedTrait).toEqual({
+      id: "power:power-progressive-weaken-1:effect:enfraquecer:trait:forca",
+      participantId: "villain-1",
+      traitId: "forca",
+      points: 3,
+      maximum: 5,
+      source: "power:power-progressive-weaken-1:effect:enfraquecer",
+      descriptors: ["sombrio"],
+    });
   });
 });

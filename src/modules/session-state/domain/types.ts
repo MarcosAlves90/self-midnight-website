@@ -81,6 +81,7 @@ export interface WeakenedTrait {
   source?: string;
   descriptors?: readonly string[];
   incurable?: boolean;
+  progressive?: boolean;
 }
 
 export interface SessionCheckModifierConsumption {

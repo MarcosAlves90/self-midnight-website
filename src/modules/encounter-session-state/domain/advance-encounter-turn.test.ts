@@ -9,6 +9,7 @@ import type {
   AfflictionRecoverySaveRequest,
   ProgressiveAfflictionSaveRequest,
 } from "../../power-uses/domain/execute-power-saving-affliction";
+import type { ProgressivePowerWeakenRequest } from "../../power-uses/domain/execute-power-attack-weaken";
 import { applySessionEvent, createSessionState } from "../../session-state";
 import { advanceEncounterTurn } from "./advance-encounter-turn";
 
@@ -58,6 +59,39 @@ const recoveryPower: Power = {
   id: "recovery-power",
   name: "Laço recuperável",
   modifiers: [],
+};
+
+const progressiveWeakenEffect: Effect = {
+  id: "enfraquecer",
+  name: "Enfraquecer",
+  baseCost: 1,
+  description: "Reduz uma característica",
+  category: "ataque",
+  action: "padrao",
+  range: "perto",
+  duration: "instantaneo",
+};
+
+const progressiveWeakenPower: Power = {
+  id: "progressive-weaken-power",
+  name: "Dreno progressivo",
+  effects: [progressiveWeakenEffect],
+  rank: 5,
+  descriptors: [],
+  modifiers: [
+    {
+      id: "progressive-weaken-1",
+      modifierId: "progressiva",
+      modifier: {
+        id: "progressiva",
+        name: "Progressiva",
+        type: "extra",
+        costPerRank: 2,
+        appliesTo: ["enfraquecer"],
+        description: "Enfraquece novamente a cada turno.",
+      },
+    },
+  ],
 };
 
 function createStartedEncounter() {
@@ -132,6 +166,21 @@ function createSessionWithProgressiveAffliction() {
   }).state;
 }
 
+function createSessionWithProgressiveWeaken() {
+  return applySessionEvent(createSessionState(), {
+    type: "apply-weakened-trait",
+    weakenedTrait: {
+      id: "power:progressive-weaken-power:effect:enfraquecer:trait:forca",
+      participantId: "alice",
+      traitId: "forca",
+      points: 3,
+      maximum: 5,
+      source: "power:progressive-weaken-power:effect:enfraquecer",
+      progressive: true,
+    },
+  }).state;
+}
+
 function progressiveAfflictionRequest(): ProgressiveAfflictionSaveRequest {
   return {
     power: progressivePower,
@@ -140,6 +189,17 @@ function progressiveAfflictionRequest(): ProgressiveAfflictionSaveRequest {
     effectId: "aflicao",
     modifiers: [],
     conditionInstanceIdPrefix: "turn-maintenance",
+  };
+}
+
+function progressiveWeakenRequest(): ProgressivePowerWeakenRequest {
+  return {
+    power: progressiveWeakenPower,
+    actorId: "bob",
+    targetId: "alice",
+    effectId: "enfraquecer",
+    traitId: "forca",
+    resistanceModifiers: [],
   };
 }
 
@@ -389,6 +449,46 @@ describe("advanceEncounterTurn", () => {
         },
       }),
     ).toThrow("progressive schedule target must match participant key");
+    expect(encounter).toEqual(before);
+  });
+
+  it("runs Progressive Weaken maintenance when the scheduled target ends its turn", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithProgressiveWeaken();
+    const actionBudgets = structuredClone(encounter.actionsByParticipant);
+    const roller = vi.fn(() => 20);
+    const request = progressiveWeakenRequest();
+
+    const result = advanceEncounterTurn(encounter, session, {
+      progressiveWeakenSaves: { alice: [request] },
+      rollProgressiveWeaken: roller,
+    });
+
+    expect(result.activeParticipantId).toBe("bob");
+    expect(result.progressiveWeakenSaves).toHaveLength(1);
+    expect(result.progressiveWeakenSaves[0].status).toBe("ended");
+    expect(roller).toHaveBeenCalledWith(request);
+    expect(result.encounter.actionsByParticipant).toEqual(actionBudgets);
+    expect(result.session.participants.alice.weakenedTraits).toEqual([
+      expect.objectContaining({ points: 3 }),
+    ]);
+    expect(
+      result.session.participants.alice.weakenedTraits?.[0],
+    ).not.toHaveProperty("progressive");
+  });
+
+  it("rejects a Progressive Weaken schedule whose target key does not match", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithProgressiveWeaken();
+    const before = structuredClone(encounter);
+
+    expect(() =>
+      advanceEncounterTurn(encounter, session, {
+        progressiveWeakenSaves: {
+          alice: [{ ...progressiveWeakenRequest(), targetId: "bob" }],
+        },
+      }),
+    ).toThrow("progressive weaken schedule target must match participant key");
     expect(encounter).toEqual(before);
   });
 

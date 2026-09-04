@@ -19,8 +19,14 @@ export type {
   PowerAttackWithDamageResistanceRequest,
   PowerAttackWithDamageResistanceResult,
 } from "./domain/execute-power-attack-damage-resistance";
-export { executePowerAttackWithWeaken } from "./domain/execute-power-attack-weaken";
+export {
+  executePowerAttackWithWeaken,
+  executeProgressivePowerWeaken,
+} from "./domain/execute-power-attack-weaken";
 export type {
+  ProgressivePowerWeakenRequest,
+  ProgressivePowerWeakenResult,
+  ProgressivePowerWeakenStatus,
   PowerAttackWithWeakenRequest,
   PowerAttackWithWeakenResult,
   PowerAttackWithWeakenStatus,

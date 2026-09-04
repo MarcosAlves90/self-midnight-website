@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   advanceConditionDurations,
   advanceSessionDurations,
+  advanceSessionTurnDurations,
   applySessionEvent,
   collectTemporaryModifiers,
   createSessionState,
@@ -18,6 +19,7 @@ import type {
   SessionState,
   SessionParticipantKind,
   TemporaryModifier,
+  WeakenedTrait,
 } from "./types";
 import type { CheckKind } from "../../check-resolution/domain/types";
 
@@ -84,6 +86,36 @@ describe("session state", () => {
         kind: "character",
       }),
     ).toThrow("participant kind cannot change");
+  });
+
+  it("suspends weakened-trait recovery while Progressive is active", () => {
+    const weakenedTrait: WeakenedTrait = {
+      id: "progressive-weaken-1",
+      participantId: "hero-1",
+      traitId: "forca",
+      points: 3,
+      maximum: 5,
+      progressive: true,
+    };
+    const active = applySessionEvent(createSessionState(), {
+      type: "apply-weakened-trait",
+      weakenedTrait,
+    }).state;
+
+    const during = advanceSessionTurnDurations(active, "hero-1");
+    expect(during.participants["hero-1"].weakenedTraits).toEqual([
+      weakenedTrait,
+    ]);
+
+    const { progressive: _progressive, ...stoppedTrait } = weakenedTrait;
+    const stopped = applySessionEvent(during, {
+      type: "apply-weakened-trait",
+      weakenedTrait: stoppedTrait,
+    }).state;
+    const recovered = advanceSessionTurnDurations(stopped, "hero-1");
+    expect(recovered.participants["hero-1"].weakenedTraits).toEqual([
+      { ...stoppedTrait, points: 2 },
+    ]);
   });
 
   it.each(["", "invalid"])(

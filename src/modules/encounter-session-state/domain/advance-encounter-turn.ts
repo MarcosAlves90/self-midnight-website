@@ -16,6 +16,11 @@ import {
   type ProgressiveAfflictionSaveResult,
 } from "../../power-uses/domain/execute-power-saving-affliction";
 import {
+  executeProgressivePowerWeaken,
+  type ProgressivePowerWeakenRequest,
+  type ProgressivePowerWeakenResult,
+} from "../../power-uses/domain/execute-power-attack-weaken";
+import {
   advanceSessionTurnDurations,
   advanceSessionDurations,
   applySessionEvent,
@@ -31,6 +36,10 @@ export interface AdvanceEncounterTurnOptions {
   rollProgressiveAffliction?: (
     request: ProgressiveAfflictionSaveRequest,
   ) => number;
+  progressiveWeakenSaves?: Readonly<
+    Record<string, readonly ProgressivePowerWeakenRequest[]>
+  >;
+  rollProgressiveWeaken?: (request: ProgressivePowerWeakenRequest) => number;
   afflictionRecoverySaves?: Readonly<
     Record<string, readonly AfflictionRecoverySaveRequest[]>
   >;
@@ -45,6 +54,7 @@ export interface AdvanceEncounterTurnResult {
   roundAdvanced: boolean;
   moribundFortitude: readonly MoribundFortitudeCheckResult[];
   progressiveAfflictionSaves: readonly ProgressiveAfflictionSaveResult[];
+  progressiveWeakenSaves: readonly ProgressivePowerWeakenResult[];
   afflictionRecoverySaves: readonly AfflictionRecoverySaveResult[];
 }
 
@@ -97,6 +107,20 @@ function validateOptions(
     typeof options.rollProgressiveAffliction !== "function"
   ) {
     throw new Error("progressive affliction roller must be a function");
+  }
+  if (
+    options.progressiveWeakenSaves !== undefined &&
+    (typeof options.progressiveWeakenSaves !== "object" ||
+      options.progressiveWeakenSaves === null ||
+      Array.isArray(options.progressiveWeakenSaves))
+  ) {
+    throw new Error("progressive weaken schedule must be an object");
+  }
+  if (
+    options.rollProgressiveWeaken !== undefined &&
+    typeof options.rollProgressiveWeaken !== "function"
+  ) {
+    throw new Error("progressive weaken roller must be a function");
   }
   if (
     options.afflictionRecoverySaves !== undefined &&
@@ -196,6 +220,64 @@ function validateOptions(
       );
       if (!Array.isArray(request.modifiers)) {
         throw new Error("progressive affliction modifiers must be a list");
+      }
+    }
+  }
+
+  for (const [participantId, requests] of Object.entries(
+    options.progressiveWeakenSaves ?? {},
+  )) {
+    assertNonEmpty(
+      participantId,
+      "progressive weaken scheduled participant id must not be empty",
+    );
+    if (!Array.isArray(requests)) {
+      throw new Error("progressive weaken requests must be a list");
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        encounter.participants,
+        participantId,
+      )
+    ) {
+      throw new Error(
+        "progressive weaken scheduled participant must exist in encounter",
+      );
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(session.participants, participantId)
+    ) {
+      throw new Error(
+        "progressive weaken scheduled participant must exist in session",
+      );
+    }
+    for (const request of requests) {
+      if (typeof request !== "object" || request === null) {
+        throw new Error("progressive weaken request must be an object");
+      }
+      if (request.targetId !== participantId) {
+        throw new Error(
+          "progressive weaken schedule target must match participant key",
+        );
+      }
+      assertNonEmpty(
+        request.actorId,
+        "progressive weaken actor id must not be empty",
+      );
+      assertNonEmpty(
+        request.targetId,
+        "progressive weaken target id must not be empty",
+      );
+      assertNonEmpty(
+        request.effectId,
+        "progressive weaken effect id must not be empty",
+      );
+      assertNonEmpty(
+        request.traitId,
+        "progressive weaken trait id must not be empty",
+      );
+      if (!Array.isArray(request.resistanceModifiers)) {
+        throw new Error("progressive weaken resistance modifiers must be a list");
       }
     }
   }
@@ -324,6 +406,24 @@ export function advanceEncounterTurn(
     progressiveAfflictionSaves.push(result);
   }
 
+  const progressiveWeakenSaves: ProgressivePowerWeakenResult[] = [];
+  if (endingParticipantId !== null) {
+    const rollProgressiveWeaken = options?.rollProgressiveWeaken;
+    for (const request of options?.progressiveWeakenSaves?.[
+      endingParticipantId
+    ] ?? []) {
+      const result = executeProgressivePowerWeaken(
+        nextSession,
+        request,
+        rollProgressiveWeaken === undefined
+          ? undefined
+          : () => rollProgressiveWeaken(request),
+      );
+      nextSession = result.session;
+      progressiveWeakenSaves.push(result);
+    }
+  }
+
   const moribundFortitude: MoribundFortitudeCheckResult[] = [];
   if (roundAdvanced && options?.moribundFortitude !== undefined) {
     for (const participantId of nextEncounter.initiativeOrder) {
@@ -349,6 +449,7 @@ export function advanceEncounterTurn(
     roundAdvanced,
     moribundFortitude,
     progressiveAfflictionSaves,
+    progressiveWeakenSaves,
     afflictionRecoverySaves,
   };
 }
