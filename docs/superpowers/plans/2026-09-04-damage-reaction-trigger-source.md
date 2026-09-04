@@ -17,37 +17,37 @@ poderes/dano.
 
 ## Tarefas
 
-- [ ] **1. Escrever testes RED**
+- [x] **1. Escrever testes RED**
 
   Cobrir hit com resistência falha, miss, resistência, imutabilidade, id vazio,
   duplicidade e payload retornado.
 
-- [ ] **2. Integrar o produtor de dano**
+- [x] **2. Integrar o produtor de dano**
 
   Adicionar o id opcional, validar antes dos rollers, registrar `damaged` apenas
   após falha de resistência e expor o encontro/trigger no resultado.
 
-- [ ] **3. Preservar contratos existentes**
+- [x] **3. Preservar contratos existentes**
 
   Garantir que a sessão, as consequências, o check de Moribundo e a emissão de
   `attacked` continuem sem duplicação ou alteração de ordem.
 
-- [ ] **4. Validar a fatia**
+- [x] **4. Validar a fatia**
 
   Executar testes focados, suíte completa, typecheck, lint, Prettier, diff check
   e build.
 
-- [ ] **5. Registrar SDD e Obsidian**
+- [x] **5. Registrar SDD e Obsidian**
 
   Atualizar progresso, backlog, índice, mapa de cobertura e os cinco ledgers
   temáticos com a fonte, limites e próximo gap.
 
-- [ ] **6. Commit e push**
+- [x] **6. Commit e push**
 
   Usar Conventional Commit e publicar em `origin/release/general`, mantendo
   `origin/main` intacta.
 
 ## Publication
 
-- Commit funcional: pendente.
+- Commit funcional: `711f66e`, publicado em `origin/release/general`.
 - Commit documental: pendente.
