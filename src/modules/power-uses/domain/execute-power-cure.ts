@@ -138,6 +138,19 @@ export interface PowerCureAfflictionRecoveryResult {
   status: "ended" | "maintained";
 }
 
+export interface PowerCureAfflictionRecoveryTimedRetryRequest {
+  failedUse: PowerCureAfflictionRecoveryResult;
+  use: PowerCureAfflictionRecoveryRequest;
+  minutesElapsed: number;
+}
+
+export interface PowerCureAfflictionRecoveryTimedRetryResult {
+  request: PowerCureAfflictionRecoveryTimedRetryRequest;
+  use: PowerCureAfflictionRecoveryResult;
+  encounter: EncounterState;
+  session: SessionState;
+}
+
 export interface PowerCureDiseasePoisonUseRequest {
   power: Power;
   actorId: string;
@@ -1625,6 +1638,51 @@ function assertValidTimedRetryRequest(
   }
 }
 
+function assertValidAfflictionTimedRetryRequest(
+  request: PowerCureAfflictionRecoveryTimedRetryRequest,
+): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error(
+      "power cure affliction timed retry request must be an object",
+    );
+  }
+  assertOwnProperties(
+    request,
+    ["failedUse", "use", "minutesElapsed"],
+    "power cure affliction timed retry request fields must be own properties",
+  );
+  if (!Number.isFinite(request.minutesElapsed) || request.minutesElapsed < 1) {
+    throw new Error(
+      "power cure affliction timed retry requires at least one minute",
+    );
+  }
+  if (typeof request.failedUse !== "object" || request.failedUse === null) {
+    throw new Error(
+      "power cure affliction timed retry failed use must be an object",
+    );
+  }
+  if (request.failedUse.resolution.outcome !== "failure") {
+    throw new Error(
+      "power cure affliction timed retry requires a failed Healing",
+    );
+  }
+  validateAfflictionRecoveryRequest(request.use);
+  if (
+    request.failedUse.request.actorId !== request.use.actorId ||
+    request.failedUse.request.targetId !== request.use.targetId ||
+    request.failedUse.request.power.id !== request.use.power.id ||
+    request.failedUse.request.rule.effectId !== request.use.rule.effectId ||
+    request.failedUse.request.afflictionPower.id !==
+      request.use.afflictionPower.id ||
+    request.failedUse.request.afflictionEffectId !==
+      request.use.afflictionEffectId
+  ) {
+    throw new Error(
+      "power cure affliction timed retry requires a failed Healing",
+    );
+  }
+}
+
 export function executePowerCureRetry(
   encounter: EncounterState,
   session: SessionState,
@@ -1696,6 +1754,42 @@ export function executePowerCureRetryAfterMinute(
     request.use,
     rollD20,
     consumeEncounterCureAction,
+  );
+  return {
+    request,
+    use,
+    encounter: use.encounter,
+    session: use.session,
+  };
+}
+
+export function executePowerCureAfflictionRecoveryRetryAfterMinute(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerCureAfflictionRecoveryTimedRetryRequest,
+  rollD20?: D20Roller,
+): PowerCureAfflictionRecoveryTimedRetryResult {
+  assertValidAfflictionTimedRetryRequest(request);
+  if (request.failedUse.encounter.id !== encounter.id) {
+    throw new Error(
+      "power cure affliction timed retry requires a failed Healing",
+    );
+  }
+
+  const failedTurnKey = `${request.failedUse.encounter.round}:${request.failedUse.encounter.activeParticipantId}`;
+  const currentTurnKey = `${encounter.round}:${encounter.activeParticipantId}`;
+  if (failedTurnKey === currentTurnKey) {
+    throw new Error(
+      "power cure affliction timed retry requires a later encounter turn",
+    );
+  }
+  assertEncounterCureAvailable(encounter, request.use.actorId);
+
+  const use = executePowerCureAfflictionRecovery(
+    encounter,
+    session,
+    request.use,
+    rollD20,
   );
   return {
     request,
