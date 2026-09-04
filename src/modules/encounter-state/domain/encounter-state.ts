@@ -7,6 +7,11 @@ import type {
   EncounterReactionTrigger,
   EncounterState,
 } from "./types";
+import {
+  consumeSecondaryEffectSchedules,
+  enqueueSecondaryEffectSchedules,
+  validateSecondaryEffectScheduleState,
+} from "../../power-uses/domain/secondary-effect-schedule";
 
 const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
@@ -220,6 +225,32 @@ function cloneReactionTriggers(
   );
 }
 
+function cloneSecondaryEffectScheduleState(
+  schedule: EncounterState["secondaryEffectSchedule"],
+): NonNullable<EncounterState["secondaryEffectSchedule"]> | undefined {
+  if (schedule === undefined) {
+    return undefined;
+  }
+  validateSecondaryEffectScheduleState(schedule);
+  return { pending: [...schedule.pending] };
+}
+
+function validateSecondaryEffectScheduleParticipants(
+  state: EncounterState,
+  schedule: NonNullable<EncounterState["secondaryEffectSchedule"]>,
+): void {
+  for (const item of schedule.pending) {
+    const actorId = item.request.use.actorId;
+    const targetId = item.request.use.targetId;
+    if (!hasOwnParticipant(state.participants, actorId)) {
+      throw new Error("secondary effect schedule actor was not found");
+    }
+    if (!hasOwnParticipant(state.participants, targetId)) {
+      throw new Error("secondary effect schedule target was not found");
+    }
+  }
+}
+
 function cloneState(state: EncounterState): EncounterState {
   return {
     ...state,
@@ -238,6 +269,13 @@ function cloneState(state: EncounterState): EncounterState {
       : {
           reactionTriggersById: cloneReactionTriggers(
             state.reactionTriggersById,
+          ),
+        }),
+    ...(state.secondaryEffectSchedule === undefined
+      ? {}
+      : {
+          secondaryEffectSchedule: cloneSecondaryEffectScheduleState(
+            state.secondaryEffectSchedule,
           ),
         }),
   };
@@ -764,6 +802,81 @@ export function applyEncounterEvent(
             ...(state.cureUseTurnByParticipant ?? {}),
             [event.participantId]: event.turnKey,
           },
+        },
+        changed: true,
+      };
+    }
+
+    case "replace-secondary-effect-schedule": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before replacing a secondary effect schedule",
+        );
+      }
+      validateSecondaryEffectScheduleState(event.schedule);
+      validateSecondaryEffectScheduleParticipants(state, event.schedule);
+      const current = state.secondaryEffectSchedule;
+      if (current?.pending === event.schedule.pending) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          secondaryEffectSchedule: cloneSecondaryEffectScheduleState(
+            event.schedule,
+          ),
+        },
+        changed: true,
+      };
+    }
+
+    case "enqueue-secondary-effect-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before enqueueing a secondary effect schedule",
+        );
+      }
+      if (!Array.isArray(event.schedules)) {
+        throw new Error("secondary effect schedules must be a list");
+      }
+      const incoming = { pending: event.schedules };
+      validateSecondaryEffectScheduleState(incoming);
+      validateSecondaryEffectScheduleParticipants(state, incoming);
+      if (event.schedules.length === 0) {
+        return { state, changed: false };
+      }
+
+      const current = state.secondaryEffectSchedule ?? { pending: [] };
+      const next = enqueueSecondaryEffectSchedules(current, event.schedules);
+      return {
+        state: {
+          ...state,
+          secondaryEffectSchedule: cloneSecondaryEffectScheduleState(next),
+        },
+        changed: true,
+      };
+    }
+
+    case "consume-secondary-effect-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before consuming a secondary effect schedule",
+        );
+      }
+      const current = state.secondaryEffectSchedule ?? { pending: [] };
+      const consumption = consumeSecondaryEffectSchedules(
+        current,
+        event.dueTurnKey,
+      );
+      if (consumption.due.length === 0) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          secondaryEffectSchedule: cloneSecondaryEffectScheduleState(
+            consumption.state,
+          ),
         },
         changed: true,
       };

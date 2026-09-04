@@ -732,6 +732,41 @@ describe("advanceEncounterTurn", () => {
     expect(roller).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the Secondary Effect queue inside the encounter across turns", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithParticipants();
+    const schedule = createSecondaryEffectSchedule(
+      "weaken",
+      secondaryWeakenRequest(),
+    );
+    const roller = vi.fn(() => 1);
+
+    const toBob = advanceEncounterTurn(encounter, session, {
+      secondaryEffectSchedules: [schedule],
+      rollSecondaryWeaken: roller,
+    } as never);
+    expect(toBob.encounter.secondaryEffectSchedule?.pending).toEqual([
+      schedule,
+    ]);
+
+    const toAlice = advanceEncounterTurn(toBob.encounter, toBob.session);
+    expect(toAlice.encounter.secondaryEffectSchedule?.pending).toEqual([
+      schedule,
+    ]);
+
+    const due = advanceEncounterTurn(toAlice.encounter, toAlice.session, {
+      rollSecondaryWeaken: roller,
+    });
+    expect(due.secondaryWeakenResistances).toHaveLength(1);
+    expect(due.encounter.secondaryEffectSchedule?.pending).toEqual([]);
+
+    const replay = advanceEncounterTurn(due.encounter, due.session, {
+      rollSecondaryWeaken: roller,
+    });
+    expect(replay.secondaryWeakenResistances).toEqual([]);
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
   it("applies pending fatigue at the participant's next turn", () => {
     const encounter = createStartedEncounter();
     const session = createSessionWithExtraEffort();

@@ -7,6 +7,7 @@ import type {
   EncounterParticipant,
   EncounterState,
 } from "./types";
+import type { SecondaryEffectSchedule } from "../../power-uses/domain/secondary-effect-schedule";
 
 const alice: EncounterParticipant = {
   id: "alice",
@@ -29,11 +30,50 @@ const cara: EncounterParticipant = {
   tiebreaker: 0,
 };
 
+const secondarySchedule: SecondaryEffectSchedule = {
+  id: "damage:power-1:dano:alice:bob",
+  kind: "damage",
+  initialTurnKey: "1:alice",
+  dueTurnKey: "2:alice",
+  request: {
+    use: {
+      power: {
+        id: "power-1",
+        name: "Rajada",
+        effects: [],
+        rank: 5,
+        descriptors: [],
+        modifiers: [],
+      },
+      actorId: "alice",
+      targetId: "bob",
+      rule: { effectId: "dano", actionType: "standard" },
+      modifiers: [],
+      targetDefense: { label: "Esquiva", value: 15, kind: "defesa" },
+    },
+    resistanceModifiers: [],
+    initialTurnKey: "1:alice",
+  },
+};
+
 function apply(
   state: ReturnType<typeof createEncounterState>,
   event: EncounterEvent,
 ) {
   return applyEncounterEvent(state, event);
+}
+
+function createStartedEncounterForSchedule(): EncounterState {
+  let state = createEncounterState("scene-1");
+  state = apply(state, {
+    type: "add-participant",
+    participant: alice,
+  }).state;
+  state = apply(state, {
+    type: "add-participant",
+    participant: bob,
+  }).state;
+  return apply(state, { type: "start-encounter" }).state;
 }
 
 describe("encounter state", () => {
@@ -47,6 +87,77 @@ describe("encounter state", () => {
       activeParticipantId: null,
       actionsByParticipant: {},
     });
+  });
+
+  it("persists and replaces a secondary schedule without mutating the input", () => {
+    let state = createStartedEncounterForSchedule();
+    const first = apply(state, {
+      type: "enqueue-secondary-effect-schedules",
+      schedules: [secondarySchedule],
+    });
+
+    expect(first.changed).toBe(true);
+    expect(first.state.secondaryEffectSchedule?.pending).toEqual([
+      secondarySchedule,
+    ]);
+    expect(first.state.secondaryEffectSchedule?.pending).not.toBe(
+      state.secondaryEffectSchedule?.pending,
+    );
+
+    const replacement = {
+      ...secondarySchedule,
+      dueTurnKey: "3:alice",
+      request: { ...secondarySchedule.request, initialTurnKey: "2:alice" },
+      initialTurnKey: "2:alice",
+    };
+    const replaced = apply(first.state, {
+      type: "enqueue-secondary-effect-schedules",
+      schedules: [replacement],
+    });
+
+    expect(replaced.state.secondaryEffectSchedule?.pending).toEqual([
+      replacement,
+    ]);
+  });
+
+  it("consumes only the exact due turn and is idempotent", () => {
+    let state = createStartedEncounterForSchedule();
+    state = apply(state, {
+      type: "enqueue-secondary-effect-schedules",
+      schedules: [secondarySchedule],
+    }).state;
+
+    const wrongTurn = apply(state, {
+      type: "consume-secondary-effect-schedules",
+      dueTurnKey: "2:bob",
+    });
+    expect(wrongTurn.changed).toBe(false);
+    expect(wrongTurn.state).toBe(state);
+
+    const consumed = apply(state, {
+      type: "consume-secondary-effect-schedules",
+      dueTurnKey: "2:alice",
+    });
+    expect(consumed.changed).toBe(true);
+    expect(consumed.state.secondaryEffectSchedule?.pending).toEqual([]);
+
+    const replay = apply(consumed.state, {
+      type: "consume-secondary-effect-schedules",
+      dueTurnKey: "2:alice",
+    });
+    expect(replay.changed).toBe(false);
+    expect(replay.state).toBe(consumed.state);
+  });
+
+  it("accepts legacy encounters without a persisted schedule", () => {
+    const state = createStartedEncounterForSchedule();
+    expect(state.secondaryEffectSchedule).toBeUndefined();
+    expect(() =>
+      apply(state, {
+        type: "consume-secondary-effect-schedules",
+        dueTurnKey: "2:alice",
+      }),
+    ).not.toThrow();
   });
 
   it("orders participants by initiative, tiebreaker, and id", () => {

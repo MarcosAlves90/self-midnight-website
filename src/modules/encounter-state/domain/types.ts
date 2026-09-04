@@ -1,3 +1,8 @@
+import type {
+  SecondaryEffectSchedule,
+  SecondaryEffectScheduleState,
+} from "../../power-uses/domain/secondary-effect-schedule";
+
 export interface EncounterParticipant {
   id: string;
   label: string;
@@ -42,6 +47,7 @@ export interface EncounterState {
   actionsByParticipant: Readonly<Record<string, ActionBudget>>;
   cureUseTurnByParticipant?: Readonly<Record<string, string>>;
   reactionTriggersById?: Readonly<Record<string, EncounterReactionTrigger>>;
+  secondaryEffectSchedule?: SecondaryEffectScheduleState;
 }
 
 export type EncounterEvent =
@@ -68,6 +74,18 @@ export type EncounterEvent =
       type: "record-cure-use";
       participantId: string;
       turnKey: string;
+    }
+  | {
+      type: "replace-secondary-effect-schedule";
+      schedule: SecondaryEffectScheduleState;
+    }
+  | {
+      type: "enqueue-secondary-effect-schedules";
+      schedules: readonly SecondaryEffectSchedule[];
+    }
+  | {
+      type: "consume-secondary-effect-schedules";
+      dueTurnKey: string;
     }
   | ({
       type: "convert-action";

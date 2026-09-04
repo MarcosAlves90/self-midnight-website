@@ -57,7 +57,6 @@ import {
 } from "../../power-uses/domain/execute-secondary-power-attack-weaken";
 import {
   consumeSecondaryEffectSchedules,
-  enqueueSecondaryEffectSchedules,
   type SecondaryEffectSchedule,
   type SecondaryEffectScheduleState,
 } from "../../power-uses/domain/secondary-effect-schedule";
@@ -879,11 +878,28 @@ export function advanceEncounterTurn(
   options?: AdvanceEncounterTurnOptions,
 ): AdvanceEncounterTurnResult {
   validateOptions(encounter, session, options);
-  const queuedSecondaryEffectSchedule = enqueueSecondaryEffectSchedules(
-    options?.secondaryEffectSchedule ?? { pending: [] },
-    options?.secondaryEffectSchedules ?? [],
-  );
-  const encounterTransition = applyEncounterEvent(encounter, {
+
+  let encounterWithSchedule = encounter;
+  if (
+    encounterWithSchedule.secondaryEffectSchedule === undefined &&
+    options?.secondaryEffectSchedule !== undefined
+  ) {
+    encounterWithSchedule = applyEncounterEvent(encounterWithSchedule, {
+      type: "replace-secondary-effect-schedule",
+      schedule: options.secondaryEffectSchedule,
+    }).state;
+  }
+  const newSecondaryEffectSchedules = options?.secondaryEffectSchedules ?? [];
+  if (newSecondaryEffectSchedules.length > 0) {
+    encounterWithSchedule = applyEncounterEvent(encounterWithSchedule, {
+      type: "enqueue-secondary-effect-schedules",
+      schedules: newSecondaryEffectSchedules,
+    }).state;
+  }
+
+  const queuedSecondaryEffectSchedule =
+    encounterWithSchedule.secondaryEffectSchedule ?? { pending: [] };
+  const encounterTransition = applyEncounterEvent(encounterWithSchedule, {
     type: "advance-turn",
   });
   let nextEncounter = encounterTransition.state;
@@ -902,6 +918,12 @@ export function advanceEncounterTurn(
           `${encounter.round}:${endingParticipantId}`,
         );
   let secondaryEffectSchedule = secondaryEffectConsumption.state;
+  if (secondaryEffectConsumption.due.length > 0) {
+    nextEncounter = applyEncounterEvent(nextEncounter, {
+      type: "consume-secondary-effect-schedules",
+      dueTurnKey: `${encounter.round}:${endingParticipantId}`,
+    }).state;
+  }
   let nextSession =
     endingParticipantId === null
       ? session
