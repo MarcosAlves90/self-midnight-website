@@ -29,6 +29,7 @@ export interface ParticipantSessionState {
   heroPoints: number;
   extraEffort: ExtraEffortState;
   temporaryModifiers: readonly TemporaryModifier[];
+  weakenedTraits?: readonly WeakenedTrait[];
 }
 
 export type HeroPointPurpose =
@@ -64,6 +65,15 @@ export interface TemporaryModifier {
   consumption?: "next-applicable-check";
   source?: string;
   duration?: ConditionDuration;
+}
+
+export interface WeakenedTrait {
+  id: string;
+  participantId: string;
+  traitId: string;
+  points: number;
+  maximum: number;
+  source?: string;
 }
 
 export interface SessionCheckModifierConsumption {
@@ -109,6 +119,7 @@ export type SessionEvent =
     }
   | { type: "apply-extra-effort-fatigue"; participantId: string }
   | { type: "apply-temporary-modifier"; modifier: TemporaryModifier }
+  | { type: "apply-weakened-trait"; weakenedTrait: WeakenedTrait }
   | {
       type: "remove-temporary-modifier";
       participantId: string;

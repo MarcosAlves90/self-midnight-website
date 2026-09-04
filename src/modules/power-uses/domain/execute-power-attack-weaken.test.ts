@@ -1,0 +1,177 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "../../encounter-state";
+import { createSessionState } from "../../session-state";
+import type { Effect, Power } from "../../powers";
+import {
+  executePowerAttackWithWeaken,
+  type PowerAttackWithWeakenRequest,
+} from "./execute-power-attack-weaken";
+
+const effect: Effect = {
+  id: "enfraquecer",
+  name: "Enfraquecer",
+  baseCost: 1,
+  description: "Reduz uma característica",
+  category: "ataque",
+  action: "padrao",
+  range: "perto",
+  duration: "instantaneo",
+};
+
+const power: Power = {
+  id: "power-weaken-1",
+  name: "Dreno de força",
+  effects: [effect],
+  rank: 5,
+  descriptors: ["sombrio"],
+  modifiers: [],
+  effectOptions: {
+    enfraquecer: {
+      enfraquecerResistencia: "fortitude",
+      enfraquecerAlvo: "forca",
+    },
+  },
+};
+
+function createStartedEncounter() {
+  let encounter = createEncounterState("encounter-1");
+  encounter = applyEncounterEvent(encounter, {
+    type: "add-participant",
+    participant: { id: "hero-1", label: "Herói", initiative: 10 },
+  }).state;
+  encounter = applyEncounterEvent(encounter, {
+    type: "add-participant",
+    participant: { id: "villain-1", label: "Vilão", initiative: 5 },
+  }).state;
+  return applyEncounterEvent(encounter, { type: "start-encounter" }).state;
+}
+
+function request(
+  overrides: Partial<PowerAttackWithWeakenRequest> = {},
+): PowerAttackWithWeakenRequest {
+  return {
+    use: {
+      power,
+      actorId: "hero-1",
+      targetId: "villain-1",
+      rule: { effectId: "enfraquecer", actionType: "standard" },
+      modifiers: [],
+      targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+    },
+    traitId: "forca",
+    resistanceModifiers: [],
+    ...overrides,
+  };
+}
+
+describe("executePowerAttackWithWeaken", () => {
+  it("requires a hit before rolling the resistance check", () => {
+    const rollD20 = vi.fn(() => 1);
+
+    const result = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request(),
+      rollD20,
+    );
+
+    expect(result.status).toBe("miss");
+    expect(result.resistance).toBeNull();
+    expect(result.session).toEqual(createSessionState());
+    expect(rollD20).toHaveBeenCalledTimes(1);
+  });
+
+  it("records the failed resistance margin up to the power rank", () => {
+    const rollD20 = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12);
+
+    const result = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request(),
+      rollD20,
+    );
+
+    expect(result.status).toBe("weakened");
+    expect(result.resistance?.request.save).toBe("fortitude");
+    expect(result.resistance?.request.difficulty).toEqual({
+      label: "CD de Enfraquecer",
+      value: 15,
+      kind: "cd",
+    });
+    expect(result.lostPoints).toBe(3);
+    expect(result.weakenedTrait).toEqual({
+      id: "power:power-weaken-1:effect:enfraquecer:trait:forca",
+      participantId: "villain-1",
+      traitId: "forca",
+      points: 3,
+      maximum: 5,
+      source: "power:power-weaken-1:effect:enfraquecer",
+    });
+    expect(result.events).toEqual([
+      {
+        type: "apply-weakened-trait",
+        weakenedTrait: result.weakenedTrait,
+      },
+    ]);
+  });
+
+  it("does not record points when the target resists", () => {
+    const rollD20 = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(20);
+
+    const result = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request(),
+      rollD20,
+    );
+
+    expect(result.status).toBe("resisted");
+    expect(result.lostPoints).toBe(0);
+    expect(result.weakenedTrait).toBeNull();
+    expect(result.events).toEqual([]);
+  });
+
+  it("accumulates repeated failures without exceeding the rank", () => {
+    const first = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request(),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
+    );
+    const second = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      first.session,
+      request(),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(10),
+    );
+
+    expect(second.status).toBe("weakened");
+    expect(second.lostPoints).toBe(2);
+    expect(second.weakenedTrait?.points).toBe(5);
+  });
+
+  it("reports a cap without changing the ledger", () => {
+    const first = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request(),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(10),
+    );
+    const before = structuredClone(first.session);
+    const second = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      first.session,
+      request(),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(1),
+    );
+
+    expect(second.status).toBe("capped");
+    expect(second.lostPoints).toBe(0);
+    expect(second.events).toEqual([]);
+    expect(second.session).toEqual(before);
+  });
+});

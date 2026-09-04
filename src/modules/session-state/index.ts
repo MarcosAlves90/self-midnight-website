@@ -21,4 +21,5 @@ export type {
   SessionCheckModifierConsumption,
   SessionState,
   TemporaryModifier,
+  WeakenedTrait,
 } from "./domain/types";

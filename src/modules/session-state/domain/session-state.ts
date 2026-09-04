@@ -9,6 +9,7 @@ import type {
   SessionEvent,
   SessionState,
   TemporaryModifier,
+  WeakenedTrait,
 } from "./types";
 import type {
   CheckKind,
@@ -190,11 +191,10 @@ function validateCondition(condition: ConditionInstance): void {
 
   if (
     condition.failureDegrees !== undefined &&
-    (!Number.isInteger(condition.failureDegrees) || condition.failureDegrees < 0)
+    (!Number.isInteger(condition.failureDegrees) ||
+      condition.failureDegrees < 0)
   ) {
-    throw new Error(
-      "condition failure degrees must be a non-negative integer",
-    );
+    throw new Error("condition failure degrees must be a non-negative integer");
   }
 
   if (condition.duration !== undefined) {
@@ -282,18 +282,9 @@ function validateTemporaryModifier(modifier: TemporaryModifier): void {
   ) {
     throw new Error("temporary modifier fields must be own properties");
   }
-  assertNonEmpty(
-    modifier.id,
-    "temporary modifier id must not be empty",
-  );
-  assertNonEmpty(
-    modifier.participantId,
-    "participant id must not be empty",
-  );
-  assertNonEmpty(
-    modifier.label,
-    "temporary modifier label must not be empty",
-  );
+  assertNonEmpty(modifier.id, "temporary modifier id must not be empty");
+  assertNonEmpty(modifier.participantId, "participant id must not be empty");
+  assertNonEmpty(modifier.label, "temporary modifier label must not be empty");
   if (!Number.isInteger(modifier.value)) {
     throw new Error("temporary modifier value must be a finite integer");
   }
@@ -366,6 +357,64 @@ function cloneTemporaryModifiers(
   return temporaryModifiers.map(cloneTemporaryModifier);
 }
 
+function validateWeakenedTrait(weakenedTrait: WeakenedTrait): void {
+  if (typeof weakenedTrait !== "object" || weakenedTrait === null) {
+    throw new Error("weakened trait must be an object");
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(weakenedTrait, "id") ||
+    !Object.prototype.hasOwnProperty.call(weakenedTrait, "participantId") ||
+    !Object.prototype.hasOwnProperty.call(weakenedTrait, "traitId") ||
+    !Object.prototype.hasOwnProperty.call(weakenedTrait, "points") ||
+    !Object.prototype.hasOwnProperty.call(weakenedTrait, "maximum")
+  ) {
+    throw new Error("weakened trait fields must be own properties");
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(weakenedTrait, "source") &&
+    "source" in weakenedTrait
+  ) {
+    throw new Error("weakened trait fields must be own properties");
+  }
+  assertNonEmpty(weakenedTrait.id, "weakened trait id must not be empty");
+  assertNonEmpty(
+    weakenedTrait.participantId,
+    "participant id must not be empty",
+  );
+  assertNonEmpty(weakenedTrait.traitId, "weakened trait id must not be empty");
+  if (!Number.isInteger(weakenedTrait.maximum) || weakenedTrait.maximum <= 0) {
+    throw new Error("weakened trait maximum must be a positive integer");
+  }
+  if (
+    !Number.isInteger(weakenedTrait.points) ||
+    weakenedTrait.points <= 0 ||
+    weakenedTrait.points > weakenedTrait.maximum
+  ) {
+    throw new Error("weakened trait points must be within its maximum");
+  }
+  if (weakenedTrait.source !== undefined) {
+    assertNonEmpty(
+      weakenedTrait.source,
+      "weakened trait source must not be empty",
+    );
+  }
+}
+
+function cloneWeakenedTrait(weakenedTrait: WeakenedTrait): WeakenedTrait {
+  validateWeakenedTrait(weakenedTrait);
+  return { ...weakenedTrait };
+}
+
+function cloneWeakenedTraits(
+  weakenedTraits: readonly WeakenedTrait[] | undefined,
+): WeakenedTrait[] | undefined {
+  if (weakenedTraits === undefined) return undefined;
+  if (!Array.isArray(weakenedTraits)) {
+    throw new Error("weakened traits must be a list");
+  }
+  return weakenedTraits.map(cloneWeakenedTrait);
+}
+
 function getTemporaryModifiers(
   participant: ParticipantSessionState,
 ): readonly TemporaryModifier[] | undefined {
@@ -377,6 +426,20 @@ function getTemporaryModifiers(
   }
   return Object.prototype.hasOwnProperty.call(participant, "temporaryModifiers")
     ? participant.temporaryModifiers
+    : undefined;
+}
+
+function getWeakenedTraits(
+  participant: ParticipantSessionState,
+): readonly WeakenedTrait[] | undefined {
+  if (
+    !Object.prototype.hasOwnProperty.call(participant, "weakenedTraits") &&
+    "weakenedTraits" in participant
+  ) {
+    throw new Error("weakened trait fields must be own properties");
+  }
+  return Object.prototype.hasOwnProperty.call(participant, "weakenedTraits")
+    ? participant.weakenedTraits
     : undefined;
 }
 
@@ -421,7 +484,9 @@ function advanceConditionList(
     return [
       {
         ...cloneCondition(condition),
-        ...(duration.duration === undefined ? {} : { duration: duration.duration }),
+        ...(duration.duration === undefined
+          ? {}
+          : { duration: duration.duration }),
       },
     ];
   });
@@ -460,7 +525,9 @@ function advanceTurnConditionList(
     return [
       {
         ...cloneCondition(condition),
-        ...(duration.duration === undefined ? {} : { duration: duration.duration }),
+        ...(duration.duration === undefined
+          ? {}
+          : { duration: duration.duration }),
       },
     ];
   });
@@ -475,9 +542,23 @@ function advanceTemporaryModifierList(
     return [
       {
         ...cloneTemporaryModifier(modifier),
-        ...(duration.duration === undefined ? {} : { duration: duration.duration }),
+        ...(duration.duration === undefined
+          ? {}
+          : { duration: duration.duration }),
       },
     ];
+  });
+}
+
+function recoverWeakenedTraitList(
+  weakenedTraits: readonly WeakenedTrait[],
+  endedParticipantId: string,
+): WeakenedTrait[] {
+  return weakenedTraits.flatMap((weakenedTrait) => {
+    const cloned = cloneWeakenedTrait(weakenedTrait);
+    if (cloned.participantId !== endedParticipantId) return [cloned];
+    if (cloned.points <= 1) return [];
+    return [{ ...cloned, points: cloned.points - 1 }];
   });
 }
 
@@ -486,7 +567,9 @@ function expireConditionList(
   kind: "scene" | "until-recovery",
 ): ConditionInstance[] {
   return conditions.flatMap((condition) =>
-    expiresForCycle(condition.duration, kind) ? [] : [cloneCondition(condition)],
+    expiresForCycle(condition.duration, kind)
+      ? []
+      : [cloneCondition(condition)],
   );
 }
 
@@ -517,6 +600,7 @@ function cloneParticipant(
   const temporaryModifiers = cloneTemporaryModifiers(
     getTemporaryModifiers(participant),
   );
+  const weakenedTraits = cloneWeakenedTraits(getWeakenedTraits(participant));
 
   return {
     ...participant,
@@ -524,6 +608,7 @@ function cloneParticipant(
     heroPoints,
     extraEffort,
     temporaryModifiers,
+    ...(weakenedTraits === undefined ? {} : { weakenedTraits }),
   };
 }
 
@@ -544,7 +629,10 @@ function hasOwnParticipant(
   state: SessionState,
   participantId: string,
 ): boolean {
-  return Object.prototype.hasOwnProperty.call(state.participants, participantId);
+  return Object.prototype.hasOwnProperty.call(
+    state.participants,
+    participantId,
+  );
 }
 
 function hasTemporaryModifierId(
@@ -556,6 +644,24 @@ function hasTemporaryModifierId(
       (modifier) => modifier.id === modifierId,
     ),
   );
+}
+
+function getWeakenedTraitParticipantId(
+  state: SessionState,
+  weakenedTraitId: string,
+): string | undefined {
+  for (const [participantId, participant] of Object.entries(
+    state.participants,
+  )) {
+    if (
+      cloneWeakenedTraits(getWeakenedTraits(participant))?.some(
+        (weakenedTrait) => weakenedTrait.id === weakenedTraitId,
+      )
+    ) {
+      return participantId;
+    }
+  }
+  return undefined;
 }
 
 function hasConditionInstanceId(state: SessionState, conditionId: string) {
@@ -575,7 +681,9 @@ export function advanceConditionDurations(state: SessionState): SessionState {
     state.participants,
   )) {
     const nextParticipant = cloneParticipant(participant);
-    nextParticipant.conditions = advanceConditionList(nextParticipant.conditions);
+    nextParticipant.conditions = advanceConditionList(
+      nextParticipant.conditions,
+    );
     participants[participantId] = nextParticipant;
   }
 
@@ -589,7 +697,9 @@ export function advanceSessionDurations(state: SessionState): SessionState {
     state.participants,
   )) {
     const nextParticipant = cloneParticipant(participant);
-    nextParticipant.conditions = advanceConditionList(nextParticipant.conditions);
+    nextParticipant.conditions = advanceConditionList(
+      nextParticipant.conditions,
+    );
     nextParticipant.temporaryModifiers = advanceTemporaryModifierList(
       nextParticipant.temporaryModifiers,
     );
@@ -603,10 +713,7 @@ export function advanceSessionTurnDurations(
   state: SessionState,
   endedParticipantId: string,
 ): SessionState {
-  assertNonEmpty(
-    endedParticipantId,
-    "ended participant id must not be empty",
-  );
+  assertNonEmpty(endedParticipantId, "ended participant id must not be empty");
   const participants: Record<string, ParticipantSessionState> = {};
 
   for (const [participantId, participant] of Object.entries(
@@ -617,6 +724,13 @@ export function advanceSessionTurnDurations(
       nextParticipant.conditions,
       endedParticipantId,
     );
+    const weakenedTraits = getWeakenedTraits(nextParticipant);
+    if (weakenedTraits !== undefined) {
+      nextParticipant.weakenedTraits = recoverWeakenedTraitList(
+        weakenedTraits,
+        endedParticipantId,
+      );
+    }
     participants[participantId] = nextParticipant;
   }
 
@@ -675,7 +789,10 @@ export function applySessionEvent(
       if (hasConditionInstanceId(state, event.condition.id)) {
         throw new Error("condition instance id must be unique");
       }
-      const participant = hasOwnParticipant(state, event.condition.participantId)
+      const participant = hasOwnParticipant(
+        state,
+        event.condition.participantId,
+      )
         ? state.participants[event.condition.participantId]
         : undefined;
       const nextParticipant = participant
@@ -845,10 +962,7 @@ export function applySessionEvent(
       if (hasTemporaryModifierId(state, event.modifier.id)) {
         throw new Error("temporary modifier id must be unique");
       }
-      const participant = hasOwnParticipant(
-        state,
-        event.modifier.participantId,
-      )
+      const participant = hasOwnParticipant(state, event.modifier.participantId)
         ? state.participants[event.modifier.participantId]
         : undefined;
       const nextParticipant = participant
@@ -862,6 +976,46 @@ export function applySessionEvent(
         state: withParticipant(
           state,
           event.modifier.participantId,
+          nextParticipant,
+        ),
+        changed: true,
+      };
+    }
+
+    case "apply-weakened-trait": {
+      validateWeakenedTrait(event.weakenedTrait);
+      const existingParticipantId = getWeakenedTraitParticipantId(
+        state,
+        event.weakenedTrait.id,
+      );
+      if (
+        existingParticipantId !== undefined &&
+        existingParticipantId !== event.weakenedTrait.participantId
+      ) {
+        throw new Error("weakened trait id must be unique");
+      }
+      const participant = hasOwnParticipant(
+        state,
+        event.weakenedTrait.participantId,
+      )
+        ? state.participants[event.weakenedTrait.participantId]
+        : undefined;
+      const nextParticipant = participant
+        ? cloneParticipant(participant)
+        : emptyParticipant();
+      const currentTraits = getWeakenedTraits(nextParticipant) ?? [];
+      const nextTrait = cloneWeakenedTrait(event.weakenedTrait);
+      nextParticipant.weakenedTraits = currentTraits.some(
+        (weakenedTrait) => weakenedTrait.id === nextTrait.id,
+      )
+        ? currentTraits.map((weakenedTrait) =>
+            weakenedTrait.id === nextTrait.id ? nextTrait : weakenedTrait,
+          )
+        : [...currentTraits, nextTrait];
+      return {
+        state: withParticipant(
+          state,
+          event.weakenedTrait.participantId,
           nextParticipant,
         ),
         changed: true,

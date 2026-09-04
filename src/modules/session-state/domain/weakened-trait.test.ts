@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  advanceSessionTurnDurations,
+  applySessionEvent,
+  createSessionState,
+} from "./session-state";
+
+const weakenedTrait = {
+  id: "power:power-1:effect:enfraquecer:trait:forca",
+  participantId: "hero-1",
+  traitId: "forca",
+  points: 3,
+  maximum: 5,
+  source: "power:power-1:effect:enfraquecer",
+};
+
+describe("weakened trait session state", () => {
+  it("recovers one point at the end of the affected participant turn", () => {
+    const state = applySessionEvent(createSessionState(), {
+      type: "apply-weakened-trait",
+      weakenedTrait,
+    }).state;
+
+    const result = advanceSessionTurnDurations(state, "hero-1");
+
+    expect(result.participants["hero-1"].weakenedTraits).toEqual([
+      { ...weakenedTrait, points: 2 },
+    ]);
+  });
+
+  it("does not recover on another participant turn", () => {
+    const state = applySessionEvent(createSessionState(), {
+      type: "apply-weakened-trait",
+      weakenedTrait,
+    }).state;
+
+    const result = advanceSessionTurnDurations(state, "villain-1");
+
+    expect(result.participants["hero-1"].weakenedTraits).toEqual([
+      weakenedTrait,
+    ]);
+  });
+
+  it("removes a ledger entry after its last lost point returns", () => {
+    const state = applySessionEvent(createSessionState(), {
+      type: "apply-weakened-trait",
+      weakenedTrait: { ...weakenedTrait, points: 1 },
+    }).state;
+
+    const result = advanceSessionTurnDurations(state, "hero-1");
+
+    expect(result.participants["hero-1"].weakenedTraits).toEqual([]);
+  });
+});

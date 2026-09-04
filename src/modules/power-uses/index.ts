@@ -19,6 +19,12 @@ export type {
   PowerAttackWithDamageResistanceRequest,
   PowerAttackWithDamageResistanceResult,
 } from "./domain/execute-power-attack-damage-resistance";
+export { executePowerAttackWithWeaken } from "./domain/execute-power-attack-weaken";
+export type {
+  PowerAttackWithWeakenRequest,
+  PowerAttackWithWeakenResult,
+  PowerAttackWithWeakenStatus,
+} from "./domain/execute-power-attack-weaken";
 export { executePowerSavingThrow } from "./domain/execute-power-saving-throw";
 export { executePowerSavingThrowWithSession } from "./domain/execute-power-saving-throw-with-session";
 export { getPowerSavingThrowDifficulty } from "./domain/power-saving-difficulty";
