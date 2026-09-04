@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest";
+
+import { applySessionEvent, createSessionState } from "../../session-state";
+import { projectCharacterDefenses } from "./project-character-defenses";
+
+const attributes = [
+  { id: "LUT", value: 4 },
+  { id: "AGI", value: 5 },
+  { id: "VIG", value: 3 },
+  { id: "PRO", value: 2 },
+];
+
+const defenses = {
+  aparar: 2,
+  esquiva: 1,
+  fortitude: 4,
+  resistencia: 5,
+  vontade: 3,
+};
+
+describe("projectCharacterDefenses", () => {
+  it("projects each defense from its associated attribute and investment", () => {
+    const result = projectCharacterDefenses({ attributes, defenses });
+
+    expect(result.aparar).toMatchObject({
+      id: "aparar",
+      attributeId: "LUT",
+      base: 4,
+      invested: 2,
+      weakened: 0,
+      total: 6,
+    });
+    expect(result.esquiva).toMatchObject({
+      attributeId: "AGI",
+      base: 5,
+      invested: 1,
+      total: 6,
+    });
+    expect(result.fortitude).toMatchObject({
+      attributeId: "VIG",
+      base: 3,
+      invested: 4,
+      total: 7,
+    });
+    expect(result.resistencia).toMatchObject({
+      attributeId: "VIG",
+      base: 3,
+      invested: 5,
+      total: 8,
+    });
+    expect(result.vontade).toMatchObject({
+      attributeId: "PRO",
+      base: 2,
+      invested: 3,
+      total: 5,
+    });
+  });
+
+  it("projects weakened losses into every defense based on the affected attribute", () => {
+    const before = createSessionState();
+    const session = applySessionEvent(before, {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        id: "weaken-vigor",
+        participantId: "hero-1",
+        traitId: "vig",
+        points: 2,
+        maximum: 5,
+      },
+    }).state;
+
+    const result = projectCharacterDefenses({
+      attributes,
+      defenses,
+      session,
+      participantId: "hero-1",
+    });
+
+    expect(result.fortitude).toMatchObject({
+      base: 3,
+      invested: 4,
+      weakened: 2,
+      total: 5,
+    });
+    expect(result.resistencia).toMatchObject({
+      base: 3,
+      invested: 5,
+      weakened: 2,
+      total: 6,
+    });
+    expect(result.aparar.weakened).toBe(0);
+    expect(result.vontade.total).toBe(5);
+    expect(attributes[2].value).toBe(3);
+    expect(defenses.fortitude).toBe(4);
+    expect(session).not.toBe(before);
+  });
+
+  it("isolates losses by participant and trait and defaults missing data to zero", () => {
+    let session = createSessionState();
+    session = applySessionEvent(session, {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        id: "weaken-agility-other",
+        participantId: "villain-1",
+        traitId: "AGI",
+        points: 4,
+        maximum: 5,
+      },
+    }).state;
+
+    const result = projectCharacterDefenses({
+      attributes: [{ id: "AGI", value: 1 }],
+      session,
+      participantId: "hero-1",
+    });
+
+    expect(result.esquiva).toMatchObject({
+      base: 1,
+      invested: 0,
+      weakened: 0,
+      total: 1,
+    });
+    expect(result.aparar).toMatchObject({
+      base: 0,
+      invested: 0,
+      weakened: 0,
+      total: 0,
+    });
+  });
+
+  it("requires session and participant id as a pair", () => {
+    expect(() =>
+      projectCharacterDefenses({
+        attributes,
+        session: createSessionState(),
+      }),
+    ).toThrow("session and participant id");
+
+    expect(() =>
+      projectCharacterDefenses({
+        attributes,
+        participantId: "hero-1",
+      }),
+    ).toThrow("session and participant id");
+  });
+});
