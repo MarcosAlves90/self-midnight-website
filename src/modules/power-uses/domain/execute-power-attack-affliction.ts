@@ -61,6 +61,7 @@ export interface PowerAfflictionAttackContext {
   effectId: string;
   effect: PowerAttackUseResult["effect"];
   request: PowerAttackUseRequest;
+  effectRank?: number;
 }
 
 export interface PowerAfflictionAfterHitRequest {
@@ -210,6 +211,10 @@ export function resolvePowerAfflictionAfterHit(
   input: PowerAfflictionAfterHitRequest,
 ): PowerAfflictionResolution {
   const { attack, request } = input;
+  const effectRank = input.attack.effectRank ?? input.attack.effect.rank;
+  if (!Number.isInteger(effectRank) || effectRank < 0) {
+    throw new Error("affliction effect rank must be a non-negative integer");
+  }
   const resistanceModifiers = createResistanceModifiers(
     input.session,
     request,
@@ -222,7 +227,7 @@ export function resolvePowerAfflictionAfterHit(
       effectId: request.use.rule.effectId,
       save: input.save,
       modifiers: resistanceModifiers.modifiers,
-      difficulty: getPowerSavingThrowDifficulty(attack.effect.rank),
+      difficulty: getPowerSavingThrowDifficulty(effectRank),
     },
     input.rollD20,
   );

@@ -1,0 +1,301 @@
+import type { CheckModifier, D20Roller } from "../../check-resolution";
+import type {
+  AfflictionStage,
+  AfflictionStageResult,
+} from "../../combat-consequences";
+import type {
+  CharacterSavingThrowModifierRequest,
+  SavingThrowResolution,
+} from "../../combat-resolution";
+import type { EncounterState } from "../../encounter-state";
+import { countModifierApplications, getPowerEffectProfile } from "../../powers";
+import type { SessionEvent, SessionState } from "../../session-state";
+import { createAfflictionStages } from "./execute-power-saving-affliction";
+import {
+  executePowerSplitAttack,
+  type PowerSplitAttackRequest,
+  type PowerSplitAttackResult,
+  type PowerSplitTarget,
+} from "./execute-power-attack-split";
+import {
+  resolvePowerAfflictionAfterHit,
+  type PowerAfflictionAttackContext,
+  type PowerAttackWithAfflictionRequest,
+} from "./execute-power-attack-affliction";
+import { hasPowerModifier } from "./power-object-target";
+
+const PROGRESSIVE_MODIFIER_ID = "progressiva";
+const CONCENTRATION_MODIFIER_ID = "concentracao";
+
+export interface PowerSplitAfflictionTarget extends PowerSplitTarget {
+  resistanceModifiers: readonly CheckModifier[];
+  conditionInstanceIdPrefix: string;
+  targetCharacter?: CharacterSavingThrowModifierRequest["character"];
+}
+
+export interface PowerSplitAfflictionRequest extends Omit<
+  PowerSplitAttackRequest,
+  "targets"
+> {
+  targets: readonly PowerSplitAfflictionTarget[];
+}
+
+export interface PowerSplitAfflictionTargetResult {
+  targetId: string;
+  rank: number;
+  attack: PowerSplitAttackResult;
+  resistance: SavingThrowResolution | null;
+  stages: readonly AfflictionStage[];
+  application: AfflictionStageResult | null;
+  events: readonly SessionEvent[];
+}
+
+export interface PowerSplitAfflictionResult {
+  request: PowerSplitAfflictionRequest;
+  attacks: readonly PowerSplitAfflictionTargetResult[];
+  encounter: EncounterState;
+  session: SessionState;
+  events: readonly SessionEvent[];
+  action: ReturnType<typeof executePowerSplitAttack>["action"];
+}
+
+function assertNonEmpty(value: unknown, message: string): void {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+}
+
+function assertOwnProperties(
+  value: object,
+  fields: readonly string[],
+  message: string,
+): void {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
+    throw new Error(message);
+  }
+}
+
+function validateModifiers(modifiers: readonly CheckModifier[]): void {
+  if (!Array.isArray(modifiers)) {
+    throw new Error("split affliction resistance modifiers must be a list");
+  }
+  for (const modifier of modifiers) {
+    if (typeof modifier !== "object" || modifier === null) {
+      throw new Error("split affliction resistance modifier must be an object");
+    }
+    assertOwnProperties(
+      modifier,
+      ["label", "value"],
+      "split affliction resistance modifier fields must be own properties",
+    );
+    assertNonEmpty(
+      modifier.label,
+      "split affliction resistance modifier label must be a non-empty string",
+    );
+    if (!Number.isFinite(modifier.value)) {
+      throw new Error(
+        "split affliction resistance modifier value must be finite",
+      );
+    }
+  }
+}
+
+function validateTarget(target: PowerSplitAfflictionTarget): void {
+  if (typeof target !== "object" || target === null) {
+    throw new Error("split affliction target must be an object");
+  }
+  assertOwnProperties(
+    target,
+    [
+      "targetId",
+      "targetDefense",
+      "rank",
+      "resistanceModifiers",
+      "conditionInstanceIdPrefix",
+    ],
+    "split affliction target fields must be own properties",
+  );
+  validateModifiers(target.resistanceModifiers);
+  assertNonEmpty(
+    target.conditionInstanceIdPrefix,
+    "split affliction condition instance id prefix must not be empty",
+  );
+  if (
+    !Object.prototype.hasOwnProperty.call(target, "targetCharacter") &&
+    "targetCharacter" in target
+  ) {
+    throw new Error("split affliction target fields must be own properties");
+  }
+  if (
+    target.targetCharacter !== undefined &&
+    (typeof target.targetCharacter !== "object" ||
+      target.targetCharacter === null)
+  ) {
+    throw new Error("split affliction target character must be an object");
+  }
+}
+
+function validateRequest(request: PowerSplitAfflictionRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("split affliction request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["power", "actorId", "rule", "modifiers", "targets"],
+    "split affliction request fields must be own properties",
+  );
+  assertNonEmpty(
+    request.actorId,
+    "split affliction actor id must not be empty",
+  );
+  if (typeof request.power !== "object" || request.power === null) {
+    throw new Error("split affliction power must be an object");
+  }
+  if (!Array.isArray(request.power.modifiers)) {
+    throw new Error("split affliction power modifiers must be a list");
+  }
+  if (!Array.isArray(request.modifiers)) {
+    throw new Error("split affliction modifiers must be a list");
+  }
+  if (typeof request.rule !== "object" || request.rule === null) {
+    throw new Error("split affliction rule must be an object");
+  }
+  if (!Array.isArray(request.targets) || request.targets.length < 2) {
+    throw new Error("split affliction requires at least two targets");
+  }
+  for (const target of request.targets) validateTarget(target);
+  if (
+    countModifierApplications(
+      request.power.modifiers,
+      request.rule.effectId,
+      PROGRESSIVE_MODIFIER_ID,
+    ) > 0
+  ) {
+    throw new Error("split affliction does not support progressive");
+  }
+  if (
+    hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      CONCENTRATION_MODIFIER_ID,
+    )
+  ) {
+    throw new Error("split affliction does not support concentration");
+  }
+}
+
+function toAfflictionRequest(
+  request: PowerSplitAfflictionRequest,
+  target: PowerSplitAfflictionTarget,
+  attack: PowerSplitAttackResult,
+): PowerAttackWithAfflictionRequest {
+  return {
+    use: {
+      power: request.power,
+      actorId: request.actorId,
+      targetId: target.targetId,
+      rule: request.rule,
+      modifiers: attack.resolution.request.modifiers,
+      targetDefense: target.targetDefense,
+    },
+    resistanceModifiers: target.resistanceModifiers,
+    conditionInstanceIdPrefix: target.conditionInstanceIdPrefix,
+    ...(target.targetCharacter === undefined
+      ? {}
+      : { targetCharacter: target.targetCharacter }),
+  };
+}
+
+function toAttackContext(
+  request: PowerAttackWithAfflictionRequest,
+  rank: number,
+): PowerAfflictionAttackContext {
+  const effect = getPowerEffectProfile(
+    request.use.power,
+    request.use.rule.effectId,
+  );
+  return {
+    powerId: request.use.power.id,
+    effectId: request.use.rule.effectId,
+    effect,
+    effectRank: rank,
+    request: request.use,
+  };
+}
+
+function createMissResult(
+  attack: PowerSplitAttackResult,
+  stages: readonly AfflictionStage[],
+): PowerSplitAfflictionTargetResult {
+  return {
+    targetId: attack.targetId,
+    rank: attack.rank,
+    attack,
+    resistance: null,
+    stages,
+    application: null,
+    events: [],
+  };
+}
+
+export function executePowerSplitWithAffliction(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerSplitAfflictionRequest,
+  rollD20?: D20Roller,
+): PowerSplitAfflictionResult {
+  validateRequest(request);
+  const stagePlans = request.targets.map((target) =>
+    createAfflictionStages(
+      request.power,
+      request.rule.effectId,
+      target.targetId,
+      target.conditionInstanceIdPrefix,
+    ),
+  );
+  const split = executePowerSplitAttack(encounter, request, rollD20);
+  let currentSession = session;
+  const targetResults: PowerSplitAfflictionTargetResult[] = [];
+  const events: SessionEvent[] = [];
+
+  for (const [index, attack] of split.attacks.entries()) {
+    const target = request.targets[index];
+    const stagePlan = stagePlans[index];
+    if (attack.resolution.outcome === "miss") {
+      targetResults.push(createMissResult(attack, stagePlan.stages));
+      continue;
+    }
+
+    const afflictionRequest = toAfflictionRequest(request, target, attack);
+    const resolution = resolvePowerAfflictionAfterHit({
+      attack: toAttackContext(afflictionRequest, attack.rank),
+      request: afflictionRequest,
+      save: stagePlan.save,
+      stages: stagePlan.stages,
+      session: currentSession,
+      rollD20,
+    });
+    currentSession = resolution.session;
+    events.push(...resolution.events);
+    targetResults.push({
+      targetId: attack.targetId,
+      rank: attack.rank,
+      attack,
+      resistance: resolution.resistance,
+      stages: stagePlan.stages,
+      application: resolution.application,
+      events: resolution.events,
+    });
+  }
+
+  return {
+    request,
+    attacks: targetResults,
+    encounter: split.encounter,
+    session: currentSession,
+    events,
+    action: split.action,
+  };
+}

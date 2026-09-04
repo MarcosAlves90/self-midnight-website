@@ -1,0 +1,192 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "../../encounter-state";
+import { createSessionState } from "../../session-state";
+import type { Effect, ModifierInstance, Power } from "../../powers";
+import {
+  executePowerSplitWithAffliction,
+  type PowerSplitAfflictionRequest,
+} from "./execute-power-attack-split-affliction";
+
+const effect: Effect = {
+  id: "aflicao",
+  name: "Aflição",
+  baseCost: 1,
+  description: "Condição",
+  category: "ataque",
+  action: "padrao",
+  range: "perto",
+  duration: "instantaneo",
+};
+
+const splitModifier: ModifierInstance = {
+  id: "split-1",
+  modifierId: "dividido",
+  modifier: {
+    id: "dividido",
+    name: "Dividido",
+    type: "extra",
+    costPerRank: 1,
+    isFlat: true,
+    description: "Divide o efeito entre alvos.",
+  },
+};
+
+const progressiveModifier: ModifierInstance = {
+  id: "progressive-1",
+  modifierId: "progressiva",
+  modifier: {
+    id: "progressiva",
+    name: "Progressiva",
+    type: "extra",
+    costPerRank: 2,
+    description: "Aumenta a condição com manutenção.",
+  },
+};
+
+const concentrationModifier: ModifierInstance = {
+  id: "concentration-1",
+  modifierId: "concentracao",
+  modifier: {
+    id: "concentracao",
+    name: "Concentração",
+    type: "extra",
+    costPerRank: 1,
+    description: "Exige manutenção.",
+  },
+};
+
+const power: Power = {
+  id: "split-affliction-power-1",
+  name: "Laço dividido",
+  effects: [effect],
+  rank: 5,
+  descriptors: [],
+  modifiers: [splitModifier],
+  effectOptions: {
+    aflicao: {
+      aflicaoResistencia: "vontade",
+      aflicaoGrau1: "tonto",
+      aflicaoGrau2: "atordoado",
+      aflicaoGrau3: "incapacitado",
+    },
+  },
+};
+
+function createStartedEncounter() {
+  let encounter = createEncounterState("encounter-1");
+  for (const participant of [
+    { id: "hero-1", label: "Herói", initiative: 10 },
+    { id: "villain-1", label: "Vilão 1", initiative: 5 },
+    { id: "villain-2", label: "Vilão 2", initiative: 1 },
+  ]) {
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-participant",
+      participant,
+    }).state;
+  }
+  return applyEncounterEvent(encounter, { type: "start-encounter" }).state;
+}
+
+function target(targetId: string, rank: number) {
+  return {
+    targetId,
+    targetDefense: { label: "Esquiva", value: 10, kind: "defesa" as const },
+    rank,
+    resistanceModifiers: [],
+    conditionInstanceIdPrefix: `${targetId}:split`,
+  };
+}
+
+function request(
+  overrides: Partial<PowerSplitAfflictionRequest> = {},
+): PowerSplitAfflictionRequest {
+  return {
+    power,
+    actorId: "hero-1",
+    rule: { effectId: "aflicao", actionType: "standard" },
+    modifiers: [],
+    targets: [target("villain-1", 2), target("villain-2", 3)],
+    ...overrides,
+  };
+}
+
+describe("executePowerSplitWithAffliction", () => {
+  it("uses each target rank for Affliction resistance", () => {
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(7)
+      .mockReturnValueOnce(20);
+
+    const result = executePowerSplitWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      request(),
+      roller,
+    );
+
+    expect(result.attacks.map((attack) => attack.rank)).toEqual([2, 3]);
+    expect(
+      result.attacks.map((attack) => attack.resistance?.request.difficulty),
+    ).toEqual([
+      { label: "CD", value: 12, kind: "cd" },
+      { label: "CD", value: 13, kind: "cd" },
+    ]);
+    expect(result.attacks[0].application?.stage?.condition.conditionId).toBe(
+      "atordoado",
+    );
+    expect(result.attacks[1].application?.stage).toBeNull();
+    expect(result.action).toEqual({
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "standard",
+    });
+    expect(roller).toHaveBeenCalledTimes(4);
+  });
+
+  it("keeps a miss free of resistance while later targets continue", () => {
+    const roller = vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20);
+    roller.mockReturnValueOnce(20);
+
+    const result = executePowerSplitWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      request(),
+      roller,
+    );
+
+    expect(result.attacks[0].attack.resolution.outcome).toBe("miss");
+    expect(result.attacks[0].resistance).toBeNull();
+    expect(result.attacks[0].application).toBeNull();
+    expect(result.attacks[1].attack.resolution.outcome).toBe("hit");
+    expect(result.attacks[1].resistance).not.toBeNull();
+    expect(roller).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ["Progressive", progressiveModifier, "does not support progressive"],
+    ["Concentration", concentrationModifier, "does not support concentration"],
+  ] as Array<[string, ModifierInstance, string]>)(
+    "rejects %s before rolling",
+    (_label, modifier, message) => {
+      const roller = vi.fn(() => 20);
+
+      expect(() =>
+        executePowerSplitWithAffliction(
+          createStartedEncounter(),
+          createSessionState(),
+          request({
+            power: { ...power, modifiers: [splitModifier, modifier] },
+          }),
+          roller,
+        ),
+      ).toThrow(message);
+      expect(roller).not.toHaveBeenCalled();
+    },
+  );
+});
