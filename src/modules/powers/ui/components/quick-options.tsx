@@ -8,6 +8,11 @@ import { ACTION_LABELS, DURATION_LABELS, RANGE_LABELS } from "@/lib/powers";
 import EffectSpecificOptions from "../effect-specific-options";
 import { Zap, ArrowRight, Settings2, SlidersHorizontal, X } from "lucide-react";
 import { EFFECT_OPTIONS_REGISTRY } from "../effect-options/registry";
+import {
+  encounterReactionTriggerCatalog,
+  REACTION_TRIGGER_KINDS,
+} from "@/modules/encounter-state";
+import type { ReactionTriggerDefinition } from "../../domain/types";
 
 interface QuickEffectOptionsProps {
   effect: Effect;
@@ -31,6 +36,7 @@ export const QuickEffectOptions = memo(
     const [isSpecificModalOpen, setIsSpecificModalOpen] = useState(false);
     const isClient = typeof window !== "undefined";
     const hasSpecificOptions = !!EFFECT_OPTIONS_REGISTRY[effect.id]?.component;
+    const effectiveAction = options.action || effect.action;
 
 
     useEffect(() => {
@@ -212,6 +218,15 @@ export const QuickEffectOptions = memo(
                       </div>
                     </div>
 
+                    {effectiveAction === "reacao" && (
+                      <ReactionTriggerFields
+                        trigger={options.reactionTrigger}
+                        onChange={(reactionTrigger) =>
+                          onUpdate({ ...options, reactionTrigger })
+                        }
+                      />
+                    )}
+
                     {/* Descrição Narrativa abaixo */}
                     <div className="space-y-1.5">
                       <label className="text-[9px] font-black text-indigo-200/70 uppercase tracking-widest">
@@ -322,3 +337,119 @@ export const QuickEffectOptions = memo(
 );
 
 QuickEffectOptions.displayName = "QuickEffectOptions";
+
+interface ReactionTriggerFieldsProps {
+  trigger?: ReactionTriggerDefinition;
+  onChange: (trigger: ReactionTriggerDefinition) => void;
+}
+
+const getTriggerSelectValue = (
+  trigger: ReactionTriggerDefinition | undefined,
+): string => {
+  if (!trigger) return "";
+  return Object.prototype.hasOwnProperty.call(
+    encounterReactionTriggerCatalog,
+    trigger.kind,
+  )
+    ? trigger.kind
+    : "custom";
+};
+
+export const ReactionTriggerFields = memo(
+  ({ trigger, onChange }: ReactionTriggerFieldsProps) => {
+    const selectValue = getTriggerSelectValue(trigger);
+    const isCustom = selectValue === "custom";
+
+    return (
+      <div className="space-y-4 border border-amber-500/20 bg-amber-950/10 p-4">
+        <div className="space-y-1.5">
+          <h5 className="text-[11px] font-black uppercase tracking-[0.15em] text-amber-100">
+            Gatilho da Reação
+          </h5>
+          <p className="text-[10px] text-amber-200/60 leading-relaxed">
+            A reação acontece automaticamente quando esta circunstância ocorre,
+            mesmo fora do turno do personagem.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label className="text-[9px] font-black uppercase tracking-widest text-amber-200/70">
+              Tipo de ocorrência
+            </label>
+            <select
+              value={selectValue}
+              onChange={(event) => {
+                if (event.target.value === "custom") {
+                  onChange({
+                    kind: isCustom ? (trigger?.kind ?? "") : "",
+                    description: trigger?.description ?? "",
+                  });
+                  return;
+                }
+
+                const definition =
+                  encounterReactionTriggerCatalog[event.target.value];
+                if (!definition) return;
+                onChange({
+                  kind: definition.kind,
+                  description: trigger?.description || definition.description,
+                });
+              }}
+              className="w-full bg-background/50 border border-amber-500/20 px-2 h-9 text-[11px] outline-none focus:border-amber-500/50 transition-colors"
+            >
+              <option value="">Selecione um gatilho</option>
+              {REACTION_TRIGGER_KINDS.map((kind) => {
+                const definition = encounterReactionTriggerCatalog[kind];
+                return definition ? (
+                  <option key={kind} value={kind}>
+                    {definition.label}
+                  </option>
+                ) : null;
+              })}
+              <option value="custom">Outro evento...</option>
+            </select>
+          </div>
+
+          {isCustom && (
+            <div className="space-y-1.5">
+              <label className="text-[9px] font-black uppercase tracking-widest text-amber-200/70">
+                Identificador do evento
+              </label>
+              <FormInput
+                value={trigger?.kind ?? ""}
+                placeholder="Ex: alguém pronuncia o nome"
+                onChange={(event) =>
+                  onChange({
+                    kind: event.target.value,
+                    description: trigger?.description ?? "",
+                  })
+                }
+                className="h-9 bg-background/50 border-amber-500/20 text-xs focus:ring-1 focus:ring-amber-500/40 transition-all placeholder:text-white/10 rounded-none"
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[9px] font-black uppercase tracking-widest text-amber-200/70">
+            Circunstância específica
+          </label>
+          <textarea
+            value={trigger?.description ?? ""}
+            onChange={(event) =>
+              onChange({
+                kind: trigger?.kind ?? "",
+                description: event.target.value,
+              })
+            }
+            placeholder="Descreva exatamente o evento que ativa a reação..."
+            className="w-full bg-background/50 border border-amber-500/20 p-3 text-[11px] focus:ring-1 focus:ring-amber-500/40 min-h-20 resize-none transition-all placeholder:text-white/10"
+          />
+        </div>
+      </div>
+    );
+  },
+);
+
+ReactionTriggerFields.displayName = "ReactionTriggerFields";
