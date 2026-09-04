@@ -261,6 +261,9 @@ describe("executePowerMultiattackWithDamageResistance", () => {
     expect(result.attacks[1].secondaryEffect).toBeUndefined();
     expect(result.secondaryEffects).toHaveLength(1);
     expect(result.secondaryEffects[0].damageRank).toBe(5);
+    expect(
+      result.secondaryEffectSchedules.map((schedule) => schedule.dueTurnKey),
+    ).toEqual(["2:hero-1"]);
   });
 
   it("skips resistance for an impervious target when no Penetrating rank applies", () => {

@@ -23,6 +23,10 @@ import {
   type PowerSplitAttackUseResult,
   type PowerSplitTarget,
 } from "./execute-power-attack-split";
+import {
+  createSecondaryEffectSchedule,
+  type SecondaryEffectSchedule,
+} from "./secondary-effect-schedule";
 
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
@@ -57,6 +61,9 @@ export interface PowerSplitDamageResult {
   session: SessionState;
   events: readonly SessionEvent[];
   secondaryEffects: readonly SecondaryDamageResistanceRequest[];
+  secondaryEffectSchedules: readonly (SecondaryEffectSchedule & {
+    kind: "damage";
+  })[];
   action: PowerSplitAttackUseResult["action"];
 }
 
@@ -237,6 +244,9 @@ export function executePowerSplitWithDamageResistance(
   let currentSession = session;
   const targetResults: PowerSplitDamageTargetResult[] = [];
   const secondaryEffects: SecondaryDamageResistanceRequest[] = [];
+  const secondaryEffectSchedules: (SecondaryEffectSchedule & {
+    kind: "damage";
+  })[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of split.attacks.entries()) {
@@ -252,7 +262,12 @@ export function executePowerSplitWithDamageResistance(
       attack,
       initialTurnKey,
     );
-    if (secondaryEffect !== undefined) secondaryEffects.push(secondaryEffect);
+    if (secondaryEffect !== undefined) {
+      secondaryEffects.push(secondaryEffect);
+      secondaryEffectSchedules.push(
+        createSecondaryEffectSchedule("damage", secondaryEffect),
+      );
+    }
 
     const targetImpervious = getTargetImpervious(
       target.targetCharacter,
@@ -324,6 +339,7 @@ export function executePowerSplitWithDamageResistance(
     session: currentSession,
     events,
     secondaryEffects,
+    secondaryEffectSchedules,
     action: split.action,
   };
 }

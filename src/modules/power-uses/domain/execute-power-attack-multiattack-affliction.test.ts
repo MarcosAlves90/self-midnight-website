@@ -207,6 +207,9 @@ describe("executePowerMultiattackWithAffliction", () => {
       ),
     ).toEqual(["multi-1:degree-1", "multi-2:degree-1"]);
     expect(result.secondaryAfflictions).toHaveLength(2);
+    expect(
+      result.secondaryEffectSchedules.map((schedule) => schedule.dueTurnKey),
+    ).toEqual(["2:hero-1", "2:hero-1"]);
   });
 
   it("keeps a miss independent from the hit and its resistance", () => {

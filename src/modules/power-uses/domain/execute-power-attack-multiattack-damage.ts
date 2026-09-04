@@ -20,6 +20,10 @@ import {
 import { countModifierApplications } from "../../powers";
 import type { SessionEvent, SessionState } from "../../session-state";
 import type { MoribundFortitudeCheckResult } from "../../combat-consequences";
+import {
+  createSecondaryEffectSchedule,
+  type SecondaryEffectSchedule,
+} from "./secondary-effect-schedule";
 
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
@@ -53,6 +57,9 @@ export interface PowerMultiattackDamageResult {
   session: SessionState;
   events: readonly SessionEvent[];
   secondaryEffects: readonly SecondaryDamageResistanceRequest[];
+  secondaryEffectSchedules: readonly (SecondaryEffectSchedule & {
+    kind: "damage";
+  })[];
   action: PowerMultiattackUseResult["action"];
 }
 
@@ -267,6 +274,9 @@ export function executePowerMultiattackWithDamageResistance(
   let currentSession = session;
   const targetResults: PowerMultiattackDamageTargetResult[] = [];
   const secondaryEffects: SecondaryDamageResistanceRequest[] = [];
+  const secondaryEffectSchedules: (SecondaryEffectSchedule & {
+    kind: "damage";
+  })[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of multiattack.attacks.entries()) {
@@ -282,7 +292,12 @@ export function executePowerMultiattackWithDamageResistance(
       initialTurnKey,
       damageProfile.rank,
     );
-    if (secondaryEffect !== undefined) secondaryEffects.push(secondaryEffect);
+    if (secondaryEffect !== undefined) {
+      secondaryEffects.push(secondaryEffect);
+      secondaryEffectSchedules.push(
+        createSecondaryEffectSchedule("damage", secondaryEffect),
+      );
+    }
 
     const targetImpervious = getTargetImpervious(
       target.targetCharacter,
@@ -352,6 +367,7 @@ export function executePowerMultiattackWithDamageResistance(
     session: currentSession,
     events,
     secondaryEffects,
+    secondaryEffectSchedules,
     action: multiattack.action,
   };
 }

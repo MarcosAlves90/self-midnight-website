@@ -28,6 +28,10 @@ import {
 } from "./execute-power-attack-affliction";
 import type { SecondaryAfflictionRequest } from "./execute-secondary-power-attack-affliction";
 import { hasPowerModifier } from "./power-object-target";
+import {
+  createSecondaryEffectSchedule,
+  type SecondaryEffectSchedule,
+} from "./secondary-effect-schedule";
 
 const PROGRESSIVE_MODIFIER_ID = "progressiva";
 const CONCENTRATION_MODIFIER_ID = "concentracao";
@@ -63,6 +67,9 @@ export interface PowerMultiattackAfflictionResult {
   session: SessionState;
   events: readonly SessionEvent[];
   secondaryAfflictions: readonly SecondaryAfflictionRequest[];
+  secondaryEffectSchedules: readonly (SecondaryEffectSchedule & {
+    kind: "affliction";
+  })[];
   action: ReturnType<typeof executePowerMultiattack>["action"];
 }
 
@@ -308,6 +315,9 @@ export function executePowerMultiattackWithAffliction(
   let currentSession = session;
   const targetResults: PowerMultiattackAfflictionTargetResult[] = [];
   const secondaryAfflictions: SecondaryAfflictionRequest[] = [];
+  const secondaryEffectSchedules: (SecondaryEffectSchedule & {
+    kind: "affliction";
+  })[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of multiattack.attacks.entries()) {
@@ -324,8 +334,12 @@ export function executePowerMultiattackWithAffliction(
       stagePlan,
       initialTurnKey,
     );
-    if (secondaryEffect !== undefined)
+    if (secondaryEffect !== undefined) {
       secondaryAfflictions.push(secondaryEffect);
+      secondaryEffectSchedules.push(
+        createSecondaryEffectSchedule("affliction", secondaryEffect),
+      );
+    }
 
     const afflictionRequest = toAfflictionRequest(request, target, attack);
     const resolution = resolvePowerAfflictionAfterHit({
@@ -356,6 +370,7 @@ export function executePowerMultiattackWithAffliction(
     session: currentSession,
     events,
     secondaryAfflictions,
+    secondaryEffectSchedules,
     action: multiattack.action,
   };
 }

@@ -27,6 +27,10 @@ import {
 import type { SecondaryWeakenRequest } from "./execute-secondary-power-attack-weaken";
 import { hasPowerModifier } from "./power-object-target";
 import { CONCENTRATION_WEAKEN_MODIFIER_ID } from "./weaken-resolution";
+import {
+  createSecondaryEffectSchedule,
+  type SecondaryEffectSchedule,
+} from "./secondary-effect-schedule";
 
 const PROGRESSIVE_MODIFIER_ID = "progressiva";
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
@@ -62,6 +66,9 @@ export interface PowerMultiattackWeakenResult {
   session: SessionState;
   events: readonly SessionEvent[];
   secondaryWeakens: readonly SecondaryWeakenRequest[];
+  secondaryEffectSchedules: readonly (SecondaryEffectSchedule & {
+    kind: "weaken";
+  })[];
   action: ReturnType<typeof executePowerMultiattack>["action"];
 }
 
@@ -302,6 +309,9 @@ export function executePowerMultiattackWithWeaken(
   let currentSession = session;
   const targetResults: PowerMultiattackWeakenTargetResult[] = [];
   const secondaryWeakens: SecondaryWeakenRequest[] = [];
+  const secondaryEffectSchedules: (SecondaryEffectSchedule & {
+    kind: "weaken";
+  })[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of multiattack.attacks.entries()) {
@@ -316,7 +326,12 @@ export function executePowerMultiattackWithWeaken(
       target,
       initialTurnKey,
     );
-    if (secondaryEffect !== undefined) secondaryWeakens.push(secondaryEffect);
+    if (secondaryEffect !== undefined) {
+      secondaryWeakens.push(secondaryEffect);
+      secondaryEffectSchedules.push(
+        createSecondaryEffectSchedule("weaken", secondaryEffect),
+      );
+    }
 
     const weakenRequest = toWeakenRequest(request, target, attack);
     const resolution = resolvePowerWeakenAfterHit({
@@ -347,6 +362,7 @@ export function executePowerMultiattackWithWeaken(
     session: currentSession,
     events,
     secondaryWeakens,
+    secondaryEffectSchedules,
     action: multiattack.action,
   };
 }

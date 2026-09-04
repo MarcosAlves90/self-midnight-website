@@ -149,6 +149,9 @@ describe("executePowerMultiattackWithWeaken", () => {
       result.secondaryWeakens[0],
     );
     expect(result.attacks[1].secondaryEffect).toBeUndefined();
+    expect(
+      result.secondaryEffectSchedules.map((schedule) => schedule.dueTurnKey),
+    ).toEqual(["2:hero-1", "2:hero-1"]);
   });
 
   it("resolves Weaken only for hits and consumes one action", () => {

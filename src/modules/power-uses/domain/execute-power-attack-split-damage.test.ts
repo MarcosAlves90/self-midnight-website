@@ -202,6 +202,9 @@ describe("executePowerSplitWithDamageResistance", () => {
     expect(
       result.secondaryEffects.map((effect) => effect.use.targetId),
     ).toEqual(["villain-1", "villain-2"]);
+    expect(
+      result.secondaryEffectSchedules.map((schedule) => schedule.dueTurnKey),
+    ).toEqual(["2:hero-1", "2:hero-1"]);
   });
 
   it.each([
