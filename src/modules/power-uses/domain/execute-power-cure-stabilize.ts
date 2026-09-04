@@ -164,6 +164,7 @@ export function executePowerCureStabilize(
     request.rule.effectId,
     request.targetId,
     "power cure stabilize requires afeta-objetos for object target",
+    "power cure stabilize affects only objects",
   );
   const condition = getMoribundCondition(session, request.targetId);
   const consumed = consumeEncounterCureAction(

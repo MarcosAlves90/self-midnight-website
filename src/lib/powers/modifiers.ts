@@ -488,6 +488,15 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
       "Efeito resistido por Fortitude funciona sobre objetos. (+0 ou +1 PP)",
   },
   {
+    id: "afeta-apenas-objetos",
+    name: "Afeta Apenas Objetos",
+    type: "extra",
+    costPerRank: 0,
+    appliesTo: ["cura", "enfraquecer"],
+    description:
+      "Efeito funciona somente sobre objetos, sem afetar criaturas vivas. (+0 PP)",
+  },
+  {
     id: "aumentar-massa",
     name: "Aumentar Massa",
     type: "extra",

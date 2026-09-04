@@ -168,6 +168,7 @@ export function executePowerCureStabilizeArea(
       request.rule.effectId,
       targetId,
       "power cure stabilize area requires afeta-objetos for object target",
+      "power cure stabilize area affects only objects",
     );
     return [targetId, getMoribundCondition(session, targetId)] as const;
   });

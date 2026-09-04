@@ -123,6 +123,7 @@ export function executePowerAttackWithWeaken(
     request.use.rule.effectId,
     request.use.targetId,
     "power weaken requires afeta-objetos for object target",
+    "power weaken affects only objects",
   );
   const attack = executePowerAttack(encounter, request.use, rollD20, session);
   if (attack.effectId !== WEAKEN_EFFECT_ID) {

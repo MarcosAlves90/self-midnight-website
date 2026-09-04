@@ -102,6 +102,24 @@ const objectCurePower: Power = {
   modifiers: [affectsObjects],
 };
 
+const objectOnlyCurePower: Power = {
+  ...curePower,
+  modifiers: [
+    {
+      id: "modifier-affects-only-objects-1",
+      modifierId: "afeta-apenas-objetos",
+      modifier: {
+        id: "afeta-apenas-objetos",
+        name: "Afeta Apenas Objetos",
+        type: "extra",
+        costPerRank: 0,
+        appliesTo: ["cura"],
+        description: "Permite curar somente objetos.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 const ressurreicao: ModifierInstance = {
   id: "modifier-ressurreicao-1",
   modifierId: "ressurreicao",
@@ -456,6 +474,31 @@ describe("executePowerCure", () => {
     expect(result.healed).toBe(1);
     expect(result.session.participants["object-1"].kind).toBe("object");
     expect(result.session.participants["object-1"].conditions).toEqual([]);
+  });
+
+  it("heals an object with Affects Only Objects", () => {
+    const result = executePowerCure(
+      createStartedEncounter(),
+      sessionWithObjectDamage(),
+      { ...request, power: objectOnlyCurePower, targetId: "object-1" },
+      () => 20,
+    );
+
+    expect(result.healed).toBe(1);
+  });
+
+  it("rejects Affects Only Objects against a character before rolling", () => {
+    const rollD20 = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerCure(
+        createStartedEncounter(),
+        sessionWithFatigue("fatigado"),
+        { ...request, power: objectOnlyCurePower },
+        rollD20,
+      ),
+    ).toThrow("power cure affects only objects");
+    expect(rollD20).not.toHaveBeenCalled();
   });
 
   it("consumes the action but leaves the dead target unchanged after a failed resurrection", () => {

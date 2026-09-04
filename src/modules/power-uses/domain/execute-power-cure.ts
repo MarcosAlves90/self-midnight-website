@@ -821,6 +821,7 @@ function executePowerCureInternal(
     request.rule.effectId,
     request.targetId,
     "power cure requires afeta-objetos for object target",
+    "power cure affects only objects",
   );
   const resurrection = hasPowerModifier(
     request.power,
@@ -1266,6 +1267,7 @@ export function executePowerCureArea(
       request.rule.effectId,
       targetId,
       "power cure area requires afeta-objetos for object target",
+      "power cure area affects only objects",
     );
     if (getMortoCondition(session, targetId) !== undefined) {
       throw new Error("power cure area does not support morto targets");
@@ -1459,6 +1461,7 @@ export function executePowerCureAtDistance(
     request.rule.effectId,
     request.targetId,
     "power cure at distance requires afeta-objetos for object target",
+    "power cure at distance affects only objects",
   );
   if (getMortoCondition(session, request.targetId) !== undefined) {
     throw new Error("power cure at distance does not support morto targets");

@@ -28,4 +28,15 @@ describe("power modifier catalog", () => {
       }),
     );
   });
+
+  it("exposes Affects Only Objects for Healing and Weaken", () => {
+    expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual({
+      id: "afeta-apenas-objetos",
+      name: "Afeta Apenas Objetos",
+      type: "extra",
+      costPerRank: 0,
+      appliesTo: ["cura", "enfraquecer"],
+      description: expect.any(String),
+    });
+  });
 });

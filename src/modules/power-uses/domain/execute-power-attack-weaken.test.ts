@@ -78,6 +78,25 @@ const affectsObjectsPower: Power = {
   ],
 };
 
+const affectsOnlyObjectsPower: Power = {
+  ...power,
+  id: "power-weaken-only-objects-1",
+  modifiers: [
+    {
+      id: "affects-only-objects-1",
+      modifierId: "afeta-apenas-objetos",
+      modifier: {
+        id: "afeta-apenas-objetos",
+        name: "Afeta Apenas Objetos",
+        type: "extra",
+        costPerRank: 0,
+        appliesTo: ["enfraquecer"],
+        description: "Afeta somente objetos.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -274,5 +293,40 @@ describe("executePowerAttackWithWeaken", () => {
     expect(result.weakenedTrait).toEqual(
       expect.objectContaining({ participantId: "villain-1", points: 3 }),
     );
+  });
+
+  it("allows an object-only Weaken against an object", () => {
+    const result = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createObjectSession(),
+      request({
+        use: {
+          ...request().use,
+          power: affectsOnlyObjectsPower,
+        },
+      }),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
+    );
+
+    expect(result.status).toBe("weakened");
+  });
+
+  it("rejects an object-only Weaken against a character before rolling", () => {
+    const rollD20 = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12);
+
+    expect(() =>
+      executePowerAttackWithWeaken(
+        createStartedEncounter(),
+        createSessionState(),
+        request({
+          use: {
+            ...request().use,
+            power: affectsOnlyObjectsPower,
+          },
+        }),
+        rollD20,
+      ),
+    ).toThrow("power weaken affects only objects");
+    expect(rollD20).not.toHaveBeenCalled();
   });
 });

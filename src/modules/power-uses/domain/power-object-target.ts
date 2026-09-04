@@ -5,6 +5,7 @@ import {
 } from "../../session-state";
 
 const AFFECTS_OBJECTS_MODIFIER_ID = "afeta-objetos";
+const AFFECTS_ONLY_OBJECTS_MODIFIER_ID = "afeta-apenas-objetos";
 
 export function hasPowerModifier(
   power: Power,
@@ -24,11 +25,24 @@ export function assertPowerTargetCanBeUsedOnObject(
   effectId: string,
   targetId: string,
   message: string,
+  nonObjectMessage?: string,
 ): void {
-  if (
-    getSessionParticipantKind(session, targetId) === "object" &&
-    !hasPowerModifier(power, effectId, AFFECTS_OBJECTS_MODIFIER_ID)
-  ) {
+  const targetKind = getSessionParticipantKind(session, targetId);
+  const affectsObjects = hasPowerModifier(
+    power,
+    effectId,
+    AFFECTS_OBJECTS_MODIFIER_ID,
+  );
+  const affectsOnlyObjects = hasPowerModifier(
+    power,
+    effectId,
+    AFFECTS_ONLY_OBJECTS_MODIFIER_ID,
+  );
+
+  if (targetKind === "object" && !affectsObjects && !affectsOnlyObjects) {
     throw new Error(message);
+  }
+  if (targetKind !== "object" && affectsOnlyObjects && nonObjectMessage) {
+    throw new Error(nonObjectMessage);
   }
 }
