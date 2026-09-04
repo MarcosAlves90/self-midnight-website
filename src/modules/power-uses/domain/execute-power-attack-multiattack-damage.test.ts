@@ -1,0 +1,304 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "../../encounter-state";
+import { createSessionState } from "../../session-state";
+import type { ModifierInstance, Power } from "../../powers";
+import {
+  executePowerMultiattackWithDamageResistance,
+  type PowerMultiattackDamageRequest,
+} from "./execute-power-attack-multiattack-damage";
+
+const power: Power = {
+  id: "multiattack-damage-power-1",
+  name: "Rajada múltipla",
+  effects: [
+    {
+      id: "dano",
+      name: "Dano",
+      baseCost: 1,
+      description: "Dano físico",
+      category: "ataque",
+      action: "padrao",
+      range: "distancia",
+      duration: "instantaneo",
+    },
+  ],
+  rank: 5,
+  descriptors: [],
+  modifiers: [
+    {
+      id: "multiattack-damage-1",
+      modifierId: "multiataque",
+      modifier: {
+        id: "multiataque",
+        name: "Multiataque",
+        type: "extra",
+        costPerRank: 1,
+        description: "Atinge múltiplos alvos.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
+const secondaryEffectPower: Power = {
+  ...power,
+  id: "multiattack-secondary-effect-power-1",
+  modifiers: [
+    ...power.modifiers,
+    {
+      id: "secondary-effect-1",
+      modifierId: "efeito-secundario",
+      modifier: {
+        id: "efeito-secundario",
+        name: "Efeito Secundário",
+        type: "extra",
+        costPerRank: 1,
+        description: "Repete o efeito no turno seguinte.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
+const imperviousProtectionPower: Power = {
+  id: "impervious-protection-1",
+  name: "Armadura impenetrável",
+  effects: [
+    {
+      id: "protecao",
+      name: "Proteção",
+      baseCost: 1,
+      description: "Bônus de Resistência",
+      category: "defesa",
+      action: "nenhuma",
+      range: "pessoal",
+      duration: "permanente",
+    },
+  ],
+  rank: 4,
+  descriptors: [],
+  modifiers: [
+    {
+      id: "impervious-1",
+      modifierId: "impenetravel",
+      modifier: {
+        id: "impenetravel",
+        name: "Impenetrável",
+        type: "extra",
+        costPerRank: 1,
+        description: "Ignora dano de baixa graduação.",
+      },
+      options: { rank: 9 },
+    } satisfies ModifierInstance,
+  ],
+  effectOptions: { protecao: { rank: 4 } },
+};
+
+const imperviousTargetCharacter: NonNullable<
+  PowerMultiattackDamageRequest["targets"][number]["targetCharacter"]
+> = {
+  attributes: [{ id: "VIG", value: 3 }],
+  defenses: {
+    aparar: 0,
+    esquiva: 0,
+    fortitude: 0,
+    resistencia: 5,
+    vontade: 0,
+  },
+  powers: [imperviousProtectionPower],
+};
+
+function createStartedEncounter() {
+  let encounter = createEncounterState("encounter-1");
+  for (const participant of [
+    { id: "hero-1", label: "Herói", initiative: 10 },
+    { id: "villain-1", label: "Vilão 1", initiative: 5 },
+    { id: "villain-2", label: "Vilão 2", initiative: 1 },
+  ]) {
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-participant",
+      participant,
+    }).state;
+  }
+  return applyEncounterEvent(encounter, { type: "start-encounter" }).state;
+}
+
+function target(
+  targetId: string,
+  resistanceModifiers: PowerMultiattackDamageRequest["targets"][number]["resistanceModifiers"] = [],
+  defenseValue = 10,
+) {
+  return {
+    targetId,
+    targetDefense: {
+      label: "Esquiva",
+      value: defenseValue,
+      kind: "defesa" as const,
+    },
+    resistanceModifiers,
+  };
+}
+
+function request(
+  overrides: Partial<PowerMultiattackDamageRequest> = {},
+): PowerMultiattackDamageRequest {
+  return {
+    power,
+    actorId: "hero-1",
+    rule: { effectId: "dano", actionType: "standard" },
+    modifiers: [],
+    targets: [target("villain-1"), target("villain-2")],
+    ...overrides,
+  };
+}
+
+describe("executePowerMultiattackWithDamageResistance", () => {
+  it("resolves resistance only for hits and consumes one action", () => {
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(1);
+
+    const result = executePowerMultiattackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      request(),
+      roller,
+    );
+
+    expect(
+      result.attacks.map((entry) => entry.attack.resolution.outcome),
+    ).toEqual(["hit", "miss"]);
+    expect(result.attacks[0].resistance?.outcome).toBe("failed");
+    expect(result.attacks[0].consequence?.events).not.toHaveLength(0);
+    expect(result.attacks[1].resistance).toBeNull();
+    expect(result.attacks[1].consequence).toBeNull();
+    expect(result.events).toEqual(result.attacks[0].events);
+    expect(roller).toHaveBeenCalledTimes(3);
+    expect(result.action).toEqual({
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "standard",
+    });
+    expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+  });
+
+  it("chains independent resistance results and session events in target order", () => {
+    const result = executePowerMultiattackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        targets: [
+          target("villain-1", [{ label: "Resistência", value: 5 }]),
+          target("villain-2", [{ label: "Resistência", value: 20 }]),
+        ],
+      }),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(20),
+    );
+
+    expect(result.attacks.every((entry) => entry.resistance !== null)).toBe(
+      true,
+    );
+    expect(result.attacks[0].consequence?.degree).toBeGreaterThan(0);
+    expect(result.attacks[1].consequence?.changed).toBe(false);
+    expect(result.events).toEqual([
+      ...result.attacks[0].events,
+      ...result.attacks[1].events,
+    ]);
+    expect(result.session.participants["villain-1"].conditions).not.toEqual([]);
+    expect(result.session.participants["villain-2"]).toBeUndefined();
+  });
+
+  it("rejects a target without resistance modifiers before consuming the action", () => {
+    const encounter = createStartedEncounter();
+    const before = structuredClone(encounter);
+    const roller = vi.fn(() => 15);
+    const invalidTarget = {
+      ...target("villain-1"),
+      resistanceModifiers: undefined,
+    };
+
+    expect(() =>
+      executePowerMultiattackWithDamageResistance(
+        encounter,
+        createSessionState(),
+        request({ targets: [invalidTarget as never, target("villain-2")] }),
+        roller,
+      ),
+    ).toThrow("resistance modifiers must be a list");
+    expect(roller).not.toHaveBeenCalled();
+    expect(encounter).toEqual(before);
+  });
+
+  it("rejects Secondary Effect until its multi-target contract exists", () => {
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerMultiattackWithDamageResistance(
+        createStartedEncounter(),
+        createSessionState(),
+        request({ power: secondaryEffectPower }),
+        roller,
+      ),
+    ).toThrow("does not support secondary effect");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("skips resistance for an impervious target when no Penetrating rank applies", () => {
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(15);
+
+    const result = executePowerMultiattackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        targets: [
+          {
+            ...target("villain-1"),
+            targetCharacter: imperviousTargetCharacter,
+          },
+          target("villain-2"),
+        ],
+      }),
+      roller,
+    );
+
+    expect(result.attacks[0].attack.resolution.outcome).toBe("hit");
+    expect(result.attacks[0].resistance).toBeNull();
+    expect(result.attacks[0].consequence).toBeNull();
+    expect(roller).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not add the single-target Multiattack resistance bonus", () => {
+    const result = executePowerMultiattackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        targets: [
+          target("villain-1", [{ label: "Resistência", value: 3 }], 5),
+          target("villain-2"),
+        ],
+      }),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(15),
+    );
+
+    expect(result.attacks[0].attack.resolution.check.degree).toBe(2);
+    expect(result.attacks[0].resistance?.request.difficulty.value).toBe(20);
+    expect(result.attacks[0].resistance?.outcome).toBe("failed");
+  });
+});

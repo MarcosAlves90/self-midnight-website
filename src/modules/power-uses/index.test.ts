@@ -42,6 +42,7 @@ import {
   type PowerSavingThrowWithAfflictionRequest,
   getMultiattackResistanceBonus,
   executePowerMultiattack,
+  executePowerMultiattackWithDamageResistance,
   executePowerUse,
   type PowerUseRequest,
 } from ".";
@@ -752,5 +753,9 @@ describe("power-uses public API", () => {
 
   it("exposes multiple-target Multiattack through the public barrel", () => {
     expect(executePowerMultiattack).toBeTypeOf("function");
+  });
+
+  it("exposes multiple-target Multiattack Damage through the public barrel", () => {
+    expect(executePowerMultiattackWithDamageResistance).toBeTypeOf("function");
   });
 });
