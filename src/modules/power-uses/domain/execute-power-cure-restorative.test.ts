@@ -1,0 +1,215 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  applyEncounterEvent,
+  createEncounterState,
+  type EncounterState,
+} from "../../encounter-state";
+import {
+  applySessionEvent,
+  createSessionState,
+  type SessionState,
+} from "../../session-state";
+import type { ModifierInstance, Power } from "../../powers";
+import {
+  executePowerCureRestorative,
+  type PowerCureRestorativeUseRequest,
+} from "./execute-power-cure-restorative";
+
+const restorative: ModifierInstance = {
+  id: "modifier-restorative-1",
+  modifierId: "restaurativo",
+  modifier: {
+    id: "restaurativo",
+    name: "Restaurativo",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["cura"],
+    description: "Restaura pontos removidos por Enfraquecer.",
+  },
+};
+
+const persistent: ModifierInstance = {
+  id: "modifier-persistent-1",
+  modifierId: "persistente",
+  modifier: {
+    id: "persistente",
+    name: "Persistente",
+    type: "extra",
+    costPerRank: 1,
+    isFlat: true,
+    appliesTo: ["cura"],
+    description: "Permite contra-atacar Incurável.",
+  },
+};
+
+const restorativePower: Power = {
+  id: "power-restorative-1",
+  name: "Cura Restauradora",
+  effects: [
+    {
+      id: "cura",
+      name: "Cura",
+      baseCost: 2,
+      description: "Restaura pontos perdidos.",
+      category: "geral",
+      action: "padrao",
+      range: "perto",
+      duration: "instantaneo",
+    },
+  ],
+  rank: 3,
+  descriptors: [],
+  modifiers: [restorative],
+};
+
+function startedEncounter(): EncounterState {
+  let encounter = createEncounterState("encounter-1");
+  for (const participant of [
+    { id: "hero-1", label: "Herói", initiative: 10 },
+    { id: "hero-2", label: "Aliado", initiative: 5 },
+  ]) {
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-participant",
+      participant,
+    }).state;
+  }
+  return applyEncounterEvent(encounter, { type: "start-encounter" }).state;
+}
+
+function sessionWithWeakenedTrait(points = 5, incurable = false): SessionState {
+  let session = applySessionEvent(createSessionState(), {
+    type: "apply-weakened-trait",
+    weakenedTrait: {
+      id: "weakened-strength-1",
+      participantId: "hero-2",
+      traitId: "forca",
+      points,
+      maximum: 5,
+      source: "power:power-weaken-1:effect:enfraquecer",
+      ...(incurable ? { incurable: true } : {}),
+    },
+  }).state;
+  return applySessionEvent(session, {
+    type: "apply-condition",
+    condition: {
+      id: "actor-alert-1",
+      participantId: "hero-1",
+      conditionId: "alerta",
+      label: "Alerta",
+      components: ["condition"],
+    },
+  }).state;
+}
+
+function sessionWithoutWeakenedTrait(): SessionState {
+  return applySessionEvent(sessionWithWeakenedTrait(), {
+    type: "remove-weakened-trait",
+    participantId: "hero-2",
+    weakenedTraitId: "weakened-strength-1",
+  }).state;
+}
+
+function request(
+  power: Power = restorativePower,
+): PowerCureRestorativeUseRequest {
+  return {
+    power,
+    actorId: "hero-1",
+    targetId: "hero-2",
+    traitId: "forca",
+    rule: { effectId: "cura", actionType: "standard" },
+  };
+}
+
+describe("executePowerCureRestorative", () => {
+  it("restores only up to the Healing rank and updates the same trait", () => {
+    const result = executePowerCureRestorative(
+      startedEncounter(),
+      sessionWithWeakenedTrait(5),
+      request(),
+    );
+
+    expect(result.status).toBe("restored");
+    expect(result.restoredPoints).toBe(3);
+    expect(result.remainingPoints).toBe(2);
+    expect(result.events).toEqual([
+      {
+        type: "apply-weakened-trait",
+        weakenedTrait: expect.objectContaining({
+          id: "weakened-strength-1",
+          points: 2,
+        }),
+      },
+    ]);
+    expect(result.session.participants["hero-2"].weakenedTraits).toEqual([
+      expect.objectContaining({ id: "weakened-strength-1", points: 2 }),
+    ]);
+  });
+
+  it("removes the trait ledger when all points are restored", () => {
+    const result = executePowerCureRestorative(
+      startedEncounter(),
+      sessionWithWeakenedTrait(2),
+      request(),
+    );
+
+    expect(result.restoredPoints).toBe(2);
+    expect(result.remainingPoints).toBe(0);
+    expect(result.weakenedTrait).toBeNull();
+    expect(result.events).toEqual([
+      {
+        type: "remove-weakened-trait",
+        participantId: "hero-2",
+        weakenedTraitId: "weakened-strength-1",
+      },
+    ]);
+    expect(result.session.participants["hero-2"].weakenedTraits).toEqual([]);
+  });
+
+  it("blocks Incurable without Persistent before consuming the action", () => {
+    const encounter = startedEncounter();
+
+    expect(() =>
+      executePowerCureRestorative(
+        encounter,
+        sessionWithWeakenedTrait(5, true),
+        request(),
+      ),
+    ).toThrow("requires persistente");
+    expect(encounter.actionsByParticipant["hero-1"].standard).toBe(1);
+  });
+
+  it("allows Persistent Healing to restore an Incurable trait", () => {
+    const power = { ...restorativePower, modifiers: [restorative, persistent] };
+    const result = executePowerCureRestorative(
+      startedEncounter(),
+      sessionWithWeakenedTrait(5, true),
+      request(power),
+    );
+
+    expect(result.restoredPoints).toBe(3);
+    expect(result.session.participants["hero-2"].weakenedTraits).toEqual([
+      expect.objectContaining({ incurable: true, points: 2 }),
+    ]);
+  });
+
+  it("rejects a missing trait or Restorative extra before acting", () => {
+    const encounter = startedEncounter();
+    expect(() =>
+      executePowerCureRestorative(
+        encounter,
+        sessionWithoutWeakenedTrait(),
+        request({ ...restorativePower, modifiers: [] }),
+      ),
+    ).toThrow("requires restaurativo");
+    expect(() =>
+      executePowerCureRestorative(
+        encounter,
+        sessionWithoutWeakenedTrait(),
+        request(),
+      ),
+    ).toThrow("has no weakened trait");
+    expect(encounter.actionsByParticipant["hero-1"].standard).toBe(1);
+  });
+});

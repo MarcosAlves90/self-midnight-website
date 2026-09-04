@@ -376,6 +376,12 @@ function validateWeakenedTrait(weakenedTrait: WeakenedTrait): void {
   ) {
     throw new Error("weakened trait fields must be own properties");
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(weakenedTrait, "incurable") &&
+    "incurable" in weakenedTrait
+  ) {
+    throw new Error("weakened trait fields must be own properties");
+  }
   assertNonEmpty(weakenedTrait.id, "weakened trait id must not be empty");
   assertNonEmpty(
     weakenedTrait.participantId,
@@ -397,6 +403,12 @@ function validateWeakenedTrait(weakenedTrait: WeakenedTrait): void {
       weakenedTrait.source,
       "weakened trait source must not be empty",
     );
+  }
+  if (
+    weakenedTrait.incurable !== undefined &&
+    typeof weakenedTrait.incurable !== "boolean"
+  ) {
+    throw new Error("weakened trait incurable must be a boolean");
   }
 }
 
@@ -1039,6 +1051,36 @@ export function applySessionEvent(
           event.weakenedTrait.participantId,
           nextParticipant,
         ),
+        changed: true,
+      };
+    }
+
+    case "remove-weakened-trait": {
+      assertNonEmpty(event.participantId, "participant id must not be empty");
+      assertNonEmpty(
+        event.weakenedTraitId,
+        "weakened trait id must not be empty",
+      );
+      const participant = hasOwnParticipant(state, event.participantId)
+        ? state.participants[event.participantId]
+        : undefined;
+      if (participant === undefined) {
+        return { state, changed: false };
+      }
+      const currentTraits = getWeakenedTraits(participant) ?? [];
+      if (
+        !currentTraits.some(
+          (weakenedTrait) => weakenedTrait.id === event.weakenedTraitId,
+        )
+      ) {
+        return { state, changed: false };
+      }
+      const nextParticipant = cloneParticipant(participant);
+      nextParticipant.weakenedTraits = currentTraits.filter(
+        (weakenedTrait) => weakenedTrait.id !== event.weakenedTraitId,
+      );
+      return {
+        state: withParticipant(state, event.participantId, nextParticipant),
         changed: true,
       };
     }

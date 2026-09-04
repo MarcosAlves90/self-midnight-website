@@ -508,6 +508,24 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
       "Efeito não pode ser contra-atacado ou removido usando Cura ou Regeneração. (+1 PF)",
   },
   {
+    id: "persistente",
+    name: "Persistente",
+    type: "extra",
+    costPerRank: 1,
+    isFlat: true,
+    appliesTo: ["cura"],
+    description: "Cura pode contra-atacar Enfraquecer Incurável. (+1 PF)",
+  },
+  {
+    id: "restaurativo",
+    name: "Restaurativo",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["cura"],
+    description:
+      "Cura restaura pontos de característica removidos por Enfraquecer. (+1 PP)",
+  },
+  {
     id: "amarrar",
     name: "Amarrar",
     type: "extra",

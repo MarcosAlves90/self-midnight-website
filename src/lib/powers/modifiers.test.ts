@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { EFFECT_SPECIFIC_FLAWS } from "./modifiers";
+import { EFFECT_SPECIFIC_EXTRAS, EFFECT_SPECIFIC_FLAWS } from "./modifiers";
 
 describe("power modifier catalog", () => {
   it("exposes Empático as a Cure-specific flaw", () => {
@@ -12,5 +12,20 @@ describe("power modifier catalog", () => {
       appliesTo: ["cura"],
       description: expect.any(String),
     });
+  });
+
+  it("exposes Restorativo and Persistente as Cure-specific extras", () => {
+    expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual(
+      expect.objectContaining({
+        id: "restaurativo",
+        appliesTo: ["cura"],
+      }),
+    );
+    expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual(
+      expect.objectContaining({
+        id: "persistente",
+        appliesTo: ["cura"],
+      }),
+    );
   });
 });

@@ -26,6 +26,7 @@ import {
   executePowerCureAtPerception,
   executePowerCureDiseasePoisonArea,
   executePowerCureRetry,
+  executePowerCureRestorative,
   executePowerCureStabilize,
   executePowerCureStabilizeArea,
   executePowerCureUse,
@@ -722,6 +723,10 @@ describe("power-uses public API", () => {
   it("exposes area Cure dispatch and stabilization through the public barrel", () => {
     expect(executePowerCureAreaUse).toBeTypeOf("function");
     expect(executePowerCureStabilizeArea).toBeTypeOf("function");
+  });
+
+  it("exposes Restorative Cure through the public barrel", () => {
+    expect(executePowerCureRestorative).toBeTypeOf("function");
   });
 
   it("exposes ranged Cure touch through the public barrel", () => {

@@ -19,6 +19,7 @@ import {
 } from "./execute-power-attack";
 
 const WEAKEN_EFFECT_ID = "enfraquecer";
+const INCURABLE_MODIFIER_ID = "incuravel";
 const DEFAULT_RESISTANCE: SavingThrowKind = "fortitude";
 
 export interface PowerAttackWithWeakenRequest {
@@ -103,6 +104,18 @@ function getWeakenedTraitId(
   traitId: string,
 ): string {
   return `power:${power.powerId}:effect:${power.effectId}:trait:${traitId}`;
+}
+
+function hasPowerModifier(
+  power: PowerAttackUseResult["request"]["power"],
+  effectId: string,
+  modifierId: string,
+): boolean {
+  return power.modifiers.some((modifier) => {
+    if (modifier.modifierId !== modifierId) return false;
+    const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
+    return appliesTo === undefined || appliesTo.includes(effectId);
+  });
 }
 
 export function executePowerAttackWithWeaken(
@@ -194,6 +207,13 @@ export function executePowerAttackWithWeaken(
     points: alreadyLost + loss,
     maximum,
     source: `power:${attack.powerId}:effect:${attack.effectId}`,
+    ...(hasPowerModifier(
+      attack.request.power,
+      attack.effectId,
+      INCURABLE_MODIFIER_ID,
+    )
+      ? { incurable: true }
+      : {}),
   };
   const event: SessionEvent = {
     type: "apply-weakened-trait",

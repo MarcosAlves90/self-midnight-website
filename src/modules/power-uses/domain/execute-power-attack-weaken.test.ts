@@ -5,7 +5,7 @@ import {
   createEncounterState,
 } from "../../encounter-state";
 import { createSessionState } from "../../session-state";
-import type { Effect, Power } from "../../powers";
+import type { Effect, ModifierInstance, Power } from "../../powers";
 import {
   executePowerAttackWithWeaken,
   type PowerAttackWithWeakenRequest,
@@ -35,6 +35,25 @@ const power: Power = {
       enfraquecerAlvo: "forca",
     },
   },
+};
+
+const incurablePower: Power = {
+  ...power,
+  modifiers: [
+    {
+      id: "incurable-1",
+      modifierId: "incuravel",
+      modifier: {
+        id: "incuravel",
+        name: "Incurável",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        appliesTo: ["enfraquecer"],
+        description: "Não pode ser removido por Cura.",
+      },
+    } satisfies ModifierInstance,
+  ],
 };
 
 function createStartedEncounter() {
@@ -173,5 +192,23 @@ describe("executePowerAttackWithWeaken", () => {
     expect(second.lostPoints).toBe(0);
     expect(second.events).toEqual([]);
     expect(second.session).toEqual(before);
+  });
+
+  it("marks the weakened trait as incurable when the power has Incurable", () => {
+    const result = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        use: {
+          ...request().use,
+          power: incurablePower,
+        },
+      }),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
+    );
+
+    expect(result.weakenedTrait).toEqual(
+      expect.objectContaining({ incurable: true }),
+    );
   });
 });

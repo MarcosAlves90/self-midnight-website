@@ -74,6 +74,7 @@ export interface WeakenedTrait {
   points: number;
   maximum: number;
   source?: string;
+  incurable?: boolean;
 }
 
 export interface SessionCheckModifierConsumption {
@@ -120,6 +121,11 @@ export type SessionEvent =
   | { type: "apply-extra-effort-fatigue"; participantId: string }
   | { type: "apply-temporary-modifier"; modifier: TemporaryModifier }
   | { type: "apply-weakened-trait"; weakenedTrait: WeakenedTrait }
+  | {
+      type: "remove-weakened-trait";
+      participantId: string;
+      weakenedTraitId: string;
+    }
   | {
       type: "remove-temporary-modifier";
       participantId: string;

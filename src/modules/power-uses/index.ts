@@ -122,6 +122,11 @@ export type {
   PowerCureStabilizeAreaUseRequest,
   PowerCureStabilizeAreaUseResult,
 } from "./domain/execute-power-cure-stabilize-area";
+export { executePowerCureRestorative } from "./domain/execute-power-cure-restorative";
+export type {
+  PowerCureRestorativeUseRequest,
+  PowerCureRestorativeUseResult,
+} from "./domain/execute-power-cure-restorative";
 export { executePowerCureAreaUse } from "./domain/execute-power-cure-area-use";
 export type { PowerCureAreaDispatchResult } from "./domain/execute-power-cure-area-use";
 export { executePowerCureUse } from "./domain/execute-power-cure-use";
