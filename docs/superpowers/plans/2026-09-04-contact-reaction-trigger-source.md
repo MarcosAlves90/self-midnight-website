@@ -16,37 +16,37 @@ ação é inventada nesta fatia.
 
 ## Tarefas
 
-- [ ] **1. Escrever testes RED**
+- [x] **1. Escrever testes RED**
 
   Cobrir registro, payload, validação de origem/alvo/id, duplicidade,
   encontro não iniciado, imutabilidade e preservação do orçamento.
 
-- [ ] **2. Implementar produtor puro**
+- [x] **2. Implementar produtor puro**
 
   Criar `recordContactOccurrence`, validar antes de aplicar o evento e exportar
   a API pela fachada de `combat-actions`.
 
-- [ ] **3. Integrar o catálogo**
+- [x] **3. Integrar o catálogo**
 
   Usar `TOUCHED_REACTION_TRIGGER_KIND` para que o produtor e os consumidores
   compartilhem o vocabulário canônico.
 
-- [ ] **4. Validar a fatia**
+- [x] **4. Validar a fatia**
 
   Executar testes focados, suíte completa, typecheck, lint, Prettier, diff check
   e build.
 
-- [ ] **5. Registrar SDD e Obsidian**
+- [x] **5. Registrar SDD e Obsidian**
 
   Atualizar progresso, backlog, índice, mapa de cobertura e os cinco ledgers
   temáticos com fonte, limites e próximo gap.
 
-- [ ] **6. Commit e push**
+- [x] **6. Commit e push**
 
   Usar Conventional Commit e publicar em `origin/release/general`, mantendo
   `origin/main` intacta.
 
 ## Publication
 
-- Commit funcional: pendente.
+- Commit funcional: `873f75c`, publicado em `origin/release/general`.
 - Commit documental: pendente.
