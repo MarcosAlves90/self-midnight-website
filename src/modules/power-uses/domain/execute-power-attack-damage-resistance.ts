@@ -32,11 +32,14 @@ import {
 } from "../../session-state";
 import {
   executePowerAttack,
+  getCurrentTurnKey,
+  getNextTurnKey,
   type PowerAttackUseRequest,
   type PowerAttackUseResult,
 } from "./execute-power-attack";
 
 const INCURABLE_MODIFIER_ID = "incuravel";
+const HOMING_MODIFIER_ID = "teleguiado";
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 const PENETRATING_MODIFIER_ID = "penetrante";
 
@@ -56,6 +59,12 @@ export interface SecondaryDamageResistanceRequest extends Omit<
   initialTurnKey: string;
 }
 
+export interface PowerHomingDamageResistanceRequest {
+  use: PowerAttackWithDamageResistanceRequest;
+  attemptsRemaining: number;
+  nextTurnKey: string;
+}
+
 export interface PowerAttackWithDamageResistanceResult {
   request: PowerAttackWithDamageResistanceRequest;
   attack: PowerAttackUseResult;
@@ -63,6 +72,7 @@ export interface PowerAttackWithDamageResistanceResult {
   consequence: DamageResistanceConsequenceResult | null;
   moribundFortitude: MoribundFortitudeCheckResult | null;
   secondaryEffect?: SecondaryDamageResistanceRequest;
+  homing?: PowerHomingDamageResistanceRequest;
   emittedReactionTrigger?: EncounterReactionTrigger;
   encounter: EncounterState;
   session: SessionState;
@@ -85,6 +95,46 @@ function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error(message);
   }
+}
+
+function validateHomingDamageResistanceRequest(
+  request: PowerHomingDamageResistanceRequest,
+): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("homing damage resistance request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["use", "attemptsRemaining", "nextTurnKey"],
+    "homing damage resistance request fields must be own properties",
+  );
+  if (typeof request.use !== "object" || request.use === null) {
+    throw new Error("homing damage resistance use must be an object");
+  }
+  if (
+    !Number.isInteger(request.attemptsRemaining) ||
+    request.attemptsRemaining <= 0
+  ) {
+    throw new Error(
+      "homing damage resistance attempts remaining must be a positive integer",
+    );
+  }
+  assertNonEmpty(
+    request.nextTurnKey,
+    "homing damage resistance next turn key must not be empty",
+  );
+}
+
+function createHomingDamageRetry(
+  request: PowerAttackWithDamageResistanceRequest,
+  attack: PowerAttackUseResult,
+): PowerHomingDamageResistanceRequest | undefined {
+  if (attack.homing === undefined) return undefined;
+  return {
+    use: request,
+    attemptsRemaining: attack.homing.attemptsRemaining,
+    nextTurnKey: attack.homing.nextTurnKey,
+  };
 }
 
 function validateRequest(
@@ -389,6 +439,7 @@ export function executePowerAttackWithDamageResistance(
 
   const attack = executePowerAttack(encounter, request.use, rollD20, session);
   if (attack.execution.resolution.outcome === "miss") {
+    const homing = createHomingDamageRetry(request, attack);
     return {
       request,
       attack,
@@ -398,6 +449,7 @@ export function executePowerAttackWithDamageResistance(
       encounter: attack.execution.encounter,
       session,
       events: [],
+      ...(homing === undefined ? {} : { homing }),
     };
   }
 
@@ -467,5 +519,69 @@ export function executePowerAttackWithDamageResistance(
     attack,
     ...resolution,
     ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
+  };
+}
+
+export function executeHomingPowerAttackWithDamageResistance(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerHomingDamageResistanceRequest,
+  rollD20?: D20Roller,
+  rollMoribundFortitude?: D20Roller,
+): PowerAttackWithDamageResistanceResult {
+  validateHomingDamageResistanceRequest(request);
+  if (encounter.activeParticipantId !== request.use.use.actorId) {
+    throw new Error(
+      "homing damage resistance retry actor must be the active participant",
+    );
+  }
+  if (request.nextTurnKey !== getCurrentTurnKey(encounter)) {
+    throw new Error("homing retry turn key does not match encounter turn");
+  }
+
+  const configuredAttempts = countModifierApplications(
+    request.use.use.power.modifiers,
+    request.use.use.rule.effectId,
+    HOMING_MODIFIER_ID,
+  );
+  if (configuredAttempts === 0) {
+    throw new Error("homing retry requires teleguiado modifier");
+  }
+  if (request.attemptsRemaining > configuredAttempts) {
+    throw new Error("homing attempts remaining exceed configured applications");
+  }
+
+  const retryRequest: PowerAttackWithDamageResistanceRequest = {
+    ...request.use,
+    use: {
+      ...request.use.use,
+      rule: { ...request.use.use.rule, actionType: "free" },
+    },
+  };
+  const result = executePowerAttackWithDamageResistance(
+    encounter,
+    session,
+    retryRequest,
+    rollD20,
+    rollMoribundFortitude,
+  );
+  const attemptsRemaining = request.attemptsRemaining - 1;
+  if (
+    attemptsRemaining === 0 ||
+    result.attack.execution.resolution.outcome !== "miss"
+  ) {
+    const { homing: _ignored, ...withoutHoming } = result;
+    return withoutHoming;
+  }
+
+  return {
+    ...result,
+    homing: {
+      use: retryRequest,
+      attemptsRemaining,
+      nextTurnKey:
+        result.attack.homing?.nextTurnKey ??
+        getNextTurnKey(result.attack.execution.encounter, retryRequest.use.actorId),
+    },
   };
 }

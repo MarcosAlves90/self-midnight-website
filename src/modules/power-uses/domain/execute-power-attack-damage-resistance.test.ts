@@ -11,7 +11,9 @@ import {
 } from "../../session-state";
 import type { Effect, ModifierInstance, Power } from "../../powers";
 import {
+  executeHomingPowerAttackWithDamageResistance,
   executePowerAttackWithDamageResistance,
+  type PowerHomingDamageResistanceRequest,
   type SecondaryDamageResistanceRequest,
   type PowerAttackWithDamageResistanceRequest,
 } from "./execute-power-attack-damage-resistance";
@@ -97,6 +99,40 @@ const secondaryPower: Power = {
         costPerRank: 1,
         description: "Repete o efeito no turno seguinte.",
       },
+    } satisfies ModifierInstance,
+  ],
+};
+
+const homingDamagePower: Power = {
+  ...power,
+  id: "power-homing-damage-1",
+  name: "Rajada teleguiada",
+  effects: [{ ...effect, range: "distancia" }],
+  modifiers: [
+    {
+      id: "homing-damage-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no próximo turno.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
+const homingDamagePowerWithTwoApplications: Power = {
+  ...homingDamagePower,
+  id: "power-homing-damage-2",
+  modifiers: [
+    ...homingDamagePower.modifiers,
+    {
+      id: "homing-damage-2",
+      modifierId: "teleguiado",
+      modifier: homingDamagePower.modifiers[0].modifier,
     } satisfies ModifierInstance,
   ],
 };
@@ -209,6 +245,26 @@ function secondaryRequest(): SecondaryDamageResistanceRequest {
   };
 }
 
+function homingDamageRequest(): PowerAttackWithDamageResistanceRequest {
+  const current = request();
+  return {
+    ...current,
+    use: {
+      ...current.use,
+      power: homingDamagePower,
+      rule: { effectId: "dano", actionType: "standard" },
+    },
+  };
+}
+
+function specializedHomingRequest(): PowerHomingDamageResistanceRequest {
+  return {
+    use: homingDamageRequest(),
+    attemptsRemaining: 1,
+    nextTurnKey: "1:hero-1",
+  };
+}
+
 function recordReactionTrigger(
   encounter: ReturnType<typeof createStartedEncounter>,
   trigger: { id: string; kind: string; participantId: string },
@@ -220,6 +276,96 @@ function recordReactionTrigger(
 }
 
 describe("executePowerAttackWithDamageResistance", () => {
+  it("preserves the full Damage request in a Homing retry after a miss", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      homingDamageRequest(),
+      vi.fn().mockReturnValueOnce(1),
+    );
+
+    expect(result.homing).toMatchObject({
+      use: homingDamageRequest(),
+      attemptsRemaining: 1,
+      nextTurnKey: "2:hero-1",
+    });
+    expect(result.resistance).toBeNull();
+    expect(result.consequence).toBeNull();
+  });
+
+  it("re-runs Damage Resistance and consequences when a Homing retry hits", () => {
+    const result = executeHomingPowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      specializedHomingRequest(),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9),
+    );
+
+    expect(result.attack.execution.action).toEqual({
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "free",
+    });
+    expect(result.resistance?.outcome).toBe("failed");
+    expect(result.consequence).not.toBeNull();
+    expect(result.homing).toBeUndefined();
+  });
+
+  it("decrements the specialized Homing budget after another miss", () => {
+    const requestWithTwoAttempts: PowerHomingDamageResistanceRequest = {
+      ...specializedHomingRequest(),
+      use: {
+        ...specializedHomingRequest().use,
+        use: {
+          ...specializedHomingRequest().use.use,
+          power: homingDamagePowerWithTwoApplications,
+        },
+      },
+      attemptsRemaining: 2,
+    };
+
+    const result = executeHomingPowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      requestWithTwoAttempts,
+      vi.fn().mockReturnValueOnce(1),
+    );
+
+    expect(result.homing).toMatchObject({
+      attemptsRemaining: 1,
+      nextTurnKey: "2:hero-1",
+    });
+    expect(result.resistance).toBeNull();
+  });
+
+  it("rejects a specialized Homing retry outside its turn before rolling", () => {
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executeHomingPowerAttackWithDamageResistance(
+        createStartedEncounter(),
+        createSessionState(),
+        { ...specializedHomingRequest(), nextTurnKey: "2:hero-1" },
+        roller,
+      ),
+    ).toThrow("homing retry turn key does not match encounter turn");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("rejects a specialized Homing budget above configured applications", () => {
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executeHomingPowerAttackWithDamageResistance(
+        createStartedEncounter(),
+        createSessionState(),
+        { ...specializedHomingRequest(), attemptsRemaining: 2 },
+        roller,
+      ),
+    ).toThrow("homing attempts remaining exceed configured applications");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
   it("emits a secondary resistance request after a hit", () => {
     const result = executePowerAttackWithDamageResistance(
       createStartedEncounter(),

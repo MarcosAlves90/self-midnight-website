@@ -18,8 +18,12 @@ export type {
   PowerAttackWithConsequencesRequest,
   PowerAttackWithConsequencesResult,
 } from "./domain/execute-power-attack-consequence";
-export { executePowerAttackWithDamageResistance } from "./domain/execute-power-attack-damage-resistance";
+export {
+  executeHomingPowerAttackWithDamageResistance,
+  executePowerAttackWithDamageResistance,
+} from "./domain/execute-power-attack-damage-resistance";
 export type {
+  PowerHomingDamageResistanceRequest,
   PowerAttackWithDamageResistanceRequest,
   PowerAttackWithDamageResistanceResult,
   SecondaryDamageResistanceRequest,

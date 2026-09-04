@@ -147,14 +147,14 @@ function validateHomingRange(
   return applications;
 }
 
-function getCurrentTurnKey(encounter: EncounterState): string {
+export function getCurrentTurnKey(encounter: EncounterState): string {
   if (encounter.activeParticipantId === null) {
     throw new Error("homing requires an active encounter turn");
   }
   return `${encounter.round}:${encounter.activeParticipantId}`;
 }
 
-function getNextTurnKey(
+export function getNextTurnKey(
   encounter: EncounterState,
   participantId: string,
 ): string {
