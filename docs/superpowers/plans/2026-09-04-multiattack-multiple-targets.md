@@ -112,5 +112,6 @@ ledger`, and push `origin/release/general`.
 ## Published result
 
 - Full gate: 151 files and 1,162 tests passed; type, lint, Prettier, diff check, and build passed.
-- Commit: `8995bba`; the documentation closure will be published to `origin/release/general` after this plan is updated.
+- Commits: `8995bba` implementation and `9246489` documentation closure,
+  both published to `origin/release/general`.
 - Obsidian was updated with the explicit-target boundary and remaining specialized multiple-target effects.

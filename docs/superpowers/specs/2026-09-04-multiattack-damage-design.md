@@ -1,7 +1,7 @@
 # Multiattack Damage Composition Design
 
 **Date:** 2026-09-04  
-**Status:** approved for implementation  
+**Status:** implemented and verified
 **Primary rule source:** Mutants & Masterminds Deluxe Hero's Handbook, English PDF, Chapter 6, printed p. 195 (PDF physical p. 196)
 
 ## Problem
@@ -73,6 +73,22 @@ plus the final chained encounter/session state.
 - focused multiple-target Damage and public-barrel tests;
 - full Vitest suite;
 - `npm run type`, lint, Prettier, diff check, and production build.
+
+## Implementation result
+
+- `executePowerMultiattackWithDamageResistance` composes the explicit-target
+  attack volley with one Damage resistance/consequence pipeline per hit.
+- Misses and Impervious targets do not consume a resistance roll; successful
+  targets are resolved in input order and thread session events immutably.
+- The adapter exposes per-target attack, resistance, consequence,
+  Moribundo check and events, plus the final encounter/session state and the
+  single standard-action event.
+- Multi-target Secondary Effect is rejected until its own contract exists.
+- Focused suite: 30 tests; full suite: 152 files and 1,169 tests. Type, lint,
+  Prettier, diff check and production build passed. Lint retains four
+  pre-existing warnings and build retains the non-blocking Edge Runtime
+  warning.
+- Published implementation: `14070f2` on `origin/release/general`.
 
 ## Related notes
 
