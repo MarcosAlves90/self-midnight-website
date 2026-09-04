@@ -34,21 +34,21 @@ one Weaken resolution per hit.
 - Modify: `src/modules/power-uses/domain/execute-power-attack-weaken.ts`
 - Modify: `src/modules/power-uses/domain/execute-power-attack-weaken.test.ts`
 
-- [ ] **Step 1: Write failing regression tests**
+- [x] **Step 1: Write failing regression tests**
 
   Lock the existing single-target resistance bonus and trait-loss behavior
   through the extracted post-hit path.
 
-- [ ] **Step 2: Run focused tests to verify RED**
+- [x] **Step 2: Run focused tests to verify RED**
 
   Add the contract reference before the helper exists.
 
-- [ ] **Step 3: Extract the pure post-hit resolver**
+- [x] **Step 3: Extract the pure post-hit resolver**
 
   Reuse it from the existing single-target executor and accept an explicit
   resistance difficulty bonus so multi-target composition can pass zero.
 
-- [ ] **Step 4: Run focused tests to verify GREEN**
+- [x] **Step 4: Run focused tests to verify GREEN**
 
   Confirm the existing Weaken suite remains green.
 
@@ -63,21 +63,21 @@ one Weaken resolution per hit.
 - Modify: `src/modules/power-uses/index.ts`
 - Modify: `src/modules/power-uses/index.test.ts`
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
   Cover independent hit/miss, one action, target-order chaining, explicit
   trait selection and the public barrel.
 
-- [ ] **Step 2: Run focused tests to verify RED**
+- [x] **Step 2: Run focused tests to verify RED**
 
   Confirm the adapter and export do not exist.
 
-- [ ] **Step 3: Implement the adapter**
+- [x] **Step 3: Implement the adapter**
 
   Preflight every target, delegate attacks, and resolve Weaken only for hits
   with zero single-target Multiattack bonus.
 
-- [ ] **Step 4: Run focused tests to verify GREEN**
+- [x] **Step 4: Run focused tests to verify GREEN**
 
   Confirm loss/status/session events are independent per target.
 
@@ -89,13 +89,13 @@ one Weaken resolution per hit.
 
 - Modify: `src/modules/power-uses/domain/execute-power-attack-multiattack-weaken.test.ts`
 
-- [ ] **Step 1: Add validation tests**
+- [x] **Step 1: Add validation tests**
 
   Cover missing trait IDs, missing resistance lists, progressive/concentration
   boundaries, alternate resistance and insubstantial rank decisions, all
   failing before the roller or action.
 
-- [ ] **Step 2: Run focused tests to verify GREEN**
+- [x] **Step 2: Run focused tests to verify GREEN**
 
   Confirm all boundaries remain explicit and immutable.
 
@@ -109,15 +109,28 @@ one Weaken resolution per hit.
 - Modify: `docs/superpowers/plans/2026-09-04-multiattack-weaken.md`
 - Add/modify: Obsidian notes under `6.1 [AI SYSTEM]`
 
-- [ ] **Step 1: Run the full gate**
+- [x] **Step 1: Run the full gate**
 
   Run the full Vitest suite, type, lint, Prettier, diff check, and build.
 
-- [ ] **Step 2: Update Obsidian**
+- [x] **Step 2: Update Obsidian**
 
   Record the two primary page references, extraction boundary, per-target
   contract, exact validation, commits and remaining specialized effects.
 
-- [ ] **Step 3: Commit and push**
+- [x] **Step 3: Commit and push**
 
   Publish implementation and documentation to `origin/release/general`.
+
+## Published result
+
+- Focused suite: 59 tests across the extracted resolver, adapter and public
+  barrel.
+- Full suite: 153 files and 1,179 tests passed.
+- `npm run type`, lint, Prettier, `git -c core.whitespace=cr-at-eol diff
+--check`, and `npm run build` passed. Lint retains four pre-existing
+  warnings; build retains the non-blocking Edge Runtime warning.
+- Commit: `a699142`, published on `origin/release/general`.
+- Next slice: only after reopening the PDF, choose a new executable gap; the
+  current nearest Multiattack gaps are Progressive/Concentration maintenance,
+  Affliction, covering attack and geometry.

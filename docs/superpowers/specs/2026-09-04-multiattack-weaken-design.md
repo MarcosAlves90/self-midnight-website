@@ -1,7 +1,7 @@
 # Multiattack Weaken Composition Design
 
 **Date:** 2026-09-04  
-**Status:** approved for implementation  
+**Status:** implemented and verified
 **Primary rule sources:** Mutants & Masterminds Deluxe Hero's Handbook, English PDF, Chapter 6, printed p. 186 (PDF physical p. 187) for Weaken and printed p. 195 (PDF physical p. 196) for Multiattack
 
 ## Problem
@@ -77,6 +77,23 @@ status and events, plus the final chained session/encounter state and action.
 - focused adapter, refactored single-target path and public-barrel tests;
 - full Vitest suite;
 - `npm run type`, lint, Prettier, diff check and production build.
+
+## Implementation result
+
+- `resolvePowerWeakenAfterHit` centralizes the post-hit resistance and trait
+  loss pipeline; the single-target executor continues to pass the +2/+5
+  Multiattack bonus while the multi-target adapter passes zero.
+- `executePowerMultiattackWithWeaken` accepts explicit per-target trait and
+  resistance data, resolves only hits, threads immutable session events and
+  consumes one standard action for the volley.
+- Alternate resistance and Affects Insubstantial remain supported per target;
+  Progressive and Concentration are rejected until their multi-target
+  scheduling/maintenance contracts exist.
+- Focused suite: 59 tests; full suite: 153 files and 1,179 tests. Type, lint,
+  Prettier, diff check and production build passed. Lint retains four
+  pre-existing warnings and build retains the non-blocking Edge Runtime
+  warning.
+- Published implementation: `a699142` on `origin/release/general`.
 
 ## Related notes
 
