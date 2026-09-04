@@ -40,6 +40,19 @@ const estabilizar: ModifierInstance = {
   },
 };
 
+const affectsObjects: ModifierInstance = {
+  id: "modifier-affects-objects-1",
+  modifierId: "afeta-objetos",
+  modifier: {
+    id: "afeta-objetos",
+    name: "Afeta Objetos",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["cura"],
+    description: "Permite tratar dano em objetos.",
+  },
+};
+
 const stabilizingPower: Power = {
   id: "power-stabilize-1",
   name: "Cura Estabilizadora",
@@ -52,6 +65,12 @@ const stabilizingPower: Power = {
 const ordinaryPower: Power = {
   ...stabilizingPower,
   modifiers: [],
+};
+
+const objectStabilizingPower: Power = {
+  ...stabilizingPower,
+  id: "power-stabilize-object-1",
+  modifiers: [estabilizar, affectsObjects],
 };
 
 function createStartedEncounter() {
@@ -99,6 +118,35 @@ function sessionWithMoribund(andDamage = false): SessionState {
       label: "Tonto",
       components: ["condition"],
       duration: { kind: "turns", remaining: 1 },
+    },
+  }).state;
+}
+
+function sessionWithObjectMoribund(): SessionState {
+  let session = applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "object-1",
+    kind: "object",
+  }).state;
+  session = applySessionEvent(session, {
+    type: "apply-condition",
+    condition: {
+      id: "object-moribund-1",
+      participantId: "object-1",
+      conditionId: "moribundo",
+      label: "Moribundo",
+      components: ["condition"],
+      duration: { kind: "until-recovery" },
+    },
+  }).state;
+  return applySessionEvent(session, {
+    type: "apply-condition",
+    condition: {
+      id: "actor-condition-1",
+      participantId: "hero-1",
+      conditionId: "alerta",
+      label: "Alerta",
+      components: ["condition"],
     },
   }).state;
 }
@@ -172,6 +220,27 @@ describe("executePowerCureStabilize", () => {
       ),
     ).toThrow("power cure stabilize target must have moribundo");
     expect(encounter.actionsByParticipant["hero-1"].standard).toBe(1);
+  });
+
+  it("requires Affects Objects before Stabilizing an object", () => {
+    const encounter = createStartedEncounter();
+    const session = sessionWithObjectMoribund();
+
+    expect(() =>
+      executePowerCureStabilize(encounter, session, {
+        ...request(stabilizingPower),
+        targetId: "object-1",
+      }),
+    ).toThrow("power cure stabilize requires afeta-objetos for object target");
+    expect(encounter.actionsByParticipant["hero-1"].standard).toBe(1);
+
+    const result = executePowerCureStabilize(encounter, session, {
+      ...request(objectStabilizingPower),
+      targetId: "object-1",
+    });
+
+    expect(result.status).toBe("stabilized");
+    expect(result.session.participants["object-1"].conditions).toEqual([]);
   });
 
   it("preserves inputs and rejects an unavailable action", () => {

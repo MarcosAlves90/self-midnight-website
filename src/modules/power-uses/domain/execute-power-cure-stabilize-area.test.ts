@@ -41,6 +41,19 @@ const stabilize: ModifierInstance = {
   },
 };
 
+const affectsObjects: ModifierInstance = {
+  id: "modifier-affects-objects-1",
+  modifierId: "afeta-objetos",
+  modifier: {
+    id: "afeta-objetos",
+    name: "Afeta Objetos",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["cura"],
+    description: "Permite tratar dano em objetos.",
+  },
+};
+
 const stabilizingAreaPower: Power = {
   id: "power-stabilize-area-1",
   name: "Cura Estabilizadora em Área",
@@ -66,6 +79,12 @@ const ordinaryAreaPower: Power = {
   id: "power-area-1",
   name: "Cura em Área",
   modifiers: [area],
+};
+
+const objectStabilizingAreaPower: Power = {
+  ...stabilizingAreaPower,
+  id: "power-stabilize-area-object-1",
+  modifiers: [area, stabilize, affectsObjects],
 };
 
 function startedEncounter(): EncounterState {
@@ -136,6 +155,22 @@ function sessionWithMoribundTargets(): SessionState {
   );
 }
 
+function sessionWithObjectMoribund(): SessionState {
+  let session = applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "object-1",
+    kind: "object",
+  }).state;
+  session = applyCondition(
+    session,
+    "object-moribund-1",
+    "object-1",
+    "moribundo",
+    "Moribundo",
+  );
+  return applyCondition(session, "actor-alert-1", "hero-1", "alerta", "Alerta");
+}
+
 function request(
   power: Power = stabilizingAreaPower,
   targetIds: readonly string[] = ["hero-2", "hero-3"],
@@ -203,6 +238,31 @@ describe("executePowerCureStabilizeArea", () => {
     expect(result.session.participants["hero-3"].conditions).toEqual([
       expect.objectContaining({ conditionId: "alerta" }),
     ]);
+  });
+
+  it("requires Affects Objects before Stabilizing an object in Area", () => {
+    const encounter = startedEncounter();
+    const session = sessionWithObjectMoribund();
+
+    expect(() =>
+      executePowerCureStabilizeArea(
+        encounter,
+        session,
+        request(stabilizingAreaPower, ["object-1"]),
+      ),
+    ).toThrow(
+      "power cure stabilize area requires afeta-objetos for object target",
+    );
+    expect(encounter.actionsByParticipant["hero-1"].standard).toBe(1);
+
+    const result = executePowerCureStabilizeArea(
+      encounter,
+      session,
+      request(objectStabilizingAreaPower, ["object-1"]),
+    );
+
+    expect(result.stabilizedByTarget).toEqual({ "object-1": true });
+    expect(result.session.participants["object-1"].conditions).toEqual([]);
   });
 
   it.each([

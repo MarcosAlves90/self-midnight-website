@@ -42,6 +42,19 @@ const persistent: ModifierInstance = {
   },
 };
 
+const affectsObjects: ModifierInstance = {
+  id: "modifier-affects-objects-1",
+  modifierId: "afeta-objetos",
+  modifier: {
+    id: "afeta-objetos",
+    name: "Afeta Objetos",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["cura"],
+    description: "Permite tratar dano em objetos.",
+  },
+};
+
 const energizante: ModifierInstance = {
   id: "modifier-energizante-1",
   modifierId: "energizante",
@@ -98,6 +111,11 @@ const persistentAreaPower: Power = {
   ...curePower,
   id: "power-cure-area-persistent-1",
   modifiers: [area, persistent],
+};
+const objectAreaPower: Power = {
+  ...curePower,
+  id: "power-cure-area-objects-1",
+  modifiers: [area, affectsObjects],
 };
 const empatheticAreaPower: Power = {
   ...curePower,
@@ -162,6 +180,28 @@ function createDamagedSession(): SessionState {
     "hero-2",
     "tonto",
     "Tonto",
+  );
+}
+
+function createObjectDamagedSession(): SessionState {
+  let session = applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "object-1",
+    kind: "object",
+  }).state;
+  session = applyCondition(
+    session,
+    "object-damage-1",
+    "object-1",
+    "abatido",
+    "Abatido",
+  );
+  return applyCondition(
+    session,
+    "actor-condition-1",
+    "hero-1",
+    "alerta",
+    "Alerta",
   );
 }
 
@@ -303,6 +343,33 @@ describe("executePowerCureArea", () => {
 
     expect(result.healedByTarget).toEqual({ "hero-2": 1 });
     expect(result.session.participants["hero-2"].conditions).toEqual([]);
+  });
+
+  it("requires Affects Objects before Healing an object in Area", () => {
+    const encounter = createStartedEncounter();
+    const session = createObjectDamagedSession();
+    const rollD20 = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerCureArea(
+        encounter,
+        session,
+        request(curePower, ["object-1"]),
+        rollD20,
+      ),
+    ).toThrow("power cure area requires afeta-objetos for object target");
+    expect(rollD20).not.toHaveBeenCalled();
+    expect(encounter.actionsByParticipant["hero-1"].standard).toBe(1);
+
+    const result = executePowerCureArea(
+      encounter,
+      session,
+      request(objectAreaPower, ["object-1"]),
+      () => 20,
+    );
+
+    expect(result.healedByTarget).toEqual({ "object-1": 1 });
+    expect(result.session.participants["object-1"].conditions).toEqual([]);
   });
 
   it("applies Energizante backlash per target without curing fatigue added during the same use", () => {

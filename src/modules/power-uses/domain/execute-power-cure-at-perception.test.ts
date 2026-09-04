@@ -62,6 +62,26 @@ const rangedCureWithoutPerceptionExtra: Power = {
   modifiers: [],
 };
 
+const objectPerceptionCurePower: Power = {
+  ...perceptionCurePower,
+  id: "power-cure-perception-objects-1",
+  modifiers: [
+    perceptionExtra,
+    {
+      id: "modifier-affects-objects-1",
+      modifierId: "afeta-objetos",
+      modifier: {
+        id: "afeta-objetos",
+        name: "Afeta Objetos",
+        type: "extra",
+        costPerRank: 1,
+        appliesTo: ["cura"],
+        description: "Permite tratar dano em objetos.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 function createStartedEncounter(): EncounterState {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -96,6 +116,35 @@ function createDamagedSession(): SessionState {
       label: "Tonto",
       components: ["condition"],
       duration: { kind: "turns", remaining: 1 },
+    },
+  }).state;
+}
+
+function createObjectDamagedSession(): SessionState {
+  let session = applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "object-1",
+    kind: "object",
+  }).state;
+  session = applySessionEvent(session, {
+    type: "apply-condition",
+    condition: {
+      id: "object-damage-1",
+      participantId: "object-1",
+      conditionId: "tonto",
+      label: "Tonto",
+      components: ["condition"],
+      duration: { kind: "turns", remaining: 1 },
+    },
+  }).state;
+  return applySessionEvent(session, {
+    type: "apply-condition",
+    condition: {
+      id: "actor-condition-1",
+      participantId: "hero-1",
+      conditionId: "alerta",
+      label: "Alerta",
+      components: ["condition"],
     },
   }).state;
 }
@@ -160,6 +209,30 @@ describe("executePowerCureAtPerception", () => {
       ),
     ).toThrow("power cure at perception requires perception modifier");
     expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("requires Affects Objects before Healing an object by Perception", () => {
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerCureAtPerception(
+        createStartedEncounter(),
+        createObjectDamagedSession(),
+        { ...request(), targetId: "object-1" },
+        roller,
+      ),
+    ).toThrow("power cure requires afeta-objetos for object target");
+    expect(roller).not.toHaveBeenCalled();
+
+    const result = executePowerCureAtPerception(
+      createStartedEncounter(),
+      createObjectDamagedSession(),
+      { ...request(objectPerceptionCurePower), targetId: "object-1" },
+      () => 20,
+    );
+
+    expect(result.healed).toBe(1);
+    expect(result.session.participants["object-1"].conditions).toEqual([]);
   });
 
   it("rejects an unperceived target before consulting the roller", () => {

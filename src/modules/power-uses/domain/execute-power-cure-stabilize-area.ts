@@ -17,6 +17,10 @@ import {
 } from "../../session-state";
 import { hasPowerCureStabilizeExtra } from "./execute-power-cure-stabilize";
 import type { PowerCureRule } from "./execute-power-cure";
+import {
+  assertPowerCureTargetCanBeUsedOnObject,
+  hasPowerModifier,
+} from "./power-cure-target";
 
 const CURE_EFFECT_ID = "cura";
 const AREA_MODIFIER_ID = "area";
@@ -118,11 +122,7 @@ function hasParticipant(session: SessionState, participantId: string): boolean {
 }
 
 function hasPowerAreaExtra(power: Power, effectId: string): boolean {
-  return power.modifiers.some((modifier) => {
-    if (modifier.modifierId !== AREA_MODIFIER_ID) return false;
-    const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
-    return appliesTo === undefined || appliesTo.includes(effectId);
-  });
+  return hasPowerModifier(power, effectId, AREA_MODIFIER_ID);
 }
 
 function getMoribundCondition(
@@ -162,6 +162,13 @@ export function executePowerCureStabilizeArea(
         "power cure stabilize area target must be a session participant",
       );
     }
+    assertPowerCureTargetCanBeUsedOnObject(
+      session,
+      request.power,
+      request.rule.effectId,
+      targetId,
+      "power cure stabilize area requires afeta-objetos for object target",
+    );
     return [targetId, getMoribundCondition(session, targetId)] as const;
   });
   if (!conditionsByTarget.some(([, condition]) => condition !== undefined)) {

@@ -7,6 +7,7 @@ export {
   consumeTemporaryModifiersForCheck,
   createSessionState,
   endSessionScene,
+  getSessionParticipantKind,
   getWeakenedTraitPoints,
   recoverSessionState,
 } from "./domain/session-state";
@@ -21,6 +22,7 @@ export type {
   ParticipantSessionState,
   SessionEvent,
   SessionCheckModifierConsumption,
+  SessionParticipantKind,
   SessionState,
   TemporaryModifier,
   WeakenedTrait,

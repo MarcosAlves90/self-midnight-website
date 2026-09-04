@@ -84,6 +84,24 @@ const persistentCurePower: Power = {
   modifiers: [persistent],
 };
 
+const affectsObjects: ModifierInstance = {
+  id: "modifier-affects-objects-1",
+  modifierId: "afeta-objetos",
+  modifier: {
+    id: "afeta-objetos",
+    name: "Afeta Objetos",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["cura"],
+    description: "Permite tratar dano em objetos.",
+  },
+};
+
+const objectCurePower: Power = {
+  ...curePower,
+  modifiers: [affectsObjects],
+};
+
 const ressurreicao: ModifierInstance = {
   id: "modifier-ressurreicao-1",
   modifierId: "ressurreicao",
@@ -275,6 +293,27 @@ function sessionWithIncurableDead(): SessionState {
   });
 }
 
+function sessionWithObjectDamage(): SessionState {
+  let session = applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "object-1",
+    kind: "object",
+  }).state;
+  session = applyCondition(session, {
+    id: "object-damage-1",
+    participantId: "object-1",
+    conditionId: "abatido",
+    label: "Abatido",
+    duration: { kind: "until-recovery" },
+  });
+  return applyCondition(session, {
+    id: "actor-condition-1",
+    participantId: "hero-1",
+    conditionId: "alerta",
+    label: "Alerta",
+  });
+}
+
 describe("executePowerCure", () => {
   it("rejects a dead target without the Ressurreição extra", () => {
     const rollD20 = vi.fn(() => 20);
@@ -387,6 +426,36 @@ describe("executePowerCure", () => {
     expect(result.session.participants["hero-2"].conditions).toMatchObject([
       expect.objectContaining({ conditionId: "incapacitado", incurable: true }),
     ]);
+  });
+
+  it("requires Affects Objects before Healing an object", () => {
+    const encounter = createStartedEncounter();
+    const session = sessionWithObjectDamage();
+    const rollD20 = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerCure(
+        encounter,
+        session,
+        { ...request, targetId: "object-1" },
+        rollD20,
+      ),
+    ).toThrow("power cure requires afeta-objetos for object target");
+    expect(rollD20).not.toHaveBeenCalled();
+    expect(encounter.actionsByParticipant["hero-1"].standard).toBe(1);
+  });
+
+  it("heals an object with Affects Objects using the regular damage ledger", () => {
+    const result = executePowerCure(
+      createStartedEncounter(),
+      sessionWithObjectDamage(),
+      { ...request, power: objectCurePower, targetId: "object-1" },
+      () => 20,
+    );
+
+    expect(result.healed).toBe(1);
+    expect(result.session.participants["object-1"].kind).toBe("object");
+    expect(result.session.participants["object-1"].conditions).toEqual([]);
   });
 
   it("consumes the action but leaves the dead target unchanged after a failed resurrection", () => {

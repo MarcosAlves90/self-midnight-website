@@ -7,6 +7,7 @@ import type {
   ParticipantSessionState,
   SessionCheckModifierConsumption,
   SessionEvent,
+  SessionParticipantKind,
   SessionState,
   TemporaryModifier,
   WeakenedTrait,
@@ -41,6 +42,11 @@ const CHECK_KINDS: readonly CheckKind[] = [
   "ataque",
   "salvamento",
   "defesa",
+];
+
+const SESSION_PARTICIPANT_KINDS: readonly SessionParticipantKind[] = [
+  "character",
+  "object",
 ];
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -284,6 +290,14 @@ function validateCheckKind(
 ): void {
   if (!CHECK_KINDS.includes(kind as CheckKind)) {
     throw new Error(message);
+  }
+}
+
+function validateSessionParticipantKind(
+  kind: unknown,
+): asserts kind is SessionParticipantKind {
+  if (!SESSION_PARTICIPANT_KINDS.includes(kind as SessionParticipantKind)) {
+    throw new Error("participant kind is invalid");
   }
 }
 
@@ -645,6 +659,9 @@ function expireTemporaryModifierList(
 function cloneParticipant(
   participant: ParticipantSessionState,
 ): ParticipantSessionState {
+  if (participant.kind !== undefined) {
+    validateSessionParticipantKind(participant.kind);
+  }
   const heroPoints =
     participant.heroPoints === undefined ? 1 : participant.heroPoints;
   if (!Number.isInteger(heroPoints) || heroPoints < 0) {
@@ -751,6 +768,14 @@ export function getWeakenedTraitPoints(
         normalizeDescriptor(weakenedTrait.traitId) === normalizedTraitId,
     )
     .reduce((total, weakenedTrait) => total + weakenedTrait.points, 0);
+}
+
+export function getSessionParticipantKind(
+  state: SessionState,
+  participantId: string,
+): SessionParticipantKind {
+  assertNonEmpty(participantId, "participant id must not be empty");
+  return state.participants[participantId]?.kind ?? "character";
 }
 
 export function advanceConditionDurations(state: SessionState): SessionState {
@@ -863,6 +888,27 @@ export function applySessionEvent(
   event: SessionEvent,
 ): { state: SessionState; changed: boolean } {
   switch (event.type) {
+    case "register-participant": {
+      assertNonEmpty(event.participantId, "participant id must not be empty");
+      validateSessionParticipantKind(event.kind);
+      const participant = hasOwnParticipant(state, event.participantId)
+        ? cloneParticipant(state.participants[event.participantId])
+        : emptyParticipant();
+      if (participant.kind !== undefined && participant.kind !== event.kind) {
+        throw new Error("participant kind cannot change");
+      }
+      if (participant.kind === event.kind) {
+        return { state, changed: false };
+      }
+      return {
+        state: withParticipant(state, event.participantId, {
+          ...participant,
+          kind: event.kind,
+        }),
+        changed: true,
+      };
+    }
+
     case "apply-condition": {
       validateCondition(event.condition);
       if (hasConditionInstanceId(state, event.condition.id)) {

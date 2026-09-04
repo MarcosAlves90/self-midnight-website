@@ -10,7 +10,7 @@ import {
   createSessionState,
   type SessionState,
 } from "../../session-state";
-import type { Power } from "../../powers";
+import type { ModifierInstance, Power } from "../../powers";
 import {
   executePowerCureAtDistance,
   type PowerCureAtDistanceUseRequest,
@@ -40,6 +40,25 @@ const closeCurePower: Power = {
   ...rangedCurePower,
   id: "power-cure-close-1",
   effects: [{ ...rangedCurePower.effects[0], range: "perto" }],
+};
+
+const objectRangedCurePower: Power = {
+  ...rangedCurePower,
+  id: "power-cure-ranged-objects-1",
+  modifiers: [
+    {
+      id: "modifier-affects-objects-1",
+      modifierId: "afeta-objetos",
+      modifier: {
+        id: "afeta-objetos",
+        name: "Afeta Objetos",
+        type: "extra",
+        costPerRank: 1,
+        appliesTo: ["cura"],
+        description: "Permite tratar dano em objetos.",
+      },
+    } satisfies ModifierInstance,
+  ],
 };
 
 function createStartedEncounter(): EncounterState {
@@ -76,6 +95,35 @@ function createDamagedSession(): SessionState {
       label: "Tonto",
       components: ["condition"],
       duration: { kind: "turns", remaining: 1 },
+    },
+  }).state;
+}
+
+function createObjectDamagedSession(): SessionState {
+  let session = applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "object-1",
+    kind: "object",
+  }).state;
+  session = applySessionEvent(session, {
+    type: "apply-condition",
+    condition: {
+      id: "object-damage-1",
+      participantId: "object-1",
+      conditionId: "tonto",
+      label: "Tonto",
+      components: ["condition"],
+      duration: { kind: "turns", remaining: 1 },
+    },
+  }).state;
+  return applySessionEvent(session, {
+    type: "apply-condition",
+    condition: {
+      id: "actor-condition-1",
+      participantId: "hero-1",
+      conditionId: "alerta",
+      label: "Alerta",
+      components: ["condition"],
     },
   }).state;
 }
@@ -163,6 +211,35 @@ describe("executePowerCureAtDistance", () => {
       reason: "cooperative-immobile",
     });
     expect(result.cure?.healed).toBe(1);
+  });
+
+  it("requires Affects Objects before rolling a touch attack against an object", () => {
+    const roller = vi.fn(() => 20);
+    const requestForObject = { ...request(), targetId: "object-1" };
+
+    expect(() =>
+      executePowerCureAtDistance(
+        createStartedEncounter(),
+        createObjectDamagedSession(),
+        requestForObject,
+        roller,
+      ),
+    ).toThrow(
+      "power cure at distance requires afeta-objetos for object target",
+    );
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("heals an object after a successful ranged touch with Affects Objects", () => {
+    const result = executePowerCureAtDistance(
+      createStartedEncounter(),
+      createObjectDamagedSession(),
+      { ...request(objectRangedCurePower), targetId: "object-1" },
+      () => 20,
+    );
+
+    expect(result.cure?.healed).toBe(1);
+    expect(result.session.participants["object-1"].conditions).toEqual([]);
   });
 
   it("rejects non-ranged Cure before consulting the roller", () => {

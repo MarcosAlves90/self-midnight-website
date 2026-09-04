@@ -7,6 +7,7 @@ import {
   collectTemporaryModifiers,
   createSessionState,
   endSessionScene,
+  getSessionParticipantKind,
   recoverSessionState,
 } from "./session-state";
 import type {
@@ -15,6 +16,7 @@ import type {
   HeroPointPurpose,
   SessionEvent,
   SessionState,
+  SessionParticipantKind,
   TemporaryModifier,
 } from "./types";
 import type { CheckKind } from "../../check-resolution/domain/types";
@@ -34,6 +36,68 @@ describe("session state", () => {
   it("creates an empty state without participants", () => {
     expect(createSessionState()).toEqual({ participants: {} });
   });
+
+  it("registers an object participant without losing existing state", () => {
+    const existing = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        ...condition,
+        id: "object-damage-1",
+        participantId: "object-1",
+      },
+    }).state;
+
+    const result = applySessionEvent(existing, {
+      type: "register-participant",
+      participantId: "object-1",
+      kind: "object",
+    });
+
+    expect(result.changed).toBe(true);
+    expect(result.state.participants["object-1"]).toMatchObject({
+      kind: "object",
+      conditions: [expect.objectContaining({ id: "object-damage-1" })],
+    });
+    expect(getSessionParticipantKind(result.state, "object-1")).toBe("object");
+    expect(getSessionParticipantKind(createSessionState(), "legacy-1")).toBe(
+      "character",
+    );
+  });
+
+  it("makes repeated participant registration idempotent and rejects a kind change", () => {
+    const first = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "object-1",
+      kind: "object",
+    });
+    const repeated = applySessionEvent(first.state, {
+      type: "register-participant",
+      participantId: "object-1",
+      kind: "object",
+    });
+
+    expect(repeated).toEqual({ state: first.state, changed: false });
+    expect(() =>
+      applySessionEvent(first.state, {
+        type: "register-participant",
+        participantId: "object-1",
+        kind: "character",
+      }),
+    ).toThrow("participant kind cannot change");
+  });
+
+  it.each(["", "invalid"])(
+    "rejects an invalid participant kind: %s",
+    (kind) => {
+      expect(() =>
+        applySessionEvent(createSessionState(), {
+          type: "register-participant",
+          participantId: "object-1",
+          kind: kind as SessionParticipantKind,
+        }),
+      ).toThrow("participant kind is invalid");
+    },
+  );
 
   it("gives a new participant an empty temporary modifier list", () => {
     const result = applySessionEvent(createSessionState(), {
@@ -169,41 +233,54 @@ describe("session state", () => {
       value: 1,
     } satisfies TemporaryModifier;
 
-    const invalidModifiers: ReadonlyArray<[
-      string,
-      TemporaryModifier,
-      string,
-    ]> = [
-      ["id", { ...base, id: "   " }, "temporary modifier id must not be empty"],
+    const invalidModifiers: ReadonlyArray<[string, TemporaryModifier, string]> =
       [
-        "participant id",
-        { ...base, participantId: "" },
-        "participant id must not be empty",
-      ],
-      ["label", { ...base, label: "" }, "temporary modifier label must not be empty"],
-      ["value", { ...base, value: 1.5 }, "temporary modifier value must be a finite integer"],
-      ["value", { ...base, value: Infinity }, "temporary modifier value must be a finite integer"],
-      [
-        "scope",
-        { ...base, appliesTo: [] },
-        "temporary modifier appliesTo must be a non-empty list",
-      ],
-      [
-        "scope",
-        { ...base, appliesTo: ["pericia", "pericia"] },
-        "temporary modifier appliesTo must not contain duplicates",
-      ],
-      [
-        "scope",
-        { ...base, appliesTo: ["iniciativa"] as unknown as CheckKind[] },
-        "temporary modifier appliesTo contains an invalid check kind",
-      ],
-      [
-        "source",
-        { ...base, source: "   " },
-        "temporary modifier source must not be empty",
-      ],
-    ];
+        [
+          "id",
+          { ...base, id: "   " },
+          "temporary modifier id must not be empty",
+        ],
+        [
+          "participant id",
+          { ...base, participantId: "" },
+          "participant id must not be empty",
+        ],
+        [
+          "label",
+          { ...base, label: "" },
+          "temporary modifier label must not be empty",
+        ],
+        [
+          "value",
+          { ...base, value: 1.5 },
+          "temporary modifier value must be a finite integer",
+        ],
+        [
+          "value",
+          { ...base, value: Infinity },
+          "temporary modifier value must be a finite integer",
+        ],
+        [
+          "scope",
+          { ...base, appliesTo: [] },
+          "temporary modifier appliesTo must be a non-empty list",
+        ],
+        [
+          "scope",
+          { ...base, appliesTo: ["pericia", "pericia"] },
+          "temporary modifier appliesTo must not contain duplicates",
+        ],
+        [
+          "scope",
+          { ...base, appliesTo: ["iniciativa"] as unknown as CheckKind[] },
+          "temporary modifier appliesTo contains an invalid check kind",
+        ],
+        [
+          "source",
+          { ...base, source: "   " },
+          "temporary modifier source must not be empty",
+        ],
+      ];
 
     for (const [_field, modifier, message] of invalidModifiers) {
       expect(() =>
@@ -597,14 +674,18 @@ describe("session state", () => {
       },
     } as unknown as SessionState;
 
-    expect(advanceSessionDurations(legacyState).participants["hero-1"]).toEqual({
-      conditions: [{ ...condition, duration: { kind: "rounds", remaining: 2 } }],
-      damage: 2,
-      fatigue: 3,
-      heroPoints: 1,
-      extraEffort: { usedTurnKey: null, pendingFatigue: 1 },
-      temporaryModifiers: [],
-    });
+    expect(advanceSessionDurations(legacyState).participants["hero-1"]).toEqual(
+      {
+        conditions: [
+          { ...condition, duration: { kind: "rounds", remaining: 2 } },
+        ],
+        damage: 2,
+        fatigue: 3,
+        heroPoints: 1,
+        extraEffort: { usedTurnKey: null, pendingFatigue: 1 },
+        temporaryModifiers: [],
+      },
+    );
   });
 
   it("rejects invalid temporary modifier durations", () => {
@@ -629,7 +710,9 @@ describe("session state", () => {
         type: "apply-temporary-modifier",
         modifier: {
           ...base,
-          duration: { kind: "invalid" } as unknown as TemporaryModifier["duration"],
+          duration: {
+            kind: "invalid",
+          } as unknown as TemporaryModifier["duration"],
         },
       }),
     ).toThrow("condition duration kind is invalid");

@@ -10,6 +10,8 @@ export type ConditionDuration =
   | { kind: "until-recovery" }
   | { kind: "permanent" };
 
+export type SessionParticipantKind = "character" | "object";
+
 export interface ConditionInstance {
   id: string;
   participantId: string;
@@ -24,6 +26,7 @@ export interface ConditionInstance {
 }
 
 export interface ParticipantSessionState {
+  kind?: SessionParticipantKind;
   conditions: readonly ConditionInstance[];
   damage: number;
   fatigue: number;
@@ -91,6 +94,11 @@ export interface SessionState {
 }
 
 export type SessionEvent =
+  | {
+      type: "register-participant";
+      participantId: string;
+      kind: SessionParticipantKind;
+    }
   | { type: "apply-condition"; condition: ConditionInstance }
   | {
       type: "remove-condition";

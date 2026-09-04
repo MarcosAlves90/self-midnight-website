@@ -36,6 +36,10 @@ import {
   getAfflictionThirdDegreeRecoveryContext,
   removeAfflictionRecoveryConditions,
 } from "./execute-power-saving-affliction";
+import {
+  assertPowerCureTargetCanBeUsedOnObject,
+  hasPowerModifier,
+} from "./power-cure-target";
 
 const CURE_EFFECT_ID = "cura";
 const CURE_DIFFICULTY = {
@@ -464,18 +468,6 @@ function getDamageConditions(
     );
 }
 
-function hasPowerModifier(
-  power: Power,
-  effectId: string,
-  modifierId: string,
-): boolean {
-  return power.modifiers.some((modifier) => {
-    if (modifier.modifierId !== modifierId) return false;
-    const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
-    return appliesTo === undefined || appliesTo.includes(effectId);
-  });
-}
-
 function hasEnergizingExtra(power: Power, effectId: string): boolean {
   return hasPowerModifier(power, effectId, ENERGIZING_MODIFIER_ID);
 }
@@ -823,6 +815,13 @@ function executePowerCureInternal(
   if (!hasParticipant(session, request.targetId)) {
     throw new Error("power cure target must be a session participant");
   }
+  assertPowerCureTargetCanBeUsedOnObject(
+    session,
+    request.power,
+    request.rule.effectId,
+    request.targetId,
+    "power cure requires afeta-objetos for object target",
+  );
   const resurrection = hasPowerModifier(
     request.power,
     request.rule.effectId,
@@ -1261,6 +1260,13 @@ export function executePowerCureArea(
     if (!hasParticipant(session, targetId)) {
       throw new Error("power cure area target must be a session participant");
     }
+    assertPowerCureTargetCanBeUsedOnObject(
+      session,
+      request.power,
+      request.rule.effectId,
+      targetId,
+      "power cure area requires afeta-objetos for object target",
+    );
     if (getMortoCondition(session, targetId) !== undefined) {
       throw new Error("power cure area does not support morto targets");
     }
@@ -1447,6 +1453,13 @@ export function executePowerCureAtDistance(
       "power cure at distance target must be a session participant",
     );
   }
+  assertPowerCureTargetCanBeUsedOnObject(
+    session,
+    request.power,
+    request.rule.effectId,
+    request.targetId,
+    "power cure at distance requires afeta-objetos for object target",
+  );
   if (getMortoCondition(session, request.targetId) !== undefined) {
     throw new Error("power cure at distance does not support morto targets");
   }

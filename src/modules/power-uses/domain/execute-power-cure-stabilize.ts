@@ -16,6 +16,10 @@ import {
   type SessionState,
 } from "../../session-state";
 import type { PowerCureRule } from "./execute-power-cure";
+import {
+  assertPowerCureTargetCanBeUsedOnObject,
+  hasPowerModifier,
+} from "./power-cure-target";
 
 const CURE_EFFECT_ID = "cura";
 const STABILIZE_MODIFIER_ID = "estabilizar";
@@ -106,11 +110,7 @@ export function hasPowerCureStabilizeExtra(
   power: Power,
   effectId: string,
 ): boolean {
-  return power.modifiers.some((modifier) => {
-    if (modifier.modifierId !== STABILIZE_MODIFIER_ID) return false;
-    const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
-    return appliesTo === undefined || appliesTo.includes(effectId);
-  });
+  return hasPowerModifier(power, effectId, STABILIZE_MODIFIER_ID);
 }
 
 function hasPowerCureEmpatheticExtra(power: Power, effectId: string): boolean {
@@ -158,6 +158,13 @@ export function executePowerCureStabilize(
       "power cure stabilize target must be a session participant",
     );
   }
+  assertPowerCureTargetCanBeUsedOnObject(
+    session,
+    request.power,
+    request.rule.effectId,
+    request.targetId,
+    "power cure stabilize requires afeta-objetos for object target",
+  );
   const condition = getMoribundCondition(session, request.targetId);
   const consumed = consumeEncounterCureAction(
     encounter,
