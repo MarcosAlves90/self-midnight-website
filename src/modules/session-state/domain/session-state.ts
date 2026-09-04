@@ -445,6 +445,12 @@ function validateWeakenedTrait(weakenedTrait: WeakenedTrait): void {
   ) {
     throw new Error("weakened trait fields must be own properties");
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(weakenedTrait, "concentration") &&
+    "concentration" in weakenedTrait
+  ) {
+    throw new Error("weakened trait fields must be own properties");
+  }
   assertNonEmpty(weakenedTrait.id, "weakened trait id must not be empty");
   assertNonEmpty(
     weakenedTrait.participantId,
@@ -481,6 +487,12 @@ function validateWeakenedTrait(weakenedTrait: WeakenedTrait): void {
     typeof weakenedTrait.progressive !== "boolean"
   ) {
     throw new Error("weakened trait progressive must be a boolean");
+  }
+  if (
+    weakenedTrait.concentration !== undefined &&
+    typeof weakenedTrait.concentration !== "boolean"
+  ) {
+    throw new Error("weakened trait concentration must be a boolean");
   }
 }
 

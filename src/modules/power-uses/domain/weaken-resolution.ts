@@ -3,6 +3,7 @@ import type { Power } from "../../powers";
 
 export const WEAKEN_EFFECT_ID = "enfraquecer";
 export const INCURABLE_MODIFIER_ID = "incuravel";
+export const CONCENTRATION_WEAKEN_MODIFIER_ID = "concentracao-enfraquecer";
 
 export function getWeakenResistance(
   power: Power,

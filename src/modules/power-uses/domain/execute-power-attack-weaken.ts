@@ -26,6 +26,7 @@ import {
   getWeakenedTraitId,
   getWeakenLoss,
   getWeakenResistance,
+  CONCENTRATION_WEAKEN_MODIFIER_ID,
   INCURABLE_MODIFIER_ID,
   WEAKEN_EFFECT_ID,
 } from "./weaken-resolution";
@@ -259,6 +260,13 @@ export function executePowerAttackWithWeaken(
       : {}),
     ...(hasPowerModifier(attack.request.power, attack.effectId, "progressiva")
       ? { progressive: true }
+      : {}),
+    ...(hasPowerModifier(
+      attack.request.power,
+      attack.effectId,
+      CONCENTRATION_WEAKEN_MODIFIER_ID,
+    )
+      ? { concentration: true }
       : {}),
   };
   const event: SessionEvent = {

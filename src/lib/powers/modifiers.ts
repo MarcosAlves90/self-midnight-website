@@ -497,6 +497,15 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
       "Efeito funciona somente sobre objetos, sem afetar criaturas vivas. (+0 PP)",
   },
   {
+    id: "concentracao-enfraquecer",
+    name: "Concentração",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["enfraquecer"],
+    description:
+      "Após acertar, mantenha Enfraquecer com uma ação padrão para impor um novo salvamento, sem novo ataque. (+1 PP por graduação)",
+  },
+  {
     id: "aumentar-massa",
     name: "Aumentar Massa",
     type: "extra",

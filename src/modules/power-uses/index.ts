@@ -37,6 +37,12 @@ export type {
   SimultaneousPowerAttackWithWeakenResult,
   SimultaneousPowerAttackWithWeakenStatus,
 } from "./domain/execute-power-attack-simultaneous-weaken";
+export { executeConcentrationPowerWeaken } from "./domain/execute-concentration-power-weaken";
+export type {
+  ConcentrationPowerWeakenRequest,
+  ConcentrationPowerWeakenResult,
+  ConcentrationPowerWeakenStatus,
+} from "./domain/execute-concentration-power-weaken";
 export { executePowerSavingThrow } from "./domain/execute-power-saving-throw";
 export { executePowerSavingThrowWithSession } from "./domain/execute-power-saving-throw-with-session";
 export { getPowerSavingThrowDifficulty } from "./domain/power-saving-difficulty";
