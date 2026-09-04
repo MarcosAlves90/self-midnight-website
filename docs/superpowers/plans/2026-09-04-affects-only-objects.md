@@ -41,4 +41,6 @@ objetos, mantendo `SessionState` como fonte explícita do tipo do participante.
 
 - [ ] Run full tests, typecheck, lint, Prettier, build and diff check.
 - [ ] Update the Obsidian research, task ledger and gap notes.
-- [ ] Commit implementation and ledger separately, then push `release/general`.
+- [x] Commit implementation and ledger separately, then push `release/general`.
+
+Implementation commit `f3b8fa6` is published to `origin/release/general`.
