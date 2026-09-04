@@ -34,7 +34,10 @@ export type {
   PowerSavingThrowUseRequest,
   PowerSavingThrowUseResult,
 } from "./domain/execute-power-saving-throw";
-export type { PowerSavingThrowWithSessionResult } from "./domain/execute-power-saving-throw-with-session";
+export type {
+  PowerSavingThrowWithSessionRequest,
+  PowerSavingThrowWithSessionResult,
+} from "./domain/execute-power-saving-throw-with-session";
 export {
   executePowerSavingThrowWithConsequence,
   executePowerSavingThrowWithConsequences,
