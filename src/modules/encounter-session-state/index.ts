@@ -3,3 +3,8 @@ export type {
   AdvanceEncounterTurnOptions,
   AdvanceEncounterTurnResult,
 } from "./domain/advance-encounter-turn";
+export { convertEncounterAction } from "./domain/convert-encounter-action";
+export type {
+  ConvertEncounterActionRequest,
+  ConvertEncounterActionResult,
+} from "./domain/convert-encounter-action";
