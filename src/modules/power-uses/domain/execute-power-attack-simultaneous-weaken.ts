@@ -1,0 +1,248 @@
+import type { CheckModifier, D20Roller } from "../../check-resolution";
+import {
+  resolveSavingThrow,
+  type SavingThrowResolution,
+} from "../../combat-resolution";
+import type { EncounterState } from "../../encounter-state";
+import {
+  applySessionEvent,
+  consumeTemporaryModifiersForCheck,
+  type SessionEvent,
+  type SessionState,
+  type WeakenedTrait,
+} from "../../session-state";
+import {
+  executePowerAttack,
+  type PowerAttackUseRequest,
+  type PowerAttackUseResult,
+} from "./execute-power-attack";
+import {
+  assertPowerTargetCanBeUsedOnObject,
+  hasPowerModifier,
+} from "./power-object-target";
+import {
+  getWeakenDifficulty,
+  getWeakenedTraitId,
+  getWeakenLoss,
+  getWeakenResistance,
+  INCURABLE_MODIFIER_ID,
+  WEAKEN_EFFECT_ID,
+} from "./weaken-resolution";
+
+export interface SimultaneousPowerAttackWithWeakenRequest {
+  use: PowerAttackUseRequest;
+  traitIds: readonly string[];
+  resistanceModifiers: readonly CheckModifier[];
+}
+
+export type SimultaneousPowerAttackWithWeakenStatus =
+  | "miss"
+  | "resisted"
+  | "weakened"
+  | "capped";
+
+export interface SimultaneousPowerAttackWithWeakenResult {
+  request: SimultaneousPowerAttackWithWeakenRequest;
+  attack: PowerAttackUseResult;
+  resistance: SavingThrowResolution | null;
+  weakenedTraits: readonly WeakenedTrait[];
+  lostPoints: number;
+  status: SimultaneousPowerAttackWithWeakenStatus;
+  session: SessionState;
+  events: readonly SessionEvent[];
+}
+
+function assertNonEmpty(value: unknown, message: string): void {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+}
+
+function assertOwnProperties(
+  value: object,
+  fields: readonly string[],
+  message: string,
+): void {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
+    throw new Error(message);
+  }
+}
+
+function validateRequest(
+  request: SimultaneousPowerAttackWithWeakenRequest,
+): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("simultaneous weaken request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["use", "traitIds", "resistanceModifiers"],
+    "simultaneous weaken request fields must be own properties",
+  );
+  if (!Array.isArray(request.traitIds) || request.traitIds.length === 0) {
+    throw new Error("simultaneous weaken trait ids must be a non-empty list");
+  }
+  const traitIds = new Set<string>();
+  for (const traitId of request.traitIds) {
+    assertNonEmpty(traitId, "simultaneous weaken trait id must not be empty");
+    if (traitIds.has(traitId)) {
+      throw new Error("simultaneous weaken trait ids must be unique");
+    }
+    traitIds.add(traitId);
+  }
+  if (!Array.isArray(request.resistanceModifiers)) {
+    throw new Error("simultaneous weaken resistance modifiers must be a list");
+  }
+}
+
+function getExistingWeakenedTrait(
+  session: SessionState,
+  targetId: string,
+  weakenedTraitId: string,
+): WeakenedTrait | undefined {
+  return session.participants[targetId]?.weakenedTraits?.find(
+    (weakenedTrait) => weakenedTrait.id === weakenedTraitId,
+  );
+}
+
+export function executePowerAttackWithSimultaneousWeaken(
+  encounter: EncounterState,
+  session: SessionState,
+  request: SimultaneousPowerAttackWithWeakenRequest,
+  rollD20?: D20Roller,
+): SimultaneousPowerAttackWithWeakenResult {
+  validateRequest(request);
+  if (request.use.rule.effectId !== WEAKEN_EFFECT_ID) {
+    throw new Error("power effect is not weaken");
+  }
+  if (!hasPowerModifier(request.use.power, WEAKEN_EFFECT_ID, "amplo")) {
+    throw new Error("simultaneous weaken requires amplo modifier");
+  }
+  if (!hasPowerModifier(request.use.power, WEAKEN_EFFECT_ID, "simultaneo")) {
+    throw new Error("simultaneous weaken requires simultaneo modifier");
+  }
+  assertPowerTargetCanBeUsedOnObject(
+    session,
+    request.use.power,
+    WEAKEN_EFFECT_ID,
+    request.use.targetId,
+    "power weaken requires afeta-objetos for object target",
+    "power weaken affects only objects",
+  );
+
+  const attack = executePowerAttack(encounter, request.use, rollD20, session);
+  if (attack.execution.resolution.outcome === "miss") {
+    return {
+      request,
+      attack,
+      resistance: null,
+      weakenedTraits: [],
+      lostPoints: 0,
+      status: "miss",
+      session,
+      events: [],
+    };
+  }
+
+  const temporary = consumeTemporaryModifiersForCheck(
+    session,
+    request.use.targetId,
+    "salvamento",
+    request.use.power.descriptors,
+  );
+  const resistance = resolveSavingThrow(
+    {
+      attackerId: request.use.actorId,
+      targetId: request.use.targetId,
+      effectId: WEAKEN_EFFECT_ID,
+      save: getWeakenResistance(request.use.power, WEAKEN_EFFECT_ID),
+      modifiers: [...request.resistanceModifiers, ...temporary.modifiers],
+      difficulty: getWeakenDifficulty(attack.effect.rank),
+    },
+    rollD20,
+  );
+
+  if (resistance.outcome === "resisted") {
+    return {
+      request,
+      attack,
+      resistance,
+      weakenedTraits: [],
+      lostPoints: 0,
+      status: "resisted",
+      session: temporary.state,
+      events: temporary.events,
+    };
+  }
+
+  let nextSession = temporary.state;
+  const events: SessionEvent[] = [...temporary.events];
+  const weakenedTraits: WeakenedTrait[] = [];
+  let lostPoints = 0;
+
+  for (const traitId of request.traitIds) {
+    const weakenedTraitId = getWeakenedTraitId(
+      attack.powerId,
+      attack.effectId,
+      traitId,
+    );
+    const current = getExistingWeakenedTrait(
+      nextSession,
+      request.use.targetId,
+      weakenedTraitId,
+    );
+    const loss = getWeakenLoss(
+      resistance.check.request.target.value,
+      resistance.check.total,
+      attack.effect.rank,
+      current?.points ?? 0,
+    );
+    if (loss === 0) continue;
+
+    const weakenedTrait: WeakenedTrait = {
+      id: weakenedTraitId,
+      participantId: request.use.targetId,
+      traitId,
+      points: (current?.points ?? 0) + loss,
+      maximum: attack.effect.rank,
+      source:
+        current?.source ?? `power:${attack.powerId}:effect:${attack.effectId}`,
+      descriptors: current?.descriptors ?? [
+        ...attack.request.power.descriptors,
+      ],
+      ...(current?.incurable ||
+      hasPowerModifier(
+        attack.request.power,
+        attack.effectId,
+        INCURABLE_MODIFIER_ID,
+      )
+        ? { incurable: true }
+        : {}),
+      ...(current?.progressive ||
+      hasPowerModifier(attack.request.power, attack.effectId, "progressiva")
+        ? { progressive: true }
+        : {}),
+    };
+    const event: SessionEvent = {
+      type: "apply-weakened-trait",
+      weakenedTrait,
+    };
+    nextSession = applySessionEvent(nextSession, event).state;
+    events.push(event);
+    weakenedTraits.push(weakenedTrait);
+    lostPoints += loss;
+  }
+
+  return {
+    request,
+    attack,
+    resistance,
+    weakenedTraits,
+    lostPoints,
+    status: lostPoints === 0 ? "capped" : "weakened",
+    session: nextSession,
+    events,
+  };
+}

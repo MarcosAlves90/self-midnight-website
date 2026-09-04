@@ -1,7 +1,6 @@
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import {
   resolveSavingThrow,
-  type SavingThrowKind,
   type SavingThrowResolution,
 } from "../../combat-resolution";
 import type { EncounterState } from "../../encounter-state";
@@ -22,10 +21,14 @@ import {
   assertPowerTargetCanBeUsedOnObject,
   hasPowerModifier,
 } from "./power-object-target";
-
-const WEAKEN_EFFECT_ID = "enfraquecer";
-const INCURABLE_MODIFIER_ID = "incuravel";
-const DEFAULT_RESISTANCE: SavingThrowKind = "fortitude";
+import {
+  getWeakenDifficulty,
+  getWeakenedTraitId,
+  getWeakenLoss,
+  getWeakenResistance,
+  INCURABLE_MODIFIER_ID,
+  WEAKEN_EFFECT_ID,
+} from "./weaken-resolution";
 
 export interface PowerAttackWithWeakenRequest {
   use: PowerAttackUseRequest;
@@ -42,10 +45,7 @@ export interface ProgressivePowerWeakenRequest {
   resistanceModifiers: readonly CheckModifier[];
 }
 
-export type ProgressivePowerWeakenStatus =
-  | "ended"
-  | "progressed"
-  | "capped";
+export type ProgressivePowerWeakenStatus = "ended" | "progressed" | "capped";
 
 export interface ProgressivePowerWeakenResult {
   request: ProgressivePowerWeakenRequest;
@@ -115,45 +115,35 @@ function validateProgressiveRequest(
   }
   assertOwnProperties(
     request,
-    ["power", "actorId", "targetId", "effectId", "traitId", "resistanceModifiers"],
+    [
+      "power",
+      "actorId",
+      "targetId",
+      "effectId",
+      "traitId",
+      "resistanceModifiers",
+    ],
     "progressive weaken request fields must be own properties",
   );
-  assertNonEmpty(request.actorId, "progressive weaken actor id must not be empty");
-  assertNonEmpty(request.targetId, "progressive weaken target id must not be empty");
-  assertNonEmpty(request.effectId, "progressive weaken effect id must not be empty");
-  assertNonEmpty(request.traitId, "progressive weaken trait id must not be empty");
+  assertNonEmpty(
+    request.actorId,
+    "progressive weaken actor id must not be empty",
+  );
+  assertNonEmpty(
+    request.targetId,
+    "progressive weaken target id must not be empty",
+  );
+  assertNonEmpty(
+    request.effectId,
+    "progressive weaken effect id must not be empty",
+  );
+  assertNonEmpty(
+    request.traitId,
+    "progressive weaken trait id must not be empty",
+  );
   if (!Array.isArray(request.resistanceModifiers)) {
     throw new Error("progressive weaken resistance modifiers must be a list");
   }
-}
-
-function getResistance(power: Power, effectId: string): SavingThrowKind {
-  const options = power.effectOptions?.[effectId];
-  const configured = options?.enfraquecerResistencia;
-  if (configured === undefined) return DEFAULT_RESISTANCE;
-  if (configured !== "fortitude" && configured !== "vontade") {
-    throw new Error("weaken resistance must be fortitude or vontade");
-  }
-  return configured;
-}
-
-function getDifficulty(rank: number) {
-  if (!Number.isInteger(rank) || rank <= 0) {
-    throw new Error("weaken rank must be a positive integer");
-  }
-  return {
-    label: "CD de Enfraquecer",
-    value: rank + 10,
-    kind: "cd" as const,
-  };
-}
-
-function getWeakenedTraitId(
-  powerId: string,
-  effectId: string,
-  traitId: string,
-): string {
-  return `power:${powerId}:effect:${effectId}:trait:${traitId}`;
 }
 
 export function executePowerAttackWithWeaken(
@@ -200,9 +190,9 @@ export function executePowerAttackWithWeaken(
       attackerId: request.use.actorId,
       targetId: request.use.targetId,
       effectId: request.use.rule.effectId,
-      save: getResistance(request.use.power, request.use.rule.effectId),
+      save: getWeakenResistance(request.use.power, request.use.rule.effectId),
       modifiers: [...request.resistanceModifiers, ...temporary.modifiers],
-      difficulty: getDifficulty(attack.effect.rank),
+      difficulty: getWeakenDifficulty(attack.effect.rank),
     },
     rollD20,
   );
@@ -232,9 +222,11 @@ export function executePowerAttackWithWeaken(
   );
   const maximum = attack.effect.rank;
   const alreadyLost = current?.points ?? 0;
-  const loss = Math.min(
-    Math.max(0, resistance.check.request.target.value - resistance.check.total),
-    Math.max(0, maximum - alreadyLost),
+  const loss = getWeakenLoss(
+    resistance.check.request.target.value,
+    resistance.check.total,
+    maximum,
+    alreadyLost,
   );
 
   if (loss === 0) {
@@ -265,11 +257,7 @@ export function executePowerAttackWithWeaken(
     )
       ? { incurable: true }
       : {}),
-    ...(hasPowerModifier(
-      attack.request.power,
-      attack.effectId,
-      "progressiva",
-    )
+    ...(hasPowerModifier(attack.request.power, attack.effectId, "progressiva")
       ? { progressive: true }
       : {}),
   };
@@ -297,7 +285,12 @@ export function executeProgressivePowerWeaken(
   rollD20?: D20Roller,
 ): ProgressivePowerWeakenResult {
   validateProgressiveRequest(request);
-  if (!Object.prototype.hasOwnProperty.call(session.participants, request.targetId)) {
+  if (
+    !Object.prototype.hasOwnProperty.call(
+      session.participants,
+      request.targetId,
+    )
+  ) {
     throw new Error("progressive weaken target must be a session participant");
   }
   if (!hasPowerModifier(request.power, request.effectId, "progressiva")) {
@@ -335,9 +328,9 @@ export function executeProgressivePowerWeaken(
       attackerId: request.actorId,
       targetId: request.targetId,
       effectId: request.effectId,
-      save: getResistance(request.power, request.effectId),
+      save: getWeakenResistance(request.power, request.effectId),
       modifiers: [...request.resistanceModifiers, ...temporary.modifiers],
-      difficulty: getDifficulty(request.power.rank),
+      difficulty: getWeakenDifficulty(request.power.rank),
     },
     rollD20,
   );
@@ -360,9 +353,11 @@ export function executeProgressivePowerWeaken(
     };
   }
 
-  const loss = Math.min(
-    Math.max(0, resistance.check.request.target.value - resistance.check.total),
-    Math.max(0, current.maximum - current.points),
+  const loss = getWeakenLoss(
+    resistance.check.request.target.value,
+    resistance.check.total,
+    current.maximum,
+    current.points,
   );
   if (loss === 0) {
     return {

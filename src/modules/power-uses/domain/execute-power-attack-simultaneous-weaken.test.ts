@@ -1,0 +1,308 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "../../encounter-state";
+import {
+  applySessionEvent,
+  createSessionState,
+  type SessionState,
+  type WeakenedTrait,
+} from "../../session-state";
+import type { Effect, ModifierInstance, Power } from "../../powers";
+import { executePowerAttackWithSimultaneousWeaken as publicExecutor } from "../index";
+import {
+  executePowerAttackWithSimultaneousWeaken,
+  type SimultaneousPowerAttackWithWeakenRequest,
+} from "./execute-power-attack-simultaneous-weaken";
+
+const effect: Effect = {
+  id: "enfraquecer",
+  name: "Enfraquecer",
+  baseCost: 1,
+  description: "Reduz uma característica",
+  category: "ataque",
+  action: "padrao",
+  range: "perto",
+  duration: "instantaneo",
+};
+
+function modifierInstance(
+  id: string,
+  modifierId: "amplo" | "simultaneo",
+): ModifierInstance {
+  return {
+    id,
+    modifierId,
+    modifier: {
+      id: modifierId,
+      name: modifierId,
+      type: "extra",
+      costPerRank: 1,
+      appliesTo: ["enfraquecer"],
+      description: modifierId,
+    },
+  };
+}
+
+const simultaneousPower: Power = {
+  id: "power-simultaneous-weaken-1",
+  name: "Dreno amplo",
+  effects: [effect],
+  rank: 5,
+  descriptors: ["sombrio"],
+  modifiers: [
+    modifierInstance("broad-1", "amplo"),
+    modifierInstance("simultaneous-1", "simultaneo"),
+  ],
+  effectOptions: {
+    enfraquecer: {
+      enfraquecerResistencia: "fortitude",
+      enfraquecerAlvo: "forca",
+    },
+  },
+};
+
+const missingBroadPower: Power = {
+  ...simultaneousPower,
+  id: "power-simultaneous-without-broad",
+  modifiers: [modifierInstance("simultaneous-1", "simultaneo")],
+};
+
+const missingSimultaneousPower: Power = {
+  ...simultaneousPower,
+  id: "power-broad-without-simultaneous",
+  modifiers: [modifierInstance("broad-1", "amplo")],
+};
+
+function createStartedEncounter() {
+  let encounter = createEncounterState("encounter-1");
+  encounter = applyEncounterEvent(encounter, {
+    type: "add-participant",
+    participant: { id: "hero-1", label: "Herói", initiative: 10 },
+  }).state;
+  encounter = applyEncounterEvent(encounter, {
+    type: "add-participant",
+    participant: { id: "villain-1", label: "Vilão", initiative: 5 },
+  }).state;
+  return applyEncounterEvent(encounter, { type: "start-encounter" }).state;
+}
+
+function simultaneousRequest(
+  overrides: Partial<SimultaneousPowerAttackWithWeakenRequest> = {},
+): SimultaneousPowerAttackWithWeakenRequest {
+  return {
+    use: {
+      power: simultaneousPower,
+      actorId: "hero-1",
+      targetId: "villain-1",
+      rule: { effectId: "enfraquecer", actionType: "standard" },
+      modifiers: [],
+      targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+    },
+    traitIds: ["forca", "agilidade"],
+    resistanceModifiers: [],
+    ...overrides,
+  };
+}
+
+function sessionWithWeakenedTraits(
+  values: Record<string, number>,
+): SessionState {
+  let session = createSessionState();
+  for (const [traitId, points] of Object.entries(values)) {
+    const weakenedTrait: WeakenedTrait = {
+      id: `power:${simultaneousPower.id}:effect:enfraquecer:trait:${traitId}`,
+      participantId: "villain-1",
+      traitId,
+      points,
+      maximum: simultaneousPower.rank,
+      source: `power:${simultaneousPower.id}:effect:enfraquecer`,
+      descriptors: ["sombrio"],
+    };
+    session = applySessionEvent(session, {
+      type: "apply-weakened-trait",
+      weakenedTrait,
+    }).state;
+  }
+  return session;
+}
+
+function objectSession(): SessionState {
+  return applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "villain-1",
+    kind: "object",
+  }).state;
+}
+
+describe("executePowerAttackWithSimultaneousWeaken", () => {
+  it("is available from the public power-uses barrel", () => {
+    expect(publicExecutor).toBe(executePowerAttackWithSimultaneousWeaken);
+  });
+
+  it("applies one failed-save margin to every selected trait", () => {
+    const result = executePowerAttackWithSimultaneousWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      simultaneousRequest(),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
+    );
+
+    expect(result.status).toBe("weakened");
+    expect(result.lostPoints).toBe(6);
+    expect(
+      result.weakenedTraits.map((trait) => [trait.traitId, trait.points]),
+    ).toEqual([
+      ["forca", 3],
+      ["agilidade", 3],
+    ]);
+    expect(
+      result.events
+        .filter((event) => event.type === "apply-weakened-trait")
+        .map((event) => event.weakenedTrait.traitId),
+    ).toEqual(["forca", "agilidade"]);
+    expect(result.events).toHaveLength(2);
+  });
+
+  it("caps each selected trait independently using the same margin", () => {
+    const before = sessionWithWeakenedTraits({ forca: 4 });
+    const result = executePowerAttackWithSimultaneousWeaken(
+      createStartedEncounter(),
+      before,
+      simultaneousRequest(),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
+    );
+
+    expect(result.lostPoints).toBe(4);
+    expect(result.weakenedTraits).toEqual([
+      expect.objectContaining({ traitId: "forca", points: 5 }),
+      expect.objectContaining({ traitId: "agilidade", points: 3 }),
+    ]);
+    expect(before).toEqual(sessionWithWeakenedTraits({ forca: 4 }));
+  });
+
+  it("performs one attack and one resistance roll", () => {
+    const rollD20 = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(20);
+    const result = executePowerAttackWithSimultaneousWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      simultaneousRequest(),
+      rollD20,
+    );
+
+    expect(result.status).toBe("resisted");
+    expect(rollD20).toHaveBeenCalledTimes(2);
+    expect(result.weakenedTraits).toEqual([]);
+    expect(result.events).toEqual([]);
+  });
+
+  it("consumes a matching temporary modifier once for the shared save", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-temporary-modifier",
+      modifier: {
+        id: "save-bonus-1",
+        participantId: "villain-1",
+        label: "Cobertura parcial",
+        value: 1,
+        appliesTo: ["salvamento"],
+        consumption: "next-applicable-check",
+      },
+    }).state;
+
+    const result = executePowerAttackWithSimultaneousWeaken(
+      createStartedEncounter(),
+      session,
+      simultaneousRequest(),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
+    );
+
+    expect(result.resistance?.check.total).toBe(13);
+    expect(result.session.participants["villain-1"].temporaryModifiers).toEqual(
+      [],
+    );
+    expect(
+      result.events.filter(
+        (event) => event.type === "remove-temporary-modifier",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("does not roll resistance after a missed attack", () => {
+    const rollD20 = vi.fn().mockReturnValueOnce(1);
+    const result = executePowerAttackWithSimultaneousWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      simultaneousRequest(),
+      rollD20,
+    );
+
+    expect(result.status).toBe("miss");
+    expect(result.resistance).toBeNull();
+    expect(result.weakenedTraits).toEqual([]);
+    expect(rollD20).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports capped when every selected trait already reached the rank", () => {
+    const result = executePowerAttackWithSimultaneousWeaken(
+      createStartedEncounter(),
+      sessionWithWeakenedTraits({ forca: 5, agilidade: 5 }),
+      simultaneousRequest(),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
+    );
+
+    expect(result.status).toBe("capped");
+    expect(result.lostPoints).toBe(0);
+    expect(result.weakenedTraits).toEqual([]);
+    expect(result.events).toEqual([]);
+  });
+
+  it.each([
+    ["empty", []],
+    ["duplicate", ["forca", "forca"]],
+  ])("rejects %s trait ids before rolling", (_label, traitIds) => {
+    const rollD20 = vi.fn(() => 10);
+
+    expect(() =>
+      executePowerAttackWithSimultaneousWeaken(
+        createStartedEncounter(),
+        createSessionState(),
+        simultaneousRequest({ traitIds }),
+        rollD20,
+      ),
+    ).toThrow();
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [missingBroadPower, "broad"],
+    [missingSimultaneousPower, "simultaneous"],
+  ])("requires the %s modifier before rolling", (power, _label) => {
+    const rollD20 = vi.fn(() => 10);
+
+    expect(() =>
+      executePowerAttackWithSimultaneousWeaken(
+        createStartedEncounter(),
+        createSessionState(),
+        simultaneousRequest({ use: { ...simultaneousRequest().use, power } }),
+        rollD20,
+      ),
+    ).toThrow();
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("rejects an object target without Affects Objects before rolling", () => {
+    const rollD20 = vi.fn(() => 10);
+
+    expect(() =>
+      executePowerAttackWithSimultaneousWeaken(
+        createStartedEncounter(),
+        objectSession(),
+        simultaneousRequest(),
+        rollD20,
+      ),
+    ).toThrow("power weaken requires afeta-objetos for object target");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+});
