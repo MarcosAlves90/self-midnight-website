@@ -1,5 +1,23 @@
 import { Effect, EffectOptions, ModifierInstance, Power } from "./types";
 
+export const getPowerModifierCostPerRankDomain = (
+  effect: Effect,
+  effectOptions: EffectOptions,
+  instance: ModifierInstance,
+): number => {
+  const configuredCost = instance.options?.costPerRank as number | undefined;
+  if (configuredCost !== undefined) return configuredCost;
+
+  if (instance.modifierId !== "reacao") {
+    return instance.modifier.costPerRank;
+  }
+
+  const action = effectOptions.action ?? effect.action;
+  if (action === "padrao") return 3;
+  if (action === "livre") return 1;
+  return instance.modifier.costPerRank;
+};
+
 export const calculatePowerCostDomain = (
   selectedEffects: Effect[],
   selectedModifierInstances: ModifierInstance[],
@@ -23,15 +41,11 @@ export const calculatePowerCostDomain = (
         return targets.includes(effect.id);
       })
       .reduce((sum, inst) => {
-        const modifierRank = Math.max(
-          1,
-          Number(inst.options?.rank ?? 1) || 1,
-        );
+        const modifierRank = Math.max(1, Number(inst.options?.rank ?? 1) || 1);
 
         return (
           sum +
-          (((inst.options?.costPerRank as number) ?? inst.modifier.costPerRank) *
-            modifierRank)
+          getPowerModifierCostPerRankDomain(effect, opts, inst) * modifierRank
         );
       }, 0);
 

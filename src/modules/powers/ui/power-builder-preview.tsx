@@ -5,6 +5,7 @@ import { Power, ModifierInstance, Effect } from "./types";
 import { PowerCard } from "./power-card";
 import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { getPowerModifierCostPerRankDomain } from "../domain/power-cost";
 
 interface PowerBuilderPreviewProps {
   power: Power;
@@ -37,28 +38,52 @@ export const PowerBuilderPreview = memo(
 
     const extrasCost = useMemo(
       () =>
-        selectedModifierInstances
-          .filter((m) => m.modifier.type === "extra" && !m.modifier.isFlat)
-          .reduce((acc, m) => {
-            const costPerRank =
-              (m.options?.costPerRank as number) ?? m.modifier.costPerRank;
-            const modifierRank = Math.max(1, Number(m.options?.rank ?? 1) || 1);
-            return acc + costPerRank * modifierRank;
-          }, 0),
-      [selectedModifierInstances],
+        selectedEffects.reduce((effectTotal, effect) => {
+          const options = power.effectOptions?.[effect.id] ?? {};
+          const effectTotalModifiers = selectedModifierInstances
+            .filter((m) => m.modifier.type === "extra" && !m.modifier.isFlat)
+            .reduce((modifierTotal, m) => {
+              const targets = m.appliesTo || m.modifier.appliesTo;
+              if (targets && !targets.includes(effect.id)) return modifierTotal;
+
+              const modifierRank = Math.max(
+                1,
+                Number(m.options?.rank ?? 1) || 1,
+              );
+              return (
+                modifierTotal +
+                getPowerModifierCostPerRankDomain(effect, options, m) *
+                  modifierRank
+              );
+            }, 0);
+          return effectTotal + effectTotalModifiers;
+        }, 0),
+      [power.effectOptions, selectedEffects, selectedModifierInstances],
     );
 
     const flawsCost = useMemo(
       () =>
-        selectedModifierInstances
-          .filter((m) => m.modifier.type === "falha" && !m.modifier.isFlat)
-          .reduce((acc, m) => {
-            const costPerRank =
-              (m.options?.costPerRank as number) ?? m.modifier.costPerRank;
-            const modifierRank = Math.max(1, Number(m.options?.rank ?? 1) || 1);
-            return acc + costPerRank * modifierRank;
-          }, 0),
-      [selectedModifierInstances],
+        selectedEffects.reduce((effectTotal, effect) => {
+          const options = power.effectOptions?.[effect.id] ?? {};
+          const effectTotalModifiers = selectedModifierInstances
+            .filter((m) => m.modifier.type === "falha" && !m.modifier.isFlat)
+            .reduce((modifierTotal, m) => {
+              const targets = m.appliesTo || m.modifier.appliesTo;
+              if (targets && !targets.includes(effect.id)) return modifierTotal;
+
+              const modifierRank = Math.max(
+                1,
+                Number(m.options?.rank ?? 1) || 1,
+              );
+              return (
+                modifierTotal +
+                getPowerModifierCostPerRankDomain(effect, options, m) *
+                  modifierRank
+              );
+            }, 0);
+          return effectTotal + effectTotalModifiers;
+        }, 0),
+      [power.effectOptions, selectedEffects, selectedModifierInstances],
     );
 
     const flatCost = useMemo(
