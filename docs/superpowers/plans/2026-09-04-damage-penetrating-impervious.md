@@ -25,8 +25,8 @@ Spec: docs/superpowers/specs/2026-09-04-damage-penetrating-impervious-design.md
 - Add a shared Penetrating rank resolver and validate it before the attack.
 - Resolve the Impervious threshold after a hit, before temporary save consumption, and use the resulting rank for the resistance CD.
 
-## Task 3: Validate, publish, and document [ ]
+## Task 3: Validate, publish, and document [x]
 
 - Run focused/full tests, npm run type, lint, Prettier, build, and git diff --check. [x]
-- Commit with feat(damage): resolve penetrating impervious and push origin/release/general. [ ]
+- Commit with feat(damage): resolve penetrating impervious and push origin/release/general. [x]
 - Update the Obsidian research note, task ledger, index, power-gap ledger, and backlog. [x]
