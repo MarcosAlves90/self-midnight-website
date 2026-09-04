@@ -11,14 +11,16 @@ allocation without duplicating the existing Damage pipeline.
 ## Steps
 
 - [x] Record the source rule, target-rank invariant and non-goals.
-- [ ] Add failing focused tests for per-target rank, miss independence,
+- [x] Add failing focused tests for per-target rank, miss independence,
       resistance/consequence chaining and validation boundaries.
-- [ ] Implement the composition by reusing Split attack and Damage helpers.
-- [ ] Export the public result/request types and add barrel coverage.
-- [ ] Run focused tests and the full verification gate.
-- [ ] Update the Obsidian ledger, commit and push to `origin/release/general`.
+- [x] Implement the composition by reusing Split attack and Damage helpers.
+- [x] Export the public result/request types and add barrel coverage.
+- [x] Run focused tests and the full verification gate.
+- [x] Update the Obsidian ledger, commit and push to `origin/release/general`.
 
 ## Explicit non-goals
 
 Do not add Secondary Effect timing, Homing, Reaction, Multiattack, geometry,
 range, cover, persistence, replay or UI behavior in this slice.
+
+Publication: `73481bb` on `origin/release/general`.
