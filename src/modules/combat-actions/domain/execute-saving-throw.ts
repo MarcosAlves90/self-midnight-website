@@ -11,6 +11,7 @@ import {
   type SavingThrowResolution,
 } from "../../combat-resolution";
 import {
+  assertEncounterActionAllowed,
   consumeEncounterAction,
   validateTurnActionType,
 } from "./consume-encounter-action";
@@ -61,6 +62,11 @@ export function executeSavingThrow(
   session?: SessionState,
 ): SavingThrowExecutionResult {
   validateRequest(request);
+  assertEncounterActionAllowed(
+    request.savingThrow.attackerId,
+    request.actionType,
+    session,
+  );
   const resolution = resolveSavingThrow(request.savingThrow, rollD20);
   const consumed = consumeEncounterAction(
     encounter,

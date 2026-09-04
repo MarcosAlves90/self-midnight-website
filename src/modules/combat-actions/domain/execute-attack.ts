@@ -14,6 +14,7 @@ import {
 import type { D20Roller } from "../../check-resolution";
 import type { SessionState } from "../../session-state";
 import {
+  assertEncounterActionAllowed,
   consumeEncounterAction,
   validateTurnActionType,
 } from "./consume-encounter-action";
@@ -84,6 +85,11 @@ export function executeAttack(
   session?: SessionState,
 ): AttackExecutionResult {
   validateRequest(request);
+  assertEncounterActionAllowed(
+    request.attack.attackerId,
+    request.actionType,
+    session,
+  );
   const targetDefense = request.attack.targetDefense;
   const defenselessMode =
     request.defenselessMode ??

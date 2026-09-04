@@ -32,6 +32,19 @@ function sessionWithHero(): SessionState {
   }).state;
 }
 
+function sessionWithCondition(conditionId: string, label: string): SessionState {
+  return applySessionEvent(createSessionState(), {
+    type: "apply-condition",
+    condition: {
+      id: `${conditionId}-1`,
+      participantId: "hero-1",
+      conditionId,
+      label,
+      components: ["action"],
+    },
+  }).state;
+}
+
 const request: ExtraEffortAttackRequest = {
   extraEffort: {
     participantId: "hero-1",
@@ -134,4 +147,31 @@ describe("executeExtraEffortAttack", () => {
     ).toThrow("standard action has no remaining balance");
     expect(session).toEqual(before);
   });
+
+  it.each([
+    ["tonto", "Tonto", "move", "dazed participant cannot take move or full action"],
+    ["tonto", "Tonto", "full", "dazed participant cannot take move or full action"],
+    ["atordoado", "Atordoado", "standard", "stunned participant cannot take any action"],
+  ] as const)(
+    "applies %s restriction before executing %s",
+    (conditionId, label, actionType, message) => {
+      const session = sessionWithCondition(conditionId, label);
+      const before = structuredClone(session);
+      const roller = vi.fn(() => 20);
+
+      expect(() =>
+        executeExtraEffortAttack(
+          startedEncounter(),
+          session,
+          {
+            ...request,
+            attack: { ...request.attack, actionType },
+          },
+          roller,
+        ),
+      ).toThrow(message);
+      expect(roller).not.toHaveBeenCalled();
+      expect(session).toEqual(before);
+    },
+  );
 });

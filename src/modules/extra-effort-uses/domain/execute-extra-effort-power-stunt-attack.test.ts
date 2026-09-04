@@ -73,6 +73,19 @@ function sessionWithHero(): SessionState {
   }).state;
 }
 
+function sessionWithCondition(conditionId: string, label: string): SessionState {
+  return applySessionEvent(createSessionState(), {
+    type: "apply-condition",
+    condition: {
+      id: `${conditionId}-1`,
+      participantId: "hero-1",
+      conditionId,
+      label,
+      components: ["action"],
+    },
+  }).state;
+}
+
 const request: ExtraEffortPowerStuntAttackRequest = {
   participantId: "hero-1",
   turnKey: "round-1:hero-1",
@@ -168,5 +181,22 @@ describe("executeExtraEffortPowerStuntAttack", () => {
     ).toThrow("extra effort already used this turn");
     expect(roller).not.toHaveBeenCalled();
     expect(first.session).toEqual(before);
+  });
+
+  it("applies Atordoado before exposing the power stunt consumption", () => {
+    const session = sessionWithCondition("atordoado", "Atordoado");
+    const before = structuredClone(session);
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executeExtraEffortPowerStuntAttack(
+        startedEncounter(),
+        session,
+        request,
+        roller,
+      ),
+    ).toThrow("stunned participant cannot take any action");
+    expect(roller).not.toHaveBeenCalled();
+    expect(session).toEqual(before);
   });
 });

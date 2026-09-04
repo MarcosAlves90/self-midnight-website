@@ -71,6 +71,7 @@ export function executeExtraEffortAttack(
     encounter,
     attackRequest,
     rollD20,
+    bonus.session,
   );
 
   return {

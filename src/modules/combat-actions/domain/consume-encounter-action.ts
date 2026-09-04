@@ -42,12 +42,11 @@ export function validateTurnActionType(
   }
 }
 
-export function consumeEncounterAction(
-  encounter: EncounterState,
+export function assertEncounterActionAllowed(
   participantId: string,
   actionType: EncounterActionType,
   session?: SessionState,
-): { encounter: EncounterState; action: EncounterEvent } {
+): void {
   validateEncounterActionType(actionType, "encounter action type is invalid");
   if (session !== undefined) {
     const restriction = getSessionActionRestriction(session, participantId);
@@ -61,6 +60,15 @@ export function consumeEncounterAction(
       throw new Error("dazed participant cannot take move or full action");
     }
   }
+}
+
+export function consumeEncounterAction(
+  encounter: EncounterState,
+  participantId: string,
+  actionType: EncounterActionType,
+  session?: SessionState,
+): { encounter: EncounterState; action: EncounterEvent } {
+  assertEncounterActionAllowed(participantId, actionType, session);
   const action: EncounterEvent = {
     type: "spend-action",
     participantId,

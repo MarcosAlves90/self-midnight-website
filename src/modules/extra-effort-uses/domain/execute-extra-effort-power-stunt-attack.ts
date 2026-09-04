@@ -75,6 +75,7 @@ export function executeExtraEffortPowerStuntAttack(
       power: power.alternative,
     },
     rollD20,
+    power.session,
   );
 
   return {
