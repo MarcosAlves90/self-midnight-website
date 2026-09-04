@@ -16,6 +16,16 @@ const attack: AttackRequest = {
   targetDefense: { label: "Esquiva", value: 15, kind: "defesa" },
 };
 
+const defenselessAttack: AttackRequest = {
+  ...attack,
+  targetDefense: {
+    label: "Esquiva",
+    value: 0,
+    kind: "defesa",
+    defenseless: true,
+  },
+};
+
 function createStartedEncounter(): EncounterState {
   let state = createEncounterState("encounter-1");
   state = applyEncounterEvent(state, {
@@ -43,24 +53,23 @@ describe("attack action execution", () => {
   it.each([
     [15, "hit"],
     [1, "miss"],
-  ] as const)("resolves a %s attack and consumes one declared action", (d20, outcome) => {
-    const encounter = createStartedEncounter();
-    const rollD20 = vi.fn(() => d20);
+  ] as const)(
+    "resolves a %s attack and consumes one declared action",
+    (d20, outcome) => {
+      const encounter = createStartedEncounter();
+      const rollD20 = vi.fn(() => d20);
 
-    const result = executeAttack(
-      encounter,
-      executionRequest(),
-      rollD20,
-    );
+      const result = executeAttack(encounter, executionRequest(), rollD20);
 
-    expect(result.resolution.outcome).toBe(outcome);
-    expect(rollD20).toHaveBeenCalledTimes(1);
-    expect(result.encounter.actionsByParticipant["hero-1"]).toEqual({
-      standard: 0,
-      move: 1,
-      free: 1,
-    });
-  });
+      expect(result.resolution.outcome).toBe(outcome);
+      expect(rollD20).toHaveBeenCalledTimes(1);
+      expect(result.encounter.actionsByParticipant["hero-1"]).toEqual({
+        standard: 0,
+        move: 1,
+        free: 1,
+      });
+    },
+  );
 
   it("consumes the action type explicitly provided by the caller", () => {
     const result = executeAttack(
@@ -130,9 +139,9 @@ describe("attack action execution", () => {
       actionType: "standard",
     }).state;
 
-    expect(() =>
-      executeAttack(spent, executionRequest(), () => 15),
-    ).toThrow("standard action has no remaining balance");
+    expect(() => executeAttack(spent, executionRequest(), () => 15)).toThrow(
+      "standard action has no remaining balance",
+    );
     expect(spent.actionsByParticipant["hero-1"].standard).toBe(0);
   });
 
@@ -144,5 +153,58 @@ describe("attack action execution", () => {
 
     expect(encounter).toEqual(before);
     expect(result.encounter).not.toBe(encounter);
+  });
+
+  it("executes a routine attack against a defenseless target without rolling", () => {
+    const encounter = createStartedEncounter();
+    const rollD20 = vi.fn(() => 1);
+
+    const result = executeAttack(
+      encounter,
+      {
+        attack: defenselessAttack,
+        actionType: "standard",
+        defenselessMode: "routine",
+      },
+      rollD20,
+    );
+
+    expect(rollD20).not.toHaveBeenCalled();
+    expect(result.resolution.check.request.d20).toBe(10);
+    expect(result.defenseless).toMatchObject({
+      mode: "routine",
+      criticalHit: false,
+    });
+    expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+  });
+
+  it("marks the default normal attack against a defenseless target as critical", () => {
+    const result = executeAttack(
+      createStartedEncounter(),
+      { attack: defenselessAttack, actionType: "standard" },
+      () => 10,
+    );
+
+    expect(result.resolution.outcome).toBe("hit");
+    expect(result.defenseless?.criticalHit).toBe(true);
+  });
+
+  it("rejects routine mode for a target without the defenseless marker", () => {
+    const encounter = createStartedEncounter();
+    const rollD20 = vi.fn(() => 10);
+
+    expect(() =>
+      executeAttack(
+        encounter,
+        {
+          attack,
+          actionType: "standard",
+          defenselessMode: "routine",
+        },
+        rollD20,
+      ),
+    ).toThrow("defenseless target");
+    expect(rollD20).not.toHaveBeenCalled();
+    expect(encounter.actionsByParticipant["hero-1"].standard).toBe(1);
   });
 });

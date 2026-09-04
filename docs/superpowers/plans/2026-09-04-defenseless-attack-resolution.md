@@ -9,7 +9,8 @@ Indefesos.
 **Architecture:** `createCharacterDefenseTarget` emite uma marca semântica
 somente quando Aparar/Esquiva foram derivados de `indefeso`. Um resolver novo
 valida essa marca, delega a rolagem normal a `resolveAttack` e usa d20 10 no
-modo rotina.
+modo rotina; `executeAttack` consome a ação depois da resolução e preserva o
+resultado base.
 
 **Spec:** `docs/superpowers/specs/2026-09-04-defenseless-attack-resolution-design.md`
 
@@ -24,6 +25,7 @@ modo rotina.
 - [x] Exigir `defenseless: true` e modo válido.
 - [x] Reutilizar `resolveAttack` com d20 10 na rotina.
 - [x] Marcar somente acertos normais contra Indefeso como críticos.
+- [x] Integrar os modos ao executor de ação preservando o resultado base.
 - [x] Confirmar GREEN nos testes focados: 3 arquivos e 16 testes aprovados.
 
 ## Task 3: Validação e documentação

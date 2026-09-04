@@ -5,8 +5,11 @@ import {
 } from "../../encounter-state";
 import {
   resolveAttack,
+  resolveDefenselessAttack,
   type AttackRequest,
   type AttackResolution,
+  type DefenselessAttackMode,
+  type DefenselessAttackResolution,
 } from "../../combat-resolution";
 import type { D20Roller } from "../../check-resolution";
 import {
@@ -17,11 +20,13 @@ import {
 export interface AttackExecutionRequest {
   attack: AttackRequest;
   actionType: EncounterActionType;
+  defenselessMode?: DefenselessAttackMode;
 }
 
 export interface AttackExecutionResult {
   request: AttackExecutionRequest;
   resolution: AttackResolution;
+  defenseless?: DefenselessAttackResolution;
   encounter: EncounterState;
   action: EncounterEvent;
 }
@@ -31,7 +36,9 @@ function assertOwnProperties(
   fields: readonly string[],
   message: string,
 ): void {
-  if (fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))) {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
     throw new Error(message);
   }
 }
@@ -45,7 +52,20 @@ function validateRequest(request: AttackExecutionRequest): void {
     ["attack", "actionType"],
     "attack execution request fields must be own properties",
   );
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "defenselessMode") &&
+    "defenselessMode" in request
+  ) {
+    throw new Error("attack execution request fields must be own properties");
+  }
   validateTurnActionType(request.actionType, "attack action type is invalid");
+  if (
+    request.defenselessMode !== undefined &&
+    request.defenselessMode !== "routine" &&
+    request.defenselessMode !== "normal"
+  ) {
+    throw new Error("attack defenseless mode is invalid");
+  }
 }
 
 export function executeAttack(
@@ -54,7 +74,19 @@ export function executeAttack(
   rollD20?: D20Roller,
 ): AttackExecutionResult {
   validateRequest(request);
-  const resolution = resolveAttack(request.attack, rollD20);
+  const targetDefense = request.attack.targetDefense;
+  const defenselessMode =
+    request.defenselessMode ??
+    (targetDefense.defenseless === true ? "normal" : undefined);
+  const defenseless =
+    defenselessMode === undefined
+      ? undefined
+      : resolveDefenselessAttack(
+          { attack: request.attack, mode: defenselessMode },
+          rollD20,
+        );
+  const resolution =
+    defenseless?.attack ?? resolveAttack(request.attack, rollD20);
   const consumed = consumeEncounterAction(
     encounter,
     request.attack.attackerId,
@@ -64,6 +96,7 @@ export function executeAttack(
   return {
     request,
     resolution,
+    ...(defenseless === undefined ? {} : { defenseless }),
     encounter: consumed.encounter,
     action: consumed.action,
   };

@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  applyEncounterEvent,
-  createEncounterState,
-} from "../encounter-state";
+import { applyEncounterEvent, createEncounterState } from "../encounter-state";
 import type { EncounterState } from "../encounter-state";
 import {
   convertEncounterAction,
@@ -113,5 +110,31 @@ describe("combat-actions public API", () => {
 
     expect(result.resolution.outcome).toBe("failed");
     expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+  });
+
+  it("exposes routine defenseless attacks through the public API", () => {
+    const result = executeAttack(
+      startedEncounter(),
+      {
+        actionType: "standard",
+        defenselessMode: "routine",
+        attack: {
+          attackerId: "hero-1",
+          targetId: "villain-1",
+          effectId: "strike-1",
+          modifiers: [{ label: "Ataque", value: 2 }],
+          targetDefense: {
+            label: "Esquiva",
+            value: 0,
+            kind: "defesa",
+            defenseless: true,
+          },
+        },
+      },
+      () => 1,
+    );
+
+    expect(result.resolution.check.request.d20).toBe(10);
+    expect(result.defenseless?.mode).toBe("routine");
   });
 });
