@@ -8,7 +8,10 @@ import {
   type MoribundFortitudeCheckResult,
 } from "../../combat-consequences";
 import {
+  executeAfflictionRecoverySave,
   executeProgressiveAfflictionSave,
+  type AfflictionRecoverySaveRequest,
+  type AfflictionRecoverySaveResult,
   type ProgressiveAfflictionSaveRequest,
   type ProgressiveAfflictionSaveResult,
 } from "../../power-uses/domain/execute-power-saving-affliction";
@@ -28,6 +31,10 @@ export interface AdvanceEncounterTurnOptions {
   rollProgressiveAffliction?: (
     request: ProgressiveAfflictionSaveRequest,
   ) => number;
+  afflictionRecoverySaves?: Readonly<
+    Record<string, readonly AfflictionRecoverySaveRequest[]>
+  >;
+  rollAfflictionRecovery?: (request: AfflictionRecoverySaveRequest) => number;
 }
 
 export interface AdvanceEncounterTurnResult {
@@ -38,6 +45,7 @@ export interface AdvanceEncounterTurnResult {
   roundAdvanced: boolean;
   moribundFortitude: readonly MoribundFortitudeCheckResult[];
   progressiveAfflictionSaves: readonly ProgressiveAfflictionSaveResult[];
+  afflictionRecoverySaves: readonly AfflictionRecoverySaveResult[];
 }
 
 function getPendingFatigue(
@@ -89,6 +97,20 @@ function validateOptions(
     typeof options.rollProgressiveAffliction !== "function"
   ) {
     throw new Error("progressive affliction roller must be a function");
+  }
+  if (
+    options.afflictionRecoverySaves !== undefined &&
+    (typeof options.afflictionRecoverySaves !== "object" ||
+      options.afflictionRecoverySaves === null ||
+      Array.isArray(options.afflictionRecoverySaves))
+  ) {
+    throw new Error("affliction recovery schedule must be an object");
+  }
+  if (
+    options.rollAfflictionRecovery !== undefined &&
+    typeof options.rollAfflictionRecovery !== "function"
+  ) {
+    throw new Error("affliction recovery roller must be a function");
   }
 
   for (const [participantId, modifiers] of Object.entries(
@@ -177,6 +199,60 @@ function validateOptions(
       }
     }
   }
+
+  for (const [participantId, requests] of Object.entries(
+    options.afflictionRecoverySaves ?? {},
+  )) {
+    assertNonEmpty(
+      participantId,
+      "affliction recovery scheduled participant id must not be empty",
+    );
+    if (!Array.isArray(requests)) {
+      throw new Error("affliction recovery requests must be a list");
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        encounter.participants,
+        participantId,
+      )
+    ) {
+      throw new Error(
+        "affliction recovery scheduled participant must exist in encounter",
+      );
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(session.participants, participantId)
+    ) {
+      throw new Error(
+        "affliction recovery scheduled participant must exist in session",
+      );
+    }
+    for (const request of requests) {
+      if (typeof request !== "object" || request === null) {
+        throw new Error("affliction recovery request must be an object");
+      }
+      if (request.targetId !== participantId) {
+        throw new Error(
+          "affliction recovery schedule target must match participant key",
+        );
+      }
+      assertNonEmpty(
+        request.actorId,
+        "affliction recovery actor id must not be empty",
+      );
+      assertNonEmpty(
+        request.targetId,
+        "affliction recovery target id must not be empty",
+      );
+      assertNonEmpty(
+        request.effectId,
+        "affliction recovery effect id must not be empty",
+      );
+      if (!Array.isArray(request.modifiers)) {
+        throw new Error("affliction recovery modifiers must be a list");
+      }
+    }
+  }
 }
 
 export function advanceEncounterTurn(
@@ -212,6 +288,24 @@ export function advanceEncounterTurn(
   const roundAdvanced = nextEncounter.round > encounter.round;
   if (roundAdvanced) {
     nextSession = advanceSessionDurations(nextSession);
+  }
+
+  const afflictionRecoverySaves: AfflictionRecoverySaveResult[] = [];
+  if (endingParticipantId !== null) {
+    const rollAfflictionRecovery = options?.rollAfflictionRecovery;
+    for (const request of options?.afflictionRecoverySaves?.[
+      endingParticipantId
+    ] ?? []) {
+      const result = executeAfflictionRecoverySave(
+        nextSession,
+        request,
+        rollAfflictionRecovery === undefined
+          ? undefined
+          : () => rollAfflictionRecovery(request),
+      );
+      nextSession = result.session;
+      afflictionRecoverySaves.push(result);
+    }
   }
 
   const progressiveAfflictionSaves: ProgressiveAfflictionSaveResult[] = [];
@@ -255,5 +349,6 @@ export function advanceEncounterTurn(
     roundAdvanced,
     moribundFortitude,
     progressiveAfflictionSaves,
+    afflictionRecoverySaves,
   };
 }

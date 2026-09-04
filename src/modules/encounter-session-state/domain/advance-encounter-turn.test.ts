@@ -5,7 +5,10 @@ import {
   createEncounterState,
 } from "../../encounter-state";
 import type { Effect, Power } from "../../powers";
-import type { ProgressiveAfflictionSaveRequest } from "../../power-uses/domain/execute-power-saving-affliction";
+import type {
+  AfflictionRecoverySaveRequest,
+  ProgressiveAfflictionSaveRequest,
+} from "../../power-uses/domain/execute-power-saving-affliction";
 import { applySessionEvent, createSessionState } from "../../session-state";
 import { advanceEncounterTurn } from "./advance-encounter-turn";
 
@@ -48,6 +51,13 @@ const progressivePower: Power = {
       aflicaoGrau3: "incapacitado",
     },
   },
+};
+
+const recoveryPower: Power = {
+  ...progressivePower,
+  id: "recovery-power",
+  name: "Laço recuperável",
+  modifiers: [],
 };
 
 function createStartedEncounter() {
@@ -131,6 +141,31 @@ function progressiveAfflictionRequest(): ProgressiveAfflictionSaveRequest {
     modifiers: [],
     conditionInstanceIdPrefix: "turn-maintenance",
   };
+}
+
+function afflictionRecoveryRequest(): AfflictionRecoverySaveRequest {
+  return {
+    power: recoveryPower,
+    actorId: "bob",
+    targetId: "alice",
+    effectId: "aflicao",
+    modifiers: [],
+  };
+}
+
+function createSessionWithRecoveryAffliction(targetId = "alice") {
+  return applySessionEvent(createSessionState(), {
+    type: "apply-condition",
+    condition: {
+      id: `recovery-${targetId}-degree-1`,
+      participantId: targetId,
+      conditionId: "tonto",
+      label: "Tonto",
+      components: ["condition"],
+      source: "power:recovery-power:effect:aflicao",
+      stage: 1,
+    },
+  }).state;
 }
 
 describe("advanceEncounterTurn", () => {
@@ -354,6 +389,73 @@ describe("advanceEncounterTurn", () => {
         },
       }),
     ).toThrow("progressive schedule target must match participant key");
+    expect(encounter).toEqual(before);
+  });
+
+  it("runs normal Affliction recovery when the scheduled target ends its turn", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithRecoveryAffliction();
+    const recoveryRoller = vi.fn(() => 15);
+    const options = {
+      afflictionRecoverySaves: {
+        alice: [afflictionRecoveryRequest()],
+      },
+      rollAfflictionRecovery: recoveryRoller,
+    };
+
+    const result = advanceEncounterTurn(encounter, session, options);
+
+    expect(result.activeParticipantId).toBe("bob");
+    expect(result.afflictionRecoverySaves).toHaveLength(1);
+    expect(result.afflictionRecoverySaves[0].status).toBe("ended");
+    expect(recoveryRoller).toHaveBeenCalledWith(afflictionRecoveryRequest());
+    expect(result.session.participants.alice.conditions).toEqual([]);
+  });
+
+  it("does not run recovery scheduled for the participant starting the turn", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithRecoveryAffliction("bob");
+    const recoveryRoller = vi.fn(() => 15);
+
+    const result = advanceEncounterTurn(encounter, session, {
+      afflictionRecoverySaves: {
+        bob: [{ ...afflictionRecoveryRequest(), targetId: "bob" }],
+      },
+      rollAfflictionRecovery: recoveryRoller,
+    });
+
+    expect(result.afflictionRecoverySaves).toEqual([]);
+    expect(recoveryRoller).not.toHaveBeenCalled();
+    expect(result.session.participants.bob.conditions).toHaveLength(1);
+  });
+
+  it("does not spend encounter actions for scheduled recovery", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithRecoveryAffliction();
+    const actionBudgets = structuredClone(encounter.actionsByParticipant);
+
+    const result = advanceEncounterTurn(encounter, session, {
+      afflictionRecoverySaves: {
+        alice: [afflictionRecoveryRequest()],
+      },
+      rollAfflictionRecovery: () => 15,
+    });
+
+    expect(result.encounter.actionsByParticipant).toEqual(actionBudgets);
+  });
+
+  it("rejects a recovery request whose target key does not match", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithRecoveryAffliction();
+    const before = structuredClone(encounter);
+
+    expect(() =>
+      advanceEncounterTurn(encounter, session, {
+        afflictionRecoverySaves: {
+          alice: [{ ...afflictionRecoveryRequest(), targetId: "bob" }],
+        },
+      }),
+    ).toThrow("affliction recovery schedule target must match participant key");
     expect(encounter).toEqual(before);
   });
 });
