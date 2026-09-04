@@ -17,6 +17,10 @@ function startedEncounter(): EncounterState {
     type: "add-participant",
     participant: { id: "hero-1", label: "Herói", initiative: 10 },
   }).state;
+  state = applyEncounterEvent(state, {
+    type: "add-participant",
+    participant: { id: "villain-1", label: "Vilão", initiative: 5 },
+  }).state;
   return applyEncounterEvent(state, { type: "start-encounter" }).state;
 }
 
@@ -34,6 +38,58 @@ function stunnedSession() {
 }
 
 describe("encounter action consumption", () => {
+  const reactionTrigger = { id: "attack-1", kind: "targeted" };
+
+  it("requires an explicit trigger without spending a slot", () => {
+    const result = consumeEncounterAction(
+      startedEncounter(),
+      "villain-1",
+      "reaction",
+      undefined,
+      reactionTrigger,
+    );
+
+    expect(result.action).toEqual({
+      type: "spend-action",
+      participantId: "villain-1",
+      actionType: "reaction",
+      reactionTrigger,
+    });
+    expect(result.encounter.actionsByParticipant["villain-1"]).toEqual({
+      standard: 1,
+      move: 1,
+      free: 1,
+    });
+  });
+
+  it.each([
+    ["missing trigger", undefined],
+    ["empty trigger id", { id: "", kind: "targeted" }],
+    ["empty trigger kind", { id: "attack-1", kind: "" }],
+  ] as const)("rejects reaction with %s", (_label, trigger) => {
+    expect(() =>
+      consumeEncounterAction(
+        startedEncounter(),
+        "villain-1",
+        "reaction",
+        undefined,
+        trigger,
+      ),
+    ).toThrow();
+  });
+
+  it("rejects a trigger attached to a non-reaction action", () => {
+    expect(() =>
+      consumeEncounterAction(
+        startedEncounter(),
+        "hero-1",
+        "standard",
+        undefined,
+        reactionTrigger,
+      ),
+    ).toThrow("reaction trigger is only valid for reaction actions");
+  });
+
   it.each(["standard", "move", "full", "free", "reaction"] as const)(
     "rejects %s for an Atordoado participant before changing the encounter",
     (actionType: EncounterActionType) => {
@@ -46,6 +102,7 @@ describe("encounter action consumption", () => {
           "hero-1",
           actionType,
           stunnedSession(),
+          actionType === "reaction" ? reactionTrigger : undefined,
         ),
       ).toThrow("stunned participant cannot take any action");
       expect(encounter).toEqual(before);

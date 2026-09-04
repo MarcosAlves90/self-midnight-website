@@ -3,6 +3,7 @@ import type { SessionState } from "../../session-state";
 import type {
   EncounterActionType,
   EncounterEvent,
+  EncounterReactionTrigger,
   EncounterState,
 } from "../../encounter-state";
 import {
@@ -13,12 +14,13 @@ import {
 import {
   assertEncounterActionAllowed,
   consumeEncounterAction,
-  validateTurnActionType,
+  validateEncounterActionType,
 } from "./consume-encounter-action";
 
 export interface SavingThrowExecutionRequest {
   savingThrow: SavingThrowRequest;
   actionType: EncounterActionType;
+  reactionTrigger?: EncounterReactionTrigger;
 }
 
 export interface SavingThrowExecutionResult {
@@ -49,10 +51,18 @@ function validateRequest(request: SavingThrowExecutionRequest): void {
     ["savingThrow", "actionType"],
     "saving throw execution request fields must be own properties",
   );
-  validateTurnActionType(
+  validateEncounterActionType(
     request.actionType,
     "saving throw action type is invalid",
   );
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "reactionTrigger") &&
+    "reactionTrigger" in request
+  ) {
+    throw new Error(
+      "saving throw execution request fields must be own properties",
+    );
+  }
 }
 
 export function executeSavingThrow(
@@ -66,6 +76,7 @@ export function executeSavingThrow(
     request.savingThrow.attackerId,
     request.actionType,
     session,
+    request.reactionTrigger,
   );
   const resolution = resolveSavingThrow(request.savingThrow, rollD20);
   const consumed = consumeEncounterAction(
@@ -73,6 +84,7 @@ export function executeSavingThrow(
     request.savingThrow.attackerId,
     request.actionType,
     session,
+    request.reactionTrigger,
   );
 
   return {

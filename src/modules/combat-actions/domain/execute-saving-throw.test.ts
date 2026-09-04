@@ -166,10 +166,55 @@ describe("saving throw action execution", () => {
     expect(() =>
       executeSavingThrow(
         createStartedEncounter(),
-        executionRequest({ actionType: "reaction" as "standard" }),
+        executionRequest({ actionType: "invalid" as "standard" }),
         rollD20,
       ),
     ).toThrow("saving throw action type is invalid");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("executes a contextual reaction outside the active turn without spending a slot", () => {
+    const rollD20 = vi.fn(() => 15);
+
+    const result = executeSavingThrow(
+      createStartedEncounter(),
+      executionRequest({
+        actionType: "reaction",
+        reactionTrigger: { id: "attack-1", kind: "targeted" },
+        savingThrow: {
+          ...savingThrow,
+          attackerId: "villain-1",
+          targetId: "hero-1",
+        },
+      }),
+      rollD20,
+    );
+
+    expect(result.resolution.outcome).toBe("resisted");
+    expect(result.action).toEqual({
+      type: "spend-action",
+      participantId: "villain-1",
+      actionType: "reaction",
+      reactionTrigger: { id: "attack-1", kind: "targeted" },
+    });
+    expect(result.encounter.actionsByParticipant["villain-1"]).toEqual({
+      standard: 1,
+      move: 1,
+      free: 1,
+    });
+    expect(rollD20).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a reaction without a trigger before rolling", () => {
+    const rollD20 = vi.fn(() => 15);
+
+    expect(() =>
+      executeSavingThrow(
+        createStartedEncounter(),
+        executionRequest({ actionType: "reaction" }),
+        rollD20,
+      ),
+    ).toThrow("reaction trigger is required");
     expect(rollD20).not.toHaveBeenCalled();
   });
 

@@ -141,6 +141,30 @@ describe("power attack use", () => {
     expect(rollD20).not.toHaveBeenCalled();
   });
 
+  it("forwards a contextual reaction outside the active turn", () => {
+    const result = executePowerAttack(
+      createStartedEncounter(),
+      useRequest({
+        actorId: "villain-1",
+        targetId: "hero-1",
+        rule: {
+          effectId: "strike-1",
+          actionType: "reaction",
+          reactionTrigger: { id: "attack-1", kind: "targeted" },
+        },
+      }),
+      () => 15,
+    );
+
+    expect(result.execution.resolution.outcome).toBe("hit");
+    expect(result.execution.action).toEqual({
+      type: "spend-action",
+      participantId: "villain-1",
+      actionType: "reaction",
+      reactionTrigger: { id: "attack-1", kind: "targeted" },
+    });
+  });
+
   it("preserves the power and use request without mutation", () => {
     const request = useRequest();
     const beforePower = structuredClone(power);

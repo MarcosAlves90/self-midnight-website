@@ -605,6 +605,7 @@ describe("encounter state", () => {
       type: "spend-action",
       participantId: "bob",
       actionType: "reaction",
+      reactionTrigger: { id: "attack-1", kind: "targeted" },
     } as unknown as EncounterEvent;
 
     const result = apply(state, event);
@@ -618,6 +619,7 @@ describe("encounter state", () => {
       type: "spend-action",
       participantId: "bob",
       actionType: "reaction",
+      reactionTrigger: { id: "attack-1", kind: "targeted" },
     });
 
     expect(() =>

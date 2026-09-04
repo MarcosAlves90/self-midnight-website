@@ -1,6 +1,7 @@
 import {
   applyEncounterEvent,
   type EncounterActionType,
+  type EncounterReactionTrigger,
   type EncounterEvent,
   type EncounterState,
 } from "../../encounter-state";
@@ -8,6 +9,7 @@ import {
   getSessionActionRestriction,
   type SessionState,
 } from "../../session-state";
+import { validateEncounterReactionTrigger } from "../../encounter-state";
 
 const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
@@ -46,8 +48,17 @@ export function assertEncounterActionAllowed(
   participantId: string,
   actionType: EncounterActionType,
   session?: SessionState,
+  reactionTrigger?: EncounterReactionTrigger,
 ): void {
   validateEncounterActionType(actionType, "encounter action type is invalid");
+  if (actionType === "reaction") {
+    if (reactionTrigger === undefined) {
+      throw new Error("reaction trigger is required");
+    }
+    validateEncounterReactionTrigger(reactionTrigger);
+  } else if (reactionTrigger !== undefined) {
+    throw new Error("reaction trigger is only valid for reaction actions");
+  }
   if (session !== undefined) {
     const restriction = getSessionActionRestriction(session, participantId);
     if (restriction === "stunned") {
@@ -67,12 +78,19 @@ export function consumeEncounterAction(
   participantId: string,
   actionType: EncounterActionType,
   session?: SessionState,
+  reactionTrigger?: EncounterReactionTrigger,
 ): { encounter: EncounterState; action: EncounterEvent } {
-  assertEncounterActionAllowed(participantId, actionType, session);
+  assertEncounterActionAllowed(
+    participantId,
+    actionType,
+    session,
+    reactionTrigger,
+  );
   const action: EncounterEvent = {
     type: "spend-action",
     participantId,
     actionType,
+    ...(reactionTrigger === undefined ? {} : { reactionTrigger }),
   };
   const applied = applyEncounterEvent(encounter, action);
   return { encounter: applied.state, action };

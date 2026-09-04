@@ -1,6 +1,7 @@
 import type { D20Roller } from "../../check-resolution";
 import type {
   EncounterActionType,
+  EncounterReactionTrigger,
   EncounterState,
 } from "../../encounter-state";
 import {
@@ -24,6 +25,7 @@ export interface PowerSavingThrowRule {
   effectId: string;
   actionType: EncounterActionType;
   save: SavingThrowKind;
+  reactionTrigger?: EncounterReactionTrigger;
 }
 
 export interface PowerSavingThrowUseRequest {
@@ -94,6 +96,14 @@ function validateRequest(request: PowerSavingThrowUseRequest): void {
     ["effectId", "actionType", "save"],
     "power saving throw rule fields must be own properties",
   );
+  if (
+    !Object.prototype.hasOwnProperty.call(request.rule, "reactionTrigger") &&
+    "reactionTrigger" in request.rule
+  ) {
+    throw new Error(
+      "power saving throw rule fields must be own properties",
+    );
+  }
   assertNonEmpty(request.rule.effectId, "power effect id must not be empty");
 }
 
@@ -117,7 +127,13 @@ export function executePowerSavingThrow(
   };
   const execution = executeSavingThrow(
     encounter,
-    { savingThrow, actionType: request.rule.actionType },
+    {
+      savingThrow,
+      actionType: request.rule.actionType,
+      ...(request.rule.reactionTrigger === undefined
+        ? {}
+        : { reactionTrigger: request.rule.reactionTrigger }),
+    },
     rollD20,
     session,
   );

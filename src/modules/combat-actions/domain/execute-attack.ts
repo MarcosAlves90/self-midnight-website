@@ -1,6 +1,7 @@
 import {
   type EncounterActionType,
   type EncounterEvent,
+  type EncounterReactionTrigger,
   type EncounterState,
 } from "../../encounter-state";
 import {
@@ -16,13 +17,14 @@ import type { SessionState } from "../../session-state";
 import {
   assertEncounterActionAllowed,
   consumeEncounterAction,
-  validateTurnActionType,
+  validateEncounterActionType,
 } from "./consume-encounter-action";
 
 export interface AttackExecutionRequest {
   attack: AttackRequest;
   actionType: EncounterActionType;
   defenselessMode?: DefenselessAttackMode;
+  reactionTrigger?: EncounterReactionTrigger;
 }
 
 export interface AttackExecutionResult {
@@ -61,13 +63,19 @@ function validateRequest(request: AttackExecutionRequest): void {
   ) {
     throw new Error("attack execution request fields must be own properties");
   }
-  validateTurnActionType(request.actionType, "attack action type is invalid");
+  validateEncounterActionType(request.actionType, "attack action type is invalid");
   if (
     request.defenselessMode !== undefined &&
     request.defenselessMode !== "routine" &&
     request.defenselessMode !== "normal"
   ) {
     throw new Error("attack defenseless mode is invalid");
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "reactionTrigger") &&
+    "reactionTrigger" in request
+  ) {
+    throw new Error("attack execution request fields must be own properties");
   }
 }
 
@@ -89,6 +97,7 @@ export function executeAttack(
     request.attack.attackerId,
     request.actionType,
     session,
+    request.reactionTrigger,
   );
   const targetDefense = request.attack.targetDefense;
   const defenselessMode =
@@ -111,6 +120,7 @@ export function executeAttack(
     request.attack.attackerId,
     request.actionType,
     session,
+    request.reactionTrigger,
   );
 
   return {

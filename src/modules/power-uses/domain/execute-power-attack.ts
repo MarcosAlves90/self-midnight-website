@@ -10,6 +10,7 @@ import type {
 import type { D20Roller } from "../../check-resolution";
 import type {
   EncounterActionType,
+  EncounterReactionTrigger,
   EncounterState,
 } from "../../encounter-state";
 import {
@@ -24,6 +25,7 @@ export interface PowerAttackRule {
   effectId: string;
   actionType: EncounterActionType;
   defenselessMode?: DefenselessAttackMode;
+  reactionTrigger?: EncounterReactionTrigger;
 }
 
 export interface PowerAttackUseRequest {
@@ -86,6 +88,12 @@ function validateRequest(request: PowerAttackUseRequest): void {
   ) {
     throw new Error("power attack rule fields must be own properties");
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(request.rule, "reactionTrigger") &&
+    "reactionTrigger" in request.rule
+  ) {
+    throw new Error("power attack rule fields must be own properties");
+  }
   assertNonEmpty(request.rule.effectId, "power effect id must not be empty");
   if (
     request.rule.defenselessMode !== undefined &&
@@ -120,6 +128,9 @@ export function executePowerAttack(
       ...(request.rule.defenselessMode === undefined
         ? {}
         : { defenselessMode: request.rule.defenselessMode }),
+      ...(request.rule.reactionTrigger === undefined
+        ? {}
+        : { reactionTrigger: request.rule.reactionTrigger }),
     },
     rollD20,
     session,

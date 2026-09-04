@@ -12,6 +12,11 @@ export type EncounterActionType =
   | "free"
   | "reaction";
 
+export interface EncounterReactionTrigger {
+  id: string;
+  kind: string;
+}
+
 export type EncounterActionConversion = {
   from: "standard";
   to: "move";
@@ -50,6 +55,7 @@ export type EncounterEvent =
       type: "spend-action";
       participantId: string;
       actionType: EncounterActionType;
+      reactionTrigger?: EncounterReactionTrigger;
     }
   | {
       type: "record-cure-use";

@@ -4,6 +4,7 @@ import type {
   EncounterEvent,
   EncounterActionType,
   EncounterParticipant,
+  EncounterReactionTrigger,
   EncounterState,
 } from "./types";
 
@@ -30,6 +31,40 @@ function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error(message);
   }
+}
+
+function assertOwnProperties(
+  value: object,
+  fields: readonly string[],
+  message: string,
+): void {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
+    throw new Error(message);
+  }
+}
+
+export function validateEncounterReactionTrigger(
+  trigger: unknown,
+): asserts trigger is EncounterReactionTrigger {
+  if (typeof trigger !== "object" || trigger === null) {
+    throw new Error("reaction trigger must be an object");
+  }
+  const candidate = trigger as Record<string, unknown>;
+  assertOwnProperties(
+    candidate,
+    ["id", "kind"],
+    "reaction trigger fields must be own properties",
+  );
+  assertNonEmpty(
+    candidate.id,
+    "reaction trigger id must be a non-empty string",
+  );
+  assertNonEmpty(
+    candidate.kind,
+    "reaction trigger kind must be a non-empty string",
+  );
 }
 
 function assertInteger(value: unknown, message: string): void {
@@ -456,7 +491,14 @@ export function applyEncounterEvent(
         throw new Error("participant was not found");
       }
       if (event.actionType === "reaction") {
+        if (event.reactionTrigger === undefined) {
+          throw new Error("reaction trigger is required");
+        }
+        validateEncounterReactionTrigger(event.reactionTrigger);
         return { state, changed: false };
+      }
+      if (event.reactionTrigger !== undefined) {
+        throw new Error("reaction trigger is only valid for reaction actions");
       }
       if (state.activeParticipantId !== event.participantId) {
         throw new Error("only the active participant can spend an action");

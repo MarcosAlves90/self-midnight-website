@@ -150,6 +150,31 @@ describe("power saving throw use", () => {
     expect(rollD20).not.toHaveBeenCalled();
   });
 
+  it("forwards a contextual reaction outside the active turn", () => {
+    const result = executePowerSavingThrow(
+      createStartedEncounter(),
+      useRequest({
+        actorId: "villain-1",
+        targetId: "hero-1",
+        rule: {
+          effectId: "stun-1",
+          actionType: "reaction",
+          reactionTrigger: { id: "attack-1", kind: "targeted" },
+          save: "fortitude",
+        },
+      }),
+      () => 15,
+    );
+
+    expect(result.execution.resolution.outcome).toBe("resisted");
+    expect(result.execution.action).toEqual({
+      type: "spend-action",
+      participantId: "villain-1",
+      actionType: "reaction",
+      reactionTrigger: { id: "attack-1", kind: "targeted" },
+    });
+  });
+
   it("preserves the power and use request without mutation", () => {
     const request = useRequest();
     const beforePower = structuredClone(power);
