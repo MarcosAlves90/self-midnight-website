@@ -50,6 +50,7 @@ const RESURRECTION_DIFFICULTY = {
 };
 const DAMAGE_RESISTANCE_SOURCE = "damage-resistance";
 const RESURRECTION_MODIFIER_ID = "ressurreicao";
+const PERSISTENT_MODIFIER_ID = "persistente";
 const STABILIZE_MODIFIER_ID = "estabilizar";
 const DAMAGE_CONDITION_ORDER = [
   "moribundo",
@@ -445,6 +446,7 @@ function hasParticipant(session: SessionState, participantId: string): boolean {
 function getDamageConditions(
   session: SessionState,
   participantId: string,
+  allowIncurable = false,
 ): readonly ConditionInstance[] {
   const conditions = session.participants[participantId]?.conditions ?? [];
   return [...conditions]
@@ -453,6 +455,7 @@ function getDamageConditions(
         condition.conditionId as DamageConditionId,
       ),
     )
+    .filter((condition) => allowIncurable || condition.incurable !== true)
     .filter((condition) => condition.conditionId !== "morto")
     .sort(
       (left, right) =>
@@ -528,9 +531,12 @@ function isDamageResistancePenalty(modifier: TemporaryModifier): boolean {
 function getDamageResistancePenalties(
   session: SessionState,
   participantId: string,
+  allowIncurable = false,
 ): readonly TemporaryModifier[] {
   return (session.participants[participantId]?.temporaryModifiers ?? []).filter(
-    isDamageResistancePenalty,
+    (modifier) =>
+      isDamageResistancePenalty(modifier) &&
+      (allowIncurable || modifier.incurable !== true),
   );
 }
 
@@ -538,10 +544,12 @@ function hasRecoverableDamage(
   session: SessionState,
   participantId: string,
   includeFatigue: boolean,
+  allowIncurable = false,
 ): boolean {
   return (
-    getDamageConditions(session, participantId).length > 0 ||
-    getDamageResistancePenalties(session, participantId).length > 0 ||
+    getDamageConditions(session, participantId, allowIncurable).length > 0 ||
+    getDamageResistancePenalties(session, participantId, allowIncurable)
+      .length > 0 ||
     (includeFatigue && getFatigueConditions(session, participantId).length > 0)
   );
 }
@@ -629,13 +637,18 @@ function recoverCureTarget(
   degree: number,
   includeFatigue: boolean,
   sourceState: SessionState = state,
+  allowIncurable = false,
 ): CureRecoveryResult {
   let remaining = degree;
   let nextSession = state;
   const events: SessionEvent[] = [];
   const recoveredConditions: ConditionInstance[] = [];
   let healed = 0;
-  const damageConditions = getDamageConditions(sourceState, targetId);
+  const damageConditions = getDamageConditions(
+    sourceState,
+    targetId,
+    allowIncurable,
+  );
   for (const condition of damageConditions) {
     if (remaining <= 0) break;
     const event = removeConditionEvent(condition);
@@ -649,7 +662,11 @@ function recoverCureTarget(
   }
 
   if (remaining > 0) {
-    const penalties = getDamageResistancePenalties(sourceState, targetId);
+    const penalties = getDamageResistancePenalties(
+      sourceState,
+      targetId,
+      allowIncurable,
+    );
     for (const modifier of penalties) {
       if (remaining <= 0) break;
       const event = removeModifierEvent(modifier);
@@ -816,6 +833,11 @@ function executePowerCureInternal(
     request.rule.effectId,
     EMPATHETIC_MODIFIER_ID,
   );
+  const persistent = hasPowerModifier(
+    request.power,
+    request.rule.effectId,
+    PERSISTENT_MODIFIER_ID,
+  );
   if (resurrection && empathetic) {
     throw new Error("power cure empathetic combination is unsupported");
   }
@@ -831,6 +853,9 @@ function executePowerCureInternal(
   if (deadCondition !== undefined) {
     if (!resurrection) {
       throw new Error("power cure requires ressurreicao to restore morto");
+    }
+    if (deadCondition.incurable === true && !persistent) {
+      throw new Error("power cure requires persistente for incurable damage");
     }
     if (request.minutesSinceDeath === undefined) {
       throw new Error("resurrection minutes since death are required");
@@ -854,7 +879,9 @@ function executePowerCureInternal(
   }
   const energizing = hasEnergizingExtra(request.power, request.rule.effectId);
   const includeFatigue = energizing && request.actorId !== request.targetId;
-  if (!hasRecoverableDamage(session, request.targetId, includeFatigue)) {
+  if (
+    !hasRecoverableDamage(session, request.targetId, includeFatigue, persistent)
+  ) {
     throw new Error("power cure target has no recoverable damage");
   }
 
@@ -894,6 +921,8 @@ function executePowerCureInternal(
     request.targetId,
     resolution.degree,
     includeFatigue,
+    session,
+    persistent,
   );
   let nextSession = recovered.state;
   const events: SessionEvent[] = [...recovered.events];
@@ -1238,11 +1267,17 @@ export function executePowerCureArea(
   }
 
   const energizing = hasEnergizingExtra(request.power, request.rule.effectId);
+  const persistent = hasPowerModifier(
+    request.power,
+    request.rule.effectId,
+    PERSISTENT_MODIFIER_ID,
+  );
   const hasRecoverableTarget = request.targetIds.some((targetId) =>
     hasRecoverableDamage(
       session,
       targetId,
       energizing && request.actorId !== targetId,
+      persistent,
     ),
   );
   if (!hasRecoverableTarget) {
@@ -1298,6 +1333,7 @@ export function executePowerCureArea(
       resolution.degree,
       energizing && request.actorId !== targetId,
       session,
+      persistent,
     );
     nextSession = recovered.state;
     healedByTarget[targetId] = recovered.healed;
@@ -1415,11 +1451,17 @@ export function executePowerCureAtDistance(
     throw new Error("power cure at distance does not support morto targets");
   }
   const energizing = hasEnergizingExtra(request.power, request.rule.effectId);
+  const persistent = hasPowerModifier(
+    request.power,
+    request.rule.effectId,
+    PERSISTENT_MODIFIER_ID,
+  );
   if (
     !hasRecoverableDamage(
       session,
       request.targetId,
       energizing && request.actorId !== request.targetId,
+      persistent,
     )
   ) {
     throw new Error("power cure at distance target has no recoverable damage");

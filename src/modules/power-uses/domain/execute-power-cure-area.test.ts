@@ -28,6 +28,20 @@ const area: ModifierInstance = {
   },
 };
 
+const persistent: ModifierInstance = {
+  id: "modifier-persistent-1",
+  modifierId: "persistente",
+  modifier: {
+    id: "persistente",
+    name: "Persistente",
+    type: "extra",
+    costPerRank: 1,
+    isFlat: true,
+    appliesTo: ["cura"],
+    description: "Permite remover efeitos Incuráveis.",
+  },
+};
+
 const energizante: ModifierInstance = {
   id: "modifier-energizante-1",
   modifierId: "energizante",
@@ -80,6 +94,11 @@ const energizingAreaPower: Power = {
   id: "power-cure-area-energizing-1",
   modifiers: [area, energizante],
 };
+const persistentAreaPower: Power = {
+  ...curePower,
+  id: "power-cure-area-persistent-1",
+  modifiers: [area, persistent],
+};
 const empatheticAreaPower: Power = {
   ...curePower,
   id: "power-cure-area-empathetic-1",
@@ -107,6 +126,7 @@ function applyCondition(
   participantId: string,
   conditionId: string,
   label: string,
+  incurable = false,
 ): SessionState {
   return applySessionEvent(state, {
     type: "apply-condition",
@@ -116,6 +136,7 @@ function applyCondition(
       conditionId,
       label,
       components: ["condition"],
+      ...(incurable ? { incurable: true } : {}),
     },
   }).state;
 }
@@ -243,6 +264,45 @@ describe("executePowerCureArea", () => {
     expect(result.healed).toBe(0);
     expect(result.session).toEqual(before);
     expect(result.events).toHaveLength(0);
+  });
+
+  it("requires Persistent to recover an Incurable target in Area", () => {
+    const session = applyCondition(
+      applyCondition(
+        createSessionState(),
+        "actor-condition-1",
+        "hero-1",
+        "alerta",
+        "Alerta",
+      ),
+      "incurable-target-1",
+      "hero-2",
+      "abatido",
+      "Abatido",
+      true,
+    );
+    const encounter = createStartedEncounter();
+    const rollD20 = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerCureArea(
+        encounter,
+        session,
+        request(curePower, ["hero-2"]),
+        rollD20,
+      ),
+    ).toThrow("power cure area targets have no recoverable damage");
+    expect(rollD20).not.toHaveBeenCalled();
+
+    const result = executePowerCureArea(
+      encounter,
+      session,
+      request(persistentAreaPower, ["hero-2"]),
+      () => 20,
+    );
+
+    expect(result.healedByTarget).toEqual({ "hero-2": 1 });
+    expect(result.session.participants["hero-2"].conditions).toEqual([]);
   });
 
   it("applies Energizante backlash per target without curing fatigue added during the same use", () => {

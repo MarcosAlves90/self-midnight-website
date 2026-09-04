@@ -17,6 +17,7 @@ export {
   DAMAGE_RESISTANCE_SOURCE,
 } from "./domain/apply-damage-resistance-consequences";
 export type {
+  DamageResistanceConsequenceOptions,
   DamageResistanceConsequenceResult,
 } from "./domain/apply-damage-resistance-consequences";
 export {

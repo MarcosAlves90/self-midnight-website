@@ -65,6 +65,25 @@ const energizingCurePower: Power = {
   modifiers: [energizante],
 };
 
+const persistent: ModifierInstance = {
+  id: "modifier-persistent-1",
+  modifierId: "persistente",
+  modifier: {
+    id: "persistente",
+    name: "Persistente",
+    type: "extra",
+    costPerRank: 1,
+    isFlat: true,
+    appliesTo: ["cura"],
+    description: "Permite remover efeitos Incuráveis.",
+  },
+};
+
+const persistentCurePower: Power = {
+  ...curePower,
+  modifiers: [persistent],
+};
+
 const ressurreicao: ModifierInstance = {
   id: "modifier-ressurreicao-1",
   modifierId: "ressurreicao",
@@ -120,6 +139,7 @@ function applyCondition(
       | { kind: "until-recovery" }
       | { kind: "turns"; remaining: number }
       | { kind: "permanent" };
+    incurable?: boolean;
   },
 ): SessionState {
   return applySessionEvent(state, {
@@ -238,6 +258,23 @@ function sessionWithDead(): SessionState {
   });
 }
 
+function sessionWithIncurableDead(): SessionState {
+  let session = applyCondition(createSessionState(), {
+    id: "actor-condition-1",
+    participantId: "hero-1",
+    conditionId: "alerta",
+    label: "Alerta",
+  });
+  return applyCondition(session, {
+    id: "dead-1",
+    participantId: "hero-2",
+    conditionId: "morto",
+    label: "Morto",
+    incurable: true,
+    duration: { kind: "permanent" },
+  });
+}
+
 describe("executePowerCure", () => {
   it("rejects a dead target without the Ressurreição extra", () => {
     const rollD20 = vi.fn(() => 20);
@@ -312,6 +349,43 @@ describe("executePowerCure", () => {
         label: "Incapacitado",
         duration: { kind: "until-recovery" },
       },
+    ]);
+  });
+
+  it("requires Persistent to restore an Incurable dead target", () => {
+    const resurrectionRequest = {
+      ...request,
+      power: resurrectionCurePower,
+      minutesSinceDeath: 4,
+    };
+    const rollD20 = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerCure(
+        createStartedEncounter(),
+        sessionWithIncurableDead(),
+        resurrectionRequest,
+        rollD20,
+      ),
+    ).toThrow("power cure requires persistente for incurable damage");
+    expect(rollD20).not.toHaveBeenCalled();
+
+    const result = executePowerCure(
+      createStartedEncounter(),
+      sessionWithIncurableDead(),
+      {
+        ...resurrectionRequest,
+        power: {
+          ...resurrectionCurePower,
+          modifiers: [ressurreicao, persistent],
+        },
+      },
+      () => 15,
+    );
+
+    expect(result.resurrection?.status).toBe("restored");
+    expect(result.session.participants["hero-2"].conditions).toMatchObject([
+      expect.objectContaining({ conditionId: "incapacitado", incurable: true }),
     ]);
   });
 
@@ -566,5 +640,55 @@ describe("executePowerCure", () => {
     executePowerCure(encounter, session, request, () => 5);
 
     expect({ encounter, session, request }).toEqual(before);
+  });
+
+  it("does not recover an Incurable damage condition without Persistent", () => {
+    const rollD20 = vi.fn(() => 20);
+    let session = applyCondition(createSessionState(), {
+      id: "incurable-dazed-1",
+      participantId: "hero-2",
+      conditionId: "tonto",
+      label: "Tonto",
+      incurable: true,
+    });
+    session = applyCondition(session, {
+      id: "actor-condition-1",
+      participantId: "hero-1",
+      conditionId: "alerta",
+      label: "Alerta",
+    });
+    const encounter = createStartedEncounter();
+
+    expect(() =>
+      executePowerCure(encounter, session, request, rollD20),
+    ).toThrow("power cure target has no recoverable damage");
+    expect(rollD20).not.toHaveBeenCalled();
+    expect(encounter.actionsByParticipant["hero-1"].standard).toBe(1);
+  });
+
+  it("recovers an Incurable damage condition with Persistent", () => {
+    let session = applyCondition(createSessionState(), {
+      id: "incurable-dazed-1",
+      participantId: "hero-2",
+      conditionId: "tonto",
+      label: "Tonto",
+      incurable: true,
+    });
+    session = applyCondition(session, {
+      id: "actor-condition-1",
+      participantId: "hero-1",
+      conditionId: "alerta",
+      label: "Alerta",
+    });
+
+    const result = executePowerCure(
+      createStartedEncounter(),
+      session,
+      { ...request, power: persistentCurePower },
+      () => 20,
+    );
+
+    expect(result.healed).toBe(1);
+    expect(result.session.participants["hero-2"].conditions).toEqual([]);
   });
 });

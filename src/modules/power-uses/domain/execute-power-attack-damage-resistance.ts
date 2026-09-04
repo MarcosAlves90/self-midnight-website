@@ -30,6 +30,8 @@ import {
   type PowerAttackUseResult,
 } from "./execute-power-attack";
 
+const INCURABLE_MODIFIER_ID = "incuravel";
+
 export interface PowerAttackWithDamageResistanceRequest {
   use: PowerAttackUseRequest;
   resistanceModifiers: readonly CheckModifier[];
@@ -168,6 +170,18 @@ function validateDamageEffect(power: Power, effectId: string): void {
   }
 }
 
+function hasPowerModifier(
+  power: Power,
+  effectId: string,
+  modifierId: string,
+): boolean {
+  return power.modifiers.some((modifier) => {
+    if (modifier.modifierId !== modifierId) return false;
+    const appliesTo = modifier.appliesTo ?? modifier.modifier.appliesTo;
+    return appliesTo === undefined || appliesTo.includes(effectId);
+  });
+}
+
 export function executePowerAttackWithDamageResistance(
   encounter: EncounterState,
   session: SessionState,
@@ -250,6 +264,13 @@ export function executePowerAttackWithDamageResistance(
     temporary.state,
     resistance,
     encounter.activeParticipantId,
+    {
+      incurable: hasPowerModifier(
+        request.use.power,
+        request.use.rule.effectId,
+        INCURABLE_MODIFIER_ID,
+      ),
+    },
   );
   const moribundFortitudeModifiers = request.moribundFortitudeModifiers;
   const moribundFortitude =

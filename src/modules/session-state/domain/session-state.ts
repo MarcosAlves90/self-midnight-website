@@ -188,6 +188,18 @@ function validateCondition(condition: ConditionInstance): void {
       "condition source must be a non-empty string",
     );
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(condition, "incurable") &&
+    "incurable" in condition
+  ) {
+    throw new Error("condition fields must be own properties");
+  }
+  if (
+    condition.incurable !== undefined &&
+    typeof condition.incurable !== "boolean"
+  ) {
+    throw new Error("condition incurable must be a boolean");
+  }
 
   if (
     !Array.isArray(condition.components) ||
@@ -295,7 +307,9 @@ function validateTemporaryModifier(modifier: TemporaryModifier): void {
     (!Object.prototype.hasOwnProperty.call(modifier, "consumption") &&
       "consumption" in modifier) ||
     (!Object.prototype.hasOwnProperty.call(modifier, "source") &&
-      "source" in modifier)
+      "source" in modifier) ||
+    (!Object.prototype.hasOwnProperty.call(modifier, "incurable") &&
+      "incurable" in modifier)
   ) {
     throw new Error("temporary modifier fields must be own properties");
   }
@@ -338,6 +352,12 @@ function validateTemporaryModifier(modifier: TemporaryModifier): void {
       modifier.source,
       "temporary modifier source must not be empty",
     );
+  }
+  if (
+    modifier.incurable !== undefined &&
+    typeof modifier.incurable !== "boolean"
+  ) {
+    throw new Error("temporary modifier incurable must be a boolean");
   }
   if (modifier.duration !== undefined) {
     validateConditionDuration(modifier.duration);

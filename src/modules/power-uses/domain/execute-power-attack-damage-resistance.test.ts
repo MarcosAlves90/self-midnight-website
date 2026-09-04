@@ -9,7 +9,7 @@ import {
   createSessionState,
   type TemporaryModifier,
 } from "../../session-state";
-import type { Effect, Power } from "../../powers";
+import type { Effect, ModifierInstance, Power } from "../../powers";
 import {
   executePowerAttackWithDamageResistance,
   type PowerAttackWithDamageResistanceRequest,
@@ -40,6 +40,25 @@ const diseasePower: Power = {
   id: "power-disease-1",
   name: "Febre",
   descriptors: ["doença"],
+};
+
+const incurablePower: Power = {
+  ...power,
+  modifiers: [
+    {
+      id: "incurable-1",
+      modifierId: "incuravel",
+      modifier: {
+        id: "incuravel",
+        name: "Incurável",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        appliesTo: ["dano"],
+        description: "Não pode ser removido por Cura.",
+      },
+    } satisfies ModifierInstance,
+  ],
 };
 
 const cureDiseaseBonus: TemporaryModifier = {
@@ -229,6 +248,25 @@ describe("executePowerAttackWithDamageResistance", () => {
     expect(result.resistance?.outcome).toBe("resisted");
     expect(result.emittedReactionTrigger).toBeUndefined();
     expect(result.encounter.reactionTriggersById).toBeUndefined();
+  });
+
+  it("marks damage consequences as Incurable when the power has Incurable", () => {
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      {
+        ...request(),
+        use: { ...request().use, power: incurablePower },
+      },
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9),
+    );
+
+    expect(result.session.participants["villain-1"].conditions).toEqual([
+      expect.objectContaining({ incurable: true }),
+    ]);
+    expect(result.session.participants["villain-1"].temporaryModifiers).toEqual(
+      [expect.objectContaining({ incurable: true })],
+    );
   });
 
   it("rejects an empty damage occurrence id before rolling", () => {

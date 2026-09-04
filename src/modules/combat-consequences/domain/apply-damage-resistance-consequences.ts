@@ -30,6 +30,10 @@ export interface DamageResistanceConsequenceResult {
   changed: boolean;
 }
 
+export interface DamageResistanceConsequenceOptions {
+  incurable?: boolean;
+}
+
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error(message);
@@ -186,6 +190,7 @@ function getNextConditionId(
 function applyDamagePenalty(
   state: SessionState,
   participantId: string,
+  incurable: boolean,
 ): { state: SessionState; event: SessionEvent } {
   const event: Extract<SessionEvent, { type: "apply-temporary-modifier" }> = {
     type: "apply-temporary-modifier",
@@ -196,6 +201,7 @@ function applyDamagePenalty(
       value: -1,
       appliesTo: ["salvamento"],
       source: DAMAGE_RESISTANCE_SOURCE,
+      ...(incurable ? { incurable: true } : {}),
       duration: { kind: "until-recovery" },
     },
   };
@@ -208,6 +214,7 @@ function applyDamageCondition(
   conditionId: DamageConditionId,
   activeParticipantId: string | null,
   current: ConditionInstance | undefined,
+  incurable: boolean,
 ): { state: SessionState; events: SessionEvent[] } {
   let nextState = state;
   const events: SessionEvent[] = [];
@@ -236,6 +243,7 @@ function applyDamageCondition(
       label: definition.label,
       components: ["condition"],
       source: DAMAGE_RESISTANCE_SOURCE,
+      ...(incurable || current?.incurable === true ? { incurable: true } : {}),
       duration: definition.duration,
     },
   };
@@ -249,6 +257,7 @@ export function applyDamageResistanceConsequences(
   state: SessionState,
   resolution: SavingThrowResolution,
   activeParticipantId: string | null,
+  options: DamageResistanceConsequenceOptions = {},
 ): DamageResistanceConsequenceResult {
   validateResolution(resolution);
   assertNonEmpty(
@@ -267,7 +276,11 @@ export function applyDamageResistanceConsequences(
     degree,
     current?.conditionId as DamageConditionId | undefined,
   );
-  const penalty = applyDamagePenalty(state, targetId);
+  const penalty = applyDamagePenalty(
+    state,
+    targetId,
+    options.incurable === true,
+  );
   let nextState = penalty.state;
   const events: SessionEvent[] = [penalty.event];
 
@@ -278,6 +291,7 @@ export function applyDamageResistanceConsequences(
       nextConditionId,
       activeParticipantId,
       current,
+      options.incurable === true,
     );
     nextState = condition.state;
     events.push(...condition.events);
