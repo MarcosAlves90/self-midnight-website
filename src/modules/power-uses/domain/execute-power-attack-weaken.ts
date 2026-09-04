@@ -4,7 +4,7 @@ import {
   type SavingThrowResolution,
 } from "../../combat-resolution";
 import type { EncounterState } from "../../encounter-state";
-import type { Power } from "../../powers";
+import { countModifierApplications, type Power } from "../../powers";
 import {
   applySessionEvent,
   consumeTemporaryModifiersForCheck,
@@ -13,6 +13,8 @@ import {
   type WeakenedTrait,
 } from "../../session-state";
 import {
+  getCurrentTurnKey,
+  getNextTurnKey,
   executePowerAttack,
   type PowerAttackUseRequest,
   type PowerAttackUseResult,
@@ -37,6 +39,12 @@ export interface PowerAttackWithWeakenRequest {
   traitId: string;
   resistanceModifiers: readonly CheckModifier[];
   targetIsInsubstantial?: boolean;
+}
+
+export interface PowerHomingWeakenRequest {
+  use: PowerAttackWithWeakenRequest;
+  attemptsRemaining: number;
+  nextTurnKey: string;
 }
 
 export interface ProgressivePowerWeakenRequest {
@@ -74,9 +82,12 @@ export interface PowerAttackWithWeakenResult {
   weakenedTrait: WeakenedTrait | null;
   lostPoints: number;
   status: PowerAttackWithWeakenStatus;
+  homing?: PowerHomingWeakenRequest;
   session: SessionState;
   events: readonly SessionEvent[];
 }
+
+const HOMING_MODIFIER_ID = "teleguiado";
 
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
@@ -94,6 +105,49 @@ function assertOwnProperties(
   ) {
     throw new Error(message);
   }
+}
+
+function validateHomingWeakenRequest(request: PowerHomingWeakenRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("homing weaken request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["use", "attemptsRemaining", "nextTurnKey"],
+    "homing weaken request fields must be own properties",
+  );
+  if (
+    typeof request.use !== "object" ||
+    request.use === null ||
+    typeof request.use.use !== "object" ||
+    request.use.use === null
+  ) {
+    throw new Error("homing weaken use must be an object");
+  }
+  if (
+    !Number.isInteger(request.attemptsRemaining) ||
+    request.attemptsRemaining <= 0
+  ) {
+    throw new Error(
+      "homing weaken attempts remaining must be a positive integer",
+    );
+  }
+  assertNonEmpty(
+    request.nextTurnKey,
+    "homing weaken next turn key must not be empty",
+  );
+}
+
+function createHomingWeakenRetry(
+  request: PowerAttackWithWeakenRequest,
+  attack: PowerAttackUseResult,
+): PowerHomingWeakenRequest | undefined {
+  if (attack.homing === undefined) return undefined;
+  return {
+    use: request,
+    attemptsRemaining: attack.homing.attemptsRemaining,
+    nextTurnKey: attack.homing.nextTurnKey,
+  };
 }
 
 function validateRequest(request: PowerAttackWithWeakenRequest): void {
@@ -210,6 +264,7 @@ export function executePowerAttackWithWeaken(
   }
 
   if (attack.execution.resolution.outcome === "miss") {
+    const homing = createHomingWeakenRetry(request, attack);
     return {
       request,
       attack,
@@ -219,6 +274,7 @@ export function executePowerAttackWithWeaken(
       status: "miss",
       session,
       events: [],
+      ...(homing === undefined ? {} : { homing }),
     };
   }
 
@@ -332,6 +388,69 @@ export function executePowerAttackWithWeaken(
     status: "weakened",
     session: applied.state,
     events: [...temporary.events, event],
+  };
+}
+
+export function executeHomingPowerAttackWithWeaken(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerHomingWeakenRequest,
+  rollD20?: D20Roller,
+): PowerAttackWithWeakenResult {
+  validateHomingWeakenRequest(request);
+  if (encounter.activeParticipantId !== request.use.use.actorId) {
+    throw new Error("homing weaken retry actor must be the active participant");
+  }
+  if (request.nextTurnKey !== getCurrentTurnKey(encounter)) {
+    throw new Error("homing retry turn key does not match encounter turn");
+  }
+
+  const configuredAttempts = countModifierApplications(
+    request.use.use.power.modifiers,
+    request.use.use.rule.effectId,
+    HOMING_MODIFIER_ID,
+  );
+  if (configuredAttempts === 0) {
+    throw new Error("homing retry requires teleguiado modifier");
+  }
+  if (request.attemptsRemaining > configuredAttempts) {
+    throw new Error("homing attempts remaining exceed configured applications");
+  }
+
+  const retryRequest: PowerAttackWithWeakenRequest = {
+    ...request.use,
+    use: {
+      ...request.use.use,
+      rule: { ...request.use.use.rule, actionType: "free" },
+    },
+  };
+  const result = executePowerAttackWithWeaken(
+    encounter,
+    session,
+    retryRequest,
+    rollD20,
+  );
+  const attemptsRemaining = request.attemptsRemaining - 1;
+  if (
+    attemptsRemaining === 0 ||
+    result.attack.execution.resolution.outcome !== "miss"
+  ) {
+    const { homing: _ignored, ...withoutHoming } = result;
+    return withoutHoming;
+  }
+
+  return {
+    ...result,
+    homing: {
+      use: retryRequest,
+      attemptsRemaining,
+      nextTurnKey:
+        result.attack.homing?.nextTurnKey ??
+        getNextTurnKey(
+          result.attack.execution.encounter,
+          retryRequest.use.actorId,
+        ),
+    },
   };
 }
 

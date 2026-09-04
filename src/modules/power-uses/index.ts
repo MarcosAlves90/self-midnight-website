@@ -31,10 +31,12 @@ export type {
 export { executeSecondaryPowerAttackWithDamageResistance } from "./domain/execute-secondary-power-attack-damage-resistance";
 export type { SecondaryPowerAttackWithDamageResistanceResult } from "./domain/execute-secondary-power-attack-damage-resistance";
 export {
+  executeHomingPowerAttackWithWeaken,
   executePowerAttackWithWeaken,
   executeProgressivePowerWeaken,
 } from "./domain/execute-power-attack-weaken";
 export type {
+  PowerHomingWeakenRequest,
   ProgressivePowerWeakenRequest,
   ProgressivePowerWeakenResult,
   ProgressivePowerWeakenStatus,

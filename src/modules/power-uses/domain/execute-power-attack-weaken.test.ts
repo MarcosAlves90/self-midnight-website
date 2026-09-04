@@ -7,8 +7,10 @@ import {
 import { applySessionEvent, createSessionState } from "../../session-state";
 import type { Effect, ModifierInstance, Power } from "../../powers";
 import {
+  executeHomingPowerAttackWithWeaken,
   executeProgressivePowerWeaken,
   executePowerAttackWithWeaken,
+  type PowerHomingWeakenRequest,
   type ProgressivePowerWeakenRequest,
   type PowerAttackWithWeakenRequest,
 } from "./execute-power-attack-weaken";
@@ -164,6 +166,40 @@ const progressivePower: Power = {
   ],
 };
 
+const homingWeakenPower: Power = {
+  ...power,
+  id: "power-homing-weaken-1",
+  name: "Dreno teleguiado",
+  effects: [{ ...effect, range: "distancia" }],
+  modifiers: [
+    {
+      id: "homing-weaken-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no próximo turno.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
+const homingWeakenPowerWithTwoApplications: Power = {
+  ...homingWeakenPower,
+  id: "power-homing-weaken-2",
+  modifiers: [
+    ...homingWeakenPower.modifiers,
+    {
+      id: "homing-weaken-2",
+      modifierId: "teleguiado",
+      modifier: homingWeakenPower.modifiers[0].modifier,
+    } satisfies ModifierInstance,
+  ],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -195,6 +231,22 @@ function request(
   };
 }
 
+function homingWeakenRequest(): PowerAttackWithWeakenRequest {
+  const current = request();
+  return {
+    ...current,
+    use: { ...current.use, power: homingWeakenPower },
+  };
+}
+
+function specializedHomingWeakenRequest(): PowerHomingWeakenRequest {
+  return {
+    use: homingWeakenRequest(),
+    attemptsRemaining: 1,
+    nextTurnKey: "1:hero-1",
+  };
+}
+
 function createObjectSession() {
   return applySessionEvent(createSessionState(), {
     type: "register-participant",
@@ -218,6 +270,104 @@ function progressiveRequest(
 }
 
 describe("executePowerAttackWithWeaken", () => {
+  it("preserves the full Weaken request in a Homing retry after a miss", () => {
+    const result = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      homingWeakenRequest(),
+      vi.fn().mockReturnValueOnce(1),
+    );
+
+    expect(result.homing).toMatchObject({
+      use: homingWeakenRequest(),
+      attemptsRemaining: 1,
+      nextTurnKey: "2:hero-1",
+    });
+    expect(result.status).toBe("miss");
+    expect(result.resistance).toBeNull();
+  });
+
+  it("re-runs Weaken resistance and the trait ledger when a Homing retry hits", () => {
+    const result = executeHomingPowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      specializedHomingWeakenRequest(),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(12),
+    );
+
+    expect(result.attack.execution.action).toEqual({
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "free",
+    });
+    expect(result.status).toBe("weakened");
+    expect(result.resistance?.outcome).toBe("failed");
+    expect(result.weakenedTrait).toEqual(
+      expect.objectContaining({
+        participantId: "villain-1",
+        traitId: "forca",
+        points: 3,
+      }),
+    );
+    expect(result.homing).toBeUndefined();
+  });
+
+  it("decrements the specialized Homing budget after another miss", () => {
+    const current = specializedHomingWeakenRequest();
+    const requestWithTwoAttempts: PowerHomingWeakenRequest = {
+      ...current,
+      use: {
+        ...current.use,
+        use: {
+          ...current.use.use,
+          power: homingWeakenPowerWithTwoApplications,
+        },
+      },
+      attemptsRemaining: 2,
+    };
+
+    const result = executeHomingPowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      requestWithTwoAttempts,
+      vi.fn().mockReturnValueOnce(1),
+    );
+
+    expect(result.homing).toMatchObject({
+      attemptsRemaining: 1,
+      nextTurnKey: "2:hero-1",
+    });
+    expect(result.status).toBe("miss");
+  });
+
+  it("rejects a Homing Weaken retry outside its turn before rolling", () => {
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executeHomingPowerAttackWithWeaken(
+        createStartedEncounter(),
+        createSessionState(),
+        { ...specializedHomingWeakenRequest(), nextTurnKey: "2:hero-1" },
+        roller,
+      ),
+    ).toThrow("homing retry turn key does not match encounter turn");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("rejects a Homing Weaken budget above configured applications", () => {
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executeHomingPowerAttackWithWeaken(
+        createStartedEncounter(),
+        createSessionState(),
+        { ...specializedHomingWeakenRequest(), attemptsRemaining: 2 },
+        roller,
+      ),
+    ).toThrow("homing attempts remaining exceed configured applications");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
   it("rejects an insubstantial target before attacking without Affects Insubstantial", () => {
     const encounter = createStartedEncounter();
     const before = structuredClone(encounter);
