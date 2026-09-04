@@ -192,6 +192,19 @@ export interface PowerCureRetryResult {
   session: SessionState;
 }
 
+export interface PowerCureTimedRetryRequest {
+  failedUse: PowerCureUseResult;
+  use: PowerCureUseRequest;
+  minutesElapsed: number;
+}
+
+export interface PowerCureTimedRetryResult {
+  request: PowerCureTimedRetryRequest;
+  use: PowerCureUseResult;
+  encounter: EncounterState;
+  session: SessionState;
+}
+
 export interface PowerCureAreaUseRequest {
   power: Power;
   actorId: string;
@@ -1579,6 +1592,39 @@ function assertValidRetryRequest(request: PowerCureRetryRequest): void {
   }
 }
 
+function assertValidTimedRetryRequest(
+  request: PowerCureTimedRetryRequest,
+): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("power cure timed retry request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["failedUse", "use", "minutesElapsed"],
+    "power cure timed retry request fields must be own properties",
+  );
+  if (!Number.isFinite(request.minutesElapsed) || request.minutesElapsed < 1) {
+    throw new Error("power cure timed retry requires at least one minute");
+  }
+  if (typeof request.failedUse !== "object" || request.failedUse === null) {
+    throw new Error("power cure timed retry failed use must be an object");
+  }
+  if (request.failedUse.resolution.outcome !== "failure") {
+    throw new Error("power cure timed retry requires a failed Cure");
+  }
+  validateRequest(request.use);
+  if (
+    request.failedUse.request.actorId !== request.use.actorId ||
+    request.failedUse.request.targetId !== request.use.targetId ||
+    request.failedUse.request.power.id !== request.use.power.id ||
+    request.failedUse.request.rule.effectId !== request.use.rule.effectId ||
+    request.failedUse.request.minutesSinceDeath !==
+      request.use.minutesSinceDeath
+  ) {
+    throw new Error("power cure timed retry requires a failed Cure");
+  }
+}
+
 export function executePowerCureRetry(
   encounter: EncounterState,
   session: SessionState,
@@ -1620,6 +1666,39 @@ export function executePowerCureRetry(
   return {
     request,
     authorization,
+    use,
+    encounter: use.encounter,
+    session: use.session,
+  };
+}
+
+export function executePowerCureRetryAfterMinute(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerCureTimedRetryRequest,
+  rollD20?: D20Roller,
+): PowerCureTimedRetryResult {
+  assertValidTimedRetryRequest(request);
+  if (request.failedUse.encounter.id !== encounter.id) {
+    throw new Error("power cure timed retry requires a failed Cure");
+  }
+
+  const failedTurnKey = `${request.failedUse.encounter.round}:${request.failedUse.encounter.activeParticipantId}`;
+  const currentTurnKey = `${encounter.round}:${encounter.activeParticipantId}`;
+  if (failedTurnKey === currentTurnKey) {
+    throw new Error("power cure timed retry requires a later encounter turn");
+  }
+  assertEncounterCureAvailable(encounter, request.use.actorId);
+
+  const use = executePowerCureInternal(
+    encounter,
+    session,
+    request.use,
+    rollD20,
+    consumeEncounterCureAction,
+  );
+  return {
+    request,
     use,
     encounter: use.encounter,
     session: use.session,
