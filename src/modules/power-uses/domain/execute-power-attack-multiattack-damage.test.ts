@@ -238,18 +238,29 @@ describe("executePowerMultiattackWithDamageResistance", () => {
     expect(encounter).toEqual(before);
   });
 
-  it("rejects Secondary Effect until its multi-target contract exists", () => {
-    const roller = vi.fn(() => 15);
+  it("emits a full-rank Secondary Effect schedule for each successful target", () => {
+    const result = executePowerMultiattackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      request({ power: secondaryEffectPower }),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(15),
+    );
 
-    expect(() =>
-      executePowerMultiattackWithDamageResistance(
-        createStartedEncounter(),
-        createSessionState(),
-        request({ power: secondaryEffectPower }),
-        roller,
-      ),
-    ).toThrow("does not support secondary effect");
-    expect(roller).not.toHaveBeenCalled();
+    expect(
+      result.attacks.map((entry) => entry.attack.resolution.outcome),
+    ).toEqual(["hit", "miss"]);
+    expect(result.attacks[0].secondaryEffect).toMatchObject({
+      initialTurnKey: "1:hero-1",
+      damageRank: 5,
+      use: { targetId: "villain-1" },
+    });
+    expect(result.attacks[1].secondaryEffect).toBeUndefined();
+    expect(result.secondaryEffects).toHaveLength(1);
+    expect(result.secondaryEffects[0].damageRank).toBe(5);
   });
 
   it("skips resistance for an impervious target when no Penetrating rank applies", () => {

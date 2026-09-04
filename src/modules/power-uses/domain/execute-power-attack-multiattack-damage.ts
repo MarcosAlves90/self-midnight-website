@@ -8,6 +8,7 @@ import {
   hasPowerModifier,
   resolvePowerDamageResistance,
   validateDamageEffect,
+  type SecondaryDamageResistanceRequest,
   type PowerAttackWithDamageResistanceRequest,
 } from "./execute-power-attack-damage-resistance";
 import {
@@ -41,6 +42,7 @@ export interface PowerMultiattackDamageTargetResult {
   resistance: SavingThrowResolution | null;
   consequence: DamageResistanceConsequenceResult | null;
   moribundFortitude: MoribundFortitudeCheckResult | null;
+  secondaryEffect?: SecondaryDamageResistanceRequest;
   events: readonly SessionEvent[];
 }
 
@@ -50,6 +52,7 @@ export interface PowerMultiattackDamageResult {
   encounter: EncounterState;
   session: SessionState;
   events: readonly SessionEvent[];
+  secondaryEffects: readonly SecondaryDamageResistanceRequest[];
   action: PowerMultiattackUseResult["action"];
 }
 
@@ -177,15 +180,6 @@ function validateRequest(request: PowerMultiattackDamageRequest) {
     request.power,
     request.rule.effectId,
   );
-  if (
-    hasPowerModifier(
-      request.power,
-      request.rule.effectId,
-      SECONDARY_EFFECT_MODIFIER_ID,
-    )
-  ) {
-    throw new Error("multiattack damage does not support secondary effect");
-  }
   return damageProfile;
 }
 
@@ -217,6 +211,40 @@ function createMissResult(
   };
 }
 
+function createSecondaryEffect(
+  request: PowerMultiattackDamageRequest,
+  target: PowerMultiattackDamageTarget,
+  initialTurnKey: string,
+  damageRank: number,
+): SecondaryDamageResistanceRequest | undefined {
+  if (
+    !hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      SECONDARY_EFFECT_MODIFIER_ID,
+    )
+  ) {
+    return undefined;
+  }
+
+  return {
+    use: {
+      power: request.power,
+      actorId: request.actorId,
+      targetId: target.targetId,
+      rule: request.rule,
+      modifiers: request.modifiers,
+      targetDefense: target.targetDefense,
+    },
+    resistanceModifiers: target.resistanceModifiers,
+    ...(target.targetCharacter === undefined
+      ? {}
+      : { targetCharacter: target.targetCharacter }),
+    initialTurnKey,
+    damageRank,
+  };
+}
+
 export function executePowerMultiattackWithDamageResistance(
   encounter: EncounterState,
   session: SessionState,
@@ -234,9 +262,11 @@ export function executePowerMultiattackWithDamageResistance(
     toAttackRequest(request),
     rollD20,
   );
+  const initialTurnKey = `${multiattack.encounter.round}:${request.actorId}`;
   let currentEncounter = multiattack.encounter;
   let currentSession = session;
   const targetResults: PowerMultiattackDamageTargetResult[] = [];
+  const secondaryEffects: SecondaryDamageResistanceRequest[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of multiattack.attacks.entries()) {
@@ -245,6 +275,14 @@ export function executePowerMultiattackWithDamageResistance(
       targetResults.push(createMissResult(attack));
       continue;
     }
+
+    const secondaryEffect = createSecondaryEffect(
+      request,
+      target,
+      initialTurnKey,
+      damageProfile.rank,
+    );
+    if (secondaryEffect !== undefined) secondaryEffects.push(secondaryEffect);
 
     const targetImpervious = getTargetImpervious(
       target.targetCharacter,
@@ -263,6 +301,7 @@ export function executePowerMultiattackWithDamageResistance(
         resistance: null,
         consequence: null,
         moribundFortitude: null,
+        ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
         events: [],
       });
       continue;
@@ -301,6 +340,7 @@ export function executePowerMultiattackWithDamageResistance(
       resistance: resolution.resistance,
       consequence: resolution.consequence,
       moribundFortitude: resolution.moribundFortitude,
+      ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
       events: resolution.events,
     });
   }
@@ -311,6 +351,7 @@ export function executePowerMultiattackWithDamageResistance(
     encounter: currentEncounter,
     session: currentSession,
     events,
+    secondaryEffects,
     action: multiattack.action,
   };
 }
