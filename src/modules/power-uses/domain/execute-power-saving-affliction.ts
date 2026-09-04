@@ -156,6 +156,7 @@ const CUMULATIVE_MODIFIER_ID = "cumulativo";
 const EXTRA_CONDITION_MODIFIER_ID = "condicao-extra";
 const LIMITED_DEGREE_MODIFIER_ID = "grau-limitado";
 const INSTANT_RECOVERY_MODIFIER_ID = "recuperacao-instantanea";
+const SLEEP_MODIFIER_ID = "sonifero";
 const TREATMENT_SKILL_ID = "TRATAMENTO";
 
 type AfflictionResistance = Extract<SavingThrowKind, "fortitude" | "vontade">;
@@ -571,7 +572,13 @@ function createStages(
   );
   const stages = STAGE_OPTIONS.map(
     ({ failureDegree, key, options: choices }) => {
-      const choice = readConditionId(options, key, choices);
+      const selectedChoice = readConditionId(options, key, choices);
+      const choice =
+        failureDegree === 3 &&
+        selectedChoice.id === "incapacitado" &&
+        hasPowerModifier(power, effectId, SLEEP_MODIFIER_ID)
+          ? (choices.find((item) => item.id === "adormecido") ?? selectedChoice)
+          : selectedChoice;
       const additionalChoices = readExtraConditionIds(
         options,
         `${key}Extras`,

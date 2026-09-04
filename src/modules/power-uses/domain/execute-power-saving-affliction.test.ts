@@ -48,6 +48,24 @@ const power: Power = {
   },
 };
 
+const sleepingAfflictionPower: Power = {
+  ...power,
+  id: "sleeping-power",
+  modifiers: [
+    {
+      id: "sonifero-1",
+      modifierId: "sonifero",
+      modifier: {
+        id: "sonifero",
+        name: "Sonífero",
+        type: "extra",
+        costPerRank: 0,
+        description: "Troca Incapacitado por Adormecido.",
+      },
+    },
+  ],
+};
+
 const defenselessAfflictionPower: Power = {
   ...power,
   effectOptions: {
@@ -357,6 +375,32 @@ function addDiseaseProtection(
 }
 
 describe("executePowerSavingThrowWithAffliction", () => {
+  it("replaces degree-three Incapacitated with Asleep for Sonífero", () => {
+    const result = executePowerSavingThrowWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      {
+        ...request(),
+        use: { ...request().use, power: sleepingAfflictionPower },
+      },
+      () => 1,
+    );
+
+    expect(result.stages[2].condition).toMatchObject({
+      conditionId: "adormecido",
+      label: "Adormecido",
+      stage: 3,
+    });
+    expect(
+      result.application.state.participants["villain-1"].conditions,
+    ).toEqual([
+      expect.objectContaining({
+        conditionId: "adormecido",
+        stage: 3,
+      }),
+    ]);
+  });
+
   it("derives the save and applies the selected failure stage", () => {
     const rollD20 = vi.fn(() => 10);
 
