@@ -10,8 +10,8 @@
       no aplicador compartilhado.
 - [x] Exportar o contrato, rodar testes focados, typecheck, lint, Prettier,
       build e suíte completa.
-- [ ] Atualizar ledger SDD e notas Obsidian com evidências e commits.
-- [ ] Fazer commit e push em `origin/release/general`, mantendo `origin/main`
+- [x] Atualizar ledger SDD e notas Obsidian com evidências e commits.
+- [x] Fazer commit e push em `origin/release/general`, mantendo `origin/main`
       inalterada.
 
 ## Critérios de aceite
