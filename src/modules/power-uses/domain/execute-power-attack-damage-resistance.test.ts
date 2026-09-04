@@ -194,12 +194,14 @@ describe("executePowerAttackWithDamageResistance", () => {
       id: "damage-1",
       kind: "damaged",
       participantId: "villain-1",
+      sourceParticipantId: "hero-1",
     });
     expect(result.encounter.reactionTriggersById).toEqual({
       "damage-1": {
         id: "damage-1",
         kind: "damaged",
         participantId: "villain-1",
+        sourceParticipantId: "hero-1",
       },
     });
   });

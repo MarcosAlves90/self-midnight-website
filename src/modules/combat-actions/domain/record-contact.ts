@@ -75,6 +75,7 @@ export function recordContactOccurrence(
     id: request.reactionTriggerId,
     kind: TOUCHED_REACTION_TRIGGER_KIND,
     participantId: request.targetId,
+    sourceParticipantId: request.sourceId,
   };
 
   if (!encounter.started) {

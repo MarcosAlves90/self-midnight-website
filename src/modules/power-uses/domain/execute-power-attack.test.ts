@@ -166,6 +166,7 @@ describe("power attack use", () => {
       id: "power-attack-1",
       kind: "attacked",
       participantId: "villain-1",
+      sourceParticipantId: "hero-1",
     });
   });
 

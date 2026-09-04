@@ -684,6 +684,133 @@ describe("encounter state", () => {
     expect(state.reactionTriggersById).toBeUndefined();
   });
 
+  it("preserves a valid reaction trigger source without mutating the input", () => {
+    let state = createEncounterState("scene-4-origin");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    const trigger = {
+      id: "attack-origin-1",
+      kind: "attacked",
+      participantId: "bob",
+      sourceParticipantId: "alice",
+    };
+
+    const result = apply(state, {
+      type: "record-reaction-trigger",
+      trigger,
+    } as never);
+
+    expect(result.state.reactionTriggersById).toEqual({
+      "attack-origin-1": trigger,
+    });
+    expect(result.state.reactionTriggersById?.["attack-origin-1"]).not.toBe(
+      trigger,
+    );
+  });
+
+  it("rejects a reaction trigger whose source participant does not exist", () => {
+    let state = createEncounterState("scene-4-missing-origin");
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+
+    expect(() =>
+      apply(state, {
+        type: "record-reaction-trigger",
+        trigger: {
+          id: "attack-origin-2",
+          kind: "attacked",
+          participantId: "bob",
+          sourceParticipantId: "missing",
+        },
+      } as never),
+    ).toThrow("reaction trigger source participant was not found");
+  });
+
+  it("requires a non-empty source participant id when supplied", () => {
+    let state = createEncounterState("scene-4-empty-origin");
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+
+    expect(() =>
+      apply(state, {
+        type: "record-reaction-trigger",
+        trigger: {
+          id: "attack-origin-2-empty",
+          kind: "attacked",
+          participantId: "bob",
+          sourceParticipantId: "  ",
+        },
+      } as never),
+    ).toThrow(
+      "reaction trigger source participant id must be a non-empty string",
+    );
+  });
+
+  it("rejects a reaction with a divergent source before changing the budget", () => {
+    let state = createEncounterState("scene-4-divergent-origin");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    state = apply(state, {
+      type: "record-reaction-trigger",
+      trigger: {
+        id: "attack-origin-3",
+        kind: "attacked",
+        participantId: "bob",
+        sourceParticipantId: "alice",
+      },
+    } as never).state;
+
+    expect(() =>
+      apply(state, {
+        type: "spend-action",
+        participantId: "bob",
+        actionType: "reaction",
+        reactionTrigger: {
+          id: "attack-origin-3",
+          kind: "attacked",
+          participantId: "bob",
+          sourceParticipantId: "another-source",
+        },
+      }),
+    ).toThrow("reaction trigger does not match recorded event");
+    expect(state.actionsByParticipant.bob).toEqual({
+      standard: 1,
+      move: 1,
+      free: 1,
+    });
+  });
+
+  it("keeps a legacy reaction request compatible with a source-aware trigger", () => {
+    let state = createEncounterState("scene-4-legacy-origin");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    state = apply(state, {
+      type: "record-reaction-trigger",
+      trigger: {
+        id: "attack-origin-4",
+        kind: "attacked",
+        participantId: "bob",
+        sourceParticipantId: "alice",
+      },
+    } as never).state;
+
+    const result = apply(state, {
+      type: "spend-action",
+      participantId: "bob",
+      actionType: "reaction",
+      reactionTrigger: {
+        id: "attack-origin-4",
+        kind: "attacked",
+        participantId: "bob",
+      },
+    });
+
+    expect(result).toEqual({ changed: false, state });
+  });
+
   it("rejects a duplicate reaction trigger id", () => {
     let state = createEncounterState("scene-6");
     state = apply(state, { type: "add-participant", participant: alice }).state;

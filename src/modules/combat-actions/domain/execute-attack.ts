@@ -127,6 +127,7 @@ export function executeAttack(
           id: request.reactionTriggerId,
           kind: ATTACKED_REACTION_TRIGGER_KIND,
           participantId: request.attack.targetId,
+          sourceParticipantId: request.attack.attackerId,
         };
   const encounterWithEmittedReactionTrigger =
     emittedReactionTrigger === undefined

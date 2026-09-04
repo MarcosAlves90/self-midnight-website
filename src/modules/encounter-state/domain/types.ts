@@ -16,6 +16,7 @@ export interface EncounterReactionTrigger {
   id: string;
   kind: string;
   participantId: string;
+  sourceParticipantId?: string;
 }
 
 export type EncounterActionConversion = {

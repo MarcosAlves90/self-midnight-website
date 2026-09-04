@@ -97,12 +97,14 @@ describe("attack action execution", () => {
         id: "attack-1",
         kind: ATTACKED_REACTION_TRIGGER_KIND,
         participantId: "villain-1",
+        sourceParticipantId: "hero-1",
       });
       expect(result.encounter.reactionTriggersById).toEqual({
         "attack-1": {
           id: "attack-1",
           kind: "attacked",
           participantId: "villain-1",
+          sourceParticipantId: "hero-1",
         },
       });
     },

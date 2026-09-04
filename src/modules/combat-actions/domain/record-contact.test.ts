@@ -38,6 +38,7 @@ describe("recordContactOccurrence", () => {
       id: "touch-1",
       kind: "touched",
       participantId: "villain-1",
+      sourceParticipantId: "hero-1",
     });
     expect(result.encounter.reactionTriggersById).toEqual({
       "touch-1": result.emittedReactionTrigger,

@@ -237,6 +237,7 @@ export function executePowerAttackWithDamageResistance(
           id: request.damageReactionTriggerId,
           kind: DAMAGED_REACTION_TRIGGER_KIND,
           participantId: request.use.targetId,
+          sourceParticipantId: request.use.actorId,
         };
   const encounterWithDamageTrigger =
     emittedReactionTrigger === undefined

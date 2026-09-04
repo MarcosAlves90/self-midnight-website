@@ -74,6 +74,12 @@ export function validateEncounterReactionTrigger(
     candidate.participantId,
     "reaction trigger participant id must be a non-empty string",
   );
+  if (candidate.sourceParticipantId !== undefined) {
+    assertNonEmpty(
+      candidate.sourceParticipantId,
+      "reaction trigger source participant id must be a non-empty string",
+    );
+  }
 }
 
 export function assertEncounterReactionTriggerRecorded(
@@ -95,7 +101,9 @@ export function assertEncounterReactionTriggerRecorded(
   validateEncounterReactionTrigger(recorded);
   if (
     recorded.kind !== trigger.kind ||
-    recorded.participantId !== trigger.participantId
+    recorded.participantId !== trigger.participantId ||
+    (trigger.sourceParticipantId !== undefined &&
+      recorded.sourceParticipantId !== trigger.sourceParticipantId)
   ) {
     throw new Error("reaction trigger does not match recorded event");
   }
@@ -770,6 +778,15 @@ export function applyEncounterEvent(
       validateEncounterReactionTrigger(event.trigger);
       if (!hasOwnParticipant(state.participants, event.trigger.participantId)) {
         throw new Error("participant was not found");
+      }
+      if (
+        event.trigger.sourceParticipantId !== undefined &&
+        !hasOwnParticipant(
+          state.participants,
+          event.trigger.sourceParticipantId,
+        )
+      ) {
+        throw new Error("reaction trigger source participant was not found");
       }
 
       const reactionTriggersById = cloneReactionTriggers(
