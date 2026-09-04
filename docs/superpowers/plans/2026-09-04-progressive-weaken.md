@@ -53,3 +53,6 @@ explícita, sem consumo de ação.
 Validation evidence: 144 test files and 1055 tests passed; typecheck, build,
 Prettier and `git diff --check` passed. Lint has no errors and retains four
 pre-existing warnings outside this slice.
+
+Implementation commit `4b6452b` is published to `origin/release/general`;
+the Obsidian note and task ledger record the same publication.
