@@ -1,16 +1,12 @@
 import type { D20Roller } from "../../check-resolution";
-import {
-  resolveAttack,
-  resolveDefenselessAttack,
-  type AttackResolution,
-  type AttackTarget,
-} from "../../combat-resolution";
+import type { AttackResolution, AttackTarget } from "../../combat-resolution";
 import {
   executePowerAttack,
   type PowerAttackUseRequest,
 } from "./execute-power-attack";
 import { countModifierApplications, type Power } from "../../powers";
 import type { EncounterEvent, EncounterState } from "../../encounter-state";
+import { resolvePowerAttackTarget } from "./resolve-power-attack-target";
 
 const HOMING_MODIFIER_ID = "teleguiado";
 
@@ -184,54 +180,26 @@ function createTargetUse(
   };
 }
 
-function isConfirmedNaturalCritical(resolution: AttackResolution): boolean {
-  return (
-    resolution.check.naturalResult === "attack-threat" &&
-    resolution.check.total >= resolution.check.request.target.value
-  );
-}
-
 function resolveAdditionalTarget(
   use: PowerAttackUseRequest,
   rollD20: D20Roller | undefined,
 ): PowerMultiattackAttackResult {
-  const defenselessMode =
-    use.rule.defenselessMode ??
-    (use.targetDefense.defenseless === true ? "normal" : undefined);
-  const defenseless =
-    defenselessMode === undefined
-      ? undefined
-      : resolveDefenselessAttack(
-          {
-            attack: {
-              attackerId: use.actorId,
-              targetId: use.targetId,
-              effectId: use.rule.effectId,
-              modifiers: use.modifiers,
-              targetDefense: use.targetDefense,
-            },
-            mode: defenselessMode,
-          },
-          rollD20,
-        );
-  const resolution =
-    defenseless?.attack ??
-    resolveAttack(
-      {
-        attackerId: use.actorId,
-        targetId: use.targetId,
-        effectId: use.rule.effectId,
-        modifiers: use.modifiers,
-        targetDefense: use.targetDefense,
-      },
-      rollD20,
-    );
+  const resolution = resolvePowerAttackTarget(
+    {
+      attackerId: use.actorId,
+      targetId: use.targetId,
+      effectId: use.rule.effectId,
+      modifiers: use.modifiers,
+      targetDefense: use.targetDefense,
+      defenselessMode:
+        use.rule.defenselessMode ??
+        (use.targetDefense.defenseless === true ? "normal" : undefined),
+    },
+    rollD20,
+  );
   return {
     targetId: use.targetId,
-    resolution,
-    criticalHit:
-      (defenseless?.criticalHit ?? false) ||
-      isConfirmedNaturalCritical(resolution),
+    ...resolution,
   };
 }
 

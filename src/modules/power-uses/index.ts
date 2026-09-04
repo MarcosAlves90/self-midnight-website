@@ -20,6 +20,16 @@ export type {
   PowerMultiattackUseRequest,
   PowerMultiattackUseResult,
 } from "./domain/execute-power-attack-multiattack";
+export {
+  executePowerSplitAttack,
+  SPLIT_MODIFIER_ID,
+} from "./domain/execute-power-attack-split";
+export type {
+  PowerSplitAttackRequest,
+  PowerSplitAttackResult,
+  PowerSplitAttackUseResult,
+  PowerSplitTarget,
+} from "./domain/execute-power-attack-split";
 export { executePowerMultiattackWithDamageResistance } from "./domain/execute-power-attack-multiattack-damage";
 export type {
   PowerMultiattackDamageRequest,
