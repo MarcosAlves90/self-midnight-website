@@ -31,6 +31,19 @@ const power: Power = {
   modifiers: [],
 };
 
+const reactionPower: Power = {
+  ...power,
+  effects: [{ ...effect, action: "reacao" }],
+  effectOptions: {
+    "stun-1": {
+      reactionTrigger: {
+        kind: "attacked",
+        description: "quando o usuário é atacado",
+      },
+    },
+  },
+};
+
 function createStartedEncounter(): EncounterState {
   let state = createEncounterState("encounter-1");
   state = applyEncounterEvent(state, {
@@ -154,12 +167,13 @@ describe("power saving throw use", () => {
     const result = executePowerSavingThrow(
       createStartedEncounter(),
       useRequest({
+        power: reactionPower,
         actorId: "villain-1",
         targetId: "hero-1",
         rule: {
           effectId: "stun-1",
           actionType: "reaction",
-          reactionTrigger: { id: "attack-1", kind: "targeted" },
+          reactionTrigger: { id: "attack-1", kind: "attacked" },
           save: "fortitude",
         },
       }),
@@ -171,8 +185,49 @@ describe("power saving throw use", () => {
       type: "spend-action",
       participantId: "villain-1",
       actionType: "reaction",
-      reactionTrigger: { id: "attack-1", kind: "targeted" },
+      reactionTrigger: { id: "attack-1", kind: "attacked" },
     });
+  });
+
+  it("executes a reaction save only when its configured trigger kind matches", () => {
+    const result = executePowerSavingThrow(
+      createStartedEncounter(),
+      useRequest({
+        power: reactionPower,
+        actorId: "villain-1",
+        targetId: "hero-1",
+        rule: {
+          effectId: "stun-1",
+          actionType: "reaction",
+          reactionTrigger: { id: "attack-1", kind: "attacked" },
+          save: "fortitude",
+        },
+      }),
+      () => 15,
+    );
+
+    expect(result.execution.resolution.outcome).toBe("resisted");
+  });
+
+  it("rejects a mismatched reaction save trigger before rolling", () => {
+    const rollD20 = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerSavingThrow(
+        createStartedEncounter(),
+        useRequest({
+          power: reactionPower,
+          rule: {
+            effectId: "stun-1",
+            actionType: "reaction",
+            reactionTrigger: { id: "damage-1", kind: "damaged" },
+            save: "fortitude",
+          },
+        }),
+        rollD20,
+      ),
+    ).toThrow("power reaction trigger kind does not match effect");
+    expect(rollD20).not.toHaveBeenCalled();
   });
 
   it("preserves the power and use request without mutation", () => {

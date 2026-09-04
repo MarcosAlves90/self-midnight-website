@@ -20,6 +20,7 @@ import {
 } from "../../powers";
 import type { CheckModifier } from "../../check-resolution";
 import type { SessionState } from "../../session-state";
+import { assertPowerReactionTriggerMatches } from "./validate-power-reaction-trigger";
 
 export interface PowerAttackRule {
   effectId: string;
@@ -112,6 +113,9 @@ export function executePowerAttack(
 ): PowerAttackUseResult {
   validateRequest(request);
   const effect = getPowerEffectProfile(request.power, request.rule.effectId);
+  if (request.rule.actionType === "reaction") {
+    assertPowerReactionTriggerMatches(effect, request.rule.reactionTrigger);
+  }
 
   const attack: AttackRequest = {
     attackerId: request.actorId,

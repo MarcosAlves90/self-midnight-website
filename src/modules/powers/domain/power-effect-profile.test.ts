@@ -64,6 +64,52 @@ describe("power effect profile", () => {
     });
   });
 
+  it("projects a configured reaction trigger", () => {
+    const profile = getPowerEffectProfile(
+      createPower({
+        effects: [{ ...effect, action: "reacao" }],
+        effectOptions: {
+          "effect-1": {
+            reactionTrigger: {
+              kind: "attacked",
+              description: "quando o usuário é atacado",
+            },
+          },
+        },
+      }),
+      "effect-1",
+    );
+
+    expect(profile.reactionTrigger).toEqual({
+      kind: "attacked",
+      description: "quando o usuário é atacado",
+    });
+  });
+
+  it.each([
+    ["not an object", { reactionTrigger: "attacked" }, "must be an object"],
+    [
+      "empty kind",
+      { reactionTrigger: { kind: "", description: "quando atacado" } },
+      "kind must be a non-empty string",
+    ],
+    [
+      "empty description",
+      { reactionTrigger: { kind: "attacked", description: "" } },
+      "description must be a non-empty string",
+    ],
+  ] as const)(
+    "rejects a reaction trigger that is %s",
+    (_label, option, message) => {
+      expect(() =>
+        getPowerEffectProfile(
+          createPower({ effectOptions: { "effect-1": option as never } }),
+          "effect-1",
+        ),
+      ).toThrow(`power effect reaction trigger ${message}`);
+    },
+  );
+
   it("ignores unknown effect options without mutating the power", () => {
     const power = createPower({
       effectOptions: {

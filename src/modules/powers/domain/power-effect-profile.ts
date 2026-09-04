@@ -4,6 +4,7 @@ import type {
   Effect,
   EffectOptions,
   Power,
+  ReactionTriggerDefinition,
   RangeType,
 } from "./types";
 
@@ -14,6 +15,7 @@ export interface PowerEffectProfile {
   action: ActionType;
   range: RangeType;
   duration: DurationType;
+  reactionTrigger?: ReactionTriggerDefinition;
 }
 
 const ACTION_TYPES: readonly ActionType[] = [
@@ -51,18 +53,26 @@ function assertOwnProperties(
   fields: readonly string[],
   message: string,
 ): void {
-  if (fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))) {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
     throw new Error(message);
   }
 }
 
-function assertNonNegativeInteger(value: unknown, message: string): asserts value is number {
+function assertNonNegativeInteger(
+  value: unknown,
+  message: string,
+): asserts value is number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
     throw new Error(message);
   }
 }
 
-function getEffectOptions(power: Power, effectId: string): Record<string, unknown> {
+function getEffectOptions(
+  power: Power,
+  effectId: string,
+): Record<string, unknown> {
   if (power.effectOptions === undefined) {
     return {};
   }
@@ -78,7 +88,11 @@ function getEffectOptions(power: Power, effectId: string): Record<string, unknow
   if (options === undefined) {
     return {};
   }
-  if (typeof options !== "object" || options === null || Array.isArray(options)) {
+  if (
+    typeof options !== "object" ||
+    options === null ||
+    Array.isArray(options)
+  ) {
     throw new Error("power effect options for effect must be an object");
   }
   return options;
@@ -91,7 +105,10 @@ function readOption<T>(
   isValid: (value: unknown) => value is T,
   message: string,
 ): T {
-  if (!Object.prototype.hasOwnProperty.call(options, key) || options[key] === undefined) {
+  if (
+    !Object.prototype.hasOwnProperty.call(options, key) ||
+    options[key] === undefined
+  ) {
     return fallback;
   }
   if (!isValid(options[key])) {
@@ -112,11 +129,51 @@ function isDurationType(value: unknown): value is DurationType {
   return DURATION_TYPES.includes(value as DurationType);
 }
 
+function readReactionTrigger(
+  options: Record<string, unknown>,
+): ReactionTriggerDefinition | undefined {
+  if (
+    !Object.prototype.hasOwnProperty.call(options, "reactionTrigger") ||
+    options.reactionTrigger === undefined
+  ) {
+    return undefined;
+  }
+
+  const value = options.reactionTrigger;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("power effect reaction trigger must be an object");
+  }
+
+  const candidate = value as Record<string, unknown>;
+  if (typeof candidate.kind !== "string" || candidate.kind.trim() === "") {
+    throw new Error(
+      "power effect reaction trigger kind must be a non-empty string",
+    );
+  }
+  if (
+    typeof candidate.description !== "string" ||
+    candidate.description.trim() === ""
+  ) {
+    throw new Error(
+      "power effect reaction trigger description must be a non-empty string",
+    );
+  }
+
+  return {
+    kind: candidate.kind,
+    description: candidate.description,
+  };
+}
+
 export function getPowerEffect(power: Power, effectId: string): Effect {
   if (typeof power !== "object" || power === null) {
     throw new Error("power must be an object");
   }
-  assertOwnProperties(power, ["id", "effects"], "power fields must be own properties");
+  assertOwnProperties(
+    power,
+    ["id", "effects"],
+    "power fields must be own properties",
+  );
   assertNonEmpty(power.id, "power id must not be empty");
   if (!Array.isArray(power.effects)) {
     throw new Error("power effects must be a list");
@@ -128,7 +185,11 @@ export function getPowerEffect(power: Power, effectId: string): Effect {
     if (typeof effect !== "object" || effect === null) {
       throw new Error("power effect must be an object");
     }
-    assertOwnProperties(effect, ["id"], "power effect fields must be own properties");
+    assertOwnProperties(
+      effect,
+      ["id"],
+      "power effect fields must be own properties",
+    );
     assertNonEmpty(effect.id, "power effect id must not be empty");
     if (effectIds.has(effect.id)) {
       throw new Error("power effect id must be unique");
@@ -148,8 +209,12 @@ export function getPowerEffectProfile(
   effectId: string,
 ): PowerEffectProfile {
   const effect = getPowerEffect(power, effectId);
-  assertNonNegativeInteger(power.rank, "power rank must be a non-negative integer");
+  assertNonNegativeInteger(
+    power.rank,
+    "power rank must be a non-negative integer",
+  );
   const options = getEffectOptions(power, effect.id);
+  const reactionTrigger = readReactionTrigger(options);
 
   return {
     effectId: effect.id,
@@ -183,5 +248,6 @@ export function getPowerEffectProfile(
       isDurationType,
       "power effect duration is invalid",
     ),
+    ...(reactionTrigger === undefined ? {} : { reactionTrigger }),
   };
 }

@@ -20,6 +20,7 @@ import {
   type PowerEffectProfile,
 } from "../../powers";
 import { getPowerSavingThrowDifficulty } from "./power-saving-difficulty";
+import { assertPowerReactionTriggerMatches } from "./validate-power-reaction-trigger";
 
 export interface PowerSavingThrowRule {
   effectId: string;
@@ -100,9 +101,7 @@ function validateRequest(request: PowerSavingThrowUseRequest): void {
     !Object.prototype.hasOwnProperty.call(request.rule, "reactionTrigger") &&
     "reactionTrigger" in request.rule
   ) {
-    throw new Error(
-      "power saving throw rule fields must be own properties",
-    );
+    throw new Error("power saving throw rule fields must be own properties");
   }
   assertNonEmpty(request.rule.effectId, "power effect id must not be empty");
 }
@@ -115,6 +114,9 @@ export function executePowerSavingThrow(
 ): PowerSavingThrowUseResult {
   validateRequest(request);
   const effect = getPowerEffectProfile(request.power, request.rule.effectId);
+  if (request.rule.actionType === "reaction") {
+    assertPowerReactionTriggerMatches(effect, request.rule.reactionTrigger);
+  }
 
   const savingThrow: SavingThrowRequest = {
     attackerId: request.actorId,

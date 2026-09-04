@@ -66,7 +66,13 @@ export interface EffectOptions {
   action?: ActionType;
   range?: RangeType;
   duration?: DurationType;
+  reactionTrigger?: ReactionTriggerDefinition;
   [key: string]: unknown;
+}
+
+export interface ReactionTriggerDefinition {
+  kind: string;
+  description: string;
 }
 
 export interface PowerImage {

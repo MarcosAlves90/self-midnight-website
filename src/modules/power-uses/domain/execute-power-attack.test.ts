@@ -32,6 +32,19 @@ const power: Power = {
   modifiers: [],
 };
 
+const reactionPower: Power = {
+  ...power,
+  effects: [{ ...effect, action: "reacao" }],
+  effectOptions: {
+    "strike-1": {
+      reactionTrigger: {
+        kind: "attacked",
+        description: "quando o usuário é atacado",
+      },
+    },
+  },
+};
+
 function createStartedEncounter(): EncounterState {
   let state = createEncounterState("encounter-1");
   state = applyEncounterEvent(state, {
@@ -145,12 +158,13 @@ describe("power attack use", () => {
     const result = executePowerAttack(
       createStartedEncounter(),
       useRequest({
+        power: reactionPower,
         actorId: "villain-1",
         targetId: "hero-1",
         rule: {
           effectId: "strike-1",
           actionType: "reaction",
-          reactionTrigger: { id: "attack-1", kind: "targeted" },
+          reactionTrigger: { id: "attack-1", kind: "attacked" },
         },
       }),
       () => 15,
@@ -161,8 +175,67 @@ describe("power attack use", () => {
       type: "spend-action",
       participantId: "villain-1",
       actionType: "reaction",
-      reactionTrigger: { id: "attack-1", kind: "targeted" },
+      reactionTrigger: { id: "attack-1", kind: "attacked" },
     });
+  });
+
+  it("executes a reaction only when its configured trigger kind matches", () => {
+    const result = executePowerAttack(
+      createStartedEncounter(),
+      useRequest({
+        power: reactionPower,
+        actorId: "villain-1",
+        targetId: "hero-1",
+        rule: {
+          effectId: "strike-1",
+          actionType: "reaction",
+          reactionTrigger: { id: "attack-1", kind: "attacked" },
+        },
+      }),
+      () => 15,
+    );
+
+    expect(result.execution.resolution.outcome).toBe("hit");
+  });
+
+  it("rejects a mismatched reaction trigger before rolling", () => {
+    const rollD20 = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerAttack(
+        createStartedEncounter(),
+        useRequest({
+          power: reactionPower,
+          rule: {
+            effectId: "strike-1",
+            actionType: "reaction",
+            reactionTrigger: { id: "damage-1", kind: "damaged" },
+          },
+        }),
+        rollD20,
+      ),
+    ).toThrow("power reaction trigger kind does not match effect");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("rejects a reaction effect without configured trigger before rolling", () => {
+    const rollD20 = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerAttack(
+        createStartedEncounter(),
+        useRequest({
+          power: { ...power, effects: [{ ...effect, action: "reacao" }] },
+          rule: {
+            effectId: "strike-1",
+            actionType: "reaction",
+            reactionTrigger: { id: "attack-1", kind: "attacked" },
+          },
+        }),
+        rollD20,
+      ),
+    ).toThrow("power reaction trigger is not configured");
+    expect(rollD20).not.toHaveBeenCalled();
   });
 
   it("preserves the power and use request without mutation", () => {
