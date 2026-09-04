@@ -150,3 +150,9 @@ git push origin release/general
 
 Após obter o hash, substituir o placeholder no SDD/notas, marcar o plano como
 concluído e publicar o commit documental.
+
+## Publication
+
+- Functional commit: `696d16b`, published to `origin/release/general`.
+- SDD and Obsidian ledgers were updated with the functional commit; the
+  documentation commit follows after this ledger entry.
