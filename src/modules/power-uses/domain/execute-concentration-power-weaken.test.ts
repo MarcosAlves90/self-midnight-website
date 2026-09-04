@@ -52,7 +52,21 @@ const concentrationPower: Power = {
   effects: [effect],
   rank: 5,
   descriptors: ["sombrio"],
-  modifiers: [concentrationModifier],
+  modifiers: [
+    concentrationModifier,
+    {
+      id: "afeta-intangivel-1",
+      modifierId: "afeta-intangivel",
+      modifier: {
+        id: "afeta-intangivel",
+        name: "Afeta Intangível",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Funciona contra alvos intangíveis.",
+      },
+    } satisfies ModifierInstance,
+  ],
   effectOptions: {
     enfraquecer: {
       enfraquecerResistencia: "fortitude",
@@ -106,13 +120,14 @@ function concentrationRequest(
 function sessionWithConcentrationTrait(
   points = 1,
   concentration = true,
+  maximum = concentrationPower.rank,
 ): SessionState {
   const weakenedTrait = {
     id: `power:${concentrationPower.id}:effect:enfraquecer:trait:forca`,
     participantId: "villain-1",
     traitId: "forca",
     points,
-    maximum: concentrationPower.rank,
+    maximum,
     source: `power:${concentrationPower.id}:effect:enfraquecer`,
     descriptors: ["sombrio"],
     concentration,
@@ -163,6 +178,17 @@ describe("executeConcentrationPowerWeaken", () => {
     expect(result.weakenedTrait.points).toBe(5);
     expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
     expect(rollD20).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the stored effective rank for an insubstantial maintenance save", () => {
+    const result = executeConcentrationPowerWeaken(
+      createStartedEncounter(),
+      sessionWithConcentrationTrait(1, true, 2),
+      concentrationRequest({ targetIsInsubstantial: true }),
+      () => 1,
+    );
+
+    expect(result.resistance.request.difficulty).toMatchObject({ value: 12 });
   });
 
   it("ends concentration after a successful resistance without restoring points", () => {

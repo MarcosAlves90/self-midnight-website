@@ -1,9 +1,10 @@
 import type { SavingThrowKind } from "../../combat-resolution";
-import type { Power } from "../../powers";
+import { countModifierApplications, type Power } from "../../powers";
 
 export const WEAKEN_EFFECT_ID = "enfraquecer";
 export const INCURABLE_MODIFIER_ID = "incuravel";
 export const CONCENTRATION_WEAKEN_MODIFIER_ID = "concentracao-enfraquecer";
+export const AFFECTS_INSUBSTANTIAL_MODIFIER_ID = "afeta-intangivel";
 
 function hasModifierForEffect(
   power: Power,
@@ -38,9 +39,39 @@ export function getWeakenResistance(
   return configured;
 }
 
+export function getWeakenEffectiveRank(
+  power: Power,
+  effectId: string,
+  rank: number,
+  targetIsInsubstantial = false,
+): number {
+  if (!Number.isInteger(rank) || rank < 0) {
+    throw new Error("weaken rank must be a non-negative integer");
+  }
+  if (typeof targetIsInsubstantial !== "boolean") {
+    throw new Error("weaken target insubstantial flag must be boolean");
+  }
+  if (!targetIsInsubstantial) return rank;
+
+  const applications = countModifierApplications(
+    power.modifiers,
+    effectId,
+    AFFECTS_INSUBSTANTIAL_MODIFIER_ID,
+  );
+  if (applications < 1) {
+    throw new Error("weaken insubstantial target requires afeta-intangivel");
+  }
+  if (applications > 2) {
+    throw new Error(
+      "weaken insubstantial target requires one or two afeta-intangivel applications",
+    );
+  }
+  return applications === 1 ? Math.floor(rank / 2) : rank;
+}
+
 export function getWeakenDifficulty(rank: number) {
-  if (!Number.isInteger(rank) || rank <= 0) {
-    throw new Error("weaken rank must be a positive integer");
+  if (!Number.isInteger(rank) || rank < 0) {
+    throw new Error("weaken rank must be a non-negative integer");
   }
   return {
     label: "CD de Enfraquecer",

@@ -17,6 +17,7 @@ import {
 } from "./power-object-target";
 import {
   getWeakenDifficulty,
+  getWeakenEffectiveRank,
   getWeakenedTraitId,
   getWeakenLoss,
   getWeakenResistance,
@@ -30,6 +31,7 @@ export interface ProgressiveSimultaneousPowerWeakenRequest {
   effectId: string;
   traitIds: readonly string[];
   resistanceModifiers: readonly CheckModifier[];
+  targetIsInsubstantial?: boolean;
 }
 
 export type ProgressiveSimultaneousPowerWeakenStatus =
@@ -120,6 +122,20 @@ function validateRequest(
       "progressive simultaneous weaken resistance modifiers must be a list",
     );
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "targetIsInsubstantial") &&
+    "targetIsInsubstantial" in request
+  ) {
+    throw new Error(
+      "progressive simultaneous weaken request fields must be own properties",
+    );
+  }
+  if (
+    request.targetIsInsubstantial !== undefined &&
+    typeof request.targetIsInsubstantial !== "boolean"
+  ) {
+    throw new Error("weaken target insubstantial flag must be boolean");
+  }
 }
 
 function getCurrentTraits(
@@ -153,7 +169,6 @@ export function executeProgressiveSimultaneousPowerWeaken(
   rollD20?: D20Roller,
 ): ProgressiveSimultaneousPowerWeakenResult {
   validateRequest(request);
-  const resistanceSave = getWeakenResistance(request.power, request.effectId);
   if (request.effectId !== WEAKEN_EFFECT_ID) {
     throw new Error("power effect is not weaken");
   }
@@ -170,6 +185,13 @@ export function executeProgressiveSimultaneousPowerWeaken(
       "progressive simultaneous weaken requires progressiva modifier",
     );
   }
+  getWeakenEffectiveRank(
+    request.power,
+    request.effectId,
+    request.power.rank,
+    request.targetIsInsubstantial,
+  );
+  const resistanceSave = getWeakenResistance(request.power, request.effectId);
   if (
     !Object.prototype.hasOwnProperty.call(
       session.participants,
@@ -203,7 +225,7 @@ export function executeProgressiveSimultaneousPowerWeaken(
       effectId: request.effectId,
       save: resistanceSave,
       modifiers: [...request.resistanceModifiers, ...temporary.modifiers],
-      difficulty: getWeakenDifficulty(request.power.rank),
+      difficulty: getWeakenDifficulty(currentTraits[0].maximum),
     },
     rollD20,
   );

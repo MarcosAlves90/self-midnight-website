@@ -23,6 +23,7 @@ import {
 } from "./power-object-target";
 import {
   getWeakenDifficulty,
+  getWeakenEffectiveRank,
   getWeakenedTraitId,
   getWeakenLoss,
   getWeakenResistance,
@@ -35,6 +36,7 @@ export interface PowerAttackWithWeakenRequest {
   use: PowerAttackUseRequest;
   traitId: string;
   resistanceModifiers: readonly CheckModifier[];
+  targetIsInsubstantial?: boolean;
 }
 
 export interface ProgressivePowerWeakenRequest {
@@ -44,6 +46,7 @@ export interface ProgressivePowerWeakenRequest {
   effectId: string;
   traitId: string;
   resistanceModifiers: readonly CheckModifier[];
+  targetIsInsubstantial?: boolean;
 }
 
 export type ProgressivePowerWeakenStatus = "ended" | "progressed" | "capped";
@@ -106,6 +109,20 @@ function validateRequest(request: PowerAttackWithWeakenRequest): void {
   if (!Array.isArray(request.resistanceModifiers)) {
     throw new Error("weaken resistance modifiers must be a list");
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "targetIsInsubstantial") &&
+    "targetIsInsubstantial" in request
+  ) {
+    throw new Error(
+      "power attack weaken request fields must be own properties",
+    );
+  }
+  if (
+    request.targetIsInsubstantial !== undefined &&
+    typeof request.targetIsInsubstantial !== "boolean"
+  ) {
+    throw new Error("weaken target insubstantial flag must be boolean");
+  }
 }
 
 function validateProgressiveRequest(
@@ -145,6 +162,18 @@ function validateProgressiveRequest(
   if (!Array.isArray(request.resistanceModifiers)) {
     throw new Error("progressive weaken resistance modifiers must be a list");
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "targetIsInsubstantial") &&
+    "targetIsInsubstantial" in request
+  ) {
+    throw new Error("progressive weaken request fields must be own properties");
+  }
+  if (
+    request.targetIsInsubstantial !== undefined &&
+    typeof request.targetIsInsubstantial !== "boolean"
+  ) {
+    throw new Error("weaken target insubstantial flag must be boolean");
+  }
 }
 
 export function executePowerAttackWithWeaken(
@@ -154,9 +183,18 @@ export function executePowerAttackWithWeaken(
   rollD20?: D20Roller,
 ): PowerAttackWithWeakenResult {
   validateRequest(request);
+  if (request.use.rule.effectId !== WEAKEN_EFFECT_ID) {
+    throw new Error("power effect is not weaken");
+  }
   const resistanceSave = getWeakenResistance(
     request.use.power,
     request.use.rule.effectId,
+  );
+  getWeakenEffectiveRank(
+    request.use.power,
+    WEAKEN_EFFECT_ID,
+    request.use.power.rank,
+    request.targetIsInsubstantial,
   );
   assertPowerTargetCanBeUsedOnObject(
     session,
@@ -190,6 +228,12 @@ export function executePowerAttackWithWeaken(
     "salvamento",
     request.use.power.descriptors,
   );
+  const effectiveRank = getWeakenEffectiveRank(
+    request.use.power,
+    WEAKEN_EFFECT_ID,
+    attack.effect.rank,
+    request.targetIsInsubstantial,
+  );
   const resistance = resolveSavingThrow(
     {
       attackerId: request.use.actorId,
@@ -197,7 +241,7 @@ export function executePowerAttackWithWeaken(
       effectId: request.use.rule.effectId,
       save: resistanceSave,
       modifiers: [...request.resistanceModifiers, ...temporary.modifiers],
-      difficulty: getWeakenDifficulty(attack.effect.rank),
+      difficulty: getWeakenDifficulty(effectiveRank),
     },
     rollD20,
   );
@@ -225,7 +269,7 @@ export function executePowerAttackWithWeaken(
   ]?.weakenedTraits?.find(
     (weakenedTrait) => weakenedTrait.id === weakenedTraitId,
   );
-  const maximum = attack.effect.rank;
+  const maximum = effectiveRank;
   const alreadyLost = current?.points ?? 0;
   const loss = getWeakenLoss(
     resistance.check.request.target.value,
@@ -297,6 +341,12 @@ export function executeProgressivePowerWeaken(
   rollD20?: D20Roller,
 ): ProgressivePowerWeakenResult {
   validateProgressiveRequest(request);
+  getWeakenEffectiveRank(
+    request.power,
+    request.effectId,
+    request.power.rank,
+    request.targetIsInsubstantial,
+  );
   const resistanceSave = getWeakenResistance(request.power, request.effectId);
   if (
     !Object.prototype.hasOwnProperty.call(
@@ -343,7 +393,7 @@ export function executeProgressivePowerWeaken(
       effectId: request.effectId,
       save: resistanceSave,
       modifiers: [...request.resistanceModifiers, ...temporary.modifiers],
-      difficulty: getWeakenDifficulty(request.power.rank),
+      difficulty: getWeakenDifficulty(current.maximum),
     },
     rollD20,
   );

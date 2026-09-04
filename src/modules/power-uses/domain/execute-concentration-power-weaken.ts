@@ -20,6 +20,7 @@ import {
 import {
   CONCENTRATION_WEAKEN_MODIFIER_ID,
   getWeakenDifficulty,
+  getWeakenEffectiveRank,
   getWeakenedTraitId,
   getWeakenLoss,
   getWeakenResistance,
@@ -33,6 +34,7 @@ export interface ConcentrationPowerWeakenRequest {
   effectId: string;
   traitId: string;
   resistanceModifiers: readonly CheckModifier[];
+  targetIsInsubstantial?: boolean;
 }
 
 export type ConcentrationPowerWeakenStatus = "ended" | "maintained" | "capped";
@@ -102,6 +104,20 @@ function validateRequest(request: ConcentrationPowerWeakenRequest): void {
   if (!Array.isArray(request.resistanceModifiers)) {
     throw new Error("concentration weaken resistance modifiers must be a list");
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "targetIsInsubstantial") &&
+    "targetIsInsubstantial" in request
+  ) {
+    throw new Error(
+      "concentration weaken request fields must be own properties",
+    );
+  }
+  if (
+    request.targetIsInsubstantial !== undefined &&
+    typeof request.targetIsInsubstantial !== "boolean"
+  ) {
+    throw new Error("weaken target insubstantial flag must be boolean");
+  }
 }
 
 function getCurrentTrait(
@@ -120,6 +136,7 @@ function executeMaintenanceSave(
   request: ConcentrationPowerWeakenRequest,
   modifiers: readonly CheckModifier[],
   resistanceSave: SavingThrowKind,
+  effectiveRank: number,
   rollD20?: D20Roller,
 ): SavingThrowExecutionResult {
   return executeSavingThrow(
@@ -131,7 +148,7 @@ function executeMaintenanceSave(
         effectId: request.effectId,
         save: resistanceSave,
         modifiers,
-        difficulty: getWeakenDifficulty(request.power.rank),
+        difficulty: getWeakenDifficulty(effectiveRank),
       },
       actionType: "standard",
     },
@@ -147,7 +164,6 @@ export function executeConcentrationPowerWeaken(
   rollD20?: D20Roller,
 ): ConcentrationPowerWeakenResult {
   validateRequest(request);
-  const resistanceSave = getWeakenResistance(request.power, request.effectId);
   if (request.effectId !== WEAKEN_EFFECT_ID) {
     throw new Error("power effect is not weaken");
   }
@@ -170,6 +186,13 @@ export function executeConcentrationPowerWeaken(
       "concentration weaken target must be a session participant",
     );
   }
+  getWeakenEffectiveRank(
+    request.power,
+    request.effectId,
+    request.power.rank,
+    request.targetIsInsubstantial,
+  );
+  const resistanceSave = getWeakenResistance(request.power, request.effectId);
   assertPowerTargetCanBeUsedOnObject(
     session,
     request.power,
@@ -201,6 +224,7 @@ export function executeConcentrationPowerWeaken(
     request,
     [...request.resistanceModifiers, ...temporary.modifiers],
     resistanceSave,
+    current.maximum,
     rollD20,
   );
   const resistance = execution.resolution;

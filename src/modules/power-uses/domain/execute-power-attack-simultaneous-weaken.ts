@@ -22,6 +22,7 @@ import {
 } from "./power-object-target";
 import {
   getWeakenDifficulty,
+  getWeakenEffectiveRank,
   getWeakenedTraitId,
   getWeakenLoss,
   getWeakenResistance,
@@ -34,6 +35,7 @@ export interface SimultaneousPowerAttackWithWeakenRequest {
   traitIds: readonly string[];
   availableTraitIds?: readonly string[];
   resistanceModifiers: readonly CheckModifier[];
+  targetIsInsubstantial?: boolean;
 }
 
 export type SimultaneousPowerAttackWithWeakenStatus =
@@ -127,6 +129,20 @@ function validateRequest(
   if (!Array.isArray(request.resistanceModifiers)) {
     throw new Error("simultaneous weaken resistance modifiers must be a list");
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "targetIsInsubstantial") &&
+    "targetIsInsubstantial" in request
+  ) {
+    throw new Error(
+      "simultaneous weaken request fields must be own properties",
+    );
+  }
+  if (
+    request.targetIsInsubstantial !== undefined &&
+    typeof request.targetIsInsubstantial !== "boolean"
+  ) {
+    throw new Error("weaken target insubstantial flag must be boolean");
+  }
 }
 
 function validateTraitSelection(
@@ -171,13 +187,19 @@ export function executePowerAttackWithSimultaneousWeaken(
   rollD20?: D20Roller,
 ): SimultaneousPowerAttackWithWeakenResult {
   validateRequest(request);
+  if (request.use.rule.effectId !== WEAKEN_EFFECT_ID) {
+    throw new Error("power effect is not weaken");
+  }
   const resistanceSave = getWeakenResistance(
     request.use.power,
     WEAKEN_EFFECT_ID,
   );
-  if (request.use.rule.effectId !== WEAKEN_EFFECT_ID) {
-    throw new Error("power effect is not weaken");
-  }
+  getWeakenEffectiveRank(
+    request.use.power,
+    WEAKEN_EFFECT_ID,
+    request.use.power.rank,
+    request.targetIsInsubstantial,
+  );
   if (!hasPowerModifier(request.use.power, WEAKEN_EFFECT_ID, "amplo")) {
     throw new Error("simultaneous weaken requires amplo modifier");
   }
@@ -221,6 +243,12 @@ export function executePowerAttackWithSimultaneousWeaken(
     "salvamento",
     request.use.power.descriptors,
   );
+  const effectiveRank = getWeakenEffectiveRank(
+    request.use.power,
+    WEAKEN_EFFECT_ID,
+    attack.effect.rank,
+    request.targetIsInsubstantial,
+  );
   const resistance = resolveSavingThrow(
     {
       attackerId: request.use.actorId,
@@ -228,7 +256,7 @@ export function executePowerAttackWithSimultaneousWeaken(
       effectId: WEAKEN_EFFECT_ID,
       save: resistanceSave,
       modifiers: [...request.resistanceModifiers, ...temporary.modifiers],
-      difficulty: getWeakenDifficulty(attack.effect.rank),
+      difficulty: getWeakenDifficulty(effectiveRank),
     },
     rollD20,
   );
@@ -265,7 +293,7 @@ export function executePowerAttackWithSimultaneousWeaken(
     const loss = getWeakenLoss(
       resistance.check.request.target.value,
       resistance.check.total,
-      attack.effect.rank,
+      effectiveRank,
       current?.points ?? 0,
     );
     if (loss === 0) continue;
@@ -275,7 +303,7 @@ export function executePowerAttackWithSimultaneousWeaken(
       participantId: request.use.targetId,
       traitId,
       points: (current?.points ?? 0) + loss,
-      maximum: attack.effect.rank,
+      maximum: effectiveRank,
       source:
         current?.source ?? `power:${attack.powerId}:effect:${attack.effectId}`,
       descriptors: current?.descriptors ?? [

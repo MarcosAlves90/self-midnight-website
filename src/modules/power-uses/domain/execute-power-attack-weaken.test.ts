@@ -69,6 +69,25 @@ const willWithoutAlternateResistancePower: Power = {
   modifiers: [],
 };
 
+const affectsInsubstantialPower: Power = {
+  ...power,
+  id: "power-weaken-insubstantial-1",
+  modifiers: [
+    {
+      id: "afeta-intangivel-1",
+      modifierId: "afeta-intangivel",
+      modifier: {
+        id: "afeta-intangivel",
+        name: "Afeta Intangível",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Funciona contra alvos intangíveis.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 const incurablePower: Power = {
   ...power,
   modifiers: [
@@ -199,6 +218,43 @@ function progressiveRequest(
 }
 
 describe("executePowerAttackWithWeaken", () => {
+  it("rejects an insubstantial target before attacking without Affects Insubstantial", () => {
+    const encounter = createStartedEncounter();
+    const before = structuredClone(encounter);
+    const rollD20 = vi.fn(() => 10);
+
+    expect(() =>
+      executePowerAttackWithWeaken(
+        encounter,
+        createSessionState(),
+        request({ targetIsInsubstantial: true }),
+        rollD20,
+      ),
+    ).toThrow("weaken insubstantial target requires afeta-intangivel");
+    expect(rollD20).not.toHaveBeenCalled();
+    expect(encounter).toEqual(before);
+  });
+
+  it("uses half the rank against an insubstantial target at Affects Insubstantial rank 1", () => {
+    const result = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        use: {
+          ...request().use,
+          power: affectsInsubstantialPower,
+        },
+        targetIsInsubstantial: true,
+      }),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(1),
+    );
+
+    expect(result.resistance?.request.difficulty).toMatchObject({
+      value: 12,
+    });
+    expect(result.weakenedTrait?.maximum).toBe(2);
+  });
+
   it("rejects alternate Will resistance before attacking without its extra", () => {
     const encounter = createStartedEncounter();
     const before = structuredClone(encounter);

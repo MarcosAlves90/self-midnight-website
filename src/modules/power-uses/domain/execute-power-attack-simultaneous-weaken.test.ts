@@ -87,6 +87,26 @@ const precisePower: Power = {
   ],
 };
 
+const insubstantialSimultaneousPower: Power = {
+  ...simultaneousPower,
+  id: "power-simultaneous-insubstantial-weaken-1",
+  modifiers: [
+    ...simultaneousPower.modifiers,
+    {
+      id: "afeta-intangivel-1",
+      modifierId: "afeta-intangivel",
+      modifier: {
+        id: "afeta-intangivel",
+        name: "Afeta Intangível",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Funciona contra alvos intangíveis.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -175,6 +195,27 @@ describe("executePowerAttackWithSimultaneousWeaken", () => {
         .map((event) => event.weakenedTrait.traitId),
     ).toEqual(["forca", "agilidade"]);
     expect(result.events).toHaveLength(2);
+  });
+
+  it("uses the effective half rank for every selected insubstantial trait", () => {
+    const result = executePowerAttackWithSimultaneousWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      simultaneousRequest({
+        use: {
+          ...simultaneousRequest().use,
+          power: insubstantialSimultaneousPower,
+        },
+        targetIsInsubstantial: true,
+      }),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(1),
+    );
+
+    expect(result.resistance?.request.difficulty).toMatchObject({ value: 12 });
+    expect(result.weakenedTraits).toEqual([
+      expect.objectContaining({ traitId: "forca", maximum: 2 }),
+      expect.objectContaining({ traitId: "agilidade", maximum: 2 }),
+    ]);
   });
 
   it("caps each selected trait independently using the same margin", () => {
