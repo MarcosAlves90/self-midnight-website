@@ -15,12 +15,22 @@ import {
   type PowerUseResult,
 } from "./execute-power-use";
 
+type ReactionPowerUseRequest = Extract<
+  PowerUseRequest,
+  { kind: "attack" | "saving-throw" }
+>;
+
+type ReactionPowerUseResult = Extract<
+  PowerUseResult,
+  { kind: "attack" | "saving-throw" }
+>;
+
 export interface ReactionDispatchExecutionRequest {
   dispatchId: string;
   actorId: string;
   claimId: string;
   authorization: ReactionDispatchExecutionAuthorization;
-  use: PowerUseRequest;
+  use: ReactionPowerUseRequest;
 }
 
 export interface ReactionDispatchExecutionSuccess {
@@ -30,7 +40,7 @@ export interface ReactionDispatchExecutionSuccess {
     EncounterReactionDispatchExecution,
     { outcome: "succeeded" }
   >;
-  result: PowerUseResult;
+  result: ReactionPowerUseResult;
   state: EncounterState;
 }
 
@@ -120,7 +130,12 @@ function validateUseMatchesDispatch(
   encounter: EncounterState,
   dispatch: EncounterReactionDispatch,
   use: PowerUseRequest,
-): void {
+): asserts use is ReactionPowerUseRequest {
+  if (use.kind === "nullify") {
+    throw new Error(
+      "reaction dispatch power use must be an attack or saving throw",
+    );
+  }
   if (use.actorId !== dispatch.actorId) {
     throw new Error("reaction dispatch actor does not match power use");
   }
@@ -159,7 +174,7 @@ function getErrorMessage(error: unknown): string {
 function createSuccessfulExecution(
   dispatch: EncounterReactionDispatch,
   claimId: string,
-  result: PowerUseResult,
+  result: ReactionPowerUseResult,
 ): Extract<EncounterReactionDispatchExecution, { outcome: "succeeded" }> {
   return {
     dispatchId: dispatch.id,
@@ -231,6 +246,12 @@ export function executeReactionDispatch(
       error: { message },
       state: released.state,
     };
+  }
+
+  if (result.kind === "nullify") {
+    throw new Error(
+      "reaction dispatch power use must be an attack or saving throw",
+    );
   }
 
   const execution = createSuccessfulExecution(

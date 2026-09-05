@@ -51,8 +51,10 @@ import {
   executePowerMultiattackWithDamageResistance,
   executePowerMultiattackWithWeaken,
   executePowerMultiattackWithAffliction,
+  executePowerNullify,
   executePowerUse,
   type PowerUseRequest,
+  type PowerNullifyUseRequest,
 } from ".";
 
 function startedEncounter(): EncounterState {
@@ -166,6 +168,60 @@ describe("power-uses public API", () => {
 
     expect(result.powerId).toBe("power-1");
     expect(result.execution.resolution.outcome).toBe("hit");
+  });
+
+  it("exposes and dispatches Nullify execution through the public API", () => {
+    expect(executePowerNullify).toBeTypeOf("function");
+
+    const request: PowerNullifyUseRequest & { kind: "nullify" } = {
+      kind: "nullify",
+      use: {
+        power: {
+          id: "power-1",
+          name: "Campo nulo",
+          effects: [
+            {
+              id: "nulificar",
+              name: "Nulificar",
+              baseCost: 1,
+              description: "Controle",
+              category: "controle",
+              action: "padrao",
+              range: "distancia",
+              duration: "instantaneo",
+            },
+          ],
+          rank: 5,
+          descriptors: [],
+          modifiers: [],
+        },
+        actorId: "hero-1",
+        targetId: "villain-1",
+        rule: { effectId: "nulificar", actionType: "standard" },
+        modifiers: [],
+        targetDefense: { label: "Esquiva", value: 15, kind: "defesa" },
+      },
+      targetEffect: {
+        effectId: "barreira-1",
+        effectRank: 5,
+        targetRole: "user",
+        targetWill: 5,
+      },
+    };
+
+    const result = executePowerUse(
+      startedEncounter(),
+      request satisfies PowerUseRequest,
+      (() => {
+        const rolls = [15, 20, 1];
+        let index = 0;
+        return () => rolls[index++];
+      })(),
+    );
+
+    expect(result.kind).toBe("nullify");
+    if (result.kind !== "nullify") throw new Error("expected Nullify result");
+    expect(result.outcome).toBe("nullified");
   });
 
   it("exposes a power saving throw execution through the public API", () => {
@@ -367,6 +423,7 @@ describe("power-uses public API", () => {
     const result = executePowerUse(startedEncounter(), request, () => 15);
 
     expect(result.kind).toBe("attack");
+    if (result.kind !== "attack") throw new Error("expected attack result");
     expect(result.execution.resolution.outcome).toBe("hit");
   });
 

@@ -9,6 +9,14 @@ export type {
   PowerAttackUseResult,
   PowerHomingAttackRequest,
 } from "./domain/execute-power-attack";
+export { executePowerNullify } from "./domain/execute-power-nullify";
+export type {
+  PowerNullifyOutcome,
+  PowerNullifyTarget,
+  PowerNullifyTargetRole,
+  PowerNullifyUseRequest,
+  PowerNullifyUseResult,
+} from "./domain/execute-power-nullify";
 export {
   getMultiattackResistanceBonus,
   MULTIATTACK_MODIFIER_ID,
