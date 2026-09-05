@@ -16,6 +16,7 @@ export { getSessionActionRestriction } from "./domain/session-action-restriction
 export { getSessionAwareness } from "./domain/session-awareness";
 export {
   BOUND_CONDITION_IDS,
+  DAZED_CONDITION_IDS,
   DEFENSELESS_CONDITION_IDS,
   DISABLED_CONDITION_IDS,
   EXHAUSTED_CONDITION_IDS,
@@ -26,10 +27,12 @@ export {
   IMPAIRED_CONDITION_IDS,
   PRONE_CONDITION_IDS,
   RESTRAINED_CONDITION_IDS,
+  STUNNED_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
   UNAWARE_CONDITION_IDS,
   VULNERABLE_CONDITION_IDS,
   isDefenselessCondition,
+  isDazedCondition,
   isDisabledCondition,
   isExhaustedCondition,
   isFatiguedCondition,
@@ -40,6 +43,7 @@ export {
   isImpairedCondition,
   isProneCondition,
   isRestrainedCondition,
+  isStunnedCondition,
   isSurprisedCondition,
   isUnawareCondition,
   isVulnerableCondition,

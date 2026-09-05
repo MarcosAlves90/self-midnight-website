@@ -14,6 +14,7 @@ import {
 import { getSessionAwareness, wakeSessionParticipant } from ".";
 import {
   BOUND_CONDITION_IDS,
+  DAZED_CONDITION_IDS,
   DEFENSELESS_CONDITION_IDS,
   DISABLED_CONDITION_IDS,
   EXHAUSTED_CONDITION_IDS,
@@ -23,12 +24,14 @@ import {
   INCAPACITATING_CONDITION_IDS,
   PRONE_CONDITION_IDS,
   RESTRAINED_CONDITION_IDS,
+  STUNNED_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
   UNAWARE_CONDITION_IDS,
   VULNERABLE_CONDITION_IDS,
   collectSessionAttackConditionModifiers,
   getSessionMovementRestriction,
   isBoundCondition,
+  isDazedCondition,
   isDefenselessCondition,
   isDisabledCondition,
   isExhaustedCondition,
@@ -39,6 +42,7 @@ import {
   isSurprisedCondition,
   isProneCondition,
   isRestrainedCondition,
+  isStunnedCondition,
   isUnawareCondition,
   isVulnerableCondition,
 } from ".";
@@ -87,6 +91,20 @@ describe("session state public barrel", () => {
     expect(isVulnerableCondition).toBeTypeOf("function");
     expect(isVulnerableCondition("vulneravel")).toBe(true);
     expect(isVulnerableCondition("vulnerable")).toBe(true);
+  });
+
+  it("exposes the action condition catalogs and predicates", () => {
+    expect(DAZED_CONDITION_IDS).toEqual([
+      "tonto",
+      "dazed",
+      "abatido",
+      "staggered",
+    ]);
+    expect(isDazedCondition).toBeTypeOf("function");
+    expect(isDazedCondition("dazed")).toBe(true);
+    expect(STUNNED_CONDITION_IDS).toEqual(["atordoado", "stunned"]);
+    expect(isStunnedCondition).toBeTypeOf("function");
+    expect(isStunnedCondition("stunned")).toBe(true);
   });
 
   it("exposes the Disabled condition catalog and predicate", () => {

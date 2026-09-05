@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   BOUND_CONDITION_IDS,
+  DAZED_CONDITION_IDS,
   DEFENSELESS_CONDITION_IDS,
   DISABLED_CONDITION_IDS,
   EXHAUSTED_CONDITION_IDS,
@@ -10,10 +11,12 @@ import {
   IMPAIRED_CONDITION_IDS,
   PRONE_CONDITION_IDS,
   RESTRAINED_CONDITION_IDS,
+  STUNNED_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
   UNAWARE_CONDITION_IDS,
   VULNERABLE_CONDITION_IDS,
   isBoundCondition,
+  isDazedCondition,
   isDefenselessCondition,
   isDisabledCondition,
   isExhaustedCondition,
@@ -22,10 +25,35 @@ import {
   isImpairedCondition,
   isProneCondition,
   isRestrainedCondition,
+  isStunnedCondition,
   isSurprisedCondition,
   isUnawareCondition,
   isVulnerableCondition,
 } from "./condition-implications";
+
+describe("action condition predicates", () => {
+  it.each(DAZED_CONDITION_IDS)(
+    "recognizes the serialized dazed condition id %s",
+    (conditionId) => {
+      expect(isDazedCondition(conditionId)).toBe(true);
+    },
+  );
+
+  it.each(STUNNED_CONDITION_IDS)(
+    "recognizes the serialized stunned condition id %s",
+    (conditionId) => {
+      expect(isStunnedCondition(conditionId)).toBe(true);
+    },
+  );
+
+  it.each(["impaired", "surprised", "asleep", "", null, 3, undefined])(
+    "rejects unrelated action condition id %s",
+    (conditionId) => {
+      expect(isDazedCondition(conditionId)).toBe(false);
+      expect(isStunnedCondition(conditionId)).toBe(false);
+    },
+  );
+});
 
 describe("active defense condition predicates", () => {
   it.each(DEFENSELESS_CONDITION_IDS)(

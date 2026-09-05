@@ -7,6 +7,15 @@ export const INCAPACITATING_CONDITION_IDS = [
 
 export const SURPRISED_CONDITION_IDS = ["surpreso", "surprised"] as const;
 
+export const DAZED_CONDITION_IDS = [
+  "tonto",
+  "dazed",
+  "abatido",
+  "staggered",
+] as const;
+
+export const STUNNED_CONDITION_IDS = ["atordoado", "stunned"] as const;
+
 export const DEFENSELESS_CONDITION_IDS = ["indefeso", "defenseless"] as const;
 
 export const VULNERABLE_CONDITION_IDS = ["vulneravel", "vulnerable"] as const;
@@ -64,6 +73,24 @@ export function isSurprisedCondition(conditionId: unknown): boolean {
     typeof conditionId === "string" &&
     SURPRISED_CONDITION_IDS.includes(
       conditionId as (typeof SURPRISED_CONDITION_IDS)[number],
+    )
+  );
+}
+
+export function isDazedCondition(conditionId: unknown): boolean {
+  return (
+    typeof conditionId === "string" &&
+    DAZED_CONDITION_IDS.includes(
+      conditionId as (typeof DAZED_CONDITION_IDS)[number],
+    )
+  );
+}
+
+export function isStunnedCondition(conditionId: unknown): boolean {
+  return (
+    typeof conditionId === "string" &&
+    STUNNED_CONDITION_IDS.includes(
+      conditionId as (typeof STUNNED_CONDITION_IDS)[number],
     )
   );
 }
