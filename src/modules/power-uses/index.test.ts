@@ -58,6 +58,7 @@ import {
   executePowerNullifySimultaneous,
   PRECISE_NULLIFY_MODIFIER_ID,
   SUSTAINED_NULLIFY_MODIFIER_ID,
+  RANDOMIZE_NULLIFY_MODIFIER_ID,
   executePowerUse,
   type PowerUseRequest,
   type PowerNullifyResistance,
@@ -257,6 +258,10 @@ describe("power-uses public API", () => {
 
   it("exposes the Nullify Sustained modifier id", () => {
     expect(SUSTAINED_NULLIFY_MODIFIER_ID).toBe("sustentado-nulificar");
+  });
+
+  it("exposes the Nullify Randomize modifier id", () => {
+    expect(RANDOMIZE_NULLIFY_MODIFIER_ID).toBe("randomizar-nulificar");
   });
 
   it("exposes a power saving throw execution through the public API", () => {

@@ -24,6 +24,7 @@ export type {
   PowerNullifyConcentrationReactivationRequest,
   PowerNullifyConcentrationReactivationResult,
   PowerNullifyOutcome,
+  PowerNullifyRandomizedEffect,
   PowerNullifyResistance,
   PowerNullifyTarget,
   PowerNullifyTargetResistanceKind,
@@ -41,6 +42,7 @@ export {
   CONCENTRATION_NULLIFY_MODIFIER_ID,
   PRECISE_NULLIFY_MODIFIER_ID,
   SUSTAINED_NULLIFY_MODIFIER_ID,
+  RANDOMIZE_NULLIFY_MODIFIER_ID,
 } from "./domain/execute-power-nullify";
 export {
   getMultiattackResistanceBonus,

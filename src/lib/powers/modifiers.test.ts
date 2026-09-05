@@ -85,6 +85,19 @@ describe("power modifier catalog", () => {
     );
   });
 
+  it("exposes Randomize as a Nullify-specific extra", () => {
+    expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual(
+      expect.objectContaining({
+        id: "randomizar-nulificar",
+        name: "Randomizar",
+        type: "extra",
+        costPerRank: 0,
+        appliesTo: ["nulificar"],
+        description: expect.any(String),
+      }),
+    );
+  });
+
   it("exposes Affects Only Objects for Healing and Weaken", () => {
     expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual({
       id: "afeta-apenas-objetos",

@@ -58,7 +58,20 @@ export interface PowerNullifyBroadAuthorization {
   effectIds: readonly string[];
 }
 
-export type PowerNullifyOutcome = "miss" | "not-nullified" | "nullified";
+export type PowerNullifyOutcome =
+  | "miss"
+  | "not-nullified"
+  | "nullified"
+  | "randomized";
+
+export interface PowerNullifyRandomizedEffect {
+  effectId: string;
+  effectUserId?: string;
+  targetId: string;
+  targetRole: PowerNullifyTargetRole;
+  powerId: string;
+  modifierId: "incontrolavel";
+}
 
 export interface PowerNullifyUseResult {
   request: PowerNullifyUseRequest;
@@ -68,6 +81,7 @@ export interface PowerNullifyUseResult {
   counter: OpposedCheckResolution | null;
   outcome: PowerNullifyOutcome;
   concentration?: PowerNullifyConcentration;
+  randomizedEffect?: PowerNullifyRandomizedEffect;
 }
 
 export interface PowerNullifyConcentration {
@@ -125,7 +139,8 @@ export interface PowerNullifySimultaneousUseRequest {
 
 export type PowerNullifySimultaneousTargetOutcome =
   | "not-nullified"
-  | "nullified";
+  | "nullified"
+  | "randomized";
 
 export interface PowerNullifySimultaneousTargetResult {
   target: PowerNullifyTarget;
@@ -134,6 +149,7 @@ export interface PowerNullifySimultaneousTargetResult {
   counter: OpposedCheckResolution;
   outcome: PowerNullifySimultaneousTargetOutcome;
   concentration?: PowerNullifyConcentration;
+  randomizedEffect?: PowerNullifyRandomizedEffect;
 }
 
 export interface PowerNullifySimultaneousUseResult {
@@ -162,6 +178,7 @@ const EFFORTLESS_MODIFIER_ID = "sem-esforco";
 export const CONCENTRATION_NULLIFY_MODIFIER_ID = "concentracao-nulificar";
 export const PRECISE_NULLIFY_MODIFIER_ID = "preciso-nulificar";
 export const SUSTAINED_NULLIFY_MODIFIER_ID = "sustentado-nulificar";
+export const RANDOMIZE_NULLIFY_MODIFIER_ID = "randomizar-nulificar";
 const NULLIFY_REACTIVATION_BENEFIT = "nullify-reactivation" as const;
 
 function getNullifyResistance(
@@ -675,6 +692,28 @@ function createCounterRequest(
   };
 }
 
+function hasRandomizeModifier(power: Power, effectId: string): boolean {
+  return hasPowerModifier(power, effectId, RANDOMIZE_NULLIFY_MODIFIER_ID);
+}
+
+function createRandomizedEffect(
+  use: PowerAttackUseRequest,
+  targetEffect: PowerNullifyTarget,
+): PowerNullifyRandomizedEffect {
+  const effectUserId =
+    targetEffect.targetRole === "user"
+      ? use.targetId
+      : targetEffect.effectUserId;
+  return {
+    effectId: targetEffect.effectId,
+    ...(effectUserId === undefined ? {} : { effectUserId }),
+    targetId: use.targetId,
+    targetRole: targetEffect.targetRole,
+    powerId: use.power.id,
+    modifierId: "incontrolavel",
+  };
+}
+
 function getValidatedNullifyEffect(request: PowerNullifyUseRequest) {
   const effect = getPowerEffectProfile(
     request.use.power,
@@ -740,10 +779,23 @@ export function executePowerNullify(
     createCounterRequest(request, attack, targetResistance.value),
     rollD20,
   );
-  const outcome = counter.winner === "first" ? "nullified" : "not-nullified";
+  const randomize = hasRandomizeModifier(
+    request.use.power,
+    request.use.rule.effectId,
+  );
+  const outcome =
+    counter.winner === "first"
+      ? randomize
+        ? "randomized"
+        : "nullified"
+      : "not-nullified";
   const concentration =
     outcome === "nullified"
       ? createConcentrationLedger(request, attack, targetResistance)
+      : undefined;
+  const randomizedEffect =
+    outcome === "randomized"
+      ? createRandomizedEffect(request.use, request.targetEffect)
       : undefined;
   return {
     request,
@@ -753,6 +805,7 @@ export function executePowerNullify(
     counter,
     outcome,
     ...(concentration === undefined ? {} : { concentration }),
+    ...(randomizedEffect === undefined ? {} : { randomizedEffect }),
   };
 }
 
@@ -793,6 +846,10 @@ export function executePowerNullifySimultaneous(
     });
   }
 
+  const randomize = hasRandomizeModifier(
+    request.use.power,
+    request.use.rule.effectId,
+  );
   const attack = executePowerAttack(encounter, request.use, rollD20, session);
   if (attack.execution.resolution.outcome === "miss") {
     return {
@@ -818,7 +875,12 @@ export function executePowerNullifySimultaneous(
       ),
       rollD20,
     );
-    const outcome = counter.winner === "first" ? "nullified" : "not-nullified";
+    const outcome =
+      counter.winner === "first"
+        ? randomize
+          ? "randomized"
+          : "nullified"
+        : "not-nullified";
     const concentration =
       outcome === "nullified"
         ? createConcentrationLedger(
@@ -832,6 +894,10 @@ export function executePowerNullifySimultaneous(
             targetResistance,
           )
         : undefined;
+    const randomizedEffect =
+      outcome === "randomized"
+        ? createRandomizedEffect(request.use, target)
+        : undefined;
 
     return {
       target,
@@ -840,6 +906,7 @@ export function executePowerNullifySimultaneous(
       counter,
       outcome,
       ...(concentration === undefined ? {} : { concentration }),
+      ...(randomizedEffect === undefined ? {} : { randomizedEffect }),
     } satisfies PowerNullifySimultaneousTargetResult;
   });
 

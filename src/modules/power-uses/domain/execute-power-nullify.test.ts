@@ -75,6 +75,15 @@ const preciseModifier: Modifier = {
   description: "Escolhe quais efeitos Simultaneous serão nulificados.",
 };
 
+const randomizeModifier: Modifier = {
+  id: "randomizar-nulificar",
+  name: "Randomizar",
+  type: "extra",
+  costPerRank: 0,
+  appliesTo: ["nulificar"],
+  description: "Aplica Incontrolável ao efeito alvo.",
+};
+
 const simultaneousPower: Power = {
   ...nullifyPower,
   modifiers: [
@@ -82,6 +91,33 @@ const simultaneousPower: Power = {
       id: "simultaneo-1",
       modifierId: simultaneousModifier.id,
       modifier: simultaneousModifier,
+      appliesTo: ["nulificar"],
+    },
+  ],
+};
+
+const randomizePower: Power = {
+  ...nullifyPower,
+  id: "nullify-randomize-power-1",
+  modifiers: [
+    {
+      id: "randomizar-nulificar-1",
+      modifierId: randomizeModifier.id,
+      modifier: randomizeModifier,
+      appliesTo: ["nulificar"],
+    },
+  ],
+};
+
+const randomizeSimultaneousPower: Power = {
+  ...simultaneousPower,
+  id: "nullify-randomize-simultaneous-power-1",
+  modifiers: [
+    ...simultaneousPower.modifiers,
+    {
+      id: "randomizar-nulificar-1",
+      modifierId: randomizeModifier.id,
+      modifier: randomizeModifier,
       appliesTo: ["nulificar"],
     },
   ],
@@ -298,6 +334,29 @@ describe("power nullify use", () => {
       label: "Resistência do efeito",
       value: 10,
     });
+  });
+
+  it("reports the targeted effect as Uncontrolled with Randomize", () => {
+    const result = executePowerNullify(
+      createStartedEncounter(),
+      requestWithPower(randomizePower),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(result.outcome).toBe("randomized");
+    expect(result.randomizedEffect).toEqual({
+      effectId: "barreira-1",
+      effectUserId: "villain-1",
+      targetId: "villain-1",
+      targetRole: "user",
+      powerId: randomizePower.id,
+      modifierId: "incontrolavel",
+    });
+    expect(result.concentration).toBeUndefined();
   });
 
   it("uses the higher value between effect rank and Will for the user", () => {
@@ -1374,6 +1433,36 @@ describe("power nullify simultaneous", () => {
       actionType: "standard",
     });
     expect(roller).toHaveBeenCalledTimes(5);
+  });
+
+  it("reports Randomize independently for each successful simultaneous target", () => {
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(20);
+
+    const result = executePowerNullifySimultaneous(
+      createStartedEncounter(),
+      simultaneousRequest(targets, randomizeSimultaneousPower),
+      roller,
+    );
+
+    expect(result.targets.map((target) => target.outcome)).toEqual([
+      "randomized",
+      "not-nullified",
+    ]);
+    expect(result.targets[0].randomizedEffect).toEqual({
+      effectId: "barreira-1",
+      effectUserId: "villain-1",
+      targetId: "villain-1",
+      targetRole: "user",
+      powerId: randomizeSimultaneousPower.id,
+      modifierId: "incontrolavel",
+    });
+    expect(result.targets[1].randomizedEffect).toBeUndefined();
   });
 
   it("preserves the encounter and request when resolving targets", () => {

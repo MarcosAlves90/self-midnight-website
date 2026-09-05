@@ -525,6 +525,15 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
       "Permite escolher quais efeitos são nulificados quando Nulificar pode afetar múltiplos efeitos. (+1 PF)",
   },
   {
+    id: "randomizar-nulificar",
+    name: "Randomizar",
+    type: "extra",
+    costPerRank: 0,
+    appliesTo: ["nulificar"],
+    description:
+      "Em vez de ser contra-atacado, o efeito alvo adquire a falha Incontrolável e sai de controle conforme a decisão do mestre. (+0 PP por graduação)",
+  },
+  {
     id: "sustentado-nulificar",
     name: "Sustentado",
     type: "extra",
