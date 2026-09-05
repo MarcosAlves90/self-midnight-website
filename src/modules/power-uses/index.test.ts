@@ -52,6 +52,8 @@ import {
   executePowerMultiattackWithWeaken,
   executePowerMultiattackWithAffliction,
   executePowerNullify,
+  executePowerNullifyConcentrationMaintenance,
+  executePowerNullifyConcentrationReactivation,
   executePowerNullifyRetry,
   executePowerNullifySimultaneous,
   executePowerUse,
@@ -240,6 +242,11 @@ describe("power-uses public API", () => {
 
   it("exposes Nullify retry execution through the public API", () => {
     expect(executePowerNullifyRetry).toBeTypeOf("function");
+  });
+
+  it("exposes Nullify Concentration maintenance and reactivation", () => {
+    expect(executePowerNullifyConcentrationMaintenance).toBeTypeOf("function");
+    expect(executePowerNullifyConcentrationReactivation).toBeTypeOf("function");
   });
 
   it("exposes a power saving throw execution through the public API", () => {

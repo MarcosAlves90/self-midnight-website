@@ -506,6 +506,15 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
       "Após acertar, mantenha Enfraquecer com uma ação padrão para impor um novo salvamento, sem novo ataque. (+1 PP por graduação)",
   },
   {
+    id: "concentracao-nulificar",
+    name: "Concentração",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["nulificar"],
+    description:
+      "Mantém qualquer efeito contra-atacado suprimido enquanto você se concentra; o usuário do efeito pode usar Esforço Extra para uma nova oposição. (+1 PP por graduação)",
+  },
+  {
     id: "preciso-enfraquecer",
     name: "Preciso",
     type: "extra",

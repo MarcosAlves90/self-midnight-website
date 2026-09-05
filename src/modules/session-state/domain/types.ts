@@ -53,6 +53,7 @@ export type ExtraEffortBenefit =
   | "reroll"
   | "cure-retry"
   | "nullify-retry"
+  | "nullify-reactivation"
   | "speed"
   | "strength";
 

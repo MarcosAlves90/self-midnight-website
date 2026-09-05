@@ -45,6 +45,19 @@ describe("power modifier catalog", () => {
     expect(effortless?.appliesTo).toContain("nulificar");
   });
 
+  it("exposes Concentration as a Nullify-specific extra", () => {
+    expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual(
+      expect.objectContaining({
+        id: "concentracao-nulificar",
+        name: "Concentração",
+        type: "extra",
+        costPerRank: 1,
+        appliesTo: ["nulificar"],
+        description: expect.any(String),
+      }),
+    );
+  });
+
   it("exposes Affects Only Objects for Healing and Weaken", () => {
     expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual({
       id: "afeta-apenas-objetos",

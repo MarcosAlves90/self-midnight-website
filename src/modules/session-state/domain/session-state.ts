@@ -34,6 +34,7 @@ const EXTRA_EFFORT_BENEFITS: readonly ExtraEffortBenefit[] = [
   "reroll",
   "cure-retry",
   "nullify-retry",
+  "nullify-reactivation",
   "speed",
   "strength",
 ];

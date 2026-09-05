@@ -6,6 +6,7 @@ import type {
 import { resolveOpposedCheck } from "../../check-resolution";
 import {
   applyEncounterEvent,
+  type EncounterEvent,
   type EncounterState,
 } from "../../encounter-state";
 import {
@@ -19,6 +20,8 @@ import {
   type Power,
 } from "../../powers";
 import {
+  getCurrentTurnKey,
+  getNextTurnKey,
   executePowerAttack,
   type PowerAttackUseResult,
   type PowerAttackUseRequest,
@@ -39,6 +42,7 @@ export interface PowerNullifyTarget {
   targetRole: PowerNullifyTargetRole;
   targetWill?: number;
   targetFortitude?: number;
+  effectUserId?: string;
 }
 
 export interface PowerNullifyUseRequest {
@@ -63,6 +67,50 @@ export interface PowerNullifyUseResult {
   targetResistanceKind: PowerNullifyTargetResistanceKind;
   counter: OpposedCheckResolution | null;
   outcome: PowerNullifyOutcome;
+  concentration?: PowerNullifyConcentration;
+}
+
+export interface PowerNullifyConcentration {
+  encounterId: string;
+  nullifierId: string;
+  targetId: string;
+  targetRole: PowerNullifyTargetRole;
+  effectUserId: string;
+  powerId: string;
+  effectId: string;
+  effectRank: number;
+  targetResistance: number;
+  targetResistanceKind: PowerNullifyTargetResistanceKind;
+  counterModifiers: readonly CheckModifier[];
+  targetModifiers: readonly CheckModifier[];
+  lastMaintainedTurnKey: string;
+  nextMaintenanceTurnKey: string;
+}
+
+export interface PowerNullifyConcentrationMaintenanceResult {
+  concentration: PowerNullifyConcentration;
+  encounter: EncounterState;
+  action: Extract<EncounterEvent, { type: "spend-action" }>;
+}
+
+export interface PowerNullifyConcentrationReactivationRequest {
+  participantId: string;
+  turnKey: string;
+  concentration: PowerNullifyConcentration;
+}
+
+export type PowerNullifyConcentrationReactivationOutcome =
+  | "reactivated"
+  | "suppressed";
+
+export interface PowerNullifyConcentrationReactivationResult {
+  request: PowerNullifyConcentrationReactivationRequest;
+  authorization: Extract<SessionEvent, { type: "use-extra-effort" }>;
+  reactivation: OpposedCheckResolution;
+  outcome: PowerNullifyConcentrationReactivationOutcome;
+  concentration: PowerNullifyConcentration | null;
+  encounter: EncounterState;
+  session: SessionState;
 }
 
 export interface PowerNullifySimultaneousUseRequest {
@@ -83,6 +131,7 @@ export interface PowerNullifySimultaneousTargetResult {
   targetResistanceKind: PowerNullifyTargetResistanceKind;
   counter: OpposedCheckResolution;
   outcome: PowerNullifySimultaneousTargetOutcome;
+  concentration?: PowerNullifyConcentration;
 }
 
 export interface PowerNullifySimultaneousUseResult {
@@ -108,6 +157,8 @@ export interface PowerNullifyRetryResult {
 }
 
 const EFFORTLESS_MODIFIER_ID = "sem-esforco";
+export const CONCENTRATION_NULLIFY_MODIFIER_ID = "concentracao-nulificar";
+const NULLIFY_REACTIVATION_BENEFIT = "nullify-reactivation" as const;
 
 function getNullifyResistance(
   power: Power,
@@ -289,6 +340,38 @@ function validateRequest(request: PowerNullifyUseRequest): void {
     throw new Error("power nullify target role is invalid");
   }
   if (
+    request.targetEffect.effectUserId !== undefined &&
+    (typeof request.targetEffect.effectUserId !== "string" ||
+      request.targetEffect.effectUserId.trim() === "")
+  ) {
+    throw new Error("power nullify effect user id must not be empty");
+  }
+  if (
+    hasPowerModifier(
+      request.use.power,
+      request.use.rule.effectId,
+      CONCENTRATION_NULLIFY_MODIFIER_ID,
+    )
+  ) {
+    if (
+      request.targetEffect.targetRole === "subject" &&
+      request.targetEffect.effectUserId === undefined
+    ) {
+      throw new Error(
+        "power nullify concentration subject requires effect user",
+      );
+    }
+    if (
+      request.targetEffect.targetRole === "user" &&
+      request.targetEffect.effectUserId !== undefined &&
+      request.targetEffect.effectUserId !== request.use.targetId
+    ) {
+      throw new Error(
+        "power nullify concentration user effect user must match target",
+      );
+    }
+  }
+  if (
     request.targetEffect.targetWill !== undefined &&
     !Number.isFinite(request.targetEffect.targetWill)
   ) {
@@ -429,6 +512,55 @@ function getTargetResistance(
   };
 }
 
+function getConcentrationEffectUserId(request: PowerNullifyUseRequest): string {
+  if (request.targetEffect.targetRole === "user") {
+    return request.use.targetId;
+  }
+  const effectUserId = request.targetEffect.effectUserId;
+  if (effectUserId === undefined) {
+    throw new Error("power nullify concentration subject requires effect user");
+  }
+  return effectUserId;
+}
+
+function createConcentrationLedger(
+  request: PowerNullifyUseRequest,
+  attack: PowerAttackUseResult,
+  targetResistance: {
+    value: number;
+    kind: PowerNullifyTargetResistanceKind;
+  },
+): PowerNullifyConcentration | undefined {
+  if (
+    !hasPowerModifier(
+      request.use.power,
+      request.use.rule.effectId,
+      CONCENTRATION_NULLIFY_MODIFIER_ID,
+    )
+  ) {
+    return undefined;
+  }
+  return {
+    encounterId: attack.execution.encounter.id,
+    nullifierId: request.use.actorId,
+    targetId: request.use.targetId,
+    targetRole: request.targetEffect.targetRole,
+    effectUserId: getConcentrationEffectUserId(request),
+    powerId: request.use.power.id,
+    effectId: request.targetEffect.effectId,
+    effectRank: request.targetEffect.effectRank,
+    targetResistance: targetResistance.value,
+    targetResistanceKind: targetResistance.kind,
+    counterModifiers: [...(request.counterModifiers ?? [])],
+    targetModifiers: [...(request.targetModifiers ?? [])],
+    lastMaintainedTurnKey: getCurrentTurnKey(attack.execution.encounter),
+    nextMaintenanceTurnKey: getNextTurnKey(
+      attack.execution.encounter,
+      request.use.actorId,
+    ),
+  };
+}
+
 function assertTargetCanBeNullified(request: PowerNullifyUseRequest): void {
   if (request.targetEffect.innate) {
     throw new Error("power nullify cannot target innate effect");
@@ -550,13 +682,19 @@ export function executePowerNullify(
     createCounterRequest(request, attack, targetResistance.value),
     rollD20,
   );
+  const outcome = counter.winner === "first" ? "nullified" : "not-nullified";
+  const concentration =
+    outcome === "nullified"
+      ? createConcentrationLedger(request, attack, targetResistance)
+      : undefined;
   return {
     request,
     attack,
     targetResistance: targetResistance.value,
     targetResistanceKind: targetResistance.kind,
     counter,
-    outcome: counter.winner === "first" ? "nullified" : "not-nullified",
+    outcome,
+    ...(concentration === undefined ? {} : { concentration }),
   };
 }
 
@@ -622,13 +760,28 @@ export function executePowerNullifySimultaneous(
       ),
       rollD20,
     );
+    const outcome = counter.winner === "first" ? "nullified" : "not-nullified";
+    const concentration =
+      outcome === "nullified"
+        ? createConcentrationLedger(
+            {
+              use: request.use,
+              targetEffect: target,
+              counterModifiers: request.counterModifiers,
+              targetModifiers: request.targetModifiers,
+            },
+            attack,
+            targetResistance,
+          )
+        : undefined;
 
     return {
       target,
       targetResistance: targetResistance.value,
       targetResistanceKind: targetResistance.kind,
       counter,
-      outcome: counter.winner === "first" ? "nullified" : "not-nullified",
+      outcome,
+      ...(concentration === undefined ? {} : { concentration }),
     } satisfies PowerNullifySimultaneousTargetResult;
   });
 
@@ -695,6 +848,256 @@ export function executePowerNullifyRetry(
     authorization,
     use,
     encounter: use.attack.execution.encounter,
+    session: authorized.state,
+  };
+}
+
+function validateConcentrationToken(
+  concentration: PowerNullifyConcentration,
+): void {
+  if (typeof concentration !== "object" || concentration === null) {
+    throw new Error("power nullify concentration must be an object");
+  }
+  assertOwnProperties(
+    concentration,
+    [
+      "encounterId",
+      "nullifierId",
+      "targetId",
+      "targetRole",
+      "effectUserId",
+      "powerId",
+      "effectId",
+      "effectRank",
+      "targetResistance",
+      "targetResistanceKind",
+      "counterModifiers",
+      "targetModifiers",
+      "lastMaintainedTurnKey",
+      "nextMaintenanceTurnKey",
+    ],
+    "power nullify concentration fields must be own properties",
+  );
+  for (const [value, label] of [
+    [concentration.encounterId, "encounter id"],
+    [concentration.nullifierId, "nullifier id"],
+    [concentration.targetId, "target id"],
+    [concentration.effectUserId, "effect user id"],
+    [concentration.powerId, "power id"],
+    [concentration.effectId, "effect id"],
+    [concentration.lastMaintainedTurnKey, "last maintained turn key"],
+    [concentration.nextMaintenanceTurnKey, "next maintenance turn key"],
+  ] as const) {
+    assertNonEmpty(
+      value,
+      `power nullify concentration ${label} must not be empty`,
+    );
+  }
+  if (
+    concentration.targetRole !== "user" &&
+    concentration.targetRole !== "subject"
+  ) {
+    throw new Error("power nullify concentration target role is invalid");
+  }
+  assertNonNegativeInteger(
+    concentration.effectRank,
+    "power nullify concentration effect rank must be a non-negative integer",
+  );
+  if (!Number.isFinite(concentration.targetResistance)) {
+    throw new Error("power nullify concentration resistance must be finite");
+  }
+  if (
+    concentration.targetResistanceKind !== "vontade" &&
+    concentration.targetResistanceKind !== "fortitude" &&
+    concentration.targetResistanceKind !== "effect-rank"
+  ) {
+    throw new Error("power nullify concentration resistance kind is invalid");
+  }
+  validateModifiers(
+    concentration.counterModifiers,
+    "power nullify concentration counter modifiers",
+  );
+  validateModifiers(
+    concentration.targetModifiers,
+    "power nullify concentration target modifiers",
+  );
+}
+
+export function executePowerNullifyConcentrationMaintenance(
+  encounter: EncounterState,
+  concentration: PowerNullifyConcentration,
+): PowerNullifyConcentrationMaintenanceResult {
+  validateConcentrationToken(concentration);
+  if (encounter.id !== concentration.encounterId) {
+    throw new Error("power nullify concentration requires the same scene");
+  }
+  if (encounter.activeParticipantId !== concentration.nullifierId) {
+    throw new Error(
+      "power nullify concentration maintenance requires the nullifier turn",
+    );
+  }
+  const turnKey = getCurrentTurnKey(encounter);
+  if (turnKey !== concentration.nextMaintenanceTurnKey) {
+    throw new Error(
+      "power nullify concentration maintenance turn key does not match next turn",
+    );
+  }
+  const action: Extract<EncounterEvent, { type: "spend-action" }> = {
+    type: "spend-action",
+    participantId: concentration.nullifierId,
+    actionType: "standard",
+  };
+  const applied = applyEncounterEvent(encounter, action);
+  return {
+    concentration: {
+      ...concentration,
+      lastMaintainedTurnKey: turnKey,
+      nextMaintenanceTurnKey: getNextTurnKey(
+        encounter,
+        concentration.nullifierId,
+      ),
+    },
+    encounter: applied.state,
+    action,
+  };
+}
+
+function validateConcentrationReactivationRequest(
+  request: PowerNullifyConcentrationReactivationRequest,
+): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error(
+      "power nullify concentration reactivation request must be an object",
+    );
+  }
+  assertOwnProperties(
+    request,
+    ["participantId", "turnKey", "concentration"],
+    "power nullify concentration reactivation fields must be own properties",
+  );
+  assertNonEmpty(
+    request.participantId,
+    "power nullify concentration reactivation participant id must not be empty",
+  );
+  assertNonEmpty(
+    request.turnKey,
+    "power nullify concentration reactivation turn key must not be empty",
+  );
+  validateConcentrationToken(request.concentration);
+  if (request.participantId !== request.concentration.effectUserId) {
+    throw new Error(
+      "power nullify concentration reactivation requires the effect user",
+    );
+  }
+}
+
+function createConcentrationReactivationRequest(
+  concentration: PowerNullifyConcentration,
+): {
+  first: {
+    label: string;
+    kind: "pericia";
+    modifiers: readonly CheckModifier[];
+  };
+  second: {
+    label: string;
+    kind: "pericia";
+    modifiers: readonly CheckModifier[];
+  };
+} {
+  return {
+    first: {
+      label: "Nulificar",
+      kind: "pericia",
+      modifiers: [
+        { label: "Graduação de Nulificar", value: concentration.effectRank },
+        ...concentration.counterModifiers,
+      ],
+    },
+    second: {
+      label: "Efeito alvo",
+      kind: "pericia",
+      modifiers: [
+        {
+          label: "Resistência do efeito",
+          value: concentration.targetResistance,
+        },
+        ...concentration.targetModifiers,
+      ],
+    },
+  };
+}
+
+function getTurnSequence(encounter: EncounterState, turnKey: string): number {
+  const separator = turnKey.indexOf(":");
+  const round = Number(
+    separator < 0 ? Number.NaN : turnKey.slice(0, separator),
+  );
+  const participantId =
+    separator < 0 ? undefined : turnKey.slice(separator + 1);
+  const participantIndex =
+    participantId === undefined
+      ? -1
+      : encounter.initiativeOrder.indexOf(participantId);
+  if (!Number.isInteger(round) || round < 1 || participantIndex < 0) {
+    throw new Error("power nullify concentration turn key is invalid");
+  }
+  return round * encounter.initiativeOrder.length + participantIndex;
+}
+
+function assertConcentrationIsActive(
+  encounter: EncounterState,
+  concentration: PowerNullifyConcentration,
+): void {
+  const currentTurnKey = getCurrentTurnKey(encounter);
+  if (
+    getTurnSequence(encounter, currentTurnKey) >=
+    getTurnSequence(encounter, concentration.nextMaintenanceTurnKey)
+  ) {
+    throw new Error("power nullify concentration maintenance is overdue");
+  }
+}
+
+export function executePowerNullifyConcentrationReactivation(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerNullifyConcentrationReactivationRequest,
+  rollD20?: D20Roller,
+): PowerNullifyConcentrationReactivationResult {
+  validateConcentrationReactivationRequest(request);
+  if (encounter.id !== request.concentration.encounterId) {
+    throw new Error("power nullify concentration requires the same scene");
+  }
+  assertConcentrationIsActive(encounter, request.concentration);
+  const currentTurnKey = getCurrentTurnKey(encounter);
+  if (
+    request.turnKey !== currentTurnKey ||
+    encounter.activeParticipantId !== request.participantId
+  ) {
+    throw new Error(
+      "power nullify concentration turn key does not match encounter turn",
+    );
+  }
+  const authorization: Extract<SessionEvent, { type: "use-extra-effort" }> = {
+    type: "use-extra-effort",
+    participantId: request.participantId,
+    turnKey: request.turnKey,
+    benefit: NULLIFY_REACTIVATION_BENEFIT,
+  };
+  assertExtraEffortAvailable(session, authorization);
+  const authorized = applySessionEvent(session, authorization);
+  const reactivation = resolveOpposedCheck(
+    createConcentrationReactivationRequest(request.concentration),
+    rollD20,
+  );
+  const reactivated = reactivation.winner === "second";
+  return {
+    request,
+    authorization,
+    reactivation,
+    outcome: reactivated ? "reactivated" : "suppressed",
+    concentration: reactivated ? null : request.concentration,
+    encounter,
     session: authorized.state,
   };
 }

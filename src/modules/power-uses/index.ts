@@ -11,11 +11,18 @@ export type {
 } from "./domain/execute-power-attack";
 export {
   executePowerNullify,
+  executePowerNullifyConcentrationMaintenance,
+  executePowerNullifyConcentrationReactivation,
   executePowerNullifyRetry,
   executePowerNullifySimultaneous,
 } from "./domain/execute-power-nullify";
 export type {
   PowerNullifyBroadAuthorization,
+  PowerNullifyConcentration,
+  PowerNullifyConcentrationMaintenanceResult,
+  PowerNullifyConcentrationReactivationOutcome,
+  PowerNullifyConcentrationReactivationRequest,
+  PowerNullifyConcentrationReactivationResult,
   PowerNullifyOutcome,
   PowerNullifyResistance,
   PowerNullifyTarget,
@@ -30,6 +37,7 @@ export type {
   PowerNullifySimultaneousTargetOutcome,
   PowerNullifySimultaneousTargetResult,
 } from "./domain/execute-power-nullify";
+export { CONCENTRATION_NULLIFY_MODIFIER_ID } from "./domain/execute-power-nullify";
 export {
   getMultiattackResistanceBonus,
   MULTIATTACK_MODIFIER_ID,
