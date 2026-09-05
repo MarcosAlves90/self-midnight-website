@@ -18,8 +18,11 @@ várias resoluções independentes.
 - [x] 3. Validar com testes focados e regressão completa.
 - [x] 4. Atualizar SDD, Obsidian, typecheck, lint, build, Prettier e
      `git diff --check`.
-- [ ] 5. Fazer commit Conventional Commit e push para
+- [x] 5. Fazer commit Conventional Commit e push para
      `origin/release/general`.
+
+**Publicação:** `079b314` publicado em `origin/release/general`; `origin/main`
+permanece intocada.
 
 ## Limites
 
