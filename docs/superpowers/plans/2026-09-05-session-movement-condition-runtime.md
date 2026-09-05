@@ -191,7 +191,7 @@ git commit -m "fix(session-state): derive staggered action restriction"
 - Update outside repository: `/Users/marcos.lopes/Documents/@black-water-v/_black/6. O Encontro das Eras/6.1 [AI SYSTEM]/_Pesquisa - Session Movement Condition Runtime.md`
 - Update outside repository: `README.md`, `00 Índice - Gaps M&M.md`, `02 Mapa De Cobertura Atual.md`, `04 Gaps - Combate, Condições e Recursos De Sessão.md`, `10 Backlog Priorizado - Plataforma M&M.md`, `_Tarefas - Desenvolvimento M&M.md`, `Diário - 2026-09-02 - Investigação M&M.md`
 
-- [ ] **Step 1: Run every verification gate freshly**
+- [x] **Step 1: Run every verification gate freshly**
 
 ```bash
 npm test -- --run
@@ -204,11 +204,11 @@ git diff --check
 
 Expected: zero test/type/lint/build errors, changed-file Prettier passes, and `git diff --check` is clean. Record any pre-existing non-blocking warnings honestly.
 
-- [ ] **Step 2: Review the diff and update Obsidian**
+- [x] **Step 2: Review the diff and update Obsidian**
 
 Create the research note with PDF chapter/page, code evidence, the explicit `Restrained` and action-typing limits, RED/GREEN counts, complete gate results and final commit hashes. Link it from README, index, coverage map, condition gaps, backlog, task tracker and diary. Mark stale “choose the next slice” text as superseded by this completed slice, while keeping the next investigation explicit and evidence-based.
 
-- [ ] **Step 3: Commit the final code and in-repo documents**
+- [x] **Step 3: Commit the final code and in-repo documents**
 
 ```bash
 git add docs/superpowers/specs/2026-09-05-session-movement-condition-runtime-design.md docs/superpowers/plans/2026-09-05-session-movement-condition-runtime.md src/modules/session-state
