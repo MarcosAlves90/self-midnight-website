@@ -6,6 +6,7 @@ import type {
   EncounterParticipant,
   EncounterReactionDispatch,
   EncounterReactionDispatchClaim,
+  EncounterReactionDispatchRelease,
   EncounterReactionTrigger,
   EncounterState,
 } from "./types";
@@ -206,6 +207,28 @@ export function validateEncounterReactionDispatchClaim(
   assertNonEmpty(
     candidate.actorId,
     "reaction dispatch actor id must be a non-empty string",
+  );
+  assertNonEmpty(
+    candidate.claimId,
+    "reaction dispatch claim id must be a non-empty string",
+  );
+}
+
+export function validateEncounterReactionDispatchRelease(
+  release: unknown,
+): asserts release is EncounterReactionDispatchRelease {
+  if (typeof release !== "object" || release === null) {
+    throw new Error("reaction dispatch release must be an object");
+  }
+  const candidate = release as Record<string, unknown>;
+  assertOwnProperties(
+    candidate,
+    ["dispatchId", "claimId"],
+    "reaction dispatch release fields must be own properties",
+  );
+  assertNonEmpty(
+    candidate.dispatchId,
+    "reaction dispatch id must be a non-empty string",
   );
   assertNonEmpty(
     candidate.claimId,
@@ -1180,6 +1203,63 @@ export function applyEncounterEvent(
           status: "claimed",
           claimId: claim.claimId,
         };
+        changed = true;
+      }
+
+      if (!changed) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          reactionDispatchesById,
+        },
+        changed: true,
+      };
+    }
+
+    case "release-reaction-dispatches": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before releasing reaction dispatches",
+        );
+      }
+      if (!Array.isArray(event.releases)) {
+        throw new Error("reaction dispatch releases must be an array");
+      }
+      if (event.releases.length === 0) {
+        return { state, changed: false };
+      }
+
+      const reactionDispatchesById = cloneReactionDispatches(
+        state.reactionDispatchesById,
+      );
+      let changed = false;
+
+      for (const release of event.releases) {
+        validateEncounterReactionDispatchRelease(release);
+        const dispatch = reactionDispatchesById[release.dispatchId];
+        if (dispatch === undefined) {
+          throw new Error("reaction dispatch was not found");
+        }
+        if (dispatch.status === "completed") {
+          throw new Error("reaction dispatch is already completed");
+        }
+        if (dispatch.status === "pending") {
+          continue;
+        }
+        if (dispatch.claimId !== release.claimId) {
+          throw new Error(
+            "reaction dispatch claim does not match active claim",
+          );
+        }
+
+        const releasedDispatch = {
+          ...dispatch,
+          status: "pending" as const,
+        };
+        delete releasedDispatch.claimId;
+        reactionDispatchesById[release.dispatchId] = releasedDispatch;
         changed = true;
       }
 

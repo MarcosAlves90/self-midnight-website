@@ -285,6 +285,82 @@ describe("reaction dispatch ledger", () => {
     ).toThrow("reaction dispatch actor does not match dispatch actor");
   });
 
+  it("releases a claim idempotently and allows a later reclaim", () => {
+    const initial = startedEncounterWithTrigger();
+    const state = applyEncounterEvent(initial, {
+      type: "record-reaction-dispatches",
+      dispatches: [dispatch()],
+    }).state;
+    const claimed = applyEncounterEvent(state, {
+      type: "claim-reaction-dispatches",
+      claims: [
+        { dispatchId: dispatch().id, actorId: hero.id, claimId: "worker-1" },
+      ],
+    } as unknown as EncounterEvent).state;
+    const releaseEvent = {
+      type: "release-reaction-dispatches",
+      releases: [{ dispatchId: dispatch().id, claimId: "worker-1" }],
+    } as unknown as EncounterEvent;
+
+    const released = applyEncounterEvent(claimed, releaseEvent);
+    const retried = applyEncounterEvent(released.state, releaseEvent);
+    const reclaimed = applyEncounterEvent(released.state, {
+      type: "claim-reaction-dispatches",
+      claims: [
+        { dispatchId: dispatch().id, actorId: hero.id, claimId: "worker-2" },
+      ],
+    } as unknown as EncounterEvent);
+
+    expect(released.state.reactionDispatchesById?.[dispatch().id]).toEqual({
+      ...dispatch(),
+      status: "pending",
+    });
+    expect(retried.changed).toBe(false);
+    expect(retried.state).toBe(released.state);
+    expect(reclaimed.state.reactionDispatchesById?.[dispatch().id]).toEqual({
+      ...dispatch(),
+      status: "claimed",
+      claimId: "worker-2",
+    });
+  });
+
+  it("rejects release from a different claim and never reopens completion", () => {
+    const initial = startedEncounterWithTrigger();
+    const state = applyEncounterEvent(initial, {
+      type: "record-reaction-dispatches",
+      dispatches: [dispatch()],
+    }).state;
+    const claimed = applyEncounterEvent(state, {
+      type: "claim-reaction-dispatches",
+      claims: [
+        { dispatchId: dispatch().id, actorId: hero.id, claimId: "worker-1" },
+      ],
+    } as unknown as EncounterEvent).state;
+
+    expect(() =>
+      applyEncounterEvent(claimed, {
+        type: "release-reaction-dispatches",
+        releases: [{ dispatchId: dispatch().id, claimId: "worker-2" }],
+      } as unknown as EncounterEvent),
+    ).toThrow("reaction dispatch claim does not match active claim");
+    expect(claimed.reactionDispatchesById?.[dispatch().id]).toEqual({
+      ...dispatch(),
+      status: "claimed",
+      claimId: "worker-1",
+    });
+
+    const completed = applyEncounterEvent(claimed, {
+      type: "complete-reaction-dispatches",
+      dispatchIds: [dispatch().id],
+    }).state;
+    expect(() =>
+      applyEncounterEvent(completed, {
+        type: "release-reaction-dispatches",
+        releases: [{ dispatchId: dispatch().id, claimId: "worker-1" }],
+      } as unknown as EncounterEvent),
+    ).toThrow("reaction dispatch is already completed");
+  });
+
   it("requires a claim before completion and keeps completion idempotent", () => {
     const initial = startedEncounterWithTrigger();
     const state = applyEncounterEvent(initial, {

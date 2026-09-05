@@ -45,6 +45,11 @@ export interface EncounterReactionDispatchClaim {
   claimId: string;
 }
 
+export interface EncounterReactionDispatchRelease {
+  dispatchId: string;
+  claimId: string;
+}
+
 export type EncounterActionConversion = {
   from: "standard";
   to: "move";
@@ -103,6 +108,10 @@ export type EncounterEvent =
   | {
       type: "claim-reaction-dispatches";
       claims: readonly EncounterReactionDispatchClaim[];
+    }
+  | {
+      type: "release-reaction-dispatches";
+      releases: readonly EncounterReactionDispatchRelease[];
     }
   | {
       type: "record-cure-use";
