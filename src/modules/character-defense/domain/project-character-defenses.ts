@@ -1,4 +1,5 @@
 import { getWeakenedTraitPoints, type SessionState } from "../../session-state";
+import { isAsleepCondition } from "../../session-state/domain/sleep-condition";
 import {
   CHARACTER_DEFENSE_IDS,
   type CharacterDefenseId,
@@ -43,7 +44,13 @@ export function getActiveDefenseCondition(
   if (session === undefined || participantId === undefined) return "normal";
 
   const conditions = session.participants[participantId]?.conditions ?? [];
-  if (conditions.some((condition) => condition.conditionId === "indefeso")) {
+  if (
+    conditions.some(
+      (condition) =>
+        condition.conditionId === "indefeso" ||
+        isAsleepCondition(condition.conditionId),
+    )
+  ) {
     return "indefeso";
   }
   if (conditions.some((condition) => condition.conditionId === "vulneravel")) {

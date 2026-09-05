@@ -10,6 +10,7 @@ import {
   endSessionScene,
   recoverSessionState,
 } from ".";
+import { getSessionAwareness, wakeSessionParticipant } from ".";
 import type {
   CheckKind,
   ConditionInstance,
@@ -19,7 +20,10 @@ import type {
   HeroPointPurpose,
   SessionEvent,
   SessionState,
+  SessionAwareness,
+  SessionWakeReason,
   TemporaryModifier,
+  WakeSessionParticipantRequest,
 } from ".";
 
 describe("session state public barrel", () => {
@@ -31,6 +35,14 @@ describe("session state public barrel", () => {
       usedTurnKey: null,
       pendingFatigue: 0,
     };
+    const awareness: SessionAwareness = "aware";
+    const wakeReason: SessionWakeReason = "sudden-movement";
+    const wakeRequest: WakeSessionParticipantRequest = {
+      participantId: "hero-1",
+      reason: wakeReason,
+    };
+    expect(getSessionAwareness(createSessionState(), "hero-1")).toBe("aware");
+    expect(wakeSessionParticipant).toBeTypeOf("function");
     const condition: ConditionInstance = {
       id: "condition-instance-1",
       participantId: "hero-1",
@@ -60,26 +72,32 @@ describe("session state public barrel", () => {
     });
     const advanced = advanceConditionDurations(withModifier.state);
     const advancedSession = advanceSessionDurations(withModifier.state);
-    const advancedTurn = advanceSessionTurnDurations(withModifier.state, "hero-1");
+    const advancedTurn = advanceSessionTurnDurations(
+      withModifier.state,
+      "hero-1",
+    );
     const endedScene = endSessionScene(advancedSession);
     const recovered = recoverSessionState(endedScene);
 
     expect(advanced.participants["hero-1"].conditions).toEqual([
       { ...condition, duration: { kind: "rounds", remaining: 1 } },
     ]);
-    expect(
-      collectTemporaryModifiers(advanced, "hero-1", checkKind),
-    ).toEqual([{ label: "Cobertura", value: 2 }]);
+    expect(collectTemporaryModifiers(advanced, "hero-1", checkKind)).toEqual([
+      { label: "Cobertura", value: 2 },
+    ]);
     expect(recovered.participants["hero-1"].temporaryModifiers).toEqual([
       temporaryModifier,
     ]);
-    expect(advancedTurn.participants["hero-1"].conditions).toEqual([
-      condition,
-    ]);
-    expect({ purpose, benefit, extraEffort }).toEqual({
+    expect(advancedTurn.participants["hero-1"].conditions).toEqual([condition]);
+    expect({ purpose, benefit, extraEffort, awareness, wakeRequest }).toEqual({
       purpose: "inspiration",
       benefit: "bonus",
       extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
+      awareness: "aware",
+      wakeRequest: {
+        participantId: "hero-1",
+        reason: "sudden-movement",
+      },
     });
   });
 });

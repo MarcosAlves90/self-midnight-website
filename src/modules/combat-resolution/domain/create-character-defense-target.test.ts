@@ -129,6 +129,32 @@ describe("createCharacterDefenseTarget", () => {
     });
   });
 
+  it("projects Asleep as a defenseless active-defense target", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "asleep-1",
+        participantId: "villain-1",
+        conditionId: "adormecido",
+        label: "Adormecido",
+        components: ["condition"],
+      },
+    }).state;
+
+    expect(
+      createCharacterDefenseTarget({
+        ...request("esquiva"),
+        session,
+        participantId: "villain-1",
+      }),
+    ).toEqual({
+      label: "Esquiva",
+      value: 0,
+      kind: "defesa",
+      defenseless: true,
+    });
+  });
+
   it("rejects an unknown defense and an incomplete session pair", () => {
     expect(() =>
       createCharacterDefenseTarget({

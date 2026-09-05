@@ -23,6 +23,10 @@ function sessionWithDazed(): ReturnType<typeof createSessionState> {
   return sessionWithCondition("tonto", "Tonto");
 }
 
+function sessionWithAsleep(): ReturnType<typeof createSessionState> {
+  return sessionWithCondition("adormecido", "Adormecido");
+}
+
 describe("session action restriction", () => {
   it("identifies Tonto as a dazed restriction", () => {
     expect(getSessionActionRestriction(sessionWithDazed(), "hero-1")).toBe(
@@ -62,5 +66,20 @@ describe("session action restriction", () => {
     }).state;
 
     expect(getSessionActionRestriction(session, "hero-1")).toBe("stunned");
+  });
+
+  it("projects Asleep as the existing stunned action restriction", () => {
+    expect(getSessionActionRestriction(sessionWithAsleep(), "hero-1")).toBe(
+      "stunned",
+    );
+  });
+
+  it("accepts the English asleep compatibility identifier", () => {
+    expect(
+      getSessionActionRestriction(
+        sessionWithCondition("asleep", "Asleep"),
+        "hero-1",
+      ),
+    ).toBe("stunned");
   });
 });

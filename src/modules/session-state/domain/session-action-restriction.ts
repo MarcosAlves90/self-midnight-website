@@ -1,4 +1,5 @@
 import type { SessionState } from "./types";
+import { isAsleepCondition } from "./sleep-condition";
 
 export type SessionActionRestriction = "none" | "dazed" | "stunned";
 
@@ -10,10 +11,11 @@ export function getSessionActionRestriction(
 ): SessionActionRestriction {
   const participant = session.participants[participantId];
   if (
-    participant?.conditions.some((condition) =>
-      STUNNED_CONDITION_IDS.includes(
-        condition.conditionId as (typeof STUNNED_CONDITION_IDS)[number],
-      ),
+    participant?.conditions.some(
+      (condition) =>
+        STUNNED_CONDITION_IDS.includes(
+          condition.conditionId as (typeof STUNNED_CONDITION_IDS)[number],
+        ) || isAsleepCondition(condition.conditionId),
     )
   ) {
     return "stunned";

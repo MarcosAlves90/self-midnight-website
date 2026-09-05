@@ -214,6 +214,30 @@ describe("projectCharacterDefenses", () => {
     expect(result.esquiva.total).toBe(0);
   });
 
+  it("derives defenseless active defenses while Asleep", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "asleep-1",
+        participantId: "hero-1",
+        conditionId: "adormecido",
+        label: "Adormecido",
+        components: ["condition"],
+      },
+    }).state;
+
+    const result = projectCharacterDefenses({
+      attributes,
+      defenses,
+      session,
+      participantId: "hero-1",
+    });
+
+    expect(result.aparar.total).toBe(0);
+    expect(result.esquiva.total).toBe(0);
+    expect(result.fortitude.total).toBe(7);
+  });
+
   it("requires session and participant id as a pair", () => {
     expect(() =>
       projectCharacterDefenses({
