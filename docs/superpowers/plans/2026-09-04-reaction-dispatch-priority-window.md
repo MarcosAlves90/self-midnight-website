@@ -14,7 +14,7 @@ Oferecer seleção pura, determinística e limitada a uma janela explícita para
 - [x] Exportar tipos e consulta públicos.
 - [x] Rodar suíte focada e suíte completa.
 - [x] Rodar typecheck, lint, build, Prettier e `git diff --check`.
-- [ ] Atualizar o vault Obsidian e publicar em `origin/release/general`.
+- [x] Atualizar o vault Obsidian e publicar em `origin/release/general`.
 
 ## Restrições
 
