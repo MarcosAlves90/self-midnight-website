@@ -1221,6 +1221,28 @@ export function applySessionEvent(
       };
     }
 
+    case "cancel-extra-effort-fatigue": {
+      assertNonEmpty(event.participantId, "participant id must not be empty");
+      const participant = hasOwnParticipant(state, event.participantId)
+        ? state.participants[event.participantId]
+        : undefined;
+      if (participant === undefined) {
+        throw new Error("participant must exist");
+      }
+      const nextParticipant = cloneParticipant(participant);
+      if (nextParticipant.extraEffort.pendingFatigue === 0) {
+        return { state, changed: false };
+      }
+      nextParticipant.extraEffort = {
+        ...nextParticipant.extraEffort,
+        pendingFatigue: nextParticipant.extraEffort.pendingFatigue - 1,
+      };
+      return {
+        state: withParticipant(state, event.participantId, nextParticipant),
+        changed: true,
+      };
+    }
+
     case "apply-extra-effort-fatigue": {
       assertNonEmpty(event.participantId, "participant id must not be empty");
       const participant = hasOwnParticipant(state, event.participantId)

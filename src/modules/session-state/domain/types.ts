@@ -141,6 +141,7 @@ export type SessionEvent =
       turnKey: string;
       benefit: ExtraEffortBenefit;
     }
+  | { type: "cancel-extra-effort-fatigue"; participantId: string }
   | { type: "apply-extra-effort-fatigue"; participantId: string }
   | { type: "apply-temporary-modifier"; modifier: TemporaryModifier }
   | { type: "apply-weakened-trait"; weakenedTrait: WeakenedTrait }

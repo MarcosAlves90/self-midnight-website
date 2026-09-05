@@ -1194,6 +1194,86 @@ describe("session state", () => {
     expect(repeated.state).toBe(applied.state);
   });
 
+  it("cancels one pending extra effort fatigue unit without applying it", () => {
+    const registered = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+    }).state;
+    const used = applySessionEvent(registered, {
+      type: "use-extra-effort",
+      participantId: "hero-1",
+      turnKey: "round-1:hero-1",
+      benefit: "save",
+    });
+
+    const canceled = applySessionEvent(used.state, {
+      type: "cancel-extra-effort-fatigue",
+      participantId: "hero-1",
+    });
+
+    expect(canceled).toEqual({
+      changed: true,
+      state: {
+        participants: {
+          "hero-1": {
+            conditions: [],
+            damage: 0,
+            fatigue: 0,
+            heroPoints: 1,
+            kind: "character",
+            extraEffort: {
+              usedTurnKey: "round-1:hero-1",
+              pendingFatigue: 0,
+            },
+            temporaryModifiers: [],
+          },
+        },
+      },
+    });
+  });
+
+  it("cancels only one unit when multiple extra effort fatigue units are pending", () => {
+    let state = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+    }).state;
+    for (const turnKey of ["round-1:hero-1", "round-2:hero-1"]) {
+      state = applySessionEvent(state, {
+        type: "use-extra-effort",
+        participantId: "hero-1",
+        turnKey,
+        benefit: "save",
+      }).state;
+    }
+
+    const canceled = applySessionEvent(state, {
+      type: "cancel-extra-effort-fatigue",
+      participantId: "hero-1",
+    });
+
+    expect(canceled.state.participants["hero-1"].extraEffort).toEqual({
+      usedTurnKey: "round-2:hero-1",
+      pendingFatigue: 1,
+    });
+  });
+
+  it("keeps the same state when there is no pending fatigue to cancel", () => {
+    const state = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+    }).state;
+
+    const canceled = applySessionEvent(state, {
+      type: "cancel-extra-effort-fatigue",
+      participantId: "hero-1",
+    });
+
+    expect(canceled).toEqual({ changed: false, state });
+  });
+
   it("progresses extra effort fatigue from Fatigued to Exhausted to Incapacitated", () => {
     let state = applySessionEvent(createSessionState(), {
       type: "record-damage",

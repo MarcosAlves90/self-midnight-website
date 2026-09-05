@@ -68,6 +68,7 @@ import {
 } from "../../session-state";
 
 export interface AdvanceEncounterTurnOptions {
+  recoverPendingExtraEffortFatigue?: boolean;
   moribundFortitude?: Readonly<Record<string, readonly CheckModifier[]>>;
   rollMoribundFortitude?: (participantId: string) => number;
   progressiveAfflictionSaves?: Readonly<
@@ -125,6 +126,7 @@ export interface AdvanceEncounterTurnResult {
   session: SessionState;
   activeParticipantId: string;
   fatigueApplied: number;
+  extraEffortFatigueRecovered: number;
   roundAdvanced: boolean;
   moribundFortitude: readonly MoribundFortitudeCheckResult[];
   progressiveAfflictionSaves: readonly ProgressiveAfflictionSaveResult[];
@@ -161,6 +163,12 @@ function validateOptions(
   if (options === undefined) return;
   if (typeof options !== "object" || options === null) {
     throw new Error("advance encounter turn options must be an object");
+  }
+  if (
+    options.recoverPendingExtraEffortFatigue !== undefined &&
+    typeof options.recoverPendingExtraEffortFatigue !== "boolean"
+  ) {
+    throw new Error("pending extra effort recovery option must be boolean");
   }
   if (
     options.moribundFortitude !== undefined &&
@@ -928,13 +936,31 @@ export function advanceEncounterTurn(
     endingParticipantId === null
       ? session
       : advanceSessionTurnDurations(session, endingParticipantId);
-  const fatigueApplied = getPendingFatigue(nextSession, activeParticipantId);
+  let fatigueApplied = 0;
+  let extraEffortFatigueRecovered = 0;
+  if (
+    options?.recoverPendingExtraEffortFatigue === true &&
+    getPendingFatigue(nextSession, activeParticipantId) > 0
+  ) {
+    nextSession = applySessionEvent(nextSession, {
+      type: "spend-hero-point",
+      participantId: activeParticipantId,
+      purpose: "recovery",
+    }).state;
+    nextSession = applySessionEvent(nextSession, {
+      type: "cancel-extra-effort-fatigue",
+      participantId: activeParticipantId,
+    }).state;
+    extraEffortFatigueRecovered = 1;
+  }
 
-  if (fatigueApplied > 0) {
+  const pendingFatigue = getPendingFatigue(nextSession, activeParticipantId);
+  if (pendingFatigue > 0) {
     nextSession = applySessionEvent(nextSession, {
       type: "apply-extra-effort-fatigue",
       participantId: activeParticipantId,
     }).state;
+    fatigueApplied = pendingFatigue;
   }
 
   const roundAdvanced = nextEncounter.round > encounter.round;
@@ -1190,6 +1216,7 @@ export function advanceEncounterTurn(
     session: nextSession,
     activeParticipantId,
     fatigueApplied,
+    extraEffortFatigueRecovered,
     roundAdvanced,
     moribundFortitude,
     progressiveAfflictionSaves,

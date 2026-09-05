@@ -794,6 +794,92 @@ describe("advanceEncounterTurn", () => {
     );
   });
 
+  it("lets the active participant cancel pending extra effort fatigue with a hero point", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithExtraEffort();
+
+    const toBob = advanceEncounterTurn(encounter, session);
+    const toAlice = advanceEncounterTurn(toBob.encounter, toBob.session, {
+      recoverPendingExtraEffortFatigue: true,
+    });
+
+    expect(toAlice.activeParticipantId).toBe("alice");
+    expect(toAlice.extraEffortFatigueRecovered).toBe(1);
+    expect(toAlice.fatigueApplied).toBe(0);
+    expect(toAlice.session.participants.alice).toMatchObject({
+      heroPoints: 0,
+      fatigue: 0,
+      extraEffort: { pendingFatigue: 0 },
+      conditions: [expect.objectContaining({ conditionId: "healthy" })],
+    });
+  });
+
+  it("cancels one pending unit and applies the rest", () => {
+    const encounter = createStartedEncounter();
+    let session = createSessionWithExtraEffort();
+    session = applySessionEvent(session, {
+      type: "use-extra-effort",
+      participantId: "alice",
+      turnKey: "round-2:alice",
+      benefit: "save",
+    }).state;
+
+    const toBob = advanceEncounterTurn(encounter, session);
+    const toAlice = advanceEncounterTurn(toBob.encounter, toBob.session, {
+      recoverPendingExtraEffortFatigue: true,
+    });
+
+    expect(toAlice.extraEffortFatigueRecovered).toBe(1);
+    expect(toAlice.fatigueApplied).toBe(1);
+    expect(toAlice.session.participants.alice).toMatchObject({
+      heroPoints: 0,
+      fatigue: 1,
+      extraEffort: { pendingFatigue: 0 },
+      conditions: expect.arrayContaining([
+        expect.objectContaining({
+          conditionId: "fatigado",
+          source: "extra-effort",
+        }),
+      ]),
+    });
+  });
+
+  it("does not spend a hero point when the active participant has no pending fatigue", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithParticipants();
+
+    const toBob = advanceEncounterTurn(encounter, session);
+    const toAlice = advanceEncounterTurn(toBob.encounter, toBob.session, {
+      recoverPendingExtraEffortFatigue: true,
+    });
+
+    expect(toAlice.extraEffortFatigueRecovered).toBe(0);
+    expect(toAlice.fatigueApplied).toBe(0);
+    expect(toAlice.session.participants.alice.heroPoints).toBe(1);
+  });
+
+  it("does not clear pending fatigue when the hero point balance is empty", () => {
+    const encounter = createStartedEncounter();
+    let session = createSessionWithExtraEffort();
+    session = applySessionEvent(session, {
+      type: "spend-hero-point",
+      participantId: "alice",
+      purpose: "recovery",
+    }).state;
+
+    const toBob = advanceEncounterTurn(encounter, session);
+
+    expect(() =>
+      advanceEncounterTurn(toBob.encounter, toBob.session, {
+        recoverPendingExtraEffortFatigue: true,
+      }),
+    ).toThrow("hero points balance is empty");
+    expect(toBob.session.participants.alice).toMatchObject({
+      heroPoints: 0,
+      extraEffort: { pendingFatigue: 1 },
+    });
+  });
+
   it("advances round durations only when the turn wraps the initiative order", () => {
     const encounter = createStartedEncounter();
     const session = createSessionWithExtraEffort();
