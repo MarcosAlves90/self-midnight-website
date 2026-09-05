@@ -215,7 +215,7 @@ git add docs/superpowers/specs/2026-09-05-session-movement-condition-runtime-des
 git commit -m "feat(session-state): complete movement condition runtime"
 ```
 
-- [ ] **Step 4: Push and verify branch isolation**
+- [x] **Step 4: Push and verify branch isolation**
 
 ```bash
 git push origin release/general
