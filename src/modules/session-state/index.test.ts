@@ -11,7 +11,15 @@ import {
   recoverSessionState,
 } from ".";
 import { getSessionAwareness, wakeSessionParticipant } from ".";
-import { INCAPACITATING_CONDITION_IDS, isIncapacitatingCondition } from ".";
+import {
+  HINDERED_CONDITION_IDS,
+  IMMOBILE_CONDITION_IDS,
+  INCAPACITATING_CONDITION_IDS,
+  getSessionMovementRestriction,
+  isHinderedCondition,
+  isImmobileCondition,
+  isIncapacitatingCondition,
+} from ".";
 import type {
   CheckKind,
   ConditionInstance,
@@ -20,6 +28,7 @@ import type {
   ExtraEffortState,
   HeroPointPurpose,
   SessionEvent,
+  SessionMovementRestriction,
   SessionState,
   SessionAwareness,
   SessionWakeReason,
@@ -28,6 +37,17 @@ import type {
 } from ".";
 
 describe("session state public barrel", () => {
+  it("exposes movement restriction projection through the public barrel", () => {
+    const restriction: SessionMovementRestriction = "normal";
+
+    expect(restriction).toBe("normal");
+    expect(getSessionMovementRestriction).toBeTypeOf("function");
+    expect(isHinderedCondition("impedido")).toBe(true);
+    expect(isImmobileCondition("imovel")).toBe(true);
+    expect(HINDERED_CONDITION_IDS).toContain("impedido");
+    expect(IMMOBILE_CONDITION_IDS).toContain("imovel");
+  });
+
   it("exposes the domain functions and public types", () => {
     const duration: ConditionDuration = { kind: "rounds", remaining: 2 };
     const purpose: HeroPointPurpose = "inspiration";

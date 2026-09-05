@@ -14,9 +14,14 @@ export {
 export { getSessionActionRestriction } from "./domain/session-action-restriction";
 export { getSessionAwareness } from "./domain/session-awareness";
 export {
+  HINDERED_CONDITION_IDS,
+  IMMOBILE_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
+  isHinderedCondition,
+  isImmobileCondition,
   isIncapacitatingCondition,
 } from "./domain/condition-implications";
+export { getSessionMovementRestriction } from "./domain/session-movement-restriction";
 export {
   isAsleepCondition,
   wakeSessionParticipant,
@@ -38,6 +43,7 @@ export type {
 } from "./domain/types";
 export type { SessionActionRestriction } from "./domain/session-action-restriction";
 export type { SessionAwareness } from "./domain/session-awareness";
+export type { SessionMovementRestriction } from "./domain/session-movement-restriction";
 export type {
   SessionWakeReason,
   WakeSessionParticipantRequest,

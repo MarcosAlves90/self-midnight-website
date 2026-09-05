@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  HINDERED_CONDITION_IDS,
+  IMMOBILE_CONDITION_IDS,
+  isHinderedCondition,
+  isImmobileCondition,
+} from "./condition-implications";
+import { getSessionMovementRestriction } from "./session-movement-restriction";
+import { applySessionEvent, createSessionState } from "./session-state";
+
+function sessionWithConditions(
+  conditionIds: readonly string[],
+): ReturnType<typeof createSessionState> {
+  return conditionIds.reduce((session, conditionId, index) => {
+    return applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: `condition-${index + 1}`,
+        participantId: "hero-1",
+        conditionId,
+        label: conditionId,
+        components: ["movement"],
+      },
+    }).state;
+  }, createSessionState());
+}
+
+describe("session movement restriction", () => {
+  it.each(HINDERED_CONDITION_IDS)("recognizes Hindered source %s", (id) => {
+    expect(isHinderedCondition(id)).toBe(true);
+    expect(
+      getSessionMovementRestriction(sessionWithConditions([id]), "hero-1"),
+    ).toBe("hindered");
+  });
+
+  it.each(IMMOBILE_CONDITION_IDS)("recognizes Immobile source %s", (id) => {
+    expect(isImmobileCondition(id)).toBe(true);
+    expect(
+      getSessionMovementRestriction(sessionWithConditions([id]), "hero-1"),
+    ).toBe("immobile");
+  });
+
+  it("lets Immobile supersede Hindered regardless of ledger order", () => {
+    expect(
+      getSessionMovementRestriction(
+        sessionWithConditions(["impedido", "imovel"]),
+        "hero-1",
+      ),
+    ).toBe("immobile");
+    expect(
+      getSessionMovementRestriction(
+        sessionWithConditions(["imovel", "impedido"]),
+        "hero-1",
+      ),
+    ).toBe("immobile");
+  });
+
+  it("returns normal for missing participants and unrelated conditions", () => {
+    expect(getSessionMovementRestriction(createSessionState(), "hero-1")).toBe(
+      "normal",
+    );
+    expect(
+      getSessionMovementRestriction(
+        sessionWithConditions(["vulneravel"]),
+        "hero-1",
+      ),
+    ).toBe("normal");
+    expect(isHinderedCondition("restrito")).toBe(false);
+    expect(isImmobileCondition("restrito")).toBe(false);
+  });
+});
