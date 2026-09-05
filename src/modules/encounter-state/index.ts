@@ -56,6 +56,11 @@ export type {
   ReactionDispatchAuditChange,
   ReactionDispatchAuditChangeKind,
 } from "./domain/reaction-dispatch-audit-diff";
+export { createReactionDispatchAuditRecords } from "./domain/reaction-dispatch-audit-record";
+export type {
+  ReactionDispatchAuditRecord,
+  ReactionDispatchAuditRecordMetadata,
+} from "./domain/reaction-dispatch-audit-record";
 export type {
   EncounterReactionTriggerCatalog,
   EncounterReactionTriggerDefinition,
