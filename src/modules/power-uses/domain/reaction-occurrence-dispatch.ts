@@ -43,6 +43,7 @@ export function createPowerReactionDispatches(
       actorId: match.candidate.actorId,
       powerId: match.candidate.power.id,
       effectId: match.candidate.effectId,
+      status: "pending",
     };
   });
 }

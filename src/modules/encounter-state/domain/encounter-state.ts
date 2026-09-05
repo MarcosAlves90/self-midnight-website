@@ -124,6 +124,14 @@ export function getEncounterReactionDispatchId(
   return JSON.stringify([triggerId, actorId, powerId, effectId]);
 }
 
+export function getPendingEncounterReactionDispatches(
+  state: EncounterState,
+): EncounterReactionDispatch[] {
+  return Object.values(cloneReactionDispatches(state.reactionDispatchesById))
+    .filter((dispatch) => (dispatch.status ?? "pending") === "pending")
+    .sort((left, right) => left.id.localeCompare(right.id));
+}
+
 export function validateEncounterReactionDispatch(
   dispatch: unknown,
 ): asserts dispatch is EncounterReactionDispatch {
@@ -156,6 +164,13 @@ export function validateEncounterReactionDispatch(
     candidate.effectId,
     "reaction dispatch effect id must be a non-empty string",
   );
+  if (
+    candidate.status !== undefined &&
+    candidate.status !== "pending" &&
+    candidate.status !== "completed"
+  ) {
+    throw new Error("reaction dispatch status is invalid");
+  }
 }
 
 function assertInteger(value: unknown, message: string): void {
@@ -300,7 +315,7 @@ function cloneReactionDispatches(
       ) {
         throw new Error("reaction dispatch id is not canonical");
       }
-      return [id, { ...dispatch }];
+      return [id, { ...dispatch, status: dispatch.status ?? "pending" }];
     }),
   );
 }
@@ -1051,12 +1066,67 @@ export function applyEncounterEvent(
         ) {
           throw new Error("reaction dispatch id is not canonical");
         }
+        if (dispatch.status !== undefined && dispatch.status !== "pending") {
+          throw new Error("new reaction dispatch must be pending");
+        }
 
         if (reactionDispatchesById[dispatch.id] !== undefined) {
           continue;
         }
 
-        reactionDispatchesById[dispatch.id] = { ...dispatch };
+        reactionDispatchesById[dispatch.id] = {
+          ...dispatch,
+          status: "pending",
+        };
+        changed = true;
+      }
+
+      if (!changed) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          reactionDispatchesById,
+        },
+        changed: true,
+      };
+    }
+
+    case "complete-reaction-dispatches": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before completing reaction dispatches",
+        );
+      }
+      if (!Array.isArray(event.dispatchIds)) {
+        throw new Error("reaction dispatch ids must be an array");
+      }
+      if (event.dispatchIds.length === 0) {
+        return { state, changed: false };
+      }
+
+      const reactionDispatchesById = cloneReactionDispatches(
+        state.reactionDispatchesById,
+      );
+      let changed = false;
+
+      for (const dispatchId of event.dispatchIds) {
+        assertNonEmpty(
+          dispatchId,
+          "reaction dispatch id must be a non-empty string",
+        );
+        const dispatch = reactionDispatchesById[dispatchId];
+        if (dispatch === undefined) {
+          throw new Error("reaction dispatch was not found");
+        }
+        if ((dispatch.status ?? "pending") === "completed") {
+          continue;
+        }
+        reactionDispatchesById[dispatchId] = {
+          ...dispatch,
+          status: "completed",
+        };
         changed = true;
       }
 

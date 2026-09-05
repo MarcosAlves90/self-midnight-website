@@ -4,6 +4,7 @@ import {
   applyEncounterEvent,
   createEncounterState,
   getEncounterReactionDispatchId,
+  getPendingEncounterReactionDispatches,
 } from "./encounter-state";
 import type {
   EncounterEvent,
@@ -55,15 +56,17 @@ function dispatch(overrides: Partial<EncounterReactionDispatch> = {}) {
     powerId: "power-1",
     effectId: "effect-1",
   };
+  const values = { ...base, ...overrides };
   return {
-    id: getEncounterReactionDispatchId(
-      base.triggerId,
-      base.actorId,
-      base.powerId,
-      base.effectId,
-    ),
-    ...base,
-    ...overrides,
+    ...values,
+    id:
+      overrides.id ??
+      getEncounterReactionDispatchId(
+        values.triggerId,
+        values.actorId,
+        values.powerId,
+        values.effectId,
+      ),
   } satisfies EncounterReactionDispatch;
 }
 
@@ -80,7 +83,7 @@ describe("reaction dispatch ledger", () => {
 
     expect(recorded.changed).toBe(true);
     expect(recorded.state.reactionDispatchesById).toEqual({
-      [dispatch().id]: dispatch(),
+      [dispatch().id]: { ...dispatch(), status: "pending" },
     });
     expect(retried.changed).toBe(false);
     expect(retried.state).toBe(recorded.state);
@@ -119,5 +122,57 @@ describe("reaction dispatch ledger", () => {
         ],
       }),
     ).toThrow("reaction dispatch id is not canonical");
+  });
+
+  it("selects pending dispatches deterministically and completes them idempotently", () => {
+    const initial = startedEncounterWithTrigger();
+    const recorded = applyEncounterEvent(initial, {
+      type: "record-reaction-dispatches",
+      dispatches: [dispatch({ powerId: "power-2" }), dispatch()],
+    }).state;
+
+    expect(
+      getPendingEncounterReactionDispatches(recorded).map(
+        (item) => item.powerId,
+      ),
+    ).toEqual(["power-1", "power-2"]);
+
+    const completed = applyEncounterEvent(recorded, {
+      type: "complete-reaction-dispatches",
+      dispatchIds: [dispatch().id],
+    });
+    const retried = applyEncounterEvent(completed.state, {
+      type: "complete-reaction-dispatches",
+      dispatchIds: [dispatch().id],
+    });
+
+    expect(getPendingEncounterReactionDispatches(completed.state)).toEqual([
+      { ...dispatch({ powerId: "power-2" }), status: "pending" },
+    ]);
+    expect(completed.state.reactionDispatchesById?.[dispatch().id]).toEqual({
+      ...dispatch(),
+      status: "completed",
+    });
+    expect(retried.changed).toBe(false);
+    expect(retried.state).toBe(completed.state);
+  });
+
+  it("keeps legacy records without status selectable and rejects unknown completions", () => {
+    const state = startedEncounterWithTrigger();
+    const legacy = {
+      ...state,
+      reactionDispatchesById: { [dispatch().id]: dispatch() },
+    };
+
+    expect(getPendingEncounterReactionDispatches(legacy)).toEqual([
+      { ...dispatch(), status: "pending" },
+    ]);
+    expect(() =>
+      applyEncounterEvent(legacy, {
+        type: "complete-reaction-dispatches",
+        dispatchIds: ["missing-dispatch"],
+      }),
+    ).toThrow("reaction dispatch was not found");
+    expect(legacy.reactionDispatchesById?.[dispatch().id]).toEqual(dispatch());
   });
 });

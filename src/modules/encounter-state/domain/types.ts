@@ -24,12 +24,15 @@ export interface EncounterReactionTrigger {
   sourceParticipantId?: string;
 }
 
+export type EncounterReactionDispatchStatus = "pending" | "completed";
+
 export interface EncounterReactionDispatch {
   id: string;
   triggerId: string;
   actorId: string;
   powerId: string;
   effectId: string;
+  status?: EncounterReactionDispatchStatus;
 }
 
 export type EncounterActionConversion = {
@@ -82,6 +85,10 @@ export type EncounterEvent =
   | {
       type: "record-reaction-dispatches";
       dispatches: readonly EncounterReactionDispatch[];
+    }
+  | {
+      type: "complete-reaction-dispatches";
+      dispatchIds: readonly string[];
     }
   | {
       type: "record-cure-use";

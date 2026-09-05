@@ -69,6 +69,7 @@ describe("createPowerReactionDispatches", () => {
         actorId: "hero-1",
         powerId: "power-1",
         effectId: "effect-1",
+        status: "pending",
       },
       {
         id: getPowerReactionDispatchId(trigger, matches[1]),
@@ -76,6 +77,7 @@ describe("createPowerReactionDispatches", () => {
         actorId: "hero-1",
         powerId: "power-2",
         effectId: "effect-1",
+        status: "pending",
       },
     ]);
   });
