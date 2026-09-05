@@ -140,6 +140,16 @@ describe("executePowerMultiattack", () => {
     ]);
   });
 
+  it("preserves action nature on every target resolution", () => {
+    const result = executePowerMultiattack(
+      createStartedEncounter(),
+      request({ actionNature: "mental" }),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(15),
+    );
+
+    expect(result.action).toMatchObject({ actionNature: "mental" });
+  });
+
   it.each(invalidCases)(
     "rejects %s before rolling",
     (_label, overrides, message) => {

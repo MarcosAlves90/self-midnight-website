@@ -8,10 +8,12 @@ import type {
   DefenselessAttackMode,
 } from "../../combat-resolution";
 import type { D20Roller } from "../../check-resolution";
-import type {
-  EncounterActionType,
-  EncounterReactionTrigger,
-  EncounterState,
+import {
+  validateEncounterActionNature,
+  type EncounterActionNature,
+  type EncounterActionType,
+  type EncounterReactionTrigger,
+  type EncounterState,
 } from "../../encounter-state";
 import {
   countModifierApplications,
@@ -49,6 +51,7 @@ export interface PowerAttackUseRequest {
   rule: PowerAttackRule;
   modifiers: readonly CheckModifier[];
   targetDefense: AttackTarget;
+  actionNature?: EncounterActionNature;
 }
 
 export interface PowerHomingAttackRequest {
@@ -102,6 +105,16 @@ function validateRequest(request: PowerAttackUseRequest): void {
     request,
     ["power", "actorId", "targetId", "rule", "modifiers", "targetDefense"],
     "power attack use request fields must be own properties",
+  );
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "actionNature") &&
+    "actionNature" in request
+  ) {
+    throw new Error("power attack use request fields must be own properties");
+  }
+  validateEncounterActionNature(
+    request.actionNature,
+    "power attack action nature is invalid",
   );
   assertNonEmpty(request.actorId, "power attack actor id must not be empty");
   assertNonEmpty(request.targetId, "power attack target id must not be empty");
@@ -280,6 +293,9 @@ export function executePowerAttack(
     {
       attack,
       actionType: request.rule.actionType,
+      ...(request.actionNature === undefined
+        ? {}
+        : { actionNature: request.actionNature }),
       ...(request.rule.defenselessMode === undefined
         ? {}
         : { defenselessMode: request.rule.defenselessMode }),

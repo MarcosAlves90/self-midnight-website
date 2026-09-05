@@ -6,6 +6,7 @@ import {
 } from "../../encounter-state";
 import type { EncounterState } from "../../encounter-state";
 import type { Effect, Power } from "../../powers";
+import { applySessionEvent, createSessionState } from "../../session-state";
 import {
   executePowerSavingThrow,
   type PowerSavingThrowUseRequest,
@@ -135,6 +136,66 @@ describe("power saving throw use", () => {
       move: 0,
       free: 1,
     });
+  });
+
+  it("forwards physical action nature to block a Paralyzed power saving throw", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "paralyzed-1",
+        participantId: "hero-1",
+        conditionId: "paralyzed",
+        label: "Paralyzed",
+        components: ["action", "movement"],
+      },
+    }).state;
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerSavingThrow(
+        createStartedEncounter(),
+        useRequest({ actionNature: "physical" }),
+        roller,
+        session,
+      ),
+    ).toThrow("paralyzed participant cannot take physical action");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("forwards mental action nature and preserves it in the power saving result", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "paralyzed-1",
+        participantId: "hero-1",
+        conditionId: "paralyzed",
+        label: "Paralyzed",
+        components: ["action", "movement"],
+      },
+    }).state;
+
+    const result = executePowerSavingThrow(
+      createStartedEncounter(),
+      useRequest({ actionNature: "mental" }),
+      () => 15,
+      session,
+    );
+
+    expect(result.request.actionNature).toBe("mental");
+    expect(result.execution.action).toMatchObject({ actionNature: "mental" });
+  });
+
+  it("rejects an invalid power saving action nature before rolling", () => {
+    const roller = vi.fn(() => 15);
+    const request = {
+      ...useRequest(),
+      actionNature: "unknown",
+    } as never;
+
+    expect(() =>
+      executePowerSavingThrow(createStartedEncounter(), request, roller),
+    ).toThrow("power saving throw action nature is invalid");
+    expect(roller).not.toHaveBeenCalled();
   });
 
   it("derives difficulty from the selected effect rank when no override is given", () => {

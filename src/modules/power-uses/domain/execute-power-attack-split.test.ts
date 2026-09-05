@@ -120,6 +120,16 @@ describe("executePowerSplitAttack", () => {
     });
   });
 
+  it("preserves action nature on every target resolution", () => {
+    const result = executePowerSplitAttack(
+      createStartedEncounter(),
+      request({ actionNature: "mental" }),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(15),
+    );
+
+    expect(result.action).toMatchObject({ actionNature: "mental" });
+  });
+
   it("allows one extra target for each additional Split application", () => {
     const result = executePowerSplitAttack(
       createStartedEncounter(),

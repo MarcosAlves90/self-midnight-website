@@ -215,7 +215,7 @@ describe("power attack use", () => {
     encounter = applyEncounterEvent(encounter, { type: "advance-turn" }).state;
     encounter = applyEncounterEvent(encounter, { type: "advance-turn" }).state;
     const retry = {
-      use: homingRequest(),
+      use: homingRequest({ actionNature: "mental" }),
       attemptsRemaining: 2,
       nextTurnKey: "2:hero-1",
     };
@@ -226,6 +226,7 @@ describe("power attack use", () => {
       type: "spend-action",
       participantId: "hero-1",
       actionType: "free",
+      actionNature: "mental",
     });
     expect(result.homing).toMatchObject({
       attemptsRemaining: 1,
@@ -274,6 +275,66 @@ describe("power attack use", () => {
         session,
       ),
     ).toThrow("dazed participant cannot take move or full action");
+  });
+
+  it("forwards physical action nature to block a Paralyzed power attack", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "paralyzed-1",
+        participantId: "hero-1",
+        conditionId: "paralyzed",
+        label: "Paralyzed",
+        components: ["action", "movement"],
+      },
+    }).state;
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerAttack(
+        createStartedEncounter(),
+        useRequest({ actionNature: "physical" }),
+        roller,
+        session,
+      ),
+    ).toThrow("paralyzed participant cannot take physical action");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("forwards mental action nature and preserves it in the power attack result", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "paralyzed-1",
+        participantId: "hero-1",
+        conditionId: "paralyzed",
+        label: "Paralyzed",
+        components: ["action", "movement"],
+      },
+    }).state;
+
+    const result = executePowerAttack(
+      createStartedEncounter(),
+      useRequest({ actionNature: "mental" }),
+      () => 15,
+      session,
+    );
+
+    expect(result.request.actionNature).toBe("mental");
+    expect(result.execution.action).toMatchObject({ actionNature: "mental" });
+  });
+
+  it("rejects an invalid power attack action nature before rolling", () => {
+    const roller = vi.fn(() => 15);
+    const request = {
+      ...useRequest(),
+      actionNature: "unknown",
+    } as never;
+
+    expect(() =>
+      executePowerAttack(createStartedEncounter(), request, roller),
+    ).toThrow("power attack action nature is invalid");
+    expect(roller).not.toHaveBeenCalled();
   });
 
   it("projects Prone attack modifiers from the power range without mutating session", () => {

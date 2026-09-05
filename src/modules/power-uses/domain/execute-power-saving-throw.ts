@@ -1,8 +1,10 @@
 import type { D20Roller } from "../../check-resolution";
-import type {
-  EncounterActionType,
-  EncounterReactionTrigger,
-  EncounterState,
+import {
+  validateEncounterActionNature,
+  type EncounterActionNature,
+  type EncounterActionType,
+  type EncounterReactionTrigger,
+  type EncounterState,
 } from "../../encounter-state";
 import {
   executeSavingThrow,
@@ -37,6 +39,7 @@ export interface PowerSavingThrowUseRequest {
   rule: PowerSavingThrowRule;
   modifiers: readonly CheckModifier[];
   difficulty?: CheckTarget & { kind: "cd" };
+  actionNature?: EncounterActionNature;
 }
 
 export interface PowerSavingThrowUseResult {
@@ -82,6 +85,18 @@ function validateRequest(request: PowerSavingThrowUseRequest): void {
       "power saving throw use request fields must be own properties",
     );
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "actionNature") &&
+    "actionNature" in request
+  ) {
+    throw new Error(
+      "power saving throw use request fields must be own properties",
+    );
+  }
+  validateEncounterActionNature(
+    request.actionNature,
+    "power saving throw action nature is invalid",
+  );
   assertNonEmpty(
     request.actorId,
     "power saving throw actor id must not be empty",
@@ -134,6 +149,9 @@ export function executePowerSavingThrow(
     {
       savingThrow,
       actionType: request.rule.actionType,
+      ...(request.actionNature === undefined
+        ? {}
+        : { actionNature: request.actionNature }),
       ...(request.rule.reactionTrigger === undefined
         ? {}
         : { reactionTrigger: request.rule.reactionTrigger }),

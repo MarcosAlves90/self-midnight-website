@@ -177,6 +177,9 @@ function createTargetUse(
       { label: "Multiattack", value: -request.targets.length },
     ],
     targetDefense: target.targetDefense,
+    ...(request.actionNature === undefined
+      ? {}
+      : { actionNature: request.actionNature }),
   };
 }
 
