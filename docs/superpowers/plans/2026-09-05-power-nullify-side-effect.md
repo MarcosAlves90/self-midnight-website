@@ -161,7 +161,7 @@
   git push origin release/general
   ```
 
-- [ ] **Step 3: Commit and push SDD/plan**
+* [x] **Step 3: Commit and push SDD/plan**
 
   ```bash
   git add docs/superpowers/specs/2026-09-05-power-nullify-side-effect-design.md docs/superpowers/plans/2026-09-05-power-nullify-side-effect.md
@@ -169,7 +169,7 @@
   git push origin release/general
   ```
 
-- [ ] **Step 4: Verify publication and clean tree**
+- [x] **Step 4: Verify publication and clean tree**
 
   Run:
 
@@ -194,3 +194,6 @@
   build generated 18/18 pages; Prettier and diff check passed.
 - Implementation publication: `0ebc46f` on `origin/release/general`;
   `origin/main` remains untouched.
+- Documentation publication: `87ff2e2` on `origin/release/general`.
+- Publication verification: final release branch and remote state were checked
+  after the documentation closeout; `origin/main` remained unchanged.
