@@ -92,10 +92,14 @@ npm run build
 git diff --check
 ```
 
-- [ ] **Step 2: Atualizar o Obsidian**
+- [x] **Step 2: Atualizar o Obsidian**
 
 Criar `[[_Pesquisa - Power Action Nature Forwarding]]`, registrar a fonte p. 18, o gap dos wrappers, evidência, compatibilidade, limites e testes; atualizar índice/backlog/diário.
 
-- [ ] **Step 3: Revisar, commitar e publicar**
+- [x] **Step 3: Revisar, commitar e publicar**
 
 Criar commit convencional e publicar somente em `origin/release/general`, confirmando que `origin/main` permanece inalterada.
+
+Resultado: `ea3a3b8` publicado em `origin/release/general`; o Obsidian foi
+atualizado com a regra da p. 18, evidência do código, testes, limites e
+links entre índice, cobertura, gaps, backlog, tarefas e diário.
