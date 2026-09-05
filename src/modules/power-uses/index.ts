@@ -17,7 +17,9 @@ export {
 export type {
   PowerNullifyBroadAuthorization,
   PowerNullifyOutcome,
+  PowerNullifyResistance,
   PowerNullifyTarget,
+  PowerNullifyTargetResistanceKind,
   PowerNullifyTargetRole,
   PowerNullifyUseRequest,
   PowerNullifyUseResult,

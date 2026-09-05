@@ -13,7 +13,11 @@ import {
   type SessionEvent,
   type SessionState,
 } from "../../session-state";
-import { getPowerEffectProfile, matchesPowerDescriptors } from "../../powers";
+import {
+  getPowerEffectProfile,
+  matchesPowerDescriptors,
+  type Power,
+} from "../../powers";
 import {
   executePowerAttack,
   type PowerAttackUseResult,
@@ -22,6 +26,10 @@ import {
 import { hasPowerModifier } from "./power-object-target";
 
 export type PowerNullifyTargetRole = "user" | "subject";
+export type PowerNullifyResistance = "vontade" | "fortitude";
+export type PowerNullifyTargetResistanceKind =
+  | PowerNullifyResistance
+  | "effect-rank";
 
 export interface PowerNullifyTarget {
   effectId: string;
@@ -30,6 +38,7 @@ export interface PowerNullifyTarget {
   innate: boolean;
   targetRole: PowerNullifyTargetRole;
   targetWill?: number;
+  targetFortitude?: number;
 }
 
 export interface PowerNullifyUseRequest {
@@ -51,6 +60,7 @@ export interface PowerNullifyUseResult {
   request: PowerNullifyUseRequest;
   attack: PowerAttackUseResult;
   targetResistance: number;
+  targetResistanceKind: PowerNullifyTargetResistanceKind;
   counter: OpposedCheckResolution | null;
   outcome: PowerNullifyOutcome;
 }
@@ -70,6 +80,7 @@ export type PowerNullifySimultaneousTargetOutcome =
 export interface PowerNullifySimultaneousTargetResult {
   target: PowerNullifyTarget;
   targetResistance: number;
+  targetResistanceKind: PowerNullifyTargetResistanceKind;
   counter: OpposedCheckResolution;
   outcome: PowerNullifySimultaneousTargetOutcome;
 }
@@ -97,6 +108,26 @@ export interface PowerNullifyRetryResult {
 }
 
 const EFFORTLESS_MODIFIER_ID = "sem-esforco";
+
+function getNullifyResistance(
+  power: Power,
+  effectId: string,
+): PowerNullifyResistance {
+  const configured = power.effectOptions?.[effectId]?.nulificarResistencia;
+  if (configured === undefined) return "vontade";
+  if (configured !== "fortitude" && configured !== "vontade") {
+    throw new Error("power nullify resistance must be fortitude or vontade");
+  }
+  if (
+    configured === "fortitude" &&
+    !hasPowerModifier(power, effectId, "resistencia-alternativa")
+  ) {
+    throw new Error(
+      "power nullify alternate resistance requires resistencia-alternativa",
+    );
+  }
+  return configured;
+}
 
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
@@ -257,20 +288,25 @@ function validateRequest(request: PowerNullifyUseRequest): void {
   ) {
     throw new Error("power nullify target role is invalid");
   }
-  if (request.targetEffect.targetRole === "user") {
-    if (
-      !Object.prototype.hasOwnProperty.call(request.targetEffect, "targetWill")
-    ) {
-      throw new Error("power nullify user target Will must be finite");
-    }
-    if (!Number.isFinite(request.targetEffect.targetWill)) {
-      throw new Error("power nullify user target Will must be finite");
-    }
-  } else if (
+  if (
     request.targetEffect.targetWill !== undefined &&
     !Number.isFinite(request.targetEffect.targetWill)
   ) {
-    throw new Error("power nullify subject target Will must be finite");
+    throw new Error(
+      request.targetEffect.targetRole === "user"
+        ? "power nullify user target Will must be finite"
+        : "power nullify subject target Will must be finite",
+    );
+  }
+  if (
+    request.targetEffect.targetFortitude !== undefined &&
+    !Number.isFinite(request.targetEffect.targetFortitude)
+  ) {
+    throw new Error(
+      request.targetEffect.targetRole === "user"
+        ? "power nullify user target Fortitude must be finite"
+        : "power nullify subject target Fortitude must be finite",
+    );
   }
   validateModifiers(
     request.counterModifiers,
@@ -365,9 +401,32 @@ function validateRetryRequest(request: PowerNullifyRetryRequest): void {
   }
 }
 
-function getTargetResistance(target: PowerNullifyTarget): number {
-  if (target.targetRole === "subject") return target.effectRank;
-  return Math.max(target.effectRank, target.targetWill as number);
+function getTargetResistance(
+  target: PowerNullifyTarget,
+  resistance: PowerNullifyResistance,
+): {
+  value: number;
+  kind: PowerNullifyTargetResistanceKind;
+} {
+  if (target.targetRole === "subject") {
+    return { value: target.effectRank, kind: "effect-rank" };
+  }
+
+  const field = resistance === "fortitude" ? "targetFortitude" : "targetWill";
+  const value = target[field];
+  if (
+    !Object.prototype.hasOwnProperty.call(target, field) ||
+    typeof value !== "number" ||
+    !Number.isFinite(value)
+  ) {
+    throw new Error(
+      `power nullify user target ${resistance === "fortitude" ? "Fortitude" : "Will"} must be finite`,
+    );
+  }
+  return {
+    value: Math.max(target.effectRank, value),
+    kind: resistance,
+  };
 }
 
 function assertTargetCanBeNullified(request: PowerNullifyUseRequest): void {
@@ -470,27 +529,32 @@ export function executePowerNullify(
   validateRequest(request);
   const effect = getValidatedNullifyEffect(request);
   assertTargetCanBeNullified(request);
-  const targetResistance = getTargetResistance(request.targetEffect);
+  const targetResistance = getTargetResistance(
+    request.targetEffect,
+    getNullifyResistance(request.use.power, effect.effectId),
+  );
   const attack = executePowerAttack(encounter, request.use, rollD20, session);
 
   if (attack.execution.resolution.outcome === "miss") {
     return {
       request,
       attack,
-      targetResistance,
+      targetResistance: targetResistance.value,
+      targetResistanceKind: targetResistance.kind,
       counter: null,
       outcome: "miss",
     };
   }
 
   const counter = resolveOpposedCheck(
-    createCounterRequest(request, attack, targetResistance),
+    createCounterRequest(request, attack, targetResistance.value),
     rollD20,
   );
   return {
     request,
     attack,
-    targetResistance,
+    targetResistance: targetResistance.value,
+    targetResistanceKind: targetResistance.kind,
     counter,
     outcome: counter.winner === "first" ? "nullified" : "not-nullified",
   };
@@ -503,13 +567,14 @@ export function executePowerNullifySimultaneous(
   session?: SessionState,
 ): PowerNullifySimultaneousUseResult {
   validateSimultaneousRequest(request);
-  getValidatedNullifyEffect({
+  const effect = getValidatedNullifyEffect({
     use: request.use,
     targetEffect: request.targets[0],
     counterModifiers: request.counterModifiers,
     targetModifiers: request.targetModifiers,
     broadAuthorization: request.broadAuthorization,
   });
+  const resistance = getNullifyResistance(request.use.power, effect.effectId);
   if (
     !hasPowerModifier(
       request.use.power,
@@ -543,7 +608,7 @@ export function executePowerNullifySimultaneous(
   }
 
   const targets = request.targets.map((target) => {
-    const targetResistance = getTargetResistance(target);
+    const targetResistance = getTargetResistance(target, resistance);
     const counter = resolveOpposedCheck(
       createCounterRequest(
         {
@@ -553,14 +618,15 @@ export function executePowerNullifySimultaneous(
           targetModifiers: request.targetModifiers,
         },
         attack,
-        targetResistance,
+        targetResistance.value,
       ),
       rollD20,
     );
 
     return {
       target,
-      targetResistance,
+      targetResistance: targetResistance.value,
+      targetResistanceKind: targetResistance.kind,
       counter,
       outcome: counter.winner === "first" ? "nullified" : "not-nullified",
     } satisfies PowerNullifySimultaneousTargetResult;

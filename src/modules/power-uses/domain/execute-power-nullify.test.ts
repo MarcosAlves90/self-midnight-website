@@ -77,6 +77,45 @@ const simultaneousPower: Power = {
   ],
 };
 
+const alternateResistanceModifier: Modifier = {
+  id: "resistencia-alternativa",
+  name: "Resistência Alternativa",
+  type: "extra",
+  costPerRank: 1,
+  appliesTo: ["nulificar"],
+  description: "Nulificar usa Fortitude em vez de Will.",
+};
+
+const alternateResistancePower: Power = {
+  ...nullifyPower,
+  id: "nullify-alternate-resistance-power-1",
+  effectOptions: {
+    nulificar: { nulificarResistencia: "fortitude" },
+  },
+  modifiers: [
+    {
+      id: "resistencia-alternativa-1",
+      modifierId: alternateResistanceModifier.id,
+      modifier: alternateResistanceModifier,
+      appliesTo: ["nulificar"],
+    },
+  ],
+};
+
+const alternateResistanceSimultaneousPower: Power = {
+  ...alternateResistancePower,
+  id: "nullify-alternate-resistance-simultaneous-power-1",
+  modifiers: [
+    ...alternateResistancePower.modifiers,
+    {
+      id: "simultaneo-1",
+      modifierId: simultaneousModifier.id,
+      modifier: simultaneousModifier,
+      appliesTo: ["nulificar"],
+    },
+  ],
+};
+
 const broadModifier: Modifier = {
   id: "amplo",
   name: "Amplo",
@@ -269,6 +308,123 @@ describe("power nullify use", () => {
 
     expect(result.targetResistance).toBe(20);
     expect(result.outcome).toBe("nullified");
+  });
+
+  it("reports Will as the effective resistance by default", () => {
+    const result = executePowerNullify(
+      createStartedEncounter(),
+      request(),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(result.targetResistanceKind).toBe("vontade");
+  });
+
+  it("uses Fortitude and reports it when Alternate Resistance is applied", () => {
+    const result = executePowerNullify(
+      createStartedEncounter(),
+      requestWithPower(alternateResistancePower, {
+        effectId: "barreira-1",
+        effectRank: 8,
+        descriptors: ["energia"],
+        innate: false,
+        targetRole: "user",
+        targetFortitude: 20,
+      } as PowerNullifyTarget),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(result.targetResistance).toBe(20);
+    expect(result.targetResistanceKind).toBe("fortitude");
+    expect(result.outcome).toBe("nullified");
+  });
+
+  it("keeps effect rank as the resistance for a subject with Alternate Resistance", () => {
+    const result = executePowerNullify(
+      createStartedEncounter(),
+      requestWithPower(alternateResistancePower, {
+        effectId: "barreira-1",
+        effectRank: 8,
+        descriptors: ["energia"],
+        innate: false,
+        targetRole: "subject",
+      }),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(result.targetResistance).toBe(8);
+    expect(result.targetResistanceKind).toBe("effect-rank");
+  });
+
+  it.each([
+    [
+      "an invalid resistance option",
+      {
+        ...alternateResistancePower,
+        effectOptions: {
+          nulificar: { nulificarResistencia: "reflexos" },
+        },
+      },
+      request().targetEffect,
+      "power nullify resistance must be fortitude or vontade",
+    ],
+    [
+      "an alternate resistance without its modifier",
+      {
+        ...alternateResistancePower,
+        modifiers: [],
+      },
+      request().targetEffect,
+      "power nullify alternate resistance requires resistencia-alternativa",
+    ],
+    [
+      "a user target without Fortitude",
+      alternateResistancePower,
+      {
+        effectId: "barreira-1",
+        effectRank: 8,
+        descriptors: ["energia"],
+        innate: false,
+        targetRole: "user",
+      } as PowerNullifyTarget,
+      "power nullify user target Fortitude must be finite",
+    ],
+    [
+      "a user target with non-finite Fortitude",
+      alternateResistancePower,
+      {
+        effectId: "barreira-1",
+        effectRank: 8,
+        descriptors: ["energia"],
+        innate: false,
+        targetRole: "user",
+        targetFortitude: Number.NaN,
+      } as PowerNullifyTarget,
+      "power nullify user target Fortitude must be finite",
+    ],
+  ] as const)("rejects %s before rolling", (_case, power, target, message) => {
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerNullify(
+        createStartedEncounter(),
+        requestWithPower(power as Power, target),
+        roller,
+      ),
+    ).toThrow(message);
+    expect(roller).not.toHaveBeenCalled();
   });
 
   it("uses only effect rank when the target is the subject", () => {
@@ -595,6 +751,46 @@ describe("power nullify use", () => {
       ),
     ).toThrow(message);
     expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("uses the alternate resistance independently for simultaneous targets", () => {
+    const result = executePowerNullifySimultaneous(
+      createStartedEncounter(),
+      simultaneousRequest(
+        [
+          {
+            effectId: "barreira-1",
+            effectRank: 8,
+            descriptors: ["energia"],
+            innate: false,
+            targetRole: "user",
+            targetFortitude: 20,
+          } as PowerNullifyTarget,
+          {
+            effectId: "manto-1",
+            effectRank: 6,
+            descriptors: ["energia"],
+            innate: false,
+            targetRole: "subject",
+          },
+        ],
+        alternateResistanceSimultaneousPower,
+      ),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(result.targets.map((target) => target.targetResistance)).toEqual([
+      20, 6,
+    ]);
+    expect(result.targets.map((target) => target.targetResistanceKind)).toEqual(
+      ["fortitude", "effect-rank"],
+    );
   });
 
   it("requires the Nullify effect in the composed attack", () => {

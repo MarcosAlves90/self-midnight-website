@@ -56,6 +56,8 @@ import {
   executePowerNullifySimultaneous,
   executePowerUse,
   type PowerUseRequest,
+  type PowerNullifyResistance,
+  type PowerNullifyTargetResistanceKind,
   type PowerNullifyUseRequest,
 } from ".";
 
@@ -226,6 +228,14 @@ describe("power-uses public API", () => {
     expect(result.kind).toBe("nullify");
     if (result.kind !== "nullify") throw new Error("expected Nullify result");
     expect(result.outcome).toBe("nullified");
+  });
+
+  it("exports Nullify resistance types through the public API", () => {
+    const configured: PowerNullifyResistance = "fortitude";
+    const effective: PowerNullifyTargetResistanceKind = "effect-rank";
+
+    expect(configured).toBe("fortitude");
+    expect(effective).toBe("effect-rank");
   });
 
   it("exposes Nullify retry execution through the public API", () => {
