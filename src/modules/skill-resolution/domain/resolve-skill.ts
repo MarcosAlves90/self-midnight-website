@@ -4,6 +4,7 @@ import {
   type CheckTarget,
   type D20Roller,
 } from "../../check-resolution";
+import { isCheckTrait } from "../../check-resolution";
 import type {
   ChooseOneSkillCheckResolution,
   ChooseTwentySkillCheckResolution,
@@ -89,6 +90,9 @@ function validateRequest(request: SkillCheckRequest): void {
   assertNonEmpty(request.skillId, "skill id must not be empty");
   validateModifiers(request.modifiers);
   validateTarget(request.target);
+  if (request.checkTrait !== undefined && !isCheckTrait(request.checkTrait)) {
+    throw new Error("skill check trait is invalid");
+  }
 }
 
 function validateRoller(rollD20: D20Roller | undefined): void {
@@ -107,6 +111,9 @@ export function resolveSkillCheck(
   const check = rollCheck(
     {
       kind: "pericia",
+      ...(request.checkTrait === undefined
+        ? {}
+        : { checkTrait: request.checkTrait }),
       modifiers: request.modifiers,
       target: request.target,
     },

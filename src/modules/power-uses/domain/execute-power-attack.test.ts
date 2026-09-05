@@ -412,6 +412,31 @@ describe("power attack use", () => {
     expect(session).toEqual(before);
   });
 
+  it("projects the explicit Fighting condition scope into a power attack", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "fighting-impaired-1",
+        participantId: "hero-1",
+        conditionId: "fighting-impaired",
+        label: "Fighting Impaired",
+        components: ["check"],
+      },
+    }).state;
+
+    const result = executePowerAttack(
+      createStartedEncounter(),
+      useRequest({ modifiers: [], checkTrait: "fighting" }),
+      () => 15,
+      session,
+    );
+
+    expect(result.execution.resolution.check.request).toMatchObject({
+      checkTrait: "fighting",
+      modifiers: [{ label: "Fighting Impaired", value: -2 }],
+    });
+  });
+
   it("projects ranged vulnerability against a prone target", () => {
     let session = createSessionState();
     session = applySessionEvent(session, {

@@ -180,6 +180,9 @@ function createTargetUse(
     ...(request.actionNature === undefined
       ? {}
       : { actionNature: request.actionNature }),
+    ...(request.checkTrait === undefined
+      ? {}
+      : { checkTrait: request.checkTrait }),
   };
 }
 
@@ -194,6 +197,7 @@ function resolveAdditionalTarget(
       effectId: use.rule.effectId,
       modifiers: use.modifiers,
       targetDefense: use.targetDefense,
+      ...(use.checkTrait === undefined ? {} : { checkTrait: use.checkTrait }),
       defenselessMode:
         use.rule.defenselessMode ??
         (use.targetDefense.defenseless === true ? "normal" : undefined),

@@ -150,6 +150,20 @@ describe("executePowerMultiattack", () => {
     expect(result.action).toMatchObject({ actionNature: "mental" });
   });
 
+  it("preserves the Fighting check trait on every target resolution", () => {
+    const result = executePowerMultiattack(
+      createStartedEncounter(),
+      request({ checkTrait: "fighting" }),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(15),
+    );
+
+    expect(
+      result.attacks.map(
+        (attack) => attack.resolution.check.request.checkTrait,
+      ),
+    ).toEqual(["fighting", "fighting"]);
+  });
+
   it.each(invalidCases)(
     "rejects %s before rolling",
     (_label, overrides, message) => {

@@ -185,6 +185,9 @@ function createTargetUse(
     ...(request.actionNature === undefined
       ? {}
       : { actionNature: request.actionNature }),
+    ...(request.checkTrait === undefined
+      ? {}
+      : { checkTrait: request.checkTrait }),
   };
 }
 
@@ -215,6 +218,9 @@ export function executePowerSplitAttack(
         attackerId: request.actorId,
         targetId: target.targetId,
         effectId: first.effectId,
+        ...(request.checkTrait === undefined
+          ? {}
+          : { checkTrait: request.checkTrait }),
         modifiers: request.modifiers,
         targetDefense: target.targetDefense,
         defenselessMode:

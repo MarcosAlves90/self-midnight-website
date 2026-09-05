@@ -22,11 +22,15 @@ import {
   DISABLED_CONDITION_IDS,
   EXHAUSTED_CONDITION_IDS,
   FATIGUED_CONDITION_IDS,
+  FIGHTING_DISABLED_CONDITION_IDS,
+  FIGHTING_IMPAIRED_CONDITION_IDS,
   HINDERED_CONDITION_IDS,
   IMMOBILE_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
   PRONE_CONDITION_IDS,
   PARALYZED_CONDITION_IDS,
+  PERCEPTION_DISABLED_CONDITION_IDS,
+  PERCEPTION_IMPAIRED_CONDITION_IDS,
   RESTRAINED_CONDITION_IDS,
   STUNNED_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
@@ -42,12 +46,16 @@ import {
   isAttackImpairedCondition,
   isExhaustedCondition,
   isFatiguedCondition,
+  isFightingDisabledCondition,
+  isFightingImpairedCondition,
   isHinderedCondition,
   isImmobileCondition,
   isIncapacitatingCondition,
   isParalyzedCondition,
   isSurprisedCondition,
   isProneCondition,
+  isPerceptionDisabledCondition,
+  isPerceptionImpairedCondition,
   isRestrainedCondition,
   isStunnedCondition,
   isUnawareCondition,
@@ -131,6 +139,17 @@ describe("session state public barrel", () => {
     expect(isAttackImpairedCondition).toBeTypeOf("function");
     expect(isAttackImpairedCondition("attack-impaired")).toBe(true);
     expect(collectSessionConditionModifiers).toBeTypeOf("function");
+  });
+
+  it("exposes the Fighting and Perception condition scopes", () => {
+    expect(FIGHTING_DISABLED_CONDITION_IDS).toEqual(["fighting-disabled"]);
+    expect(FIGHTING_IMPAIRED_CONDITION_IDS).toEqual(["fighting-impaired"]);
+    expect(PERCEPTION_DISABLED_CONDITION_IDS).toEqual(["perception-disabled"]);
+    expect(PERCEPTION_IMPAIRED_CONDITION_IDS).toEqual(["perception-impaired"]);
+    expect(isFightingDisabledCondition("fighting-disabled")).toBe(true);
+    expect(isFightingImpairedCondition("fighting-impaired")).toBe(true);
+    expect(isPerceptionDisabledCondition("perception-disabled")).toBe(true);
+    expect(isPerceptionImpairedCondition("perception-impaired")).toBe(true);
   });
 
   it("exposes explicit fatigue recovery through the public barrel", () => {

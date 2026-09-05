@@ -14,6 +14,7 @@ import type {
   TeamworkCheckResolution,
   TeamworkHelperRequest,
 } from "./types";
+import { isCheckTrait } from "./types";
 import type { D20Roller } from "../application/roll-check";
 
 const CHECK_KINDS: readonly CheckKind[] = [
@@ -24,6 +25,9 @@ const CHECK_KINDS: readonly CheckKind[] = [
 ];
 
 function validateRequest(request: CheckRequest): void {
+  if (request.checkTrait !== undefined && !isCheckTrait(request.checkTrait)) {
+    throw new Error("check trait is invalid");
+  }
   if (!Number.isInteger(request.d20) || request.d20 < 1 || request.d20 > 20) {
     throw new Error("d20 must be an integer from 1 to 20");
   }
@@ -59,9 +63,7 @@ function getNaturalResult(request: CheckRequest): NaturalResult {
   return "none";
 }
 
-function validateOpposedSide(
-  side: OpposedCheckRequest["first"],
-): void {
+function validateOpposedSide(side: OpposedCheckRequest["first"]): void {
   if (typeof side !== "object" || side === null) {
     throw new Error("opposed check side must be an object");
   }
@@ -77,6 +79,9 @@ function validateOpposedSide(
   }
   if (!CHECK_KINDS.includes(side.kind)) {
     throw new Error("opposed check side kind is invalid");
+  }
+  if (side.checkTrait !== undefined && !isCheckTrait(side.checkTrait)) {
+    throw new Error("opposed check trait is invalid");
   }
   if (!Array.isArray(side.modifiers)) {
     throw new Error("opposed check modifiers must be a list");
@@ -143,9 +148,7 @@ function validateD20(d20: number): void {
   }
 }
 
-function getModifierTotal(
-  modifiers: readonly { value: number }[],
-): number {
+function getModifierTotal(modifiers: readonly { value: number }[]): number {
   return modifiers.reduce((total, modifier) => total + modifier.value, 0);
 }
 
@@ -226,12 +229,18 @@ export function resolveOpposedCheck(
   const secondTotal = secondD20 + getModifierTotal(request.second.modifiers);
   const first = resolveCheck({
     kind: request.first.kind,
+    ...(request.first.checkTrait === undefined
+      ? {}
+      : { checkTrait: request.first.checkTrait }),
     d20: firstD20,
     modifiers: request.first.modifiers,
     target: { label: request.second.label, value: secondTotal, kind: "cd" },
   });
   const second = resolveCheck({
     kind: request.second.kind,
+    ...(request.second.checkTrait === undefined
+      ? {}
+      : { checkTrait: request.second.checkTrait }),
     d20: secondD20,
     modifiers: request.second.modifiers,
     target: { label: request.first.label, value: firstTotal, kind: "cd" },
@@ -282,7 +291,9 @@ function validateRoutineOpposedRequest(
     !Object.prototype.hasOwnProperty.call(request, "active") ||
     !Object.prototype.hasOwnProperty.call(request, "routine")
   ) {
-    throw new Error("routine opposed check request fields must be own properties");
+    throw new Error(
+      "routine opposed check request fields must be own properties",
+    );
   }
   validateOpposedSide(request.active);
   validateOpposedSide(request.routine);
@@ -303,6 +314,9 @@ export function resolveRoutineOpposedCheck(
   validateD20(activeD20);
   const active = resolveCheck({
     kind: request.active.kind,
+    ...(request.active.checkTrait === undefined
+      ? {}
+      : { checkTrait: request.active.checkTrait }),
     d20: activeD20,
     modifiers: request.active.modifiers,
     target: {
@@ -325,9 +339,7 @@ export function resolveRoutineOpposedCheck(
   };
 }
 
-function validateComparativeSide(
-  side: ComparativeCheckRequest["first"],
-): void {
+function validateComparativeSide(side: ComparativeCheckRequest["first"]): void {
   if (typeof side !== "object" || side === null) {
     throw new Error("comparative check side must be an object");
   }
@@ -381,11 +393,7 @@ export function resolveComparativeCheck(
   const secondD20 = rollD20();
   validateD20(secondD20);
   const winner =
-    firstD20 === secondD20
-      ? "tie"
-      : firstD20 > secondD20
-        ? "first"
-        : "second";
+    firstD20 === secondD20 ? "tie" : firstD20 > secondD20 ? "first" : "second";
 
   return {
     request,
@@ -411,13 +419,14 @@ function validateTeamworkHelper(helper: TeamworkHelperRequest): void {
   validateOpposedSide({
     label: helper.label,
     kind: helper.kind,
+    ...(helper.checkTrait === undefined
+      ? {}
+      : { checkTrait: helper.checkTrait }),
     modifiers: helper.modifiers,
   });
 }
 
-function validateTeamworkLeader(
-  leader: TeamworkCheckRequest["leader"],
-): void {
+function validateTeamworkLeader(leader: TeamworkCheckRequest["leader"]): void {
   if (typeof leader !== "object" || leader === null) {
     throw new Error("teamwork leader must be an object");
   }
@@ -431,6 +440,9 @@ function validateTeamworkLeader(
   validateOpposedSide({
     label: "teamwork leader",
     kind: leader.kind,
+    ...(leader.checkTrait === undefined
+      ? {}
+      : { checkTrait: leader.checkTrait }),
     modifiers: leader.modifiers,
   });
   validateTarget(leader.target);
@@ -478,6 +490,9 @@ export function resolveTeamworkCheck(
     validateD20(helperD20);
     const check = resolveCheck({
       kind: helper.kind,
+      ...(helper.checkTrait === undefined
+        ? {}
+        : { checkTrait: helper.checkTrait }),
       d20: helperD20,
       modifiers: helper.modifiers,
       target: { label: "CD de auxílio", value: 10, kind: "cd" },

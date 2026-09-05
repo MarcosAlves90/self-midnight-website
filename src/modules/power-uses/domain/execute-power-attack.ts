@@ -7,7 +7,11 @@ import type {
   AttackTarget,
   DefenselessAttackMode,
 } from "../../combat-resolution";
-import type { D20Roller } from "../../check-resolution";
+import {
+  isCheckTrait,
+  type CheckTrait,
+  type D20Roller,
+} from "../../check-resolution";
 import {
   validateEncounterActionNature,
   type EncounterActionNature,
@@ -52,6 +56,7 @@ export interface PowerAttackUseRequest {
   modifiers: readonly CheckModifier[];
   targetDefense: AttackTarget;
   actionNature?: EncounterActionNature;
+  checkTrait?: CheckTrait;
 }
 
 export interface PowerHomingAttackRequest {
@@ -111,6 +116,15 @@ function validateRequest(request: PowerAttackUseRequest): void {
     "actionNature" in request
   ) {
     throw new Error("power attack use request fields must be own properties");
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "checkTrait") &&
+    "checkTrait" in request
+  ) {
+    throw new Error("power attack use request fields must be own properties");
+  }
+  if (request.checkTrait !== undefined && !isCheckTrait(request.checkTrait)) {
+    throw new Error("power attack check trait is invalid");
   }
   validateEncounterActionNature(
     request.actionNature,
@@ -279,12 +293,18 @@ export function executePowerAttack(
           attackerId: request.actorId,
           targetId: request.targetId,
           range: getSessionAttackRange(effect.range),
+          ...(request.checkTrait === undefined
+            ? {}
+            : { checkTrait: request.checkTrait }),
         });
 
   const attack: AttackRequest = {
     attackerId: request.actorId,
     targetId: request.targetId,
     effectId: request.rule.effectId,
+    ...(request.checkTrait === undefined
+      ? {}
+      : { checkTrait: request.checkTrait }),
     modifiers: [...request.modifiers, ...sessionModifiers],
     targetDefense: request.targetDefense,
   };

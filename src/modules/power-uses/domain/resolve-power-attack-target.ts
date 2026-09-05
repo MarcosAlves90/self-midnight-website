@@ -1,4 +1,8 @@
-import type { CheckModifier, D20Roller } from "../../check-resolution";
+import type {
+  CheckModifier,
+  CheckTrait,
+  D20Roller,
+} from "../../check-resolution";
 import {
   resolveAttack,
   resolveDefenselessAttack,
@@ -11,6 +15,7 @@ export interface PowerAttackTargetResolutionRequest {
   attackerId: string;
   targetId: string;
   effectId: string;
+  checkTrait?: CheckTrait;
   modifiers: readonly CheckModifier[];
   targetDefense: AttackTarget;
   defenselessMode?: DefenselessAttackMode;
@@ -41,6 +46,9 @@ export function resolvePowerAttackTarget(
               attackerId: request.attackerId,
               targetId: request.targetId,
               effectId: request.effectId,
+              ...(request.checkTrait === undefined
+                ? {}
+                : { checkTrait: request.checkTrait }),
               modifiers: request.modifiers,
               targetDefense: request.targetDefense,
             },
@@ -55,6 +63,9 @@ export function resolvePowerAttackTarget(
         attackerId: request.attackerId,
         targetId: request.targetId,
         effectId: request.effectId,
+        ...(request.checkTrait === undefined
+          ? {}
+          : { checkTrait: request.checkTrait }),
         modifiers: request.modifiers,
         targetDefense: request.targetDefense,
       },

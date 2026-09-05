@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { resolveCharacterTeamworkCheck } from "./resolve-character-teamwork";
 import type { CharacterTeamworkCheckRequest } from "./types";
+import { applySessionEvent, createSessionState } from "../../session-state";
 
 const request: CharacterTeamworkCheckRequest = {
   leader: {
@@ -116,12 +117,14 @@ describe("resolveCharacterTeamworkCheck", () => {
         },
       },
     });
-    expect(result.helpers.map(({ actorId, skillId, check, bonus }) => ({
-      actorId,
-      skillId,
-      total: check.total,
-      bonus,
-    }))).toEqual([
+    expect(
+      result.helpers.map(({ actorId, skillId, check, bonus }) => ({
+        actorId,
+        skillId,
+        total: check.total,
+        bonus,
+      })),
+    ).toEqual([
       { actorId: "ally-1", skillId: "INVESTIGACAO", total: 14, bonus: 2 },
       { actorId: "ally-2", skillId: "TECNOLOGIA", total: 29, bonus: 3 },
     ]);
@@ -146,6 +149,49 @@ describe("resolveCharacterTeamworkCheck", () => {
       ),
     ).toThrow("skill requires training");
     expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("projects a scoped condition through the teamwork leader adapter", () => {
+    let session = createSessionState();
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "perception-impaired-1",
+        participantId: "hero-1",
+        conditionId: "perception-impaired",
+        label: "Perception Impaired",
+        components: ["check"],
+      },
+    }).state;
+
+    const result = resolveCharacterTeamworkCheck(
+      {
+        ...request,
+        leader: { ...request.leader, session, checkTrait: "perception" },
+      },
+      () => 10,
+    );
+
+    expect(result.leader.check.request.checkTrait).toBe("perception");
+    expect(result.leader.check.request.modifiers).toContainEqual({
+      label: "Perception Impaired",
+      value: -2,
+    });
+  });
+
+  it("preserves the helper check trait in the core teamwork resolution", () => {
+    const result = resolveCharacterTeamworkCheck(
+      {
+        ...request,
+        helpers: [
+          { ...request.helpers[0], checkTrait: "perception" },
+          ...request.helpers.slice(1),
+        ],
+      },
+      () => 10,
+    );
+
+    expect(result.helpers[0].check.request.checkTrait).toBe("perception");
   });
 
   it("rejects missing attributes before rolling", () => {

@@ -192,4 +192,63 @@ describe("resolveCharacterSkillCheck", () => {
 
     expect(result.skill.check.total).toBe(14);
   });
+
+  it("projects the explicit Perception condition scope into a session skill check", () => {
+    let session = createSessionState();
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "perception-disabled-1",
+        participantId: "hero-1",
+        conditionId: "perception-disabled",
+        label: "Perception Disabled",
+        components: ["check"],
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "impaired-1",
+        participantId: "hero-1",
+        conditionId: "impaired",
+        label: "Impaired",
+        components: ["check"],
+      },
+    }).state;
+
+    const perceptionRequest: CharacterSkillCheckRequest = {
+      ...request,
+      skillId: "PERCEPCAO",
+      skills: [
+        {
+          id: "PERCEPCAO",
+          name: "Percepção",
+          attribute: "PRO",
+          value: 4,
+          onlyTrained: false,
+        },
+      ],
+      attributes: [
+        {
+          id: "PRO",
+          name: "Presença",
+          abbreviation: "PRO",
+          color: "violet",
+          value: 3,
+          type: "attribute",
+        },
+      ],
+      modifiers: [],
+      session,
+      participantId: "hero-1",
+      checkTrait: "perception",
+    };
+
+    const result = resolveCharacterSkillCheck(perceptionRequest, () => 10);
+    expect(result.skill.check.request.checkTrait).toBe("perception");
+    expect(result.skill.check.request.modifiers).toContainEqual({
+      label: "Perception Disabled",
+      value: -5,
+    });
+  });
 });

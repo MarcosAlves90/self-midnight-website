@@ -1,5 +1,6 @@
 import {
   rollCheck,
+  isCheckTrait,
   type CheckModifier,
   type CheckTarget,
   type D20Roller,
@@ -29,7 +30,9 @@ function assertOwnProperties(
   fields: readonly string[],
   message: string,
 ): void {
-  if (fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))) {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
     throw new Error(message);
   }
 }
@@ -97,6 +100,9 @@ function validateAttackRequest(request: AttackRequest): void {
     throw new Error("attack request must be an object");
   }
   validateContext(request);
+  if (request.checkTrait !== undefined && !isCheckTrait(request.checkTrait)) {
+    throw new Error("attack check trait is invalid");
+  }
   validateTarget(request.targetDefense);
   if (request.targetDefense.kind !== "defesa") {
     throw new Error("attack target must be a defense");
@@ -127,6 +133,9 @@ export function resolveAttack(
   const check = rollCheck(
     {
       kind: "ataque",
+      ...(request.checkTrait === undefined
+        ? {}
+        : { checkTrait: request.checkTrait }),
       modifiers: request.modifiers,
       target: request.targetDefense,
     },

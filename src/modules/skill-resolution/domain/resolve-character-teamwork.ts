@@ -22,8 +22,14 @@ function validateParticipant(
   if (typeof participant !== "object" || participant === null) {
     throw new Error("character teamwork participant must be an object");
   }
-  assertNonEmpty(participant.actorId, "character teamwork actor id must not be empty");
-  assertNonEmpty(participant.label, "character teamwork label must not be empty");
+  assertNonEmpty(
+    participant.actorId,
+    "character teamwork actor id must not be empty",
+  );
+  assertNonEmpty(
+    participant.label,
+    "character teamwork label must not be empty",
+  );
   if (typeof participant.skill !== "object" || participant.skill === null) {
     throw new Error("character teamwork skill must be an object");
   }
@@ -68,6 +74,7 @@ function getParticipantModifiers(
       ...(participant.session === undefined
         ? {}
         : { session: participant.session, participantId: participant.actorId }),
+      checkTrait: participant.checkTrait,
     }),
     ...(participant.modifiers ?? []),
   ];
@@ -83,12 +90,18 @@ export function resolveCharacterTeamworkCheck(
     {
       leader: {
         kind: "pericia",
+        ...(request.leader.checkTrait === undefined
+          ? {}
+          : { checkTrait: request.leader.checkTrait }),
         modifiers: getParticipantModifiers(request.leader),
         target: request.target,
       },
       helpers: request.helpers.map((helper) => ({
         label: helper.label,
         kind: "pericia",
+        ...(helper.checkTrait === undefined
+          ? {}
+          : { checkTrait: helper.checkTrait }),
         modifiers: getParticipantModifiers(helper),
       })),
     },

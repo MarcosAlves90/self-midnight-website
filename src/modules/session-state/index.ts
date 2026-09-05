@@ -21,6 +21,8 @@ export {
   DAZED_CONDITION_IDS,
   DEFENSELESS_CONDITION_IDS,
   DISABLED_CONDITION_IDS,
+  FIGHTING_DISABLED_CONDITION_IDS,
+  FIGHTING_IMPAIRED_CONDITION_IDS,
   EXHAUSTED_CONDITION_IDS,
   FATIGUED_CONDITION_IDS,
   HINDERED_CONDITION_IDS,
@@ -28,6 +30,8 @@ export {
   INCAPACITATING_CONDITION_IDS,
   IMPAIRED_CONDITION_IDS,
   PARALYZED_CONDITION_IDS,
+  PERCEPTION_DISABLED_CONDITION_IDS,
+  PERCEPTION_IMPAIRED_CONDITION_IDS,
   PRONE_CONDITION_IDS,
   RESTRAINED_CONDITION_IDS,
   STUNNED_CONDITION_IDS,
@@ -39,6 +43,8 @@ export {
   isAttackDisabledCondition,
   isAttackImpairedCondition,
   isDisabledCondition,
+  isFightingDisabledCondition,
+  isFightingImpairedCondition,
   isExhaustedCondition,
   isFatiguedCondition,
   isHinderedCondition,
@@ -47,6 +53,8 @@ export {
   isIncapacitatingCondition,
   isImpairedCondition,
   isParalyzedCondition,
+  isPerceptionDisabledCondition,
+  isPerceptionImpairedCondition,
   isProneCondition,
   isRestrainedCondition,
   isStunnedCondition,
@@ -61,7 +69,7 @@ export {
   isAsleepCondition,
   wakeSessionParticipant,
 } from "./domain/sleep-condition";
-export type { CheckKind } from "../check-resolution";
+export type { CheckKind, CheckTrait } from "../check-resolution";
 export type {
   ConditionDuration,
   ConditionInstance,

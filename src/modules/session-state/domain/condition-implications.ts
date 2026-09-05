@@ -24,6 +24,12 @@ export const DISABLED_CONDITION_IDS = ["disabled"] as const;
 
 export const ATTACK_DISABLED_CONDITION_IDS = ["attack-disabled"] as const;
 
+export const FIGHTING_DISABLED_CONDITION_IDS = ["fighting-disabled"] as const;
+
+export const PERCEPTION_DISABLED_CONDITION_IDS = [
+  "perception-disabled",
+] as const;
+
 export const FATIGUED_CONDITION_IDS = ["fatigado", "fatigued"] as const;
 
 export const EXHAUSTED_CONDITION_IDS = ["exausto", "exhausted"] as const;
@@ -45,6 +51,12 @@ export const IMPAIRED_CONDITION_IDS = [
 ] as const;
 
 export const ATTACK_IMPAIRED_CONDITION_IDS = ["attack-impaired"] as const;
+
+export const FIGHTING_IMPAIRED_CONDITION_IDS = ["fighting-impaired"] as const;
+
+export const PERCEPTION_IMPAIRED_CONDITION_IDS = [
+  "perception-impaired",
+] as const;
 
 export const HINDERED_CONDITION_IDS = [
   "impedido",
@@ -136,6 +148,24 @@ export function isAttackDisabledCondition(conditionId: unknown): boolean {
   );
 }
 
+export function isFightingDisabledCondition(conditionId: unknown): boolean {
+  return (
+    typeof conditionId === "string" &&
+    FIGHTING_DISABLED_CONDITION_IDS.includes(
+      conditionId as (typeof FIGHTING_DISABLED_CONDITION_IDS)[number],
+    )
+  );
+}
+
+export function isPerceptionDisabledCondition(conditionId: unknown): boolean {
+  return (
+    typeof conditionId === "string" &&
+    PERCEPTION_DISABLED_CONDITION_IDS.includes(
+      conditionId as (typeof PERCEPTION_DISABLED_CONDITION_IDS)[number],
+    )
+  );
+}
+
 export function isFatiguedCondition(conditionId: unknown): boolean {
   return (
     typeof conditionId === "string" &&
@@ -186,6 +216,24 @@ export function isAttackImpairedCondition(conditionId: unknown): boolean {
     typeof conditionId === "string" &&
     ATTACK_IMPAIRED_CONDITION_IDS.includes(
       conditionId as (typeof ATTACK_IMPAIRED_CONDITION_IDS)[number],
+    )
+  );
+}
+
+export function isFightingImpairedCondition(conditionId: unknown): boolean {
+  return (
+    typeof conditionId === "string" &&
+    FIGHTING_IMPAIRED_CONDITION_IDS.includes(
+      conditionId as (typeof FIGHTING_IMPAIRED_CONDITION_IDS)[number],
+    )
+  );
+}
+
+export function isPerceptionImpairedCondition(conditionId: unknown): boolean {
+  return (
+    typeof conditionId === "string" &&
+    PERCEPTION_IMPAIRED_CONDITION_IDS.includes(
+      conditionId as (typeof PERCEPTION_IMPAIRED_CONDITION_IDS)[number],
     )
   );
 }

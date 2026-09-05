@@ -1,6 +1,7 @@
 import type {
   CheckModifier,
   CheckTarget,
+  CheckTrait,
   ResolutionResult,
 } from "../../check-resolution";
 
@@ -13,6 +14,7 @@ export interface AttackRequest {
   attackerId: string;
   targetId: string;
   effectId: string;
+  checkTrait?: CheckTrait;
   modifiers: readonly CheckModifier[];
   targetDefense: AttackTarget;
 }

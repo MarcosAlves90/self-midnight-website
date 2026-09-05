@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { resolveOpposedCharacterSkillCheck } from "./resolve-opposed-character-skill";
 import type { CharacterOpposedSkillCheckRequest } from "./types";
+import { applySessionEvent, createSessionState } from "../../session-state";
 
 const request: CharacterOpposedSkillCheckRequest = {
   first: {
@@ -112,6 +113,34 @@ describe("resolveOpposedCharacterSkillCheck", () => {
     expect(roller).toHaveBeenCalledTimes(3);
     expect(result.winner).toBe("second");
     expect(result.tieBreak).toEqual({ d20: 11, winner: "second" });
+  });
+
+  it("projects a scoped condition through the opposed skill adapter", () => {
+    let session = createSessionState();
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "perception-disabled-1",
+        participantId: "villain-1",
+        conditionId: "perception-disabled",
+        label: "Perception Disabled",
+        components: ["check"],
+      },
+    }).state;
+
+    const result = resolveOpposedCharacterSkillCheck(
+      {
+        ...request,
+        second: { ...request.second, session, checkTrait: "perception" },
+      },
+      () => 10,
+    );
+
+    expect(result.second.check.request.checkTrait).toBe("perception");
+    expect(result.second.check.request.modifiers).toContainEqual({
+      label: "Perception Disabled",
+      value: -5,
+    });
   });
 
   it("rejects an untrained trained-only skill before rolling", () => {

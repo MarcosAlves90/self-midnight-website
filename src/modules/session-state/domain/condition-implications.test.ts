@@ -7,6 +7,8 @@ import {
   DISABLED_CONDITION_IDS,
   ATTACK_DISABLED_CONDITION_IDS,
   ATTACK_IMPAIRED_CONDITION_IDS,
+  FIGHTING_DISABLED_CONDITION_IDS,
+  FIGHTING_IMPAIRED_CONDITION_IDS,
   EXHAUSTED_CONDITION_IDS,
   FATIGUED_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
@@ -18,12 +20,16 @@ import {
   SURPRISED_CONDITION_IDS,
   UNAWARE_CONDITION_IDS,
   VULNERABLE_CONDITION_IDS,
+  PERCEPTION_DISABLED_CONDITION_IDS,
+  PERCEPTION_IMPAIRED_CONDITION_IDS,
   isBoundCondition,
   isDazedCondition,
   isDefenselessCondition,
   isDisabledCondition,
   isAttackDisabledCondition,
   isAttackImpairedCondition,
+  isFightingDisabledCondition,
+  isFightingImpairedCondition,
   isExhaustedCondition,
   isFatiguedCondition,
   isIncapacitatingCondition,
@@ -35,6 +41,8 @@ import {
   isSurprisedCondition,
   isUnawareCondition,
   isVulnerableCondition,
+  isPerceptionDisabledCondition,
+  isPerceptionImpairedCondition,
 } from "./condition-implications";
 
 describe("action condition predicates", () => {
@@ -59,6 +67,33 @@ describe("action condition predicates", () => {
       expect(isStunnedCondition(conditionId)).toBe(false);
     },
   );
+});
+
+describe("trait-scoped condition predicates", () => {
+  it("exposes the canonical Fighting and Perception catalogs", () => {
+    expect(FIGHTING_DISABLED_CONDITION_IDS).toEqual(["fighting-disabled"]);
+    expect(FIGHTING_IMPAIRED_CONDITION_IDS).toEqual(["fighting-impaired"]);
+    expect(PERCEPTION_DISABLED_CONDITION_IDS).toEqual(["perception-disabled"]);
+    expect(PERCEPTION_IMPAIRED_CONDITION_IDS).toEqual(["perception-impaired"]);
+  });
+
+  it.each([
+    [FIGHTING_DISABLED_CONDITION_IDS, isFightingDisabledCondition],
+    [FIGHTING_IMPAIRED_CONDITION_IDS, isFightingImpairedCondition],
+    [PERCEPTION_DISABLED_CONDITION_IDS, isPerceptionDisabledCondition],
+    [PERCEPTION_IMPAIRED_CONDITION_IDS, isPerceptionImpairedCondition],
+  ] as const)("recognizes each canonical scoped id", (ids, predicate) => {
+    for (const conditionId of ids) {
+      expect(predicate(conditionId)).toBe(true);
+    }
+  });
+
+  it("does not classify a scoped id as generic or attack-specific", () => {
+    expect(isDisabledCondition("fighting-disabled")).toBe(false);
+    expect(isImpairedCondition("fighting-impaired")).toBe(false);
+    expect(isAttackDisabledCondition("perception-disabled")).toBe(false);
+    expect(isAttackImpairedCondition("perception-impaired")).toBe(false);
+  });
 });
 
 describe("paralyzed condition predicate", () => {

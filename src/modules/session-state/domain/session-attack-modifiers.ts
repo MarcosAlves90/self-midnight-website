@@ -1,4 +1,7 @@
-import type { CheckModifier } from "../../check-resolution/domain/types";
+import type {
+  CheckModifier,
+  CheckTrait,
+} from "../../check-resolution/domain/types";
 import { isProneCondition } from "./condition-implications";
 import { collectSessionConditionModifiers } from "./session-condition-modifiers";
 import type { SessionState } from "./types";
@@ -9,6 +12,7 @@ export interface SessionAttackModifierRequest {
   attackerId: string;
   targetId: string;
   range: SessionAttackRange;
+  checkTrait?: CheckTrait;
 }
 
 const PRONE_ATTACKER_CLOSE_MODIFIER: CheckModifier = {
@@ -50,6 +54,7 @@ export function collectSessionAttackConditionModifiers(
   const attackerConditionModifiers = collectSessionConditionModifiers(
     session.participants[request.attackerId]?.conditions ?? [],
     "ataque",
+    request.checkTrait,
   );
 
   if (request.range === "close") {

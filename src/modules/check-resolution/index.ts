@@ -7,10 +7,12 @@ export {
 } from "./domain/resolve-check";
 export { rerollCheck } from "./domain/reroll-check";
 export { rollCheck } from "./application/roll-check";
+export { CHECK_TRAITS, isCheckTrait } from "./domain/types";
 export type {
   CheckKind,
   CheckModifier,
   CheckRequest,
+  CheckTrait,
   CheckTarget,
   ComparativeCheckRequest,
   ComparativeCheckResolution,

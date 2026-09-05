@@ -130,6 +130,20 @@ describe("executePowerSplitAttack", () => {
     expect(result.action).toMatchObject({ actionNature: "mental" });
   });
 
+  it("preserves the Fighting check trait on every target resolution", () => {
+    const result = executePowerSplitAttack(
+      createStartedEncounter(),
+      request({ checkTrait: "fighting" }),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(15),
+    );
+
+    expect(
+      result.attacks.map(
+        (attack) => attack.resolution.check.request.checkTrait,
+      ),
+    ).toEqual(["fighting", "fighting"]);
+  });
+
   it("allows one extra target for each additional Split application", () => {
     const result = executePowerSplitAttack(
       createStartedEncounter(),

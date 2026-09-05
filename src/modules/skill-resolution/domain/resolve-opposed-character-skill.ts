@@ -41,6 +41,7 @@ function toOpposedSide(side: CharacterOpposedSkillSideRequest) {
   return {
     label: side.label,
     kind: "pericia" as const,
+    ...(side.checkTrait === undefined ? {} : { checkTrait: side.checkTrait }),
     modifiers: [
       ...getCharacterSkillCheckModifiers({
         skill: side.skill,
@@ -48,6 +49,7 @@ function toOpposedSide(side: CharacterOpposedSkillSideRequest) {
         ...(side.session === undefined
           ? {}
           : { session: side.session, participantId: side.actorId }),
+        checkTrait: side.checkTrait,
       }),
       ...(side.modifiers ?? []),
     ],

@@ -1,8 +1,14 @@
-export type CheckKind =
-  | "pericia"
-  | "ataque"
-  | "salvamento"
-  | "defesa";
+export type CheckKind = "pericia" | "ataque" | "salvamento" | "defesa";
+
+export const CHECK_TRAITS = ["fighting", "perception"] as const;
+
+export type CheckTrait = (typeof CHECK_TRAITS)[number];
+
+export function isCheckTrait(value: unknown): value is CheckTrait {
+  return (
+    typeof value === "string" && CHECK_TRAITS.includes(value as CheckTrait)
+  );
+}
 
 export interface CheckModifier {
   label: string;
@@ -17,6 +23,7 @@ export interface CheckTarget {
 
 export interface CheckRequest {
   kind: CheckKind;
+  checkTrait?: CheckTrait;
   d20: number;
   modifiers: readonly CheckModifier[];
   target: CheckTarget;
@@ -51,6 +58,7 @@ export interface RerollCheckResolution {
 export interface OpposedCheckSideRequest {
   label: string;
   kind: CheckKind;
+  checkTrait?: CheckTrait;
   modifiers: readonly CheckModifier[];
 }
 
@@ -116,6 +124,7 @@ export interface ComparativeCheckResolution {
 export interface TeamworkHelperRequest {
   label: string;
   kind: CheckKind;
+  checkTrait?: CheckTrait;
   modifiers: readonly CheckModifier[];
 }
 

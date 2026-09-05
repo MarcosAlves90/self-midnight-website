@@ -1,6 +1,7 @@
 import type {
   CheckModifier,
   CheckTarget,
+  CheckTrait,
   ComparativeCheckTieBreak,
   OpposedCheckTieBreak,
   ResolutionResult,
@@ -10,6 +11,7 @@ import type { SessionState } from "../../session-state";
 
 export interface SkillCheckRequest {
   skillId: string;
+  checkTrait?: CheckTrait;
   modifiers: readonly CheckModifier[];
   target: CheckTarget;
 }
@@ -50,6 +52,7 @@ export interface CharacterSkillCheckRequest {
   modifiers?: readonly CheckModifier[];
   session?: SessionState;
   participantId?: string;
+  checkTrait?: CheckTrait;
 }
 
 export interface CharacterSkillCheckResolution {
@@ -87,6 +90,7 @@ export interface SkillModifierProjectionInput {
   attributes: readonly Attribute[];
   session?: SessionState;
   participantId?: string;
+  checkTrait?: CheckTrait;
 }
 
 export interface CharacterSkillParticipantRequest {
@@ -96,6 +100,7 @@ export interface CharacterSkillParticipantRequest {
   attributes: readonly Attribute[];
   modifiers?: readonly CheckModifier[];
   session?: SessionState;
+  checkTrait?: CheckTrait;
 }
 
 export type CharacterOpposedSkillSideRequest = CharacterSkillParticipantRequest;

@@ -16,7 +16,9 @@ import type {
 import type {
   CheckKind,
   CheckModifier,
+  CheckTrait,
 } from "../../check-resolution/domain/types";
+import { isCheckTrait } from "../../check-resolution/domain/types";
 import {
   isExhaustedCondition,
   isFatiguedCondition,
@@ -1397,9 +1399,13 @@ export function collectTemporaryModifiers(
   kind: CheckKind,
   source?: string,
   descriptors?: readonly string[],
+  checkTrait?: CheckTrait,
 ): readonly CheckModifier[] {
   assertNonEmpty(participantId, "participant id must not be empty");
   validateCheckKind(kind);
+  if (checkTrait !== undefined && !isCheckTrait(checkTrait)) {
+    throw new Error("temporary modifier check trait is invalid");
+  }
   if (source !== undefined) {
     assertNonEmpty(source, "temporary modifier source must not be empty");
   }
@@ -1432,6 +1438,7 @@ export function collectTemporaryModifiers(
   const conditionModifiers = collectSessionConditionModifiers(
     participant.conditions,
     kind,
+    checkTrait,
   );
 
   return [...temporaryModifiers, ...conditionModifiers];

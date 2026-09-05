@@ -70,4 +70,74 @@ describe("session condition check modifiers", () => {
       ),
     ).toEqual([{ label: "Disabled", value: -5 }]);
   });
+
+  it.each([
+    ["fighting", "fighting-impaired", "Fighting Impaired"],
+    ["perception", "perception-impaired", "Perception Impaired"],
+  ] as const)(
+    "projects %s-specific Impaired only inside its declared trait scope",
+    (checkTrait, conditionId, label) => {
+      const conditions = [condition(conditionId, label)];
+
+      expect(
+        collectSessionConditionModifiers(conditions, "pericia", checkTrait),
+      ).toEqual([{ label, value: -2 }]);
+      expect(
+        collectSessionConditionModifiers(
+          conditions,
+          checkTrait === "fighting" ? "ataque" : "pericia",
+          checkTrait === "fighting" ? "perception" : "fighting",
+        ),
+      ).toEqual([]);
+      expect(collectSessionConditionModifiers(conditions, "pericia")).toEqual(
+        [],
+      );
+    },
+  );
+
+  it.each([
+    ["fighting", "fighting-disabled", "Fighting Disabled"],
+    ["perception", "perception-disabled", "Perception Disabled"],
+  ] as const)(
+    "projects %s-specific Disabled as -5 only inside its declared trait scope",
+    (checkTrait, conditionId, label) => {
+      const conditions = [condition(conditionId, label)];
+
+      expect(
+        collectSessionConditionModifiers(conditions, "pericia", checkTrait),
+      ).toEqual([{ label, value: -5 }]);
+      expect(
+        collectSessionConditionModifiers(
+          conditions,
+          "pericia",
+          checkTrait === "fighting" ? "perception" : "fighting",
+        ),
+      ).toEqual([]);
+      expect(collectSessionConditionModifiers(conditions, "pericia")).toEqual(
+        [],
+      );
+    },
+  );
+
+  it.each(["disabled-first", "impaired-first"] as const)(
+    "uses scoped Disabled precedence over generic and scoped Impaired (%s)",
+    (order) => {
+      const conditions =
+        order === "disabled-first"
+          ? [
+              condition("perception-disabled", "Perception Disabled"),
+              condition("impaired", "Impaired"),
+              condition("perception-impaired", "Perception Impaired"),
+            ]
+          : [
+              condition("perception-impaired", "Perception Impaired"),
+              condition("impaired", "Impaired"),
+              condition("perception-disabled", "Perception Disabled"),
+            ];
+
+      expect(
+        collectSessionConditionModifiers(conditions, "pericia", "perception"),
+      ).toEqual([{ label: "Perception Disabled", value: -5 }]);
+    },
+  );
 });

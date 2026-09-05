@@ -1,10 +1,11 @@
 import { resolveSkillCheck } from "./resolve-skill";
-import type {
-  CheckModifier,
-  D20Roller,
-} from "../../check-resolution";
+import type { CheckModifier, D20Roller } from "../../check-resolution";
+import { isCheckTrait } from "../../check-resolution";
 import type { Attribute, Skill } from "@/lib/types/character";
-import { getWeakenedTraitPoints } from "../../session-state";
+import {
+  collectSessionConditionModifiers,
+  getWeakenedTraitPoints,
+} from "../../session-state";
 import type {
   CharacterSkillCheckRequest,
   CharacterSkillCheckResolution,
@@ -18,7 +19,10 @@ function assertNonEmpty(value: unknown, message: string): void {
   }
 }
 
-function assertFinite(value: unknown, message: string): asserts value is number {
+function assertFinite(
+  value: unknown,
+  message: string,
+): asserts value is number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     throw new Error(message);
   }
@@ -42,10 +46,7 @@ function getWeakenedPoints(
   return getWeakenedTraitPoints(session, participantId, traitId);
 }
 
-function getSkill(
-  skills: readonly Skill[],
-  skillId: string,
-): Skill {
+function getSkill(skills: readonly Skill[], skillId: string): Skill {
   const skill = skills.find((candidate) => candidate.id === skillId);
   if (!skill) throw new Error(`skill not found: ${skillId}`);
   return skill;
@@ -55,7 +56,9 @@ function getAttribute(
   attributes: readonly Attribute[],
   attributeId: string,
 ): Attribute {
-  const attribute = attributes.find((candidate) => candidate.id === attributeId);
+  const attribute = attributes.find(
+    (candidate) => candidate.id === attributeId,
+  );
   if (!attribute) throw new Error(`attribute not found: ${attributeId}`);
   return attribute;
 }
@@ -93,6 +96,9 @@ function validateRequest(request: CharacterSkillCheckRequest): void {
   if (request.participantId !== undefined) {
     assertNonEmpty(request.participantId, "participant id must not be empty");
   }
+  if (request.checkTrait !== undefined && !isCheckTrait(request.checkTrait)) {
+    throw new Error("character skill check trait is invalid");
+  }
 }
 
 export function buildCharacterSkillCheckRequest(
@@ -106,10 +112,14 @@ export function buildCharacterSkillCheckRequest(
     attributes: request.attributes,
     session: request.session,
     participantId: request.participantId,
+    checkTrait: request.checkTrait,
   });
 
   return {
     skillId: request.skillId,
+    ...(request.checkTrait === undefined
+      ? {}
+      : { checkTrait: request.checkTrait }),
     modifiers: [...modifiers, ...(request.modifiers ?? [])],
     target: request.target,
   };
@@ -132,6 +142,7 @@ export function getCharacterSkillCheckModifiers({
   attributes,
   session,
   participantId,
+  checkTrait,
 }: SkillModifierProjectionInput): readonly CheckModifier[] {
   const attribute = getAttribute(attributes, skill.attribute);
   validateSkillValues(skill, attribute);
@@ -148,5 +159,14 @@ export function getCharacterSkillCheckModifiers({
     modifiers.push({ label: "Outros", value: skill.others ?? 0 });
   }
 
-  return modifiers;
+  const conditionModifiers =
+    session === undefined || participantId === undefined
+      ? []
+      : collectSessionConditionModifiers(
+          session.participants[participantId]?.conditions ?? [],
+          "pericia",
+          checkTrait,
+        );
+
+  return [...modifiers, ...conditionModifiers];
 }
