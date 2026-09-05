@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getPowerEffectProfile } from ".";
+import { getPowerEffectProfile, matchesPowerDescriptors } from ".";
 
 describe("powers public API", () => {
   it("exposes the effective effect profile", () => {
@@ -34,5 +34,10 @@ describe("powers public API", () => {
       range: "perto",
       duration: "instantaneo",
     });
+  });
+
+  it("exposes descriptor compatibility for effect interactions", () => {
+    expect(matchesPowerDescriptors(["energia"], [" ENERGÍA "])).toBe(true);
+    expect(matchesPowerDescriptors(["energia"], ["magia"])).toBe(false);
   });
 });

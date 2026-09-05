@@ -48,6 +48,8 @@ function request(
   targetEffect: PowerNullifyUseRequest["targetEffect"] = {
     effectId: "barreira-1",
     effectRank: 8,
+    descriptors: ["energia"],
+    innate: false,
     targetRole: "user",
     targetWill: 10,
   },
@@ -113,6 +115,8 @@ describe("power nullify use", () => {
       request({
         effectId: "barreira-1",
         effectRank: 8,
+        descriptors: ["energia"],
+        innate: false,
         targetRole: "user",
         targetWill: 20,
       }),
@@ -133,6 +137,8 @@ describe("power nullify use", () => {
       request({
         effectId: "barreira-1",
         effectRank: 8,
+        descriptors: ["energia"],
+        innate: false,
         targetRole: "subject",
       }),
       vi
@@ -168,17 +174,35 @@ describe("power nullify use", () => {
   it.each([
     [
       "empty effect id",
-      { effectId: "", effectRank: 8, targetRole: "subject" },
+      {
+        effectId: "",
+        effectRank: 8,
+        descriptors: ["energia"],
+        innate: false,
+        targetRole: "subject",
+      },
       "power nullify target effect id must not be empty",
     ],
     [
       "negative effect rank",
-      { effectId: "barreira-1", effectRank: -1, targetRole: "subject" },
+      {
+        effectId: "barreira-1",
+        effectRank: -1,
+        descriptors: ["energia"],
+        innate: false,
+        targetRole: "subject",
+      },
       "power nullify target effect rank must be a non-negative integer",
     ],
     [
       "user without Will",
-      { effectId: "barreira-1", effectRank: 8, targetRole: "user" },
+      {
+        effectId: "barreira-1",
+        effectRank: 8,
+        descriptors: ["energia"],
+        innate: false,
+        targetRole: "user",
+      },
       "power nullify user target Will must be finite",
     ],
   ] as const)("rejects %s before rolling", (_case, targetEffect, message) => {
@@ -191,6 +215,95 @@ describe("power nullify use", () => {
         roller,
       ),
     ).toThrow(message);
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("allows a matching descriptor after normalizing case and accents", () => {
+    const result = executePowerNullify(
+      createStartedEncounter(),
+      request({
+        effectId: "barreira-1",
+        effectRank: 8,
+        descriptors: [" ENERGÍA "],
+        innate: false,
+        targetRole: "user",
+        targetWill: 10,
+      }),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(result.outcome).toBe("nullified");
+  });
+
+  it.each([
+    [
+      "an incompatible descriptor",
+      request({
+        effectId: "barreira-1",
+        effectRank: 8,
+        descriptors: ["magia"],
+        innate: false,
+        targetRole: "user",
+        targetWill: 10,
+      }),
+      "power nullify descriptors do not match target effect",
+    ],
+    [
+      "a descriptorless target",
+      request({
+        effectId: "barreira-1",
+        effectRank: 8,
+        descriptors: [],
+        innate: false,
+        targetRole: "user",
+        targetWill: 10,
+      }),
+      "power nullify descriptors do not match target effect",
+    ],
+  ] as const)("rejects %s before rolling", (_case, invalid, message) => {
+    const encounter = createStartedEncounter();
+    const snapshot = structuredClone(encounter);
+    const roller = vi.fn(() => 15);
+
+    expect(() => executePowerNullify(encounter, invalid, roller)).toThrow(
+      message,
+    );
+    expect(roller).not.toHaveBeenCalled();
+    expect(encounter).toEqual(snapshot);
+  });
+
+  it("rejects a descriptorless Nullify power before rolling", () => {
+    const invalid = request();
+    invalid.use.power = { ...nullifyPower, descriptors: [] };
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerNullify(createStartedEncounter(), invalid, roller),
+    ).toThrow("power nullify descriptors do not match target effect");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("rejects an innate target before rolling", () => {
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerNullify(
+        createStartedEncounter(),
+        request({
+          effectId: "barreira-1",
+          effectRank: 8,
+          descriptors: ["energia"],
+          innate: true,
+          targetRole: "user",
+          targetWill: 10,
+        }),
+        roller,
+      ),
+    ).toThrow("power nullify cannot target innate effect");
     expect(roller).not.toHaveBeenCalled();
   });
 

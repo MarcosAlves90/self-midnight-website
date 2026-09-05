@@ -192,7 +192,7 @@ describe("power-uses public API", () => {
             },
           ],
           rank: 5,
-          descriptors: [],
+          descriptors: ["energia"],
           modifiers: [],
         },
         actorId: "hero-1",
@@ -204,6 +204,8 @@ describe("power-uses public API", () => {
       targetEffect: {
         effectId: "barreira-1",
         effectRank: 5,
+        descriptors: ["energia"],
+        innate: false,
         targetRole: "user",
         targetWill: 5,
       },

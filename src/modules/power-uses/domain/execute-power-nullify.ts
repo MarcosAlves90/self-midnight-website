@@ -6,7 +6,7 @@ import type {
 import { resolveOpposedCheck } from "../../check-resolution";
 import type { EncounterState } from "../../encounter-state";
 import type { SessionState } from "../../session-state";
-import { getPowerEffectProfile } from "../../powers";
+import { getPowerEffectProfile, matchesPowerDescriptors } from "../../powers";
 import {
   executePowerAttack,
   type PowerAttackUseResult,
@@ -18,6 +18,8 @@ export type PowerNullifyTargetRole = "user" | "subject";
 export interface PowerNullifyTarget {
   effectId: string;
   effectRank: number;
+  descriptors: readonly string[];
+  innate: boolean;
   targetRole: PowerNullifyTargetRole;
   targetWill?: number;
 }
@@ -63,6 +65,15 @@ function assertNonNegativeInteger(value: unknown, message: string): void {
   }
 }
 
+function validateDescriptors(value: unknown, label: string): void {
+  if (!Array.isArray(value)) {
+    throw new Error(`${label} must be a list`);
+  }
+  for (const descriptor of value) {
+    assertNonEmpty(descriptor, `${label} must contain non-empty strings`);
+  }
+}
+
 function validateModifiers(
   modifiers: readonly CheckModifier[] | undefined,
   label: string,
@@ -99,6 +110,13 @@ function validateRequest(request: PowerNullifyUseRequest): void {
   if (typeof request.use !== "object" || request.use === null) {
     throw new Error("power nullify use must be an object");
   }
+  if (typeof request.use.power !== "object" || request.use.power === null) {
+    throw new Error("power nullify power must be an object");
+  }
+  validateDescriptors(
+    request.use.power.descriptors,
+    "power nullify descriptors",
+  );
   if (
     typeof request.use.rule !== "object" ||
     request.use.rule === null ||
@@ -114,7 +132,7 @@ function validateRequest(request: PowerNullifyUseRequest): void {
   }
   assertOwnProperties(
     request.targetEffect,
-    ["effectId", "effectRank", "targetRole"],
+    ["effectId", "effectRank", "descriptors", "innate", "targetRole"],
     "power nullify target effect fields must be own properties",
   );
   assertNonEmpty(
@@ -125,6 +143,13 @@ function validateRequest(request: PowerNullifyUseRequest): void {
     request.targetEffect.effectRank,
     "power nullify target effect rank must be a non-negative integer",
   );
+  validateDescriptors(
+    request.targetEffect.descriptors,
+    "power nullify target descriptors",
+  );
+  if (typeof request.targetEffect.innate !== "boolean") {
+    throw new Error("power nullify target innate flag must be boolean");
+  }
   if (
     request.targetEffect.targetRole !== "user" &&
     request.targetEffect.targetRole !== "subject"
@@ -199,6 +224,19 @@ export function executePowerNullify(
   }
   if (effect.range !== "distancia") {
     throw new Error("power nullify requires distance range");
+  }
+  if (request.targetEffect.innate) {
+    throw new Error("power nullify cannot target innate effect");
+  }
+  if (
+    request.use.power.descriptors.length === 0 ||
+    request.targetEffect.descriptors.length === 0 ||
+    !matchesPowerDescriptors(
+      request.use.power.descriptors,
+      request.targetEffect.descriptors,
+    )
+  ) {
+    throw new Error("power nullify descriptors do not match target effect");
   }
   const targetResistance = getTargetResistance(request.targetEffect);
   const attack = executePowerAttack(encounter, request.use, rollD20, session);
