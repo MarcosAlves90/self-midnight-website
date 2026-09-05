@@ -9,6 +9,7 @@ export {
   endSessionScene,
   getSessionParticipantKind,
   getWeakenedTraitPoints,
+  recoverSessionFatigue,
   recoverSessionState,
 } from "./domain/session-state";
 export { getSessionActionRestriction } from "./domain/session-action-restriction";
@@ -60,6 +61,7 @@ export type {
   SessionEvent,
   SessionCheckModifierConsumption,
   SessionParticipantKind,
+  SessionRestRecoveryRequest,
   SessionState,
   TemporaryModifier,
   WeakenedTrait,

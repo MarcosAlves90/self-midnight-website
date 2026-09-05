@@ -8,6 +8,7 @@ import type {
   SessionCheckModifierConsumption,
   SessionEvent,
   SessionParticipantKind,
+  SessionRestRecoveryRequest,
   SessionState,
   TemporaryModifier,
   WeakenedTrait,
@@ -18,6 +19,8 @@ import type {
 } from "../../check-resolution/domain/types";
 import {
   isDisabledCondition,
+  isExhaustedCondition,
+  isFatiguedCondition,
   isImpairedCondition,
 } from "./condition-implications";
 
@@ -910,6 +913,43 @@ export function recoverSessionState(state: SessionState): SessionState {
   }
 
   return { participants };
+}
+
+export function recoverSessionFatigue(
+  state: SessionState,
+  request: SessionRestRecoveryRequest,
+): SessionState {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("session rest recovery request must be an object");
+  }
+  assertNonEmpty(
+    request.participantId,
+    "rest participant id must not be empty",
+  );
+  if (!Number.isFinite(request.hours) || request.hours < 0) {
+    throw new Error("rest hours must be a finite non-negative number");
+  }
+  if (typeof request.comfortable !== "boolean") {
+    throw new Error("rest comfort must be boolean");
+  }
+  if (request.hours < 1 || !request.comfortable) return state;
+
+  const participant = hasOwnParticipant(state, request.participantId)
+    ? state.participants[request.participantId]
+    : undefined;
+  if (participant === undefined) return state;
+
+  const nextParticipant = cloneParticipant(participant);
+  nextParticipant.conditions = nextParticipant.conditions.filter(
+    (condition) =>
+      !isFatiguedCondition(condition.conditionId) &&
+      !isExhaustedCondition(condition.conditionId),
+  );
+  if (nextParticipant.conditions.length === participant.conditions.length) {
+    return state;
+  }
+
+  return withParticipant(state, request.participantId, nextParticipant);
 }
 
 export function applySessionEvent(

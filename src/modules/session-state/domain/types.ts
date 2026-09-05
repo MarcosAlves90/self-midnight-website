@@ -99,6 +99,12 @@ export interface SessionState {
   participants: Readonly<Record<string, ParticipantSessionState>>;
 }
 
+export interface SessionRestRecoveryRequest {
+  participantId: string;
+  hours: number;
+  comfortable: boolean;
+}
+
 export type SessionEvent =
   | {
       type: "register-participant";

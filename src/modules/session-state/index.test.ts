@@ -8,6 +8,7 @@ import {
   collectTemporaryModifiers,
   createSessionState,
   endSessionScene,
+  recoverSessionFatigue,
   recoverSessionState,
 } from ".";
 import { getSessionAwareness, wakeSessionParticipant } from ".";
@@ -51,6 +52,7 @@ import type {
   SessionEvent,
   SessionMovementRestriction,
   SessionState,
+  SessionRestRecoveryRequest,
   SessionAwareness,
   SessionWakeReason,
   TemporaryModifier,
@@ -91,6 +93,21 @@ describe("session state public barrel", () => {
     expect(DISABLED_CONDITION_IDS).toEqual(["disabled"]);
     expect(isDisabledCondition).toBeTypeOf("function");
     expect(isDisabledCondition("disabled")).toBe(true);
+  });
+
+  it("exposes explicit fatigue recovery through the public barrel", () => {
+    const request: SessionRestRecoveryRequest = {
+      participantId: "hero-1",
+      hours: 1,
+      comfortable: true,
+    };
+
+    expect(recoverSessionFatigue).toBeTypeOf("function");
+    expect(request).toEqual({
+      participantId: "hero-1",
+      hours: 1,
+      comfortable: true,
+    });
   });
 
   it("exposes the fatigue condition catalogs and predicates", () => {

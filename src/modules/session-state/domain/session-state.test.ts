@@ -10,6 +10,7 @@ import {
   createSessionState,
   endSessionScene,
   getSessionParticipantKind,
+  recoverSessionFatigue,
   recoverSessionState,
 } from "./session-state";
 import type {
@@ -853,6 +854,136 @@ describe("session state", () => {
     expect(recovered.participants["hero-1"].temporaryModifiers).toEqual([
       permanentModifier,
     ]);
+  });
+
+  it("recovers Fatigued and Exhausted aliases after comfortable rest", () => {
+    let state = createSessionState();
+    for (const [index, conditionId] of [
+      "fatigado",
+      "fatigued",
+      "exausto",
+      "exhausted",
+    ].entries()) {
+      state = applySessionEvent(state, {
+        type: "apply-condition",
+        condition: {
+          id: `fatigue-${index}`,
+          participantId: "hero-1",
+          conditionId,
+          label: conditionId,
+          components: ["movement", "check"],
+        },
+      }).state;
+    }
+    state = applySessionEvent(state, {
+      type: "apply-condition",
+      condition: {
+        id: "villain-fatigued",
+        participantId: "villain-1",
+        conditionId: "fatigued",
+        label: "Fatigued",
+        components: ["movement"],
+      },
+    }).state;
+    const before = structuredClone(state);
+
+    const recovered = recoverSessionFatigue(state, {
+      participantId: "hero-1",
+      hours: 1,
+      comfortable: true,
+    });
+
+    expect(recovered.participants["hero-1"].conditions).toEqual([]);
+    expect(recovered.participants["villain-1"].conditions).toHaveLength(1);
+    expect(recovered).not.toBe(state);
+    expect(state).toEqual(before);
+  });
+
+  it.each([
+    { hours: 0, comfortable: true },
+    { hours: 0.99, comfortable: true },
+    { hours: 1, comfortable: false },
+  ])("does not recover fatigue without qualifying rest (%s)", (rest) => {
+    const state = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "fatigued-1",
+        participantId: "hero-1",
+        conditionId: "fatigued",
+        label: "Fatigued",
+        components: ["movement"],
+      },
+    }).state;
+
+    const recovered = recoverSessionFatigue(state, {
+      participantId: "hero-1",
+      ...rest,
+    });
+
+    expect(recovered).toBe(state);
+    expect(recovered.participants["hero-1"].conditions).toHaveLength(1);
+  });
+
+  it("is idempotent and participant-scoped", () => {
+    const state = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "fatigued-1",
+        participantId: "hero-1",
+        conditionId: "fatigued",
+        label: "Fatigued",
+        components: ["movement"],
+      },
+    }).state;
+
+    const recovered = recoverSessionFatigue(state, {
+      participantId: "hero-1",
+      hours: 1,
+      comfortable: true,
+    });
+    const repeated = recoverSessionFatigue(recovered, {
+      participantId: "hero-1",
+      hours: 1,
+      comfortable: true,
+    });
+
+    expect(repeated).toBe(recovered);
+    expect(
+      recoverSessionFatigue(state, {
+        participantId: "villain-1",
+        hours: 1,
+        comfortable: true,
+      }),
+    ).toBe(state);
+  });
+
+  it("rejects invalid rest recovery input", () => {
+    const state = createSessionState();
+
+    expect(() => recoverSessionFatigue(state, null as never)).toThrow(
+      "request must be an object",
+    );
+    expect(() =>
+      recoverSessionFatigue(state, {
+        participantId: "",
+        hours: 1,
+        comfortable: true,
+      }),
+    ).toThrow("participant id");
+    expect(() =>
+      recoverSessionFatigue(state, {
+        participantId: "hero-1",
+        hours: -1,
+        comfortable: true,
+      }),
+    ).toThrow("non-negative");
+    expect(() =>
+      recoverSessionFatigue(state, {
+        participantId: "hero-1",
+        hours: 1,
+        comfortable: "yes",
+      } as never),
+    ).toThrow("comfort must be boolean");
   });
 
   it("normalizes legacy participants when advancing session durations", () => {
