@@ -276,6 +276,69 @@ describe("power attack use", () => {
     ).toThrow("dazed participant cannot take move or full action");
   });
 
+  it("projects Prone attack modifiers from the power range without mutating session", () => {
+    let session = createSessionState();
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "prone-1",
+        participantId: "hero-1",
+        conditionId: "prone",
+        label: "Prone",
+        components: ["movement", "attack"],
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "prone-2",
+        participantId: "villain-1",
+        conditionId: "caido",
+        label: "Caído",
+        components: ["movement", "attack"],
+      },
+    }).state;
+    const before = structuredClone(session);
+
+    const result = executePowerAttack(
+      createStartedEncounter(),
+      useRequest({ modifiers: [] }),
+      () => 15,
+      session,
+    );
+
+    expect(result.execution.resolution.check.request.modifiers).toEqual([
+      { label: "Caído: ataque corpo a corpo", value: -5 },
+      { label: "Alvo caído: ataque corpo a corpo", value: 5 },
+    ]);
+    expect(session).toEqual(before);
+  });
+
+  it("projects ranged vulnerability against a prone target", () => {
+    let session = createSessionState();
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "prone-1",
+        participantId: "villain-1",
+        conditionId: "prone",
+        label: "Prone",
+        components: ["movement", "attack"],
+      },
+    }).state;
+
+    const result = executePowerAttack(
+      createStartedEncounter(),
+      homingRequest({ modifiers: [] }),
+      () => 15,
+      session,
+    );
+
+    expect(result.execution.resolution.check.request.modifiers).toEqual([
+      { label: "Alvo caído: ataque à distância", value: -5 },
+    ]);
+  });
+
   it("executes an existing power effect through the attack action engine", () => {
     const rollD20 = vi.fn(() => 15);
 

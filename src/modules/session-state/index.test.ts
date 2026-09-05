@@ -16,13 +16,16 @@ import {
   HINDERED_CONDITION_IDS,
   IMMOBILE_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
+  PRONE_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
+  collectSessionAttackConditionModifiers,
   getSessionMovementRestriction,
   isBoundCondition,
   isHinderedCondition,
   isImmobileCondition,
   isIncapacitatingCondition,
   isSurprisedCondition,
+  isProneCondition,
 } from ".";
 import type {
   CheckKind,
@@ -64,6 +67,14 @@ describe("session state public barrel", () => {
     expect(isBoundCondition).toBeTypeOf("function");
     expect(isBoundCondition("bound")).toBe(true);
     expect(IMMOBILE_CONDITION_IDS).toContain("bound");
+  });
+
+  it("exposes the Prone condition catalog and attack projection", () => {
+    expect(PRONE_CONDITION_IDS).toEqual(["caido", "prone"]);
+    expect(isProneCondition).toBeTypeOf("function");
+    expect(isProneCondition("caido")).toBe(true);
+    expect(isProneCondition("prone")).toBe(true);
+    expect(collectSessionAttackConditionModifiers).toBeTypeOf("function");
   });
 
   it("exposes the domain functions and public types", () => {

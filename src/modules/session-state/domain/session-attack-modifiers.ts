@@ -1,0 +1,58 @@
+import type { CheckModifier } from "../../check-resolution/domain/types";
+import { isProneCondition } from "./condition-implications";
+import type { SessionState } from "./types";
+
+export type SessionAttackRange = "close" | "ranged" | "other";
+
+export interface SessionAttackModifierRequest {
+  attackerId: string;
+  targetId: string;
+  range: SessionAttackRange;
+}
+
+const PRONE_ATTACKER_CLOSE_MODIFIER: CheckModifier = {
+  label: "Caído: ataque corpo a corpo",
+  value: -5,
+};
+
+const PRONE_TARGET_CLOSE_MODIFIER: CheckModifier = {
+  label: "Alvo caído: ataque corpo a corpo",
+  value: 5,
+};
+
+const PRONE_TARGET_RANGED_MODIFIER: CheckModifier = {
+  label: "Alvo caído: ataque à distância",
+  value: -5,
+};
+
+function hasProneCondition(
+  session: SessionState,
+  participantId: string,
+): boolean {
+  return (
+    session.participants[participantId]?.conditions.some((condition) =>
+      isProneCondition(condition.conditionId),
+    ) ?? false
+  );
+}
+
+export function collectSessionAttackConditionModifiers(
+  session: SessionState,
+  request: SessionAttackModifierRequest,
+): readonly CheckModifier[] {
+  if (request.range === "other") {
+    return [];
+  }
+
+  const attackerIsProne = hasProneCondition(session, request.attackerId);
+  const targetIsProne = hasProneCondition(session, request.targetId);
+
+  if (request.range === "close") {
+    return [
+      ...(attackerIsProne ? [{ ...PRONE_ATTACKER_CLOSE_MODIFIER }] : []),
+      ...(targetIsProne ? [{ ...PRONE_TARGET_CLOSE_MODIFIER }] : []),
+    ];
+  }
+
+  return targetIsProne ? [{ ...PRONE_TARGET_RANGED_MODIFIER }] : [];
+}

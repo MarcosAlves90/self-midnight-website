@@ -19,14 +19,17 @@ export {
   IMMOBILE_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
   IMPAIRED_CONDITION_IDS,
+  PRONE_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
   isHinderedCondition,
   isBoundCondition,
   isImmobileCondition,
   isIncapacitatingCondition,
   isImpairedCondition,
+  isProneCondition,
   isSurprisedCondition,
 } from "./domain/condition-implications";
+export { collectSessionAttackConditionModifiers } from "./domain/session-attack-modifiers";
 export { getSessionMovementRestriction } from "./domain/session-movement-restriction";
 export {
   isAsleepCondition,
@@ -50,6 +53,10 @@ export type {
 export type { SessionActionRestriction } from "./domain/session-action-restriction";
 export type { SessionAwareness } from "./domain/session-awareness";
 export type { SessionMovementRestriction } from "./domain/session-movement-restriction";
+export type {
+  SessionAttackModifierRequest,
+  SessionAttackRange,
+} from "./domain/session-attack-modifiers";
 export type {
   SessionWakeReason,
   WakeSessionParticipantRequest,

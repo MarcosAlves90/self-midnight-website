@@ -4,12 +4,30 @@ import {
   BOUND_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
   IMPAIRED_CONDITION_IDS,
+  PRONE_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
   isBoundCondition,
   isIncapacitatingCondition,
   isImpairedCondition,
+  isProneCondition,
   isSurprisedCondition,
 } from "./condition-implications";
+
+describe("prone condition predicate", () => {
+  it.each(PRONE_CONDITION_IDS)(
+    "recognizes the serialized condition id %s",
+    (conditionId) => {
+      expect(isProneCondition(conditionId)).toBe(true);
+    },
+  );
+
+  it.each(["hindered", "impedido", "caido-variant", "", null, 3, undefined])(
+    "rejects unrelated condition id %s",
+    (conditionId) => {
+      expect(isProneCondition(conditionId)).toBe(false);
+    },
+  );
+});
 
 describe("impaired condition predicate", () => {
   it.each(IMPAIRED_CONDITION_IDS)(

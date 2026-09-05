@@ -20,7 +20,11 @@ import {
   type PowerEffectProfile,
 } from "../../powers";
 import type { CheckModifier } from "../../check-resolution";
-import type { SessionState } from "../../session-state";
+import {
+  collectSessionAttackConditionModifiers,
+  type SessionAttackRange,
+  type SessionState,
+} from "../../session-state";
 import { assertPowerReactionTriggerMatches } from "./validate-power-reaction-trigger";
 import { assertPowerReactionActionMatches } from "./validate-power-reaction-action";
 
@@ -63,6 +67,14 @@ export interface PowerAttackUseResult {
 }
 
 const HOMING_MODIFIER_ID = "teleguiado";
+
+function getSessionAttackRange(
+  range: PowerEffectProfile["range"],
+): SessionAttackRange {
+  if (range === "perto") return "close";
+  if (range === "distancia") return "ranged";
+  return "other";
+}
 
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
@@ -247,11 +259,20 @@ export function executePowerAttack(
     assertPowerReactionTriggerMatches(effect, request.rule.reactionTrigger);
   }
 
+  const sessionModifiers =
+    session === undefined
+      ? []
+      : collectSessionAttackConditionModifiers(session, {
+          attackerId: request.actorId,
+          targetId: request.targetId,
+          range: getSessionAttackRange(effect.range),
+        });
+
   const attack: AttackRequest = {
     attackerId: request.actorId,
     targetId: request.targetId,
     effectId: request.rule.effectId,
-    modifiers: request.modifiers,
+    modifiers: [...request.modifiers, ...sessionModifiers],
     targetDefense: request.targetDefense,
   };
   const execution = executeAttack(

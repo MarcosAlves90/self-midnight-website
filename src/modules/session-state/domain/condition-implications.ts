@@ -9,6 +9,8 @@ export const SURPRISED_CONDITION_IDS = ["surpreso", "surprised"] as const;
 
 export const BOUND_CONDITION_IDS = ["bound"] as const;
 
+export const PRONE_CONDITION_IDS = ["caido", "prone"] as const;
+
 export const IMPAIRED_CONDITION_IDS = [
   "impaired",
   ...BOUND_CONDITION_IDS,
@@ -21,8 +23,7 @@ export const HINDERED_CONDITION_IDS = [
   "fatigued",
   "exausto",
   "exhausted",
-  "caido",
-  "prone",
+  ...PRONE_CONDITION_IDS,
   "abatido",
   "staggered",
 ] as const;
@@ -67,6 +68,15 @@ export function isImpairedCondition(conditionId: unknown): boolean {
     typeof conditionId === "string" &&
     IMPAIRED_CONDITION_IDS.includes(
       conditionId as (typeof IMPAIRED_CONDITION_IDS)[number],
+    )
+  );
+}
+
+export function isProneCondition(conditionId: unknown): boolean {
+  return (
+    typeof conditionId === "string" &&
+    PRONE_CONDITION_IDS.includes(
+      conditionId as (typeof PRONE_CONDITION_IDS)[number],
     )
   );
 }
