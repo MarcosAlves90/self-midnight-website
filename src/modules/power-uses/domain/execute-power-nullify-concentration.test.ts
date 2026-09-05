@@ -40,6 +40,15 @@ const concentrationModifier: Modifier = {
   description: "Mantém o efeito suprimido enquanto o usuário se concentra.",
 };
 
+const sustainedModifier: Modifier = {
+  id: "sustentado-nulificar",
+  name: "Sustentado",
+  type: "extra",
+  costPerRank: 1,
+  appliesTo: ["nulificar"],
+  description: "Mantém a supressão com uma ação livre.",
+};
+
 const concentrationPower: Power = {
   id: "nullify-concentration-power-1",
   name: "Campo nulo persistente",
@@ -72,6 +81,20 @@ const simultaneousConcentrationPower: Power = {
         appliesTo: ["nulificar"],
         description: "Nulifica múltiplos efeitos.",
       },
+      appliesTo: ["nulificar"],
+    },
+  ],
+};
+
+const sustainedConcentrationPower: Power = {
+  ...concentrationPower,
+  id: "nullify-concentration-sustained-power-1",
+  modifiers: [
+    concentrationPower.modifiers[0],
+    {
+      id: "sustentado-nulificar-1",
+      modifierId: sustainedModifier.id,
+      modifier: sustainedModifier,
       appliesTo: ["nulificar"],
     },
   ],
@@ -274,6 +297,45 @@ describe("power nullify concentration", () => {
     expect(result.concentration.lastMaintainedTurnKey).toBe("2:hero-1");
     expect(result.concentration.nextMaintenanceTurnKey).toBe("3:hero-1");
     expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+  });
+
+  it("records and uses a free maintenance action with Sustained", () => {
+    const initial = nullifiedUse(sustainedConcentrationPower);
+    const encounter = advanceToVillain(initial.attack.execution.encounter);
+    const nextEncounter = advanceToVillain(encounter);
+
+    expect(initial.concentration).toMatchObject({
+      maintenanceActionType: "free",
+    });
+
+    const result = executePowerNullifyConcentrationMaintenance(
+      nextEncounter,
+      initial.concentration!,
+    );
+
+    expect(result.action).toEqual({
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "free",
+    });
+    expect(result.encounter.actionsByParticipant["hero-1"]).toEqual({
+      standard: 1,
+      move: 1,
+      free: 1,
+    });
+  });
+
+  it("rejects an invalid maintenance action marker before applying an event", () => {
+    const initial = nullifiedUse();
+    const encounter = advanceToVillain(initial.attack.execution.encounter);
+    const nextEncounter = advanceToVillain(encounter);
+
+    expect(() =>
+      executePowerNullifyConcentrationMaintenance(nextEncounter, {
+        ...initial.concentration!,
+        maintenanceActionType: "move" as never,
+      }),
+    ).toThrow("power nullify concentration maintenance action type is invalid");
   });
 
   it("rejects maintenance when the concentration token belongs to another scene", () => {

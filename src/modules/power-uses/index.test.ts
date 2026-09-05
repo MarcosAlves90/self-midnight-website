@@ -57,6 +57,7 @@ import {
   executePowerNullifyRetry,
   executePowerNullifySimultaneous,
   PRECISE_NULLIFY_MODIFIER_ID,
+  SUSTAINED_NULLIFY_MODIFIER_ID,
   executePowerUse,
   type PowerUseRequest,
   type PowerNullifyResistance,
@@ -252,6 +253,10 @@ describe("power-uses public API", () => {
   it("exposes Nullify Concentration maintenance and reactivation", () => {
     expect(executePowerNullifyConcentrationMaintenance).toBeTypeOf("function");
     expect(executePowerNullifyConcentrationReactivation).toBeTypeOf("function");
+  });
+
+  it("exposes the Nullify Sustained modifier id", () => {
+    expect(SUSTAINED_NULLIFY_MODIFIER_ID).toBe("sustentado-nulificar");
   });
 
   it("exposes a power saving throw execution through the public API", () => {

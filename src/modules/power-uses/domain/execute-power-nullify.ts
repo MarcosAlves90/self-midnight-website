@@ -85,6 +85,7 @@ export interface PowerNullifyConcentration {
   targetModifiers: readonly CheckModifier[];
   lastMaintainedTurnKey: string;
   nextMaintenanceTurnKey: string;
+  maintenanceActionType?: "free";
 }
 
 export interface PowerNullifyConcentrationMaintenanceResult {
@@ -160,6 +161,7 @@ export interface PowerNullifyRetryResult {
 const EFFORTLESS_MODIFIER_ID = "sem-esforco";
 export const CONCENTRATION_NULLIFY_MODIFIER_ID = "concentracao-nulificar";
 export const PRECISE_NULLIFY_MODIFIER_ID = "preciso-nulificar";
+export const SUSTAINED_NULLIFY_MODIFIER_ID = "sustentado-nulificar";
 const NULLIFY_REACTIVATION_BENEFIT = "nullify-reactivation" as const;
 
 function getNullifyResistance(
@@ -590,6 +592,11 @@ function createConcentrationLedger(
   ) {
     return undefined;
   }
+  const sustained = hasPowerModifier(
+    request.use.power,
+    request.use.rule.effectId,
+    SUSTAINED_NULLIFY_MODIFIER_ID,
+  );
   return {
     encounterId: attack.execution.encounter.id,
     nullifierId: request.use.actorId,
@@ -608,6 +615,7 @@ function createConcentrationLedger(
       attack.execution.encounter,
       request.use.actorId,
     ),
+    ...(sustained ? { maintenanceActionType: "free" as const } : {}),
   };
 }
 
@@ -971,6 +979,14 @@ function validateConcentrationToken(
     concentration.targetModifiers,
     "power nullify concentration target modifiers",
   );
+  if (
+    concentration.maintenanceActionType !== undefined &&
+    concentration.maintenanceActionType !== "free"
+  ) {
+    throw new Error(
+      "power nullify concentration maintenance action type is invalid",
+    );
+  }
 }
 
 export function executePowerNullifyConcentrationMaintenance(
@@ -992,10 +1008,11 @@ export function executePowerNullifyConcentrationMaintenance(
       "power nullify concentration maintenance turn key does not match next turn",
     );
   }
+  const actionType = concentration.maintenanceActionType ?? "standard";
   const action: Extract<EncounterEvent, { type: "spend-action" }> = {
     type: "spend-action",
     participantId: concentration.nullifierId,
-    actionType: "standard",
+    actionType,
   };
   const applied = applyEncounterEvent(encounter, action);
   return {

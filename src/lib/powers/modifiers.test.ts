@@ -72,6 +72,19 @@ describe("power modifier catalog", () => {
     );
   });
 
+  it("exposes Sustained as a Nullify-specific extra", () => {
+    expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual(
+      expect.objectContaining({
+        id: "sustentado-nulificar",
+        name: "Sustentado",
+        type: "extra",
+        costPerRank: 1,
+        appliesTo: ["nulificar"],
+        description: expect.any(String),
+      }),
+    );
+  });
+
   it("exposes Affects Only Objects for Healing and Weaken", () => {
     expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual({
       id: "afeta-apenas-objetos",

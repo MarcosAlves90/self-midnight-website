@@ -525,6 +525,15 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
       "Permite escolher quais efeitos são nulificados quando Nulificar pode afetar múltiplos efeitos. (+1 PF)",
   },
   {
+    id: "sustentado-nulificar",
+    name: "Sustentado",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["nulificar"],
+    description:
+      "Quando aplicado a Nulificar com Concentração, manter os efeitos suprimidos exige apenas uma ação livre por turno. (+1 PP por graduação)",
+  },
+  {
     id: "preciso-enfraquecer",
     name: "Preciso",
     type: "extra",
