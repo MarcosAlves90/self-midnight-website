@@ -63,6 +63,19 @@ function incapacitatedSession(conditionId = "incapacitado") {
   }).state;
 }
 
+function immobileSession(conditionId = "imovel") {
+  return applySessionEvent(createSessionState(), {
+    type: "apply-condition",
+    condition: {
+      id: `${conditionId}-1`,
+      participantId: "hero-1",
+      conditionId,
+      label: conditionId,
+      components: ["movement"],
+    },
+  }).state;
+}
+
 function recordReactionTrigger(
   encounter: EncounterState,
   trigger: { id: string; kind: string; participantId: string },
@@ -223,4 +236,64 @@ describe("encounter action consumption", () => {
       }
     },
   );
+
+  it.each(["imovel", "immobile", "paralisado", "paralyzed"] as const)(
+    "rejects a move action for an %s participant before changing the encounter",
+    (conditionId) => {
+      const encounter = startedEncounter();
+      const before = structuredClone(encounter);
+
+      expect(() =>
+        consumeEncounterAction(
+          encounter,
+          "hero-1",
+          "move",
+          immobileSession(conditionId),
+        ),
+      ).toThrow("immobile participant cannot take move action");
+      expect(encounter).toEqual(before);
+    },
+  );
+
+  it.each(["standard", "full", "free", "reaction"] as const)(
+    "allows a %s action for a participant that is only immobile",
+    (actionType) => {
+      const encounter = startedEncounter();
+      const trigger =
+        actionType === "reaction"
+          ? { ...reactionTrigger, participantId: "hero-1" }
+          : undefined;
+      const encounterWithTrigger =
+        trigger === undefined
+          ? encounter
+          : recordReactionTrigger(encounter, trigger);
+
+      expect(() =>
+        consumeEncounterAction(
+          encounterWithTrigger,
+          "hero-1",
+          actionType,
+          immobileSession(),
+          trigger,
+        ),
+      ).not.toThrow();
+    },
+  );
+
+  it("keeps Stunned as the stronger restriction over Immobile", () => {
+    const session = applySessionEvent(immobileSession(), {
+      type: "apply-condition",
+      condition: {
+        id: "stunned-1",
+        participantId: "hero-1",
+        conditionId: "atordoado",
+        label: "Atordoado",
+        components: ["action"],
+      },
+    }).state;
+
+    expect(() =>
+      consumeEncounterAction(startedEncounter(), "hero-1", "move", session),
+    ).toThrow("stunned participant cannot take any action");
+  });
 });

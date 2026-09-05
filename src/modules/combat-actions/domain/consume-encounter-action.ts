@@ -9,6 +9,7 @@ import {
 } from "../../encounter-state";
 import {
   getSessionActionRestriction,
+  getSessionMovementRestriction,
   type SessionState,
 } from "../../session-state";
 const ACTION_TYPES: readonly EncounterActionType[] = [
@@ -77,6 +78,12 @@ export function assertEncounterActionAllowed(
       (actionType === "move" || actionType === "full")
     ) {
       throw new Error("dazed participant cannot take move or full action");
+    }
+    if (
+      actionType === "move" &&
+      getSessionMovementRestriction(session, participantId) === "immobile"
+    ) {
+      throw new Error("immobile participant cannot take move action");
     }
   }
   if (reactionTriggerToRecord !== undefined) {
