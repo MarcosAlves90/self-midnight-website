@@ -34,6 +34,36 @@ describe("session action restriction", () => {
     );
   });
 
+  it.each(["abatido", "staggered"] as const)(
+    "projects %s as Dazed",
+    (conditionId) => {
+      expect(
+        getSessionActionRestriction(
+          sessionWithCondition(conditionId, conditionId),
+          "hero-1",
+        ),
+      ).toBe("dazed");
+    },
+  );
+
+  it("keeps Stunned as the stronger restriction over Abatido", () => {
+    const session = sessionWithCondition("abatido", "Abatido");
+    const sessionWithStunned = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "stunned-1",
+        participantId: "hero-1",
+        conditionId: "atordoado",
+        label: "Atordoado",
+        components: ["action"],
+      },
+    }).state;
+
+    expect(
+      getSessionActionRestriction(sessionWithStunned, "hero-1"),
+    ).toBe("stunned");
+  });
+
   it("returns no restriction for missing or unaffected participants", () => {
     expect(getSessionActionRestriction(createSessionState(), "hero-1")).toBe(
       "none",
