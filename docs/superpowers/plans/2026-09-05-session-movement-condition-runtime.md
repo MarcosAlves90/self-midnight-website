@@ -36,7 +36,7 @@
 - Produces `HINDERED_CONDITION_IDS`, `IMMOBILE_CONDITION_IDS`, `isHinderedCondition`, `isImmobileCondition`, `SessionMovementRestriction` and `getSessionMovementRestriction`.
 - The query signature is `getSessionMovementRestriction(session: SessionState, participantId: string): SessionMovementRestriction`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create a session helper that applies condition instances with unique IDs, then add these focused cases:
 
@@ -87,7 +87,7 @@ it(`returns normal for missing participants and unrelated conditions`, () => {
 
 Add a public-barrel test asserting `getSessionMovementRestriction` is a function and both Portuguese IDs are recognized through the barrel import.
 
-- [ ] **Step 2: Run the focused tests to verify RED**
+- [x] **Step 2: Run the focused tests to verify RED**
 
 Run:
 
@@ -97,7 +97,7 @@ npm test -- --run src/modules/session-state/domain/session-movement-restriction.
 
 Expected: FAIL because the new module and public symbols are absent. Fix test typos only if the failure is not caused by the missing behavior.
 
-- [ ] **Step 3: Write the minimal implementation**
+- [x] **Step 3: Write the minimal implementation**
 
 Extend `condition-implications.ts` with explicit aliases:
 
@@ -125,11 +125,11 @@ export const IMMOBILE_CONDITION_IDS = [
 
 In `session-movement-restriction.ts`, define the closed union `normal | hindered | immobile`, implement the two type-safe `includes` predicates, and return `immobile` if any condition is immobile, otherwise `hindered` if any condition is hindered, otherwise `normal`. Read only the requested participant and never mutate the input. Export all symbols from `src/modules/session-state/index.ts`.
 
-- [ ] **Step 4: Run focused tests to verify GREEN**
+- [x] **Step 4: Run focused tests to verify GREEN**
 
 Run the same focused command. Expected: all movement and barrel tests pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/modules/session-state/domain/condition-implications.ts src/modules/session-state/domain/session-movement-restriction.ts src/modules/session-state/domain/session-movement-restriction.test.ts src/modules/session-state/index.ts src/modules/session-state/index.test.ts
@@ -148,7 +148,7 @@ git commit -m "feat(session-state): project movement restrictions"
 - Preserve `SessionActionRestriction = "none" | "dazed" | "stunned"`.
 - Add only `abatido` and `staggered` to the Dazed source catalog; stronger `stunned`, asleep and incapacitating conditions continue to win.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Add one parameterized test for `abatido` and `staggered` expecting `dazed`, plus a test applying both `abatido` and `atordoado` expecting `stunned`.
 
@@ -163,19 +163,19 @@ it.each([`abatido`, `staggered`] as const)(
 );
 ```
 
-- [ ] **Step 2: Run the action tests to verify RED**
+- [x] **Step 2: Run the action tests to verify RED**
 
 Run `npm test -- --run src/modules/session-state/domain/session-action-restriction.test.ts`. Expected: the new cases fail with the current `none` result.
 
-- [ ] **Step 3: Write the minimal implementation**
+- [x] **Step 3: Write the minimal implementation**
 
 Add a dedicated `DAZED_CONDITION_IDS` list containing `tonto`, `dazed`, `abatido` and `staggered`, and consult it in the existing second branch. Do not classify every hindered condition as dazed: `fatigado`, `exausto`, `impedido` and `caido` remain action-neutral.
 
-- [ ] **Step 4: Run focused tests to verify GREEN**
+- [x] **Step 4: Run focused tests to verify GREEN**
 
 Run the action restriction command again. Expected: all existing and new tests pass, including the stronger Stunned precedence.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/modules/session-state/domain/session-action-restriction.ts src/modules/session-state/domain/session-action-restriction.test.ts

@@ -11,13 +11,14 @@ import { applySessionEvent, createSessionState } from "./session-state";
 
 function sessionWithConditions(
   conditionIds: readonly string[],
+  participantId = "hero-1",
 ): ReturnType<typeof createSessionState> {
   return conditionIds.reduce((session, conditionId, index) => {
     return applySessionEvent(session, {
       type: "apply-condition",
       condition: {
         id: `condition-${index + 1}`,
-        participantId: "hero-1",
+        participantId,
         conditionId,
         label: conditionId,
         components: ["movement"],
@@ -68,5 +69,28 @@ describe("session movement restriction", () => {
     ).toBe("normal");
     expect(isHinderedCondition("restrito")).toBe(false);
     expect(isImmobileCondition("restrito")).toBe(false);
+  });
+
+  it("is participant-scoped and does not mutate the session", () => {
+    const session = sessionWithConditions(["impedido"]);
+    const sessionWithOtherParticipant = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "condition-villain-1",
+        participantId: "villain-1",
+        conditionId: "imovel",
+        label: "imovel",
+        components: ["movement"],
+      },
+    }).state;
+    const beforeQuery = structuredClone(sessionWithOtherParticipant);
+
+    expect(
+      getSessionMovementRestriction(sessionWithOtherParticipant, "hero-1"),
+    ).toBe("hindered");
+    expect(
+      getSessionMovementRestriction(sessionWithOtherParticipant, "villain-1"),
+    ).toBe("immobile");
+    expect(sessionWithOtherParticipant).toEqual(beforeQuery);
   });
 });
