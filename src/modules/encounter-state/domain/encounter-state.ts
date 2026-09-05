@@ -5,6 +5,7 @@ import type {
   EncounterActionType,
   EncounterParticipant,
   EncounterReactionDispatch,
+  EncounterReactionDispatchClaim,
   EncounterReactionTrigger,
   EncounterState,
 } from "./types";
@@ -167,10 +168,49 @@ export function validateEncounterReactionDispatch(
   if (
     candidate.status !== undefined &&
     candidate.status !== "pending" &&
+    candidate.status !== "claimed" &&
     candidate.status !== "completed"
   ) {
     throw new Error("reaction dispatch status is invalid");
   }
+  if (candidate.claimId !== undefined) {
+    assertNonEmpty(
+      candidate.claimId,
+      "reaction dispatch claim id must be a non-empty string",
+    );
+  }
+  if (candidate.status === "claimed" && candidate.claimId === undefined) {
+    throw new Error("claimed reaction dispatch requires a claim id");
+  }
+  if (candidate.status === "pending" && candidate.claimId !== undefined) {
+    throw new Error("pending reaction dispatch cannot have a claim id");
+  }
+}
+
+export function validateEncounterReactionDispatchClaim(
+  claim: unknown,
+): asserts claim is EncounterReactionDispatchClaim {
+  if (typeof claim !== "object" || claim === null) {
+    throw new Error("reaction dispatch claim must be an object");
+  }
+  const candidate = claim as Record<string, unknown>;
+  assertOwnProperties(
+    candidate,
+    ["dispatchId", "actorId", "claimId"],
+    "reaction dispatch claim fields must be own properties",
+  );
+  assertNonEmpty(
+    candidate.dispatchId,
+    "reaction dispatch id must be a non-empty string",
+  );
+  assertNonEmpty(
+    candidate.actorId,
+    "reaction dispatch actor id must be a non-empty string",
+  );
+  assertNonEmpty(
+    candidate.claimId,
+    "reaction dispatch claim id must be a non-empty string",
+  );
 }
 
 function assertInteger(value: unknown, message: string): void {
@@ -1069,6 +1109,9 @@ export function applyEncounterEvent(
         if (dispatch.status !== undefined && dispatch.status !== "pending") {
           throw new Error("new reaction dispatch must be pending");
         }
+        if (dispatch.claimId !== undefined) {
+          throw new Error("new reaction dispatch cannot have a claim id");
+        }
 
         if (reactionDispatchesById[dispatch.id] !== undefined) {
           continue;
@@ -1077,6 +1120,65 @@ export function applyEncounterEvent(
         reactionDispatchesById[dispatch.id] = {
           ...dispatch,
           status: "pending",
+        };
+        changed = true;
+      }
+
+      if (!changed) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          reactionDispatchesById,
+        },
+        changed: true,
+      };
+    }
+
+    case "claim-reaction-dispatches": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before claiming reaction dispatches",
+        );
+      }
+      if (!Array.isArray(event.claims)) {
+        throw new Error("reaction dispatch claims must be an array");
+      }
+      if (event.claims.length === 0) {
+        return { state, changed: false };
+      }
+
+      const reactionDispatchesById = cloneReactionDispatches(
+        state.reactionDispatchesById,
+      );
+      let changed = false;
+
+      for (const claim of event.claims) {
+        validateEncounterReactionDispatchClaim(claim);
+        const dispatch = reactionDispatchesById[claim.dispatchId];
+        if (dispatch === undefined) {
+          throw new Error("reaction dispatch was not found");
+        }
+        if (dispatch.actorId !== claim.actorId) {
+          throw new Error(
+            "reaction dispatch actor does not match dispatch actor",
+          );
+        }
+        if (dispatch.status === "completed") {
+          throw new Error("reaction dispatch is already completed");
+        }
+        if (dispatch.status === "claimed") {
+          if (dispatch.claimId === claim.claimId) {
+            continue;
+          }
+          throw new Error("reaction dispatch is already claimed");
+        }
+
+        reactionDispatchesById[claim.dispatchId] = {
+          ...dispatch,
+          status: "claimed",
+          claimId: claim.claimId,
         };
         changed = true;
       }
@@ -1122,6 +1224,11 @@ export function applyEncounterEvent(
         }
         if ((dispatch.status ?? "pending") === "completed") {
           continue;
+        }
+        if (dispatch.status !== "claimed") {
+          throw new Error(
+            "reaction dispatch must be claimed before completing",
+          );
         }
         reactionDispatchesById[dispatchId] = {
           ...dispatch,

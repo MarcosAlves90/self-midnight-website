@@ -4,6 +4,7 @@ export {
   createEncounterState,
   getEncounterReactionDispatchId,
   getPendingEncounterReactionDispatches,
+  validateEncounterReactionDispatchClaim,
   validateEncounterReactionDispatch,
   validateEncounterReactionTrigger,
 } from "./domain/encounter-state";
@@ -24,6 +25,7 @@ export type {
   EncounterEvent,
   EncounterParticipant,
   EncounterReactionDispatch,
+  EncounterReactionDispatchClaim,
   EncounterReactionDispatchStatus,
   EncounterReactionTrigger,
   EncounterState,

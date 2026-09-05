@@ -138,7 +138,13 @@ describe("reaction dispatch ledger", () => {
       ),
     ).toEqual(["power-1", "power-2"]);
 
-    const completed = applyEncounterEvent(recorded, {
+    const claimed = applyEncounterEvent(recorded, {
+      type: "claim-reaction-dispatches",
+      claims: [
+        { dispatchId: dispatch().id, actorId: hero.id, claimId: "worker-1" },
+      ],
+    } as unknown as EncounterEvent).state;
+    const completed = applyEncounterEvent(claimed, {
       type: "complete-reaction-dispatches",
       dispatchIds: [dispatch().id],
     });
@@ -153,6 +159,7 @@ describe("reaction dispatch ledger", () => {
     expect(completed.state.reactionDispatchesById?.[dispatch().id]).toEqual({
       ...dispatch(),
       status: "completed",
+      claimId: "worker-1",
     });
     expect(retried.changed).toBe(false);
     expect(retried.state).toBe(completed.state);
@@ -211,7 +218,13 @@ describe("reaction dispatch ledger", () => {
       }),
     ).toThrow("reaction dispatch was not found");
 
-    const completed = applyEncounterEvent(state, {
+    const claimed = applyEncounterEvent(state, {
+      type: "claim-reaction-dispatches",
+      claims: [
+        { dispatchId: dispatch().id, actorId: hero.id, claimId: "worker-1" },
+      ],
+    } as unknown as EncounterEvent).state;
+    const completed = applyEncounterEvent(claimed, {
       type: "complete-reaction-dispatches",
       dispatchIds: [dispatch().id],
     }).state;
@@ -220,5 +233,93 @@ describe("reaction dispatch ledger", () => {
         authorizedActorIds: [hero.id],
       }),
     ).toThrow("reaction dispatch is already completed");
+  });
+
+  it("claims a pending dispatch once and rejects a competing claim", () => {
+    const initial = startedEncounterWithTrigger();
+    const state = applyEncounterEvent(initial, {
+      type: "record-reaction-dispatches",
+      dispatches: [dispatch()],
+    }).state;
+    const claimEvent = {
+      type: "claim-reaction-dispatches",
+      claims: [
+        { dispatchId: dispatch().id, actorId: hero.id, claimId: "worker-1" },
+      ],
+    } as unknown as EncounterEvent;
+
+    const claimed = applyEncounterEvent(state, claimEvent);
+    const retried = applyEncounterEvent(claimed.state, claimEvent);
+
+    expect(claimed.state.reactionDispatchesById?.[dispatch().id]).toEqual({
+      ...dispatch(),
+      status: "claimed",
+      claimId: "worker-1",
+    });
+    expect(retried.changed).toBe(false);
+    expect(retried.state).toBe(claimed.state);
+    expect(() =>
+      selectReactionDispatchForExecution(claimed.state, dispatch().id, {
+        authorizedActorIds: [hero.id],
+      }),
+    ).toThrow("reaction dispatch is already claimed");
+    expect(() =>
+      applyEncounterEvent(claimed.state, {
+        type: "claim-reaction-dispatches",
+        claims: [
+          { dispatchId: dispatch().id, actorId: hero.id, claimId: "worker-2" },
+        ],
+      } as unknown as EncounterEvent),
+    ).toThrow("reaction dispatch is already claimed");
+    expect(() =>
+      applyEncounterEvent(state, {
+        type: "claim-reaction-dispatches",
+        claims: [
+          {
+            dispatchId: dispatch().id,
+            actorId: villain.id,
+            claimId: "worker-2",
+          },
+        ],
+      } as unknown as EncounterEvent),
+    ).toThrow("reaction dispatch actor does not match dispatch actor");
+  });
+
+  it("requires a claim before completion and keeps completion idempotent", () => {
+    const initial = startedEncounterWithTrigger();
+    const state = applyEncounterEvent(initial, {
+      type: "record-reaction-dispatches",
+      dispatches: [dispatch()],
+    }).state;
+
+    expect(() =>
+      applyEncounterEvent(state, {
+        type: "complete-reaction-dispatches",
+        dispatchIds: [dispatch().id],
+      }),
+    ).toThrow("reaction dispatch must be claimed before completing");
+
+    const claimed = applyEncounterEvent(state, {
+      type: "claim-reaction-dispatches",
+      claims: [
+        { dispatchId: dispatch().id, actorId: hero.id, claimId: "worker-1" },
+      ],
+    } as unknown as EncounterEvent).state;
+    const completed = applyEncounterEvent(claimed, {
+      type: "complete-reaction-dispatches",
+      dispatchIds: [dispatch().id],
+    });
+    const retried = applyEncounterEvent(completed.state, {
+      type: "complete-reaction-dispatches",
+      dispatchIds: [dispatch().id],
+    });
+
+    expect(completed.state.reactionDispatchesById?.[dispatch().id]).toEqual({
+      ...dispatch(),
+      status: "completed",
+      claimId: "worker-1",
+    });
+    expect(retried.changed).toBe(false);
+    expect(retried.state).toBe(completed.state);
   });
 });

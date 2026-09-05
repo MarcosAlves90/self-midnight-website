@@ -46,6 +46,9 @@ export function selectReactionDispatchForExecution(
     (dispatch) => dispatch.id === dispatchId,
   );
   if (pending === undefined) {
+    if (recorded.status === "claimed") {
+      throw new Error("reaction dispatch is already claimed");
+    }
     throw new Error("reaction dispatch is already completed");
   }
   if (!authorization.authorizedActorIds.includes(pending.actorId)) {
