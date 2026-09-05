@@ -37,6 +37,7 @@ export interface EncounterReactionDispatch {
   effectId: string;
   status?: EncounterReactionDispatchStatus;
   claimId?: string;
+  execution?: EncounterReactionDispatchExecution;
 }
 
 export interface EncounterReactionDispatchClaim {
@@ -45,9 +46,33 @@ export interface EncounterReactionDispatchClaim {
   claimId: string;
 }
 
+export interface EncounterReactionDispatchSuccessfulExecution {
+  dispatchId: string;
+  executionId: string;
+  claimId: string;
+  outcome: "succeeded";
+  kind: "attack" | "saving-throw";
+  powerId: string;
+  effectId: string;
+  resolutionOutcome: string;
+}
+
+export interface EncounterReactionDispatchFailedExecution {
+  dispatchId: string;
+  executionId: string;
+  claimId: string;
+  outcome: "failed";
+  message: string;
+}
+
+export type EncounterReactionDispatchExecution =
+  | EncounterReactionDispatchSuccessfulExecution
+  | EncounterReactionDispatchFailedExecution;
+
 export interface EncounterReactionDispatchRelease {
   dispatchId: string;
   claimId: string;
+  execution?: EncounterReactionDispatchFailedExecution;
 }
 
 export type EncounterActionConversion = {
@@ -104,6 +129,7 @@ export type EncounterEvent =
   | {
       type: "complete-reaction-dispatches";
       dispatchIds: readonly string[];
+      executions?: readonly EncounterReactionDispatchSuccessfulExecution[];
     }
   | {
       type: "claim-reaction-dispatches";

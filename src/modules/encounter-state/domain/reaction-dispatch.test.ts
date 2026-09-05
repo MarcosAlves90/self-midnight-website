@@ -4,6 +4,7 @@ import {
   applyEncounterEvent,
   createEncounterState,
   getEncounterReactionDispatchId,
+  getEncounterReactionDispatchExecutionId,
   getPendingEncounterReactionDispatches,
 } from "./encounter-state";
 import { selectReactionDispatchForExecution } from "./reaction-dispatch-selection";
@@ -397,5 +398,66 @@ describe("reaction dispatch ledger", () => {
     });
     expect(retried.changed).toBe(false);
     expect(retried.state).toBe(completed.state);
+  });
+
+  it("rejects a completion envelope from a different claim without partial mutation", () => {
+    const initial = startedEncounterWithTrigger();
+    const state = applyEncounterEvent(initial, {
+      type: "record-reaction-dispatches",
+      dispatches: [dispatch()],
+    }).state;
+    const claimed = applyEncounterEvent(state, {
+      type: "claim-reaction-dispatches",
+      claims: [
+        { dispatchId: dispatch().id, actorId: hero.id, claimId: "worker-1" },
+      ],
+    } as unknown as EncounterEvent).state;
+    const before = structuredClone(claimed);
+
+    expect(() =>
+      applyEncounterEvent(claimed, {
+        type: "complete-reaction-dispatches",
+        dispatchIds: [dispatch().id],
+        executions: [
+          {
+            dispatchId: dispatch().id,
+            executionId: getEncounterReactionDispatchExecutionId(
+              dispatch().id,
+              "worker-2",
+            ),
+            claimId: "worker-2",
+            outcome: "succeeded",
+            kind: "saving-throw",
+            powerId: "power-1",
+            effectId: "effect-1",
+            resolutionOutcome: "failed",
+          },
+        ],
+      } as unknown as EncounterEvent),
+    ).toThrow("reaction dispatch execution claim does not match active claim");
+    expect(claimed).toEqual(before);
+
+    expect(() =>
+      applyEncounterEvent(claimed, {
+        type: "complete-reaction-dispatches",
+        dispatchIds: [dispatch().id],
+        executions: [
+          {
+            dispatchId: dispatch().id,
+            executionId: getEncounterReactionDispatchExecutionId(
+              dispatch().id,
+              "worker-1",
+            ),
+            claimId: "worker-1",
+            outcome: "succeeded",
+            kind: "saving-throw",
+            powerId: "other-power",
+            effectId: "effect-1",
+            resolutionOutcome: "failed",
+          },
+        ],
+      } as unknown as EncounterEvent),
+    ).toThrow("reaction dispatch execution power does not match dispatch");
+    expect(claimed).toEqual(before);
   });
 });

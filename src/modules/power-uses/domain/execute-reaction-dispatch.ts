@@ -2,7 +2,9 @@ import type { D20Roller } from "../../check-resolution";
 import {
   applyEncounterEvent,
   assertReactionDispatchExecutionAuthorized,
+  getEncounterReactionDispatchExecutionId,
   type EncounterReactionDispatch,
+  type EncounterReactionDispatchExecution,
   type EncounterState,
   type ReactionDispatchExecutionAuthorization,
 } from "../../encounter-state";
@@ -24,6 +26,10 @@ export interface ReactionDispatchExecutionRequest {
 export interface ReactionDispatchExecutionSuccess {
   status: "completed";
   dispatch: EncounterReactionDispatch;
+  execution: Extract<
+    EncounterReactionDispatchExecution,
+    { outcome: "succeeded" }
+  >;
   result: PowerUseResult;
   state: EncounterState;
 }
@@ -31,13 +37,24 @@ export interface ReactionDispatchExecutionSuccess {
 export interface ReactionDispatchExecutionFailure {
   status: "failed";
   dispatch: EncounterReactionDispatch;
+  execution: Extract<EncounterReactionDispatchExecution, { outcome: "failed" }>;
   error: { message: string };
   state: EncounterState;
 }
 
+export interface ReactionDispatchExecutionReplay {
+  status: "replayed";
+  dispatch: EncounterReactionDispatch;
+  execution: Extract<
+    EncounterReactionDispatchExecution,
+    { outcome: "succeeded" }
+  >;
+}
+
 export type ReactionDispatchExecutionOutcome =
   | ReactionDispatchExecutionSuccess
-  | ReactionDispatchExecutionFailure;
+  | ReactionDispatchExecutionFailure
+  | ReactionDispatchExecutionReplay;
 
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
@@ -72,7 +89,7 @@ function validateExecutionRequest(
   );
 }
 
-function getClaimedDispatch(
+function getDispatchForExecution(
   encounter: EncounterState,
   request: ReactionDispatchExecutionRequest,
 ): EncounterReactionDispatch {
@@ -80,8 +97,15 @@ function getClaimedDispatch(
   if (dispatch === undefined) {
     throw new Error("reaction dispatch was not found");
   }
+  if (dispatch.actorId !== request.actorId) {
+    throw new Error("reaction dispatch actor does not match execution actor");
+  }
+  assertReactionDispatchExecutionAuthorized(dispatch, request.authorization);
   if (dispatch.status === "completed") {
-    throw new Error("reaction dispatch is already completed");
+    if (dispatch.claimId !== request.claimId) {
+      throw new Error("reaction dispatch is already completed");
+    }
+    return dispatch;
   }
   if (dispatch.status !== "claimed") {
     throw new Error("reaction dispatch must be claimed before executing");
@@ -89,10 +113,6 @@ function getClaimedDispatch(
   if (dispatch.claimId !== request.claimId) {
     throw new Error("reaction dispatch claim does not match active claim");
   }
-  if (dispatch.actorId !== request.actorId) {
-    throw new Error("reaction dispatch actor does not match execution actor");
-  }
-  assertReactionDispatchExecutionAuthorized(dispatch, request.authorization);
   return dispatch;
 }
 
@@ -136,6 +156,37 @@ function getErrorMessage(error: unknown): string {
     : "reaction dispatch execution failed";
 }
 
+function createSuccessfulExecution(
+  dispatch: EncounterReactionDispatch,
+  claimId: string,
+  result: PowerUseResult,
+): Extract<EncounterReactionDispatchExecution, { outcome: "succeeded" }> {
+  return {
+    dispatchId: dispatch.id,
+    executionId: getEncounterReactionDispatchExecutionId(dispatch.id, claimId),
+    claimId,
+    outcome: "succeeded",
+    kind: result.kind,
+    powerId: result.powerId,
+    effectId: result.effectId,
+    resolutionOutcome: result.execution.resolution.outcome,
+  };
+}
+
+function createFailedExecution(
+  dispatch: EncounterReactionDispatch,
+  claimId: string,
+  message: string,
+): Extract<EncounterReactionDispatchExecution, { outcome: "failed" }> {
+  return {
+    dispatchId: dispatch.id,
+    executionId: getEncounterReactionDispatchExecutionId(dispatch.id, claimId),
+    claimId,
+    outcome: "failed",
+    message,
+  };
+}
+
 export function executeReactionDispatch(
   encounter: EncounterState,
   request: ReactionDispatchExecutionRequest,
@@ -143,28 +194,54 @@ export function executeReactionDispatch(
   session?: SessionState,
 ): ReactionDispatchExecutionOutcome {
   validateExecutionRequest(request);
-  const dispatch = getClaimedDispatch(encounter, request);
+  const dispatch = getDispatchForExecution(encounter, request);
   validateUseMatchesDispatch(encounter, dispatch, request.use);
+
+  if (dispatch.status === "completed") {
+    if (dispatch.execution?.outcome !== "succeeded") {
+      throw new Error("reaction dispatch result is not available for replay");
+    }
+    return {
+      status: "replayed",
+      dispatch,
+      execution: dispatch.execution,
+    };
+  }
 
   let result: PowerUseResult;
   try {
     result = executePowerUse(encounter, request.use, rollD20, session);
   } catch (error) {
+    const message = getErrorMessage(error);
+    const execution = createFailedExecution(dispatch, request.claimId, message);
     const released = applyEncounterEvent(encounter, {
       type: "release-reaction-dispatches",
-      releases: [{ dispatchId: request.dispatchId, claimId: request.claimId }],
+      releases: [
+        {
+          dispatchId: request.dispatchId,
+          claimId: request.claimId,
+          execution,
+        },
+      ],
     });
     return {
       status: "failed",
       dispatch,
-      error: { message: getErrorMessage(error) },
+      execution,
+      error: { message },
       state: released.state,
     };
   }
 
+  const execution = createSuccessfulExecution(
+    dispatch,
+    request.claimId,
+    result,
+  );
   const completed = applyEncounterEvent(result.execution.encounter, {
     type: "complete-reaction-dispatches",
     dispatchIds: [request.dispatchId],
+    executions: [execution],
   });
   const completedDispatch =
     completed.state.reactionDispatchesById?.[request.dispatchId];
@@ -174,6 +251,7 @@ export function executeReactionDispatch(
   return {
     status: "completed",
     dispatch: completedDispatch,
+    execution,
     result,
     state: completed.state,
   };

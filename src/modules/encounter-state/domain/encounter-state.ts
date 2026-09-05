@@ -6,7 +6,10 @@ import type {
   EncounterParticipant,
   EncounterReactionDispatch,
   EncounterReactionDispatchClaim,
+  EncounterReactionDispatchExecution,
+  EncounterReactionDispatchFailedExecution,
   EncounterReactionDispatchRelease,
+  EncounterReactionDispatchSuccessfulExecution,
   EncounterReactionTrigger,
   EncounterState,
 } from "./types";
@@ -126,6 +129,13 @@ export function getEncounterReactionDispatchId(
   return JSON.stringify([triggerId, actorId, powerId, effectId]);
 }
 
+export function getEncounterReactionDispatchExecutionId(
+  dispatchId: string,
+  claimId: string,
+): string {
+  return JSON.stringify(["reaction-execution", dispatchId, claimId]);
+}
+
 export function getPendingEncounterReactionDispatches(
   state: EncounterState,
 ): EncounterReactionDispatch[] {
@@ -186,6 +196,36 @@ export function validateEncounterReactionDispatch(
   if (candidate.status === "pending" && candidate.claimId !== undefined) {
     throw new Error("pending reaction dispatch cannot have a claim id");
   }
+  if (candidate.execution !== undefined) {
+    validateEncounterReactionDispatchExecution(candidate.execution);
+    if (candidate.execution.dispatchId !== candidate.id) {
+      throw new Error("reaction dispatch execution id does not match dispatch");
+    }
+    if (
+      candidate.execution.outcome === "succeeded" &&
+      (candidate.status ?? "pending") !== "completed"
+    ) {
+      throw new Error(
+        "successful reaction dispatch execution requires completion",
+      );
+    }
+    if (
+      candidate.execution.outcome === "succeeded" &&
+      candidate.claimId !== candidate.execution.claimId
+    ) {
+      throw new Error(
+        "successful reaction dispatch execution claim does not match dispatch",
+      );
+    }
+    if (
+      candidate.execution.outcome === "failed" &&
+      candidate.status === "completed"
+    ) {
+      throw new Error(
+        "failed reaction dispatch execution cannot mark completion",
+      );
+    }
+  }
 }
 
 export function validateEncounterReactionDispatchClaim(
@@ -214,6 +254,80 @@ export function validateEncounterReactionDispatchClaim(
   );
 }
 
+export function validateEncounterReactionDispatchExecution(
+  execution: unknown,
+): asserts execution is EncounterReactionDispatchExecution {
+  if (typeof execution !== "object" || execution === null) {
+    throw new Error("reaction dispatch execution must be an object");
+  }
+  const candidate = execution as Record<string, unknown>;
+  assertOwnProperties(
+    candidate,
+    ["dispatchId", "executionId", "claimId", "outcome"],
+    "reaction dispatch execution fields must be own properties",
+  );
+  assertNonEmpty(
+    candidate.dispatchId,
+    "reaction dispatch id must be a non-empty string",
+  );
+  assertNonEmpty(
+    candidate.executionId,
+    "reaction dispatch execution id must be a non-empty string",
+  );
+  assertNonEmpty(
+    candidate.claimId,
+    "reaction dispatch claim id must be a non-empty string",
+  );
+  if (
+    candidate.executionId !==
+    getEncounterReactionDispatchExecutionId(
+      candidate.dispatchId as string,
+      candidate.claimId as string,
+    )
+  ) {
+    throw new Error("reaction dispatch execution id is not canonical");
+  }
+
+  if (candidate.outcome === "succeeded") {
+    assertOwnProperties(
+      candidate,
+      ["kind", "powerId", "effectId", "resolutionOutcome"],
+      "successful reaction dispatch execution fields must be own properties",
+    );
+    if (candidate.kind !== "attack" && candidate.kind !== "saving-throw") {
+      throw new Error("reaction dispatch execution kind is invalid");
+    }
+    assertNonEmpty(
+      candidate.powerId,
+      "reaction dispatch execution power id must be a non-empty string",
+    );
+    assertNonEmpty(
+      candidate.effectId,
+      "reaction dispatch execution effect id must be a non-empty string",
+    );
+    assertNonEmpty(
+      candidate.resolutionOutcome,
+      "reaction dispatch execution outcome must be a non-empty string",
+    );
+    return;
+  }
+
+  if (candidate.outcome === "failed") {
+    assertOwnProperties(
+      candidate,
+      ["message"],
+      "failed reaction dispatch execution fields must be own properties",
+    );
+    assertNonEmpty(
+      candidate.message,
+      "reaction dispatch execution failure message must be a non-empty string",
+    );
+    return;
+  }
+
+  throw new Error("reaction dispatch execution outcome is invalid");
+}
+
 export function validateEncounterReactionDispatchRelease(
   release: unknown,
 ): asserts release is EncounterReactionDispatchRelease {
@@ -234,6 +348,20 @@ export function validateEncounterReactionDispatchRelease(
     candidate.claimId,
     "reaction dispatch claim id must be a non-empty string",
   );
+  if (candidate.execution !== undefined) {
+    validateEncounterReactionDispatchExecution(candidate.execution);
+    if (candidate.execution.dispatchId !== candidate.dispatchId) {
+      throw new Error("reaction dispatch execution id does not match release");
+    }
+    if (candidate.execution.claimId !== candidate.claimId) {
+      throw new Error(
+        "reaction dispatch execution claim does not match release",
+      );
+    }
+    if (candidate.execution.outcome !== "failed") {
+      throw new Error("reaction dispatch release execution must be failed");
+    }
+  }
 }
 
 function assertInteger(value: unknown, message: string): void {
@@ -378,7 +506,18 @@ function cloneReactionDispatches(
       ) {
         throw new Error("reaction dispatch id is not canonical");
       }
-      return [id, { ...dispatch, status: dispatch.status ?? "pending" }];
+      const execution = dispatch.execution;
+      if (execution !== undefined) {
+        validateEncounterReactionDispatchExecution(execution);
+      }
+      return [
+        id,
+        {
+          ...dispatch,
+          status: dispatch.status ?? "pending",
+          ...(execution === undefined ? {} : { execution: { ...execution } }),
+        },
+      ];
     }),
   );
 }
@@ -1135,6 +1274,9 @@ export function applyEncounterEvent(
         if (dispatch.claimId !== undefined) {
           throw new Error("new reaction dispatch cannot have a claim id");
         }
+        if (dispatch.execution !== undefined) {
+          throw new Error("new reaction dispatch cannot have execution");
+        }
 
         if (reactionDispatchesById[dispatch.id] !== undefined) {
           continue;
@@ -1259,6 +1401,9 @@ export function applyEncounterEvent(
           status: "pending" as const,
         };
         delete releasedDispatch.claimId;
+        if (release.execution !== undefined) {
+          releasedDispatch.execution = { ...release.execution };
+        }
         reactionDispatchesById[release.dispatchId] = releasedDispatch;
         changed = true;
       }
@@ -1288,6 +1433,39 @@ export function applyEncounterEvent(
         return { state, changed: false };
       }
 
+      const executionsByDispatchId = new Map<
+        string,
+        EncounterReactionDispatchSuccessfulExecution
+      >();
+      if (event.executions !== undefined) {
+        if (!Array.isArray(event.executions)) {
+          throw new Error("reaction dispatch executions must be an array");
+        }
+        for (const execution of event.executions) {
+          validateEncounterReactionDispatchExecution(execution);
+          if (execution.outcome !== "succeeded") {
+            throw new Error(
+              "reaction dispatch completion execution must be succeeded",
+            );
+          }
+          if (executionsByDispatchId.has(execution.dispatchId)) {
+            throw new Error(
+              "reaction dispatch completion execution is duplicated",
+            );
+          }
+          executionsByDispatchId.set(execution.dispatchId, execution);
+        }
+        if (
+          [...executionsByDispatchId.keys()].some(
+            (dispatchId) => !event.dispatchIds.includes(dispatchId),
+          )
+        ) {
+          throw new Error(
+            "reaction dispatch completion execution is not selected",
+          );
+        }
+      }
+
       const reactionDispatchesById = cloneReactionDispatches(
         state.reactionDispatchesById,
       );
@@ -1310,10 +1488,39 @@ export function applyEncounterEvent(
             "reaction dispatch must be claimed before completing",
           );
         }
-        reactionDispatchesById[dispatchId] = {
+        const execution = executionsByDispatchId.get(dispatchId);
+        if (execution !== undefined) {
+          if (execution.dispatchId !== dispatch.id) {
+            throw new Error(
+              "reaction dispatch execution id does not match dispatch",
+            );
+          }
+          if (execution.claimId !== dispatch.claimId) {
+            throw new Error(
+              "reaction dispatch execution claim does not match active claim",
+            );
+          }
+          if (execution.powerId !== dispatch.powerId) {
+            throw new Error(
+              "reaction dispatch execution power does not match dispatch",
+            );
+          }
+          if (execution.effectId !== dispatch.effectId) {
+            throw new Error(
+              "reaction dispatch execution effect does not match dispatch",
+            );
+          }
+        }
+        const completedDispatch = {
           ...dispatch,
-          status: "completed",
+          status: "completed" as const,
         };
+        if (execution !== undefined) {
+          completedDispatch.execution = { ...execution };
+        } else if (completedDispatch.execution?.outcome === "failed") {
+          delete completedDispatch.execution;
+        }
+        reactionDispatchesById[dispatchId] = completedDispatch;
         changed = true;
       }
 

@@ -221,6 +221,7 @@ export { executeReactionDispatch } from "./domain/execute-reaction-dispatch";
 export type {
   ReactionDispatchExecutionFailure,
   ReactionDispatchExecutionOutcome,
+  ReactionDispatchExecutionReplay,
   ReactionDispatchExecutionRequest,
   ReactionDispatchExecutionSuccess,
 } from "./domain/execute-reaction-dispatch";

@@ -4,6 +4,7 @@ import {
   applyEncounterEvent,
   createEncounterState,
   getEncounterReactionDispatchId,
+  getEncounterReactionDispatchExecutionId,
   type EncounterReactionDispatch,
   type EncounterState,
 } from "../../encounter-state";
@@ -128,10 +129,24 @@ describe("reaction dispatch execution", () => {
     if (result.status !== "completed") return;
     expect(result.result.kind).toBe("saving-throw");
     expect(result.result.execution.resolution.outcome).toBe("failed");
+    expect(result.execution).toEqual({
+      dispatchId: dispatch.id,
+      executionId: getEncounterReactionDispatchExecutionId(
+        dispatch.id,
+        "worker-1",
+      ),
+      claimId: "worker-1",
+      outcome: "succeeded",
+      kind: "saving-throw",
+      powerId: power.id,
+      effectId: effect.id,
+      resolutionOutcome: "failed",
+    });
     expect(result.state.reactionDispatchesById?.[dispatch.id]).toEqual({
       ...dispatch,
       status: "completed",
       claimId: "worker-1",
+      execution: result.execution,
     });
     expect(rollD20).toHaveBeenCalledTimes(1);
   });
@@ -227,9 +242,32 @@ describe("reaction dispatch execution", () => {
     expect(result).toEqual({
       status: "failed",
       error: { message: "roller failed" },
+      execution: {
+        dispatchId: dispatch.id,
+        executionId: getEncounterReactionDispatchExecutionId(
+          dispatch.id,
+          "worker-1",
+        ),
+        claimId: "worker-1",
+        outcome: "failed",
+        message: "roller failed",
+      },
       state: expect.objectContaining({
         reactionDispatchesById: {
-          [dispatch.id]: { ...dispatch, status: "pending" },
+          [dispatch.id]: {
+            ...dispatch,
+            status: "pending",
+            execution: {
+              dispatchId: dispatch.id,
+              executionId: getEncounterReactionDispatchExecutionId(
+                dispatch.id,
+                "worker-1",
+              ),
+              claimId: "worker-1",
+              outcome: "failed",
+              message: "roller failed",
+            },
+          },
         },
       }),
       dispatch: {
@@ -238,5 +276,22 @@ describe("reaction dispatch execution", () => {
         claimId: "worker-1",
       },
     });
+  });
+
+  it("replays a persisted success without invoking the roller again", () => {
+    const first = executeReactionDispatch(
+      claimedEncounter(),
+      request(),
+      () => 10,
+    );
+    if (first.status !== "completed") throw new Error("unexpected test result");
+
+    const retryRoll = vi.fn(() => 1);
+    const replay = executeReactionDispatch(first.state, request(), retryRoll);
+
+    expect(replay.status).toBe("replayed");
+    if (replay.status !== "replayed") return;
+    expect(replay.execution).toEqual(first.execution);
+    expect(retryRoll).not.toHaveBeenCalled();
   });
 });

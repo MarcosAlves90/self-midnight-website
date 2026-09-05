@@ -3,9 +3,11 @@ export {
   applyEncounterEvent,
   createEncounterState,
   getEncounterReactionDispatchId,
+  getEncounterReactionDispatchExecutionId,
   getPendingEncounterReactionDispatches,
   validateEncounterReactionDispatchClaim,
   validateEncounterReactionDispatch,
+  validateEncounterReactionDispatchExecution,
   validateEncounterReactionDispatchRelease,
   validateEncounterReactionTrigger,
 } from "./domain/encounter-state";
@@ -27,8 +29,11 @@ export type {
   EncounterParticipant,
   EncounterReactionDispatch,
   EncounterReactionDispatchClaim,
+  EncounterReactionDispatchExecution,
+  EncounterReactionDispatchFailedExecution,
   EncounterReactionDispatchRelease,
   EncounterReactionDispatchStatus,
+  EncounterReactionDispatchSuccessfulExecution,
   EncounterReactionTrigger,
   EncounterState,
 } from "./domain/types";
