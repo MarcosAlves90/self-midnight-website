@@ -63,6 +63,14 @@ export type {
 } from "./domain/reaction-dispatch-audit-record";
 export { classifyReactionDispatchAuditWrite } from "./domain/reaction-dispatch-audit-storage-decision";
 export type { ReactionDispatchAuditWriteDecision } from "./domain/reaction-dispatch-audit-storage-decision";
+export {
+  planReactionDispatchAuditRetention,
+  queryReactionDispatchAuditRecords,
+} from "./domain/reaction-dispatch-audit-history";
+export type {
+  ReactionDispatchAuditHistoryQuery,
+  ReactionDispatchAuditRetentionPolicy,
+} from "./domain/reaction-dispatch-audit-history";
 export type {
   EncounterReactionTriggerCatalog,
   EncounterReactionTriggerDefinition,
