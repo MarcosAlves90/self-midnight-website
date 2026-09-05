@@ -98,8 +98,8 @@
 - Create: Obsidian `_Pesquisa - Fighting Perception Condition Scopes.md`
 - Modify: Obsidian README, index, coverage map, combat gaps, prioritized backlog, and task ledger.
 
-- [ ] Run focused tests, full `npm test`, typecheck, lint, Prettier, build, and `git diff --check`.
+- [x] Run focused tests, full `npm test`, typecheck, lint, Prettier, build, and `git diff --check`.
 - [x] Update Obsidian with source page, evidence, implementation boundary, residuals, and links.
-- [ ] Commit implementation with a Conventional Commit.
-- [ ] Push `release/general` only; confirm `origin/main` is unchanged.
-- [ ] Commit and push the documentation ledger.
+- [x] Commit implementation with a Conventional Commit (`916b8d2`).
+- [x] Push `release/general` only; confirm `origin/main` is unchanged.
+- [ ] Commit and push the final SDD plan state.
