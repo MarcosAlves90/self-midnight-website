@@ -10,6 +10,8 @@ import type { Effect, Modifier, Power } from "../../powers";
 import {
   executePowerNullify,
   executePowerNullifyRetry,
+  executePowerNullifySimultaneous,
+  type PowerNullifyTarget,
   type PowerNullifyUseRequest,
 } from "./execute-power-nullify";
 
@@ -49,6 +51,27 @@ const effortlessPower: Power = {
       id: "sem-esforco-1",
       modifierId: effortlessModifier.id,
       modifier: effortlessModifier,
+      appliesTo: ["nulificar"],
+    },
+  ],
+};
+
+const simultaneousModifier: Modifier = {
+  id: "simultaneo",
+  name: "Simultâneo",
+  type: "extra",
+  costPerRank: 1,
+  appliesTo: ["nulificar"],
+  description: "Nulifica todos os efeitos do descritor de uma vez.",
+};
+
+const simultaneousPower: Power = {
+  ...nullifyPower,
+  modifiers: [
+    {
+      id: "simultaneo-1",
+      modifierId: simultaneousModifier.id,
+      modifier: simultaneousModifier,
       appliesTo: ["nulificar"],
     },
   ],
@@ -123,6 +146,18 @@ function requestWithPower(
   return {
     ...request(targetEffect),
     use: { ...request(targetEffect).use, power },
+  };
+}
+
+function simultaneousRequest(
+  targets: readonly PowerNullifyTarget[],
+  power: Power = simultaneousPower,
+) {
+  return {
+    use: { ...request().use, power },
+    targets,
+    counterModifiers: [],
+    targetModifiers: [],
   };
 }
 
@@ -371,6 +406,17 @@ describe("power nullify use", () => {
     expect(() =>
       executePowerNullify(createStartedEncounter(), invalid, () => 15),
     ).toThrow("power nullify use must target the nulificar effect");
+  });
+
+  it("requires the composed attack to spend a standard action", () => {
+    const invalid = request();
+    invalid.use.rule = { effectId: "nulificar", actionType: "move" };
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullify(createStartedEncounter(), invalid, roller),
+    ).toThrow("power nullify requires standard action");
+    expect(roller).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -654,5 +700,160 @@ describe("power nullify retry", () => {
       ),
     ).toThrow("extra effort already used this turn");
     expect(roller).not.toHaveBeenCalled();
+  });
+});
+
+describe("power nullify simultaneous", () => {
+  const targets = [
+    {
+      effectId: "barreira-1",
+      effectRank: 8,
+      descriptors: ["energia"],
+      innate: false,
+      targetRole: "user" as const,
+      targetWill: 10,
+    },
+    {
+      effectId: "velocidade-1",
+      effectRank: 6,
+      descriptors: ["energia"],
+      innate: false,
+      targetRole: "subject" as const,
+    },
+  ];
+
+  it("requires the Simultaneous modifier before rolling", () => {
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifySimultaneous(
+        createStartedEncounter(),
+        simultaneousRequest(targets, nullifyPower),
+        roller,
+      ),
+    ).toThrow("power nullify simultaneous requires simultaneous modifier");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("requires the simultaneous attack to spend a standard action", () => {
+    const invalid = simultaneousRequest(targets);
+    invalid.use.rule = { effectId: "nulificar", actionType: "move" };
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifySimultaneous(
+        createStartedEncounter(),
+        invalid,
+        roller,
+      ),
+    ).toThrow("power nullify requires standard action");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "an empty target list",
+      [],
+      "power nullify simultaneous targets must not be empty",
+    ],
+    [
+      "duplicate effect ids",
+      [targets[0], targets[0]],
+      "power nullify simultaneous target effect ids must be unique",
+    ],
+    [
+      "an innate target",
+      [{ ...targets[0], innate: true }, targets[1]],
+      "power nullify cannot target innate effect",
+    ],
+    [
+      "an incompatible descriptor",
+      [{ ...targets[0], descriptors: ["magia"] }, targets[1]],
+      "power nullify descriptors do not match target effect",
+    ],
+  ] as const)("rejects %s before rolling", (_case, invalidTargets, message) => {
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifySimultaneous(
+        createStartedEncounter(),
+        simultaneousRequest(invalidTargets),
+        roller,
+      ),
+    ).toThrow(message);
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("makes one attack and no opposition when the attack misses", () => {
+    const roller = vi.fn(() => 1);
+
+    const result = executePowerNullifySimultaneous(
+      createStartedEncounter(),
+      simultaneousRequest(targets),
+      roller,
+    );
+
+    expect(result.outcome).toBe("miss");
+    expect(result.targets).toEqual([]);
+    expect(result.attack.execution.action).toEqual({
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "standard",
+    });
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
+  it("makes one attack and one opposed check per target", () => {
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(20);
+
+    const result = executePowerNullifySimultaneous(
+      createStartedEncounter(),
+      simultaneousRequest(targets),
+      roller,
+    );
+
+    expect(result.outcome).toBe("resolved");
+    expect(result.targets).toHaveLength(2);
+    expect(result.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "not-nullified",
+    ]);
+    expect(result.targets.map((target) => target.targetResistance)).toEqual([
+      10, 6,
+    ]);
+    expect(result.attack.execution.action).toEqual({
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "standard",
+    });
+    expect(roller).toHaveBeenCalledTimes(5);
+  });
+
+  it("preserves the encounter and request when resolving targets", () => {
+    const encounter = createStartedEncounter();
+    const request = simultaneousRequest(targets);
+    const encounterSnapshot = structuredClone(encounter);
+    const requestSnapshot = structuredClone(request);
+
+    executePowerNullifySimultaneous(
+      encounter,
+      request,
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(20),
+    );
+
+    expect(encounter).toEqual(encounterSnapshot);
+    expect(request).toEqual(requestSnapshot);
   });
 });

@@ -53,6 +53,7 @@ import {
   executePowerMultiattackWithAffliction,
   executePowerNullify,
   executePowerNullifyRetry,
+  executePowerNullifySimultaneous,
   executePowerUse,
   type PowerUseRequest,
   type PowerNullifyUseRequest,
@@ -824,6 +825,10 @@ describe("power-uses public API", () => {
 
   it("exposes Cure retry through the public barrel", () => {
     expect(executePowerCureRetry).toBeTypeOf("function");
+  });
+
+  it("exposes simultaneous Nullify through the public barrel", () => {
+    expect(executePowerNullifySimultaneous).toBeTypeOf("function");
   });
 
   it("exposes area Cure through the public barrel", () => {

@@ -49,6 +49,31 @@ export interface PowerNullifyUseResult {
   outcome: PowerNullifyOutcome;
 }
 
+export interface PowerNullifySimultaneousUseRequest {
+  use: PowerAttackUseRequest;
+  targets: readonly PowerNullifyTarget[];
+  counterModifiers?: readonly CheckModifier[];
+  targetModifiers?: readonly CheckModifier[];
+}
+
+export type PowerNullifySimultaneousTargetOutcome =
+  | "not-nullified"
+  | "nullified";
+
+export interface PowerNullifySimultaneousTargetResult {
+  target: PowerNullifyTarget;
+  targetResistance: number;
+  counter: OpposedCheckResolution;
+  outcome: PowerNullifySimultaneousTargetOutcome;
+}
+
+export interface PowerNullifySimultaneousUseResult {
+  request: PowerNullifySimultaneousUseRequest;
+  attack: PowerAttackUseResult;
+  targets: readonly PowerNullifySimultaneousTargetResult[];
+  outcome: "miss" | "resolved";
+}
+
 export interface PowerNullifyRetryRequest {
   participantId: string;
   turnKey: string;
@@ -203,6 +228,38 @@ function validateRequest(request: PowerNullifyUseRequest): void {
   validateModifiers(request.targetModifiers, "power nullify target modifiers");
 }
 
+function validateSimultaneousRequest(
+  request: PowerNullifySimultaneousUseRequest,
+): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("power nullify simultaneous request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["use", "targets"],
+    "power nullify simultaneous request fields must be own properties",
+  );
+  if (!Array.isArray(request.targets) || request.targets.length === 0) {
+    throw new Error("power nullify simultaneous targets must not be empty");
+  }
+
+  const effectIds = new Set<string>();
+  for (const target of request.targets) {
+    validateRequest({
+      use: request.use,
+      targetEffect: target,
+      counterModifiers: request.counterModifiers,
+      targetModifiers: request.targetModifiers,
+    });
+    if (effectIds.has(target.effectId)) {
+      throw new Error(
+        "power nullify simultaneous target effect ids must be unique",
+      );
+    }
+    effectIds.add(target.effectId);
+  }
+}
+
 function validateRetryRequest(request: PowerNullifyRetryRequest): void {
   if (typeof request !== "object" || request === null) {
     throw new Error("power nullify retry request must be an object");
@@ -257,6 +314,22 @@ function getTargetResistance(target: PowerNullifyTarget): number {
   return Math.max(target.effectRank, target.targetWill as number);
 }
 
+function assertTargetCanBeNullified(request: PowerNullifyUseRequest): void {
+  if (request.targetEffect.innate) {
+    throw new Error("power nullify cannot target innate effect");
+  }
+  if (
+    request.use.power.descriptors.length === 0 ||
+    request.targetEffect.descriptors.length === 0 ||
+    !matchesPowerDescriptors(
+      request.use.power.descriptors,
+      request.targetEffect.descriptors,
+    )
+  ) {
+    throw new Error("power nullify descriptors do not match target effect");
+  }
+}
+
 function createCounterRequest(
   request: PowerNullifyUseRequest,
   attack: PowerAttackUseResult,
@@ -280,6 +353,23 @@ function createCounterRequest(
       ],
     },
   };
+}
+
+function getValidatedNullifyEffect(request: PowerNullifyUseRequest) {
+  const effect = getPowerEffectProfile(
+    request.use.power,
+    request.use.rule.effectId,
+  );
+  if (
+    effect.action !== "padrao" ||
+    request.use.rule.actionType !== "standard"
+  ) {
+    throw new Error("power nullify requires standard action");
+  }
+  if (effect.range !== "distancia") {
+    throw new Error("power nullify requires distance range");
+  }
+  return effect;
 }
 
 function assertStandardActionAvailable(
@@ -307,29 +397,8 @@ export function executePowerNullify(
   session?: SessionState,
 ): PowerNullifyUseResult {
   validateRequest(request);
-  const effect = getPowerEffectProfile(
-    request.use.power,
-    request.use.rule.effectId,
-  );
-  if (effect.action !== "padrao") {
-    throw new Error("power nullify requires standard action");
-  }
-  if (effect.range !== "distancia") {
-    throw new Error("power nullify requires distance range");
-  }
-  if (request.targetEffect.innate) {
-    throw new Error("power nullify cannot target innate effect");
-  }
-  if (
-    request.use.power.descriptors.length === 0 ||
-    request.targetEffect.descriptors.length === 0 ||
-    !matchesPowerDescriptors(
-      request.use.power.descriptors,
-      request.targetEffect.descriptors,
-    )
-  ) {
-    throw new Error("power nullify descriptors do not match target effect");
-  }
+  const effect = getValidatedNullifyEffect(request);
+  assertTargetCanBeNullified(request);
   const targetResistance = getTargetResistance(request.targetEffect);
   const attack = executePowerAttack(encounter, request.use, rollD20, session);
 
@@ -353,6 +422,82 @@ export function executePowerNullify(
     targetResistance,
     counter,
     outcome: counter.winner === "first" ? "nullified" : "not-nullified",
+  };
+}
+
+export function executePowerNullifySimultaneous(
+  encounter: EncounterState,
+  request: PowerNullifySimultaneousUseRequest,
+  rollD20?: D20Roller,
+  session?: SessionState,
+): PowerNullifySimultaneousUseResult {
+  validateSimultaneousRequest(request);
+  getValidatedNullifyEffect({
+    use: request.use,
+    targetEffect: request.targets[0],
+    counterModifiers: request.counterModifiers,
+    targetModifiers: request.targetModifiers,
+  });
+  if (
+    !hasPowerModifier(
+      request.use.power,
+      request.use.rule.effectId,
+      "simultaneo",
+    )
+  ) {
+    throw new Error(
+      "power nullify simultaneous requires simultaneous modifier",
+    );
+  }
+
+  for (const target of request.targets) {
+    assertTargetCanBeNullified({
+      use: request.use,
+      targetEffect: target,
+      counterModifiers: request.counterModifiers,
+      targetModifiers: request.targetModifiers,
+    });
+  }
+
+  const attack = executePowerAttack(encounter, request.use, rollD20, session);
+  if (attack.execution.resolution.outcome === "miss") {
+    return {
+      request,
+      attack,
+      targets: [],
+      outcome: "miss",
+    };
+  }
+
+  const targets = request.targets.map((target) => {
+    const targetResistance = getTargetResistance(target);
+    const counter = resolveOpposedCheck(
+      createCounterRequest(
+        {
+          use: request.use,
+          targetEffect: target,
+          counterModifiers: request.counterModifiers,
+          targetModifiers: request.targetModifiers,
+        },
+        attack,
+        targetResistance,
+      ),
+      rollD20,
+    );
+
+    return {
+      target,
+      targetResistance,
+      counter,
+      outcome: counter.winner === "first" ? "nullified" : "not-nullified",
+    } satisfies PowerNullifySimultaneousTargetResult;
+  });
+
+  return {
+    request,
+    attack,
+    targets,
+    outcome: "resolved",
   };
 }
 

@@ -12,6 +12,7 @@ export type {
 export {
   executePowerNullify,
   executePowerNullifyRetry,
+  executePowerNullifySimultaneous,
 } from "./domain/execute-power-nullify";
 export type {
   PowerNullifyOutcome,
@@ -21,6 +22,10 @@ export type {
   PowerNullifyUseResult,
   PowerNullifyRetryRequest,
   PowerNullifyRetryResult,
+  PowerNullifySimultaneousUseRequest,
+  PowerNullifySimultaneousUseResult,
+  PowerNullifySimultaneousTargetOutcome,
+  PowerNullifySimultaneousTargetResult,
 } from "./domain/execute-power-nullify";
 export {
   getMultiattackResistanceBonus,
