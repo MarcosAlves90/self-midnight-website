@@ -39,7 +39,7 @@ const request: HeroPointRecoveryRequest = {
 };
 
 describe("executeHeroPointRecovery", () => {
-  it.each(["tonto", "fatigado", "atordoado"])(
+  it.each(["tonto", "dazed", "fatigado", "fatigued", "atordoado", "stunned"])(
     "removes the recoverable condition %s and spends one point",
     (conditionId) => {
       const session = sessionWithCondition(conditionId);
@@ -69,33 +69,48 @@ describe("executeHeroPointRecovery", () => {
     },
   );
 
-  it("downgrades exhausted to fatigued while preserving the instance payload", () => {
-    const session = sessionWithCondition("exausto");
+  it.each(["exausto", "exhausted"])(
+    "downgrades %s to fatigued while preserving the instance payload",
+    (conditionId) => {
+      const session = sessionWithCondition(conditionId);
 
-    const result = executeHeroPointRecovery(session, request);
+      const result = executeHeroPointRecovery(session, request);
 
-    expect(result.mode).toBe("downgraded");
-    expect(result.replacementCondition).toMatchObject({
-      id: "condition-1",
-      conditionId: "fatigado",
-      label: "Fatigado",
-      components: ["action"],
-      source: "power-1",
-      duration: { kind: "rounds", remaining: 2 },
-      stage: 2,
-    });
-    expect(result.session.participants["hero-1"].conditions).toEqual([
-      result.replacementCondition,
-    ]);
-    expect(result.session.participants["hero-1"].heroPoints).toBe(0);
-    expect(result.events[2]).toEqual({
-      type: "apply-condition",
-      condition: result.replacementCondition,
-    });
-    expect(session.participants["hero-1"].conditions[0].conditionId).toBe(
-      "exausto",
-    );
-  });
+      expect(result.mode).toBe("downgraded");
+      expect(result.replacementCondition).toMatchObject({
+        id: "condition-1",
+        conditionId: "fatigado",
+        label: "Fatigado",
+        components: ["action"],
+        source: "power-1",
+        duration: { kind: "rounds", remaining: 2 },
+        stage: 2,
+      });
+      expect(result.session.participants["hero-1"].conditions).toEqual([
+        result.replacementCondition,
+      ]);
+      expect(result.session.participants["hero-1"].heroPoints).toBe(0);
+      expect(result.events[2]).toEqual({
+        type: "apply-condition",
+        condition: result.replacementCondition,
+      });
+      expect(session.participants["hero-1"].conditions[0].conditionId).toBe(
+        conditionId,
+      );
+    },
+  );
+
+  it.each(["abatido", "staggered"])(
+    "does not treat composite condition %s as directly recoverable",
+    (conditionId) => {
+      const session = sessionWithCondition(conditionId);
+
+      expect(() => executeHeroPointRecovery(session, request)).toThrow(
+        "hero point recovery condition is not recoverable",
+      );
+      expect(session.participants["hero-1"].heroPoints).toBe(1);
+    },
+  );
 
   it("rejects a missing condition without spending a point", () => {
     const session = sessionWithCondition("tonto");
@@ -132,9 +147,11 @@ describe("executeHeroPointRecovery", () => {
 
   it("normalizes a legacy participant without mutating it", () => {
     const session = sessionWithCondition("tonto");
-    delete (session.participants["hero-1"] as Partial<
-      SessionState["participants"][string]
-    >).heroPoints;
+    delete (
+      session.participants["hero-1"] as Partial<
+        SessionState["participants"][string]
+      >
+    ).heroPoints;
 
     const result = executeHeroPointRecovery(session, request);
 

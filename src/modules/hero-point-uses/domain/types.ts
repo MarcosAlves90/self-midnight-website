@@ -1,4 +1,8 @@
-import type { D20Roller, ResolutionResult, RerollCheckResolution } from "../../check-resolution";
+import type {
+  D20Roller,
+  ResolutionResult,
+  RerollCheckResolution,
+} from "../../check-resolution";
 import type {
   ConditionInstance,
   SessionEvent,
@@ -20,9 +24,13 @@ export interface HeroPointRerollResult {
 
 export type HeroPointRecoverableConditionId =
   | "tonto"
+  | "dazed"
   | "fatigado"
+  | "fatigued"
   | "atordoado"
-  | "exausto";
+  | "stunned"
+  | "exausto"
+  | "exhausted";
 
 export interface HeroPointRecoveryRequest {
   participantId: string;

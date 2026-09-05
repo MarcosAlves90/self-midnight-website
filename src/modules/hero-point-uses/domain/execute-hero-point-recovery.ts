@@ -10,15 +10,13 @@ import type {
   HeroPointRecoveryResult,
 } from "./types";
 
-const DIRECTLY_RECOVERABLE_CONDITIONS: readonly HeroPointRecoverableConditionId[] = [
-  "tonto",
-  "fatigado",
-  "atordoado",
-];
+const DIRECTLY_RECOVERABLE_CONDITIONS: readonly HeroPointRecoverableConditionId[] =
+  ["tonto", "dazed", "fatigado", "fatigued", "atordoado", "stunned"];
 
 const RECOVERABLE_CONDITIONS: readonly HeroPointRecoverableConditionId[] = [
   ...DIRECTLY_RECOVERABLE_CONDITIONS,
   "exausto",
+  "exhausted",
 ];
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -31,7 +29,10 @@ function validateSession(session: SessionState): void {
   if (typeof session !== "object" || session === null) {
     throw new Error("session state must be an object");
   }
-  if (typeof session.participants !== "object" || session.participants === null) {
+  if (
+    typeof session.participants !== "object" ||
+    session.participants === null
+  ) {
     throw new Error("session participants must be an object");
   }
 }
@@ -44,7 +45,9 @@ function validateRequest(request: HeroPointRecoveryRequest): void {
     !Object.prototype.hasOwnProperty.call(request, "participantId") ||
     !Object.prototype.hasOwnProperty.call(request, "conditionInstanceId")
   ) {
-    throw new Error("hero point recovery request fields must be own properties");
+    throw new Error(
+      "hero point recovery request fields must be own properties",
+    );
   }
   assertNonEmpty(
     request.participantId,
@@ -116,7 +119,10 @@ export function executeHeroPointRecovery(
   };
   const removed = applySessionEvent(spent.state, removeEvent);
 
-  if (recoveredCondition.conditionId !== "exausto") {
+  if (
+    recoveredCondition.conditionId !== "exausto" &&
+    recoveredCondition.conditionId !== "exhausted"
+  ) {
     return {
       request,
       mode: "removed",
