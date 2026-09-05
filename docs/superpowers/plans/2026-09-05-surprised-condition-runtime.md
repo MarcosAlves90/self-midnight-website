@@ -148,7 +148,7 @@ Record PDF pages, code evidence, RED/GREEN counts, exact limits, reviewer
 result, commit hashes and the remote branch state. Link the new note from all
 listed vault indexes and keep the next slice evidence-based.
 
-- [ ] **Step 3: Commit final documents and publish**
+- [x] **Step 3: Commit final documents and publish**
 
 Commit the final in-repository plan/spec state, push `release/general`, verify
 that `origin/release/general` matches HEAD and that `origin/main` is unchanged.
