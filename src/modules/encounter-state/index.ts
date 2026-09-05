@@ -51,6 +51,11 @@ export type {
 } from "./domain/reaction-dispatch-lease";
 export { projectReactionDispatchAudit } from "./domain/reaction-dispatch-audit";
 export type { ReactionDispatchAuditEntry } from "./domain/reaction-dispatch-audit";
+export { diffReactionDispatchAudit } from "./domain/reaction-dispatch-audit-diff";
+export type {
+  ReactionDispatchAuditChange,
+  ReactionDispatchAuditChangeKind,
+} from "./domain/reaction-dispatch-audit-diff";
 export type {
   EncounterReactionTriggerCatalog,
   EncounterReactionTriggerDefinition,
