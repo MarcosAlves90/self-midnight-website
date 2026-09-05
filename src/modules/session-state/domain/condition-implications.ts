@@ -11,6 +11,8 @@ export const DEFENSELESS_CONDITION_IDS = ["indefeso", "defenseless"] as const;
 
 export const VULNERABLE_CONDITION_IDS = ["vulneravel", "vulnerable"] as const;
 
+export const DISABLED_CONDITION_IDS = ["disabled"] as const;
+
 export const BOUND_CONDITION_IDS = ["bound"] as const;
 
 export const PRONE_CONDITION_IDS = ["caido", "prone"] as const;
@@ -77,6 +79,15 @@ export function isVulnerableCondition(conditionId: unknown): boolean {
     typeof conditionId === "string" &&
     VULNERABLE_CONDITION_IDS.includes(
       conditionId as (typeof VULNERABLE_CONDITION_IDS)[number],
+    )
+  );
+}
+
+export function isDisabledCondition(conditionId: unknown): boolean {
+  return (
+    typeof conditionId === "string" &&
+    DISABLED_CONDITION_IDS.includes(
+      conditionId as (typeof DISABLED_CONDITION_IDS)[number],
     )
   );
 }

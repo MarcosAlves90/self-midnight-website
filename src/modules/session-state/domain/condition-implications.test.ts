@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   BOUND_CONDITION_IDS,
   DEFENSELESS_CONDITION_IDS,
+  DISABLED_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
   IMPAIRED_CONDITION_IDS,
   PRONE_CONDITION_IDS,
@@ -12,6 +13,7 @@ import {
   VULNERABLE_CONDITION_IDS,
   isBoundCondition,
   isDefenselessCondition,
+  isDisabledCondition,
   isIncapacitatingCondition,
   isImpairedCondition,
   isProneCondition,
@@ -49,6 +51,28 @@ describe("active defense condition predicates", () => {
       expect(isVulnerableCondition(conditionId)).toBe(false);
     },
   );
+});
+
+describe("disabled condition predicate", () => {
+  it.each(DISABLED_CONDITION_IDS)(
+    "recognizes the serialized disabled condition id %s",
+    (conditionId) => {
+      expect(isDisabledCondition(conditionId)).toBe(true);
+    },
+  );
+
+  it.each([
+    "impaired",
+    "bound",
+    "debilitated",
+    "attack-disabled",
+    "",
+    null,
+    3,
+    undefined,
+  ])("rejects unrelated disabled condition id %s", (conditionId) => {
+    expect(isDisabledCondition(conditionId)).toBe(false);
+  });
 });
 
 describe("restrained condition predicate", () => {

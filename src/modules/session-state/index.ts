@@ -16,6 +16,7 @@ export { getSessionAwareness } from "./domain/session-awareness";
 export {
   BOUND_CONDITION_IDS,
   DEFENSELESS_CONDITION_IDS,
+  DISABLED_CONDITION_IDS,
   HINDERED_CONDITION_IDS,
   IMMOBILE_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
@@ -26,6 +27,7 @@ export {
   UNAWARE_CONDITION_IDS,
   VULNERABLE_CONDITION_IDS,
   isDefenselessCondition,
+  isDisabledCondition,
   isHinderedCondition,
   isBoundCondition,
   isImmobileCondition,

@@ -14,6 +14,7 @@ import { getSessionAwareness, wakeSessionParticipant } from ".";
 import {
   BOUND_CONDITION_IDS,
   DEFENSELESS_CONDITION_IDS,
+  DISABLED_CONDITION_IDS,
   HINDERED_CONDITION_IDS,
   IMMOBILE_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
@@ -26,6 +27,7 @@ import {
   getSessionMovementRestriction,
   isBoundCondition,
   isDefenselessCondition,
+  isDisabledCondition,
   isHinderedCondition,
   isImmobileCondition,
   isIncapacitatingCondition,
@@ -79,6 +81,12 @@ describe("session state public barrel", () => {
     expect(isVulnerableCondition).toBeTypeOf("function");
     expect(isVulnerableCondition("vulneravel")).toBe(true);
     expect(isVulnerableCondition("vulnerable")).toBe(true);
+  });
+
+  it("exposes the Disabled condition catalog and predicate", () => {
+    expect(DISABLED_CONDITION_IDS).toEqual(["disabled"]);
+    expect(isDisabledCondition).toBeTypeOf("function");
+    expect(isDisabledCondition("disabled")).toBe(true);
   });
 
   it("exposes the Bound condition catalog and predicate", () => {

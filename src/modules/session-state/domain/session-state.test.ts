@@ -257,6 +257,70 @@ describe("session state", () => {
     },
   );
 
+  it.each(["pericia", "ataque", "salvamento", "defesa"] as const)(
+    "projects generic Disabled as a -5 modifier for %s checks",
+    (kind) => {
+      const state = applySessionEvent(createSessionState(), {
+        type: "apply-condition",
+        condition: {
+          id: "disabled-1",
+          participantId: "hero-1",
+          conditionId: "disabled",
+          label: "Disabled",
+          components: ["check"],
+        },
+      }).state;
+
+      expect(collectTemporaryModifiers(state, "hero-1", kind)).toEqual([
+        { label: "Disabled", value: -5 },
+      ]);
+    },
+  );
+
+  it.each(["disabled-first", "impaired-first"] as const)(
+    "uses Disabled precedence over generic Impaired regardless of order (%s)",
+    (order) => {
+      const conditionIds =
+        order === "disabled-first"
+          ? ["disabled", "impaired"]
+          : ["impaired", "disabled"];
+      let state = createSessionState();
+      for (const [index, conditionId] of conditionIds.entries()) {
+        state = applySessionEvent(state, {
+          type: "apply-condition",
+          condition: {
+            id: `${conditionId}-${index}`,
+            participantId: "hero-1",
+            conditionId,
+            label: conditionId,
+            components: ["check"],
+          },
+        }).state;
+      }
+
+      expect(collectTemporaryModifiers(state, "hero-1", "ataque")).toEqual([
+        { label: "disabled", value: -5 },
+      ]);
+    },
+  );
+
+  it("does not add condition modifiers when querying by temporary source", () => {
+    const state = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "disabled-1",
+        participantId: "hero-1",
+        conditionId: "disabled",
+        label: "Disabled",
+        components: ["check"],
+      },
+    }).state;
+
+    expect(
+      collectTemporaryModifiers(state, "hero-1", "ataque", "power-1"),
+    ).toEqual([]);
+  });
+
   it("keeps condition-derived penalties active when consuming one-shot modifiers", () => {
     let state = applySessionEvent(createSessionState(), {
       type: "apply-condition",
