@@ -16,8 +16,10 @@ usuário/sujeito permanece explícita; nenhum valor de ficha será inferido.
 - [x] 3. Validar resistência, miss, erros e regressão completa.
 - [x] 4. Atualizar SDD, Obsidian, typecheck, lint, build, Prettier e
       `git diff --check`.
-- [ ] 5. Fazer commit Conventional Commit e push para
-     `origin/release/general`.
+- [x] 5. Fazer commit Conventional Commit e push para
+      `origin/release/general`.
+
+Publicação: `46876b0`, publicada em `origin/release/general`.
 
 ## Limites
 
