@@ -15,6 +15,8 @@ export {
 export { getSessionActionRestriction } from "./domain/session-action-restriction";
 export { getSessionAwareness } from "./domain/session-awareness";
 export {
+  ATTACK_DISABLED_CONDITION_IDS,
+  ATTACK_IMPAIRED_CONDITION_IDS,
   BOUND_CONDITION_IDS,
   DAZED_CONDITION_IDS,
   DEFENSELESS_CONDITION_IDS,
@@ -34,6 +36,8 @@ export {
   VULNERABLE_CONDITION_IDS,
   isDefenselessCondition,
   isDazedCondition,
+  isAttackDisabledCondition,
+  isAttackImpairedCondition,
   isDisabledCondition,
   isExhaustedCondition,
   isFatiguedCondition,
@@ -50,6 +54,7 @@ export {
   isUnawareCondition,
   isVulnerableCondition,
 } from "./domain/condition-implications";
+export { collectSessionConditionModifiers } from "./domain/session-condition-modifiers";
 export { collectSessionAttackConditionModifiers } from "./domain/session-attack-modifiers";
 export { getSessionMovementRestriction } from "./domain/session-movement-restriction";
 export {

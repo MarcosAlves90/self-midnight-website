@@ -1,5 +1,6 @@
 import type { CheckModifier } from "../../check-resolution/domain/types";
 import { isProneCondition } from "./condition-implications";
+import { collectSessionConditionModifiers } from "./session-condition-modifiers";
 import type { SessionState } from "./types";
 
 export type SessionAttackRange = "close" | "ranged" | "other";
@@ -46,13 +47,21 @@ export function collectSessionAttackConditionModifiers(
 
   const attackerIsProne = hasProneCondition(session, request.attackerId);
   const targetIsProne = hasProneCondition(session, request.targetId);
+  const attackerConditionModifiers = collectSessionConditionModifiers(
+    session.participants[request.attackerId]?.conditions ?? [],
+    "ataque",
+  );
 
   if (request.range === "close") {
     return [
+      ...attackerConditionModifiers,
       ...(attackerIsProne ? [{ ...PRONE_ATTACKER_CLOSE_MODIFIER }] : []),
       ...(targetIsProne ? [{ ...PRONE_TARGET_CLOSE_MODIFIER }] : []),
     ];
   }
 
-  return targetIsProne ? [{ ...PRONE_TARGET_RANGED_MODIFIER }] : [];
+  return [
+    ...attackerConditionModifiers,
+    ...(targetIsProne ? [{ ...PRONE_TARGET_RANGED_MODIFIER }] : []),
+  ];
 }

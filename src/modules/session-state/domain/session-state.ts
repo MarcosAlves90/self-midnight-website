@@ -18,12 +18,11 @@ import type {
   CheckModifier,
 } from "../../check-resolution/domain/types";
 import {
-  isDisabledCondition,
   isExhaustedCondition,
   isFatiguedCondition,
   isIncapacitatingCondition,
-  isImpairedCondition,
 } from "./condition-implications";
+import { collectSessionConditionModifiers } from "./session-condition-modifiers";
 
 const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
   "reroll",
@@ -1430,19 +1429,10 @@ export function collectTemporaryModifiers(
     return temporaryModifiers;
   }
 
-  const hasGenericDisabled = participant.conditions.some((condition) =>
-    isDisabledCondition(condition.conditionId),
+  const conditionModifiers = collectSessionConditionModifiers(
+    participant.conditions,
+    kind,
   );
-  const conditionModifiers = participant.conditions
-    .filter(
-      (condition) =>
-        isDisabledCondition(condition.conditionId) ||
-        (!hasGenericDisabled && isImpairedCondition(condition.conditionId)),
-    )
-    .map(({ label, conditionId }) => ({
-      label,
-      value: isDisabledCondition(conditionId) ? -5 : -2,
-    }));
 
   return [...temporaryModifiers, ...conditionModifiers];
 }

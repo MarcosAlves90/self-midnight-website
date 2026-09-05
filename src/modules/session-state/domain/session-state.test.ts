@@ -278,6 +278,30 @@ describe("session state", () => {
     },
   );
 
+  it("projects attack-specific conditions only into attack checks", () => {
+    let state = createSessionState();
+    for (const [id, conditionId, label] of [
+      ["attack-impaired-1", "attack-impaired", "Attack Impaired"],
+      ["attack-disabled-1", "attack-disabled", "Attack Disabled"],
+    ] as const) {
+      state = applySessionEvent(state, {
+        type: "apply-condition",
+        condition: {
+          id,
+          participantId: "hero-1",
+          conditionId,
+          label,
+          components: ["check"],
+        },
+      }).state;
+    }
+
+    expect(collectTemporaryModifiers(state, "hero-1", "ataque")).toEqual([
+      { label: "Attack Disabled", value: -5 },
+    ]);
+    expect(collectTemporaryModifiers(state, "hero-1", "pericia")).toEqual([]);
+  });
+
   it.each(["exausto", "exhausted"] as const)(
     "projects %s as the Impaired part of Exhausted",
     (conditionId) => {

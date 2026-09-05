@@ -4,7 +4,10 @@ import {
   advanceConditionDurations,
   advanceSessionDurations,
   advanceSessionTurnDurations,
+  ATTACK_DISABLED_CONDITION_IDS,
+  ATTACK_IMPAIRED_CONDITION_IDS,
   applySessionEvent,
+  collectSessionConditionModifiers,
   collectTemporaryModifiers,
   createSessionState,
   endSessionScene,
@@ -35,6 +38,8 @@ import {
   isDazedCondition,
   isDefenselessCondition,
   isDisabledCondition,
+  isAttackDisabledCondition,
+  isAttackImpairedCondition,
   isExhaustedCondition,
   isFatiguedCondition,
   isHinderedCondition,
@@ -116,6 +121,16 @@ describe("session state public barrel", () => {
     expect(DISABLED_CONDITION_IDS).toEqual(["disabled"]);
     expect(isDisabledCondition).toBeTypeOf("function");
     expect(isDisabledCondition("disabled")).toBe(true);
+  });
+
+  it("exposes the attack-specific condition catalogs and predicates", () => {
+    expect(ATTACK_DISABLED_CONDITION_IDS).toEqual(["attack-disabled"]);
+    expect(isAttackDisabledCondition).toBeTypeOf("function");
+    expect(isAttackDisabledCondition("attack-disabled")).toBe(true);
+    expect(ATTACK_IMPAIRED_CONDITION_IDS).toEqual(["attack-impaired"]);
+    expect(isAttackImpairedCondition).toBeTypeOf("function");
+    expect(isAttackImpairedCondition("attack-impaired")).toBe(true);
+    expect(collectSessionConditionModifiers).toBeTypeOf("function");
   });
 
   it("exposes explicit fatigue recovery through the public barrel", () => {

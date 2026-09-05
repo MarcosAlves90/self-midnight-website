@@ -314,6 +314,43 @@ describe("power attack use", () => {
     expect(session).toEqual(before);
   });
 
+  it("projects the attacker's specific condition without leaking the target condition", () => {
+    let session = createSessionState();
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "attack-impaired-1",
+        participantId: "hero-1",
+        conditionId: "attack-impaired",
+        label: "Attack Impaired",
+        components: ["check"],
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "attack-disabled-1",
+        participantId: "villain-1",
+        conditionId: "attack-disabled",
+        label: "Attack Disabled",
+        components: ["check"],
+      },
+    }).state;
+    const before = structuredClone(session);
+
+    const result = executePowerAttack(
+      createStartedEncounter(),
+      useRequest({ modifiers: [] }),
+      () => 15,
+      session,
+    );
+
+    expect(result.execution.resolution.check.request.modifiers).toEqual([
+      { label: "Attack Impaired", value: -2 },
+    ]);
+    expect(session).toEqual(before);
+  });
+
   it("projects ranged vulnerability against a prone target", () => {
     let session = createSessionState();
     session = applySessionEvent(session, {

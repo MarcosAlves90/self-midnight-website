@@ -34,6 +34,24 @@ function proneSession(): ReturnType<typeof createSessionState> {
   return state;
 }
 
+function applyCondition(
+  state: ReturnType<typeof createSessionState>,
+  participantId: string,
+  conditionId: string,
+  label = conditionId,
+): ReturnType<typeof createSessionState> {
+  return applySessionEvent(state, {
+    type: "apply-condition",
+    condition: {
+      id: `${participantId}-${conditionId}`,
+      participantId,
+      conditionId,
+      label,
+      components: ["check"],
+    },
+  }).state;
+}
+
 function request(
   overrides: Partial<SessionAttackModifierRequest> = {},
 ): SessionAttackModifierRequest {
@@ -94,5 +112,45 @@ describe("session prone attack modifiers", () => {
       ),
     ).toEqual([{ label: "Alvo caído: ataque à distância", value: -5 }]);
     expect(session).toEqual(before);
+  });
+
+  it("projects only the attacker's Attack Impaired condition", () => {
+    let session = createSessionState();
+    session = applyCondition(
+      session,
+      "hero-1",
+      "attack-impaired",
+      "Attack Impaired",
+    );
+    session = applyCondition(
+      session,
+      "villain-1",
+      "attack-disabled",
+      "Attack Disabled",
+    );
+
+    expect(collectSessionAttackConditionModifiers(session, request())).toEqual([
+      { label: "Attack Impaired", value: -2 },
+    ]);
+  });
+
+  it("uses Attack Disabled precedence over Attack Impaired", () => {
+    let session = createSessionState();
+    session = applyCondition(
+      session,
+      "hero-1",
+      "attack-impaired",
+      "Attack Impaired",
+    );
+    session = applyCondition(
+      session,
+      "hero-1",
+      "attack-disabled",
+      "Attack Disabled",
+    );
+
+    expect(collectSessionAttackConditionModifiers(session, request())).toEqual([
+      { label: "Attack Disabled", value: -5 },
+    ]);
   });
 });

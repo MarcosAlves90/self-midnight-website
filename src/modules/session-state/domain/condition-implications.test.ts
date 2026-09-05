@@ -5,6 +5,8 @@ import {
   DAZED_CONDITION_IDS,
   DEFENSELESS_CONDITION_IDS,
   DISABLED_CONDITION_IDS,
+  ATTACK_DISABLED_CONDITION_IDS,
+  ATTACK_IMPAIRED_CONDITION_IDS,
   EXHAUSTED_CONDITION_IDS,
   FATIGUED_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
@@ -20,6 +22,8 @@ import {
   isDazedCondition,
   isDefenselessCondition,
   isDisabledCondition,
+  isAttackDisabledCondition,
+  isAttackImpairedCondition,
   isExhaustedCondition,
   isFatiguedCondition,
   isIncapacitatingCondition,
@@ -122,6 +126,38 @@ describe("disabled condition predicate", () => {
     undefined,
   ])("rejects unrelated disabled condition id %s", (conditionId) => {
     expect(isDisabledCondition(conditionId)).toBe(false);
+  });
+});
+
+describe("attack-specific condition predicates", () => {
+  it.each(ATTACK_DISABLED_CONDITION_IDS)(
+    "recognizes the serialized attack disabled condition id %s",
+    (conditionId) => {
+      expect(isAttackDisabledCondition(conditionId)).toBe(true);
+      expect(isDisabledCondition(conditionId)).toBe(false);
+    },
+  );
+
+  it.each(ATTACK_IMPAIRED_CONDITION_IDS)(
+    "recognizes the serialized attack impaired condition id %s",
+    (conditionId) => {
+      expect(isAttackImpairedCondition(conditionId)).toBe(true);
+      expect(isImpairedCondition(conditionId)).toBe(false);
+    },
+  );
+
+  it.each([
+    "impaired",
+    "disabled",
+    "fighting-impaired",
+    "perception-disabled",
+    "",
+    null,
+    3,
+    undefined,
+  ])("rejects unrelated attack-specific condition id %s", (conditionId) => {
+    expect(isAttackDisabledCondition(conditionId)).toBe(false);
+    expect(isAttackImpairedCondition(conditionId)).toBe(false);
   });
 });
 
