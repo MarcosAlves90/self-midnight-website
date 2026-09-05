@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   HINDERED_CONDITION_IDS,
   IMMOBILE_CONDITION_IDS,
+  RESTRAINED_CONDITION_IDS,
   isHinderedCondition,
   isImmobileCondition,
 } from "./condition-implications";
@@ -39,6 +40,24 @@ describe("session movement restriction", () => {
     expect(isImmobileCondition(id)).toBe(true);
     expect(
       getSessionMovementRestriction(sessionWithConditions([id]), "hero-1"),
+    ).toBe("immobile");
+  });
+
+  it.each(RESTRAINED_CONDITION_IDS)(
+    "projects Restrained source %s as Hindered",
+    (id) => {
+      expect(
+        getSessionMovementRestriction(sessionWithConditions([id]), "hero-1"),
+      ).toBe("hindered");
+    },
+  );
+
+  it("lets an explicit Immobile implication supersede Restrained", () => {
+    expect(
+      getSessionMovementRestriction(
+        sessionWithConditions(["restrained", "immobile"]),
+        "hero-1",
+      ),
     ).toBe("immobile");
   });
 

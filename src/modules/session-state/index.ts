@@ -20,6 +20,7 @@ export {
   INCAPACITATING_CONDITION_IDS,
   IMPAIRED_CONDITION_IDS,
   PRONE_CONDITION_IDS,
+  RESTRAINED_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
   UNAWARE_CONDITION_IDS,
   isHinderedCondition,
@@ -28,6 +29,7 @@ export {
   isIncapacitatingCondition,
   isImpairedCondition,
   isProneCondition,
+  isRestrainedCondition,
   isSurprisedCondition,
   isUnawareCondition,
 } from "./domain/condition-implications";

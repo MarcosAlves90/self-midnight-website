@@ -13,6 +13,8 @@ export const PRONE_CONDITION_IDS = ["caido", "prone"] as const;
 
 export const UNAWARE_CONDITION_IDS = ["unaware"] as const;
 
+export const RESTRAINED_CONDITION_IDS = ["restrained"] as const;
+
 export const IMPAIRED_CONDITION_IDS = [
   "impaired",
   ...BOUND_CONDITION_IDS,
@@ -26,6 +28,7 @@ export const HINDERED_CONDITION_IDS = [
   "exausto",
   "exhausted",
   ...PRONE_CONDITION_IDS,
+  ...RESTRAINED_CONDITION_IDS,
   "abatido",
   "staggered",
 ] as const;
@@ -88,6 +91,15 @@ export function isUnawareCondition(conditionId: unknown): boolean {
     typeof conditionId === "string" &&
     UNAWARE_CONDITION_IDS.includes(
       conditionId as (typeof UNAWARE_CONDITION_IDS)[number],
+    )
+  );
+}
+
+export function isRestrainedCondition(conditionId: unknown): boolean {
+  return (
+    typeof conditionId === "string" &&
+    RESTRAINED_CONDITION_IDS.includes(
+      conditionId as (typeof RESTRAINED_CONDITION_IDS)[number],
     )
   );
 }

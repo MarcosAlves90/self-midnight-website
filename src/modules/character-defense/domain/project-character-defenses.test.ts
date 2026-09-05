@@ -128,7 +128,7 @@ describe("projectCharacterDefenses", () => {
     });
   });
 
-  it.each(["vulneravel", "surpreso", "surprised"] as const)(
+  it.each(["vulneravel", "surpreso", "surprised", "restrained"] as const)(
     "halves active defenses for %s participants and rounds up",
     (conditionId) => {
       const session = applySessionEvent(createSessionState(), {

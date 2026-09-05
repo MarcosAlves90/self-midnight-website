@@ -17,6 +17,7 @@ import {
   IMMOBILE_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
   PRONE_CONDITION_IDS,
+  RESTRAINED_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
   UNAWARE_CONDITION_IDS,
   collectSessionAttackConditionModifiers,
@@ -27,6 +28,7 @@ import {
   isIncapacitatingCondition,
   isSurprisedCondition,
   isProneCondition,
+  isRestrainedCondition,
   isUnawareCondition,
 } from ".";
 import type {
@@ -83,6 +85,12 @@ describe("session state public barrel", () => {
     expect(UNAWARE_CONDITION_IDS).toEqual(["unaware"]);
     expect(isUnawareCondition).toBeTypeOf("function");
     expect(isUnawareCondition("unaware")).toBe(true);
+  });
+
+  it("exposes the Restrained condition catalog and predicate", () => {
+    expect(RESTRAINED_CONDITION_IDS).toEqual(["restrained"]);
+    expect(isRestrainedCondition).toBeTypeOf("function");
+    expect(isRestrainedCondition("restrained")).toBe(true);
   });
 
   it("exposes the domain functions and public types", () => {

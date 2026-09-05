@@ -5,15 +5,39 @@ import {
   INCAPACITATING_CONDITION_IDS,
   IMPAIRED_CONDITION_IDS,
   PRONE_CONDITION_IDS,
+  RESTRAINED_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
   UNAWARE_CONDITION_IDS,
   isBoundCondition,
   isIncapacitatingCondition,
   isImpairedCondition,
   isProneCondition,
+  isRestrainedCondition,
   isSurprisedCondition,
   isUnawareCondition,
 } from "./condition-implications";
+
+describe("restrained condition predicate", () => {
+  it.each(RESTRAINED_CONDITION_IDS)(
+    "recognizes the serialized condition id %s",
+    (conditionId) => {
+      expect(isRestrainedCondition(conditionId)).toBe(true);
+    },
+  );
+
+  it.each([
+    "hindered",
+    "impedido",
+    "restrito",
+    "immobile",
+    "",
+    null,
+    3,
+    undefined,
+  ])("rejects unrelated condition id %s", (conditionId) => {
+    expect(isRestrainedCondition(conditionId)).toBe(false);
+  });
+});
 
 describe("unaware condition predicate", () => {
   it.each(UNAWARE_CONDITION_IDS)(
