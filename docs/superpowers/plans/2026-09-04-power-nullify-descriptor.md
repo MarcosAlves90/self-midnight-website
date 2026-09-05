@@ -24,7 +24,7 @@ persistido.
 - [x] 5. Rodar testes focados e a regressão dos executores envolvidos.
 - [x] 6. Atualizar exports, SDD, Obsidian, typecheck, lint, build, Prettier e
      `git diff --check`.
-- [ ] 7. Fazer commit Conventional Commit e push para
+- [x] 7. Fazer commit Conventional Commit e push para
      `origin/release/general`.
 
 ## Limites
