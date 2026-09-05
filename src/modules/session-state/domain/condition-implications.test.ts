@@ -4,6 +4,8 @@ import {
   BOUND_CONDITION_IDS,
   DEFENSELESS_CONDITION_IDS,
   DISABLED_CONDITION_IDS,
+  EXHAUSTED_CONDITION_IDS,
+  FATIGUED_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
   IMPAIRED_CONDITION_IDS,
   PRONE_CONDITION_IDS,
@@ -14,6 +16,8 @@ import {
   isBoundCondition,
   isDefenselessCondition,
   isDisabledCondition,
+  isExhaustedCondition,
+  isFatiguedCondition,
   isIncapacitatingCondition,
   isImpairedCondition,
   isProneCondition,
@@ -73,6 +77,30 @@ describe("disabled condition predicate", () => {
   ])("rejects unrelated disabled condition id %s", (conditionId) => {
     expect(isDisabledCondition(conditionId)).toBe(false);
   });
+});
+
+describe("fatigue condition predicates", () => {
+  it.each(FATIGUED_CONDITION_IDS)(
+    "recognizes the serialized fatigued condition id %s",
+    (conditionId) => {
+      expect(isFatiguedCondition(conditionId)).toBe(true);
+    },
+  );
+
+  it.each(EXHAUSTED_CONDITION_IDS)(
+    "recognizes the serialized exhausted condition id %s",
+    (conditionId) => {
+      expect(isExhaustedCondition(conditionId)).toBe(true);
+    },
+  );
+
+  it.each(["impaired", "hindered", "disabled", "", null, 3, undefined])(
+    "rejects unrelated fatigue condition id %s",
+    (conditionId) => {
+      expect(isFatiguedCondition(conditionId)).toBe(false);
+      expect(isExhaustedCondition(conditionId)).toBe(false);
+    },
+  );
 });
 
 describe("restrained condition predicate", () => {

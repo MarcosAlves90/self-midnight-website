@@ -277,13 +277,33 @@ describe("session state", () => {
     },
   );
 
+  it.each(["exausto", "exhausted"] as const)(
+    "projects %s as the Impaired part of Exhausted",
+    (conditionId) => {
+      const state = applySessionEvent(createSessionState(), {
+        type: "apply-condition",
+        condition: {
+          id: `${conditionId}-1`,
+          participantId: "hero-1",
+          conditionId,
+          label: conditionId,
+          components: ["check", "movement"],
+        },
+      }).state;
+
+      expect(collectTemporaryModifiers(state, "hero-1", "ataque")).toEqual([
+        { label: conditionId, value: -2 },
+      ]);
+    },
+  );
+
   it.each(["disabled-first", "impaired-first"] as const)(
     "uses Disabled precedence over generic Impaired regardless of order (%s)",
     (order) => {
       const conditionIds =
         order === "disabled-first"
-          ? ["disabled", "impaired"]
-          : ["impaired", "disabled"];
+          ? ["disabled", "exhausted"]
+          : ["exhausted", "disabled"];
       let state = createSessionState();
       for (const [index, conditionId] of conditionIds.entries()) {
         state = applySessionEvent(state, {

@@ -13,6 +13,10 @@ export const VULNERABLE_CONDITION_IDS = ["vulneravel", "vulnerable"] as const;
 
 export const DISABLED_CONDITION_IDS = ["disabled"] as const;
 
+export const FATIGUED_CONDITION_IDS = ["fatigado", "fatigued"] as const;
+
+export const EXHAUSTED_CONDITION_IDS = ["exausto", "exhausted"] as const;
+
 export const BOUND_CONDITION_IDS = ["bound"] as const;
 
 export const PRONE_CONDITION_IDS = ["caido", "prone"] as const;
@@ -23,16 +27,15 @@ export const RESTRAINED_CONDITION_IDS = ["restrained"] as const;
 
 export const IMPAIRED_CONDITION_IDS = [
   "impaired",
+  ...EXHAUSTED_CONDITION_IDS,
   ...BOUND_CONDITION_IDS,
 ] as const;
 
 export const HINDERED_CONDITION_IDS = [
   "impedido",
   "hindered",
-  "fatigado",
-  "fatigued",
-  "exausto",
-  "exhausted",
+  ...FATIGUED_CONDITION_IDS,
+  ...EXHAUSTED_CONDITION_IDS,
   ...PRONE_CONDITION_IDS,
   ...RESTRAINED_CONDITION_IDS,
   "abatido",
@@ -88,6 +91,24 @@ export function isDisabledCondition(conditionId: unknown): boolean {
     typeof conditionId === "string" &&
     DISABLED_CONDITION_IDS.includes(
       conditionId as (typeof DISABLED_CONDITION_IDS)[number],
+    )
+  );
+}
+
+export function isFatiguedCondition(conditionId: unknown): boolean {
+  return (
+    typeof conditionId === "string" &&
+    FATIGUED_CONDITION_IDS.includes(
+      conditionId as (typeof FATIGUED_CONDITION_IDS)[number],
+    )
+  );
+}
+
+export function isExhaustedCondition(conditionId: unknown): boolean {
+  return (
+    typeof conditionId === "string" &&
+    EXHAUSTED_CONDITION_IDS.includes(
+      conditionId as (typeof EXHAUSTED_CONDITION_IDS)[number],
     )
   );
 }

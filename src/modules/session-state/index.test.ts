@@ -15,6 +15,8 @@ import {
   BOUND_CONDITION_IDS,
   DEFENSELESS_CONDITION_IDS,
   DISABLED_CONDITION_IDS,
+  EXHAUSTED_CONDITION_IDS,
+  FATIGUED_CONDITION_IDS,
   HINDERED_CONDITION_IDS,
   IMMOBILE_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
@@ -28,6 +30,8 @@ import {
   isBoundCondition,
   isDefenselessCondition,
   isDisabledCondition,
+  isExhaustedCondition,
+  isFatiguedCondition,
   isHinderedCondition,
   isImmobileCondition,
   isIncapacitatingCondition,
@@ -87,6 +91,15 @@ describe("session state public barrel", () => {
     expect(DISABLED_CONDITION_IDS).toEqual(["disabled"]);
     expect(isDisabledCondition).toBeTypeOf("function");
     expect(isDisabledCondition("disabled")).toBe(true);
+  });
+
+  it("exposes the fatigue condition catalogs and predicates", () => {
+    expect(FATIGUED_CONDITION_IDS).toEqual(["fatigado", "fatigued"]);
+    expect(isFatiguedCondition).toBeTypeOf("function");
+    expect(isFatiguedCondition("fatigued")).toBe(true);
+    expect(EXHAUSTED_CONDITION_IDS).toEqual(["exausto", "exhausted"]);
+    expect(isExhaustedCondition).toBeTypeOf("function");
+    expect(isExhaustedCondition("exhausted")).toBe(true);
   });
 
   it("exposes the Bound condition catalog and predicate", () => {
