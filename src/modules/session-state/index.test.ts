@@ -13,6 +13,7 @@ import {
 import { getSessionAwareness, wakeSessionParticipant } from ".";
 import {
   BOUND_CONDITION_IDS,
+  DEFENSELESS_CONDITION_IDS,
   HINDERED_CONDITION_IDS,
   IMMOBILE_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
@@ -20,9 +21,11 @@ import {
   RESTRAINED_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
   UNAWARE_CONDITION_IDS,
+  VULNERABLE_CONDITION_IDS,
   collectSessionAttackConditionModifiers,
   getSessionMovementRestriction,
   isBoundCondition,
+  isDefenselessCondition,
   isHinderedCondition,
   isImmobileCondition,
   isIncapacitatingCondition,
@@ -30,6 +33,7 @@ import {
   isProneCondition,
   isRestrainedCondition,
   isUnawareCondition,
+  isVulnerableCondition,
 } from ".";
 import type {
   CheckKind,
@@ -64,6 +68,17 @@ describe("session state public barrel", () => {
     expect(isSurprisedCondition).toBeTypeOf("function");
     expect(isSurprisedCondition("surpreso")).toBe(true);
     expect(isSurprisedCondition("surprised")).toBe(true);
+  });
+
+  it("exposes the active defense condition catalogs and predicates", () => {
+    expect(DEFENSELESS_CONDITION_IDS).toEqual(["indefeso", "defenseless"]);
+    expect(isDefenselessCondition).toBeTypeOf("function");
+    expect(isDefenselessCondition("indefeso")).toBe(true);
+    expect(isDefenselessCondition("defenseless")).toBe(true);
+    expect(VULNERABLE_CONDITION_IDS).toEqual(["vulneravel", "vulnerable"]);
+    expect(isVulnerableCondition).toBeTypeOf("function");
+    expect(isVulnerableCondition("vulneravel")).toBe(true);
+    expect(isVulnerableCondition("vulnerable")).toBe(true);
   });
 
   it("exposes the Bound condition catalog and predicate", () => {

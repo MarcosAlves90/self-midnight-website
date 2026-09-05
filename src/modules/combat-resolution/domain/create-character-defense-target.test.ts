@@ -103,31 +103,34 @@ describe("createCharacterDefenseTarget", () => {
     ).toMatchObject({ label: "Esquiva", value: 6, kind: "defesa" });
   });
 
-  it("projects active-defense conditions into attack targets", () => {
-    const session = applySessionEvent(createSessionState(), {
-      type: "apply-condition",
-      condition: {
-        id: "defenseless-1",
-        participantId: "villain-1",
-        conditionId: "indefeso",
-        label: "Indefeso",
-        components: ["defesa-ativa"],
-      },
-    }).state;
+  it.each(["indefeso", "defenseless"] as const)(
+    "projects %s into defenseless attack targets",
+    (conditionId) => {
+      const session = applySessionEvent(createSessionState(), {
+        type: "apply-condition",
+        condition: {
+          id: "defenseless-1",
+          participantId: "villain-1",
+          conditionId,
+          label: conditionId,
+          components: ["defesa-ativa"],
+        },
+      }).state;
 
-    expect(
-      createCharacterDefenseTarget({
-        ...request("esquiva"),
-        session,
-        participantId: "villain-1",
-      }),
-    ).toEqual({
-      label: "Esquiva",
-      value: 0,
-      kind: "defesa",
-      defenseless: true,
-    });
-  });
+      expect(
+        createCharacterDefenseTarget({
+          ...request("esquiva"),
+          session,
+          participantId: "villain-1",
+        }),
+      ).toEqual({
+        label: "Esquiva",
+        value: 0,
+        kind: "defesa",
+        defenseless: true,
+      });
+    },
+  );
 
   it("projects Asleep as a defenseless active-defense target", () => {
     const session = applySessionEvent(createSessionState(), {

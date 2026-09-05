@@ -2,20 +2,54 @@ import { describe, expect, it } from "vitest";
 
 import {
   BOUND_CONDITION_IDS,
+  DEFENSELESS_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
   IMPAIRED_CONDITION_IDS,
   PRONE_CONDITION_IDS,
   RESTRAINED_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
   UNAWARE_CONDITION_IDS,
+  VULNERABLE_CONDITION_IDS,
   isBoundCondition,
+  isDefenselessCondition,
   isIncapacitatingCondition,
   isImpairedCondition,
   isProneCondition,
   isRestrainedCondition,
   isSurprisedCondition,
   isUnawareCondition,
+  isVulnerableCondition,
 } from "./condition-implications";
+
+describe("active defense condition predicates", () => {
+  it.each(DEFENSELESS_CONDITION_IDS)(
+    "recognizes the serialized defenseless condition id %s",
+    (conditionId) => {
+      expect(isDefenselessCondition(conditionId)).toBe(true);
+    },
+  );
+
+  it.each(["vulneravel", "vulnerable", "surprised", "", null, 3, undefined])(
+    "rejects unrelated defenseless condition id %s",
+    (conditionId) => {
+      expect(isDefenselessCondition(conditionId)).toBe(false);
+    },
+  );
+
+  it.each(VULNERABLE_CONDITION_IDS)(
+    "recognizes the serialized vulnerable condition id %s",
+    (conditionId) => {
+      expect(isVulnerableCondition(conditionId)).toBe(true);
+    },
+  );
+
+  it.each(["indefeso", "defenseless", "", null, 3, undefined])(
+    "rejects unrelated vulnerable condition id %s",
+    (conditionId) => {
+      expect(isVulnerableCondition(conditionId)).toBe(false);
+    },
+  );
+});
 
 describe("restrained condition predicate", () => {
   it.each(RESTRAINED_CONDITION_IDS)(

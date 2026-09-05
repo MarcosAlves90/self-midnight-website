@@ -15,6 +15,7 @@ export { getSessionActionRestriction } from "./domain/session-action-restriction
 export { getSessionAwareness } from "./domain/session-awareness";
 export {
   BOUND_CONDITION_IDS,
+  DEFENSELESS_CONDITION_IDS,
   HINDERED_CONDITION_IDS,
   IMMOBILE_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
@@ -23,6 +24,8 @@ export {
   RESTRAINED_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
   UNAWARE_CONDITION_IDS,
+  VULNERABLE_CONDITION_IDS,
+  isDefenselessCondition,
   isHinderedCondition,
   isBoundCondition,
   isImmobileCondition,
@@ -32,6 +35,7 @@ export {
   isRestrainedCondition,
   isSurprisedCondition,
   isUnawareCondition,
+  isVulnerableCondition,
 } from "./domain/condition-implications";
 export { collectSessionAttackConditionModifiers } from "./domain/session-attack-modifiers";
 export { getSessionMovementRestriction } from "./domain/session-movement-restriction";

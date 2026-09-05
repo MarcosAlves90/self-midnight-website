@@ -7,6 +7,10 @@ export const INCAPACITATING_CONDITION_IDS = [
 
 export const SURPRISED_CONDITION_IDS = ["surpreso", "surprised"] as const;
 
+export const DEFENSELESS_CONDITION_IDS = ["indefeso", "defenseless"] as const;
+
+export const VULNERABLE_CONDITION_IDS = ["vulneravel", "vulnerable"] as const;
+
 export const BOUND_CONDITION_IDS = ["bound"] as const;
 
 export const PRONE_CONDITION_IDS = ["caido", "prone"] as const;
@@ -55,6 +59,24 @@ export function isSurprisedCondition(conditionId: unknown): boolean {
     typeof conditionId === "string" &&
     SURPRISED_CONDITION_IDS.includes(
       conditionId as (typeof SURPRISED_CONDITION_IDS)[number],
+    )
+  );
+}
+
+export function isDefenselessCondition(conditionId: unknown): boolean {
+  return (
+    typeof conditionId === "string" &&
+    DEFENSELESS_CONDITION_IDS.includes(
+      conditionId as (typeof DEFENSELESS_CONDITION_IDS)[number],
+    )
+  );
+}
+
+export function isVulnerableCondition(conditionId: unknown): boolean {
+  return (
+    typeof conditionId === "string" &&
+    VULNERABLE_CONDITION_IDS.includes(
+      conditionId as (typeof VULNERABLE_CONDITION_IDS)[number],
     )
   );
 }

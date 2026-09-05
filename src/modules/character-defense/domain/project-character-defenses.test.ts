@@ -128,7 +128,13 @@ describe("projectCharacterDefenses", () => {
     });
   });
 
-  it.each(["vulneravel", "surpreso", "surprised", "restrained"] as const)(
+  it.each([
+    "vulneravel",
+    "vulnerable",
+    "surpreso",
+    "surprised",
+    "restrained",
+  ] as const)(
     "halves active defenses for %s participants and rounds up",
     (conditionId) => {
       const session = applySessionEvent(createSessionState(), {
@@ -157,31 +163,34 @@ describe("projectCharacterDefenses", () => {
     },
   );
 
-  it("sets active defenses to zero while defenseless", () => {
-    const session = applySessionEvent(createSessionState(), {
-      type: "apply-condition",
-      condition: {
-        id: "defenseless-1",
+  it.each(["indefeso", "defenseless"] as const)(
+    "sets active defenses to zero while %s",
+    (conditionId) => {
+      const session = applySessionEvent(createSessionState(), {
+        type: "apply-condition",
+        condition: {
+          id: "defenseless-1",
+          participantId: "hero-1",
+          conditionId,
+          label: conditionId,
+          components: ["defesa-ativa"],
+        },
+      }).state;
+
+      const result = projectCharacterDefenses({
+        attributes,
+        defenses,
+        session,
         participantId: "hero-1",
-        conditionId: "indefeso",
-        label: "Indefeso",
-        components: ["defesa-ativa"],
-      },
-    }).state;
+      });
 
-    const result = projectCharacterDefenses({
-      attributes,
-      defenses,
-      session,
-      participantId: "hero-1",
-    });
-
-    expect(result.aparar.total).toBe(0);
-    expect(result.esquiva.total).toBe(0);
-    expect(result.fortitude.total).toBe(7);
-    expect(result.resistencia.total).toBe(8);
-    expect(result.vontade.total).toBe(5);
-  });
+      expect(result.aparar.total).toBe(0);
+      expect(result.esquiva.total).toBe(0);
+      expect(result.fortitude.total).toBe(7);
+      expect(result.resistencia.total).toBe(8);
+      expect(result.vontade.total).toBe(5);
+    },
+  );
 
   it("gives defenseless precedence over vulnerable regardless of condition order", () => {
     let session = createSessionState();
