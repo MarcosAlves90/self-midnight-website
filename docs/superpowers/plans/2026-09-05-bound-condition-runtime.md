@@ -78,7 +78,7 @@ git diff --check
 Registrar regra, evidência, escopo parcial, testes, limites, links e hashes
 reais de implementação/documentação. O status precisa refletir a etapa real.
 
-- [ ] **Step 3: Commit documental e push**
+- [x] **Step 3: Commit documental e push**
 
 ```bash
 git add docs/superpowers
