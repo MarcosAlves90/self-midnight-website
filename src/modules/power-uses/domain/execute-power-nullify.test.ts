@@ -143,6 +143,29 @@ const concentrationModifier: Modifier = {
   description: "Mantém o efeito de Nulificar ativo.",
 };
 
+const selectiveModifier: Modifier = {
+  id: "seletivo",
+  name: "Seletivo",
+  type: "extra",
+  costPerRank: 1,
+  appliesTo: ["nulificar"],
+  description: "Escolhe quais alvos de uma área são afetados.",
+};
+
+const selectiveAreaPower: Power = {
+  ...areaPower,
+  id: "nullify-selective-area-power-1",
+  modifiers: [
+    ...areaPower.modifiers,
+    {
+      id: "seletivo-1",
+      modifierId: selectiveModifier.id,
+      modifier: selectiveModifier,
+      appliesTo: ["nulificar"],
+    },
+  ],
+};
+
 const randomizePower: Power = {
   ...nullifyPower,
   id: "nullify-randomize-power-1",
@@ -346,6 +369,7 @@ function simultaneousRequest(
 function areaRequest(
   targets: PowerNullifyAreaUseRequest["targets"],
   power: Power = areaPower,
+  selectedTargetIds?: readonly string[],
 ): PowerNullifyAreaUseRequest {
   return {
     power,
@@ -355,6 +379,7 @@ function areaRequest(
     powerCheckModifiers: [],
     counterModifiers: [],
     targetModifiers: [],
+    ...(selectedTargetIds === undefined ? {} : { selectedTargetIds }),
   };
 }
 
@@ -1717,6 +1742,102 @@ describe("power nullify area", () => {
     });
     expect(result.targets[0]).not.toHaveProperty("concentration");
   });
+
+  it("requires an explicit selection when Selective is applied", () => {
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifyArea(
+        createStartedEncounter(),
+        areaRequest(targets.slice(0, 2), selectiveAreaPower),
+        roller,
+      ),
+    ).toThrow("power nullify area selective requires selected target ids");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("keeps selected targets and excludes the others without opposition", () => {
+    const roller = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1);
+
+    const result = executePowerNullifyArea(
+      createStartedEncounter(),
+      areaRequest(targets.slice(0, 2), selectiveAreaPower, ["villain-1"]),
+      roller,
+    );
+
+    expect(result.targets.map((target) => target.selected)).toEqual([
+      true,
+      false,
+    ]);
+    expect(result.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "not-selected",
+    ]);
+    expect(result.targets[1].targetResistance).toBeNull();
+    expect(result.targets[1].counter).toBeNull();
+    expect(roller).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps unaffected distinct when a selected target has no eligible effect", () => {
+    const result = executePowerNullifyArea(
+      createStartedEncounter(),
+      areaRequest(
+        [{ targetId: "villain-1" }, { ...targets[0], targetId: "villain-2" }],
+        selectiveAreaPower,
+        ["villain-1", "villain-2"],
+      ),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
+    );
+
+    expect(result.targets.map((target) => target.outcome)).toEqual([
+      "unaffected",
+      "nullified",
+    ]);
+  });
+
+  it("rejects a partial explicit selection without Selective", () => {
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifyArea(
+        createStartedEncounter(),
+        areaRequest(targets.slice(0, 2), areaPower, ["villain-1"]),
+        roller,
+      ),
+    ).toThrow("power nullify area selection requires selective modifier");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "duplicate selected ids",
+      ["villain-1", "villain-1"],
+      "power nullify area selected target ids must be unique",
+    ],
+    [
+      "an unknown selected id",
+      ["missing-1"],
+      "power nullify area selected target id must be in targets",
+    ],
+  ] as const)(
+    "rejects %s before rolling",
+    (_case, selectedTargetIds, message) => {
+      const roller = vi.fn(() => 20);
+
+      expect(() =>
+        executePowerNullifyArea(
+          createStartedEncounter(),
+          areaRequest(
+            targets.slice(0, 2),
+            selectiveAreaPower,
+            selectedTargetIds,
+          ),
+          roller,
+        ),
+      ).toThrow(message);
+      expect(roller).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     [

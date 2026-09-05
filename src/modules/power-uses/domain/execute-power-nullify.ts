@@ -175,6 +175,7 @@ export interface PowerNullifyAreaUseRequest {
   actorId: string;
   targets: readonly PowerNullifyAreaTarget[];
   rule: PowerNullifyAreaRule;
+  selectedTargetIds?: readonly string[];
   powerCheckModifiers?: readonly CheckModifier[];
   counterModifiers?: readonly CheckModifier[];
   targetModifiers?: readonly CheckModifier[];
@@ -190,12 +191,14 @@ export interface PowerNullifyAreaPowerCheck {
 
 export type PowerNullifyAreaTargetOutcome =
   | "unaffected"
+  | "not-selected"
   | "not-nullified"
   | "nullified"
   | "randomized";
 
 export interface PowerNullifyAreaTargetResult {
   target: PowerNullifyAreaTarget;
+  selected: boolean;
   targetResistance: number | null;
   targetResistanceKind: PowerNullifyTargetResistanceKind | null;
   counter: OpposedCheckResolution | null;
@@ -232,6 +235,7 @@ export const PRECISE_NULLIFY_MODIFIER_ID = "preciso-nulificar";
 export const SUSTAINED_NULLIFY_MODIFIER_ID = "sustentado-nulificar";
 export const RANDOMIZE_NULLIFY_MODIFIER_ID = "randomizar-nulificar";
 export const AREA_NULLIFY_MODIFIER_ID = "area";
+export const SELECTIVE_NULLIFY_MODIFIER_ID = "seletivo";
 const NULLIFY_REACTIVATION_BENEFIT = "nullify-reactivation" as const;
 
 function getNullifyResistance(
@@ -583,7 +587,9 @@ function createAreaTargetRequest(
   };
 }
 
-function validateAreaRequest(request: PowerNullifyAreaUseRequest): void {
+function validateAreaRequest(
+  request: PowerNullifyAreaUseRequest,
+): ReadonlySet<string> {
   if (typeof request !== "object" || request === null) {
     throw new Error("power nullify area request must be an object");
   }
@@ -622,6 +628,24 @@ function validateAreaRequest(request: PowerNullifyAreaUseRequest): void {
     request.powerCheckModifiers,
     "power nullify area power check modifiers",
   );
+  const selectedIds = new Set<string>();
+  if (request.selectedTargetIds !== undefined) {
+    if (!Array.isArray(request.selectedTargetIds)) {
+      throw new Error("power nullify area selected target ids must be a list");
+    }
+    for (const targetId of request.selectedTargetIds) {
+      assertNonEmpty(
+        targetId,
+        "power nullify area selected target ids must contain non-empty strings",
+      );
+      if (selectedIds.has(targetId)) {
+        throw new Error(
+          "power nullify area selected target ids must be unique",
+        );
+      }
+      selectedIds.add(targetId);
+    }
+  }
   validateModifiers(
     request.counterModifiers,
     "power nullify area counter modifiers",
@@ -686,6 +710,33 @@ function validateAreaRequest(request: PowerNullifyAreaUseRequest): void {
       );
     }
   }
+
+  const selective = hasPowerModifier(
+    request.power,
+    request.rule.effectId,
+    SELECTIVE_NULLIFY_MODIFIER_ID,
+  );
+  if (selective && request.selectedTargetIds === undefined) {
+    throw new Error(
+      "power nullify area selective requires selected target ids",
+    );
+  }
+  for (const targetId of selectedIds) {
+    if (!targetIds.has(targetId)) {
+      throw new Error(
+        "power nullify area selected target id must be in targets",
+      );
+    }
+  }
+  if (
+    !selective &&
+    request.selectedTargetIds !== undefined &&
+    selectedIds.size !== targetIds.size
+  ) {
+    throw new Error("power nullify area selection requires selective modifier");
+  }
+
+  return request.selectedTargetIds === undefined ? targetIds : selectedIds;
 }
 
 function validateRetryRequest(request: PowerNullifyRetryRequest): void {
@@ -1153,7 +1204,7 @@ export function executePowerNullifyArea(
   rollD20?: D20Roller,
   session?: SessionState,
 ): PowerNullifyAreaUseResult {
-  validateAreaRequest(request);
+  const selectedTargetIds = validateAreaRequest(request);
   const effect = getValidatedNullifyEffectForRule(
     request.power,
     request.rule.effectId,
@@ -1181,9 +1232,21 @@ export function executePowerNullifyArea(
   const powerCheck = resolveAreaPowerCheck(effect.rank, request, roller);
   const randomize = hasRandomizeModifier(request.power, request.rule.effectId);
   const targets = request.targets.map((target) => {
+    const selected = selectedTargetIds.has(target.targetId);
+    if (!selected) {
+      return {
+        target,
+        selected,
+        targetResistance: null,
+        targetResistanceKind: null,
+        counter: null,
+        outcome: "not-selected",
+      } satisfies PowerNullifyAreaTargetResult;
+    }
     if (target.targetEffect === undefined) {
       return {
         target,
+        selected,
         targetResistance: null,
         targetResistanceKind: null,
         counter: null,
@@ -1223,6 +1286,7 @@ export function executePowerNullifyArea(
 
     return {
       target,
+      selected,
       targetResistance: targetResistance.value,
       targetResistanceKind: targetResistance.kind,
       counter,

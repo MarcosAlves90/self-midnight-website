@@ -59,6 +59,7 @@ import {
   executePowerNullifySimultaneous,
   PRECISE_NULLIFY_MODIFIER_ID,
   AREA_NULLIFY_MODIFIER_ID,
+  SELECTIVE_NULLIFY_MODIFIER_ID,
   SUSTAINED_NULLIFY_MODIFIER_ID,
   RANDOMIZE_NULLIFY_MODIFIER_ID,
   executePowerUse,
@@ -107,6 +108,7 @@ function sessionForEncounter(): SessionState {
 describe("power-uses public API", () => {
   it("exposes the Nullify Area modifier id and execution", () => {
     expect(AREA_NULLIFY_MODIFIER_ID).toBe("area");
+    expect(SELECTIVE_NULLIFY_MODIFIER_ID).toBe("seletivo");
     expect(executePowerNullifyArea).toBeTypeOf("function");
   });
 
