@@ -1,5 +1,8 @@
 import { getWeakenedTraitPoints, type SessionState } from "../../session-state";
-import { isIncapacitatingCondition } from "../../session-state/domain/condition-implications";
+import {
+  isIncapacitatingCondition,
+  isSurprisedCondition,
+} from "../../session-state/domain/condition-implications";
 import { isAsleepCondition } from "../../session-state/domain/sleep-condition";
 import {
   CHARACTER_DEFENSE_IDS,
@@ -55,7 +58,13 @@ export function getActiveDefenseCondition(
   ) {
     return "indefeso";
   }
-  if (conditions.some((condition) => condition.conditionId === "vulneravel")) {
+  if (
+    conditions.some(
+      (condition) =>
+        condition.conditionId === "vulneravel" ||
+        isSurprisedCondition(condition.conditionId),
+    )
+  ) {
     return "vulneravel";
   }
   return "normal";

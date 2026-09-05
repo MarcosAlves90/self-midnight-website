@@ -128,31 +128,34 @@ describe("projectCharacterDefenses", () => {
     });
   });
 
-  it("halves active defenses for vulnerable participants and rounds up", () => {
-    const session = applySessionEvent(createSessionState(), {
-      type: "apply-condition",
-      condition: {
-        id: "vulnerable-1",
+  it.each(["vulneravel", "surpreso", "surprised"] as const)(
+    "halves active defenses for %s participants and rounds up",
+    (conditionId) => {
+      const session = applySessionEvent(createSessionState(), {
+        type: "apply-condition",
+        condition: {
+          id: `${conditionId}-1`,
+          participantId: "hero-1",
+          conditionId,
+          label: conditionId,
+          components: ["defesa-ativa"],
+        },
+      }).state;
+
+      const result = projectCharacterDefenses({
+        attributes,
+        defenses,
+        session,
         participantId: "hero-1",
-        conditionId: "vulneravel",
-        label: "Vulnerável",
-        components: ["defesa-ativa"],
-      },
-    }).state;
+      });
 
-    const result = projectCharacterDefenses({
-      attributes,
-      defenses,
-      session,
-      participantId: "hero-1",
-    });
-
-    expect(result.aparar.total).toBe(3);
-    expect(result.esquiva.total).toBe(3);
-    expect(result.fortitude.total).toBe(7);
-    expect(result.resistencia.total).toBe(8);
-    expect(result.vontade.total).toBe(5);
-  });
+      expect(result.aparar.total).toBe(3);
+      expect(result.esquiva.total).toBe(3);
+      expect(result.fortitude.total).toBe(7);
+      expect(result.resistencia.total).toBe(8);
+      expect(result.vontade.total).toBe(5);
+    },
+  );
 
   it("sets active defenses to zero while defenseless", () => {
     const session = applySessionEvent(createSessionState(), {
@@ -212,6 +215,69 @@ describe("projectCharacterDefenses", () => {
 
     expect(result.aparar.total).toBe(0);
     expect(result.esquiva.total).toBe(0);
+  });
+
+  it.each(["surpreso", "surprised"] as const)(
+    "gives defenseless precedence over %s",
+    (conditionId) => {
+      let session = createSessionState();
+      session = applySessionEvent(session, {
+        type: "apply-condition",
+        condition: {
+          id: `${conditionId}-1`,
+          participantId: "hero-1",
+          conditionId,
+          label: conditionId,
+          components: ["condition"],
+        },
+      }).state;
+      session = applySessionEvent(session, {
+        type: "apply-condition",
+        condition: {
+          id: "defenseless-1",
+          participantId: "hero-1",
+          conditionId: "indefeso",
+          label: "Indefeso",
+          components: ["defesa-ativa"],
+        },
+      }).state;
+
+      const result = projectCharacterDefenses({
+        attributes,
+        defenses,
+        session,
+        participantId: "hero-1",
+      });
+
+      expect(result.aparar.total).toBe(0);
+      expect(result.esquiva.total).toBe(0);
+    },
+  );
+
+  it("isolates Surprised defense consequences by participant", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "surprised-1",
+        participantId: "villain-1",
+        conditionId: "surprised",
+        label: "Surprised",
+        components: ["condition"],
+      },
+    }).state;
+
+    const result = projectCharacterDefenses({
+      attributes,
+      defenses,
+      session,
+      participantId: "hero-1",
+    });
+
+    expect(result.aparar.total).toBe(6);
+    expect(result.esquiva.total).toBe(6);
+    expect(result.fortitude.total).toBe(7);
+    expect(result.resistencia.total).toBe(8);
+    expect(result.vontade.total).toBe(5);
   });
 
   it("derives defenseless active defenses while Asleep", () => {

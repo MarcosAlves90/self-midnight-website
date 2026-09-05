@@ -129,4 +129,32 @@ describe("session action restriction", () => {
       ).toBe("stunned");
     },
   );
+
+  it.each(["surpreso", "surprised"] as const)(
+    "projects %s as the existing stunned action restriction",
+    (conditionId) => {
+      expect(
+        getSessionActionRestriction(
+          sessionWithCondition(conditionId, conditionId),
+          "hero-1",
+        ),
+      ).toBe("stunned");
+    },
+  );
+
+  it("keeps Surprised as the stronger restriction over Dazed", () => {
+    const dazed = sessionWithDazed();
+    const session = applySessionEvent(dazed, {
+      type: "apply-condition",
+      condition: {
+        id: "surprised-1",
+        participantId: "hero-1",
+        conditionId: "surprised",
+        label: "Surprised",
+        components: ["condition"],
+      },
+    }).state;
+
+    expect(getSessionActionRestriction(session, "hero-1")).toBe("stunned");
+  });
 });

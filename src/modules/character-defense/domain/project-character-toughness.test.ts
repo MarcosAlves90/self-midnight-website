@@ -111,6 +111,8 @@ describe("projectCharacterToughness", () => {
 
   it.each([
     "vulneravel",
+    "surpreso",
+    "surprised",
     "indefeso",
     "incapacitado",
     "moribundo",
