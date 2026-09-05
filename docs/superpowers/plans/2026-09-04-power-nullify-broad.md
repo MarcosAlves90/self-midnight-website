@@ -17,8 +17,11 @@ serializável para o descritor e os IDs aprovados.
 - [x] 3. Validar uso exato, Broad autorizado, rejeições e regressão completa.
 - [x] 4. Atualizar SDD, Obsidian, typecheck, lint, build, Prettier e
      `git diff --check`.
-- [ ] 5. Fazer commit Conventional Commit e push para
+- [x] 5. Fazer commit Conventional Commit e push para
      `origin/release/general`.
+
+**Publicação:** `f011883` publicado em `origin/release/general`; `origin/main`
+permanece intocada.
 
 ## Limites
 
