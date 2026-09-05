@@ -61,6 +61,8 @@ export type {
   ReactionDispatchAuditRecord,
   ReactionDispatchAuditRecordMetadata,
 } from "./domain/reaction-dispatch-audit-record";
+export { classifyReactionDispatchAuditWrite } from "./domain/reaction-dispatch-audit-storage-decision";
+export type { ReactionDispatchAuditWriteDecision } from "./domain/reaction-dispatch-audit-storage-decision";
 export type {
   EncounterReactionTriggerCatalog,
   EncounterReactionTriggerDefinition,
