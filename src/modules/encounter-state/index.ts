@@ -49,6 +49,8 @@ export type {
   ReactionDispatchLease,
   ReactionDispatchLeaseExpiryPolicy,
 } from "./domain/reaction-dispatch-lease";
+export { projectReactionDispatchAudit } from "./domain/reaction-dispatch-audit";
+export type { ReactionDispatchAuditEntry } from "./domain/reaction-dispatch-audit";
 export type {
   EncounterReactionTriggerCatalog,
   EncounterReactionTriggerDefinition,
