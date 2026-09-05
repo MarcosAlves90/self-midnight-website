@@ -44,9 +44,9 @@
 - [x] Review the diff for accidental state/pricing/geometry changes.
 - [x] Commit and push implementation with `feat(power-uses): expose Area Nullify duration mode`.
 
-* [ ] Commit and push SDD/plan with `docs(power-uses): record Area Nullify duration design`.
-* [ ] Update the Obsidian note, index, coverage map, gaps, backlog, and task trail with evidence and commit hashes.
-* [ ] Verify a clean `release/general`, remote parity, and unchanged `origin/main`.
+- [x] Commit and push SDD/plan with `docs(power-uses): record Area Nullify duration design`.
+- [x] Update the Obsidian note, index, coverage map, gaps, backlog, and task trail with evidence and commit hashes.
+- [x] Verify a clean `release/general`, remote parity, and unchanged `origin/main`.
 
 ## Expected evidence
 
@@ -56,6 +56,9 @@
 - Build: 18/18 static pages generated; Edge Runtime warning remains non-blocking.
 - Lint: 0 errors and 4 existing warnings; typecheck, Prettier, and diff check passed.
 - Implementation publication: `0da8395` on `origin/release/general`; `origin/main` unchanged.
+- Documentation publication: `45c8ba8` on `origin/release/general`.
+- Publication verification: `release/general` is clean and matches its remote;
+  `origin/main` remains at `3a1390c` and does not contain the release HEAD.
 
 - Focused tests prove both valid modes, missing mode, invalid instant mode, and legacy instant compatibility.
 - Full regression remains green; lint warnings are reported separately if unchanged.
