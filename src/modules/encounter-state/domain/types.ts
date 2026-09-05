@@ -24,6 +24,14 @@ export interface EncounterReactionTrigger {
   sourceParticipantId?: string;
 }
 
+export interface EncounterReactionDispatch {
+  id: string;
+  triggerId: string;
+  actorId: string;
+  powerId: string;
+  effectId: string;
+}
+
 export type EncounterActionConversion = {
   from: "standard";
   to: "move";
@@ -47,6 +55,7 @@ export interface EncounterState {
   actionsByParticipant: Readonly<Record<string, ActionBudget>>;
   cureUseTurnByParticipant?: Readonly<Record<string, string>>;
   reactionTriggersById?: Readonly<Record<string, EncounterReactionTrigger>>;
+  reactionDispatchesById?: Readonly<Record<string, EncounterReactionDispatch>>;
   secondaryEffectSchedule?: SecondaryEffectScheduleState;
 }
 
@@ -69,6 +78,10 @@ export type EncounterEvent =
   | {
       type: "record-reaction-trigger";
       trigger: EncounterReactionTrigger;
+    }
+  | {
+      type: "record-reaction-dispatches";
+      dispatches: readonly EncounterReactionDispatch[];
     }
   | {
       type: "record-cure-use";

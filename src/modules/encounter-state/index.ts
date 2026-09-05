@@ -2,6 +2,8 @@ export {
   assertEncounterReactionTriggerRecorded,
   applyEncounterEvent,
   createEncounterState,
+  getEncounterReactionDispatchId,
+  validateEncounterReactionDispatch,
   validateEncounterReactionTrigger,
 } from "./domain/encounter-state";
 export {
@@ -20,6 +22,7 @@ export type {
   EncounterGrantableActionType,
   EncounterEvent,
   EncounterParticipant,
+  EncounterReactionDispatch,
   EncounterReactionTrigger,
   EncounterState,
 } from "./domain/types";

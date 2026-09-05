@@ -222,6 +222,10 @@ export type {
   PowerReactionCandidate,
   PowerReactionMatch,
 } from "./domain/reaction-occurrence-discovery";
+export {
+  createPowerReactionDispatches,
+  getPowerReactionDispatchId,
+} from "./domain/reaction-occurrence-dispatch";
 export type {
   PowerUseRequest,
   PowerUseResult,

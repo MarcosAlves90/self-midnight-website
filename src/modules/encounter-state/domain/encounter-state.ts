@@ -4,6 +4,7 @@ import type {
   EncounterEvent,
   EncounterActionType,
   EncounterParticipant,
+  EncounterReactionDispatch,
   EncounterReactionTrigger,
   EncounterState,
 } from "./types";
@@ -112,6 +113,49 @@ export function assertEncounterReactionTriggerRecorded(
   ) {
     throw new Error("reaction trigger does not match recorded event");
   }
+}
+
+export function getEncounterReactionDispatchId(
+  triggerId: string,
+  actorId: string,
+  powerId: string,
+  effectId: string,
+): string {
+  return JSON.stringify([triggerId, actorId, powerId, effectId]);
+}
+
+export function validateEncounterReactionDispatch(
+  dispatch: unknown,
+): asserts dispatch is EncounterReactionDispatch {
+  if (typeof dispatch !== "object" || dispatch === null) {
+    throw new Error("reaction dispatch must be an object");
+  }
+  const candidate = dispatch as Record<string, unknown>;
+  assertOwnProperties(
+    candidate,
+    ["id", "triggerId", "actorId", "powerId", "effectId"],
+    "reaction dispatch fields must be own properties",
+  );
+  assertNonEmpty(
+    candidate.id,
+    "reaction dispatch id must be a non-empty string",
+  );
+  assertNonEmpty(
+    candidate.triggerId,
+    "reaction dispatch trigger id must be a non-empty string",
+  );
+  assertNonEmpty(
+    candidate.actorId,
+    "reaction dispatch actor id must be a non-empty string",
+  );
+  assertNonEmpty(
+    candidate.powerId,
+    "reaction dispatch power id must be a non-empty string",
+  );
+  assertNonEmpty(
+    candidate.effectId,
+    "reaction dispatch effect id must be a non-empty string",
+  );
 }
 
 function assertInteger(value: unknown, message: string): void {
@@ -225,6 +269,42 @@ function cloneReactionTriggers(
   );
 }
 
+function cloneReactionDispatches(
+  dispatches: Readonly<Record<string, EncounterReactionDispatch>> | undefined,
+): Record<string, EncounterReactionDispatch> {
+  if (dispatches === undefined) {
+    return {};
+  }
+  if (
+    typeof dispatches !== "object" ||
+    dispatches === null ||
+    Array.isArray(dispatches)
+  ) {
+    throw new Error("reaction dispatch ledger must be an object");
+  }
+
+  return Object.fromEntries(
+    Object.entries(dispatches).map(([id, dispatch]) => {
+      validateEncounterReactionDispatch(dispatch);
+      if (dispatch.id !== id) {
+        throw new Error("reaction dispatch ledger key does not match id");
+      }
+      if (
+        dispatch.id !==
+        getEncounterReactionDispatchId(
+          dispatch.triggerId,
+          dispatch.actorId,
+          dispatch.powerId,
+          dispatch.effectId,
+        )
+      ) {
+        throw new Error("reaction dispatch id is not canonical");
+      }
+      return [id, { ...dispatch }];
+    }),
+  );
+}
+
 function cloneSecondaryEffectScheduleState(
   schedule: EncounterState["secondaryEffectSchedule"],
 ): NonNullable<EncounterState["secondaryEffectSchedule"]> | undefined {
@@ -269,6 +349,13 @@ function cloneState(state: EncounterState): EncounterState {
       : {
           reactionTriggersById: cloneReactionTriggers(
             state.reactionTriggersById,
+          ),
+        }),
+    ...(state.reactionDispatchesById === undefined
+      ? {}
+      : {
+          reactionDispatchesById: cloneReactionDispatches(
+            state.reactionDispatchesById,
           ),
         }),
     ...(state.secondaryEffectSchedule === undefined
@@ -918,6 +1005,68 @@ export function applyEncounterEvent(
         state: {
           ...state,
           reactionTriggersById,
+        },
+        changed: true,
+      };
+    }
+
+    case "record-reaction-dispatches": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before recording reaction dispatches",
+        );
+      }
+      if (!Array.isArray(event.dispatches)) {
+        throw new Error("reaction dispatches must be an array");
+      }
+      if (event.dispatches.length === 0) {
+        return { state, changed: false };
+      }
+
+      const reactionDispatchesById = cloneReactionDispatches(
+        state.reactionDispatchesById,
+      );
+      let changed = false;
+
+      for (const dispatch of event.dispatches) {
+        validateEncounterReactionDispatch(dispatch);
+        const trigger = state.reactionTriggersById?.[dispatch.triggerId];
+        if (trigger === undefined) {
+          throw new Error("reaction trigger was not recorded");
+        }
+        validateEncounterReactionTrigger(trigger);
+        if (trigger.participantId !== dispatch.actorId) {
+          throw new Error(
+            "reaction dispatch actor does not match trigger participant",
+          );
+        }
+        if (
+          dispatch.id !==
+          getEncounterReactionDispatchId(
+            dispatch.triggerId,
+            dispatch.actorId,
+            dispatch.powerId,
+            dispatch.effectId,
+          )
+        ) {
+          throw new Error("reaction dispatch id is not canonical");
+        }
+
+        if (reactionDispatchesById[dispatch.id] !== undefined) {
+          continue;
+        }
+
+        reactionDispatchesById[dispatch.id] = { ...dispatch };
+        changed = true;
+      }
+
+      if (!changed) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          reactionDispatchesById,
         },
         changed: true,
       };
