@@ -19,9 +19,9 @@
 
 ---
 
-- [ ] Add focused RED tests for stale, fresh, future, mismatched, missing, pending and completed leases.
-- [ ] Add validation for lease and expiry-policy inputs, including duplicate dispatch IDs.
-- [ ] Implement pure deterministic release planning and export its types/function.
-- [ ] Run focused tests and full regression.
-- [ ] Run typecheck, lint, build, Prettier and `git diff --check`.
-- [ ] Update the Obsidian vault with evidence and commit/push to `origin/release/general`.
+- [x] Add focused RED tests for stale, fresh, future, mismatched, missing, pending and completed leases.
+- [x] Add validation for lease and expiry-policy inputs, including duplicate dispatch IDs.
+- [x] Implement pure deterministic release planning and export its types/function.
+- [x] Run focused tests and full regression.
+- [x] Run typecheck, lint, build, Prettier and `git diff --check`.
+- [x] Update the Obsidian vault with evidence and commit/push to `origin/release/general`.
