@@ -52,11 +52,13 @@ import {
   executePowerMultiattackWithWeaken,
   executePowerMultiattackWithAffliction,
   executePowerNullify,
+  executePowerNullifyArea,
   executePowerNullifyConcentrationMaintenance,
   executePowerNullifyConcentrationReactivation,
   executePowerNullifyRetry,
   executePowerNullifySimultaneous,
   PRECISE_NULLIFY_MODIFIER_ID,
+  AREA_NULLIFY_MODIFIER_ID,
   SUSTAINED_NULLIFY_MODIFIER_ID,
   RANDOMIZE_NULLIFY_MODIFIER_ID,
   executePowerUse,
@@ -103,6 +105,11 @@ function sessionForEncounter(): SessionState {
 }
 
 describe("power-uses public API", () => {
+  it("exposes the Nullify Area modifier id and execution", () => {
+    expect(AREA_NULLIFY_MODIFIER_ID).toBe("area");
+    expect(executePowerNullifyArea).toBeTypeOf("function");
+  });
+
   it("exposes the Nullify Precise modifier id", () => {
     expect(PRECISE_NULLIFY_MODIFIER_ID).toBe("preciso-nulificar");
   });

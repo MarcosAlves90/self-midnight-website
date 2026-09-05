@@ -9,8 +9,10 @@ import type { EncounterState } from "../../encounter-state";
 import type { Effect, Modifier, Power } from "../../powers";
 import {
   executePowerNullify,
+  executePowerNullifyArea,
   executePowerNullifyRetry,
   executePowerNullifySimultaneous,
+  type PowerNullifyAreaUseRequest,
   type PowerNullifyTarget,
   type PowerNullifyUseRequest,
 } from "./execute-power-nullify";
@@ -94,6 +96,51 @@ const simultaneousPower: Power = {
       appliesTo: ["nulificar"],
     },
   ],
+};
+
+const areaModifier: Modifier = {
+  id: "area",
+  name: "Área",
+  type: "extra",
+  costPerRank: 1,
+  appliesTo: ["nulificar"],
+  description: "Nulificar funciona em uma área.",
+};
+
+const areaPower: Power = {
+  ...nullifyPower,
+  id: "nullify-area-power-1",
+  modifiers: [
+    {
+      id: "area-1",
+      modifierId: areaModifier.id,
+      modifier: areaModifier,
+      appliesTo: ["nulificar"],
+    },
+  ],
+};
+
+const randomizeAreaPower: Power = {
+  ...areaPower,
+  id: "nullify-randomize-area-power-1",
+  modifiers: [
+    ...areaPower.modifiers,
+    {
+      id: "randomizar-nulificar-1",
+      modifierId: randomizeModifier.id,
+      modifier: randomizeModifier,
+      appliesTo: ["nulificar"],
+    },
+  ],
+};
+
+const concentrationModifier: Modifier = {
+  id: "concentracao-nulificar",
+  name: "Concentração",
+  type: "extra",
+  costPerRank: 1,
+  appliesTo: ["nulificar"],
+  description: "Mantém o efeito de Nulificar ativo.",
 };
 
 const randomizePower: Power = {
@@ -293,6 +340,21 @@ function simultaneousRequest(
     targetModifiers: [],
     ...(broadAuthorization === undefined ? {} : { broadAuthorization }),
     ...(availableEffectIds === undefined ? {} : { availableEffectIds }),
+  };
+}
+
+function areaRequest(
+  targets: PowerNullifyAreaUseRequest["targets"],
+  power: Power = areaPower,
+): PowerNullifyAreaUseRequest {
+  return {
+    power,
+    actorId: "hero-1",
+    targets,
+    rule: { effectId: "nulificar", actionType: "standard" },
+    powerCheckModifiers: [],
+    counterModifiers: [],
+    targetModifiers: [],
   };
 }
 
@@ -1535,6 +1597,211 @@ describe("power nullify simultaneous", () => {
         roller,
       ),
     ).toThrow("power nullify target effect is outside Broad authorization");
+    expect(roller).not.toHaveBeenCalled();
+  });
+});
+
+describe("power nullify area", () => {
+  const targets: PowerNullifyAreaUseRequest["targets"] = [
+    {
+      targetId: "villain-1",
+      targetEffect: {
+        effectId: "barreira-1",
+        effectRank: 8,
+        descriptors: ["energia"],
+        innate: false,
+        targetRole: "user",
+        targetWill: 10,
+      },
+    },
+    {
+      targetId: "villain-2",
+      targetEffect: {
+        effectId: "velocidade-1",
+        effectRank: 6,
+        descriptors: ["energia"],
+        innate: false,
+        targetRole: "subject",
+      },
+    },
+    { targetId: "hero-2" },
+  ];
+
+  it("requires the Area modifier before rolling", () => {
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifyArea(
+        createStartedEncounter(),
+        areaRequest(targets, nullifyPower),
+        roller,
+      ),
+    ).toThrow("power nullify area requires area modifier");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("uses one shared power check and leaves targets without effects unaffected", () => {
+    const roller = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1);
+
+    const result = executePowerNullifyArea(
+      createStartedEncounter(),
+      areaRequest(targets.slice(0, 1).concat({ targetId: "hero-2" })),
+      roller,
+    );
+
+    expect(result.powerCheck).toEqual({
+      d20: 15,
+      modifiers: [{ label: "Graduação de Nulificar", value: 5 }],
+      modifierTotal: 5,
+      total: 20,
+    });
+    expect(result.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "unaffected",
+    ]);
+    expect(result.targets[1].counter).toBeNull();
+    expect(result.action).toEqual({
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "standard",
+    });
+    expect(roller).toHaveBeenCalledTimes(2);
+  });
+
+  it("resolves each eligible target against the same power check independently", () => {
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(20);
+
+    const result = executePowerNullifyArea(
+      createStartedEncounter(),
+      areaRequest(targets.slice(0, 2)),
+      roller,
+    );
+
+    expect(result.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "not-nullified",
+    ]);
+    expect(
+      result.targets.map((target) => target.counter?.first.request.d20),
+    ).toEqual([15, 15]);
+    expect(
+      result.targets.map((target) => target.counter?.second.request.d20),
+    ).toEqual([1, 20]);
+    expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+    expect(roller).toHaveBeenCalledTimes(3);
+  });
+
+  it("hands off successful targets to Randomize without creating concentration", () => {
+    const result = executePowerNullifyArea(
+      createStartedEncounter(),
+      areaRequest(targets.slice(0, 2), randomizeAreaPower),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(20),
+    );
+
+    expect(result.targets[0].outcome).toBe("randomized");
+    expect(result.targets[0].randomizedEffect).toEqual({
+      effectId: "barreira-1",
+      effectUserId: "villain-1",
+      targetId: "villain-1",
+      targetRole: "user",
+      powerId: randomizeAreaPower.id,
+      modifierId: "incontrolavel",
+    });
+    expect(result.targets[0]).not.toHaveProperty("concentration");
+  });
+
+  it.each([
+    [
+      "Simultaneous",
+      {
+        ...areaPower,
+        modifiers: [
+          ...areaPower.modifiers,
+          {
+            id: "simultaneo-1",
+            modifierId: simultaneousModifier.id,
+            modifier: simultaneousModifier,
+            appliesTo: ["nulificar"],
+          },
+        ],
+      },
+      "power nullify area cannot combine with simultaneous",
+    ],
+    [
+      "Concentration",
+      {
+        ...areaPower,
+        modifiers: [
+          ...areaPower.modifiers,
+          {
+            id: "concentracao-nulificar-1",
+            modifierId: concentrationModifier.id,
+            modifier: concentrationModifier,
+            appliesTo: ["nulificar"],
+          },
+        ],
+      },
+      "power nullify area cannot combine with concentration",
+    ],
+  ] as const)(
+    "rejects unsupported %s composition before rolling",
+    (_name, power, message) => {
+      const roller = vi.fn(() => 20);
+
+      expect(() =>
+        executePowerNullifyArea(
+          createStartedEncounter(),
+          areaRequest(targets.slice(0, 1), power as unknown as Power),
+          roller,
+        ),
+      ).toThrow(message);
+      expect(roller).not.toHaveBeenCalled();
+    },
+  );
+
+  it("checks the standard action budget before rolling", () => {
+    const spent = applyEncounterEvent(createStartedEncounter(), {
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "standard",
+    }).state;
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifyArea(spent, areaRequest(targets.slice(0, 1)), roller),
+    ).toThrow("standard action");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "an empty target list",
+      [],
+      "power nullify area targets must not be empty",
+    ],
+    [
+      "duplicate target ids",
+      [targets[0], targets[0]],
+      "power nullify area target ids must be unique",
+    ],
+  ] as const)("rejects %s before rolling", (_case, invalidTargets, message) => {
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifyArea(
+        createStartedEncounter(),
+        areaRequest(invalidTargets),
+        roller,
+      ),
+    ).toThrow(message);
     expect(roller).not.toHaveBeenCalled();
   });
 });

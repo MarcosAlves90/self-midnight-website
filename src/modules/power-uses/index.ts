@@ -13,11 +13,19 @@ export {
   executePowerNullify,
   executePowerNullifyConcentrationMaintenance,
   executePowerNullifyConcentrationReactivation,
+  executePowerNullifyArea,
   executePowerNullifyRetry,
   executePowerNullifySimultaneous,
 } from "./domain/execute-power-nullify";
 export type {
   PowerNullifyBroadAuthorization,
+  PowerNullifyAreaPowerCheck,
+  PowerNullifyAreaRule,
+  PowerNullifyAreaTarget,
+  PowerNullifyAreaTargetOutcome,
+  PowerNullifyAreaTargetResult,
+  PowerNullifyAreaUseRequest,
+  PowerNullifyAreaUseResult,
   PowerNullifyConcentration,
   PowerNullifyConcentrationMaintenanceResult,
   PowerNullifyConcentrationReactivationOutcome,
@@ -40,6 +48,7 @@ export type {
 } from "./domain/execute-power-nullify";
 export {
   CONCENTRATION_NULLIFY_MODIFIER_ID,
+  AREA_NULLIFY_MODIFIER_ID,
   PRECISE_NULLIFY_MODIFIER_ID,
   SUSTAINED_NULLIFY_MODIFIER_ID,
   RANDOMIZE_NULLIFY_MODIFIER_ID,

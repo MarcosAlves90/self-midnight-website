@@ -3,12 +3,13 @@ import type {
   D20Roller,
   OpposedCheckResolution,
 } from "../../check-resolution";
-import { resolveOpposedCheck } from "../../check-resolution";
+import { resolveCheck, resolveOpposedCheck } from "../../check-resolution";
 import {
   applyEncounterEvent,
   type EncounterEvent,
   type EncounterState,
 } from "../../encounter-state";
+import { consumeEncounterAction } from "../../combat-actions";
 import {
   applySessionEvent,
   type SessionEvent,
@@ -159,6 +160,57 @@ export interface PowerNullifySimultaneousUseResult {
   outcome: "miss" | "resolved";
 }
 
+export interface PowerNullifyAreaTarget {
+  targetId: string;
+  targetEffect?: PowerNullifyTarget;
+}
+
+export interface PowerNullifyAreaRule {
+  effectId: string;
+  actionType: "standard";
+}
+
+export interface PowerNullifyAreaUseRequest {
+  power: Power;
+  actorId: string;
+  targets: readonly PowerNullifyAreaTarget[];
+  rule: PowerNullifyAreaRule;
+  powerCheckModifiers?: readonly CheckModifier[];
+  counterModifiers?: readonly CheckModifier[];
+  targetModifiers?: readonly CheckModifier[];
+  broadAuthorization?: PowerNullifyBroadAuthorization;
+}
+
+export interface PowerNullifyAreaPowerCheck {
+  d20: number;
+  modifiers: readonly CheckModifier[];
+  modifierTotal: number;
+  total: number;
+}
+
+export type PowerNullifyAreaTargetOutcome =
+  | "unaffected"
+  | "not-nullified"
+  | "nullified"
+  | "randomized";
+
+export interface PowerNullifyAreaTargetResult {
+  target: PowerNullifyAreaTarget;
+  targetResistance: number | null;
+  targetResistanceKind: PowerNullifyTargetResistanceKind | null;
+  counter: OpposedCheckResolution | null;
+  outcome: PowerNullifyAreaTargetOutcome;
+  randomizedEffect?: PowerNullifyRandomizedEffect;
+}
+
+export interface PowerNullifyAreaUseResult {
+  request: PowerNullifyAreaUseRequest;
+  powerCheck: PowerNullifyAreaPowerCheck;
+  targets: readonly PowerNullifyAreaTargetResult[];
+  encounter: EncounterState;
+  action: EncounterEvent;
+}
+
 export interface PowerNullifyRetryRequest {
   participantId: string;
   turnKey: string;
@@ -179,6 +231,7 @@ export const CONCENTRATION_NULLIFY_MODIFIER_ID = "concentracao-nulificar";
 export const PRECISE_NULLIFY_MODIFIER_ID = "preciso-nulificar";
 export const SUSTAINED_NULLIFY_MODIFIER_ID = "sustentado-nulificar";
 export const RANDOMIZE_NULLIFY_MODIFIER_ID = "randomizar-nulificar";
+export const AREA_NULLIFY_MODIFIER_ID = "area";
 const NULLIFY_REACTIVATION_BENEFIT = "nullify-reactivation" as const;
 
 function getNullifyResistance(
@@ -504,6 +557,137 @@ function validateSimultaneousRequest(
   }
 }
 
+function createAreaTargetRequest(
+  request: PowerNullifyAreaUseRequest,
+  target: PowerNullifyAreaTarget & { targetEffect: PowerNullifyTarget },
+): PowerNullifyUseRequest {
+  return {
+    use: {
+      power: request.power,
+      actorId: request.actorId,
+      targetId: target.targetId,
+      rule: {
+        effectId: request.rule.effectId,
+        actionType: request.rule.actionType,
+      },
+      modifiers: [
+        ...(request.powerCheckModifiers ?? []),
+        ...(request.counterModifiers ?? []),
+      ],
+      targetDefense: { label: "Área de Nulificar", value: 0, kind: "defesa" },
+    },
+    targetEffect: target.targetEffect,
+    counterModifiers: request.counterModifiers,
+    targetModifiers: request.targetModifiers,
+    broadAuthorization: request.broadAuthorization,
+  };
+}
+
+function validateAreaRequest(request: PowerNullifyAreaUseRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("power nullify area request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["power", "actorId", "targets", "rule"],
+    "power nullify area request fields must be own properties",
+  );
+  assertNonEmpty(
+    request.actorId,
+    "power nullify area actor id must not be empty",
+  );
+  if (typeof request.power !== "object" || request.power === null) {
+    throw new Error("power nullify area power must be an object");
+  }
+  validateDescriptors(
+    request.power.descriptors,
+    "power nullify area descriptors",
+  );
+  if (typeof request.rule !== "object" || request.rule === null) {
+    throw new Error("power nullify area rule must be an object");
+  }
+  assertOwnProperties(
+    request.rule,
+    ["effectId", "actionType"],
+    "power nullify area rule fields must be own properties",
+  );
+  assertNonEmpty(
+    request.rule.effectId,
+    "power nullify area effect id must not be empty",
+  );
+  if (request.rule.actionType !== "standard") {
+    throw new Error("power nullify requires standard action");
+  }
+  validateModifiers(
+    request.powerCheckModifiers,
+    "power nullify area power check modifiers",
+  );
+  validateModifiers(
+    request.counterModifiers,
+    "power nullify area counter modifiers",
+  );
+  validateModifiers(
+    request.targetModifiers,
+    "power nullify area target modifiers",
+  );
+  validateBroadAuthorization(
+    request.broadAuthorization,
+    request.power.descriptors,
+  );
+  if (
+    !hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      AREA_NULLIFY_MODIFIER_ID,
+    )
+  ) {
+    throw new Error("power nullify area requires area modifier");
+  }
+  if (hasPowerModifier(request.power, request.rule.effectId, "simultaneo")) {
+    throw new Error("power nullify area cannot combine with simultaneous");
+  }
+  if (
+    hasPowerModifier(
+      request.power,
+      request.rule.effectId,
+      CONCENTRATION_NULLIFY_MODIFIER_ID,
+    )
+  ) {
+    throw new Error("power nullify area cannot combine with concentration");
+  }
+  if (!Array.isArray(request.targets) || request.targets.length === 0) {
+    throw new Error("power nullify area targets must not be empty");
+  }
+
+  const targetIds = new Set<string>();
+  for (const target of request.targets) {
+    if (typeof target !== "object" || target === null) {
+      throw new Error("power nullify area target must be an object");
+    }
+    assertOwnProperties(
+      target,
+      ["targetId"],
+      "power nullify area target fields must be own properties",
+    );
+    assertNonEmpty(
+      target.targetId,
+      "power nullify area target id must not be empty",
+    );
+    if (targetIds.has(target.targetId)) {
+      throw new Error("power nullify area target ids must be unique");
+    }
+    targetIds.add(target.targetId);
+    if (target.targetEffect !== undefined) {
+      validateRequest(
+        createAreaTargetRequest(request, {
+          targetId: target.targetId,
+          targetEffect: target.targetEffect,
+        }),
+      );
+    }
+  }
+}
+
 function validateRetryRequest(request: PowerNullifyRetryRequest): void {
   if (typeof request !== "object" || request === null) {
     throw new Error("power nullify retry request must be an object");
@@ -668,18 +852,21 @@ function assertTargetCanBeNullified(request: PowerNullifyUseRequest): void {
 }
 
 function createCounterRequest(
-  request: PowerNullifyUseRequest,
-  attack: PowerAttackUseResult,
+  request: Pick<PowerNullifyUseRequest, "counterModifiers" | "targetModifiers">,
+  powerRank: number,
   targetResistance: number,
+  powerModifiers?: readonly CheckModifier[],
 ) {
   return {
     first: {
       label: "Nulificar",
       kind: "pericia" as const,
-      modifiers: [
-        { label: "Graduação de Nulificar", value: attack.effect.rank },
-        ...(request.counterModifiers ?? []),
-      ],
+      modifiers:
+        powerModifiers ??
+        ([
+          { label: "Graduação de Nulificar", value: powerRank },
+          ...(request.counterModifiers ?? []),
+        ] satisfies readonly CheckModifier[]),
     },
     second: {
       label: "Efeito alvo",
@@ -714,21 +901,27 @@ function createRandomizedEffect(
   };
 }
 
-function getValidatedNullifyEffect(request: PowerNullifyUseRequest) {
-  const effect = getPowerEffectProfile(
-    request.use.power,
-    request.use.rule.effectId,
-  );
-  if (
-    effect.action !== "padrao" ||
-    request.use.rule.actionType !== "standard"
-  ) {
+function getValidatedNullifyEffectForRule(
+  power: Power,
+  effectId: string,
+  actionType: string,
+) {
+  const effect = getPowerEffectProfile(power, effectId);
+  if (effect.action !== "padrao" || actionType !== "standard") {
     throw new Error("power nullify requires standard action");
   }
   if (effect.range !== "distancia") {
     throw new Error("power nullify requires distance range");
   }
   return effect;
+}
+
+function getValidatedNullifyEffect(request: PowerNullifyUseRequest) {
+  return getValidatedNullifyEffectForRule(
+    request.use.power,
+    request.use.rule.effectId,
+    request.use.rule.actionType,
+  );
 }
 
 function assertStandardActionAvailable(
@@ -776,7 +969,7 @@ export function executePowerNullify(
   }
 
   const counter = resolveOpposedCheck(
-    createCounterRequest(request, attack, targetResistance.value),
+    createCounterRequest(request, attack.effect.rank, targetResistance.value),
     rollD20,
   );
   const randomize = hasRandomizeModifier(
@@ -865,12 +1058,10 @@ export function executePowerNullifySimultaneous(
     const counter = resolveOpposedCheck(
       createCounterRequest(
         {
-          use: request.use,
-          targetEffect: target,
           counterModifiers: request.counterModifiers,
           targetModifiers: request.targetModifiers,
         },
-        attack,
+        attack.effect.rank,
         targetResistance.value,
       ),
       rollD20,
@@ -915,6 +1106,137 @@ export function executePowerNullifySimultaneous(
     attack,
     targets,
     outcome: "resolved",
+  };
+}
+
+function resolveAreaPowerCheck(
+  effectRank: number,
+  request: PowerNullifyAreaUseRequest,
+  rollD20: D20Roller,
+): PowerNullifyAreaPowerCheck {
+  const modifiers: readonly CheckModifier[] = [
+    { label: "Graduação de Nulificar", value: effectRank },
+    ...(request.powerCheckModifiers ?? []),
+    ...(request.counterModifiers ?? []),
+  ];
+  const resolution = resolveCheck({
+    kind: "pericia",
+    d20: rollD20(),
+    modifiers,
+    target: { label: "Área de Nulificar", value: 0, kind: "cd" },
+  });
+  return {
+    d20: resolution.request.d20,
+    modifiers: resolution.request.modifiers,
+    modifierTotal: resolution.modifierTotal,
+    total: resolution.total,
+  };
+}
+
+function createAreaCounterRoller(
+  powerCheck: PowerNullifyAreaPowerCheck,
+  rollD20: D20Roller,
+): D20Roller {
+  let firstCall = true;
+  return () => {
+    if (firstCall) {
+      firstCall = false;
+      return powerCheck.d20;
+    }
+    return rollD20();
+  };
+}
+
+export function executePowerNullifyArea(
+  encounter: EncounterState,
+  request: PowerNullifyAreaUseRequest,
+  rollD20?: D20Roller,
+  session?: SessionState,
+): PowerNullifyAreaUseResult {
+  validateAreaRequest(request);
+  const effect = getValidatedNullifyEffectForRule(
+    request.power,
+    request.rule.effectId,
+    request.rule.actionType,
+  );
+  const resistance = getNullifyResistance(request.power, effect.effectId);
+
+  for (const target of request.targets) {
+    if (target.targetEffect === undefined) continue;
+    const targetRequest = createAreaTargetRequest(request, {
+      ...target,
+      targetEffect: target.targetEffect,
+    });
+    assertTargetCanBeNullified(targetRequest);
+  }
+
+  const consumed = consumeEncounterAction(
+    encounter,
+    request.actorId,
+    "standard",
+    session,
+  );
+  const roller: D20Roller =
+    rollD20 ?? (() => Math.floor(Math.random() * 20) + 1);
+  const powerCheck = resolveAreaPowerCheck(effect.rank, request, roller);
+  const randomize = hasRandomizeModifier(request.power, request.rule.effectId);
+  const targets = request.targets.map((target) => {
+    if (target.targetEffect === undefined) {
+      return {
+        target,
+        targetResistance: null,
+        targetResistanceKind: null,
+        counter: null,
+        outcome: "unaffected",
+      } satisfies PowerNullifyAreaTargetResult;
+    }
+
+    const targetResistance = getTargetResistance(
+      target.targetEffect,
+      resistance,
+    );
+    const counter = resolveOpposedCheck(
+      createCounterRequest(
+        request,
+        effect.rank,
+        targetResistance.value,
+        powerCheck.modifiers,
+      ),
+      createAreaCounterRoller(powerCheck, roller),
+    );
+    const outcome =
+      counter.winner === "first"
+        ? randomize
+          ? "randomized"
+          : "nullified"
+        : "not-nullified";
+    const randomizedEffect =
+      outcome === "randomized"
+        ? createRandomizedEffect(
+            createAreaTargetRequest(request, {
+              ...target,
+              targetEffect: target.targetEffect,
+            }).use,
+            target.targetEffect,
+          )
+        : undefined;
+
+    return {
+      target,
+      targetResistance: targetResistance.value,
+      targetResistanceKind: targetResistance.kind,
+      counter,
+      outcome,
+      ...(randomizedEffect === undefined ? {} : { randomizedEffect }),
+    } satisfies PowerNullifyAreaTargetResult;
+  });
+
+  return {
+    request,
+    powerCheck,
+    targets,
+    encounter: consumed.encounter,
+    action: consumed.action,
   };
 }
 
