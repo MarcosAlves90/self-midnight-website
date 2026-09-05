@@ -25,4 +25,4 @@
 - [x] Export the classifier publicly.
 - [x] Run focused tests and full regression.
 - [x] Run typecheck, lint, build, Prettier and `git diff --check`.
-- [ ] Update the Obsidian vault with evidence and commit/push to `origin/release/general`.
+- [x] Update the Obsidian vault with evidence and commit/push to `origin/release/general`.
