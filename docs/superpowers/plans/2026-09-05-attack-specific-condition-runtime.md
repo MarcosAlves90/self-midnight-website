@@ -93,10 +93,10 @@ npm run build
 git diff --check
 ```
 
-- [ ] **Step 2: Atualizar o Obsidian**
+- [x] **Step 2: Atualizar o Obsidian**
 
 Criar `[[_Pesquisa - Attack Specific Condition Runtime]]`, registrar fonte p. 17, evidência, decisão de escopo, limites e resultados; atualizar índice/backlog/diário sem remover pendências não cobertas.
 
-- [ ] **Step 3: Revisar, commitar e publicar**
+- [x] **Step 3: Revisar, commitar e publicar**
 
-Criar commit convencional e publicar somente em `origin/release/general`, confirmando que `origin/main` permanece inalterada.
+Criar o commit convencional `e986f5e feat(session): project attack-specific conditions` e publicar somente em `origin/release/general`, confirmando que `origin/main` permanece inalterada.
