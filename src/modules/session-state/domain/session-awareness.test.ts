@@ -38,6 +38,12 @@ describe("session awareness", () => {
     },
   );
 
+  it("projects an explicit Unaware condition", () => {
+    expect(getSessionAwareness(sessionWithCondition("unaware"), "hero-1")).toBe(
+      "unaware",
+    );
+  });
+
   it("keeps missing and unaffected participants aware", () => {
     expect(getSessionAwareness(createSessionState(), "hero-1")).toBe("aware");
     expect(getSessionAwareness(sessionWithCondition("tonto"), "hero-1")).toBe(

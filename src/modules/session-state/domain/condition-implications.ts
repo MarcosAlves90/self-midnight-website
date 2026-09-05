@@ -11,6 +11,8 @@ export const BOUND_CONDITION_IDS = ["bound"] as const;
 
 export const PRONE_CONDITION_IDS = ["caido", "prone"] as const;
 
+export const UNAWARE_CONDITION_IDS = ["unaware"] as const;
+
 export const IMPAIRED_CONDITION_IDS = [
   "impaired",
   ...BOUND_CONDITION_IDS,
@@ -77,6 +79,15 @@ export function isProneCondition(conditionId: unknown): boolean {
     typeof conditionId === "string" &&
     PRONE_CONDITION_IDS.includes(
       conditionId as (typeof PRONE_CONDITION_IDS)[number],
+    )
+  );
+}
+
+export function isUnawareCondition(conditionId: unknown): boolean {
+  return (
+    typeof conditionId === "string" &&
+    UNAWARE_CONDITION_IDS.includes(
+      conditionId as (typeof UNAWARE_CONDITION_IDS)[number],
     )
   );
 }

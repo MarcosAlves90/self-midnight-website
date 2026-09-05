@@ -21,6 +21,7 @@ export {
   IMPAIRED_CONDITION_IDS,
   PRONE_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
+  UNAWARE_CONDITION_IDS,
   isHinderedCondition,
   isBoundCondition,
   isImmobileCondition,
@@ -28,6 +29,7 @@ export {
   isImpairedCondition,
   isProneCondition,
   isSurprisedCondition,
+  isUnawareCondition,
 } from "./domain/condition-implications";
 export { collectSessionAttackConditionModifiers } from "./domain/session-attack-modifiers";
 export { getSessionMovementRestriction } from "./domain/session-movement-restriction";

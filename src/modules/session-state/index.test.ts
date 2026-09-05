@@ -18,6 +18,7 @@ import {
   INCAPACITATING_CONDITION_IDS,
   PRONE_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
+  UNAWARE_CONDITION_IDS,
   collectSessionAttackConditionModifiers,
   getSessionMovementRestriction,
   isBoundCondition,
@@ -26,6 +27,7 @@ import {
   isIncapacitatingCondition,
   isSurprisedCondition,
   isProneCondition,
+  isUnawareCondition,
 } from ".";
 import type {
   CheckKind,
@@ -75,6 +77,12 @@ describe("session state public barrel", () => {
     expect(isProneCondition("caido")).toBe(true);
     expect(isProneCondition("prone")).toBe(true);
     expect(collectSessionAttackConditionModifiers).toBeTypeOf("function");
+  });
+
+  it("exposes the Unaware condition catalog and predicate", () => {
+    expect(UNAWARE_CONDITION_IDS).toEqual(["unaware"]);
+    expect(isUnawareCondition).toBeTypeOf("function");
+    expect(isUnawareCondition("unaware")).toBe(true);
   });
 
   it("exposes the domain functions and public types", () => {

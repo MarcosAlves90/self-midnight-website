@@ -6,12 +6,36 @@ import {
   IMPAIRED_CONDITION_IDS,
   PRONE_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
+  UNAWARE_CONDITION_IDS,
   isBoundCondition,
   isIncapacitatingCondition,
   isImpairedCondition,
   isProneCondition,
   isSurprisedCondition,
+  isUnawareCondition,
 } from "./condition-implications";
+
+describe("unaware condition predicate", () => {
+  it.each(UNAWARE_CONDITION_IDS)(
+    "recognizes the serialized condition id %s",
+    (conditionId) => {
+      expect(isUnawareCondition(conditionId)).toBe(true);
+    },
+  );
+
+  it.each([
+    "asleep",
+    "incapacitated",
+    "visually unaware",
+    "blind",
+    "",
+    null,
+    3,
+    undefined,
+  ])("rejects unrelated condition id %s", (conditionId) => {
+    expect(isUnawareCondition(conditionId)).toBe(false);
+  });
+});
 
 describe("prone condition predicate", () => {
   it.each(PRONE_CONDITION_IDS)(
