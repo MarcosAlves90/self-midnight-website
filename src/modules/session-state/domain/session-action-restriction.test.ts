@@ -59,9 +59,9 @@ describe("session action restriction", () => {
       },
     }).state;
 
-    expect(
-      getSessionActionRestriction(sessionWithStunned, "hero-1"),
-    ).toBe("stunned");
+    expect(getSessionActionRestriction(sessionWithStunned, "hero-1")).toBe(
+      "stunned",
+    );
   });
 
   it("returns no restriction for missing or unaffected participants", () => {

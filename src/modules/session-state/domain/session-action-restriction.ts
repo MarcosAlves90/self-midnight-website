@@ -25,11 +25,10 @@ export function getSessionActionRestriction(
     return "stunned";
   }
   if (
-    participant?.conditions.some(
-      (condition) =>
-        DAZED_CONDITION_IDS.includes(
-          condition.conditionId as (typeof DAZED_CONDITION_IDS)[number],
-        ),
+    participant?.conditions.some((condition) =>
+      DAZED_CONDITION_IDS.includes(
+        condition.conditionId as (typeof DAZED_CONDITION_IDS)[number],
+      ),
     )
   ) {
     return "dazed";
