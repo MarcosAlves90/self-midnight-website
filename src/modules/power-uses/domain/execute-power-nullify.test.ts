@@ -120,6 +120,12 @@ const areaPower: Power = {
   ],
 };
 
+const nonInstantAreaPower: Power = {
+  ...areaPower,
+  id: "nullify-area-duration-power-1",
+  effects: [{ ...nullifyEffect, duration: "sustentado" }],
+};
+
 const randomizeAreaPower: Power = {
   ...areaPower,
   id: "nullify-randomize-area-power-1",
@@ -430,6 +436,35 @@ function areaRequest(
     targetModifiers: [],
     ...(selectedTargetIds === undefined ? {} : { selectedTargetIds }),
   };
+}
+
+function areaDurationRequest(
+  power: Power,
+  durationMode?: unknown,
+): PowerNullifyAreaUseRequest {
+  const base = areaRequest(
+    [
+      {
+        targetId: "villain-1",
+        targetEffect: {
+          effectId: "barreira-1",
+          effectRank: 8,
+          descriptors: ["energia"],
+          innate: false,
+          targetRole: "user",
+          targetWill: 10,
+        },
+      },
+    ],
+    power,
+  );
+  return {
+    ...base,
+    rule: {
+      ...base.rule,
+      ...(durationMode === undefined ? {} : { durationMode }),
+    },
+  } as unknown as PowerNullifyAreaUseRequest;
 }
 
 describe("power nullify use", () => {
@@ -1801,6 +1836,77 @@ describe("power nullify area", () => {
     },
     { targetId: "hero-2" },
   ];
+
+  it("echoes chosen-area for a non-instant Area Nullify", () => {
+    const roller = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(20);
+
+    const result = executePowerNullifyArea(
+      createStartedEncounter(),
+      areaDurationRequest(nonInstantAreaPower, "chosen-area"),
+      roller,
+    );
+
+    expect((result as unknown as { durationMode?: string }).durationMode).toBe(
+      "chosen-area",
+    );
+    expect(result.powerCheck.d20).toBe(15);
+  });
+
+  it("echoes initial-targets for a non-instant Area Nullify", () => {
+    const result = executePowerNullifyArea(
+      createStartedEncounter(),
+      areaDurationRequest(nonInstantAreaPower, "initial-targets"),
+      () => 20,
+    );
+
+    expect((result as unknown as { durationMode?: string }).durationMode).toBe(
+      "initial-targets",
+    );
+  });
+
+  it("requires a duration mode for non-instant Area Nullify", () => {
+    const encounter = createStartedEncounter();
+    const encounterSnapshot = JSON.stringify(encounter);
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifyArea(
+        encounter,
+        areaDurationRequest(nonInstantAreaPower),
+        roller,
+      ),
+    ).toThrow("power nullify area non-instant duration requires duration mode");
+    expect(roller).not.toHaveBeenCalled();
+    expect(JSON.stringify(encounter)).toBe(encounterSnapshot);
+  });
+
+  it("rejects a duration mode on instant Area Nullify", () => {
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifyArea(
+        createStartedEncounter(),
+        areaDurationRequest(areaPower, "chosen-area"),
+        roller,
+      ),
+    ).toThrow("power nullify area duration mode requires non-instant duration");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unknown duration mode before rolling", () => {
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifyArea(
+        createStartedEncounter(),
+        areaDurationRequest(nonInstantAreaPower, "moving-area"),
+        roller,
+      ),
+    ).toThrow(
+      "power nullify area duration mode must be chosen-area or initial-targets",
+    );
+    expect(roller).not.toHaveBeenCalled();
+  });
 
   it("requires the Area modifier before rolling", () => {
     const roller = vi.fn(() => 20);

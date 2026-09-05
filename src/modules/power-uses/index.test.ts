@@ -67,6 +67,7 @@ import {
   executePowerUse,
   type PowerUseRequest,
   type PowerNullifyResistance,
+  type PowerNullifyAreaDurationMode,
   type PowerNullifyTargetResistanceKind,
   type PowerNullifyUseRequest,
 } from ".";
@@ -112,6 +113,12 @@ describe("power-uses public API", () => {
     expect(AREA_NULLIFY_MODIFIER_ID).toBe("area");
     expect(SELECTIVE_NULLIFY_MODIFIER_ID).toBe("seletivo");
     expect(executePowerNullifyArea).toBeTypeOf("function");
+  });
+
+  it("exposes the Area Nullify duration mode contract", () => {
+    const mode: PowerNullifyAreaDurationMode = "chosen-area";
+
+    expect(mode).toBe("chosen-area");
   });
 
   it("exposes the Nullify Side Effect modifier id", () => {

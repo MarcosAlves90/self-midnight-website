@@ -18,6 +18,7 @@ import {
 import {
   getPowerEffectProfile,
   matchesPowerDescriptors,
+  type DurationType,
   type Power,
 } from "../../powers";
 import {
@@ -176,9 +177,12 @@ export interface PowerNullifyAreaTarget {
   targetEffect?: PowerNullifyTarget;
 }
 
+export type PowerNullifyAreaDurationMode = "chosen-area" | "initial-targets";
+
 export interface PowerNullifyAreaRule {
   effectId: string;
   actionType: "standard";
+  durationMode?: PowerNullifyAreaDurationMode;
 }
 
 export interface PowerNullifyAreaUseRequest {
@@ -223,6 +227,7 @@ export interface PowerNullifyAreaUseResult {
   targets: readonly PowerNullifyAreaTargetResult[];
   encounter: EncounterState;
   action: EncounterEvent;
+  durationMode?: PowerNullifyAreaDurationMode;
   sideEffect?: PowerNullifySideEffectHandoff;
 }
 
@@ -1002,6 +1007,35 @@ function getValidatedNullifyEffectForRule(
   return effect;
 }
 
+function resolveAreaDurationMode(
+  duration: DurationType,
+  requestedMode: unknown,
+): PowerNullifyAreaDurationMode | undefined {
+  if (
+    requestedMode !== undefined &&
+    requestedMode !== "chosen-area" &&
+    requestedMode !== "initial-targets"
+  ) {
+    throw new Error(
+      "power nullify area duration mode must be chosen-area or initial-targets",
+    );
+  }
+  if (duration === "instantaneo") {
+    if (requestedMode !== undefined) {
+      throw new Error(
+        "power nullify area duration mode requires non-instant duration",
+      );
+    }
+    return undefined;
+  }
+  if (requestedMode === undefined) {
+    throw new Error(
+      "power nullify area non-instant duration requires duration mode",
+    );
+  }
+  return requestedMode;
+}
+
 function getValidatedNullifyEffect(request: PowerNullifyUseRequest) {
   return getValidatedNullifyEffectForRule(
     request.use.power,
@@ -1295,6 +1329,10 @@ export function executePowerNullifyArea(
     request.rule.effectId,
     request.rule.actionType,
   );
+  const durationMode = resolveAreaDurationMode(
+    effect.duration,
+    request.rule.durationMode,
+  );
   const resistance = getNullifyResistance(request.power, effect.effectId);
 
   for (const target of request.targets) {
@@ -1403,6 +1441,7 @@ export function executePowerNullifyArea(
     targets,
     encounter: consumed.encounter,
     action: consumed.action,
+    ...(durationMode === undefined ? {} : { durationMode }),
     ...(sideEffect === undefined ? {} : { sideEffect }),
   };
 }

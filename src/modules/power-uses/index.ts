@@ -20,6 +20,7 @@ export {
 export type {
   PowerNullifyBroadAuthorization,
   PowerNullifyAreaPowerCheck,
+  PowerNullifyAreaDurationMode,
   PowerNullifyAreaRule,
   PowerNullifyAreaTarget,
   PowerNullifyAreaTargetOutcome,
