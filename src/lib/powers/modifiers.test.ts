@@ -58,6 +58,20 @@ describe("power modifier catalog", () => {
     );
   });
 
+  it("exposes Precise as a Nullify-specific extra", () => {
+    expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual(
+      expect.objectContaining({
+        id: "preciso-nulificar",
+        name: "Preciso",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        appliesTo: ["nulificar"],
+        description: expect.any(String),
+      }),
+    );
+  });
+
   it("exposes Affects Only Objects for Healing and Weaken", () => {
     expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual({
       id: "afeta-apenas-objetos",

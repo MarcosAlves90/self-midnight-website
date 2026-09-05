@@ -37,7 +37,10 @@ export type {
   PowerNullifySimultaneousTargetOutcome,
   PowerNullifySimultaneousTargetResult,
 } from "./domain/execute-power-nullify";
-export { CONCENTRATION_NULLIFY_MODIFIER_ID } from "./domain/execute-power-nullify";
+export {
+  CONCENTRATION_NULLIFY_MODIFIER_ID,
+  PRECISE_NULLIFY_MODIFIER_ID,
+} from "./domain/execute-power-nullify";
 export {
   getMultiattackResistanceBonus,
   MULTIATTACK_MODIFIER_ID,

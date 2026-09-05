@@ -116,6 +116,7 @@ export interface PowerNullifyConcentrationReactivationResult {
 export interface PowerNullifySimultaneousUseRequest {
   use: PowerAttackUseRequest;
   targets: readonly PowerNullifyTarget[];
+  availableEffectIds?: readonly string[];
   counterModifiers?: readonly CheckModifier[];
   targetModifiers?: readonly CheckModifier[];
   broadAuthorization?: PowerNullifyBroadAuthorization;
@@ -158,6 +159,7 @@ export interface PowerNullifyRetryResult {
 
 const EFFORTLESS_MODIFIER_ID = "sem-esforco";
 export const CONCENTRATION_NULLIFY_MODIFIER_ID = "concentracao-nulificar";
+export const PRECISE_NULLIFY_MODIFIER_ID = "preciso-nulificar";
 const NULLIFY_REACTIVATION_BENEFIT = "nullify-reactivation" as const;
 
 function getNullifyResistance(
@@ -432,6 +434,54 @@ function validateSimultaneousRequest(
       );
     }
     effectIds.add(target.effectId);
+  }
+
+  const precise = hasPowerModifier(
+    request.use.power,
+    request.use.rule.effectId,
+    PRECISE_NULLIFY_MODIFIER_ID,
+  );
+  if (precise && request.availableEffectIds === undefined) {
+    throw new Error("power nullify precise requires available effect ids");
+  }
+  if (request.availableEffectIds === undefined) return;
+  if (
+    !Array.isArray(request.availableEffectIds) ||
+    request.availableEffectIds.length === 0
+  ) {
+    throw new Error(
+      "power nullify precise available effect ids must not be empty",
+    );
+  }
+
+  const availableEffectIds = new Set<string>();
+  for (const effectId of request.availableEffectIds) {
+    assertNonEmpty(
+      effectId,
+      "power nullify precise available effect ids must contain non-empty strings",
+    );
+    if (availableEffectIds.has(effectId)) {
+      throw new Error(
+        "power nullify precise available effect ids must be unique",
+      );
+    }
+    availableEffectIds.add(effectId);
+  }
+
+  for (const effectId of effectIds) {
+    if (!availableEffectIds.has(effectId)) {
+      throw new Error(
+        "power nullify precise target effect ids must be available",
+      );
+    }
+  }
+
+  if (
+    !precise &&
+    (effectIds.size !== availableEffectIds.size ||
+      [...availableEffectIds].some((effectId) => !effectIds.has(effectId)))
+  ) {
+    throw new Error("power nullify simultaneous requires complete effect set");
   }
 }
 

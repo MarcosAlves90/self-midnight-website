@@ -515,6 +515,16 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
       "Mantém qualquer efeito contra-atacado suprimido enquanto você se concentra; o usuário do efeito pode usar Esforço Extra para uma nova oposição. (+1 PP por graduação)",
   },
   {
+    id: "preciso-nulificar",
+    name: "Preciso",
+    type: "extra",
+    costPerRank: 1,
+    isFlat: true,
+    appliesTo: ["nulificar"],
+    description:
+      "Permite escolher quais efeitos são nulificados quando Nulificar pode afetar múltiplos efeitos. (+1 PF)",
+  },
+  {
     id: "preciso-enfraquecer",
     name: "Preciso",
     type: "extra",

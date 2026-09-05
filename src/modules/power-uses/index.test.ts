@@ -56,6 +56,7 @@ import {
   executePowerNullifyConcentrationReactivation,
   executePowerNullifyRetry,
   executePowerNullifySimultaneous,
+  PRECISE_NULLIFY_MODIFIER_ID,
   executePowerUse,
   type PowerUseRequest,
   type PowerNullifyResistance,
@@ -100,6 +101,10 @@ function sessionForEncounter(): SessionState {
 }
 
 describe("power-uses public API", () => {
+  it("exposes the Nullify Precise modifier id", () => {
+    expect(PRECISE_NULLIFY_MODIFIER_ID).toBe("preciso-nulificar");
+  });
+
   it("exposes Split attack execution", () => {
     expect(executePowerSplitAttack).toBeTypeOf("function");
   });

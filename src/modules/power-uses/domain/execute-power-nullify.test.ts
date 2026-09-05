@@ -65,6 +65,16 @@ const simultaneousModifier: Modifier = {
   description: "Nulifica todos os efeitos do descritor de uma vez.",
 };
 
+const preciseModifier: Modifier = {
+  id: "preciso-nulificar",
+  name: "Preciso",
+  type: "extra",
+  costPerRank: 1,
+  isFlat: true,
+  appliesTo: ["nulificar"],
+  description: "Escolhe quais efeitos Simultaneous serão nulificados.",
+};
+
 const simultaneousPower: Power = {
   ...nullifyPower,
   modifiers: [
@@ -238,6 +248,7 @@ function simultaneousRequest(
   targets: readonly PowerNullifyTarget[],
   power: Power = simultaneousPower,
   broadAuthorization?: { descriptor: string; effectIds: readonly string[] },
+  availableEffectIds?: readonly string[],
 ) {
   return {
     use: { ...request().use, power },
@@ -245,6 +256,7 @@ function simultaneousRequest(
     counterModifiers: [],
     targetModifiers: [],
     ...(broadAuthorization === undefined ? {} : { broadAuthorization }),
+    ...(availableEffectIds === undefined ? {} : { availableEffectIds }),
   };
 }
 
@@ -1127,6 +1139,141 @@ describe("power nullify simultaneous", () => {
       ),
     ).toThrow("power nullify simultaneous requires simultaneous modifier");
     expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("requires an explicit available effect set when Precise is applied", () => {
+    const precisePower: Power = {
+      ...simultaneousPower,
+      modifiers: [
+        ...simultaneousPower.modifiers,
+        {
+          id: "preciso-nulificar-1",
+          modifierId: preciseModifier.id,
+          modifier: preciseModifier,
+          appliesTo: ["nulificar"],
+        },
+      ],
+    };
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifySimultaneous(
+        createStartedEncounter(),
+        simultaneousRequest([targets[0]], precisePower),
+        roller,
+      ),
+    ).toThrow("power nullify precise requires available effect ids");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("allows Precise to choose a subset of available effects", () => {
+    const precisePower: Power = {
+      ...simultaneousPower,
+      modifiers: [
+        ...simultaneousPower.modifiers,
+        {
+          id: "preciso-nulificar-1",
+          modifierId: preciseModifier.id,
+          modifier: preciseModifier,
+          appliesTo: ["nulificar"],
+        },
+      ],
+    };
+
+    const result = executePowerNullifySimultaneous(
+      createStartedEncounter(),
+      simultaneousRequest([targets[0]], precisePower, undefined, [
+        "barreira-1",
+        "velocidade-1",
+      ]),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(result.targets.map((target) => target.target.effectId)).toEqual([
+      "barreira-1",
+    ]);
+  });
+
+  it("rejects a partial selection without Precise when availability is known", () => {
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifySimultaneous(
+        createStartedEncounter(),
+        simultaneousRequest([targets[0]], simultaneousPower, undefined, [
+          "barreira-1",
+          "velocidade-1",
+        ]),
+        roller,
+      ),
+    ).toThrow("power nullify simultaneous requires complete effect set");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("rejects a selected effect id outside the available set", () => {
+    const precisePower: Power = {
+      ...simultaneousPower,
+      modifiers: [
+        ...simultaneousPower.modifiers,
+        {
+          id: "preciso-nulificar-1",
+          modifierId: preciseModifier.id,
+          modifier: preciseModifier,
+          appliesTo: ["nulificar"],
+        },
+      ],
+    };
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifySimultaneous(
+        createStartedEncounter(),
+        simultaneousRequest([targets[1]], precisePower, undefined, [
+          "barreira-1",
+        ]),
+        roller,
+      ),
+    ).toThrow("power nullify precise target effect ids must be available");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("rejects duplicate available effect ids before rolling", () => {
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifySimultaneous(
+        createStartedEncounter(),
+        simultaneousRequest(targets, simultaneousPower, undefined, [
+          "barreira-1",
+          "barreira-1",
+        ]),
+        roller,
+      ),
+    ).toThrow("power nullify precise available effect ids must be unique");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("accepts the complete available effect set without Precise", () => {
+    const result = executePowerNullifySimultaneous(
+      createStartedEncounter(),
+      simultaneousRequest(targets, simultaneousPower, undefined, [
+        "barreira-1",
+        "velocidade-1",
+      ]),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(20),
+    );
+
+    expect(result.targets).toHaveLength(2);
   });
 
   it("requires the simultaneous attack to spend a standard action", () => {
