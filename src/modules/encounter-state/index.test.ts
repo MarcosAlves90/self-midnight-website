@@ -8,6 +8,7 @@ import {
 import type {
   ActionBudget,
   EncounterActionType,
+  EncounterActionNature,
   EncounterEvent,
   EncounterParticipant,
   EncounterState,
@@ -26,11 +27,13 @@ describe("encounter-state public API", () => {
     };
     const initialState: EncounterState = createEncounterState("scene-1");
     const actionType: EncounterActionType = "standard";
+    const actionNature: EncounterActionNature = "mental";
     const budget: ActionBudget = { standard: 1, move: 1, free: 1 };
 
     const result = applyEncounterEvent(initialState, event);
 
     expect(actionType).toBe("standard");
+    expect(actionNature).toBe("mental");
     expect(budget.standard).toBe(1);
     expect(result.state.participants.hero).toEqual(participant);
     expect(result.state.initiativeOrder).toEqual(["hero"]);

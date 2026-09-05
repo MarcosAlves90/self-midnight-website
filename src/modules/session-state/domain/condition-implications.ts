@@ -28,6 +28,8 @@ export const EXHAUSTED_CONDITION_IDS = ["exausto", "exhausted"] as const;
 
 export const BOUND_CONDITION_IDS = ["bound"] as const;
 
+export const PARALYZED_CONDITION_IDS = ["paralisado", "paralyzed"] as const;
+
 export const PRONE_CONDITION_IDS = ["caido", "prone"] as const;
 
 export const UNAWARE_CONDITION_IDS = ["unaware"] as const;
@@ -54,8 +56,7 @@ export const HINDERED_CONDITION_IDS = [
 export const IMMOBILE_CONDITION_IDS = [
   "imovel",
   "immobile",
-  "paralisado",
-  "paralyzed",
+  ...PARALYZED_CONDITION_IDS,
   ...BOUND_CONDITION_IDS,
 ] as const;
 
@@ -145,6 +146,15 @@ export function isBoundCondition(conditionId: unknown): boolean {
     typeof conditionId === "string" &&
     BOUND_CONDITION_IDS.includes(
       conditionId as (typeof BOUND_CONDITION_IDS)[number],
+    )
+  );
+}
+
+export function isParalyzedCondition(conditionId: unknown): boolean {
+  return (
+    typeof conditionId === "string" &&
+    PARALYZED_CONDITION_IDS.includes(
+      conditionId as (typeof PARALYZED_CONDITION_IDS)[number],
     )
   );
 }

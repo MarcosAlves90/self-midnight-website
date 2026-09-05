@@ -17,6 +17,8 @@ export type EncounterActionType =
   | "free"
   | "reaction";
 
+export type EncounterActionNature = "physical" | "mental";
+
 export interface EncounterReactionTrigger {
   id: string;
   kind: string;
@@ -121,6 +123,7 @@ export type EncounterEvent =
       type: "spend-action";
       participantId: string;
       actionType: EncounterActionType;
+      actionNature?: EncounterActionNature;
       reactionTrigger?: EncounterReactionTrigger;
     }
   | {

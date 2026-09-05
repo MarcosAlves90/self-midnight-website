@@ -255,6 +255,89 @@ describe("encounter action consumption", () => {
     },
   );
 
+  it.each(["paralisado", "paralyzed"] as const)(
+    "rejects an explicitly physical action for a %s participant before changing the encounter",
+    (conditionId) => {
+      const encounter = startedEncounter();
+      const before = structuredClone(encounter);
+
+      expect(() =>
+        consumeEncounterAction(
+          encounter,
+          "hero-1",
+          "standard",
+          immobileSession(conditionId),
+          undefined,
+          "physical",
+        ),
+      ).toThrow("paralyzed participant cannot take physical action");
+      expect(encounter).toEqual(before);
+    },
+  );
+
+  it.each(["paralisado", "paralyzed"] as const)(
+    "allows an explicitly mental action for a %s participant and records its nature",
+    (conditionId) => {
+      const result = consumeEncounterAction(
+        startedEncounter(),
+        "hero-1",
+        "standard",
+        immobileSession(conditionId),
+        undefined,
+        "mental",
+      );
+
+      expect(result.action).toEqual({
+        type: "spend-action",
+        participantId: "hero-1",
+        actionType: "standard",
+        actionNature: "mental",
+      });
+      expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+    },
+  );
+
+  it("keeps legacy unclassified actions compatible for Paralyzed participants", () => {
+    expect(() =>
+      consumeEncounterAction(
+        startedEncounter(),
+        "hero-1",
+        "standard",
+        immobileSession("paralyzed"),
+      ),
+    ).not.toThrow();
+  });
+
+  it("does not overblock a physical non-movement action for an Immobile participant", () => {
+    expect(() =>
+      consumeEncounterAction(
+        startedEncounter(),
+        "hero-1",
+        "standard",
+        immobileSession(),
+        undefined,
+        "physical",
+      ),
+    ).not.toThrow();
+  });
+
+  it("rejects an invalid action nature before changing the encounter", () => {
+    const encounter = startedEncounter();
+    const before = structuredClone(encounter);
+
+    expect(() =>
+      consumeEncounterAction(
+        encounter,
+        "hero-1",
+        "standard",
+        undefined,
+        undefined,
+        "psychic" as never,
+      ),
+    ).toThrow("encounter action nature is invalid");
+    expect(encounter).toEqual(before);
+  });
+
   it.each(["standard", "full", "free", "reaction"] as const)(
     "allows a %s action for a participant that is only immobile",
     (actionType) => {

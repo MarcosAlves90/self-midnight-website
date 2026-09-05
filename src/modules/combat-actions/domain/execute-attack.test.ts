@@ -234,6 +234,56 @@ describe("attack action execution", () => {
     expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
   });
 
+  it("rejects a physical attack for a Paralyzed participant before rolling", () => {
+    const encounter = createStartedEncounter();
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "paralyzed-1",
+        participantId: "hero-1",
+        conditionId: "paralyzed",
+        label: "Paralyzed",
+        components: ["movement"],
+      },
+    }).state;
+    const before = structuredClone(encounter);
+    const rollD20 = vi.fn(() => 15);
+
+    expect(() =>
+      executeAttack(
+        encounter,
+        executionRequest({ actionNature: "physical" }),
+        rollD20,
+        session,
+      ),
+    ).toThrow("paralyzed participant cannot take physical action");
+    expect(rollD20).not.toHaveBeenCalled();
+    expect(encounter).toEqual(before);
+  });
+
+  it("propagates a mental action classification to the consumed attack event", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "paralyzed-1",
+        participantId: "hero-1",
+        conditionId: "paralisado",
+        label: "Paralisado",
+        components: ["movement"],
+      },
+    }).state;
+
+    const result = executeAttack(
+      createStartedEncounter(),
+      executionRequest({ actionNature: "mental" }),
+      () => 15,
+      session,
+    );
+
+    expect(result.action).toMatchObject({ actionNature: "mental" });
+    expect(result.request.actionNature).toBe("mental");
+  });
+
   it("rejects an attack by a non-active participant without mutating the encounter", () => {
     const encounter = createStartedEncounter();
     const before = structuredClone(encounter);

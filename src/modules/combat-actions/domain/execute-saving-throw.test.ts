@@ -137,6 +137,56 @@ describe("saving throw action execution", () => {
     expect(result.resolution.outcome).toBe("resisted");
   });
 
+  it("allows a mental saving throw for a Paralyzed participant and records its nature", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "paralyzed-1",
+        participantId: "hero-1",
+        conditionId: "paralyzed",
+        label: "Paralyzed",
+        components: ["movement"],
+      },
+    }).state;
+
+    const result = executeSavingThrow(
+      createStartedEncounter(),
+      executionRequest({ actionNature: "mental" }),
+      () => 15,
+      session,
+    );
+
+    expect(result.action).toMatchObject({ actionNature: "mental" });
+    expect(result.request.actionNature).toBe("mental");
+  });
+
+  it("rejects a physical saving throw for a Paralyzed participant before rolling", () => {
+    const encounter = createStartedEncounter();
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "paralyzed-1",
+        participantId: "hero-1",
+        conditionId: "paralisado",
+        label: "Paralisado",
+        components: ["movement"],
+      },
+    }).state;
+    const before = structuredClone(encounter);
+    const rollD20 = vi.fn(() => 15);
+
+    expect(() =>
+      executeSavingThrow(
+        encounter,
+        executionRequest({ actionNature: "physical" }),
+        rollD20,
+        session,
+      ),
+    ).toThrow("paralyzed participant cannot take physical action");
+    expect(rollD20).not.toHaveBeenCalled();
+    expect(encounter).toEqual(before);
+  });
+
   it("rejects a saving throw by a non-active participant without mutating the encounter", () => {
     const encounter = createStartedEncounter();
     const before = structuredClone(encounter);

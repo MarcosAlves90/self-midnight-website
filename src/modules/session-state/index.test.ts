@@ -23,6 +23,7 @@ import {
   IMMOBILE_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
   PRONE_CONDITION_IDS,
+  PARALYZED_CONDITION_IDS,
   RESTRAINED_CONDITION_IDS,
   STUNNED_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
@@ -39,6 +40,7 @@ import {
   isHinderedCondition,
   isImmobileCondition,
   isIncapacitatingCondition,
+  isParalyzedCondition,
   isSurprisedCondition,
   isProneCondition,
   isRestrainedCondition,
@@ -105,6 +107,9 @@ describe("session state public barrel", () => {
     expect(STUNNED_CONDITION_IDS).toEqual(["atordoado", "stunned"]);
     expect(isStunnedCondition).toBeTypeOf("function");
     expect(isStunnedCondition("stunned")).toBe(true);
+    expect(PARALYZED_CONDITION_IDS).toEqual(["paralisado", "paralyzed"]);
+    expect(isParalyzedCondition).toBeTypeOf("function");
+    expect(isParalyzedCondition("paralyzed")).toBe(true);
   });
 
   it("exposes the Disabled condition catalog and predicate", () => {

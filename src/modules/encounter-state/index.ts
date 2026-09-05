@@ -10,6 +10,7 @@ export {
   validateEncounterReactionDispatchExecution,
   validateEncounterReactionDispatchRelease,
   validateEncounterReactionTrigger,
+  validateEncounterActionNature,
 } from "./domain/encounter-state";
 export {
   ATTACKED_REACTION_TRIGGER_KIND,
@@ -23,6 +24,7 @@ export {
 export type {
   ActionBudget,
   EncounterActionConversion,
+  EncounterActionNature,
   EncounterActionType,
   EncounterGrantableActionType,
   EncounterEvent,

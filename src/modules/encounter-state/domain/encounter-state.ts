@@ -3,6 +3,7 @@ import type {
   EncounterGrantableActionType,
   EncounterEvent,
   EncounterActionType,
+  EncounterActionNature,
   EncounterParticipant,
   EncounterReactionDispatch,
   EncounterReactionDispatchClaim,
@@ -27,6 +28,8 @@ const ACTION_TYPES: readonly EncounterActionType[] = [
   "free",
   "reaction",
 ];
+
+const ACTION_NATURES: readonly EncounterActionNature[] = ["physical", "mental"];
 
 const BUDGET_ACTION_TYPES: readonly (keyof ActionBudget)[] = [
   "standard",
@@ -699,6 +702,18 @@ function assertValidActionType(
   }
 }
 
+export function validateEncounterActionNature(
+  value: unknown,
+  message = "encounter action nature is invalid",
+): asserts value is EncounterActionNature | undefined {
+  if (
+    value !== undefined &&
+    !ACTION_NATURES.includes(value as EncounterActionNature)
+  ) {
+    throw new Error(message);
+  }
+}
+
 function assertValidActionConversion(event: {
   from: unknown;
   to: unknown;
@@ -951,6 +966,7 @@ export function applyEncounterEvent(
         "participant id must be a non-empty string",
       );
       assertValidActionType(event.actionType);
+      validateEncounterActionNature(event.actionNature);
 
       if (!hasOwnParticipant(state.participants, event.participantId)) {
         throw new Error("participant was not found");

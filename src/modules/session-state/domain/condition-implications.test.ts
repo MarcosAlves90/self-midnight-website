@@ -9,6 +9,7 @@ import {
   FATIGUED_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
   IMPAIRED_CONDITION_IDS,
+  PARALYZED_CONDITION_IDS,
   PRONE_CONDITION_IDS,
   RESTRAINED_CONDITION_IDS,
   STUNNED_CONDITION_IDS,
@@ -23,6 +24,7 @@ import {
   isFatiguedCondition,
   isIncapacitatingCondition,
   isImpairedCondition,
+  isParalyzedCondition,
   isProneCondition,
   isRestrainedCondition,
   isStunnedCondition,
@@ -51,6 +53,22 @@ describe("action condition predicates", () => {
     (conditionId) => {
       expect(isDazedCondition(conditionId)).toBe(false);
       expect(isStunnedCondition(conditionId)).toBe(false);
+    },
+  );
+});
+
+describe("paralyzed condition predicate", () => {
+  it.each(PARALYZED_CONDITION_IDS)(
+    "recognizes the serialized paralyzed condition id %s",
+    (conditionId) => {
+      expect(isParalyzedCondition(conditionId)).toBe(true);
+    },
+  );
+
+  it.each(["imovel", "immobile", "bound", "stunned", "", null, 3, undefined])(
+    "rejects an unrelated paralyzed condition id %s",
+    (conditionId) => {
+      expect(isParalyzedCondition(conditionId)).toBe(false);
     },
   );
 });

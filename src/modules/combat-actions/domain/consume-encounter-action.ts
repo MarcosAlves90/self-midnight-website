@@ -1,7 +1,9 @@
 import {
   assertEncounterReactionTriggerRecorded,
   applyEncounterEvent,
+  validateEncounterActionNature,
   type EncounterActionType,
+  type EncounterActionNature,
   type EncounterReactionTrigger,
   type EncounterEvent,
   type EncounterState,
@@ -10,6 +12,7 @@ import {
 import {
   getSessionActionRestriction,
   getSessionMovementRestriction,
+  isParalyzedCondition,
   type SessionState,
 } from "../../session-state";
 const ACTION_TYPES: readonly EncounterActionType[] = [
@@ -51,9 +54,11 @@ export function assertEncounterActionAllowed(
   actionType: EncounterActionType,
   session?: SessionState,
   reactionTrigger?: EncounterReactionTrigger,
+  actionNature?: EncounterActionNature,
 ): void {
   let reactionTriggerToRecord: EncounterReactionTrigger | undefined;
   validateEncounterActionType(actionType, "encounter action type is invalid");
+  validateEncounterActionNature(actionNature);
   if (actionType === "reaction") {
     if (reactionTrigger === undefined) {
       throw new Error("reaction trigger is required");
@@ -80,6 +85,14 @@ export function assertEncounterActionAllowed(
       throw new Error("dazed participant cannot take move or full action");
     }
     if (
+      actionNature === "physical" &&
+      session.participants[participantId]?.conditions.some((condition) =>
+        isParalyzedCondition(condition.conditionId),
+      )
+    ) {
+      throw new Error("paralyzed participant cannot take physical action");
+    }
+    if (
       actionType === "move" &&
       getSessionMovementRestriction(session, participantId) === "immobile"
     ) {
@@ -97,6 +110,7 @@ export function consumeEncounterAction(
   actionType: EncounterActionType,
   session?: SessionState,
   reactionTrigger?: EncounterReactionTrigger,
+  actionNature?: EncounterActionNature,
 ): { encounter: EncounterState; action: EncounterEvent } {
   assertEncounterActionAllowed(
     encounter,
@@ -104,11 +118,13 @@ export function consumeEncounterAction(
     actionType,
     session,
     reactionTrigger,
+    actionNature,
   );
   const action: EncounterEvent = {
     type: "spend-action",
     participantId,
     actionType,
+    ...(actionNature === undefined ? {} : { actionNature }),
     ...(reactionTrigger === undefined ? {} : { reactionTrigger }),
   };
   const applied = applyEncounterEvent(encounter, action);

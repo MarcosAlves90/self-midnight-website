@@ -1,6 +1,8 @@
 import {
   ATTACKED_REACTION_TRIGGER_KIND,
   applyEncounterEvent,
+  validateEncounterActionNature,
+  type EncounterActionNature,
   type EncounterActionType,
   type EncounterEvent,
   type EncounterReactionTrigger,
@@ -25,6 +27,7 @@ import {
 export interface AttackExecutionRequest {
   attack: AttackRequest;
   actionType: EncounterActionType;
+  actionNature?: EncounterActionNature;
   defenselessMode?: DefenselessAttackMode;
   reactionTrigger?: EncounterReactionTrigger;
   reactionTriggerId?: string;
@@ -70,6 +73,16 @@ function validateRequest(request: AttackExecutionRequest): void {
   validateEncounterActionType(
     request.actionType,
     "attack action type is invalid",
+  );
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "actionNature") &&
+    "actionNature" in request
+  ) {
+    throw new Error("attack execution request fields must be own properties");
+  }
+  validateEncounterActionNature(
+    request.actionNature,
+    "attack action nature is invalid",
   );
   if (
     request.defenselessMode !== undefined &&
@@ -119,6 +132,7 @@ export function executeAttack(
     request.actionType,
     session,
     request.reactionTrigger,
+    request.actionNature,
   );
   const emittedReactionTrigger =
     request.reactionTriggerId === undefined
@@ -158,6 +172,7 @@ export function executeAttack(
     request.actionType,
     session,
     request.reactionTrigger,
+    request.actionNature,
   );
 
   return {

@@ -3,6 +3,7 @@ export type {
   AttackExecutionRequest,
   AttackExecutionResult,
 } from "./domain/execute-attack";
+export type { EncounterActionNature } from "../encounter-state";
 export { recordContactOccurrence } from "./domain/record-contact";
 export type {
   ContactOccurrenceRequest,

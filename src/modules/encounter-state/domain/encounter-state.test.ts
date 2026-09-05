@@ -611,6 +611,25 @@ describe("encounter state", () => {
     ).toThrow(/action type/);
   });
 
+  it("rejects an invalid action nature before spending an action", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, {
+      type: "add-participant",
+      participant: alice,
+    }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+
+    expect(() =>
+      apply(state, {
+        type: "spend-action",
+        participantId: "alice",
+        actionType: "standard",
+        actionNature: "psychic" as never,
+      }),
+    ).toThrow(/action nature/);
+    expect(state.actionsByParticipant.alice.standard).toBe(1);
+  });
+
   it("rejects spending an exhausted action without going negative", () => {
     let state = createEncounterState("scene-1");
     state = apply(state, {

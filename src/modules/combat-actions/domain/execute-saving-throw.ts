@@ -2,10 +2,12 @@ import type { D20Roller } from "../../check-resolution";
 import type { SessionState } from "../../session-state";
 import type {
   EncounterActionType,
+  EncounterActionNature,
   EncounterEvent,
   EncounterReactionTrigger,
   EncounterState,
 } from "../../encounter-state";
+import { validateEncounterActionNature } from "../../encounter-state";
 import {
   resolveSavingThrow,
   type SavingThrowRequest,
@@ -20,6 +22,7 @@ import {
 export interface SavingThrowExecutionRequest {
   savingThrow: SavingThrowRequest;
   actionType: EncounterActionType;
+  actionNature?: EncounterActionNature;
   reactionTrigger?: EncounterReactionTrigger;
 }
 
@@ -56,6 +59,18 @@ function validateRequest(request: SavingThrowExecutionRequest): void {
     "saving throw action type is invalid",
   );
   if (
+    !Object.prototype.hasOwnProperty.call(request, "actionNature") &&
+    "actionNature" in request
+  ) {
+    throw new Error(
+      "saving throw execution request fields must be own properties",
+    );
+  }
+  validateEncounterActionNature(
+    request.actionNature,
+    "saving throw action nature is invalid",
+  );
+  if (
     !Object.prototype.hasOwnProperty.call(request, "reactionTrigger") &&
     "reactionTrigger" in request
   ) {
@@ -78,6 +93,7 @@ export function executeSavingThrow(
     request.actionType,
     session,
     request.reactionTrigger,
+    request.actionNature,
   );
   const resolution = resolveSavingThrow(request.savingThrow, rollD20);
   const consumed = consumeEncounterAction(
@@ -86,6 +102,7 @@ export function executeSavingThrow(
     request.actionType,
     session,
     request.reactionTrigger,
+    request.actionNature,
   );
 
   return {
