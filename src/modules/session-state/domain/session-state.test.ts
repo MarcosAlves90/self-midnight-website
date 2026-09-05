@@ -1168,7 +1168,16 @@ describe("session state", () => {
       state: {
         participants: {
           "hero-1": {
-            conditions: [],
+            conditions: [
+              {
+                id: "extra-effort-fatigue:hero-1:fatigado:1",
+                participantId: "hero-1",
+                conditionId: "fatigado",
+                label: "Fatigado",
+                components: ["condition"],
+                source: "extra-effort",
+              },
+            ],
             damage: 1,
             fatigue: 1,
             heroPoints: 1,
@@ -1183,6 +1192,154 @@ describe("session state", () => {
     });
     expect(repeated.changed).toBe(false);
     expect(repeated.state).toBe(applied.state);
+  });
+
+  it("progresses extra effort fatigue from Fatigued to Exhausted to Incapacitated", () => {
+    let state = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+
+    for (const [index, conditionId] of [
+      "fatigado",
+      "exausto",
+      "incapacitado",
+    ].entries()) {
+      state = applySessionEvent(state, {
+        type: "use-extra-effort",
+        participantId: "hero-1",
+        turnKey: `round-${index + 1}:hero-1`,
+        benefit: "save",
+      }).state;
+      state = applySessionEvent(state, {
+        type: "apply-extra-effort-fatigue",
+        participantId: "hero-1",
+      }).state;
+
+      expect(state.participants["hero-1"].conditions).toEqual([
+        expect.objectContaining({
+          conditionId,
+          label:
+            conditionId === "fatigado"
+              ? "Fatigado"
+              : conditionId === "exausto"
+                ? "Exausto"
+                : "Incapacitado",
+          source: "extra-effort",
+        }),
+      ]);
+    }
+
+    expect(state.participants["hero-1"].fatigue).toBe(3);
+    expect(state.participants["hero-1"].extraEffort.pendingFatigue).toBe(0);
+  });
+
+  it("processes multiple pending fatigue units without exceeding Incapacitated", () => {
+    let state = applySessionEvent(createSessionState(), {
+      type: "record-damage",
+      participantId: "hero-1",
+      amount: 1,
+    }).state;
+    for (const turnKey of ["round-1:hero-1", "round-2:hero-1"]) {
+      state = applySessionEvent(state, {
+        type: "use-extra-effort",
+        participantId: "hero-1",
+        turnKey,
+        benefit: "save",
+      }).state;
+    }
+
+    const applied = applySessionEvent(state, {
+      type: "apply-extra-effort-fatigue",
+      participantId: "hero-1",
+    });
+
+    expect(applied.state.participants["hero-1"]).toMatchObject({
+      fatigue: 2,
+      extraEffort: { pendingFatigue: 0 },
+      conditions: [expect.objectContaining({ conditionId: "exausto" })],
+    });
+  });
+
+  it.each([
+    ["fatigued", "exausto"],
+    ["exhausted", "incapacitado"],
+    ["incapacitated", "incapacitated"],
+  ] as const)(
+    "recognizes existing condition alias %s during progression",
+    (existingConditionId, expectedConditionId) => {
+      let state = applySessionEvent(createSessionState(), {
+        type: "apply-condition",
+        condition: {
+          id: "existing-fatigue",
+          participantId: "hero-1",
+          conditionId: existingConditionId,
+          label: existingConditionId,
+          components: ["condition"],
+        },
+      }).state;
+      state = applySessionEvent(state, {
+        type: "use-extra-effort",
+        participantId: "hero-1",
+        turnKey: "round-1:hero-1",
+        benefit: "save",
+      }).state;
+
+      const applied = applySessionEvent(state, {
+        type: "apply-extra-effort-fatigue",
+        participantId: "hero-1",
+      });
+
+      expect(applied.state.participants["hero-1"].conditions).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ conditionId: expectedConditionId }),
+        ]),
+      );
+    },
+  );
+
+  it("preserves unrelated conditions, input state, and generated id uniqueness", () => {
+    let state = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "unrelated",
+        participantId: "hero-1",
+        conditionId: "alerta",
+        label: "Alerta",
+        components: ["condition"],
+      },
+    }).state;
+    state = applySessionEvent(state, {
+      type: "apply-condition",
+      condition: {
+        id: "existing-fatigued",
+        participantId: "hero-1",
+        conditionId: "fatigued",
+        label: "Fatigued",
+        components: ["condition"],
+      },
+    }).state;
+    state = applySessionEvent(state, {
+      type: "use-extra-effort",
+      participantId: "hero-1",
+      turnKey: "round-1:hero-1",
+      benefit: "save",
+    }).state;
+    const before = structuredClone(state);
+    const applied = applySessionEvent(state, {
+      type: "apply-extra-effort-fatigue",
+      participantId: "hero-1",
+    });
+
+    expect(state).toEqual(before);
+    expect(applied.state.participants["hero-1"].conditions).toEqual([
+      expect.objectContaining({ conditionId: "alerta" }),
+      expect.objectContaining({
+        conditionId: "exausto",
+        id: "extra-effort-fatigue:hero-1:exausto:1",
+      }),
+    ]);
   });
 
   it("rejects invalid resource event values and missing participants", () => {

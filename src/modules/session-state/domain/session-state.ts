@@ -21,6 +21,7 @@ import {
   isDisabledCondition,
   isExhaustedCondition,
   isFatiguedCondition,
+  isIncapacitatingCondition,
   isImpairedCondition,
 } from "./condition-implications";
 
@@ -596,6 +597,98 @@ function cloneCondition(condition: ConditionInstance): ConditionInstance {
   return copy;
 }
 
+type ExtraEffortFatigueConditionId = "fatigado" | "exausto" | "incapacitado";
+
+function nextExtraEffortFatigueConditionId(
+  participantId: string,
+  conditionId: ExtraEffortFatigueConditionId,
+  conditions: readonly ConditionInstance[],
+): string {
+  const prefix = `extra-effort-fatigue:${participantId}:${conditionId}:`;
+  let sequence = 1;
+  while (
+    conditions.some((condition) => condition.id === `${prefix}${sequence}`)
+  ) {
+    sequence += 1;
+  }
+  return `${prefix}${sequence}`;
+}
+
+function createExtraEffortFatigueCondition(
+  participantId: string,
+  conditionId: ExtraEffortFatigueConditionId,
+  conditions: readonly ConditionInstance[],
+): ConditionInstance {
+  const labels: Record<ExtraEffortFatigueConditionId, string> = {
+    fatigado: "Fatigado",
+    exausto: "Exausto",
+    incapacitado: "Incapacitado",
+  };
+  return {
+    id: nextExtraEffortFatigueConditionId(
+      participantId,
+      conditionId,
+      conditions,
+    ),
+    participantId,
+    conditionId,
+    label: labels[conditionId],
+    components: ["condition"],
+    source: "extra-effort",
+  };
+}
+
+function applyExtraEffortFatigueConditions(
+  conditions: readonly ConditionInstance[],
+  participantId: string,
+  pendingFatigue: number,
+): ConditionInstance[] {
+  let nextConditions = conditions.map(cloneCondition);
+
+  for (let index = 0; index < pendingFatigue; index += 1) {
+    if (
+      nextConditions.some((condition) =>
+        isIncapacitatingCondition(condition.conditionId),
+      )
+    ) {
+      break;
+    }
+
+    const nextConditionId: ExtraEffortFatigueConditionId = nextConditions.some(
+      (condition) => isExhaustedCondition(condition.conditionId),
+    )
+      ? "incapacitado"
+      : nextConditions.some((condition) =>
+            isFatiguedCondition(condition.conditionId),
+          )
+        ? "exausto"
+        : "fatigado";
+    const firstFatigueIndex = nextConditions.findIndex(
+      (condition) =>
+        isFatiguedCondition(condition.conditionId) ||
+        isExhaustedCondition(condition.conditionId),
+    );
+    const withoutFatigue = nextConditions.filter(
+      (condition) =>
+        !isFatiguedCondition(condition.conditionId) &&
+        !isExhaustedCondition(condition.conditionId),
+    );
+    const replacement = createExtraEffortFatigueCondition(
+      participantId,
+      nextConditionId,
+      withoutFatigue,
+    );
+    withoutFatigue.splice(
+      firstFatigueIndex === -1 ? withoutFatigue.length : firstFatigueIndex,
+      0,
+      replacement,
+    );
+    nextConditions = withoutFatigue;
+  }
+
+  return nextConditions;
+}
+
 function advanceConditionList(
   conditions: readonly ConditionInstance[],
 ): ConditionInstance[] {
@@ -1140,7 +1233,13 @@ export function applySessionEvent(
       if (nextParticipant.extraEffort.pendingFatigue === 0) {
         return { state, changed: false };
       }
-      nextParticipant.fatigue += nextParticipant.extraEffort.pendingFatigue;
+      const pendingFatigue = nextParticipant.extraEffort.pendingFatigue;
+      nextParticipant.fatigue += pendingFatigue;
+      nextParticipant.conditions = applyExtraEffortFatigueConditions(
+        nextParticipant.conditions,
+        event.participantId,
+        pendingFatigue,
+      );
       nextParticipant.extraEffort = {
         ...nextParticipant.extraEffort,
         pendingFatigue: 0,

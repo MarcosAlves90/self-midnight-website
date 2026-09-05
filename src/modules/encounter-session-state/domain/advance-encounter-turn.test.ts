@@ -784,6 +784,14 @@ describe("advanceEncounterTurn", () => {
     expect(toAlice.session.participants.alice.extraEffort.pendingFatigue).toBe(
       0,
     );
+    expect(toAlice.session.participants.alice.conditions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          conditionId: "fatigado",
+          source: "extra-effort",
+        }),
+      ]),
+    );
   });
 
   it("advances round durations only when the turn wraps the initiative order", () => {
@@ -811,7 +819,12 @@ describe("advanceEncounterTurn", () => {
       toBobAgain.session,
     );
     expect(toAliceAgain.fatigueApplied).toBe(0);
-    expect(toAliceAgain.session.participants.alice.conditions).toEqual([]);
+    expect(toAliceAgain.session.participants.alice.conditions).toEqual([
+      expect.objectContaining({
+        conditionId: "fatigado",
+        source: "extra-effort",
+      }),
+    ]);
   });
 
   it("allows an encounter to advance when the new participant has no session entry", () => {
