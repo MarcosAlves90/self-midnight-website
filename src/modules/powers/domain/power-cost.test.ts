@@ -25,9 +25,18 @@ const normalModifier = {
   description: "Atinge múltiplos alvos.",
 } satisfies Modifier;
 
-function makeEffect(action: ActionType): Effect {
+const effortlessModifier = {
+  id: "sem-esforco",
+  name: "Sem Esforço",
+  type: "extra",
+  costPerRank: 1,
+  appliesTo: ["nulificar"],
+  description: "Retry de Nulificar sem Esforço Extra.",
+} satisfies Modifier;
+
+function makeEffect(action: ActionType, id = "effect-1"): Effect {
   return {
-    id: "effect-1",
+    id,
     name: "Efeito",
     baseCost: 1,
     description: "Efeito de teste.",
@@ -46,7 +55,7 @@ function makeInstance(
     id: `${modifier.id}-1`,
     modifierId: modifier.id,
     modifier,
-    appliesTo: ["effect-1"],
+    appliesTo: modifier.appliesTo,
     options,
   };
 }
@@ -103,6 +112,17 @@ describe("power cost", () => {
   it("keeps the catalog cost for modifiers other than Reaction", () => {
     expect(
       calculate(makeEffect("padrao"), normalModifier, {}, { rank: 2 }),
+    ).toBe(6);
+  });
+
+  it("charges Effortless one point per rank when scoped to Nullify", () => {
+    expect(
+      calculate(
+        makeEffect("padrao", "nulificar"),
+        effortlessModifier,
+        {},
+        { rank: 2 },
+      ),
     ).toBe(6);
   });
 });

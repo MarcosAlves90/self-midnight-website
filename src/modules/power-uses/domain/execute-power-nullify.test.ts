@@ -6,7 +6,7 @@ import {
   createEncounterState,
 } from "../../encounter-state";
 import type { EncounterState } from "../../encounter-state";
-import type { Effect, Power } from "../../powers";
+import type { Effect, Modifier, Power } from "../../powers";
 import {
   executePowerNullify,
   executePowerNullifyRetry,
@@ -31,6 +31,27 @@ const nullifyPower: Power = {
   rank: 5,
   descriptors: ["energia"],
   modifiers: [],
+};
+
+const effortlessModifier: Modifier = {
+  id: "sem-esforco",
+  name: "Sem Esforço",
+  type: "extra",
+  costPerRank: 1,
+  appliesTo: ["nulificar"],
+  description: "Retry de Nulificar sem Esforço Extra.",
+};
+
+const effortlessPower: Power = {
+  ...nullifyPower,
+  modifiers: [
+    {
+      id: "sem-esforco-1",
+      modifierId: effortlessModifier.id,
+      modifier: effortlessModifier,
+      appliesTo: ["nulificar"],
+    },
+  ],
 };
 
 function createStartedEncounter(id = "encounter-1"): EncounterState {
@@ -85,6 +106,23 @@ function request(
     targetEffect,
     counterModifiers: [],
     targetModifiers: [],
+  };
+}
+
+function requestWithPower(
+  power: Power,
+  targetEffect: PowerNullifyUseRequest["targetEffect"] = {
+    effectId: "barreira-1",
+    effectRank: 8,
+    descriptors: ["energia"],
+    innate: false,
+    targetRole: "user",
+    targetWill: 10,
+  },
+): PowerNullifyUseRequest {
+  return {
+    ...request(targetEffect),
+    use: { ...request(targetEffect).use, power },
   };
 }
 
@@ -456,6 +494,62 @@ describe("power nullify retry", () => {
       usedTurnKey: currentTurnKey,
       pendingFatigue: 1,
     });
+  });
+
+  it("allows an Effortless retry without a session Extra Effort record", () => {
+    const failed = failedNullify(15);
+    const encounter = advanceToNextActor(failed.attack.execution.encounter);
+    const session = createSessionState();
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(1);
+
+    const result = executePowerNullifyRetry(
+      encounter,
+      session,
+      {
+        participantId: "hero-1",
+        turnKey: `${encounter.round}:${encounter.activeParticipantId}`,
+        failedUse: failed,
+        use: requestWithPower(effortlessPower),
+      },
+      roller,
+    );
+
+    expect(result.authorization).toBeNull();
+    expect(result.use.outcome).toBe("nullified");
+    expect(result.session).toEqual(session);
+    expect(roller).toHaveBeenCalledTimes(3);
+  });
+
+  it("still requires the standard action when Effortless is present", () => {
+    const failed = failedNullify(15);
+    const encounter = advanceToNextActor(failed.attack.execution.encounter);
+    const exhausted = applyEncounterEvent(encounter, {
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "standard",
+    }).state;
+    const session = createSessionState();
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifyRetry(
+        exhausted,
+        session,
+        {
+          participantId: "hero-1",
+          turnKey: `${exhausted.round}:${exhausted.activeParticipantId}`,
+          failedUse: failed,
+          use: requestWithPower(effortlessPower),
+        },
+        roller,
+      ),
+    ).toThrow("standard action has no remaining balance");
+    expect(roller).not.toHaveBeenCalled();
+    expect(session).toEqual(createSessionState());
   });
 
   it("requires the same subject and scene before rolling", () => {

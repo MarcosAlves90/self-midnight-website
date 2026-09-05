@@ -29,6 +29,22 @@ describe("power modifier catalog", () => {
     );
   });
 
+  it("exposes Effortless as a Nullify-specific extra", () => {
+    const effortless = EFFECT_SPECIFIC_EXTRAS.find(
+      (modifier) => modifier.id === "sem-esforco",
+    );
+
+    expect(effortless).toEqual(
+      expect.objectContaining({
+        name: "Sem Esforço",
+        type: "extra",
+        costPerRank: 1,
+        description: expect.any(String),
+      }),
+    );
+    expect(effortless?.appliesTo).toContain("nulificar");
+  });
+
   it("exposes Affects Only Objects for Healing and Weaken", () => {
     expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual({
       id: "afeta-apenas-objetos",

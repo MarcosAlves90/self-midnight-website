@@ -19,6 +19,7 @@ import {
   type PowerAttackUseResult,
   type PowerAttackUseRequest,
 } from "./execute-power-attack";
+import { hasPowerModifier } from "./power-object-target";
 
 export type PowerNullifyTargetRole = "user" | "subject";
 
@@ -57,11 +58,13 @@ export interface PowerNullifyRetryRequest {
 
 export interface PowerNullifyRetryResult {
   request: PowerNullifyRetryRequest;
-  authorization: Extract<SessionEvent, { type: "use-extra-effort" }>;
+  authorization: Extract<SessionEvent, { type: "use-extra-effort" }> | null;
   use: PowerNullifyUseResult;
   encounter: EncounterState;
   session: SessionState;
 }
+
+const EFFORTLESS_MODIFIER_ID = "sem-esforco";
 
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
@@ -372,15 +375,30 @@ export function executePowerNullifyRetry(
       "power nullify retry turn key does not match encounter turn",
     );
   }
-  const authorization: Extract<SessionEvent, { type: "use-extra-effort" }> = {
-    type: "use-extra-effort",
-    participantId: request.participantId,
-    turnKey: request.turnKey,
-    benefit: "nullify-retry",
-  };
-  assertExtraEffortAvailable(session, authorization);
+  const effortless = hasPowerModifier(
+    request.use.use.power,
+    request.use.use.rule.effectId,
+    EFFORTLESS_MODIFIER_ID,
+  );
+  const authorization: Extract<
+    SessionEvent,
+    { type: "use-extra-effort" }
+  > | null = effortless
+    ? null
+    : {
+        type: "use-extra-effort",
+        participantId: request.participantId,
+        turnKey: request.turnKey,
+        benefit: "nullify-retry",
+      };
+  if (authorization !== null) {
+    assertExtraEffortAvailable(session, authorization);
+  }
   assertStandardActionAvailable(encounter, request.participantId);
-  const authorized = applySessionEvent(session, authorization);
+  const authorized =
+    authorization === null
+      ? { state: session, changed: false }
+      : applySessionEvent(session, authorization);
   const use = executePowerNullify(
     encounter,
     request.use,
