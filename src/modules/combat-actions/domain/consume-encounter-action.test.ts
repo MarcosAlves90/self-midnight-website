@@ -50,6 +50,19 @@ function asleepSession() {
   }).state;
 }
 
+function incapacitatedSession(conditionId = "incapacitado") {
+  return applySessionEvent(createSessionState(), {
+    type: "apply-condition",
+    condition: {
+      id: `${conditionId}-1`,
+      participantId: "hero-1",
+      conditionId,
+      label: conditionId,
+      components: ["condition"],
+    },
+  }).state;
+}
+
 function recordReactionTrigger(
   encounter: EncounterState,
   trigger: { id: string; kind: string; participantId: string },
@@ -174,6 +187,40 @@ describe("encounter action consumption", () => {
         ),
       ).toThrow("stunned participant cannot take any action");
       expect(encounter).toEqual(before);
+    },
+  );
+
+  it.each([
+    ["Incapacitado", "incapacitado"],
+    ["Moribundo", "moribundo"],
+    ["Incapacitated", "incapacitated"],
+    ["Dying", "dying"],
+  ] as const)(
+    "rejects every action for a %s participant before changing the encounter",
+    (_label, conditionId) => {
+      for (const actionType of [
+        "standard",
+        "move",
+        "full",
+        "free",
+        "reaction",
+      ] as const) {
+        const encounter = startedEncounter();
+        const before = structuredClone(encounter);
+
+        expect(() =>
+          consumeEncounterAction(
+            encounter,
+            "hero-1",
+            actionType,
+            incapacitatedSession(conditionId),
+            actionType === "reaction"
+              ? { ...reactionTrigger, participantId: "hero-1" }
+              : undefined,
+          ),
+        ).toThrow("stunned participant cannot take any action");
+        expect(encounter).toEqual(before);
+      }
     },
   );
 });

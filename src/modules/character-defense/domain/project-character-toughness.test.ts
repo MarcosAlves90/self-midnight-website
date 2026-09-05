@@ -109,23 +109,27 @@ describe("projectCharacterToughness", () => {
     expect(projection.total).toBe(6);
   });
 
-  it.each(["vulneravel", "indefeso"])(
-    "suppresses Defensive Roll while %s",
-    (conditionId) => {
-      const projection = projectCharacterToughness({
-        ...baseInput,
-        advantages: [
-          { id: "advantage-1", advantageId: "rolamento_defensivo", ranks: 2 },
-        ],
-        session: createSessionWithCondition(conditionId),
-        participantId: "villain-1",
-      });
+  it.each([
+    "vulneravel",
+    "indefeso",
+    "incapacitado",
+    "moribundo",
+    "incapacitated",
+    "dying",
+  ])("suppresses Defensive Roll while %s", (conditionId) => {
+    const projection = projectCharacterToughness({
+      ...baseInput,
+      advantages: [
+        { id: "advantage-1", advantageId: "rolamento_defensivo", ranks: 2 },
+      ],
+      session: createSessionWithCondition(conditionId),
+      participantId: "villain-1",
+    });
 
-      expect(projection.defensiveRoll).toBe(0);
-      expect(projection.defensiveRollActive).toBe(false);
-      expect(projection.total).toBe(4);
-    },
-  );
+    expect(projection.defensiveRoll).toBe(0);
+    expect(projection.defensiveRollActive).toBe(false);
+    expect(projection.total).toBe(4);
+  });
 
   it("projects weakened VIG into the base without mutating the input", () => {
     const input = {

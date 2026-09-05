@@ -1,7 +1,10 @@
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
 import type { Power } from "@/modules/powers/domain/types";
 import { countModifierApplications, getPowerEffectProfile } from "../../powers";
-import { projectCharacterDefenses } from "./project-character-defenses";
+import {
+  getActiveDefenseCondition,
+  projectCharacterDefenses,
+} from "./project-character-defenses";
 import type {
   CharacterToughnessProjection,
   CharacterToughnessProjectionInput,
@@ -74,12 +77,11 @@ function hasDisabledActiveDefense(
     return false;
   }
 
-  return (
-    input.session.participants[input.participantId]?.conditions.some(
-      (condition) =>
-        DEFENSIVE_ROLL_DISABLED_CONDITIONS.has(condition.conditionId),
-    ) ?? false
+  const activeDefenseCondition = getActiveDefenseCondition(
+    input.session,
+    input.participantId,
   );
+  return DEFENSIVE_ROLL_DISABLED_CONDITIONS.has(activeDefenseCondition);
 }
 
 export function projectCharacterToughness(

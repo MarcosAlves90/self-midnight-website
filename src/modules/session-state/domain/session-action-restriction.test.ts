@@ -82,4 +82,21 @@ describe("session action restriction", () => {
       ),
     ).toBe("stunned");
   });
+
+  it.each([
+    ["incapacitado", "Incapacitado"],
+    ["moribundo", "Moribundo"],
+    ["incapacitated", "Incapacitated"],
+    ["dying", "Dying"],
+  ] as const)(
+    "projects %s as the existing stunned action restriction",
+    (conditionId, label) => {
+      expect(
+        getSessionActionRestriction(
+          sessionWithCondition(conditionId, label),
+          "hero-1",
+        ),
+      ).toBe("stunned");
+    },
+  );
 });

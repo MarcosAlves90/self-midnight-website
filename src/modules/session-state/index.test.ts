@@ -11,6 +11,7 @@ import {
   recoverSessionState,
 } from ".";
 import { getSessionAwareness, wakeSessionParticipant } from ".";
+import { INCAPACITATING_CONDITION_IDS, isIncapacitatingCondition } from ".";
 import type {
   CheckKind,
   ConditionInstance,
@@ -43,6 +44,13 @@ describe("session state public barrel", () => {
     };
     expect(getSessionAwareness(createSessionState(), "hero-1")).toBe("aware");
     expect(wakeSessionParticipant).toBeTypeOf("function");
+    expect(INCAPACITATING_CONDITION_IDS).toEqual([
+      "incapacitado",
+      "incapacitated",
+      "moribundo",
+      "dying",
+    ]);
+    expect(isIncapacitatingCondition("incapacitado")).toBe(true);
     const condition: ConditionInstance = {
       id: "condition-instance-1",
       participantId: "hero-1",

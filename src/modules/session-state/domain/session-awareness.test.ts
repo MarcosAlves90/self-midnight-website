@@ -29,6 +29,15 @@ describe("session awareness", () => {
     );
   });
 
+  it.each(["incapacitado", "moribundo", "incapacitated", "dying"] as const)(
+    "projects %s as unaware",
+    (conditionId) => {
+      expect(
+        getSessionAwareness(sessionWithCondition(conditionId), "hero-1"),
+      ).toBe("unaware");
+    },
+  );
+
   it("keeps missing and unaffected participants aware", () => {
     expect(getSessionAwareness(createSessionState(), "hero-1")).toBe("aware");
     expect(getSessionAwareness(sessionWithCondition("tonto"), "hero-1")).toBe(

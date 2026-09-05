@@ -155,6 +155,35 @@ describe("createCharacterDefenseTarget", () => {
     });
   });
 
+  it.each(["incapacitado", "moribundo", "incapacitated", "dying"] as const)(
+    "projects %s as a defenseless active-defense target",
+    (conditionId) => {
+      const session = applySessionEvent(createSessionState(), {
+        type: "apply-condition",
+        condition: {
+          id: `${conditionId}-1`,
+          participantId: "villain-1",
+          conditionId,
+          label: conditionId,
+          components: ["condition"],
+        },
+      }).state;
+
+      expect(
+        createCharacterDefenseTarget({
+          ...request("esquiva"),
+          session,
+          participantId: "villain-1",
+        }),
+      ).toEqual({
+        label: "Esquiva",
+        value: 0,
+        kind: "defesa",
+        defenseless: true,
+      });
+    },
+  );
+
   it("rejects an unknown defense and an incomplete session pair", () => {
     expect(() =>
       createCharacterDefenseTarget({

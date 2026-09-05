@@ -14,6 +14,10 @@ export {
 export { getSessionActionRestriction } from "./domain/session-action-restriction";
 export { getSessionAwareness } from "./domain/session-awareness";
 export {
+  INCAPACITATING_CONDITION_IDS,
+  isIncapacitatingCondition,
+} from "./domain/condition-implications";
+export {
   isAsleepCondition,
   wakeSessionParticipant,
 } from "./domain/sleep-condition";
