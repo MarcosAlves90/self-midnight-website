@@ -72,7 +72,7 @@ Registrar regra do PDF, gap observado, decisão de escopo, testes, limites,
 links e o estado da publicação. O heading e o status devem refletir a etapa
 real (`em desenvolvimento`, `concluído` ou `bloqueado`).
 
-- [ ] **Step 3: Commit documental e push**
+- [x] **Step 3: Commit documental e push**
 
 ```bash
 git add docs/superpowers
