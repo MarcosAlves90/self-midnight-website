@@ -29,8 +29,8 @@ ataque já existente; a decisão de nulificação será retornada como dado puro
      tocados e `git diff --check`.
 - [x] 8. Atualizar o vault Obsidian: índice, mapa de cobertura, gaps, backlog,
      tarefas e nota de pesquisa desta fatia; verificar wikilinks e alvos.
-- [ ] 9. Fazer commit Conventional Commit e push para
-     `origin/release/general`; registrar hash e validações.
+- [x] 9. Fazer commit Conventional Commit e push para
+      `origin/release/general`; registrar hash e validações.
 
 ## Riscos e contenções
 
