@@ -15,10 +15,12 @@ import {
   HINDERED_CONDITION_IDS,
   IMMOBILE_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
+  SURPRISED_CONDITION_IDS,
   getSessionMovementRestriction,
   isHinderedCondition,
   isImmobileCondition,
   isIncapacitatingCondition,
+  isSurprisedCondition,
 } from ".";
 import type {
   CheckKind,
@@ -46,6 +48,13 @@ describe("session state public barrel", () => {
     expect(isImmobileCondition("imovel")).toBe(true);
     expect(HINDERED_CONDITION_IDS).toContain("impedido");
     expect(IMMOBILE_CONDITION_IDS).toContain("imovel");
+  });
+
+  it("exposes the surprised condition catalog and predicate", () => {
+    expect(SURPRISED_CONDITION_IDS).toEqual(["surpreso", "surprised"]);
+    expect(isSurprisedCondition).toBeTypeOf("function");
+    expect(isSurprisedCondition("surpreso")).toBe(true);
+    expect(isSurprisedCondition("surprised")).toBe(true);
   });
 
   it("exposes the domain functions and public types", () => {

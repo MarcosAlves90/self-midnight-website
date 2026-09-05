@@ -5,6 +5,8 @@ export const INCAPACITATING_CONDITION_IDS = [
   "dying",
 ] as const;
 
+export const SURPRISED_CONDITION_IDS = ["surpreso", "surprised"] as const;
+
 export const HINDERED_CONDITION_IDS = [
   "impedido",
   "hindered",
@@ -30,6 +32,15 @@ export function isIncapacitatingCondition(conditionId: unknown): boolean {
     typeof conditionId === "string" &&
     INCAPACITATING_CONDITION_IDS.includes(
       conditionId as (typeof INCAPACITATING_CONDITION_IDS)[number],
+    )
+  );
+}
+
+export function isSurprisedCondition(conditionId: unknown): boolean {
+  return (
+    typeof conditionId === "string" &&
+    SURPRISED_CONDITION_IDS.includes(
+      conditionId as (typeof SURPRISED_CONDITION_IDS)[number],
     )
   );
 }
