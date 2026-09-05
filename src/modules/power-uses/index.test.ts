@@ -52,6 +52,7 @@ import {
   executePowerMultiattackWithWeaken,
   executePowerMultiattackWithAffliction,
   executePowerNullify,
+  executePowerNullifyRetry,
   executePowerUse,
   type PowerUseRequest,
   type PowerNullifyUseRequest,
@@ -224,6 +225,10 @@ describe("power-uses public API", () => {
     expect(result.kind).toBe("nullify");
     if (result.kind !== "nullify") throw new Error("expected Nullify result");
     expect(result.outcome).toBe("nullified");
+  });
+
+  it("exposes Nullify retry execution through the public API", () => {
+    expect(executePowerNullifyRetry).toBeTypeOf("function");
   });
 
   it("exposes a power saving throw execution through the public API", () => {

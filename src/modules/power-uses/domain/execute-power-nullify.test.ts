@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { applySessionEvent, createSessionState } from "../../session-state";
 import {
   applyEncounterEvent,
   createEncounterState,
@@ -8,6 +9,7 @@ import type { EncounterState } from "../../encounter-state";
 import type { Effect, Power } from "../../powers";
 import {
   executePowerNullify,
+  executePowerNullifyRetry,
   type PowerNullifyUseRequest,
 } from "./execute-power-nullify";
 
@@ -31,8 +33,8 @@ const nullifyPower: Power = {
   modifiers: [],
 };
 
-function createStartedEncounter(): EncounterState {
-  let state = createEncounterState("encounter-1");
+function createStartedEncounter(id = "encounter-1"): EncounterState {
+  let state = createEncounterState(id);
   state = applyEncounterEvent(state, {
     type: "add-participant",
     participant: { id: "hero-1", label: "Herói", initiative: 10 },
@@ -42,6 +44,23 @@ function createStartedEncounter(): EncounterState {
     participant: { id: "villain-1", label: "Vilão", initiative: 5 },
   }).state;
   return applyEncounterEvent(state, { type: "start-encounter" }).state;
+}
+
+function createSessionWithActor(): ReturnType<typeof createSessionState> {
+  return applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+  }).state;
+}
+
+function advanceToNextActor(encounter: EncounterState): EncounterState {
+  const nextParticipant = applyEncounterEvent(encounter, {
+    type: "advance-turn",
+  }).state;
+  return applyEncounterEvent(nextParticipant, {
+    type: "advance-turn",
+  }).state;
 }
 
 function request(
@@ -339,4 +358,207 @@ describe("power nullify use", () => {
       expect(roller).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("power nullify retry", () => {
+  function failedNullify(secondRoll: number) {
+    return executePowerNullify(
+      createStartedEncounter(),
+      request(),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(secondRoll),
+    );
+  }
+
+  it("rejects a retry after an attack miss", () => {
+    const failed = executePowerNullify(
+      createStartedEncounter(),
+      request(),
+      () => 1,
+    );
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifyRetry(
+        failed.attack.execution.encounter,
+        createSessionWithActor(),
+        {
+          participantId: "hero-1",
+          turnKey: "1:hero-1",
+          failedUse: failed,
+          use: request(),
+        },
+        roller,
+      ),
+    ).toThrow("power nullify retry requires two or more degrees of failure");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("rejects a retry after only one degree of opposed failure", () => {
+    const failed = failedNullify(14);
+
+    expect(failed.counter?.first.degree).toBe(-1);
+    expect(() =>
+      executePowerNullifyRetry(
+        failed.attack.execution.encounter,
+        createSessionWithActor(),
+        {
+          participantId: "hero-1",
+          turnKey: "1:hero-1",
+          failedUse: failed,
+          use: request(),
+        },
+        vi.fn(() => 20),
+      ),
+    ).toThrow("power nullify retry requires two or more degrees of failure");
+  });
+
+  it("spends one Extra Effort and performs a standard Nullify retry", () => {
+    const failed = failedNullify(15);
+    const encounter = advanceToNextActor(failed.attack.execution.encounter);
+    const session = createSessionWithActor();
+    const currentTurnKey = `${encounter.round}:${encounter.activeParticipantId}`;
+
+    expect(failed.counter?.first.degree).toBe(-2);
+
+    const result = executePowerNullifyRetry(
+      encounter,
+      session,
+      {
+        participantId: "hero-1",
+        turnKey: currentTurnKey,
+        failedUse: failed,
+        use: request(),
+      },
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(result.authorization).toEqual({
+      type: "use-extra-effort",
+      participantId: "hero-1",
+      turnKey: currentTurnKey,
+      benefit: "nullify-retry",
+    });
+    expect(result.use.outcome).toBe("nullified");
+    expect(result.use.attack.execution.action).toEqual({
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "standard",
+    });
+    expect(result.session.participants["hero-1"].extraEffort).toEqual({
+      usedTurnKey: currentTurnKey,
+      pendingFatigue: 1,
+    });
+  });
+
+  it("requires the same subject and scene before rolling", () => {
+    const failed = failedNullify(15);
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifyRetry(
+        createStartedEncounter("encounter-2"),
+        createSessionWithActor(),
+        {
+          participantId: "hero-1",
+          turnKey: "1:hero-1",
+          failedUse: failed,
+          use: request(),
+        },
+        roller,
+      ),
+    ).toThrow("power nullify retry requires the same subject and scene");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("does not turn Retry into an additional standard action", () => {
+    const failed = failedNullify(15);
+    const session = createSessionWithActor();
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifyRetry(
+        failed.attack.execution.encounter,
+        session,
+        {
+          participantId: "hero-1",
+          turnKey: "1:hero-1",
+          failedUse: failed,
+          use: request(),
+        },
+        roller,
+      ),
+    ).toThrow("standard action has no remaining balance");
+    expect(roller).not.toHaveBeenCalled();
+    expect(session.participants["hero-1"].extraEffort).toEqual({
+      usedTurnKey: null,
+      pendingFatigue: 0,
+    });
+  });
+
+  it("rejects a different subject in the same scene before rolling", () => {
+    const failed = failedNullify(15);
+    const invalidUse = request();
+    invalidUse.use.targetId = "villain-2";
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifyRetry(
+        failed.attack.execution.encounter,
+        createSessionWithActor(),
+        {
+          participantId: "hero-1",
+          turnKey: "1:hero-1",
+          failedUse: failed,
+          use: invalidUse,
+        },
+        roller,
+      ),
+    ).toThrow("power nullify retry requires the same subject and scene");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("rejects a duplicate retry in the same turn before rolling", () => {
+    const failed = failedNullify(15);
+    const encounter = advanceToNextActor(failed.attack.execution.encounter);
+    const currentTurnKey = `${encounter.round}:${encounter.activeParticipantId}`;
+    const first = executePowerNullifyRetry(
+      encounter,
+      createSessionWithActor(),
+      {
+        participantId: "hero-1",
+        turnKey: currentTurnKey,
+        failedUse: failed,
+        use: request(),
+      },
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(1),
+    );
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifyRetry(
+        first.use.attack.execution.encounter,
+        first.session,
+        {
+          participantId: "hero-1",
+          turnKey: currentTurnKey,
+          failedUse: failed,
+          use: request(),
+        },
+        roller,
+      ),
+    ).toThrow("extra effort already used this turn");
+    expect(roller).not.toHaveBeenCalled();
+  });
 });

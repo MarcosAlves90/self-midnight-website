@@ -4,8 +4,15 @@ import type {
   OpposedCheckResolution,
 } from "../../check-resolution";
 import { resolveOpposedCheck } from "../../check-resolution";
-import type { EncounterState } from "../../encounter-state";
-import type { SessionState } from "../../session-state";
+import {
+  applyEncounterEvent,
+  type EncounterState,
+} from "../../encounter-state";
+import {
+  applySessionEvent,
+  type SessionEvent,
+  type SessionState,
+} from "../../session-state";
 import { getPowerEffectProfile, matchesPowerDescriptors } from "../../powers";
 import {
   executePowerAttack,
@@ -39,6 +46,21 @@ export interface PowerNullifyUseResult {
   targetResistance: number;
   counter: OpposedCheckResolution | null;
   outcome: PowerNullifyOutcome;
+}
+
+export interface PowerNullifyRetryRequest {
+  participantId: string;
+  turnKey: string;
+  failedUse: PowerNullifyUseResult;
+  use: PowerNullifyUseRequest;
+}
+
+export interface PowerNullifyRetryResult {
+  request: PowerNullifyRetryRequest;
+  authorization: Extract<SessionEvent, { type: "use-extra-effort" }>;
+  use: PowerNullifyUseResult;
+  encounter: EncounterState;
+  session: SessionState;
 }
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -178,6 +200,55 @@ function validateRequest(request: PowerNullifyUseRequest): void {
   validateModifiers(request.targetModifiers, "power nullify target modifiers");
 }
 
+function validateRetryRequest(request: PowerNullifyRetryRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("power nullify retry request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["participantId", "turnKey", "failedUse", "use"],
+    "power nullify retry request fields must be own properties",
+  );
+  assertNonEmpty(
+    request.participantId,
+    "power nullify retry participant id must not be empty",
+  );
+  assertNonEmpty(
+    request.turnKey,
+    "power nullify retry turn key must not be empty",
+  );
+  if (typeof request.failedUse !== "object" || request.failedUse === null) {
+    throw new Error("power nullify retry failed use must be an object");
+  }
+  if (
+    request.failedUse.outcome !== "not-nullified" ||
+    request.failedUse.counter === null ||
+    request.failedUse.counter.winner !== "second" ||
+    request.failedUse.counter.first.degree > -2
+  ) {
+    throw new Error(
+      "power nullify retry requires two or more degrees of failure",
+    );
+  }
+  if (
+    typeof request.failedUse.request !== "object" ||
+    request.failedUse.request === null ||
+    typeof request.failedUse.request.use !== "object" ||
+    request.failedUse.request.use === null
+  ) {
+    throw new Error("power nullify retry requires a failed Nullify");
+  }
+  validateRequest(request.use);
+  if (
+    request.failedUse.request.use.actorId !== request.participantId ||
+    request.use.use.actorId !== request.participantId ||
+    request.failedUse.request.use.targetId !== request.use.use.targetId ||
+    request.failedUse.request.use.power.id !== request.use.use.power.id
+  ) {
+    throw new Error("power nullify retry requires the same subject and scene");
+  }
+}
+
 function getTargetResistance(target: PowerNullifyTarget): number {
   if (target.targetRole === "subject") return target.effectRank;
   return Math.max(target.effectRank, target.targetWill as number);
@@ -206,6 +277,24 @@ function createCounterRequest(
       ],
     },
   };
+}
+
+function assertStandardActionAvailable(
+  encounter: EncounterState,
+  participantId: string,
+): void {
+  applyEncounterEvent(encounter, {
+    type: "spend-action",
+    participantId,
+    actionType: "standard",
+  });
+}
+
+function assertExtraEffortAvailable(
+  session: SessionState,
+  authorization: Extract<SessionEvent, { type: "use-extra-effort" }>,
+): void {
+  applySessionEvent(session, authorization);
 }
 
 export function executePowerNullify(
@@ -261,5 +350,49 @@ export function executePowerNullify(
     targetResistance,
     counter,
     outcome: counter.winner === "first" ? "nullified" : "not-nullified",
+  };
+}
+
+export function executePowerNullifyRetry(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerNullifyRetryRequest,
+  rollD20?: D20Roller,
+): PowerNullifyRetryResult {
+  validateRetryRequest(request);
+  if (request.failedUse.attack.execution.encounter.id !== encounter.id) {
+    throw new Error("power nullify retry requires the same subject and scene");
+  }
+  const currentTurnKey = `${encounter.round}:${encounter.activeParticipantId}`;
+  if (
+    request.turnKey !== currentTurnKey ||
+    encounter.activeParticipantId !== request.participantId
+  ) {
+    throw new Error(
+      "power nullify retry turn key does not match encounter turn",
+    );
+  }
+  const authorization: Extract<SessionEvent, { type: "use-extra-effort" }> = {
+    type: "use-extra-effort",
+    participantId: request.participantId,
+    turnKey: request.turnKey,
+    benefit: "nullify-retry",
+  };
+  assertExtraEffortAvailable(session, authorization);
+  assertStandardActionAvailable(encounter, request.participantId);
+  const authorized = applySessionEvent(session, authorization);
+  const use = executePowerNullify(
+    encounter,
+    request.use,
+    rollD20,
+    authorized.state,
+  );
+
+  return {
+    request,
+    authorization,
+    use,
+    encounter: use.attack.execution.encounter,
+    session: authorized.state,
   };
 }
