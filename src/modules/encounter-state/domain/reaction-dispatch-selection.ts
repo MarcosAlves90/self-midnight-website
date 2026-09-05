@@ -1,5 +1,9 @@
 import { getPendingEncounterReactionDispatches } from "./encounter-state";
-import type { EncounterReactionDispatch, EncounterState } from "./types";
+import type {
+  EncounterReactionDispatch,
+  EncounterReactionDispatchSelectionWindow,
+  EncounterState,
+} from "./types";
 
 export interface ReactionDispatchExecutionAuthorization {
   authorizedActorIds: readonly string[];
@@ -64,4 +68,18 @@ export function selectReactionDispatchForExecution(
   assertReactionDispatchExecutionAuthorized(pending, authorization);
 
   return { ...pending, status: "pending" };
+}
+
+export function selectNextReactionDispatchForExecution(
+  state: EncounterState,
+  authorization: ReactionDispatchExecutionAuthorization,
+  window: EncounterReactionDispatchSelectionWindow,
+): EncounterReactionDispatch | undefined {
+  if (window === undefined) {
+    throw new Error("reaction dispatch selection window is required");
+  }
+  validateAuthorization(authorization);
+  return getPendingEncounterReactionDispatches(state, window).find((dispatch) =>
+    authorization.authorizedActorIds.includes(dispatch.actorId),
+  );
 }

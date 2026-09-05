@@ -35,6 +35,7 @@ export interface EncounterReactionDispatch {
   actorId: string;
   powerId: string;
   effectId: string;
+  priority?: number;
   status?: EncounterReactionDispatchStatus;
   claimId?: string;
   execution?: EncounterReactionDispatchExecution;
@@ -73,6 +74,10 @@ export interface EncounterReactionDispatchRelease {
   dispatchId: string;
   claimId: string;
   execution?: EncounterReactionDispatchFailedExecution;
+}
+
+export interface EncounterReactionDispatchSelectionWindow {
+  triggerIds: readonly string[];
 }
 
 export type EncounterActionConversion = {

@@ -9,6 +9,7 @@ import type {
   EncounterReactionDispatchExecution,
   EncounterReactionDispatchFailedExecution,
   EncounterReactionDispatchRelease,
+  EncounterReactionDispatchSelectionWindow,
   EncounterReactionDispatchSuccessfulExecution,
   EncounterReactionTrigger,
   EncounterState,
@@ -138,10 +139,28 @@ export function getEncounterReactionDispatchExecutionId(
 
 export function getPendingEncounterReactionDispatches(
   state: EncounterState,
+  window?: EncounterReactionDispatchSelectionWindow,
 ): EncounterReactionDispatch[] {
+  if (window !== undefined) {
+    validateEncounterReactionDispatchSelectionWindow(window);
+  }
+  const triggerIds =
+    window === undefined ? undefined : new Set(window.triggerIds);
   return Object.values(cloneReactionDispatches(state.reactionDispatchesById))
-    .filter((dispatch) => (dispatch.status ?? "pending") === "pending")
-    .sort((left, right) => left.id.localeCompare(right.id));
+    .filter(
+      (dispatch) =>
+        (dispatch.status ?? "pending") === "pending" &&
+        (triggerIds === undefined || triggerIds.has(dispatch.triggerId)),
+    )
+    .sort((left, right) => {
+      const priorityDifference = (right.priority ?? 0) - (left.priority ?? 0);
+      if (priorityDifference !== 0) {
+        return priorityDifference;
+      }
+      if (left.id < right.id) return -1;
+      if (left.id > right.id) return 1;
+      return 0;
+    });
 }
 
 export function validateEncounterReactionDispatch(
@@ -183,6 +202,13 @@ export function validateEncounterReactionDispatch(
     candidate.status !== "completed"
   ) {
     throw new Error("reaction dispatch status is invalid");
+  }
+  if (
+    candidate.priority !== undefined &&
+    (!Number.isInteger(candidate.priority) ||
+      !Number.isFinite(candidate.priority))
+  ) {
+    throw new Error("reaction dispatch priority must be a finite integer");
   }
   if (candidate.claimId !== undefined) {
     assertNonEmpty(
@@ -361,6 +387,24 @@ export function validateEncounterReactionDispatchRelease(
     if (candidate.execution.outcome !== "failed") {
       throw new Error("reaction dispatch release execution must be failed");
     }
+  }
+}
+
+function validateEncounterReactionDispatchSelectionWindow(
+  window: EncounterReactionDispatchSelectionWindow,
+): void {
+  if (
+    typeof window !== "object" ||
+    window === null ||
+    !Array.isArray(window.triggerIds)
+  ) {
+    throw new Error("reaction dispatch selection window must list trigger ids");
+  }
+  for (const triggerId of window.triggerIds) {
+    assertNonEmpty(
+      triggerId,
+      "reaction dispatch window trigger id must be a non-empty string",
+    );
   }
 }
 
@@ -1278,7 +1322,11 @@ export function applyEncounterEvent(
           throw new Error("new reaction dispatch cannot have execution");
         }
 
-        if (reactionDispatchesById[dispatch.id] !== undefined) {
+        const recordedDispatch = reactionDispatchesById[dispatch.id];
+        if (recordedDispatch !== undefined) {
+          if ((recordedDispatch.priority ?? 0) !== (dispatch.priority ?? 0)) {
+            throw new Error("reaction dispatch metadata conflicts");
+          }
           continue;
         }
 

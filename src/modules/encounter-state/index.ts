@@ -32,6 +32,7 @@ export type {
   EncounterReactionDispatchExecution,
   EncounterReactionDispatchFailedExecution,
   EncounterReactionDispatchRelease,
+  EncounterReactionDispatchSelectionWindow,
   EncounterReactionDispatchStatus,
   EncounterReactionDispatchSuccessfulExecution,
   EncounterReactionTrigger,
@@ -39,6 +40,7 @@ export type {
 } from "./domain/types";
 export {
   assertReactionDispatchExecutionAuthorized,
+  selectNextReactionDispatchForExecution,
   selectReactionDispatchForExecution,
 } from "./domain/reaction-dispatch-selection";
 export type { ReactionDispatchExecutionAuthorization } from "./domain/reaction-dispatch-selection";

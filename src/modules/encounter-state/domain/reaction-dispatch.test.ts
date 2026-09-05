@@ -460,4 +460,24 @@ describe("reaction dispatch ledger", () => {
     ).toThrow("reaction dispatch execution power does not match dispatch");
     expect(claimed).toEqual(before);
   });
+
+  it("rejects a duplicate dispatch with conflicting priority metadata", () => {
+    const initial = startedEncounterWithTrigger();
+    const state = applyEncounterEvent(initial, {
+      type: "record-reaction-dispatches",
+      dispatches: [dispatch({ priority: 1 })],
+    }).state;
+
+    expect(() =>
+      applyEncounterEvent(state, {
+        type: "record-reaction-dispatches",
+        dispatches: [
+          {
+            ...dispatch(),
+            priority: 10,
+          } as unknown as EncounterReactionDispatch,
+        ],
+      }),
+    ).toThrow("reaction dispatch metadata conflicts");
+  });
 });
