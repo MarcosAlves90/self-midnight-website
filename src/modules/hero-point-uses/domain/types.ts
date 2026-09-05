@@ -25,6 +25,8 @@ export interface HeroPointRerollResult {
 export type HeroPointRecoverableConditionId =
   | "tonto"
   | "dazed"
+  | "abatido"
+  | "staggered"
   | "fatigado"
   | "fatigued"
   | "atordoado"

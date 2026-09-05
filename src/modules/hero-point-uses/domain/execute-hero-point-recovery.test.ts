@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { executeHeroPointRecovery } from "./execute-hero-point-recovery";
-import type { SessionState } from "../../session-state";
+import {
+  getSessionActionRestriction,
+  getSessionMovementRestriction,
+  type SessionState,
+} from "../../session-state";
 import type { HeroPointRecoveryRequest } from "./types";
 
 function sessionWithCondition(
@@ -100,15 +104,39 @@ describe("executeHeroPointRecovery", () => {
     },
   );
 
-  it.each(["abatido", "staggered"])(
-    "does not treat composite condition %s as directly recoverable",
-    (conditionId) => {
+  it.each([
+    ["abatido", "impedido", "Impedido"],
+    ["staggered", "hindered", "Hindered"],
+  ] as const)(
+    "downgrades composite condition %s to %s without losing Hindered",
+    (conditionId, replacementConditionId, replacementLabel) => {
       const session = sessionWithCondition(conditionId);
 
-      expect(() => executeHeroPointRecovery(session, request)).toThrow(
-        "hero point recovery condition is not recoverable",
+      const result = executeHeroPointRecovery(session, request);
+
+      expect(result.mode).toBe("downgraded");
+      expect(result.replacementCondition).toMatchObject({
+        id: "condition-1",
+        conditionId: replacementConditionId,
+        label: replacementLabel,
+        components: ["action"],
+        source: "power-1",
+        duration: { kind: "rounds", remaining: 2 },
+        stage: 2,
+      });
+      expect(result.session.participants["hero-1"].conditions).toEqual([
+        result.replacementCondition,
+      ]);
+      expect(getSessionActionRestriction(result.session, "hero-1")).toBe(
+        "none",
       );
-      expect(session.participants["hero-1"].heroPoints).toBe(1);
+      expect(getSessionMovementRestriction(result.session, "hero-1")).toBe(
+        "hindered",
+      );
+      expect(result.session.participants["hero-1"].heroPoints).toBe(0);
+      expect(session.participants["hero-1"].conditions[0].conditionId).toBe(
+        conditionId,
+      );
     },
   );
 

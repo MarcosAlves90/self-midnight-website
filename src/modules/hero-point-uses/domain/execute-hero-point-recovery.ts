@@ -17,6 +17,8 @@ const RECOVERABLE_CONDITIONS: readonly HeroPointRecoverableConditionId[] = [
   ...DIRECTLY_RECOVERABLE_CONDITIONS,
   "exausto",
   "exhausted",
+  "abatido",
+  "staggered",
 ];
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -119,10 +121,20 @@ export function executeHeroPointRecovery(
   };
   const removed = applySessionEvent(spent.state, removeEvent);
 
+  let replacement: Pick<ConditionInstance, "conditionId" | "label"> | null =
+    null;
   if (
-    recoveredCondition.conditionId !== "exausto" &&
-    recoveredCondition.conditionId !== "exhausted"
+    recoveredCondition.conditionId === "exausto" ||
+    recoveredCondition.conditionId === "exhausted"
   ) {
+    replacement = { conditionId: "fatigado", label: "Fatigado" };
+  } else if (recoveredCondition.conditionId === "abatido") {
+    replacement = { conditionId: "impedido", label: "Impedido" };
+  } else if (recoveredCondition.conditionId === "staggered") {
+    replacement = { conditionId: "hindered", label: "Hindered" };
+  }
+
+  if (replacement === null) {
     return {
       request,
       mode: "removed",
@@ -134,8 +146,7 @@ export function executeHeroPointRecovery(
 
   const replacementCondition: ConditionInstance = {
     ...recoveredCondition,
-    conditionId: "fatigado",
-    label: "Fatigado",
+    ...replacement,
     components: [...recoveredCondition.components],
   };
   const applyEvent: Extract<SessionEvent, { type: "apply-condition" }> = {
