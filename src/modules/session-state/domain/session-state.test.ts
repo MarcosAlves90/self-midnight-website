@@ -6,6 +6,7 @@ import {
   advanceSessionTurnDurations,
   applySessionEvent,
   collectTemporaryModifiers,
+  consumeTemporaryModifiersForCheck,
   createSessionState,
   endSessionScene,
   getSessionParticipantKind,
@@ -227,6 +228,83 @@ describe("session state", () => {
     expect(collectTemporaryModifiers(state, "hero-1", "salvamento")).toEqual([
       { label: "Inspiração", value: 2 },
     ]);
+  });
+
+  it.each(["pericia", "ataque", "salvamento", "defesa"] as const)(
+    "projects active Impaired and Bound conditions into %s checks",
+    (kind) => {
+      let state = createSessionState();
+      for (const [id, conditionId, label] of [
+        ["impaired-1", "impaired", "Impaired"],
+        ["bound-1", "bound", "Bound"],
+      ] as const) {
+        state = applySessionEvent(state, {
+          type: "apply-condition",
+          condition: {
+            id,
+            participantId: "hero-1",
+            conditionId,
+            label,
+            components: ["check"],
+          },
+        }).state;
+      }
+
+      expect(collectTemporaryModifiers(state, "hero-1", kind)).toEqual([
+        { label: "Impaired", value: -2 },
+        { label: "Bound", value: -2 },
+      ]);
+    },
+  );
+
+  it("keeps condition-derived penalties active when consuming one-shot modifiers", () => {
+    let state = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "impaired-1",
+        participantId: "hero-1",
+        conditionId: "impaired",
+        label: "Impaired",
+        components: ["check"],
+      },
+    }).state;
+    state = applySessionEvent(state, {
+      type: "apply-temporary-modifier",
+      modifier: {
+        id: "hero-point-bonus-1",
+        participantId: "hero-1",
+        label: "Hero point",
+        value: 5,
+        appliesTo: ["ataque"],
+        consumption: "next-applicable-check",
+      },
+    }).state;
+
+    const consumed = consumeTemporaryModifiersForCheck(
+      state,
+      "hero-1",
+      "ataque",
+      [],
+    );
+
+    expect(consumed.modifiers).toEqual([
+      { label: "Hero point", value: 5 },
+      { label: "Impaired", value: -2 },
+    ]);
+    expect(consumed.events).toEqual([
+      {
+        type: "remove-temporary-modifier",
+        participantId: "hero-1",
+        modifierId: "hero-point-bonus-1",
+      },
+    ]);
+    expect(consumed.state.participants["hero-1"].conditions).toHaveLength(1);
+    expect(consumed.state.participants["hero-1"].conditions[0]).toMatchObject({
+      conditionId: "impaired",
+    });
+    expect(consumed.state.participants["hero-1"].temporaryModifiers).toEqual(
+      [],
+    );
   });
 
   it("rejects duplicate global modifier ids and makes missing removal idempotent", () => {

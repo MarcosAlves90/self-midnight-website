@@ -18,11 +18,13 @@ export {
   HINDERED_CONDITION_IDS,
   IMMOBILE_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
+  IMPAIRED_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
   isHinderedCondition,
   isBoundCondition,
   isImmobileCondition,
   isIncapacitatingCondition,
+  isImpairedCondition,
   isSurprisedCondition,
 } from "./domain/condition-implications";
 export { getSessionMovementRestriction } from "./domain/session-movement-restriction";

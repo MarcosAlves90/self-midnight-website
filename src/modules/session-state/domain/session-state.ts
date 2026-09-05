@@ -16,6 +16,7 @@ import type {
   CheckKind,
   CheckModifier,
 } from "../../check-resolution/domain/types";
+import { isImpairedCondition } from "./condition-implications";
 
 const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
   "reroll",
@@ -1249,7 +1250,9 @@ export function collectTemporaryModifiers(
     return [];
   }
 
-  return cloneTemporaryModifiers(getTemporaryModifiers(participant))
+  const temporaryModifiers = cloneTemporaryModifiers(
+    getTemporaryModifiers(participant),
+  )
     .filter(
       (modifier) =>
         (source === undefined || modifier.source === source) &&
@@ -1258,6 +1261,16 @@ export function collectTemporaryModifiers(
         matchesDescriptorScope(modifier, descriptors),
     )
     .map(({ label, value }) => ({ label, value }));
+
+  if (source !== undefined) {
+    return temporaryModifiers;
+  }
+
+  const conditionModifiers = participant.conditions
+    .filter((condition) => isImpairedCondition(condition.conditionId))
+    .map(({ label }) => ({ label, value: -2 }));
+
+  return [...temporaryModifiers, ...conditionModifiers];
 }
 
 function matchesDescriptorScope(

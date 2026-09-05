@@ -174,6 +174,19 @@ function addProtection(state: SessionState): SessionState {
   }).state;
 }
 
+function addImpaired(state: SessionState): SessionState {
+  return applySessionEvent(state, {
+    type: "apply-condition",
+    condition: {
+      id: "impaired:villain-1:1",
+      participantId: "villain-1",
+      conditionId: "impaired",
+      label: "Impaired",
+      components: ["check"],
+    },
+  }).state;
+}
+
 describe("Cure disease and poison bonus", () => {
   it("grants a rank bonus to the target's next disease or poison save", () => {
     const encounter = createStartedEncounter();
@@ -241,6 +254,23 @@ describe("Cure disease and poison bonus", () => {
         modifierId: "cure:disease-poison:villain-1:1",
       },
     ]);
+  });
+
+  it("projects an active Impaired condition into a session-aware save", () => {
+    const result = executePowerSavingThrowWithSession(
+      createStartedEncounter(),
+      addImpaired(createSession()),
+      savingRequest(),
+      () => 10,
+    );
+
+    expect(result.execution.resolution.check.total).toBe(8);
+    expect(result.execution.resolution.check.request.modifiers).toContainEqual({
+      label: "Impaired",
+      value: -2,
+    });
+    expect(result.session.participants["villain-1"].conditions).toHaveLength(1);
+    expect(result.events).toEqual([]);
   });
 
   it("matches disease and poison descriptors without case or accent drift", () => {

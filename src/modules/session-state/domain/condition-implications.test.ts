@@ -3,11 +3,29 @@ import { describe, expect, it } from "vitest";
 import {
   BOUND_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
+  IMPAIRED_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
   isBoundCondition,
   isIncapacitatingCondition,
+  isImpairedCondition,
   isSurprisedCondition,
 } from "./condition-implications";
+
+describe("impaired condition predicate", () => {
+  it.each(IMPAIRED_CONDITION_IDS)(
+    "recognizes the serialized condition id %s",
+    (conditionId) => {
+      expect(isImpairedCondition(conditionId)).toBe(true);
+    },
+  );
+
+  it.each(["hindered", "impedido", "disabled", "", null, 3, undefined])(
+    "rejects unrelated condition id %s",
+    (conditionId) => {
+      expect(isImpairedCondition(conditionId)).toBe(false);
+    },
+  );
+});
 
 describe("bound condition predicate", () => {
   it.each(BOUND_CONDITION_IDS)(
