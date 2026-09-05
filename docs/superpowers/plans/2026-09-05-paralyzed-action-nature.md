@@ -107,10 +107,10 @@ git diff --check
 
 Esperado: todos os comandos terminam com código 0, sem regressão conhecida.
 
-- [ ] **Step 2: Atualizar o Obsidian**
+- [x] **Step 2: Atualizar o Obsidian**
 
 Criar `[[_Pesquisa - Paralyzed Action Nature]]`, registrar fonte primária, evidência do código, decisão de compatibilidade, limites e testes; atualizar links e backlog sem apagar pendências não cobertas.
 
-- [ ] **Step 3: Revisar, commitar e publicar**
+- [x] **Step 3: Revisar, commitar e publicar**
 
-Revisar o diff contra `ba52782`, criar commit convencional `feat(combat): classify paralyzed actions`, publicar em `origin/release/general` e confirmar que `origin/main` não foi alterada.
+Revisar o diff contra `ba52782`, criar o commit convencional `a99af41 feat(combat): classify paralyzed actions`, publicar em `origin/release/general` e confirmar que `origin/main` não foi alterada.
