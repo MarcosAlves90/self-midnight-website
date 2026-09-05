@@ -77,6 +77,41 @@ const simultaneousPower: Power = {
   ],
 };
 
+const broadModifier: Modifier = {
+  id: "amplo",
+  name: "Amplo",
+  type: "extra",
+  costPerRank: 1,
+  appliesTo: ["nulificar"],
+  description: "Nulifica efeitos de um descritor amplo autorizado.",
+};
+
+const broadPower: Power = {
+  ...nullifyPower,
+  descriptors: ["magia"],
+  modifiers: [
+    {
+      id: "amplo-1",
+      modifierId: broadModifier.id,
+      modifier: broadModifier,
+      appliesTo: ["nulificar"],
+    },
+  ],
+};
+
+const broadSimultaneousPower: Power = {
+  ...broadPower,
+  modifiers: [
+    broadPower.modifiers[0],
+    {
+      id: "simultaneo-1",
+      modifierId: simultaneousModifier.id,
+      modifier: simultaneousModifier,
+      appliesTo: ["nulificar"],
+    },
+  ],
+};
+
 function createStartedEncounter(id = "encounter-1"): EncounterState {
   let state = createEncounterState(id);
   state = applyEncounterEvent(state, {
@@ -149,15 +184,28 @@ function requestWithPower(
   };
 }
 
+function requestWithBroadAuthorization(
+  power: Power,
+  targetEffect: PowerNullifyUseRequest["targetEffect"],
+  broadAuthorization: { descriptor: string; effectIds: readonly string[] },
+): PowerNullifyUseRequest {
+  return {
+    ...requestWithPower(power, targetEffect),
+    broadAuthorization,
+  };
+}
+
 function simultaneousRequest(
   targets: readonly PowerNullifyTarget[],
   power: Power = simultaneousPower,
+  broadAuthorization?: { descriptor: string; effectIds: readonly string[] },
 ) {
   return {
     use: { ...request().use, power },
     targets,
     counterModifiers: [],
     targetModifiers: [],
+    ...(broadAuthorization === undefined ? {} : { broadAuthorization }),
   };
 }
 
@@ -396,6 +444,156 @@ describe("power nullify use", () => {
         roller,
       ),
     ).toThrow("power nullify cannot target innate effect");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("keeps an incompatible descriptor blocked when Broad is not applied", () => {
+    const target = {
+      ...request().targetEffect,
+      effectId: "escudo-de-fogo",
+      descriptors: ["fogo"],
+    };
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerNullify(
+        createStartedEncounter(),
+        requestWithBroadAuthorization(nullifyPower, target, {
+          descriptor: "energia",
+          effectIds: ["escudo-de-fogo"],
+        }),
+        roller,
+      ),
+    ).toThrow("power nullify descriptors do not match target effect");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("allows a Broad target only with explicit master authorization", () => {
+    const target = {
+      ...request().targetEffect,
+      effectId: "escudo-de-fogo",
+      descriptors: ["fogo"],
+    };
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(1);
+
+    const result = executePowerNullify(
+      createStartedEncounter(),
+      requestWithBroadAuthorization(broadPower, target, {
+        descriptor: "magia",
+        effectIds: ["escudo-de-fogo"],
+      }),
+      roller,
+    );
+
+    expect(result.outcome).toBe("nullified");
+    expect(roller).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects an incompatible Broad target without authorization", () => {
+    const target = {
+      ...request().targetEffect,
+      effectId: "escudo-de-fogo",
+      descriptors: ["fogo"],
+    };
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerNullify(
+        createStartedEncounter(),
+        requestWithPower(broadPower, target),
+        roller,
+      ),
+    ).toThrow("power nullify requires explicit Broad authorization");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("does not require Broad authorization for an exact descriptor", () => {
+    const target = {
+      ...request().targetEffect,
+      descriptors: ["magia"],
+    };
+
+    expect(
+      executePowerNullify(
+        createStartedEncounter(),
+        requestWithPower(broadPower, target),
+        vi
+          .fn()
+          .mockReturnValueOnce(15)
+          .mockReturnValueOnce(15)
+          .mockReturnValueOnce(1),
+      ).outcome,
+    ).toBe("nullified");
+  });
+
+  it("validates Broad authorization even when the descriptor matches exactly", () => {
+    const target = {
+      ...request().targetEffect,
+      descriptors: ["magia"],
+    };
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerNullify(
+        createStartedEncounter(),
+        requestWithBroadAuthorization(broadPower, target, {
+          descriptor: "tecnologia",
+          effectIds: [target.effectId],
+        }),
+        roller,
+      ),
+    ).toThrow("power nullify broad descriptor must be declared by power");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "an empty descriptor",
+      { descriptor: "", effectIds: ["escudo-de-fogo"] },
+      "power nullify broad descriptor must not be empty",
+    ],
+    [
+      "an empty effect list",
+      { descriptor: "magia", effectIds: [] },
+      "power nullify broad effect ids must not be empty",
+    ],
+    [
+      "duplicate effect ids",
+      {
+        descriptor: "magia",
+        effectIds: ["escudo-de-fogo", "escudo-de-fogo"],
+      },
+      "power nullify broad effect ids must be unique",
+    ],
+    [
+      "an undeclared descriptor",
+      { descriptor: "tecnologia", effectIds: ["escudo-de-fogo"] },
+      "power nullify broad descriptor must be declared by power",
+    ],
+    [
+      "an unauthorized effect id",
+      { descriptor: "magia", effectIds: ["outro-efeito"] },
+      "power nullify target effect is outside Broad authorization",
+    ],
+  ] as const)("rejects %s before rolling", (_case, authorization, message) => {
+    const target = {
+      ...request().targetEffect,
+      effectId: "escudo-de-fogo",
+      descriptors: ["fogo"],
+    };
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerNullify(
+        createStartedEncounter(),
+        requestWithBroadAuthorization(broadPower, target, authorization),
+        roller,
+      ),
+    ).toThrow(message);
     expect(roller).not.toHaveBeenCalled();
   });
 
@@ -855,5 +1053,56 @@ describe("power nullify simultaneous", () => {
 
     expect(encounter).toEqual(encounterSnapshot);
     expect(request).toEqual(requestSnapshot);
+  });
+
+  it("allows Broad authorization for every explicitly approved simultaneous target", () => {
+    const broadTargets = targets.map((target, index) => ({
+      ...target,
+      effectId: `efeito-amplo-${index + 1}`,
+      descriptors: [index === 0 ? "fogo" : "tecnologia"],
+    }));
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(20);
+
+    const result = executePowerNullifySimultaneous(
+      createStartedEncounter(),
+      simultaneousRequest(broadTargets, broadSimultaneousPower, {
+        descriptor: "magia",
+        effectIds: ["efeito-amplo-1", "efeito-amplo-2"],
+      }),
+      roller,
+    );
+
+    expect(result.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "not-nullified",
+    ]);
+    expect(roller).toHaveBeenCalledTimes(5);
+  });
+
+  it("rejects a simultaneous target outside Broad authorization before rolling", () => {
+    const broadTargets = targets.map((target, index) => ({
+      ...target,
+      effectId: `efeito-amplo-${index + 1}`,
+      descriptors: ["fogo"],
+    }));
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifySimultaneous(
+        createStartedEncounter(),
+        simultaneousRequest(broadTargets, broadSimultaneousPower, {
+          descriptor: "magia",
+          effectIds: ["efeito-amplo-1"],
+        }),
+        roller,
+      ),
+    ).toThrow("power nullify target effect is outside Broad authorization");
+    expect(roller).not.toHaveBeenCalled();
   });
 });

@@ -15,6 +15,7 @@ export {
   executePowerNullifySimultaneous,
 } from "./domain/execute-power-nullify";
 export type {
+  PowerNullifyBroadAuthorization,
   PowerNullifyOutcome,
   PowerNullifyTarget,
   PowerNullifyTargetRole,

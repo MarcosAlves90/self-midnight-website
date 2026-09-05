@@ -37,6 +37,12 @@ export interface PowerNullifyUseRequest {
   targetEffect: PowerNullifyTarget;
   counterModifiers?: readonly CheckModifier[];
   targetModifiers?: readonly CheckModifier[];
+  broadAuthorization?: PowerNullifyBroadAuthorization;
+}
+
+export interface PowerNullifyBroadAuthorization {
+  descriptor: string;
+  effectIds: readonly string[];
 }
 
 export type PowerNullifyOutcome = "miss" | "not-nullified" | "nullified";
@@ -54,6 +60,7 @@ export interface PowerNullifySimultaneousUseRequest {
   targets: readonly PowerNullifyTarget[];
   counterModifiers?: readonly CheckModifier[];
   targetModifiers?: readonly CheckModifier[];
+  broadAuthorization?: PowerNullifyBroadAuthorization;
 }
 
 export type PowerNullifySimultaneousTargetOutcome =
@@ -148,6 +155,50 @@ function validateModifiers(
   }
 }
 
+function validateBroadAuthorization(
+  authorization: PowerNullifyBroadAuthorization | undefined,
+  powerDescriptors: readonly string[],
+): void {
+  if (authorization === undefined) return;
+  if (
+    typeof authorization !== "object" ||
+    authorization === null ||
+    Array.isArray(authorization)
+  ) {
+    throw new Error("power nullify broad authorization must be an object");
+  }
+  assertOwnProperties(
+    authorization,
+    ["descriptor", "effectIds"],
+    "power nullify broad authorization fields must be own properties",
+  );
+  assertNonEmpty(
+    authorization.descriptor,
+    "power nullify broad descriptor must not be empty",
+  );
+  if (!matchesPowerDescriptors(powerDescriptors, [authorization.descriptor])) {
+    throw new Error("power nullify broad descriptor must be declared by power");
+  }
+  if (
+    !Array.isArray(authorization.effectIds) ||
+    authorization.effectIds.length === 0
+  ) {
+    throw new Error("power nullify broad effect ids must not be empty");
+  }
+
+  const effectIds = new Set<string>();
+  for (const effectId of authorization.effectIds) {
+    assertNonEmpty(
+      effectId,
+      "power nullify broad effect ids must contain non-empty strings",
+    );
+    if (effectIds.has(effectId)) {
+      throw new Error("power nullify broad effect ids must be unique");
+    }
+    effectIds.add(effectId);
+  }
+}
+
 function validateRequest(request: PowerNullifyUseRequest): void {
   if (typeof request !== "object" || request === null) {
     throw new Error("power nullify use request must be an object");
@@ -226,6 +277,10 @@ function validateRequest(request: PowerNullifyUseRequest): void {
     "power nullify counter modifiers",
   );
   validateModifiers(request.targetModifiers, "power nullify target modifiers");
+  validateBroadAuthorization(
+    request.broadAuthorization,
+    request.use.power.descriptors,
+  );
 }
 
 function validateSimultaneousRequest(
@@ -250,6 +305,7 @@ function validateSimultaneousRequest(
       targetEffect: target,
       counterModifiers: request.counterModifiers,
       targetModifiers: request.targetModifiers,
+      broadAuthorization: request.broadAuthorization,
     });
     if (effectIds.has(target.effectId)) {
       throw new Error(
@@ -318,15 +374,30 @@ function assertTargetCanBeNullified(request: PowerNullifyUseRequest): void {
   if (request.targetEffect.innate) {
     throw new Error("power nullify cannot target innate effect");
   }
+  const exactDescriptorMatch =
+    request.use.power.descriptors.length > 0 &&
+    request.targetEffect.descriptors.length > 0 &&
+    matchesPowerDescriptors(
+      request.use.power.descriptors,
+      request.targetEffect.descriptors,
+    );
+  if (exactDescriptorMatch) return;
   if (
     request.use.power.descriptors.length === 0 ||
     request.targetEffect.descriptors.length === 0 ||
-    !matchesPowerDescriptors(
-      request.use.power.descriptors,
-      request.targetEffect.descriptors,
-    )
+    !hasPowerModifier(request.use.power, "nulificar", "amplo")
   ) {
     throw new Error("power nullify descriptors do not match target effect");
+  }
+
+  const authorization = request.broadAuthorization;
+  if (authorization === undefined) {
+    throw new Error("power nullify requires explicit Broad authorization");
+  }
+  if (!authorization.effectIds.includes(request.targetEffect.effectId)) {
+    throw new Error(
+      "power nullify target effect is outside Broad authorization",
+    );
   }
 }
 
@@ -437,6 +508,7 @@ export function executePowerNullifySimultaneous(
     targetEffect: request.targets[0],
     counterModifiers: request.counterModifiers,
     targetModifiers: request.targetModifiers,
+    broadAuthorization: request.broadAuthorization,
   });
   if (
     !hasPowerModifier(
@@ -456,6 +528,7 @@ export function executePowerNullifySimultaneous(
       targetEffect: target,
       counterModifiers: request.counterModifiers,
       targetModifiers: request.targetModifiers,
+      broadAuthorization: request.broadAuthorization,
     });
   }
 
