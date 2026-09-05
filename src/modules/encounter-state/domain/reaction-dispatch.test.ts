@@ -6,6 +6,7 @@ import {
   getEncounterReactionDispatchId,
   getPendingEncounterReactionDispatches,
 } from "./encounter-state";
+import { selectReactionDispatchForExecution } from "./reaction-dispatch-selection";
 import type {
   EncounterEvent,
   EncounterParticipant,
@@ -174,5 +175,50 @@ describe("reaction dispatch ledger", () => {
       }),
     ).toThrow("reaction dispatch was not found");
     expect(legacy.reactionDispatchesById?.[dispatch().id]).toEqual(dispatch());
+  });
+
+  it("selects one pending dispatch only for an explicitly authorized actor", () => {
+    const initial = startedEncounterWithTrigger();
+    const state = applyEncounterEvent(initial, {
+      type: "record-reaction-dispatches",
+      dispatches: [dispatch()],
+    }).state;
+    const before = structuredClone(state);
+
+    expect(
+      selectReactionDispatchForExecution(state, dispatch().id, {
+        authorizedActorIds: [hero.id],
+      }),
+    ).toEqual({ ...dispatch(), status: "pending" });
+    expect(state).toEqual(before);
+  });
+
+  it("rejects unknown, unauthorized and completed dispatches", () => {
+    const initial = startedEncounterWithTrigger();
+    const state = applyEncounterEvent(initial, {
+      type: "record-reaction-dispatches",
+      dispatches: [dispatch()],
+    }).state;
+
+    expect(() =>
+      selectReactionDispatchForExecution(state, dispatch().id, {
+        authorizedActorIds: [villain.id],
+      }),
+    ).toThrow("reaction dispatch actor is not authorized");
+    expect(() =>
+      selectReactionDispatchForExecution(state, "missing-dispatch", {
+        authorizedActorIds: [hero.id],
+      }),
+    ).toThrow("reaction dispatch was not found");
+
+    const completed = applyEncounterEvent(state, {
+      type: "complete-reaction-dispatches",
+      dispatchIds: [dispatch().id],
+    }).state;
+    expect(() =>
+      selectReactionDispatchForExecution(completed, dispatch().id, {
+        authorizedActorIds: [hero.id],
+      }),
+    ).toThrow("reaction dispatch is already completed");
   });
 });
