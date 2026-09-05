@@ -29,6 +29,16 @@ function validateAuthorization(
   });
 }
 
+export function assertReactionDispatchExecutionAuthorized(
+  dispatch: Pick<EncounterReactionDispatch, "actorId">,
+  authorization: ReactionDispatchExecutionAuthorization,
+): void {
+  validateAuthorization(authorization);
+  if (!authorization.authorizedActorIds.includes(dispatch.actorId)) {
+    throw new Error("reaction dispatch actor is not authorized");
+  }
+}
+
 export function selectReactionDispatchForExecution(
   state: EncounterState,
   dispatchId: string,
@@ -51,9 +61,7 @@ export function selectReactionDispatchForExecution(
     }
     throw new Error("reaction dispatch is already completed");
   }
-  if (!authorization.authorizedActorIds.includes(pending.actorId)) {
-    throw new Error("reaction dispatch actor is not authorized");
-  }
+  assertReactionDispatchExecutionAuthorized(pending, authorization);
 
   return { ...pending, status: "pending" };
 }

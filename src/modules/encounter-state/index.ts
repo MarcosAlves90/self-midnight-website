@@ -32,7 +32,10 @@ export type {
   EncounterReactionTrigger,
   EncounterState,
 } from "./domain/types";
-export { selectReactionDispatchForExecution } from "./domain/reaction-dispatch-selection";
+export {
+  assertReactionDispatchExecutionAuthorized,
+  selectReactionDispatchForExecution,
+} from "./domain/reaction-dispatch-selection";
 export type { ReactionDispatchExecutionAuthorization } from "./domain/reaction-dispatch-selection";
 export type {
   EncounterReactionTriggerCatalog,

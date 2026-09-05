@@ -217,6 +217,13 @@ export type {
   PowerSavingThrowWithAfflictionResult,
 } from "./domain/execute-power-saving-affliction";
 export { executePowerUse } from "./domain/execute-power-use";
+export { executeReactionDispatch } from "./domain/execute-reaction-dispatch";
+export type {
+  ReactionDispatchExecutionFailure,
+  ReactionDispatchExecutionOutcome,
+  ReactionDispatchExecutionRequest,
+  ReactionDispatchExecutionSuccess,
+} from "./domain/execute-reaction-dispatch";
 export { findMatchingPowerReactions } from "./domain/reaction-occurrence-discovery";
 export type {
   PowerReactionCandidate,
