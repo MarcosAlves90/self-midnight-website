@@ -74,6 +74,15 @@ export interface PowerNullifyRandomizedEffect {
   modifierId: "incontrolavel";
 }
 
+export interface PowerNullifySideEffectHandoff {
+  actorId: string;
+  powerId: string;
+  failure: "attack-miss" | "opposition";
+  targets: readonly { targetId: string; effectId: string }[];
+  modifierId: "efeito-colateral";
+  adjudication: "pending";
+}
+
 export interface PowerNullifyUseResult {
   request: PowerNullifyUseRequest;
   attack: PowerAttackUseResult;
@@ -83,6 +92,7 @@ export interface PowerNullifyUseResult {
   outcome: PowerNullifyOutcome;
   concentration?: PowerNullifyConcentration;
   randomizedEffect?: PowerNullifyRandomizedEffect;
+  sideEffect?: PowerNullifySideEffectHandoff;
 }
 
 export interface PowerNullifyConcentration {
@@ -158,6 +168,7 @@ export interface PowerNullifySimultaneousUseResult {
   attack: PowerAttackUseResult;
   targets: readonly PowerNullifySimultaneousTargetResult[];
   outcome: "miss" | "resolved";
+  sideEffect?: PowerNullifySideEffectHandoff;
 }
 
 export interface PowerNullifyAreaTarget {
@@ -212,6 +223,7 @@ export interface PowerNullifyAreaUseResult {
   targets: readonly PowerNullifyAreaTargetResult[];
   encounter: EncounterState;
   action: EncounterEvent;
+  sideEffect?: PowerNullifySideEffectHandoff;
 }
 
 export interface PowerNullifyRetryRequest {
@@ -236,6 +248,7 @@ export const SUSTAINED_NULLIFY_MODIFIER_ID = "sustentado-nulificar";
 export const RANDOMIZE_NULLIFY_MODIFIER_ID = "randomizar-nulificar";
 export const AREA_NULLIFY_MODIFIER_ID = "area";
 export const SELECTIVE_NULLIFY_MODIFIER_ID = "seletivo";
+export const SIDE_EFFECT_NULLIFY_MODIFIER_ID = "efeito-colateral";
 const NULLIFY_REACTIVATION_BENEFIT = "nullify-reactivation" as const;
 
 function getNullifyResistance(
@@ -934,6 +947,28 @@ function hasRandomizeModifier(power: Power, effectId: string): boolean {
   return hasPowerModifier(power, effectId, RANDOMIZE_NULLIFY_MODIFIER_ID);
 }
 
+function createSideEffectHandoff(
+  power: Power,
+  actorId: string,
+  failure: PowerNullifySideEffectHandoff["failure"],
+  targets: readonly { targetId: string; effectId: string }[],
+): PowerNullifySideEffectHandoff | undefined {
+  if (
+    targets.length === 0 ||
+    !hasPowerModifier(power, "nulificar", SIDE_EFFECT_NULLIFY_MODIFIER_ID)
+  ) {
+    return undefined;
+  }
+  return {
+    actorId,
+    powerId: power.id,
+    failure,
+    targets,
+    modifierId: SIDE_EFFECT_NULLIFY_MODIFIER_ID,
+    adjudication: "pending",
+  };
+}
+
 function createRandomizedEffect(
   use: PowerAttackUseRequest,
   targetEffect: PowerNullifyTarget,
@@ -1009,6 +1044,17 @@ export function executePowerNullify(
   const attack = executePowerAttack(encounter, request.use, rollD20, session);
 
   if (attack.execution.resolution.outcome === "miss") {
+    const sideEffect = createSideEffectHandoff(
+      request.use.power,
+      request.use.actorId,
+      "attack-miss",
+      [
+        {
+          targetId: request.use.targetId,
+          effectId: request.targetEffect.effectId,
+        },
+      ],
+    );
     return {
       request,
       attack,
@@ -1016,6 +1062,7 @@ export function executePowerNullify(
       targetResistanceKind: targetResistance.kind,
       counter: null,
       outcome: "miss",
+      ...(sideEffect === undefined ? {} : { sideEffect }),
     };
   }
 
@@ -1041,6 +1088,20 @@ export function executePowerNullify(
     outcome === "randomized"
       ? createRandomizedEffect(request.use, request.targetEffect)
       : undefined;
+  const sideEffect =
+    outcome === "not-nullified"
+      ? createSideEffectHandoff(
+          request.use.power,
+          request.use.actorId,
+          "opposition",
+          [
+            {
+              targetId: request.use.targetId,
+              effectId: request.targetEffect.effectId,
+            },
+          ],
+        )
+      : undefined;
   return {
     request,
     attack,
@@ -1050,6 +1111,7 @@ export function executePowerNullify(
     outcome,
     ...(concentration === undefined ? {} : { concentration }),
     ...(randomizedEffect === undefined ? {} : { randomizedEffect }),
+    ...(sideEffect === undefined ? {} : { sideEffect }),
   };
 }
 
@@ -1096,11 +1158,21 @@ export function executePowerNullifySimultaneous(
   );
   const attack = executePowerAttack(encounter, request.use, rollD20, session);
   if (attack.execution.resolution.outcome === "miss") {
+    const sideEffect = createSideEffectHandoff(
+      request.use.power,
+      request.use.actorId,
+      "attack-miss",
+      request.targets.map((target) => ({
+        targetId: request.use.targetId,
+        effectId: target.effectId,
+      })),
+    );
     return {
       request,
       attack,
       targets: [],
       outcome: "miss",
+      ...(sideEffect === undefined ? {} : { sideEffect }),
     };
   }
 
@@ -1152,11 +1224,24 @@ export function executePowerNullifySimultaneous(
     } satisfies PowerNullifySimultaneousTargetResult;
   });
 
+  const sideEffect = createSideEffectHandoff(
+    request.use.power,
+    request.use.actorId,
+    "opposition",
+    targets
+      .filter((target) => target.outcome === "not-nullified")
+      .map((target) => ({
+        targetId: request.use.targetId,
+        effectId: target.target.effectId,
+      })),
+  );
+
   return {
     request,
     attack,
     targets,
     outcome: "resolved",
+    ...(sideEffect === undefined ? {} : { sideEffect }),
   };
 }
 
@@ -1295,12 +1380,30 @@ export function executePowerNullifyArea(
     } satisfies PowerNullifyAreaTargetResult;
   });
 
+  const sideEffect = createSideEffectHandoff(
+    request.power,
+    request.actorId,
+    "opposition",
+    targets.flatMap((target) =>
+      target.outcome === "not-nullified" &&
+      target.target.targetEffect !== undefined
+        ? [
+            {
+              targetId: target.target.targetId,
+              effectId: target.target.targetEffect.effectId,
+            },
+          ]
+        : [],
+    ),
+  );
+
   return {
     request,
     powerCheck,
     targets,
     encounter: consumed.encounter,
     action: consumed.action,
+    ...(sideEffect === undefined ? {} : { sideEffect }),
   };
 }
 

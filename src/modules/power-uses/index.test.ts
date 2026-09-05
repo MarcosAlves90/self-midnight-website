@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import * as powerUsesPublicApi from ".";
+
 import { applyEncounterEvent, createEncounterState } from "../encounter-state";
 import type { EncounterState } from "../encounter-state";
 import {
@@ -110,6 +112,13 @@ describe("power-uses public API", () => {
     expect(AREA_NULLIFY_MODIFIER_ID).toBe("area");
     expect(SELECTIVE_NULLIFY_MODIFIER_ID).toBe("seletivo");
     expect(executePowerNullifyArea).toBeTypeOf("function");
+  });
+
+  it("exposes the Nullify Side Effect modifier id", () => {
+    expect(powerUsesPublicApi).toHaveProperty(
+      "SIDE_EFFECT_NULLIFY_MODIFIER_ID",
+      "efeito-colateral",
+    );
   });
 
   it("exposes the Nullify Precise modifier id", () => {

@@ -166,6 +166,55 @@ const selectiveAreaPower: Power = {
   ],
 };
 
+const sideEffectModifier: Modifier = {
+  id: "efeito-colateral",
+  name: "Efeito Colateral",
+  type: "falha",
+  costPerRank: -1,
+  description: "A falha de Nulificar exige adjudicação de backlash.",
+};
+
+const sideEffectPower: Power = {
+  ...nullifyPower,
+  id: "nullify-side-effect-power-1",
+  modifiers: [
+    {
+      id: "efeito-colateral-1",
+      modifierId: sideEffectModifier.id,
+      modifier: sideEffectModifier,
+      appliesTo: ["nulificar"],
+    },
+  ],
+};
+
+const sideEffectSimultaneousPower: Power = {
+  ...simultaneousPower,
+  id: "nullify-side-effect-simultaneous-power-1",
+  modifiers: [
+    ...simultaneousPower.modifiers,
+    {
+      id: "efeito-colateral-1",
+      modifierId: sideEffectModifier.id,
+      modifier: sideEffectModifier,
+      appliesTo: ["nulificar"],
+    },
+  ],
+};
+
+const sideEffectSelectiveAreaPower: Power = {
+  ...selectiveAreaPower,
+  id: "nullify-side-effect-selective-area-power-1",
+  modifiers: [
+    ...selectiveAreaPower.modifiers,
+    {
+      id: "efeito-colateral-1",
+      modifierId: sideEffectModifier.id,
+      modifier: sideEffectModifier,
+      appliesTo: ["nulificar"],
+    },
+  ],
+};
+
 const randomizePower: Power = {
   ...nullifyPower,
   id: "nullify-randomize-power-1",
@@ -403,6 +452,23 @@ describe("power nullify use", () => {
     });
   });
 
+  it("hands off an attack miss to Side Effect adjudication", () => {
+    const result = executePowerNullify(
+      createStartedEncounter(),
+      requestWithPower(sideEffectPower),
+      () => 1,
+    );
+
+    expect(result.sideEffect).toEqual({
+      actorId: "hero-1",
+      powerId: sideEffectPower.id,
+      failure: "attack-miss",
+      targets: [{ targetId: "villain-1", effectId: "barreira-1" }],
+      modifierId: "efeito-colateral",
+      adjudication: "pending",
+    });
+  });
+
   it("nullifies the user's effect when the opposed check wins", () => {
     const result = executePowerNullify(
       createStartedEncounter(),
@@ -623,6 +689,43 @@ describe("power nullify use", () => {
     expect(result.outcome).toBe("not-nullified");
     expect(result.counter?.winner).toBe("second");
     expect(encounter).toEqual(snapshot);
+  });
+
+  it("hands off a failed opposition to Side Effect adjudication", () => {
+    const result = executePowerNullify(
+      createStartedEncounter(),
+      requestWithPower(sideEffectPower),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(20),
+    );
+
+    expect(result.outcome).toBe("not-nullified");
+    expect(result.sideEffect).toEqual({
+      actorId: "hero-1",
+      powerId: sideEffectPower.id,
+      failure: "opposition",
+      targets: [{ targetId: "villain-1", effectId: "barreira-1" }],
+      modifierId: "efeito-colateral",
+      adjudication: "pending",
+    });
+  });
+
+  it("does not hand off a successful Side Effect Nullify", () => {
+    const result = executePowerNullify(
+      createStartedEncounter(),
+      requestWithPower(sideEffectPower),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(result.outcome).toBe("nullified");
+    expect(result).not.toHaveProperty("sideEffect");
   });
 
   it.each([
@@ -1490,6 +1593,26 @@ describe("power nullify simultaneous", () => {
     expect(roller).toHaveBeenCalledTimes(1);
   });
 
+  it("hands off all explicit effects after a simultaneous attack miss", () => {
+    const result = executePowerNullifySimultaneous(
+      createStartedEncounter(),
+      simultaneousRequest(targets, sideEffectSimultaneousPower),
+      () => 1,
+    );
+
+    expect(result.sideEffect).toEqual({
+      actorId: "hero-1",
+      powerId: sideEffectSimultaneousPower.id,
+      failure: "attack-miss",
+      targets: [
+        { targetId: "villain-1", effectId: "barreira-1" },
+        { targetId: "villain-1", effectId: "velocidade-1" },
+      ],
+      modifierId: "efeito-colateral",
+      adjudication: "pending",
+    });
+  });
+
   it("makes one attack and one opposed check per target", () => {
     const roller = vi
       .fn()
@@ -1520,6 +1643,33 @@ describe("power nullify simultaneous", () => {
       actionType: "standard",
     });
     expect(roller).toHaveBeenCalledTimes(5);
+  });
+
+  it("aggregates only failed simultaneous oppositions for Side Effect", () => {
+    const result = executePowerNullifySimultaneous(
+      createStartedEncounter(),
+      simultaneousRequest(targets, sideEffectSimultaneousPower),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(20),
+    );
+
+    expect(result.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "not-nullified",
+    ]);
+    expect(result.sideEffect).toEqual({
+      actorId: "hero-1",
+      powerId: sideEffectSimultaneousPower.id,
+      failure: "opposition",
+      targets: [{ targetId: "villain-1", effectId: "velocidade-1" }],
+      modifierId: "efeito-colateral",
+      adjudication: "pending",
+    });
   });
 
   it("reports Randomize independently for each successful simultaneous target", () => {
@@ -1718,6 +1868,45 @@ describe("power nullify area", () => {
     ).toEqual([1, 20]);
     expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
     expect(roller).toHaveBeenCalledTimes(3);
+  });
+
+  it("aggregates only failed selected Area targets for Side Effect", () => {
+    const areaTargets: PowerNullifyAreaUseRequest["targets"] = [
+      targets[0],
+      { targetId: "villain-2" },
+      {
+        targetId: "hero-2",
+        targetEffect: {
+          effectId: "velocidade-1",
+          effectRank: 6,
+          descriptors: ["energia"],
+          innate: false,
+          targetRole: "subject",
+        },
+      },
+    ];
+    const result = executePowerNullifyArea(
+      createStartedEncounter(),
+      areaRequest(areaTargets, sideEffectSelectiveAreaPower, [
+        "villain-1",
+        "villain-2",
+      ]),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(20),
+    );
+
+    expect(result.targets.map((target) => target.outcome)).toEqual([
+      "not-nullified",
+      "unaffected",
+      "not-selected",
+    ]);
+    expect(result.sideEffect).toEqual({
+      actorId: "hero-1",
+      powerId: sideEffectSelectiveAreaPower.id,
+      failure: "opposition",
+      targets: [{ targetId: "villain-1", effectId: "barreira-1" }],
+      modifierId: "efeito-colateral",
+      adjudication: "pending",
+    });
   });
 
   it("hands off successful targets to Randomize without creating concentration", () => {
