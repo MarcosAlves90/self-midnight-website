@@ -44,6 +44,11 @@ export {
   selectReactionDispatchForExecution,
 } from "./domain/reaction-dispatch-selection";
 export type { ReactionDispatchExecutionAuthorization } from "./domain/reaction-dispatch-selection";
+export { planExpiredReactionDispatchReleases } from "./domain/reaction-dispatch-lease";
+export type {
+  ReactionDispatchLease,
+  ReactionDispatchLeaseExpiryPolicy,
+} from "./domain/reaction-dispatch-lease";
 export type {
   EncounterReactionTriggerCatalog,
   EncounterReactionTriggerDefinition,
