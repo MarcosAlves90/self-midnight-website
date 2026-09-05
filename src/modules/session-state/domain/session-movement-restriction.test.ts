@@ -42,6 +42,13 @@ describe("session movement restriction", () => {
     ).toBe("immobile");
   });
 
+  it("projects Bound through its Immobile implication", () => {
+    expect(isImmobileCondition("bound")).toBe(true);
+    expect(
+      getSessionMovementRestriction(sessionWithConditions(["bound"]), "hero-1"),
+    ).toBe("immobile");
+  });
+
   it("lets Immobile supersede Hindered regardless of ledger order", () => {
     expect(
       getSessionMovementRestriction(

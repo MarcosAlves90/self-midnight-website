@@ -304,32 +304,35 @@ describe("projectCharacterDefenses", () => {
     expect(result.fortitude.total).toBe(7);
   });
 
-  it.each(["incapacitado", "moribundo", "incapacitated", "dying"] as const)(
-    "derives defenseless active defenses while %s",
-    (conditionId) => {
-      const session = applySessionEvent(createSessionState(), {
-        type: "apply-condition",
-        condition: {
-          id: `${conditionId}-1`,
-          participantId: "hero-1",
-          conditionId,
-          label: conditionId,
-          components: ["condition"],
-        },
-      }).state;
-
-      const result = projectCharacterDefenses({
-        attributes,
-        defenses,
-        session,
+  it.each([
+    "incapacitado",
+    "moribundo",
+    "incapacitated",
+    "dying",
+    "bound",
+  ] as const)("derives defenseless active defenses while %s", (conditionId) => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: `${conditionId}-1`,
         participantId: "hero-1",
-      });
+        conditionId,
+        label: conditionId,
+        components: ["condition"],
+      },
+    }).state;
 
-      expect(result.aparar.total).toBe(0);
-      expect(result.esquiva.total).toBe(0);
-      expect(result.fortitude.total).toBe(7);
-    },
-  );
+    const result = projectCharacterDefenses({
+      attributes,
+      defenses,
+      session,
+      participantId: "hero-1",
+    });
+
+    expect(result.aparar.total).toBe(0);
+    expect(result.esquiva.total).toBe(0);
+    expect(result.fortitude.total).toBe(7);
+  });
 
   it("requires session and participant id as a pair", () => {
     expect(() =>

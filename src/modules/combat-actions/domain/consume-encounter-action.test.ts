@@ -237,7 +237,7 @@ describe("encounter action consumption", () => {
     },
   );
 
-  it.each(["imovel", "immobile", "paralisado", "paralyzed"] as const)(
+  it.each(["imovel", "immobile", "paralisado", "paralyzed", "bound"] as const)(
     "rejects a move action for an %s participant before changing the encounter",
     (conditionId) => {
       const encounter = startedEncounter();

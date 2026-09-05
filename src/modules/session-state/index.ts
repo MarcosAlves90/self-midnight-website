@@ -14,11 +14,13 @@ export {
 export { getSessionActionRestriction } from "./domain/session-action-restriction";
 export { getSessionAwareness } from "./domain/session-awareness";
 export {
+  BOUND_CONDITION_IDS,
   HINDERED_CONDITION_IDS,
   IMMOBILE_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
   isHinderedCondition,
+  isBoundCondition,
   isImmobileCondition,
   isIncapacitatingCondition,
   isSurprisedCondition,

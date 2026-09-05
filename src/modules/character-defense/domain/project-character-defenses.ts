@@ -1,5 +1,6 @@
 import { getWeakenedTraitPoints, type SessionState } from "../../session-state";
 import {
+  isBoundCondition,
   isIncapacitatingCondition,
   isSurprisedCondition,
 } from "../../session-state/domain/condition-implications";
@@ -52,6 +53,7 @@ export function getActiveDefenseCondition(
     conditions.some(
       (condition) =>
         condition.conditionId === "indefeso" ||
+        isBoundCondition(condition.conditionId) ||
         isAsleepCondition(condition.conditionId) ||
         isIncapacitatingCondition(condition.conditionId),
     )

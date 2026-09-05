@@ -12,11 +12,13 @@ import {
 } from ".";
 import { getSessionAwareness, wakeSessionParticipant } from ".";
 import {
+  BOUND_CONDITION_IDS,
   HINDERED_CONDITION_IDS,
   IMMOBILE_CONDITION_IDS,
   INCAPACITATING_CONDITION_IDS,
   SURPRISED_CONDITION_IDS,
   getSessionMovementRestriction,
+  isBoundCondition,
   isHinderedCondition,
   isImmobileCondition,
   isIncapacitatingCondition,
@@ -55,6 +57,13 @@ describe("session state public barrel", () => {
     expect(isSurprisedCondition).toBeTypeOf("function");
     expect(isSurprisedCondition("surpreso")).toBe(true);
     expect(isSurprisedCondition("surprised")).toBe(true);
+  });
+
+  it("exposes the Bound condition catalog and predicate", () => {
+    expect(BOUND_CONDITION_IDS).toEqual(["bound"]);
+    expect(isBoundCondition).toBeTypeOf("function");
+    expect(isBoundCondition("bound")).toBe(true);
+    expect(IMMOBILE_CONDITION_IDS).toContain("bound");
   });
 
   it("exposes the domain functions and public types", () => {

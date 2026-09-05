@@ -118,6 +118,7 @@ describe("projectCharacterToughness", () => {
     "moribundo",
     "incapacitated",
     "dying",
+    "bound",
   ])("suppresses Defensive Roll while %s", (conditionId) => {
     const projection = projectCharacterToughness({
       ...baseInput,
