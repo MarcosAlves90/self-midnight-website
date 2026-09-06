@@ -12,12 +12,20 @@ export {
   recoverSessionFatigue,
   recoverSessionState,
 } from "./domain/session-state";
+export {
+  ABILITY_IDS,
+  areBaseAbilityRankSnapshotsEqual,
+  cloneBaseAbilityRankSnapshot,
+  createBaseAbilityRankSnapshot,
+} from "./domain/ability-rank-snapshot";
 export { getSessionActionRestriction } from "./domain/session-action-restriction";
 export { getSessionAwareness } from "./domain/session-awareness";
 export {
   DEBILITATED_ABILITY_IDS,
   DEBILITATED_CONDITION_IDS,
   getDebilitatedAbilityId,
+  getSessionAbilityRankProjection,
+  getSessionAbilityRankProjections,
   getSessionDebilitatedAbilityIds,
   hasSessionDebilitatedAbility,
   isDebilitatedCondition,
@@ -87,6 +95,11 @@ export {
 } from "./domain/sleep-condition";
 export type { CheckKind, CheckTrait } from "../check-resolution";
 export type {
+  AbilityId,
+  AbilityRankSnapshotEntry,
+  BaseAbilityRankSnapshot,
+} from "./domain/ability-rank-snapshot";
+export type {
   ConditionDuration,
   ConditionInstance,
   ExtraEffortBenefit,
@@ -103,7 +116,10 @@ export type {
 } from "./domain/types";
 export type { SessionActionRestriction } from "./domain/session-action-restriction";
 export type { SessionAwareness } from "./domain/session-awareness";
-export type { DebilitatedAbilityId } from "./domain/session-debilitated-ability";
+export type {
+  DebilitatedAbilityId,
+  SessionAbilityRankProjection,
+} from "./domain/session-debilitated-ability";
 export type { SessionAttackRestriction } from "./domain/session-attack-restriction";
 export type { SessionMovementRestriction } from "./domain/session-movement-restriction";
 export type {

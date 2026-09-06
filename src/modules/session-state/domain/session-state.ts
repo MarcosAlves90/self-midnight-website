@@ -25,6 +25,10 @@ import {
   isIncapacitatingCondition,
 } from "./condition-implications";
 import { collectSessionConditionModifiers } from "./session-condition-modifiers";
+import {
+  areBaseAbilityRankSnapshotsEqual,
+  cloneBaseAbilityRankSnapshot,
+} from "./ability-rank-snapshot";
 
 const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
   "reroll",
@@ -820,6 +824,9 @@ function cloneParticipant(
     getTemporaryModifiers(participant),
   );
   const weakenedTraits = cloneWeakenedTraits(getWeakenedTraits(participant));
+  const baseAbilityRanks = cloneBaseAbilityRankSnapshot(
+    participant.baseAbilityRanks,
+  );
 
   return {
     ...participant,
@@ -827,6 +834,7 @@ function cloneParticipant(
     heroPoints,
     extraEffort,
     temporaryModifiers,
+    ...(baseAbilityRanks === undefined ? {} : { baseAbilityRanks }),
     ...(weakenedTraits === undefined ? {} : { weakenedTraits }),
   };
 }
@@ -1054,19 +1062,47 @@ export function applySessionEvent(
     case "register-participant": {
       assertNonEmpty(event.participantId, "participant id must not be empty");
       validateSessionParticipantKind(event.kind);
+      const requestedBaseAbilityRanks = cloneBaseAbilityRankSnapshot(
+        event.baseAbilityRanks,
+      );
       const participant = hasOwnParticipant(state, event.participantId)
         ? cloneParticipant(state.participants[event.participantId])
         : emptyParticipant();
       if (participant.kind !== undefined && participant.kind !== event.kind) {
         throw new Error("participant kind cannot change");
       }
+      if (
+        participant.baseAbilityRanks !== undefined &&
+        requestedBaseAbilityRanks !== undefined &&
+        !areBaseAbilityRankSnapshotsEqual(
+          participant.baseAbilityRanks,
+          requestedBaseAbilityRanks,
+        )
+      ) {
+        throw new Error("base ability ranks cannot change");
+      }
       if (participant.kind === event.kind) {
+        if (
+          participant.baseAbilityRanks === undefined &&
+          requestedBaseAbilityRanks !== undefined
+        ) {
+          return {
+            state: withParticipant(state, event.participantId, {
+              ...participant,
+              baseAbilityRanks: requestedBaseAbilityRanks,
+            }),
+            changed: true,
+          };
+        }
         return { state, changed: false };
       }
       return {
         state: withParticipant(state, event.participantId, {
           ...participant,
           kind: event.kind,
+          ...(requestedBaseAbilityRanks === undefined
+            ? {}
+            : { baseAbilityRanks: requestedBaseAbilityRanks }),
         }),
         changed: true,
       };

@@ -1,25 +1,14 @@
+import { getWeakenedTraitPoints } from "./session-state";
+import {
+  ABILITY_IDS,
+  type AbilityId,
+  type BaseAbilityRankSnapshot,
+} from "./ability-rank-snapshot";
 import type { SessionState } from "./types";
 
-export type DebilitatedAbilityId =
-  | "FOR"
-  | "VIG"
-  | "AGI"
-  | "DES"
-  | "LUT"
-  | "INT"
-  | "PRO"
-  | "PRE";
+export type DebilitatedAbilityId = AbilityId;
 
-export const DEBILITATED_ABILITY_IDS = [
-  "FOR",
-  "VIG",
-  "AGI",
-  "DES",
-  "LUT",
-  "INT",
-  "PRO",
-  "PRE",
-] as const satisfies readonly DebilitatedAbilityId[];
+export const DEBILITATED_ABILITY_IDS = ABILITY_IDS;
 
 export const DEBILITATED_CONDITION_IDS = [
   "debilitated-strength",
@@ -46,6 +35,62 @@ const DEBILITATED_ABILITY_BY_CONDITION: Readonly<
   "debilitated-awareness": "PRO",
   "debilitated-presence": "PRE",
 };
+
+export type SessionAbilityRankProjection =
+  | {
+      abilityId: DebilitatedAbilityId;
+      status: "known";
+      baseRank: number;
+      weakenedPoints: number;
+      effectiveRank: number;
+      debilitated: boolean;
+    }
+  | {
+      abilityId: DebilitatedAbilityId;
+      status: "unavailable";
+      reason: "missing-base-snapshot";
+    };
+
+export function getSessionAbilityRankProjection(
+  session: SessionState,
+  participantId: string,
+  abilityId: DebilitatedAbilityId,
+): SessionAbilityRankProjection {
+  const snapshot: BaseAbilityRankSnapshot | undefined =
+    session.participants[participantId]?.baseAbilityRanks;
+  const baseRank = snapshot?.[abilityId];
+  if (baseRank === undefined) {
+    return {
+      abilityId,
+      status: "unavailable",
+      reason: "missing-base-snapshot",
+    };
+  }
+
+  const weakenedPoints = getWeakenedTraitPoints(
+    session,
+    participantId,
+    abilityId,
+  );
+  const effectiveRank = baseRank - weakenedPoints;
+  return {
+    abilityId,
+    status: "known",
+    baseRank,
+    weakenedPoints,
+    effectiveRank,
+    debilitated: effectiveRank < -5,
+  };
+}
+
+export function getSessionAbilityRankProjections(
+  session: SessionState,
+  participantId: string,
+): readonly SessionAbilityRankProjection[] {
+  return DEBILITATED_ABILITY_IDS.map((abilityId) =>
+    getSessionAbilityRankProjection(session, participantId, abilityId),
+  );
+}
 
 export function getDebilitatedAbilityId(
   conditionId: unknown,
@@ -75,12 +120,20 @@ export function getSessionDebilitatedAbilityIds(
 ): DebilitatedAbilityId[] {
   const conditions = session.participants[participantId]?.conditions ?? [];
 
-  return DEBILITATED_ABILITY_IDS.filter((abilityId) =>
-    conditions.some(
+  return DEBILITATED_ABILITY_IDS.filter((abilityId) => {
+    const explicit = conditions.some(
       (condition) =>
         getDebilitatedAbilityId(condition.conditionId) === abilityId,
-    ),
-  );
+    );
+    const projection = getSessionAbilityRankProjection(
+      session,
+      participantId,
+      abilityId,
+    );
+    return (
+      explicit || (projection.status === "known" && projection.debilitated)
+    );
+  });
 }
 
 export function hasSessionDebilitatedAbility(
