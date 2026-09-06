@@ -368,6 +368,25 @@ describe("executePowerAttackWithWeaken", () => {
     expect(result.lostPoints).toBe(3);
   });
 
+  it("uses an explicit composition rank for resistance and loss", () => {
+    const result = executePowerAttackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({ effectRank: 3 }),
+      vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1),
+    );
+
+    expect(result.resistance?.request.difficulty).toEqual({
+      label: "CD de Enfraquecer",
+      value: 13,
+      kind: "cd",
+    });
+    expect(result.weakenedTrait).toMatchObject({
+      maximum: 3,
+      points: 3,
+    });
+  });
+
   it("exposes a Secondary Weaken request and schedule after a hit", () => {
     const rollD20 = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(12);
 

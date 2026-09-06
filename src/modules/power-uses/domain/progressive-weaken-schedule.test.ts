@@ -71,6 +71,18 @@ describe("progressive weaken schedule", () => {
     expect(schedule.dueTurnKey).toBe("1:alice");
   });
 
+  it("rejects an effect rank above the allocated power rank", () => {
+    expect(() =>
+      createProgressivePowerWeakenSchedule(
+        request({ effectRank: power.rank + 1 }),
+        "1:bob",
+        "1:alice",
+      ),
+    ).toThrow(
+      "progressive weaken effect rank must be a non-negative rank within power rank",
+    );
+  });
+
   it("moves maintenance to the next target turn after the current one", () => {
     const next = createProgressivePowerWeakenScheduleForNextTurn(
       request(),

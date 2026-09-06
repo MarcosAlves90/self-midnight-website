@@ -101,6 +101,22 @@ function validateRequest(request: ProgressivePowerWeakenRequest): void {
     throw new Error("progressive weaken resistance modifiers must be a list");
   }
   if (
+    !Object.prototype.hasOwnProperty.call(request, "effectRank") &&
+    "effectRank" in request
+  ) {
+    throw new Error("progressive weaken request fields must be own properties");
+  }
+  if (
+    request.effectRank !== undefined &&
+    (!Number.isInteger(request.effectRank) ||
+      request.effectRank < 0 ||
+      request.effectRank > request.power.rank)
+  ) {
+    throw new Error(
+      "progressive weaken effect rank must be a non-negative rank within power rank",
+    );
+  }
+  if (
     !Object.prototype.hasOwnProperty.call(request, "targetIsInsubstantial") &&
     "targetIsInsubstantial" in request
   ) {

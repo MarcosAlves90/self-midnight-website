@@ -330,12 +330,19 @@ export function executePowerMultiattackWithWeaken(
   const concentrationWeakens: ConcentrationPowerWeakenRequest[] = [];
   const homingUses: PowerHomingMultiTargetWeakenUse[] = [];
   const events: SessionEvent[] = [];
+  const effectRank = getPowerEffectProfile(
+    request.power,
+    request.rule.effectId,
+  ).rank;
 
   for (const [index, attack] of multiattack.attacks.entries()) {
     const target = request.targets[index];
     if (attack.resolution.outcome === "miss") {
       if (multiattack.homing !== undefined) {
-        homingUses.push({ use: toWeakenRequest(request, target, attack) });
+        homingUses.push({
+          use: toWeakenRequest(request, target, attack),
+          effectRank,
+        });
       }
       targetResults.push(createMissResult(attack));
       continue;

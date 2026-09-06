@@ -55,6 +55,7 @@ export interface PowerAttackWithWeakenRequest {
   use: PowerAttackUseRequest;
   traitId: string;
   resistanceModifiers: readonly CheckModifier[];
+  effectRank?: number;
   targetIsInsubstantial?: boolean;
   recoveryPolicy?: WeakenedTraitRecoveryPolicy;
 }
@@ -72,6 +73,7 @@ export interface ProgressivePowerWeakenRequest {
   effectId: string;
   traitId: string;
   resistanceModifiers: readonly CheckModifier[];
+  effectRank?: number;
   targetIsInsubstantial?: boolean;
 }
 
@@ -214,6 +216,9 @@ function createSecondaryEffect(
     use: request.use,
     traitId: request.traitId,
     resistanceModifiers: request.resistanceModifiers,
+    ...(request.effectRank === undefined
+      ? {}
+      : { effectRank: request.effectRank }),
     ...(request.targetIsInsubstantial === undefined
       ? {}
       : { targetIsInsubstantial: request.targetIsInsubstantial }),
@@ -248,6 +253,9 @@ function createProgressiveWeakenScheduleAfterHit(
     effectId: request.use.rule.effectId,
     traitId: request.traitId,
     resistanceModifiers: request.resistanceModifiers,
+    ...(request.effectRank === undefined
+      ? {}
+      : { effectRank: request.effectRank }),
     ...(request.targetIsInsubstantial === undefined
       ? {}
       : { targetIsInsubstantial: request.targetIsInsubstantial }),
@@ -267,6 +275,24 @@ function validateRequest(request: PowerAttackWithWeakenRequest): void {
     ["use", "traitId", "resistanceModifiers"],
     "power attack weaken request fields must be own properties",
   );
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "effectRank") &&
+    "effectRank" in request
+  ) {
+    throw new Error(
+      "power attack weaken request fields must be own properties",
+    );
+  }
+  if (
+    request.effectRank !== undefined &&
+    (!Number.isInteger(request.effectRank) ||
+      request.effectRank < 0 ||
+      request.effectRank > request.use.power.rank)
+  ) {
+    throw new Error(
+      "power attack weaken effect rank must be a non-negative rank within power rank",
+    );
+  }
   assertNonEmpty(request.traitId, "weakened trait id must not be empty");
   if (!Array.isArray(request.resistanceModifiers)) {
     throw new Error("weaken resistance modifiers must be a list");
@@ -300,7 +326,7 @@ export function validatePowerAttackWithWeakenRequest(
   getWeakenEffectiveRank(
     request.use.power,
     WEAKEN_EFFECT_ID,
-    request.use.power.rank,
+    request.effectRank ?? request.use.power.rank,
     request.targetIsInsubstantial,
   );
   assertPowerTargetCanBeUsedOnObject(
@@ -349,6 +375,22 @@ function validateProgressiveRequest(
   );
   if (!Array.isArray(request.resistanceModifiers)) {
     throw new Error("progressive weaken resistance modifiers must be a list");
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "effectRank") &&
+    "effectRank" in request
+  ) {
+    throw new Error("progressive weaken request fields must be own properties");
+  }
+  if (
+    request.effectRank !== undefined &&
+    (!Number.isInteger(request.effectRank) ||
+      request.effectRank < 0 ||
+      request.effectRank > request.power.rank)
+  ) {
+    throw new Error(
+      "progressive weaken effect rank must be a non-negative rank within power rank",
+    );
   }
   if (
     !Object.prototype.hasOwnProperty.call(request, "targetIsInsubstantial") &&
@@ -525,8 +567,14 @@ export function executePowerAttackWithWeaken(
     request.use.rule.effectId,
     attack.execution.resolution.check.degree,
   );
+  const attackContext: PowerWeakenAttackContext = {
+    ...attack,
+    ...(request.effectRank === undefined
+      ? {}
+      : { effectRank: request.effectRank }),
+  };
   const resolution = resolvePowerWeakenAfterHit({
-    attack,
+    attack: attackContext,
     request,
     session,
     resistanceDifficultyBonus: multiattackResistanceBonus,
@@ -608,7 +656,6 @@ export function executeHomingPowerAttackWithWeaken(
     const { homing: _ignored, ...withoutHoming } = result;
     return withoutHoming;
   }
-
   return {
     ...result,
     homing: {
@@ -633,7 +680,7 @@ export function executeProgressivePowerWeaken(
   getWeakenEffectiveRank(
     request.power,
     request.effectId,
-    request.power.rank,
+    request.effectRank ?? request.power.rank,
     request.targetIsInsubstantial,
   );
   const resistanceSave = getWeakenResistance(request.power, request.effectId);

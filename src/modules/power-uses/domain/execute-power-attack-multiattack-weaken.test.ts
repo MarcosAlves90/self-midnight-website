@@ -398,6 +398,9 @@ describe("executePowerMultiattackWithWeaken", () => {
       "villain-1",
       "villain-2",
     ]);
+    expect(result.homing?.uses.map(({ effectRank }) => effectRank)).toEqual([
+      5, 5,
+    ]);
     expect(result.homing?.uses[0].use.traitId).toBe("forca");
     expect(result.homing?.uses[0].use.use.modifiers).toEqual([
       { label: "Multiattack", value: -2 },

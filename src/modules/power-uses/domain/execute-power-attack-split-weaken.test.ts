@@ -10,6 +10,10 @@ import {
   executePowerSplitWithWeaken,
   type PowerSplitWeakenRequest,
 } from "./execute-power-attack-split-weaken";
+import {
+  executeHomingMultiTargetPowerAttackWithWeaken,
+  type PowerHomingMultiTargetWeakenRequest,
+} from "./execute-power-attack-homing-multi-target-weaken";
 import { executeConcentrationPowerWeaken } from "./execute-concentration-power-weaken";
 
 const effect: Effect = {
@@ -86,6 +90,40 @@ const power: Power = {
       enfraquecerAlvo: "forca",
     },
   },
+};
+
+const homingPower: Power = {
+  ...power,
+  id: "split-homing-weaken-power-1",
+  name: "Dreno dividido teleguiado",
+  effects: [{ ...effect, range: "distancia" }],
+  modifiers: [
+    splitModifier,
+    {
+      id: "homing-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no turno seguinte.",
+      },
+    } satisfies ModifierInstance,
+    {
+      id: "homing-2",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no turno seguinte.",
+      },
+    } satisfies ModifierInstance,
+  ],
 };
 
 function createStartedEncounter() {
@@ -362,6 +400,100 @@ describe("executePowerSplitWithWeaken", () => {
     expect(result.attacks[0].status).toBe("miss");
     expect(result.attacks[1].status).toBe("resisted");
     expect(result.concentrationWeakens).toEqual([]);
+  });
+
+  it("publishes Homing entries with the allocated Split rank after misses", () => {
+    const result = executePowerSplitWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({ power: homingPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    expect(result.attacks.map((entry) => entry.status)).toEqual([
+      "miss",
+      "miss",
+    ]);
+    expect(result.homing).toMatchObject({
+      attemptsRemaining: 2,
+      nextTurnKey: "2:hero-1",
+    });
+    expect(result.homing?.uses).toEqual([
+      expect.objectContaining({
+        effectRank: 2,
+        use: expect.objectContaining({
+          traitId: "forca",
+          use: expect.objectContaining({ targetId: "villain-1" }),
+        }),
+      }),
+      expect.objectContaining({
+        effectRank: 3,
+        use: expect.objectContaining({
+          traitId: "forca",
+          use: expect.objectContaining({ targetId: "villain-2" }),
+        }),
+      }),
+    ]);
+  });
+
+  it("retries Split Weaken at the selected reduced rank", () => {
+    const initial = executePowerSplitWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({ power: homingPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    const retry = executeHomingMultiTargetPowerAttackWithWeaken(
+      advanceToNextHeroTurn(initial.encounter),
+      initial.session,
+      initial.homing as PowerHomingMultiTargetWeakenRequest,
+      "villain-2",
+      vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1),
+    );
+
+    expect(retry.attack.status).toBe("weakened");
+    expect(retry.attack.resistance?.request.difficulty).toEqual({
+      label: "CD de Enfraquecer",
+      value: 13,
+      kind: "cd",
+    });
+    expect(retry.attack.weakenedTrait).toMatchObject({
+      participantId: "villain-2",
+      maximum: 3,
+      points: 3,
+    });
+    expect(retry.attack.attack.execution.action).toMatchObject({
+      actionType: "free",
+      participantId: "hero-1",
+    });
+    expect(retry.homing?.uses.map(({ use }) => use.use.targetId)).toEqual([
+      "villain-1",
+    ]);
+  });
+
+  it("keeps a selected Split target after an ordinary miss", () => {
+    const initial = executePowerSplitWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({ power: homingPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    const retry = executeHomingMultiTargetPowerAttackWithWeaken(
+      advanceToNextHeroTurn(initial.encounter),
+      initial.session,
+      initial.homing as PowerHomingMultiTargetWeakenRequest,
+      "villain-1",
+      () => 1,
+    );
+
+    expect(retry.attack.status).toBe("miss");
+    expect(retry.homing).toMatchObject({ attemptsRemaining: 1 });
+    expect(retry.homing?.uses.map(({ use }) => use.use.targetId)).toEqual([
+      "villain-1",
+      "villain-2",
+    ]);
   });
 
   it.each([

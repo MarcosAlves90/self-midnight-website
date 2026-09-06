@@ -19,6 +19,7 @@ const HOMING_MODIFIER_ID = "teleguiado";
 
 export interface PowerHomingMultiTargetWeakenUse {
   use: PowerAttackWithWeakenRequest;
+  effectRank: number;
 }
 
 export interface PowerHomingMultiTargetWeakenRequest {
@@ -59,7 +60,7 @@ function validateQueueEntryShape(entry: PowerHomingMultiTargetWeakenUse): void {
   }
   assertOwnProperties(
     entry,
-    ["use"],
+    ["use", "effectRank"],
     "homing multi-target weaken entry fields must be own properties",
   );
   const request = entry.use;
@@ -75,6 +76,16 @@ function validateQueueEntryShape(entry: PowerHomingMultiTargetWeakenUse): void {
   if (request.use.rule.actionType !== "standard") {
     throw new Error(
       "homing multi-target weaken use must preserve standard action",
+    );
+  }
+  if (!Number.isInteger(entry.effectRank) || entry.effectRank < 1) {
+    throw new Error(
+      "homing multi-target weaken effect rank must be a positive integer",
+    );
+  }
+  if (entry.effectRank > request.use.power.rank) {
+    throw new Error(
+      "homing multi-target weaken effect rank cannot exceed power rank",
     );
   }
   assertNonEmpty(
@@ -202,7 +213,10 @@ function cloneUse(
 function cloneQueue(
   uses: readonly PowerHomingMultiTargetWeakenUse[],
 ): PowerHomingMultiTargetWeakenUse[] {
-  return uses.map((entry) => ({ use: cloneUse(entry.use) }));
+  return uses.map((entry) => ({
+    use: cloneUse(entry.use),
+    effectRank: entry.effectRank,
+  }));
 }
 
 export function createPowerHomingMultiTargetWeakenRequest(
@@ -262,6 +276,7 @@ export function executeHomingMultiTargetPowerAttackWithWeaken(
 
   const retryRequest: PowerAttackWithWeakenRequest = {
     ...cloneUse(target.use),
+    effectRank: target.effectRank,
     use: {
       ...target.use.use,
       rule: { ...target.use.use.rule, actionType: "free" },
