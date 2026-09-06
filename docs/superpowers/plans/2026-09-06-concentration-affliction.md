@@ -146,7 +146,7 @@ Record exact file/test counts and the four known legacy lint warnings if they re
 
 Record PDF p. 149, the distinction between normative rule and implementation inference, changed files, focused/full gates, publication, and explicit limits. Link the new note from index, map, backlog, task list, gaps, and daily journal.
 
-- [ ] **Step 3: Commit and push**
+- [x] **Step 3: Commit and push**
 
 ```bash
 git add src/modules/power-uses/domain/execute-concentration-power-affliction.ts src/modules/power-uses/domain/execute-concentration-power-affliction.test.ts src/modules/power-uses/domain/execute-power-attack-affliction.ts src/modules/power-uses/domain/execute-power-saving-affliction.ts src/modules/power-uses/index.ts docs/superpowers/specs/2026-09-06-concentration-affliction-design.md docs/superpowers/plans/2026-09-06-concentration-affliction.md
