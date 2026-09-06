@@ -10,6 +10,10 @@ import {
   executePowerMultiattackWithDamageResistance,
   type PowerMultiattackDamageRequest,
 } from "./execute-power-attack-multiattack-damage";
+import {
+  executeHomingMultiTargetPowerAttackWithDamageResistance,
+  type PowerHomingMultiTargetDamageResistanceRequest,
+} from "./execute-power-attack-homing-multi-target-damage";
 
 const power: Power = {
   id: "multiattack-damage-power-1",
@@ -57,6 +61,40 @@ const secondaryEffectPower: Power = {
         type: "extra",
         costPerRank: 1,
         description: "Repete o efeito no turno seguinte.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
+const homingPower: Power = {
+  ...power,
+  id: "multiattack-homing-damage-power-1",
+  name: "Rajada múltipla teleguiada",
+  effects: [{ ...power.effects[0], range: "distancia" }],
+  modifiers: [
+    ...power.modifiers,
+    {
+      id: "homing-damage-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no próximo turno.",
+      },
+    } satisfies ModifierInstance,
+    {
+      id: "homing-damage-2",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no próximo turno.",
       },
     } satisfies ModifierInstance,
   ],
@@ -123,6 +161,16 @@ function createStartedEncounter() {
     }).state;
   }
   return applyEncounterEvent(encounter, { type: "start-encounter" }).state;
+}
+
+function advanceToNextHeroTurn(
+  encounter: ReturnType<typeof createStartedEncounter>,
+) {
+  let current = encounter;
+  for (let index = 0; index < 3; index += 1) {
+    current = applyEncounterEvent(current, { type: "advance-turn" }).state;
+  }
+  return current;
 }
 
 function target(
@@ -314,5 +362,88 @@ describe("executePowerMultiattackWithDamageResistance", () => {
     expect(result.attacks[0].attack.resolution.check.degree).toBe(2);
     expect(result.attacks[0].resistance?.request.difficulty.value).toBe(20);
     expect(result.attacks[0].resistance?.outcome).toBe("failed");
+  });
+
+  it("publishes a specialized Homing queue for every missed target", () => {
+    const result = executePowerMultiattackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      request({ power: homingPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    expect(
+      result.attacks.map((entry) => entry.attack.resolution.outcome),
+    ).toEqual(["miss", "miss"]);
+    expect(result.homing).toMatchObject({
+      attemptsRemaining: 2,
+      nextTurnKey: "2:hero-1",
+    });
+    expect(result.homing?.uses.map(({ use }) => use.use.targetId)).toEqual([
+      "villain-1",
+      "villain-2",
+    ]);
+    expect(result.homing?.uses[0].use.use.modifiers).toEqual([
+      { label: "Multiattack", value: -2 },
+    ]);
+  });
+
+  it("retries a selected target with the complete Damage consequence", () => {
+    const initial = executePowerMultiattackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      request({ power: homingPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+    const pending =
+      initial.homing as PowerHomingMultiTargetDamageResistanceRequest;
+
+    const retry = executeHomingMultiTargetPowerAttackWithDamageResistance(
+      advanceToNextHeroTurn(initial.encounter),
+      initial.session,
+      pending,
+      "villain-2",
+      vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1),
+    );
+
+    expect(retry.attack.attack.execution.action).toMatchObject({
+      actionType: "free",
+      participantId: "hero-1",
+    });
+    expect(retry.attack.attack.homing).toBeUndefined();
+    expect(retry.attack.resistance?.request.difficulty.value).toBe(25);
+    expect(retry.attack.consequence).not.toBeNull();
+    expect(retry.homing).toMatchObject({
+      attemptsRemaining: 1,
+      nextTurnKey: "3:hero-1",
+    });
+    expect(retry.homing?.uses.map(({ use }) => use.use.targetId)).toEqual([
+      "villain-1",
+    ]);
+  });
+
+  it("keeps a selected target after an ordinary miss and consumes one attempt", () => {
+    const initial = executePowerMultiattackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      request({ power: homingPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    const retry = executeHomingMultiTargetPowerAttackWithDamageResistance(
+      advanceToNextHeroTurn(initial.encounter),
+      initial.session,
+      initial.homing as PowerHomingMultiTargetDamageResistanceRequest,
+      "villain-1",
+      () => 1,
+    );
+
+    expect(retry.attack.attack.execution.resolution.outcome).toBe("miss");
+    expect(retry.attack.resistance).toBeNull();
+    expect(retry.homing).toMatchObject({ attemptsRemaining: 1 });
+    expect(retry.homing?.uses.map(({ use }) => use.use.targetId)).toEqual([
+      "villain-1",
+      "villain-2",
+    ]);
   });
 });

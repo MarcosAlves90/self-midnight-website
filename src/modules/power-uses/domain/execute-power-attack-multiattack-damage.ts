@@ -17,6 +17,11 @@ import {
   type PowerMultiattackTarget,
   type PowerMultiattackUseRequest,
 } from "./execute-power-attack-multiattack";
+import {
+  createPowerHomingMultiTargetDamageResistanceRequest,
+  type PowerHomingMultiTargetDamageResistanceRequest,
+  type PowerHomingMultiTargetDamageResistanceUse,
+} from "./execute-power-attack-homing-multi-target-damage";
 import { countModifierApplications } from "../../powers";
 import type { SessionEvent, SessionState } from "../../session-state";
 import type { MoribundFortitudeCheckResult } from "../../combat-consequences";
@@ -26,7 +31,6 @@ import {
 } from "./secondary-effect-schedule";
 
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
-const HOMING_MODIFIER_ID = "teleguiado";
 
 export interface PowerMultiattackDamageTarget extends PowerMultiattackTarget {
   resistanceModifiers: readonly CheckModifier[];
@@ -61,6 +65,7 @@ export interface PowerMultiattackDamageResult {
   secondaryEffectSchedules: readonly (SecondaryEffectSchedule & {
     kind: "damage";
   })[];
+  homing?: PowerHomingMultiTargetDamageResistanceRequest;
   action: PowerMultiattackUseResult["action"];
 }
 
@@ -184,16 +189,7 @@ function validateRequest(request: PowerMultiattackDamageRequest) {
     }
     targetIds.add(target.targetId);
   }
-  const damageProfile = validateDamageEffect(
-    request.power,
-    request.rule.effectId,
-  );
-  if (
-    hasPowerModifier(request.power, request.rule.effectId, HOMING_MODIFIER_ID)
-  ) {
-    throw new Error("multiattack damage does not support homing composition");
-  }
-  return damageProfile;
+  return validateDamageEffect(request.power, request.rule.effectId);
 }
 
 function toAttackRequest(
@@ -208,6 +204,12 @@ function toAttackRequest(
       targetId,
       targetDefense,
     })),
+    ...(request.actionNature === undefined
+      ? {}
+      : { actionNature: request.actionNature }),
+    ...(request.checkTrait === undefined
+      ? {}
+      : { checkTrait: request.checkTrait }),
   };
 }
 
@@ -258,6 +260,36 @@ function createSecondaryEffect(
   };
 }
 
+function toDamageRequest(
+  request: PowerMultiattackDamageRequest,
+  target: PowerMultiattackDamageTarget,
+  attack: PowerMultiattackAttackResult,
+): PowerAttackWithDamageResistanceRequest {
+  return {
+    use: {
+      power: request.power,
+      actorId: request.actorId,
+      targetId: target.targetId,
+      rule: request.rule,
+      modifiers: attack.resolution.request.modifiers,
+      targetDefense: target.targetDefense,
+      ...(request.actionNature === undefined
+        ? {}
+        : { actionNature: request.actionNature }),
+      ...(request.checkTrait === undefined
+        ? {}
+        : { checkTrait: request.checkTrait }),
+    },
+    resistanceModifiers: target.resistanceModifiers,
+    ...(request.criticalEffect === undefined
+      ? {}
+      : { criticalEffect: request.criticalEffect }),
+    ...(target.targetCharacter === undefined
+      ? {}
+      : { targetCharacter: target.targetCharacter }),
+  };
+}
+
 export function executePowerMultiattackWithDamageResistance(
   encounter: EncounterState,
   session: SessionState,
@@ -283,11 +315,15 @@ export function executePowerMultiattackWithDamageResistance(
   const secondaryEffectSchedules: (SecondaryEffectSchedule & {
     kind: "damage";
   })[] = [];
+  const homingUses: PowerHomingMultiTargetDamageResistanceUse[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of multiattack.attacks.entries()) {
     const target = request.targets[index];
     if (attack.resolution.outcome === "miss") {
+      if (multiattack.homing !== undefined) {
+        homingUses.push({ use: toDamageRequest(request, target, attack) });
+      }
       targetResults.push(createMissResult(attack));
       continue;
     }
@@ -328,20 +364,7 @@ export function executePowerMultiattackWithDamageResistance(
       continue;
     }
 
-    const resistanceRequest: PowerAttackWithDamageResistanceRequest = {
-      use: {
-        power: request.power,
-        actorId: request.actorId,
-        targetId: target.targetId,
-        rule: request.rule,
-        modifiers: attack.resolution.request.modifiers,
-        targetDefense: target.targetDefense,
-      },
-      resistanceModifiers: target.resistanceModifiers,
-      ...(target.targetCharacter === undefined
-        ? {}
-        : { targetCharacter: target.targetCharacter }),
-    };
+    const resistanceRequest = toDamageRequest(request, target, attack);
     const resolution = resolvePowerDamageResistance({
       encounter: currentEncounter,
       session: currentSession,
@@ -366,6 +389,15 @@ export function executePowerMultiattackWithDamageResistance(
     });
   }
 
+  const homing =
+    multiattack.homing === undefined
+      ? undefined
+      : createPowerHomingMultiTargetDamageResistanceRequest(
+          multiattack.encounter,
+          homingUses,
+          multiattack.homing.attemptsRemaining,
+        );
+
   return {
     request,
     attacks: targetResults,
@@ -374,6 +406,10 @@ export function executePowerMultiattackWithDamageResistance(
     events,
     secondaryEffects,
     secondaryEffectSchedules,
+    ...(homing === undefined ? {} : { homing }),
     action: multiattack.action,
   };
 }
+
+export { executeHomingMultiTargetPowerAttackWithDamageResistance } from "./execute-power-attack-homing-multi-target-damage";
+export type { PowerHomingMultiTargetDamageResistanceResult } from "./execute-power-attack-homing-multi-target-damage";

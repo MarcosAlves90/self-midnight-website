@@ -53,6 +53,8 @@ import {
   executePowerSplitWithAffliction,
   executePowerSplitWithWeaken,
   executePowerMultiattackWithDamageResistance,
+  createPowerHomingMultiTargetDamageResistanceRequest,
+  executeHomingMultiTargetPowerAttackWithDamageResistance,
   executePowerMultiattackWithWeaken,
   createPowerHomingMultiTargetWeakenRequest,
   executeHomingMultiTargetPowerAttackWithWeaken,
@@ -935,6 +937,15 @@ describe("power-uses public API", () => {
 
   it("exposes multiple-target Multiattack Damage through the public barrel", () => {
     expect(executePowerMultiattackWithDamageResistance).toBeTypeOf("function");
+  });
+
+  it("exposes multiple-target Homing Damage through the public barrel", () => {
+    expect(createPowerHomingMultiTargetDamageResistanceRequest).toBeTypeOf(
+      "function",
+    );
+    expect(executeHomingMultiTargetPowerAttackWithDamageResistance).toBeTypeOf(
+      "function",
+    );
   });
 
   it("exposes multiple-target Multiattack Weaken through the public barrel", () => {

@@ -115,6 +115,15 @@ export type {
   PowerMultiattackDamageTarget,
   PowerMultiattackDamageTargetResult,
 } from "./domain/execute-power-attack-multiattack-damage";
+export {
+  createPowerHomingMultiTargetDamageResistanceRequest,
+  executeHomingMultiTargetPowerAttackWithDamageResistance,
+} from "./domain/execute-power-attack-homing-multi-target-damage";
+export type {
+  PowerHomingMultiTargetDamageResistanceRequest,
+  PowerHomingMultiTargetDamageResistanceResult,
+  PowerHomingMultiTargetDamageResistanceUse,
+} from "./domain/execute-power-attack-homing-multi-target-damage";
 export { executePowerMultiattackWithWeaken } from "./domain/execute-power-attack-multiattack-weaken";
 export type {
   PowerMultiattackWeakenRequest,
