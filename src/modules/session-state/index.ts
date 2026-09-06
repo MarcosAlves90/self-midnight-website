@@ -33,6 +33,15 @@ export {
 } from "./domain/session-debilitated-ability";
 export { clampSessionWeakenLoss } from "./domain/session-weaken-limit";
 export {
+  diffSessionRecoveryPolicyAudit,
+  projectSessionRecoveryPolicyAudit,
+} from "./domain/session-recovery-policy-audit";
+export type {
+  SessionRecoveryPolicyAuditChange,
+  SessionRecoveryPolicyAuditChangeKind,
+  SessionRecoveryPolicyAuditEntry,
+} from "./domain/session-recovery-policy-audit";
+export {
   appendSessionEventRecord,
   classifySessionEventRecordWrite,
   createSessionEventJournal,
