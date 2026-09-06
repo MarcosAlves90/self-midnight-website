@@ -64,6 +64,6 @@ o rank efetivo do ledger.
       Prettier e build; o diff check será feito no stage final.
 - [x] Atualizar a nota de pesquisa, tarefas, backlog, mapa, índice, gaps e
       diário no Obsidian com PDF, inferência, limites e números reais.
-- [ ] Commitar e publicar em `origin/release/general`; manter `origin/main`
-      intacta.
-- [ ] Registrar o hash, reabrir o backlog e selecionar a próxima fatia.
+- [x] Commitar `9c81eba` e publicar em `origin/release/general`; manter
+      `origin/main` intacta.
+- [x] Registrar o hash, reabrir o backlog e selecionar a próxima fatia.
