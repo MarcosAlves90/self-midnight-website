@@ -58,7 +58,9 @@
 - Update: Obsidian research, task, backlog, map, index, gaps and journal notes
 
 - [x] Run full tests, typecheck, lint, Prettier, build and staged diff check.
-- [ ] Record PDF evidence, composition inference, action-economy limit,
+- [x] Record PDF evidence, composition inference, action-economy limit,
       changed files, test counts and commit in Obsidian.
-- [ ] Commit and push to `origin/release/general`; keep `origin/main` intact.
-- [ ] Re-read the backlog and select the next independent slice.
+- [x] Commit `523fecb` and push to `origin/release/general`; keep
+      `origin/main` intact.
+- [x] Re-read the backlog and select the next independent slice: investigate
+      the next explicit producer or the storage/reconciliation contract.
