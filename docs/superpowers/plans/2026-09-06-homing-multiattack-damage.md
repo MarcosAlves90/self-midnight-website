@@ -50,8 +50,15 @@ barrel público.
 ## Task 4: Gates, documentação e publicação
 
 - [x] Rodar foco, regressão, typecheck, lint, Prettier, build e diff check.
-- [ ] Atualizar Obsidian: pesquisa, índice, mapa, gaps, backlog, tarefas,
+- [x] Atualizar Obsidian: pesquisa, índice, mapa, gaps, backlog, tarefas,
       README e diário.
-- [ ] Marcar este plano, commitar e publicar em `origin/release/general`;
+- [x] Marcar este plano, commitar e publicar em `origin/release/general`;
       verificar `origin/main` e árvore limpa.
-- [ ] Reabrir o backlog para Homing + Multiattack + Aflição ou scheduler local.
+- [x] Reabrir o backlog para Homing + Multiattack + Aflição ou scheduler local.
+
+## Fechamento
+
+- Implementação publicada em `f842f27`.
+- Documentação do vault Obsidian atualizada com a pesquisa, cobertura, gap,
+  backlog, tarefas, README e diário.
+- Próxima fatia selecionada: `Homing + Multiattack + Aflição`.
