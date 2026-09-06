@@ -47,13 +47,20 @@ contextual de Vigor.
   Executar testes focados, suíte completa, typecheck, lint, Prettier, build e
   diff check; registrar contagens e warnings preexistentes.
 
-- [ ] **Step 7: Atualizar o Obsidian**
+- [x] **Step 7: Atualizar o Obsidian**
 
   Criar nota de pesquisa e atualizar README, índice, mapa de cobertura,
   gaps, backlog, tarefas e diário com regra, evidência, implementação,
   incertezas e links.
 
-- [ ] **Step 8: Commit e push**
+- [x] **Step 8: Commit e push**
 
   Publicar a implementação e o SDD em `origin/release/general`, mantendo
   `origin/main` intocada.
+
+## Resultado
+
+- Implementação publicada em `f487672`.
+- Obsidian atualizado com a nota de pesquisa, índices, gaps, backlog, tarefas
+  e diário; a conversão automática a partir do rank-base permanece na próxima
+  fatia.
