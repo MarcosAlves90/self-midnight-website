@@ -176,6 +176,30 @@ describe("executeProgressiveSimultaneousPowerWeaken", () => {
     ]);
   });
 
+  it("blocks only the explicitly debilitated ability in a shared progression", () => {
+    const session = applySessionEvent(sessionWithProgressiveTraits(), {
+      type: "apply-condition",
+      condition: {
+        id: "debilitated-strength-1",
+        participantId: "villain-1",
+        conditionId: "debilitated-strength",
+        label: "Debilitated Strength",
+        components: ["debilitated"],
+      },
+    }).state;
+    const result = executeProgressiveSimultaneousPowerWeaken(
+      session,
+      request(),
+      () => 10,
+    );
+
+    expect(result.status).toBe("progressed");
+    expect(result.lostPoints).toBe(2);
+    expect(result.weakenedTraits).toEqual([
+      expect.objectContaining({ traitId: "agilidade", points: 5 }),
+    ]);
+  });
+
   it("consumes a matching temporary save modifier once", () => {
     const session = applySessionEvent(sessionWithProgressiveTraits(), {
       type: "apply-temporary-modifier",

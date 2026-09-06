@@ -215,6 +215,25 @@ describe("session ability rank projection", () => {
     });
   });
 
+  it("aggregates localized ability trait ids with their canonical acronyms", () => {
+    const snapshot = createSnapshot();
+    const session = applyWeakening(
+      registerCharacter(snapshot),
+      "weak-vigor",
+      6,
+      6,
+      "vigor",
+    );
+
+    expect(getSessionAbilityRankProjection(session, "hero-1", "VIG")).toEqual(
+      expect.objectContaining({
+        weakenedPoints: 6,
+        effectiveRank: -6,
+        debilitated: true,
+      }),
+    );
+  });
+
   it("removes automatic debilitation after non-progressive recovery reaches -5", () => {
     const snapshot = createSnapshot();
     let session = registerCharacter(snapshot);

@@ -26,6 +26,53 @@ export interface AbilityRankSnapshotEntry {
   value: number;
 }
 
+const ABILITY_ID_BY_TRAIT_ID: Readonly<Record<string, AbilityId>> = {
+  for: "FOR",
+  forca: "FOR",
+  str: "FOR",
+  strength: "FOR",
+  vig: "VIG",
+  vigor: "VIG",
+  sta: "VIG",
+  stamina: "VIG",
+  agi: "AGI",
+  agilidade: "AGI",
+  agility: "AGI",
+  des: "DES",
+  dex: "DES",
+  destreza: "DES",
+  dexterity: "DES",
+  lut: "LUT",
+  luta: "LUT",
+  fgt: "LUT",
+  fighting: "LUT",
+  int: "INT",
+  intelecto: "INT",
+  intellect: "INT",
+  pro: "PRO",
+  prontidao: "PRO",
+  awe: "PRO",
+  awareness: "PRO",
+  pre: "PRE",
+  presenca: "PRE",
+  presence: "PRE",
+};
+
+function normalizeTraitId(value: string): string {
+  return value
+    .trim()
+    .toLocaleLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+export function getAbilityIdFromTraitId(
+  traitId: unknown,
+): AbilityId | undefined {
+  if (typeof traitId !== "string") return undefined;
+  return ABILITY_ID_BY_TRAIT_ID[normalizeTraitId(traitId)];
+}
+
 function isKnownAbilityId(value: string): value is AbilityId {
   return ABILITY_IDS.includes(value as AbilityId);
 }

@@ -17,6 +17,7 @@ export {
   areBaseAbilityRankSnapshotsEqual,
   cloneBaseAbilityRankSnapshot,
   createBaseAbilityRankSnapshot,
+  getAbilityIdFromTraitId,
 } from "./domain/ability-rank-snapshot";
 export { getSessionActionRestriction } from "./domain/session-action-restriction";
 export { getSessionAwareness } from "./domain/session-awareness";
@@ -30,6 +31,7 @@ export {
   hasSessionDebilitatedAbility,
   isDebilitatedCondition,
 } from "./domain/session-debilitated-ability";
+export { clampSessionWeakenLoss } from "./domain/session-weaken-limit";
 export {
   ATTACK_DISABLED_CONDITION_IDS,
   ATTACK_IMPAIRED_CONDITION_IDS,

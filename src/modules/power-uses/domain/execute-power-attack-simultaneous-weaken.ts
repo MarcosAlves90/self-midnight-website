@@ -6,6 +6,7 @@ import {
 import type { EncounterState } from "../../encounter-state";
 import {
   applySessionEvent,
+  clampSessionWeakenLoss,
   consumeTemporaryModifiersForCheck,
   type SessionEvent,
   type SessionState,
@@ -290,11 +291,16 @@ export function executePowerAttackWithSimultaneousWeaken(
       request.use.targetId,
       weakenedTraitId,
     );
-    const loss = getWeakenLoss(
-      resistance.check.request.target.value,
-      resistance.check.total,
-      effectiveRank,
-      current?.points ?? 0,
+    const loss = clampSessionWeakenLoss(
+      nextSession,
+      request.use.targetId,
+      traitId,
+      getWeakenLoss(
+        resistance.check.request.target.value,
+        resistance.check.total,
+        effectiveRank,
+        current?.points ?? 0,
+      ),
     );
     if (loss === 0) continue;
 

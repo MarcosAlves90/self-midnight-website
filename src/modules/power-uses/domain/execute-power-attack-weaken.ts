@@ -11,6 +11,7 @@ import {
 } from "../../powers";
 import {
   applySessionEvent,
+  clampSessionWeakenLoss,
   consumeTemporaryModifiersForCheck,
   type SessionEvent,
   type SessionState,
@@ -378,11 +379,16 @@ export function resolvePowerWeakenAfterHit(
     (weakenedTrait) => weakenedTrait.id === weakenedTraitId,
   );
   const alreadyLost = current?.points ?? 0;
-  const loss = getWeakenLoss(
-    resistance.check.request.target.value,
-    resistance.check.total,
-    effectiveRank,
-    alreadyLost,
+  const loss = clampSessionWeakenLoss(
+    temporary.state,
+    request.use.targetId,
+    request.traitId,
+    getWeakenLoss(
+      resistance.check.request.target.value,
+      resistance.check.total,
+      effectiveRank,
+      alreadyLost,
+    ),
   );
 
   if (loss === 0) {
@@ -642,11 +648,16 @@ export function executeProgressivePowerWeaken(
     };
   }
 
-  const loss = getWeakenLoss(
-    resistance.check.request.target.value,
-    resistance.check.total,
-    current.maximum,
-    current.points,
+  const loss = clampSessionWeakenLoss(
+    temporary.state,
+    request.targetId,
+    request.traitId,
+    getWeakenLoss(
+      resistance.check.request.target.value,
+      resistance.check.total,
+      current.maximum,
+      current.points,
+    ),
   );
   if (loss === 0) {
     return {

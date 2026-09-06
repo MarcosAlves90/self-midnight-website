@@ -6,6 +6,7 @@ import {
 import type { Power } from "../../powers";
 import {
   applySessionEvent,
+  clampSessionWeakenLoss,
   consumeTemporaryModifiersForCheck,
   type SessionEvent,
   type SessionState,
@@ -260,11 +261,16 @@ export function executeProgressiveSimultaneousPowerWeaken(
   const weakenedTraits: WeakenedTrait[] = [];
   let lostPoints = 0;
   for (const current of currentTraits) {
-    const loss = getWeakenLoss(
-      resistance.check.request.target.value,
-      resistance.check.total,
-      current.maximum,
-      current.points,
+    const loss = clampSessionWeakenLoss(
+      nextSession,
+      request.targetId,
+      current.traitId,
+      getWeakenLoss(
+        resistance.check.request.target.value,
+        resistance.check.total,
+        current.maximum,
+        current.points,
+      ),
     );
     if (loss === 0) continue;
 

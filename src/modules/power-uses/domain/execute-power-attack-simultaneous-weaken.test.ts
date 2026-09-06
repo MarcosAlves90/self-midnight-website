@@ -168,6 +168,24 @@ function objectSession(): SessionState {
   }).state;
 }
 
+function explicitlyDebilitatedStrengthSession(): SessionState {
+  const registered = applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "villain-1",
+    kind: "character",
+  }).state;
+  return applySessionEvent(registered, {
+    type: "apply-condition",
+    condition: {
+      id: "debilitated-strength-1",
+      participantId: "villain-1",
+      conditionId: "debilitated-strength",
+      label: "Debilitated Strength",
+      components: ["debilitated"],
+    },
+  }).state;
+}
+
 describe("executePowerAttackWithSimultaneousWeaken", () => {
   it("is available from the public power-uses barrel", () => {
     expect(publicExecutor).toBe(executePowerAttackWithSimultaneousWeaken);
@@ -308,6 +326,19 @@ describe("executePowerAttackWithSimultaneousWeaken", () => {
     expect(result.lostPoints).toBe(0);
     expect(result.weakenedTraits).toEqual([]);
     expect(result.events).toEqual([]);
+  });
+
+  it("does not apply a new loss to an explicitly debilitated ability", () => {
+    const result = executePowerAttackWithSimultaneousWeaken(
+      createStartedEncounter(),
+      explicitlyDebilitatedStrengthSession(),
+      simultaneousRequest({ traitIds: ["forca"] }),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
+    );
+
+    expect(result.status).toBe("capped");
+    expect(result.lostPoints).toBe(0);
+    expect(result.weakenedTraits).toEqual([]);
   });
 
   it.each([

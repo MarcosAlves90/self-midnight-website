@@ -28,6 +28,7 @@ import { collectSessionConditionModifiers } from "./session-condition-modifiers"
 import {
   areBaseAbilityRankSnapshotsEqual,
   cloneBaseAbilityRankSnapshot,
+  getAbilityIdFromTraitId,
 } from "./ability-rank-snapshot";
 
 const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
@@ -895,12 +896,15 @@ export function getWeakenedTraitPoints(
     : undefined;
   if (participant === undefined) return 0;
 
-  const normalizedTraitId = normalizeDescriptor(traitId);
+  const normalizedTraitId =
+    getAbilityIdFromTraitId(traitId) ?? normalizeDescriptor(traitId);
   return (cloneWeakenedTraits(getWeakenedTraits(participant)) ?? [])
-    .filter(
-      (weakenedTrait) =>
-        normalizeDescriptor(weakenedTrait.traitId) === normalizedTraitId,
-    )
+    .filter((weakenedTrait) => {
+      const weakenedTraitId =
+        getAbilityIdFromTraitId(weakenedTrait.traitId) ??
+        normalizeDescriptor(weakenedTrait.traitId);
+      return weakenedTraitId === normalizedTraitId;
+    })
     .reduce((total, weakenedTrait) => total + weakenedTrait.points, 0);
 }
 

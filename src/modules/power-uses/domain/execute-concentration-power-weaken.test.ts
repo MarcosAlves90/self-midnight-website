@@ -221,6 +221,32 @@ describe("executeConcentrationPowerWeaken", () => {
     expect(result.events).toEqual([]);
   });
 
+  it("keeps concentration active without weakening an explicitly debilitated ability", () => {
+    const session = applySessionEvent(sessionWithConcentrationTrait(1), {
+      type: "apply-condition",
+      condition: {
+        id: "debilitated-strength-1",
+        participantId: "villain-1",
+        conditionId: "debilitated-strength",
+        label: "Debilitated Strength",
+        components: ["debilitated"],
+      },
+    }).state;
+    const result = executeConcentrationPowerWeaken(
+      createStartedEncounter(),
+      session,
+      concentrationRequest(),
+      () => 10,
+    );
+
+    expect(result.status).toBe("capped");
+    expect(result.lostPoints).toBe(0);
+    expect(result.weakenedTrait).toEqual(
+      expect.objectContaining({ points: 1, concentration: true }),
+    );
+    expect(result.events).toEqual([]);
+  });
+
   it("requires an active concentration ledger before rolling or spending", () => {
     const rollD20 = vi.fn(() => 10);
 
