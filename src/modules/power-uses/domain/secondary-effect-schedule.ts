@@ -6,6 +6,7 @@ export type SecondaryEffectKind = "damage" | "affliction" | "weaken";
 
 interface SecondaryEffectScheduleBase {
   id: string;
+  occurrenceId?: string;
   initialTurnKey: string;
   dueTurnKey: string;
 }
@@ -35,7 +36,10 @@ export interface SecondaryEffectScheduleConsumption {
 
 type SecondaryEffectRequest = SecondaryEffectSchedule["request"];
 
-function assertNonEmpty(value: unknown, message: string): asserts value is string {
+function assertNonEmpty(
+  value: unknown,
+  message: string,
+): asserts value is string {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error(message);
   }
@@ -56,7 +60,9 @@ function assertOwnProperties(
 function getNextTurnKey(initialTurnKey: string): string {
   const match = /^(\d+):(.+)$/.exec(initialTurnKey);
   if (match === null) {
-    throw new Error("secondary effect initial turn key must be round:participant");
+    throw new Error(
+      "secondary effect initial turn key must be round:participant",
+    );
   }
   const round = Number(match[1]);
   if (!Number.isSafeInteger(round) || round <= 0) {
@@ -111,6 +117,19 @@ function getIdentity(
   ].join(":");
 }
 
+function getOccurrenceIdentity(id: string, initialTurnKey: string): string {
+  return id + "@" + initialTurnKey;
+}
+
+function getScheduleOccurrenceIdentity(
+  schedule: SecondaryEffectSchedule,
+): string {
+  return (
+    schedule.occurrenceId ??
+    getOccurrenceIdentity(schedule.id, schedule.initialTurnKey)
+  );
+}
+
 export function createSecondaryEffectSchedule(
   kind: "damage",
   request: SecondaryDamageResistanceRequest,
@@ -131,8 +150,10 @@ export function createSecondaryEffectSchedule(
     throw new Error("secondary effect kind is invalid");
   }
   validateRequest(request);
+  const id = getIdentity(kind, request);
   return {
-    id: getIdentity(kind, request),
+    id,
+    occurrenceId: getOccurrenceIdentity(id, request.initialTurnKey),
     kind,
     request,
     initialTurnKey: request.initialTurnKey,
@@ -152,6 +173,20 @@ export function validateSecondaryEffectSchedule(
     "secondary effect schedule fields must be own properties",
   );
   assertNonEmpty(schedule.id, "secondary effect schedule id must not be empty");
+  if (Object.prototype.hasOwnProperty.call(schedule, "occurrenceId")) {
+    assertNonEmpty(
+      schedule.occurrenceId,
+      "secondary effect schedule occurrence id must not be empty",
+    );
+    if (
+      schedule.occurrenceId !==
+      getOccurrenceIdentity(schedule.id, schedule.initialTurnKey)
+    ) {
+      throw new Error(
+        "secondary effect schedule occurrence id does not match schedule",
+      );
+    }
+  }
   if (
     schedule.kind !== "damage" &&
     schedule.kind !== "affliction" &&
@@ -169,13 +204,17 @@ export function validateSecondaryEffectSchedule(
     "secondary effect schedule due turn key must not be empty",
   );
   if (schedule.initialTurnKey !== schedule.request.initialTurnKey) {
-    throw new Error("secondary effect schedule initial turn key must match request");
+    throw new Error(
+      "secondary effect schedule initial turn key must match request",
+    );
   }
   if (schedule.id !== getIdentity(schedule.kind, schedule.request)) {
     throw new Error("secondary effect schedule id does not match request");
   }
   if (schedule.dueTurnKey !== getNextTurnKey(schedule.initialTurnKey)) {
-    throw new Error("secondary effect schedule due turn key does not match request");
+    throw new Error(
+      "secondary effect schedule due turn key does not match request",
+    );
   }
 }
 
@@ -193,13 +232,16 @@ export function validateSecondaryEffectScheduleState(
   if (!Array.isArray(state.pending)) {
     throw new Error("secondary effect schedule pending must be a list");
   }
-  const ids = new Set<string>();
+  const occurrenceIds = new Set<string>();
   for (const schedule of state.pending) {
     validateSecondaryEffectSchedule(schedule);
-    if (ids.has(schedule.id)) {
-      throw new Error("secondary effect schedule ids must be unique");
+    const occurrenceId = getScheduleOccurrenceIdentity(schedule);
+    if (occurrenceIds.has(occurrenceId)) {
+      throw new Error(
+        "secondary effect schedule occurrence ids must be unique",
+      );
     }
-    ids.add(schedule.id);
+    occurrenceIds.add(occurrenceId);
   }
 }
 
@@ -217,8 +259,9 @@ export function enqueueSecondaryEffectSchedules(
 
   const pending = [...state.pending];
   for (const schedule of schedules) {
+    const occurrenceId = getScheduleOccurrenceIdentity(schedule);
     const existingIndex = pending.findIndex(
-      (candidate) => candidate.id === schedule.id,
+      (candidate) => getScheduleOccurrenceIdentity(candidate) === occurrenceId,
     );
     if (existingIndex === -1) {
       pending.push(schedule);
@@ -234,10 +277,7 @@ export function consumeSecondaryEffectSchedules(
   dueTurnKey: string,
 ): SecondaryEffectScheduleConsumption {
   validateSecondaryEffectScheduleState(state);
-  assertNonEmpty(
-    dueTurnKey,
-    "secondary effect due turn key must not be empty",
-  );
+  assertNonEmpty(dueTurnKey, "secondary effect due turn key must not be empty");
   const due = state.pending.filter(
     (schedule) => schedule.dueTurnKey === dueTurnKey,
   );

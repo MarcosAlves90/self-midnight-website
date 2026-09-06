@@ -76,11 +76,8 @@ function weakenRequest(
 }
 
 describe("secondary effect schedule", () => {
-  it("derives the next turn and replaces duplicate source targets", () => {
-    const first = createSecondaryEffectSchedule(
-      "damage",
-      damageRequest(),
-    );
+  it("derives an occurrence and keeps consecutive rounds for the same source", () => {
+    const first = createSecondaryEffectSchedule("damage", damageRequest());
     const replacement = createSecondaryEffectSchedule(
       "damage",
       damageRequest({ initialTurnKey: "2:alice" }),
@@ -95,6 +92,9 @@ describe("secondary effect schedule", () => {
 
     expect(first.dueTurnKey).toBe("2:alice");
     expect(first.id).toBe("damage:secondary-schedule-power:dano:alice:bob");
+    expect(first.occurrenceId).toBe(
+      "damage:secondary-schedule-power:dano:alice:bob@1:alice",
+    );
 
     const queued = enqueueSecondaryEffectSchedules(empty, [
       first,
@@ -102,16 +102,52 @@ describe("secondary effect schedule", () => {
       replacement,
       otherTarget,
     ]);
-    expect(queued.pending).toHaveLength(2);
-    expect(queued.pending[0]).toEqual(replacement);
-    expect(queued.pending[1]).toEqual(otherTarget);
+    expect(queued.pending).toHaveLength(3);
+    expect(queued.pending).toEqual([first, replacement, otherTarget]);
+  });
+
+  it("consumes the earlier occurrence and leaves the postponed occurrence pending", () => {
+    const first = createSecondaryEffectSchedule(
+      "damage",
+      damageRequest({ initialTurnKey: "1:alice" }),
+    );
+    const postponed = createSecondaryEffectSchedule(
+      "damage",
+      damageRequest({ initialTurnKey: "2:alice" }),
+    );
+    const queued = enqueueSecondaryEffectSchedules({ pending: [] }, [
+      first,
+      postponed,
+    ]);
+
+    const roundTwo = consumeSecondaryEffectSchedules(queued, "2:alice");
+    expect(roundTwo.due).toEqual([first]);
+    expect(roundTwo.state.pending).toEqual([postponed]);
+
+    const roundThree = consumeSecondaryEffectSchedules(
+      roundTwo.state,
+      "3:alice",
+    );
+    expect(roundThree.due).toEqual([postponed]);
+    expect(roundThree.state.pending).toEqual([]);
+  });
+
+  it("deduplicates a legacy occurrence against its versioned equivalent", () => {
+    const current = createSecondaryEffectSchedule("damage", damageRequest());
+    const legacy = { ...current };
+    delete legacy.occurrenceId;
+
+    const queued = enqueueSecondaryEffectSchedules({ pending: [legacy] }, [
+      current,
+    ]);
+
+    expect(queued.pending).toEqual([current]);
   });
 
   it("consumes only the exact due turn and is idempotent after removal", () => {
-    const queued = enqueueSecondaryEffectSchedules(
-      { pending: [] },
-      [createSecondaryEffectSchedule("damage", damageRequest())],
-    );
+    const queued = enqueueSecondaryEffectSchedules({ pending: [] }, [
+      createSecondaryEffectSchedule("damage", damageRequest()),
+    ]);
 
     const early = consumeSecondaryEffectSchedules(queued, "1:alice");
     expect(early.due).toEqual([]);

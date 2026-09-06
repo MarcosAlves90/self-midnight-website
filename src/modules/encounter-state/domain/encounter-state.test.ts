@@ -89,7 +89,7 @@ describe("encounter state", () => {
     });
   });
 
-  it("persists and replaces a secondary schedule without mutating the input", () => {
+  it("persists consecutive secondary schedules without mutating the input", () => {
     let state = createStartedEncounterForSchedule();
     const first = apply(state, {
       type: "enqueue-secondary-effect-schedules",
@@ -116,6 +116,7 @@ describe("encounter state", () => {
     });
 
     expect(replaced.state.secondaryEffectSchedule?.pending).toEqual([
+      secondarySchedule,
       replacement,
     ]);
   });
