@@ -13,6 +13,15 @@ export {
   validateEncounterActionNature,
 } from "./domain/encounter-state";
 export {
+  ENCOUNTER_EVENT_JOURNAL_VERSION,
+  appendEncounterEventRecord,
+  classifyEncounterEventRecordWrite,
+  createEncounterEventJournal,
+  parseEncounterEventJournal,
+  replayEncounterEventJournal,
+  serializeEncounterEventJournal,
+} from "./domain/encounter-event-journal";
+export {
   ATTACKED_REACTION_TRIGGER_KIND,
   DAMAGED_REACTION_TRIGGER_KIND,
   encounterReactionTriggerCatalog,

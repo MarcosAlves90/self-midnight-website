@@ -1,0 +1,221 @@
+import { describe, expect, it } from "vitest";
+
+import { applyEncounterEvent, createEncounterState } from "./encounter-state";
+import {
+  appendEncounterEventRecord,
+  classifyEncounterEventRecordWrite,
+  createEncounterEventJournal,
+  parseEncounterEventJournal,
+  replayEncounterEventJournal,
+  serializeEncounterEventJournal,
+  type EncounterEventRecord,
+} from "./encounter-event-journal";
+import type { EncounterEvent, EncounterParticipant } from "./types";
+import type { Power } from "../../powers";
+import { createProgressivePowerWeakenSchedule } from "../../power-uses/domain/progressive-weaken-schedule";
+
+const alice: EncounterParticipant = {
+  id: "alice",
+  label: "Alice",
+  initiative: 12,
+  tiebreaker: 2,
+};
+
+const bob: EncounterParticipant = {
+  id: "bob",
+  label: "Bob",
+  initiative: 10,
+  tiebreaker: 1,
+};
+
+const power: Power = {
+  id: "progressive-weaken",
+  name: "Dreno",
+  effects: [],
+  rank: 5,
+  descriptors: [],
+  modifiers: [],
+};
+
+const progressiveSchedule = createProgressivePowerWeakenSchedule(
+  {
+    power,
+    actorId: "bob",
+    targetId: "alice",
+    effectId: "enfraquecer",
+    traitId: "forca",
+    resistanceModifiers: [],
+  },
+  "1:bob",
+  "1:alice",
+);
+
+function record(
+  eventId: string,
+  revision: number,
+  event: EncounterEvent,
+): EncounterEventRecord {
+  return {
+    eventId,
+    revision,
+    recordedAt: 1_000 + revision,
+    source: "test",
+    event,
+  };
+}
+
+function startedEncounterEvents(): readonly EncounterEvent[] {
+  return [
+    { type: "add-participant", participant: alice },
+    { type: "add-participant", participant: bob },
+    { type: "start-encounter" },
+    {
+      type: "enqueue-progressive-weaken-schedules",
+      schedules: [progressiveSchedule],
+    },
+  ];
+}
+
+function applyEvents(events: readonly EncounterEvent[]) {
+  return events.reduce(
+    (state, event) => applyEncounterEvent(state, event).state,
+    createEncounterState("scene-1"),
+  );
+}
+
+describe("encounter event journal", () => {
+  it("ordena, serializa e reproduz uma agenda progressiva sem perdê-la", () => {
+    const events = startedEncounterEvents();
+    const journal = createEncounterEventJournal([
+      record("schedule", 4, events[3]),
+      record("start", 3, events[2]),
+      record("bob", 2, events[1]),
+      record("alice", 1, events[0]),
+    ]);
+
+    const parsed = parseEncounterEventJournal(
+      serializeEncounterEventJournal(journal),
+    );
+    const replayed = replayEncounterEventJournal(
+      parsed,
+      createEncounterState("scene-1"),
+    );
+
+    expect(parsed.records.map(({ revision }) => revision)).toEqual([
+      1, 2, 3, 4,
+    ]);
+    expect(replayed).toEqual(applyEvents(events));
+    expect(replayed.progressiveWeakenSchedule?.pending).toEqual([
+      progressiveSchedule,
+    ]);
+  });
+
+  it("mantém o journal imutável ao clonar registros e ao anexar eventos", () => {
+    const first = record("alice", 1, {
+      type: "add-participant",
+      participant: structuredClone(alice),
+    });
+    const journal = createEncounterEventJournal([first]);
+    const appended = appendEncounterEventRecord(
+      journal,
+      record("bob", 2, { type: "add-participant", participant: bob }),
+    );
+
+    if (first.event.type !== "add-participant") {
+      throw new Error("test fixture must add a participant");
+    }
+    first.event.participant.label = "mutated";
+
+    expect(journal.records).toHaveLength(1);
+    expect(journal.records[0].event).toEqual({
+      type: "add-participant",
+      participant: alice,
+    });
+    expect(appended.records).toHaveLength(2);
+    expect(() =>
+      appendEncounterEventRecord(
+        appended,
+        structuredClone(appended.records[1]),
+      ),
+    ).toThrow("encounter event record already exists");
+  });
+
+  it("rejeita ids e revisões duplicados antes do replay", () => {
+    const aliceRecord = record("alice", 1, {
+      type: "add-participant",
+      participant: alice,
+    });
+    const bobRecord = record("bob", 2, {
+      type: "add-participant",
+      participant: bob,
+    });
+
+    expect(() =>
+      createEncounterEventJournal([
+        aliceRecord,
+        { ...bobRecord, eventId: aliceRecord.eventId },
+      ]),
+    ).toThrow("encounter event id is duplicated");
+    expect(() =>
+      createEncounterEventJournal([
+        aliceRecord,
+        { ...bobRecord, revision: aliceRecord.revision },
+      ]),
+    ).toThrow("encounter event revision is duplicated");
+  });
+
+  it("classifica append, retry equivalente e retry conflitante", () => {
+    const eventRecord = record("alice", 1, {
+      type: "add-participant",
+      participant: alice,
+    });
+
+    expect(classifyEncounterEventRecordWrite(undefined, eventRecord)).toBe(
+      "append",
+    );
+    expect(
+      classifyEncounterEventRecordWrite(
+        eventRecord,
+        structuredClone(eventRecord),
+      ),
+    ).toBe("duplicate");
+    expect(
+      classifyEncounterEventRecordWrite(eventRecord, {
+        ...eventRecord,
+        source: "other-adapter",
+      }),
+    ).toBe("conflict");
+    expect(() =>
+      classifyEncounterEventRecordWrite(
+        { ...eventRecord, eventId: "different" },
+        eventRecord,
+      ),
+    ).toThrow("encounter event record ids must match");
+  });
+
+  it("rejeita JSON inválido e versões de journal não suportadas", () => {
+    expect(() => parseEncounterEventJournal("not-json")).toThrow(
+      "encounter event journal JSON is invalid",
+    );
+    expect(() =>
+      parseEncounterEventJournal(JSON.stringify({ version: 2, records: [] })),
+    ).toThrow("encounter event journal version is unsupported");
+  });
+
+  it("não muta o estado inicial durante o replay", () => {
+    const initialState = createEncounterState("scene-1");
+    const before = structuredClone(initialState);
+
+    replayEncounterEventJournal(
+      createEncounterEventJournal([
+        record("alice", 1, {
+          type: "add-participant",
+          participant: alice,
+        }),
+      ]),
+      initialState,
+    );
+
+    expect(initialState).toEqual(before);
+  });
+});
