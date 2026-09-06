@@ -390,7 +390,7 @@ function validateThirdDegreeRecoveryRequest(
   }
 }
 
-function getRelatedConditions(
+export function getAfflictionConditions(
   state: SessionState,
   targetId: string,
   source: string | undefined,
@@ -445,7 +445,7 @@ export function getAfflictionThirdDegreeRecoveryContext(
   }
 
   const source = `power:${power.id}:effect:${effectId}`;
-  const conditions = getRelatedConditions(session, targetId, source);
+  const conditions = getAfflictionConditions(session, targetId, source);
   if (conditions.length === 0) {
     throw new Error(
       "affliction third-degree recovery target has no active condition",
@@ -686,7 +686,7 @@ export function executeAfflictionRecoverySave(
     "recovery",
   );
   const source = stages[0]?.condition.source;
-  const relatedConditions = getRelatedConditions(
+  const relatedConditions = getAfflictionConditions(
     session,
     request.targetId,
     source,
@@ -881,7 +881,7 @@ export function executeProgressiveAfflictionSave(
     request.conditionInstanceIdPrefix,
   );
   const source = stages[0].condition.source;
-  const relatedConditions = getRelatedConditions(
+  const relatedConditions = getAfflictionConditions(
     session,
     request.targetId,
     source,

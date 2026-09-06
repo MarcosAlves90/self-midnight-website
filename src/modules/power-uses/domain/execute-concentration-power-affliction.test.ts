@@ -1,0 +1,303 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  applyEncounterEvent,
+  type EncounterState,
+  createEncounterState,
+} from "../../encounter-state";
+import { applySessionEvent, createSessionState } from "../../session-state";
+import type { Effect, ModifierInstance, Power } from "../../powers";
+import { executePowerAttackWithAffliction } from "./execute-power-attack-affliction";
+import {
+  executePowerAfflictionConcentrationMaintenance,
+  type PowerConcentrationAffliction,
+} from "./execute-concentration-power-affliction";
+
+const effect: Effect = {
+  id: "aflicao",
+  name: "Aflição",
+  baseCost: 1,
+  description: "Condição",
+  category: "ataque",
+  action: "padrao",
+  range: "perto",
+  duration: "instantaneo",
+};
+
+const concentrationModifier: ModifierInstance = {
+  id: "concentration-1",
+  modifierId: "concentracao-aflicao",
+  modifier: {
+    id: "concentracao-aflicao",
+    name: "Concentração",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["aflicao"],
+    description: "Mantém a aflição com uma ação padrão.",
+  },
+};
+
+const power: Power = {
+  id: "concentration-affliction-power-1",
+  name: "Laço mental",
+  effects: [effect],
+  rank: 5,
+  descriptors: [],
+  modifiers: [concentrationModifier],
+  effectOptions: {
+    aflicao: {
+      aflicaoResistencia: "vontade",
+      aflicaoGrau1: "tonto",
+      aflicaoGrau2: "atordoado",
+      aflicaoGrau3: "incapacitado",
+    },
+  },
+};
+
+const targetCharacter = {
+  attributes: [
+    { id: "LUT", value: 4 },
+    { id: "AGI", value: 5 },
+    { id: "VIG", value: 3 },
+    { id: "PRO", value: 2 },
+  ],
+  defenses: {
+    aparar: 2,
+    esquiva: 1,
+    fortitude: 4,
+    resistencia: 5,
+    vontade: 3,
+  },
+};
+
+function createStartedEncounter(): EncounterState {
+  let encounter = createEncounterState("encounter-1");
+  encounter = applyEncounterEvent(encounter, {
+    type: "add-participant",
+    participant: { id: "hero-1", label: "Herói", initiative: 10 },
+  }).state;
+  encounter = applyEncounterEvent(encounter, {
+    type: "add-participant",
+    participant: { id: "villain-1", label: "Vilão", initiative: 5 },
+  }).state;
+  return applyEncounterEvent(encounter, { type: "start-encounter" }).state;
+}
+
+function request() {
+  return {
+    use: {
+      power,
+      actorId: "hero-1",
+      targetId: "villain-1",
+      rule: { effectId: "aflicao", actionType: "standard" as const },
+      modifiers: [],
+      targetDefense: { label: "Esquiva", value: 10, kind: "defesa" as const },
+    },
+    resistanceModifiers: [],
+    conditionInstanceIdPrefix: "attack-1",
+  };
+}
+
+function advanceToNextHeroTurn(encounter: EncounterState): EncounterState {
+  const afterVillain = applyEncounterEvent(encounter, {
+    type: "advance-turn",
+  }).state;
+  return applyEncounterEvent(afterVillain, { type: "advance-turn" }).state;
+}
+
+function createInitialUse() {
+  return executePowerAttackWithAffliction(
+    createStartedEncounter(),
+    createSessionState(),
+    request(),
+    vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(14),
+  );
+}
+
+describe("executePowerAfflictionConcentrationMaintenance", () => {
+  it("maintains an active Affliction with one standard save and advances its turn key", () => {
+    const initial = createInitialUse();
+    const encounter = advanceToNextHeroTurn(initial.encounter);
+    const rollD20 = vi.fn(() => 14);
+
+    const result = executePowerAfflictionConcentrationMaintenance(
+      encounter,
+      initial.session,
+      initial.concentration as PowerConcentrationAffliction,
+      rollD20,
+    );
+
+    expect(rollD20).toHaveBeenCalledTimes(1);
+    expect(result.status).toBe("maintained");
+    expect(result.resistance.outcome).toBe("failed");
+    expect(result.application?.stage?.failureDegree).toBe(1);
+    expect(result.concentration).toMatchObject({
+      lastMaintainedTurnKey: "2:hero-1",
+      nextMaintenanceTurnKey: "3:hero-1",
+    });
+    expect(result.action).toMatchObject({
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "standard",
+    });
+  });
+
+  it("advances a failed maintenance save to the next Affliction degree", () => {
+    const initial = createInitialUse();
+    const encounter = advanceToNextHeroTurn(initial.encounter);
+
+    const result = executePowerAfflictionConcentrationMaintenance(
+      encounter,
+      initial.session,
+      initial.concentration as PowerConcentrationAffliction,
+      () => 10,
+    );
+
+    expect(result.status).toBe("maintained");
+    expect(result.application?.stage?.failureDegree).toBe(2);
+    expect(result.session.participants["villain-1"].conditions).toEqual([
+      expect.objectContaining({ stage: 2, conditionId: "atordoado" }),
+    ]);
+  });
+
+  it("reuses the target snapshot and consumes one temporary save modifier", () => {
+    const initial = executePowerAttackWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      { ...request(), targetCharacter },
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(5),
+    );
+    const session = applySessionEvent(initial.session, {
+      type: "apply-temporary-modifier",
+      modifier: {
+        id: "save-bonus-1",
+        participantId: "villain-1",
+        label: "Cobertura parcial",
+        value: 1,
+        appliesTo: ["salvamento"],
+        consumption: "next-applicable-check",
+      },
+    }).state;
+    const encounter = advanceToNextHeroTurn(initial.encounter);
+
+    const result = executePowerAfflictionConcentrationMaintenance(
+      encounter,
+      session,
+      initial.concentration as PowerConcentrationAffliction,
+      () => 5,
+    );
+
+    expect(result.resistance.check.total).toBe(11);
+    expect(result.resistance.request.difficulty).toEqual({
+      label: "CD",
+      value: 15,
+      kind: "cd",
+    });
+    expect(result.session.participants["villain-1"].temporaryModifiers).toEqual(
+      [],
+    );
+    expect(
+      result.events.filter(
+        (event) => event.type === "remove-temporary-modifier",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("ends Concentration and removes the active conditions after a resisted maintenance save", () => {
+    const initial = createInitialUse();
+    const encounter = advanceToNextHeroTurn(initial.encounter);
+
+    const result = executePowerAfflictionConcentrationMaintenance(
+      encounter,
+      initial.session,
+      initial.concentration as PowerConcentrationAffliction,
+      () => 15,
+    );
+
+    expect(result.status).toBe("ended");
+    expect(result.concentration).toBeNull();
+    expect(result.application).toBeNull();
+    expect(result.session.participants["villain-1"].conditions).toEqual([]);
+    expect(result.events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "remove-condition",
+          participantId: "villain-1",
+        }),
+      ]),
+    );
+  });
+
+  it("keeps third-degree conditions active but ends Concentration when maintenance fails into degree three", () => {
+    const initial = createInitialUse();
+    const encounter = advanceToNextHeroTurn(initial.encounter);
+
+    const result = executePowerAfflictionConcentrationMaintenance(
+      encounter,
+      initial.session,
+      initial.concentration as PowerConcentrationAffliction,
+      () => 1,
+    );
+
+    expect(result.status).toBe("ended");
+    expect(result.concentration).toBeNull();
+    expect(result.application?.stage?.failureDegree).toBe(3);
+    expect(result.session.participants["villain-1"].conditions).toEqual([
+      expect.objectContaining({ stage: 3, conditionId: "incapacitado" }),
+    ]);
+  });
+
+  it("rejects a stale maintenance turn before rolling", () => {
+    const initial = createInitialUse();
+    const rollD20 = vi.fn(() => 14);
+
+    expect(() =>
+      executePowerAfflictionConcentrationMaintenance(
+        initial.encounter,
+        initial.session,
+        initial.concentration as PowerConcentrationAffliction,
+        rollD20,
+      ),
+    ).toThrow(
+      "affliction concentration turn key does not match encounter turn",
+    );
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("rejects a different scene before rolling", () => {
+    const initial = createInitialUse();
+    const encounter = advanceToNextHeroTurn(initial.encounter);
+    const rollD20 = vi.fn(() => 14);
+
+    expect(() =>
+      executePowerAfflictionConcentrationMaintenance(
+        { ...encounter, id: "other-encounter" },
+        initial.session,
+        initial.concentration as PowerConcentrationAffliction,
+        rollD20,
+      ),
+    ).toThrow("affliction concentration requires the same scene");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("rejects an inactive condition before rolling", () => {
+    const initial = createInitialUse();
+    const encounter = advanceToNextHeroTurn(initial.encounter);
+    const session = applySessionEvent(initial.session, {
+      type: "remove-condition",
+      participantId: "villain-1",
+      conditionInstanceId: "attack-1:degree-1",
+    }).state;
+    const rollD20 = vi.fn(() => 14);
+
+    expect(() =>
+      executePowerAfflictionConcentrationMaintenance(
+        encounter,
+        session,
+        initial.concentration as PowerConcentrationAffliction,
+        rollD20,
+      ),
+    ).toThrow("affliction concentration target has no active condition");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+});

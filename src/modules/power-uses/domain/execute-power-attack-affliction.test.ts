@@ -112,6 +112,25 @@ const progressivePower: Power = {
   ],
 };
 
+const concentrationModifier: ModifierInstance = {
+  id: "concentration-1",
+  modifierId: "concentracao-aflicao",
+  modifier: {
+    id: "concentracao-aflicao",
+    name: "Concentração",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["aflicao"],
+    description: "Mantém a aflição com uma ação padrão.",
+  },
+};
+
+const concentrationPower: Power = {
+  ...power,
+  id: "concentration-affliction-power-1",
+  modifiers: [concentrationModifier],
+};
+
 const homingSecondaryPower: Power = {
   ...homingPower,
   id: "homing-secondary-affliction-power-1",
@@ -164,6 +183,13 @@ function progressiveRequest(): PowerAttackWithAfflictionRequest {
   return {
     ...request(),
     use: { ...request().use, power: progressivePower },
+  };
+}
+
+function concentrationRequest(): PowerAttackWithAfflictionRequest {
+  return {
+    ...request(),
+    use: { ...request().use, power: concentrationPower },
   };
 }
 
@@ -240,6 +266,46 @@ describe("executePowerAttackWithAffliction", () => {
       }),
     ]);
     expect(result.attack.execution.action.type).toBe("spend-action");
+  });
+
+  it("returns a Concentration continuation after a failed initial save", () => {
+    const result = executePowerAttackWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      concentrationRequest(),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(10),
+    );
+
+    expect(result.application?.stage?.failureDegree).toBe(2);
+    expect(result).toHaveProperty("concentration");
+    expect(result.concentration).toMatchObject({
+      encounterId: "encounter-1",
+      actorId: "hero-1",
+      targetId: "villain-1",
+      effectId: "aflicao",
+      effectRank: 5,
+      lastMaintainedTurnKey: "1:hero-1",
+      nextMaintenanceTurnKey: "2:hero-1",
+    });
+  });
+
+  it("does not return Concentration after a resisted or third-degree initial save", () => {
+    const resisted = executePowerAttackWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      concentrationRequest(),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(15),
+    );
+    const thirdDegree = executePowerAttackWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      concentrationRequest(),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
+    );
+
+    expect(resisted.concentration).toBeUndefined();
+    expect(thirdDegree.application?.stage?.failureDegree).toBe(3);
+    expect(thirdDegree.concentration).toBeUndefined();
   });
 
   it("exposes a Progressive Affliction schedule after an initial failed save", () => {

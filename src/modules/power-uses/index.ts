@@ -139,6 +139,17 @@ export type {
   PowerHomingAfflictionRequest,
 } from "./domain/execute-power-attack-affliction";
 export {
+  CONCENTRATION_AFFLICTION_MODIFIER_ID,
+  createPowerConcentrationAffliction,
+  executePowerAfflictionConcentrationMaintenance,
+} from "./domain/execute-concentration-power-affliction";
+export type {
+  PowerConcentrationAffliction,
+  PowerConcentrationAfflictionMaintenanceResult,
+  PowerConcentrationAfflictionSeed,
+  PowerConcentrationAfflictionStatus,
+} from "./domain/execute-concentration-power-affliction";
+export {
   executePowerAttackWithConsequence,
   executePowerAttackWithConsequences,
 } from "./domain/execute-power-attack-consequence";
@@ -288,6 +299,7 @@ export {
   executeAfflictionRecoverySave,
   executeAfflictionThirdDegreeRecovery,
   createAfflictionStages,
+  getAfflictionConditions,
   executePowerSavingThrowWithAffliction,
   executeProgressiveAfflictionSave,
 } from "./domain/execute-power-saving-affliction";
