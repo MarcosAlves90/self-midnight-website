@@ -50,7 +50,7 @@ condições explícitas.
   Registrar fonte primária, contrato, evidência do código, limites e a próxima
   fatia de clamp dos produtores.
 
-- [ ] **Step 7: Commit e push**
+- [x] **Step 7: Commit e push**
 
   Publicar em `origin/release/general`, mantendo `origin/main` intacta.
 
@@ -62,4 +62,11 @@ condições explícitas.
 - `npm run lint` aprovado com 0 erros e 4 warnings preexistentes de
   `import/no-anonymous-default-export`.
 - Prettier direcionado, `npm run build` e `git diff --check` aprovados.
-- Publicação permanece pendente do review final e do commit/push.
+- Publicação: `a415c4b` confirmado em `origin/release/general`; `origin/main`
+  permanece intocada.
+
+## Handoff
+
+A próxima fatia deve centralizar o clamp agregado de `Weaken` usando
+`baseAbilityRanks` e `getWeakenedTraitPoints`, com testes para single,
+secondary, simultaneous, progressive, split, multiattack e concentration.
