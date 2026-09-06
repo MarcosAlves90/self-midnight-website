@@ -48,6 +48,26 @@ describe("executeMoribundFortitudeCheck", () => {
     expect(result.session).toEqual(session);
   });
 
+  it("adds the Debilitated Stamina penalty only to the death check", () => {
+    const session = applySessionEvent(sessionWithMoribund(), {
+      type: "apply-condition",
+      condition: {
+        id: "debilitated-stamina-1",
+        participantId: "hero-1",
+        conditionId: "debilitated-stamina",
+        label: "Debilitated Stamina",
+        components: ["condition"],
+      },
+    }).state;
+
+    const result = executeMoribundFortitudeCheck(session, request, () => 15);
+
+    expect(result.resolution.check.request.modifiers).toEqual([
+      { label: "Fortitude", value: 0 },
+      { label: "Vigor debilitado: evitar a morte", value: -5 },
+    ]);
+  });
+
   it("stabilizes with two degrees of success", () => {
     const result = executeMoribundFortitudeCheck(
       sessionWithMoribund(),

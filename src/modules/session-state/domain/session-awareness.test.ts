@@ -50,4 +50,26 @@ describe("session awareness", () => {
       "aware",
     );
   });
+
+  it.each([
+    "debilitated-stamina",
+    "debilitated-intellect",
+    "debilitated-awareness",
+    "debilitated-presence",
+  ] as const)("projects %s as unaware", (conditionId) => {
+    expect(
+      getSessionAwareness(sessionWithCondition(conditionId), "hero-1"),
+    ).toBe("unaware");
+  });
+
+  it.each([
+    "debilitated-strength",
+    "debilitated-agility",
+    "debilitated-dexterity",
+    "debilitated-fighting",
+  ] as const)("keeps %s aware", (conditionId) => {
+    expect(
+      getSessionAwareness(sessionWithCondition(conditionId), "hero-1"),
+    ).toBe("aware");
+  });
 });

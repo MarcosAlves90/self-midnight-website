@@ -8,6 +8,15 @@ import {
   isVulnerableCondition,
 } from "../../session-state/domain/condition-implications";
 import { isAsleepCondition } from "../../session-state/domain/sleep-condition";
+import { hasSessionDebilitatedAbility } from "../../session-state/domain/session-debilitated-ability";
+
+const DEFENSELESS_DEBILITATED_ABILITY_IDS = [
+  "FOR",
+  "VIG",
+  "AGI",
+  "DES",
+  "LUT",
+] as const;
 import {
   CHARACTER_DEFENSE_IDS,
   type CharacterDefenseId,
@@ -59,6 +68,9 @@ export function getActiveDefenseCondition(
         isBoundCondition(condition.conditionId) ||
         isAsleepCondition(condition.conditionId) ||
         isIncapacitatingCondition(condition.conditionId),
+    ) ||
+    DEFENSELESS_DEBILITATED_ABILITY_IDS.some((abilityId) =>
+      hasSessionDebilitatedAbility(session, participantId, abilityId),
     )
   ) {
     return "indefeso";

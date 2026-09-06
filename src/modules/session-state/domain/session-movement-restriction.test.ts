@@ -119,4 +119,32 @@ describe("session movement restriction", () => {
     ).toBe("immobile");
     expect(sessionWithOtherParticipant).toEqual(beforeQuery);
   });
+
+  it.each([
+    "debilitated-strength",
+    "debilitated-agility",
+    "debilitated-dexterity",
+  ] as const)("projects %s as Immobile", (conditionId) => {
+    expect(
+      getSessionMovementRestriction(
+        sessionWithConditions([conditionId]),
+        "hero-1",
+      ),
+    ).toBe("immobile");
+  });
+
+  it.each([
+    "debilitated-stamina",
+    "debilitated-fighting",
+    "debilitated-intellect",
+    "debilitated-awareness",
+    "debilitated-presence",
+  ] as const)("does not infer movement restriction from %s", (conditionId) => {
+    expect(
+      getSessionMovementRestriction(
+        sessionWithConditions([conditionId]),
+        "hero-1",
+      ),
+    ).toBe("normal");
+  });
 });

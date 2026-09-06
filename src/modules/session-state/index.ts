@@ -15,6 +15,14 @@ export {
 export { getSessionActionRestriction } from "./domain/session-action-restriction";
 export { getSessionAwareness } from "./domain/session-awareness";
 export {
+  DEBILITATED_ABILITY_IDS,
+  DEBILITATED_CONDITION_IDS,
+  getDebilitatedAbilityId,
+  getSessionDebilitatedAbilityIds,
+  hasSessionDebilitatedAbility,
+  isDebilitatedCondition,
+} from "./domain/session-debilitated-ability";
+export {
   ATTACK_DISABLED_CONDITION_IDS,
   ATTACK_IMPAIRED_CONDITION_IDS,
   BOUND_CONDITION_IDS,
@@ -70,6 +78,10 @@ export {
 } from "./domain/session-attack-modifiers";
 export { getSessionMovementRestriction } from "./domain/session-movement-restriction";
 export {
+  assertSessionAttackAllowed,
+  getSessionAttackRestriction,
+} from "./domain/session-attack-restriction";
+export {
   isAsleepCondition,
   wakeSessionParticipant,
 } from "./domain/sleep-condition";
@@ -91,6 +103,8 @@ export type {
 } from "./domain/types";
 export type { SessionActionRestriction } from "./domain/session-action-restriction";
 export type { SessionAwareness } from "./domain/session-awareness";
+export type { DebilitatedAbilityId } from "./domain/session-debilitated-ability";
+export type { SessionAttackRestriction } from "./domain/session-attack-restriction";
 export type { SessionMovementRestriction } from "./domain/session-movement-restriction";
 export type {
   SessionAttackModifierRequest,

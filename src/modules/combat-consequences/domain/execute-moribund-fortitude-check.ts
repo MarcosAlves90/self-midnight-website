@@ -5,6 +5,7 @@ import {
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import {
   applySessionEvent,
+  hasSessionDebilitatedAbility,
   type ConditionInstance,
   type SessionEvent,
   type SessionState,
@@ -128,13 +129,19 @@ export function executeMoribundFortitudeCheck(
   validateSession(session);
   validateRequest(request);
   const condition = getMoribundCondition(session, request.participantId);
+  const modifiers = [
+    ...request.modifiers,
+    ...(hasSessionDebilitatedAbility(session, request.participantId, "VIG")
+      ? [{ label: "Vigor debilitado: evitar a morte", value: -5 }]
+      : []),
+  ];
   const resolution = resolveSavingThrow(
     {
       attackerId: request.participantId,
       targetId: request.participantId,
       effectId: "moribundo",
       save: "fortitude",
-      modifiers: request.modifiers,
+      modifiers,
       difficulty: { label: "CD de Fortitude", value: 15, kind: "cd" },
     },
     rollD20,

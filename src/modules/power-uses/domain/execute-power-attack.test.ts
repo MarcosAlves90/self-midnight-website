@@ -324,6 +324,54 @@ describe("power attack use", () => {
     expect(result.execution.action).toMatchObject({ actionNature: "mental" });
   });
 
+  it("rejects a close attack from Debilitated Fighting before rolling", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "debilitated-fighting-1",
+        participantId: "hero-1",
+        conditionId: "debilitated-fighting",
+        label: "Debilitated Fighting",
+        components: ["condition"],
+      },
+    }).state;
+    const roller = vi.fn(() => 15);
+    const before = structuredClone(session);
+
+    expect(() =>
+      executePowerAttack(
+        createStartedEncounter(),
+        useRequest({ modifiers: [] }),
+        roller,
+        session,
+      ),
+    ).toThrow("debilitated Fighting cannot make close attacks");
+    expect(roller).not.toHaveBeenCalled();
+    expect(session).toEqual(before);
+  });
+
+  it("allows a ranged attack while only Fighting is Debilitated", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: "debilitated-fighting-1",
+        participantId: "hero-1",
+        conditionId: "debilitated-fighting",
+        label: "Debilitated Fighting",
+        components: ["condition"],
+      },
+    }).state;
+
+    const result = executePowerAttack(
+      createStartedEncounter(),
+      homingRequest({ modifiers: [] }),
+      () => 15,
+      session,
+    );
+
+    expect(result.execution.resolution.outcome).toBe("hit");
+  });
+
   it("rejects an invalid power attack action nature before rolling", () => {
     const roller = vi.fn(() => 15);
     const request = {

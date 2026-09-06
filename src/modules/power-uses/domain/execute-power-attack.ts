@@ -27,6 +27,7 @@ import {
 } from "../../powers";
 import type { CheckModifier } from "../../check-resolution";
 import {
+  assertSessionAttackAllowed,
   collectSessionAttackModifiers,
   type SessionAttackRange,
   type SessionState,
@@ -284,6 +285,13 @@ export function executePowerAttack(
   const homingApplications = validateHomingRange(request, effect);
   if (request.rule.actionType === "reaction") {
     assertPowerReactionTriggerMatches(effect, request.rule.reactionTrigger);
+  }
+  if (session !== undefined) {
+    assertSessionAttackAllowed(
+      session,
+      request.actorId,
+      getSessionAttackRange(effect.range),
+    );
   }
 
   const sessionModifiers =

@@ -314,6 +314,65 @@ describe("projectCharacterDefenses", () => {
   });
 
   it.each([
+    "debilitated-strength",
+    "debilitated-stamina",
+    "debilitated-agility",
+    "debilitated-dexterity",
+    "debilitated-fighting",
+  ] as const)("projects %s as defenseless", (conditionId) => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: `${conditionId}-1`,
+        participantId: "hero-1",
+        conditionId,
+        label: conditionId,
+        components: ["condition"],
+      },
+    }).state;
+
+    const result = projectCharacterDefenses({
+      attributes,
+      defenses,
+      session,
+      participantId: "hero-1",
+    });
+
+    expect(result.aparar.total).toBe(0);
+    expect(result.esquiva.total).toBe(0);
+    expect(result.fortitude.total).toBe(7);
+    expect(result.resistencia.total).toBe(8);
+    expect(result.vontade.total).toBe(5);
+  });
+
+  it.each([
+    "debilitated-intellect",
+    "debilitated-awareness",
+    "debilitated-presence",
+  ] as const)("keeps active defenses for %s", (conditionId) => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-condition",
+      condition: {
+        id: `${conditionId}-1`,
+        participantId: "hero-1",
+        conditionId,
+        label: conditionId,
+        components: ["condition"],
+      },
+    }).state;
+
+    const result = projectCharacterDefenses({
+      attributes,
+      defenses,
+      session,
+      participantId: "hero-1",
+    });
+
+    expect(result.aparar.total).toBe(6);
+    expect(result.esquiva.total).toBe(6);
+  });
+
+  it.each([
     "incapacitado",
     "moribundo",
     "incapacitated",

@@ -19,6 +19,7 @@ import {
 import { getSessionAwareness, wakeSessionParticipant } from ".";
 import {
   BOUND_CONDITION_IDS,
+  DEBILITATED_CONDITION_IDS,
   DAZED_CONDITION_IDS,
   DEFENSELESS_CONDITION_IDS,
   DISABLED_CONDITION_IDS,
@@ -40,7 +41,10 @@ import {
   VULNERABLE_CONDITION_IDS,
   collectSessionAttackConditionModifiers,
   getSessionMovementRestriction,
+  getDebilitatedAbilityId,
+  getSessionDebilitatedAbilityIds,
   isBoundCondition,
+  isDebilitatedCondition,
   isDazedCondition,
   isDefenselessCondition,
   isDisabledCondition,
@@ -75,6 +79,7 @@ import type {
   SessionState,
   SessionRestRecoveryRequest,
   SessionAwareness,
+  DebilitatedAbilityId,
   SessionWakeReason,
   TemporaryModifier,
   WakeSessionParticipantRequest,
@@ -131,6 +136,24 @@ describe("session state public barrel", () => {
     expect(DISABLED_CONDITION_IDS).toEqual(["disabled"]);
     expect(isDisabledCondition).toBeTypeOf("function");
     expect(isDisabledCondition("disabled")).toBe(true);
+  });
+
+  it("exposes the Debilitated ability catalog and projection helpers", () => {
+    const ability: DebilitatedAbilityId = "VIG";
+
+    expect(DEBILITATED_CONDITION_IDS).toEqual([
+      "debilitated-strength",
+      "debilitated-stamina",
+      "debilitated-agility",
+      "debilitated-dexterity",
+      "debilitated-fighting",
+      "debilitated-intellect",
+      "debilitated-awareness",
+      "debilitated-presence",
+    ]);
+    expect(getDebilitatedAbilityId("debilitated-stamina")).toBe(ability);
+    expect(isDebilitatedCondition("debilitated-stamina")).toBe(true);
+    expect(getSessionDebilitatedAbilityIds).toBeTypeOf("function");
   });
 
   it("exposes the attack-specific condition catalogs and predicates", () => {

@@ -6,6 +6,9 @@ import {
   isSurprisedCondition,
 } from "./condition-implications";
 import { isAsleepCondition } from "./sleep-condition";
+import { hasSessionDebilitatedAbility } from "./session-debilitated-ability";
+
+const STUNNED_DEBILITATED_ABILITY_IDS = ["FOR", "VIG", "AGI", "DES"] as const;
 
 export type SessionActionRestriction = "none" | "dazed" | "stunned";
 
@@ -21,6 +24,9 @@ export function getSessionActionRestriction(
         isSurprisedCondition(condition.conditionId) ||
         isAsleepCondition(condition.conditionId) ||
         isIncapacitatingCondition(condition.conditionId),
+    ) ||
+    STUNNED_DEBILITATED_ABILITY_IDS.some((abilityId) =>
+      hasSessionDebilitatedAbility(session, participantId, abilityId),
     )
   ) {
     return "stunned";
@@ -28,7 +34,8 @@ export function getSessionActionRestriction(
   if (
     participant?.conditions.some((condition) =>
       isDazedCondition(condition.conditionId),
-    )
+    ) ||
+    hasSessionDebilitatedAbility(session, participantId, "LUT")
   ) {
     return "dazed";
   }

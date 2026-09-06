@@ -157,4 +157,40 @@ describe("session action restriction", () => {
 
     expect(getSessionActionRestriction(session, "hero-1")).toBe("stunned");
   });
+
+  it.each([
+    "debilitated-strength",
+    "debilitated-agility",
+    "debilitated-dexterity",
+    "debilitated-stamina",
+  ] as const)("projects %s as Stunned", (conditionId) => {
+    expect(
+      getSessionActionRestriction(
+        sessionWithCondition(conditionId, conditionId),
+        "hero-1",
+      ),
+    ).toBe("stunned");
+  });
+
+  it("projects Debilitated Fighting as Dazed", () => {
+    expect(
+      getSessionActionRestriction(
+        sessionWithCondition("debilitated-fighting", "debilitated-fighting"),
+        "hero-1",
+      ),
+    ).toBe("dazed");
+  });
+
+  it.each([
+    "debilitated-intellect",
+    "debilitated-awareness",
+    "debilitated-presence",
+  ] as const)("does not infer an action restriction from %s", (conditionId) => {
+    expect(
+      getSessionActionRestriction(
+        sessionWithCondition(conditionId, conditionId),
+        "hero-1",
+      ),
+    ).toBe("none");
+  });
 });
