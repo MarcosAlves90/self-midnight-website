@@ -47,6 +47,14 @@ export type {
   SessionRecoveryPolicyAuditRecordMetadata,
 } from "./domain/session-recovery-policy-audit-record";
 export {
+  planSessionRecoveryPolicyAuditRetention,
+  querySessionRecoveryPolicyAuditRecords,
+} from "./domain/session-recovery-policy-audit-history";
+export type {
+  SessionRecoveryPolicyAuditHistoryQuery,
+  SessionRecoveryPolicyAuditRetentionPolicy,
+} from "./domain/session-recovery-policy-audit-history";
+export {
   appendSessionEventRecord,
   classifySessionEventRecordWrite,
   createSessionEventJournal,
