@@ -91,11 +91,13 @@
 - Modify: `docs/superpowers/plans/2026-09-06-homing-multiattack-weaken.md`
 - Modify: Obsidian notes linked from `6.1 [AI SYSTEM]`.
 
-- [ ] Rodar foco, regressão completa, typecheck, lint, Prettier, build e diff
-      check, registrando contagens reais.
-- [ ] Atualizar pesquisa, índice, mapa, gaps, backlog, tarefas e README do
+- [x] Rodar foco, regressão completa, typecheck, lint, Prettier, build e diff
+      check, registrando contagens reais: 16 testes da composição + 45 do
+      barrel; 198 arquivos/1.962 testes na regressão; lint com 4 avisos
+      legados.
+- [x] Atualizar pesquisa, índice, mapa, gaps, backlog, tarefas e README do
       Obsidian com fonte, inferência, limites, commit e próxima fatia.
-- [ ] Fechar este plano, commitar e publicar em `origin/release/general`;
-      verificar `origin/main` e árvore limpa.
-- [ ] Reabrir o backlog para a próxima fatia, provavelmente Split + Weaken ou
-      Homing multi-alvo com outra consequência especializada.
+- [x] Fechar este plano, commitar `853ef3a` e publicar em
+      `origin/release/general`; `origin/main` permanece intocada.
+- [x] Reabrir o backlog: a próxima fatia é Split + Weaken com rank reduzido
+      por parcela.
