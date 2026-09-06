@@ -51,9 +51,13 @@ de `Multiattack` e `Split` por uma fila serializável, limitada e executável.
 
 ## Tarefa 4: gates, documentação e publicação
 
-- [ ] Rodar foco, regressão completa, typecheck, lint, Prettier, build e diff
-      check.
-- [ ] Atualizar Obsidian com regra, inferência, limites, hash e métricas.
-- [ ] Commitar e publicar em `origin/release/general`; manter
-      `origin/main` intocada.
-- [ ] Reabrir o backlog e selecionar a próxima fatia.
+- [x] Rodar foco, regressão completa, typecheck, lint, Prettier, build e diff
+      check: foco 24 testes; regressão 198 arquivos/1.956 testes; todos os
+      gates aprovados; lint mantém quatro avisos legados.
+- [x] Atualizar Obsidian com regra, inferência, limites, hash e métricas em
+      `[[_Pesquisa - Homing Multiattack Split]]`, mapa, gaps, backlog e
+      tarefas; o espaço foi atualizado sem alterar a fonte primária.
+- [x] Commitar e publicar em `origin/release/general` no commit `3c29a29`;
+      `origin/main` permanece intocada.
+- [x] Reabrir o backlog: a próxima investigação deve escolher outro produtor
+      explícito ou definir consumo idempotente/reconciliação da fila.
