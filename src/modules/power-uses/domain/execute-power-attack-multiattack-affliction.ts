@@ -24,6 +24,11 @@ import {
   type PowerAttackWithAfflictionRequest,
 } from "./execute-power-attack-affliction";
 import {
+  createPowerHomingMultiTargetAfflictionRequest,
+  type PowerHomingMultiTargetAfflictionRequest,
+  type PowerHomingMultiTargetAfflictionUse,
+} from "./execute-power-attack-homing-multi-target-affliction";
+import {
   createPowerConcentrationAfflictionFromApplication,
   type PowerConcentrationAffliction,
 } from "./execute-concentration-power-affliction";
@@ -36,7 +41,6 @@ import {
 } from "./secondary-effect-schedule";
 
 const GENERIC_CONCENTRATION_MODIFIER_ID = "concentracao";
-const HOMING_MODIFIER_ID = "teleguiado";
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
 export interface PowerMultiattackAfflictionTarget extends PowerMultiattackTarget {
@@ -77,6 +81,7 @@ export interface PowerMultiattackAfflictionResult {
   progressiveAfflictionSchedules: readonly ProgressiveAfflictionSchedule[];
   concentrationAfflictions: readonly PowerConcentrationAffliction[];
   action: ReturnType<typeof executePowerMultiattack>["action"];
+  homing?: PowerHomingMultiTargetAfflictionRequest;
 }
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -184,13 +189,6 @@ function validateRequest(request: PowerMultiattackAfflictionRequest): void {
   ) {
     throw new Error("multiattack affliction does not support concentration");
   }
-  if (
-    hasPowerModifier(request.power, request.rule.effectId, HOMING_MODIFIER_ID)
-  ) {
-    throw new Error(
-      "multiattack affliction does not support homing composition",
-    );
-  }
 }
 
 function toAttackRequest(
@@ -205,6 +203,12 @@ function toAttackRequest(
       targetId,
       targetDefense,
     })),
+    ...(request.actionNature === undefined
+      ? {}
+      : { actionNature: request.actionNature }),
+    ...(request.checkTrait === undefined
+      ? {}
+      : { checkTrait: request.checkTrait }),
   };
 }
 
@@ -221,6 +225,12 @@ function toAfflictionRequest(
       rule: request.rule,
       modifiers: attack.resolution.request.modifiers,
       targetDefense: target.targetDefense,
+      ...(request.actionNature === undefined
+        ? {}
+        : { actionNature: request.actionNature }),
+      ...(request.checkTrait === undefined
+        ? {}
+        : { checkTrait: request.checkTrait }),
     },
     resistanceModifiers: target.resistanceModifiers,
     conditionInstanceIdPrefix: target.conditionInstanceIdPrefix,
@@ -328,12 +338,16 @@ export function executePowerMultiattackWithAffliction(
   })[] = [];
   const progressiveAfflictionSchedules: ProgressiveAfflictionSchedule[] = [];
   const concentrationAfflictions: PowerConcentrationAffliction[] = [];
+  const homingUses: PowerHomingMultiTargetAfflictionUse[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of multiattack.attacks.entries()) {
     const target = request.targets[index];
     const stagePlan = stagePlans[index];
     if (attack.resolution.outcome === "miss") {
+      if (multiattack.homing !== undefined) {
+        homingUses.push({ use: toAfflictionRequest(request, target, attack) });
+      }
       targetResults.push(createMissResult(attack, stagePlan.stages));
       continue;
     }
@@ -405,6 +419,15 @@ export function executePowerMultiattackWithAffliction(
     });
   }
 
+  const homing =
+    multiattack.homing === undefined
+      ? undefined
+      : createPowerHomingMultiTargetAfflictionRequest(
+          multiattack.encounter,
+          homingUses,
+          multiattack.homing.attemptsRemaining,
+        );
+
   return {
     request,
     attacks: targetResults,
@@ -416,5 +439,9 @@ export function executePowerMultiattackWithAffliction(
     progressiveAfflictionSchedules,
     concentrationAfflictions,
     action: multiattack.action,
+    ...(homing === undefined ? {} : { homing }),
   };
 }
+
+export { executeHomingMultiTargetPowerAttackWithAffliction } from "./execute-power-attack-homing-multi-target-affliction";
+export type { PowerHomingMultiTargetAfflictionResult } from "./execute-power-attack-homing-multi-target-affliction";

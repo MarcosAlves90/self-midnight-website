@@ -59,6 +59,8 @@ import {
   createPowerHomingMultiTargetWeakenRequest,
   executeHomingMultiTargetPowerAttackWithWeaken,
   executePowerMultiattackWithAffliction,
+  createPowerHomingMultiTargetAfflictionRequest,
+  executeHomingMultiTargetPowerAttackWithAffliction,
   executePowerNullify,
   executePowerNullifyArea,
   executePowerNullifyConcentrationMaintenance,
@@ -944,6 +946,15 @@ describe("power-uses public API", () => {
       "function",
     );
     expect(executeHomingMultiTargetPowerAttackWithDamageResistance).toBeTypeOf(
+      "function",
+    );
+  });
+
+  it("exposes multiple-target Homing Affliction through the public barrel", () => {
+    expect(createPowerHomingMultiTargetAfflictionRequest).toBeTypeOf(
+      "function",
+    );
+    expect(executeHomingMultiTargetPowerAttackWithAffliction).toBeTypeOf(
       "function",
     );
   });

@@ -10,6 +10,10 @@ import {
   executePowerMultiattackWithAffliction,
   type PowerMultiattackAfflictionRequest,
 } from "./execute-power-attack-multiattack-affliction";
+import {
+  executeHomingMultiTargetPowerAttackWithAffliction,
+  type PowerHomingMultiTargetAfflictionRequest,
+} from "./execute-power-attack-homing-multi-target-affliction";
 
 const effect: Effect = {
   id: "aflicao",
@@ -90,6 +94,40 @@ const concentrationAfflictionPower: Power = {
   ],
 };
 
+const homingAfflictionPower: Power = {
+  ...power,
+  id: "homing-affliction-multiattack-power",
+  name: "Laço mental teleguiado",
+  effects: [{ ...effect, range: "distancia" }],
+  modifiers: [
+    ...power.modifiers,
+    {
+      id: "homing-affliction-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no próximo turno.",
+      },
+    } satisfies ModifierInstance,
+    {
+      id: "homing-affliction-2",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no próximo turno.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -122,6 +160,16 @@ function sessionForTargets(): SessionState {
       "villain-2": participant,
     },
   };
+}
+
+function advanceToNextHeroTurn(
+  encounter: ReturnType<typeof createStartedEncounter>,
+) {
+  let current = encounter;
+  for (let index = 0; index < 3; index += 1) {
+    current = applyEncounterEvent(current, { type: "advance-turn" }).state;
+  }
+  return current;
 }
 
 function request(
@@ -453,6 +501,107 @@ describe("executePowerMultiattackWithAffliction", () => {
     expect(
       result.attacks.map((attack) => attack.progressiveAfflictionSchedule),
     ).toEqual([undefined, undefined]);
+  });
+
+  it("publishes a specialized Homing queue for every missed target", () => {
+    const result = executePowerMultiattackWithAffliction(
+      createStartedEncounter(),
+      sessionForTargets(),
+      request({ power: homingAfflictionPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    expect(
+      result.attacks.map((entry) => entry.attack.resolution.outcome),
+    ).toEqual(["miss", "miss"]);
+    expect(result.homing).toMatchObject({
+      attemptsRemaining: 2,
+      nextTurnKey: "2:hero-1",
+    });
+    expect(result.homing?.uses.map(({ use }) => use.use.targetId)).toEqual([
+      "villain-1",
+      "villain-2",
+    ]);
+    expect(result.homing?.uses[0].use.use.modifiers).toEqual([
+      { label: "Multiattack", value: -2 },
+    ]);
+  });
+
+  it("preserves action context in the specialized Homing queue", () => {
+    const result = executePowerMultiattackWithAffliction(
+      createStartedEncounter(),
+      sessionForTargets(),
+      request({
+        power: homingAfflictionPower,
+        actionNature: "mental",
+        checkTrait: "fighting",
+      }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    expect(result.homing?.uses[0].use.use).toMatchObject({
+      actionNature: "mental",
+      checkTrait: "fighting",
+    });
+  });
+
+  it("retries a selected target with Affliction stages and a free action", () => {
+    const initial = executePowerMultiattackWithAffliction(
+      createStartedEncounter(),
+      sessionForTargets(),
+      request({ power: homingAfflictionPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    const retry = executeHomingMultiTargetPowerAttackWithAffliction(
+      advanceToNextHeroTurn(initial.encounter),
+      initial.session,
+      initial.homing as PowerHomingMultiTargetAfflictionRequest,
+      "villain-2",
+      vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(10),
+    );
+
+    expect(retry.attack.attack.execution.action).toMatchObject({
+      type: "spend-action",
+      actionType: "free",
+    });
+    expect(retry.attack.resistance?.outcome).toBe("failed");
+    expect(retry.attack.application?.stage?.condition.conditionId).toBe(
+      "atordoado",
+    );
+    expect(retry.homing).toMatchObject({
+      attemptsRemaining: 1,
+      nextTurnKey: "3:hero-1",
+    });
+    expect(retry.homing?.uses.map(({ use }) => use.use.targetId)).toEqual([
+      "villain-1",
+    ]);
+  });
+
+  it("keeps a selected target after an ordinary miss and consumes one attempt", () => {
+    const initial = executePowerMultiattackWithAffliction(
+      createStartedEncounter(),
+      sessionForTargets(),
+      request({ power: homingAfflictionPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    const retry = executeHomingMultiTargetPowerAttackWithAffliction(
+      advanceToNextHeroTurn(initial.encounter),
+      initial.session,
+      initial.homing as PowerHomingMultiTargetAfflictionRequest,
+      "villain-1",
+      () => 1,
+    );
+
+    expect(retry.attack.attack.execution.resolution.outcome).toBe("miss");
+    expect(retry.attack.resistance).toBeNull();
+    expect(retry.attack.application).toBeNull();
+    expect(retry.homing).toMatchObject({ attemptsRemaining: 1 });
+    expect(retry.homing?.uses.map(({ use }) => use.use.targetId)).toEqual([
+      "villain-1",
+      "villain-2",
+    ]);
   });
 
   it("continues rejecting Concentration before rolling", () => {
