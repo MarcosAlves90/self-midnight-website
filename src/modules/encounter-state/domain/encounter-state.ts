@@ -20,6 +20,11 @@ import {
   enqueueSecondaryEffectSchedules,
   validateSecondaryEffectScheduleState,
 } from "../../power-uses/domain/secondary-effect-schedule";
+import {
+  consumeProgressiveAfflictionSchedules,
+  enqueueProgressiveAfflictionSchedules,
+  validateProgressiveAfflictionScheduleState,
+} from "../../power-uses/domain/progressive-affliction-schedule";
 
 const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
@@ -595,6 +600,32 @@ function validateSecondaryEffectScheduleParticipants(
   }
 }
 
+function cloneProgressiveAfflictionScheduleState(
+  schedule: EncounterState["progressiveAfflictionSchedule"],
+): NonNullable<EncounterState["progressiveAfflictionSchedule"]> | undefined {
+  if (schedule === undefined) {
+    return undefined;
+  }
+  validateProgressiveAfflictionScheduleState(schedule);
+  return { pending: [...schedule.pending] };
+}
+
+function validateProgressiveAfflictionScheduleParticipants(
+  state: EncounterState,
+  schedule: NonNullable<EncounterState["progressiveAfflictionSchedule"]>,
+): void {
+  for (const item of schedule.pending) {
+    const actorId = item.request.actorId;
+    const targetId = item.request.targetId;
+    if (!hasOwnParticipant(state.participants, actorId)) {
+      throw new Error("progressive affliction schedule actor was not found");
+    }
+    if (!hasOwnParticipant(state.participants, targetId)) {
+      throw new Error("progressive affliction schedule target was not found");
+    }
+  }
+}
+
 function cloneState(state: EncounterState): EncounterState {
   return {
     ...state,
@@ -628,6 +659,14 @@ function cloneState(state: EncounterState): EncounterState {
           secondaryEffectSchedule: cloneSecondaryEffectScheduleState(
             state.secondaryEffectSchedule,
           ),
+        }),
+    ...(state.progressiveAfflictionSchedule === undefined
+      ? {}
+      : {
+          progressiveAfflictionSchedule:
+            cloneProgressiveAfflictionScheduleState(
+              state.progressiveAfflictionSchedule,
+            ),
         }),
   };
 }
@@ -1241,6 +1280,83 @@ export function applyEncounterEvent(
           secondaryEffectSchedule: cloneSecondaryEffectScheduleState(
             consumption.state,
           ),
+        },
+        changed: true,
+      };
+    }
+
+    case "replace-progressive-affliction-schedule": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before replacing a progressive affliction schedule",
+        );
+      }
+      validateProgressiveAfflictionScheduleState(event.schedule);
+      validateProgressiveAfflictionScheduleParticipants(state, event.schedule);
+      const current = state.progressiveAfflictionSchedule;
+      if (current?.pending === event.schedule.pending) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          progressiveAfflictionSchedule:
+            cloneProgressiveAfflictionScheduleState(event.schedule),
+        },
+        changed: true,
+      };
+    }
+
+    case "enqueue-progressive-affliction-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before enqueueing a progressive affliction schedule",
+        );
+      }
+      if (!Array.isArray(event.schedules)) {
+        throw new Error("progressive affliction schedules must be a list");
+      }
+      const incoming = { pending: event.schedules };
+      validateProgressiveAfflictionScheduleState(incoming);
+      validateProgressiveAfflictionScheduleParticipants(state, incoming);
+      if (event.schedules.length === 0) {
+        return { state, changed: false };
+      }
+
+      const current = state.progressiveAfflictionSchedule ?? { pending: [] };
+      const next = enqueueProgressiveAfflictionSchedules(
+        current,
+        event.schedules,
+      );
+      return {
+        state: {
+          ...state,
+          progressiveAfflictionSchedule:
+            cloneProgressiveAfflictionScheduleState(next),
+        },
+        changed: true,
+      };
+    }
+
+    case "consume-progressive-affliction-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before consuming a progressive affliction schedule",
+        );
+      }
+      const current = state.progressiveAfflictionSchedule ?? { pending: [] };
+      const consumption = consumeProgressiveAfflictionSchedules(
+        current,
+        event.dueTurnKey,
+      );
+      if (consumption.due.length === 0) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          progressiveAfflictionSchedule:
+            cloneProgressiveAfflictionScheduleState(consumption.state),
         },
         changed: true,
       };

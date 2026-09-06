@@ -21,6 +21,7 @@ import {
   createSecondaryEffectSchedule,
   type SecondaryEffectScheduleState,
 } from "../../power-uses/domain/secondary-effect-schedule";
+import { createProgressiveAfflictionSchedule } from "../../power-uses/domain/progressive-affliction-schedule";
 import { applySessionEvent, createSessionState } from "../../session-state";
 import { advanceEncounterTurn } from "./advance-encounter-turn";
 
@@ -1072,6 +1073,38 @@ describe("advanceEncounterTurn", () => {
     });
 
     expect(result.encounter.actionsByParticipant).toEqual(actionBudgets);
+  });
+
+  it("persists progressive maintenance and requeues it after a failed save", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithProgressiveAffliction();
+    const schedule = createProgressiveAfflictionSchedule(
+      progressiveAfflictionRequest(),
+      "1:bob",
+    );
+    const roller = vi.fn(() => 1);
+
+    const toBob = advanceEncounterTurn(encounter, session, {
+      progressiveAfflictionSchedules: [schedule],
+      rollProgressiveAffliction: roller,
+    });
+
+    expect(toBob.activeParticipantId).toBe("bob");
+    expect(toBob.progressiveAfflictionSaves).toEqual([]);
+    expect(toBob.progressiveAfflictionSchedule.pending).toEqual([schedule]);
+
+    const toAlice = advanceEncounterTurn(toBob.encounter, toBob.session, {
+      rollProgressiveAffliction: roller,
+    });
+
+    expect(toAlice.activeParticipantId).toBe("alice");
+    expect(toAlice.progressiveAfflictionSaves).toHaveLength(1);
+    expect(toAlice.progressiveAfflictionSaves[0].status).toBe("progressed");
+    expect(toAlice.progressiveAfflictionSchedule.pending).toHaveLength(1);
+    expect(toAlice.progressiveAfflictionSchedule.pending[0].dueTurnKey).toBe(
+      "3:alice",
+    );
+    expect(roller).toHaveBeenCalledTimes(1);
   });
 
   it("rejects a scheduled progressive request whose target key does not match", () => {

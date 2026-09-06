@@ -94,6 +94,24 @@ const secondaryPower: Power = {
   modifiers: [secondaryEffectModifier],
 };
 
+const progressivePower: Power = {
+  ...power,
+  id: "progressive-affliction-power-1",
+  modifiers: [
+    {
+      id: "progressive-1",
+      modifierId: "progressiva",
+      modifier: {
+        id: "progressiva",
+        name: "Progressiva",
+        type: "extra",
+        costPerRank: 2,
+        description: "Aumenta um grau por rodada.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 const homingSecondaryPower: Power = {
   ...homingPower,
   id: "homing-secondary-affliction-power-1",
@@ -139,6 +157,13 @@ function secondaryRequest(): PowerAttackWithAfflictionRequest {
   return {
     ...request(),
     use: { ...request().use, power: secondaryPower },
+  };
+}
+
+function progressiveRequest(): PowerAttackWithAfflictionRequest {
+  return {
+    ...request(),
+    use: { ...request().use, power: progressivePower },
   };
 }
 
@@ -215,6 +240,27 @@ describe("executePowerAttackWithAffliction", () => {
       }),
     ]);
     expect(result.attack.execution.action.type).toBe("spend-action");
+  });
+
+  it("exposes a Progressive Affliction schedule after an initial failed save", () => {
+    const result = executePowerAttackWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      progressiveRequest(),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(10),
+    );
+
+    expect(result.application?.stage?.failureDegree).toBe(2);
+    expect(result.progressiveAfflictionSchedule).toMatchObject({
+      initialTurnKey: "1:hero-1",
+      dueTurnKey: "2:villain-1",
+      request: {
+        actorId: "hero-1",
+        targetId: "villain-1",
+        effectId: "aflicao",
+        conditionInstanceIdPrefix: "attack-1",
+      },
+    });
   });
 
   it("exposes a Secondary Affliction request and schedule after a hit", () => {

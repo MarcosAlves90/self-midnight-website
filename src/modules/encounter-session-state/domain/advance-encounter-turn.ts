@@ -61,6 +61,12 @@ import {
   type SecondaryEffectScheduleState,
 } from "../../power-uses/domain/secondary-effect-schedule";
 import {
+  consumeProgressiveAfflictionSchedules,
+  createProgressiveAfflictionSchedule,
+  type ProgressiveAfflictionSchedule,
+  type ProgressiveAfflictionScheduleState,
+} from "../../power-uses/domain/progressive-affliction-schedule";
+import {
   advanceSessionTurnDurations,
   advanceSessionDurations,
   applySessionEvent,
@@ -107,6 +113,8 @@ export interface AdvanceEncounterTurnOptions {
   rollSecondaryWeaken?: (request: SecondaryWeakenRequest) => number;
   secondaryEffectSchedule?: SecondaryEffectScheduleState;
   secondaryEffectSchedules?: readonly SecondaryEffectSchedule[];
+  progressiveAfflictionSchedule?: ProgressiveAfflictionScheduleState;
+  progressiveAfflictionSchedules?: readonly ProgressiveAfflictionSchedule[];
   homingPowerAttacks?: Readonly<
     Record<string, readonly PowerHomingAttackRequest[]>
   >;
@@ -137,6 +145,7 @@ export interface AdvanceEncounterTurnResult {
   secondaryAfflictionResistances: readonly SecondaryPowerAttackWithAfflictionResult[];
   secondaryWeakenResistances: readonly SecondaryPowerAttackWithWeakenResult[];
   secondaryEffectSchedule: SecondaryEffectScheduleState;
+  progressiveAfflictionSchedule: ProgressiveAfflictionScheduleState;
   homingPowerAttacks: readonly PowerAttackUseResult[];
   homingDamageResistances: readonly PowerAttackWithDamageResistanceResult[];
   homingWeakens: readonly PowerAttackWithWeakenResult[];
@@ -905,8 +914,28 @@ export function advanceEncounterTurn(
     }).state;
   }
 
+  if (
+    encounterWithSchedule.progressiveAfflictionSchedule === undefined &&
+    options?.progressiveAfflictionSchedule !== undefined
+  ) {
+    encounterWithSchedule = applyEncounterEvent(encounterWithSchedule, {
+      type: "replace-progressive-affliction-schedule",
+      schedule: options.progressiveAfflictionSchedule,
+    }).state;
+  }
+  const newProgressiveAfflictionSchedules =
+    options?.progressiveAfflictionSchedules ?? [];
+  if (newProgressiveAfflictionSchedules.length > 0) {
+    encounterWithSchedule = applyEncounterEvent(encounterWithSchedule, {
+      type: "enqueue-progressive-affliction-schedules",
+      schedules: newProgressiveAfflictionSchedules,
+    }).state;
+  }
+
   const queuedSecondaryEffectSchedule =
     encounterWithSchedule.secondaryEffectSchedule ?? { pending: [] };
+  const queuedProgressiveAfflictionSchedule =
+    encounterWithSchedule.progressiveAfflictionSchedule ?? { pending: [] };
   const encounterTransition = applyEncounterEvent(encounterWithSchedule, {
     type: "advance-turn",
   });
@@ -930,6 +959,19 @@ export function advanceEncounterTurn(
     nextEncounter = applyEncounterEvent(nextEncounter, {
       type: "consume-secondary-effect-schedules",
       dueTurnKey: `${encounter.round}:${endingParticipantId}`,
+    }).state;
+  }
+  const progressiveAfflictionTurnKey = `${nextEncounter.round}:${activeParticipantId}`;
+  const progressiveAfflictionConsumption =
+    consumeProgressiveAfflictionSchedules(
+      queuedProgressiveAfflictionSchedule,
+      progressiveAfflictionTurnKey,
+    );
+  let progressiveAfflictionSchedule = progressiveAfflictionConsumption.state;
+  if (progressiveAfflictionConsumption.due.length > 0) {
+    nextEncounter = applyEncounterEvent(nextEncounter, {
+      type: "consume-progressive-affliction-schedules",
+      dueTurnKey: progressiveAfflictionTurnKey,
     }).state;
   }
   let nextSession =
@@ -1142,6 +1184,31 @@ export function advanceEncounterTurn(
 
   const progressiveAfflictionSaves: ProgressiveAfflictionSaveResult[] = [];
   const rollProgressiveAffliction = options?.rollProgressiveAffliction;
+  const requeuedProgressiveAfflictionSchedules: ProgressiveAfflictionSchedule[] =
+    [];
+  for (const scheduled of progressiveAfflictionConsumption.due) {
+    const result = executeProgressiveAfflictionSave(
+      nextSession,
+      scheduled.request,
+      rollProgressiveAffliction === undefined
+        ? undefined
+        : () => rollProgressiveAffliction(scheduled.request),
+    );
+    nextSession = result.session;
+    progressiveAfflictionSaves.push(result);
+    if (
+      result.status !== "ended" &&
+      result.stage !== null &&
+      result.stage.failureDegree < 3
+    ) {
+      requeuedProgressiveAfflictionSchedules.push(
+        createProgressiveAfflictionSchedule(
+          result.request,
+          scheduled.dueTurnKey,
+        ),
+      );
+    }
+  }
   for (const request of options?.progressiveAfflictionSaves?.[
     activeParticipantId
   ] ?? []) {
@@ -1154,6 +1221,14 @@ export function advanceEncounterTurn(
     );
     nextSession = result.session;
     progressiveAfflictionSaves.push(result);
+  }
+  if (requeuedProgressiveAfflictionSchedules.length > 0) {
+    nextEncounter = applyEncounterEvent(nextEncounter, {
+      type: "enqueue-progressive-affliction-schedules",
+      schedules: requeuedProgressiveAfflictionSchedules,
+    }).state;
+    progressiveAfflictionSchedule =
+      nextEncounter.progressiveAfflictionSchedule ?? { pending: [] };
   }
 
   const progressiveWeakenSaves: ProgressivePowerWeakenResult[] = [];
@@ -1227,6 +1302,7 @@ export function advanceEncounterTurn(
     secondaryAfflictionResistances,
     secondaryWeakenResistances,
     secondaryEffectSchedule,
+    progressiveAfflictionSchedule,
     homingPowerAttacks,
     homingDamageResistances,
     homingWeakens,

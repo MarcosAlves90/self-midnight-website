@@ -192,6 +192,18 @@ export type {
   SecondaryEffectScheduleConsumption,
   SecondaryEffectScheduleState,
 } from "./domain/secondary-effect-schedule";
+export {
+  consumeProgressiveAfflictionSchedules,
+  createProgressiveAfflictionSchedule,
+  enqueueProgressiveAfflictionSchedules,
+  validateProgressiveAfflictionSchedule,
+  validateProgressiveAfflictionScheduleState,
+} from "./domain/progressive-affliction-schedule";
+export type {
+  ProgressiveAfflictionSchedule,
+  ProgressiveAfflictionScheduleConsumption,
+  ProgressiveAfflictionScheduleState,
+} from "./domain/progressive-affliction-schedule";
 export { executePowerAttackWithSimultaneousWeaken } from "./domain/execute-power-attack-simultaneous-weaken";
 export type {
   SimultaneousPowerAttackWithWeakenRequest,

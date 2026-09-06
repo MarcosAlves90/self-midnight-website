@@ -26,6 +26,7 @@ import {
 } from "./execute-power-attack";
 import {
   createAfflictionStages,
+  type ProgressiveAfflictionSaveRequest,
   type AfflictionResistance,
 } from "./execute-power-saving-affliction";
 import type { SecondaryAfflictionRequest } from "./execute-secondary-power-attack-affliction";
@@ -35,6 +36,10 @@ import {
   createSecondaryEffectSchedule,
   type SecondaryEffectSchedule,
 } from "./secondary-effect-schedule";
+import {
+  createProgressiveAfflictionSchedule,
+  type ProgressiveAfflictionSchedule,
+} from "./progressive-affliction-schedule";
 
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
@@ -62,6 +67,7 @@ export interface PowerAttackWithAfflictionResult {
   events: readonly SessionEvent[];
   secondaryEffect?: SecondaryAfflictionRequest;
   secondaryEffectSchedule?: SecondaryEffectSchedule & { kind: "affliction" };
+  progressiveAfflictionSchedule?: ProgressiveAfflictionSchedule;
   homing?: PowerHomingAfflictionRequest;
 }
 
@@ -179,6 +185,42 @@ function createHomingAfflictionRetry(
     attemptsRemaining: attack.homing.attemptsRemaining,
     nextTurnKey: attack.homing.nextTurnKey,
   };
+}
+
+function createProgressiveAfflictionSaveRequest(
+  request: PowerAttackWithAfflictionRequest,
+): ProgressiveAfflictionSaveRequest {
+  return {
+    power: request.use.power,
+    actorId: request.use.actorId,
+    targetId: request.use.targetId,
+    effectId: request.use.rule.effectId,
+    modifiers: request.resistanceModifiers,
+    conditionInstanceIdPrefix: request.conditionInstanceIdPrefix,
+  };
+}
+
+function createProgressiveAfflictionAgenda(
+  request: PowerAttackWithAfflictionRequest,
+  attack: PowerAttackUseResult,
+  application: AfflictionStageResult,
+): ProgressiveAfflictionSchedule | undefined {
+  if (
+    !hasPowerModifier(
+      request.use.power,
+      request.use.rule.effectId,
+      "progressiva",
+    ) ||
+    application.stage === null ||
+    application.stage.failureDegree >= 3
+  ) {
+    return undefined;
+  }
+
+  return createProgressiveAfflictionSchedule(
+    createProgressiveAfflictionSaveRequest(request),
+    `${attack.execution.encounter.round}:${request.use.actorId}`,
+  );
 }
 
 function validateHomingRequest(request: PowerHomingAfflictionRequest): void {
@@ -329,6 +371,11 @@ export function executePowerAttackWithAffliction(
     rollD20,
   });
   const secondaryEffect = createSecondaryEffect(request, save, stages, attack);
+  const progressiveAfflictionSchedule = createProgressiveAfflictionAgenda(
+    request,
+    attack,
+    resolution.application,
+  );
 
   return {
     request,
@@ -348,6 +395,9 @@ export function executePowerAttackWithAffliction(
             secondaryEffect,
           ),
         }),
+    ...(progressiveAfflictionSchedule === undefined
+      ? {}
+      : { progressiveAfflictionSchedule }),
   };
 }
 

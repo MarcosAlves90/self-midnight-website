@@ -2,6 +2,10 @@ import type {
   SecondaryEffectSchedule,
   SecondaryEffectScheduleState,
 } from "../../power-uses/domain/secondary-effect-schedule";
+import type {
+  ProgressiveAfflictionSchedule,
+  ProgressiveAfflictionScheduleState,
+} from "../../power-uses/domain/progressive-affliction-schedule";
 
 export interface EncounterParticipant {
   id: string;
@@ -107,6 +111,7 @@ export interface EncounterState {
   reactionTriggersById?: Readonly<Record<string, EncounterReactionTrigger>>;
   reactionDispatchesById?: Readonly<Record<string, EncounterReactionDispatch>>;
   secondaryEffectSchedule?: SecondaryEffectScheduleState;
+  progressiveAfflictionSchedule?: ProgressiveAfflictionScheduleState;
 }
 
 export type EncounterEvent =
@@ -162,6 +167,18 @@ export type EncounterEvent =
     }
   | {
       type: "consume-secondary-effect-schedules";
+      dueTurnKey: string;
+    }
+  | {
+      type: "replace-progressive-affliction-schedule";
+      schedule: ProgressiveAfflictionScheduleState;
+    }
+  | {
+      type: "enqueue-progressive-affliction-schedules";
+      schedules: readonly ProgressiveAfflictionSchedule[];
+    }
+  | {
+      type: "consume-progressive-affliction-schedules";
       dueTurnKey: string;
     }
   | ({
