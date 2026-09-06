@@ -1,10 +1,6 @@
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import type { EncounterState } from "../../encounter-state";
-import {
-  countModifierApplications,
-  getPowerEffectProfile,
-  type Power,
-} from "../../powers";
+import { getPowerEffectProfile, type Power } from "../../powers";
 import type {
   SessionEvent,
   SessionState,
@@ -30,11 +26,12 @@ import {
   type ProgressivePowerWeakenSchedule,
 } from "./progressive-weaken-schedule";
 import type { SecondaryWeakenRequest } from "./execute-secondary-power-attack-weaken";
-import { hasPowerModifier } from "./power-object-target";
 import {
-  CONCENTRATION_WEAKEN_MODIFIER_ID,
-  validateWeakenedTraitRecoveryPolicyField,
-} from "./weaken-resolution";
+  createConcentrationPowerWeakenRequest,
+  type ConcentrationPowerWeakenRequest,
+} from "./execute-concentration-power-weaken";
+import { hasPowerModifier } from "./power-object-target";
+import { validateWeakenedTraitRecoveryPolicyField } from "./weaken-resolution";
 import {
   createSecondaryEffectSchedule,
   type SecondaryEffectSchedule,
@@ -66,6 +63,7 @@ export interface PowerMultiattackWeakenTargetResult {
   status: PowerAttackWithWeakenStatus;
   secondaryEffect?: SecondaryWeakenRequest;
   progressiveWeakenSchedule?: ProgressivePowerWeakenSchedule;
+  concentration?: ConcentrationPowerWeakenRequest;
   events: readonly SessionEvent[];
 }
 
@@ -80,6 +78,7 @@ export interface PowerMultiattackWeakenResult {
     kind: "weaken";
   })[];
   progressiveWeakenSchedules: readonly ProgressivePowerWeakenSchedule[];
+  concentrationWeakens: readonly ConcentrationPowerWeakenRequest[];
   action: ReturnType<typeof executePowerMultiattack>["action"];
 }
 
@@ -172,15 +171,6 @@ function validateRequest(
       throw new Error("multiattack weaken target ids must be unique");
     }
     targetIds.add(target.targetId);
-  }
-  if (
-    countModifierApplications(
-      request.power.modifiers,
-      request.rule.effectId,
-      CONCENTRATION_WEAKEN_MODIFIER_ID,
-    ) > 0
-  ) {
-    throw new Error("multiattack weaken does not support concentration");
   }
   for (const target of request.targets) {
     validatePowerAttackWithWeakenRequest(session, {
@@ -325,6 +315,7 @@ export function executePowerMultiattackWithWeaken(
     kind: "weaken";
   })[] = [];
   const progressiveWeakenSchedules: ProgressivePowerWeakenSchedule[] = [];
+  const concentrationWeakens: ConcentrationPowerWeakenRequest[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of multiattack.attacks.entries()) {
@@ -382,6 +373,13 @@ export function executePowerMultiattackWithWeaken(
     if (progressiveWeakenSchedule !== undefined) {
       progressiveWeakenSchedules.push(progressiveWeakenSchedule);
     }
+    const concentration = createConcentrationPowerWeakenRequest(
+      weakenRequest,
+      resolution,
+    );
+    if (concentration !== undefined) {
+      concentrationWeakens.push(concentration);
+    }
     targetResults.push({
       targetId: attack.targetId,
       attack,
@@ -393,6 +391,7 @@ export function executePowerMultiattackWithWeaken(
       ...(progressiveWeakenSchedule === undefined
         ? {}
         : { progressiveWeakenSchedule }),
+      ...(concentration === undefined ? {} : { concentration }),
       events: resolution.events,
     });
   }
@@ -406,6 +405,7 @@ export function executePowerMultiattackWithWeaken(
     secondaryWeakens,
     secondaryEffectSchedules,
     progressiveWeakenSchedules,
+    concentrationWeakens,
     action: multiattack.action,
   };
 }

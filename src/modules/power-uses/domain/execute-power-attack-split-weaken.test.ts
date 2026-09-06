@@ -10,6 +10,7 @@ import {
   executePowerSplitWithWeaken,
   type PowerSplitWeakenRequest,
 } from "./execute-power-attack-split-weaken";
+import { executeConcentrationPowerWeaken } from "./execute-concentration-power-weaken";
 
 const effect: Effect = {
   id: "enfraquecer",
@@ -55,6 +56,7 @@ const concentrationModifier: ModifierInstance = {
     name: "Concentração",
     type: "extra",
     costPerRank: 1,
+    appliesTo: ["enfraquecer"],
     description: "Exige manutenção.",
   },
 };
@@ -124,6 +126,16 @@ function request(
   };
 }
 
+function advanceToNextHeroTurn(
+  encounter: ReturnType<typeof createStartedEncounter>,
+) {
+  let current = encounter;
+  for (let index = 0; index < 3; index += 1) {
+    current = applyEncounterEvent(current, { type: "advance-turn" }).state;
+  }
+  return current;
+}
+
 describe("executePowerSplitWithWeaken", () => {
   it("uses each target rank for resistance and point loss", () => {
     const roller = vi
@@ -161,6 +173,44 @@ describe("executePowerSplitWithWeaken", () => {
       actionType: "standard",
     });
     expect(roller).toHaveBeenCalledTimes(4);
+  });
+
+  it("publishes Concentration requests and maintains a Split target at its reduced rank", () => {
+    const initial = executePowerSplitWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: { ...power, modifiers: [splitModifier, concentrationModifier] },
+      }),
+      vi
+        .fn()
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(11)
+        .mockReturnValueOnce(20),
+    );
+
+    expect(initial.concentrationWeakens).toHaveLength(1);
+    const concentration = initial.concentrationWeakens[0];
+    if (concentration === undefined) throw new Error("missing concentration");
+    expect(concentration.targetId).toBe("villain-1");
+    expect(initial.attacks[0].concentration).toEqual(concentration);
+    expect(initial.attacks[0].weakenedTrait).toMatchObject({ maximum: 2 });
+
+    const maintenance = executeConcentrationPowerWeaken(
+      advanceToNextHeroTurn(initial.encounter),
+      initial.session,
+      concentration,
+      vi.fn(() => 1),
+    );
+
+    expect(maintenance.resistance.request.difficulty).toEqual({
+      label: "CD de Enfraquecer",
+      value: 12,
+      kind: "cd",
+    });
+    expect(maintenance.status).toBe("maintained");
+    expect(maintenance.weakenedTrait.maximum).toBe(2);
   });
 
   it("schedules Progressive Weaken at each target's allocated rank", () => {
@@ -295,11 +345,30 @@ describe("executePowerSplitWithWeaken", () => {
     expect(result.attacks[1].weakenedTrait).toBeNull();
   });
 
+  it("does not publish Concentration for a miss or resisted target", () => {
+    const result = executePowerSplitWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: { ...power, modifiers: [splitModifier, concentrationModifier] },
+      }),
+      vi
+        .fn()
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(20),
+    );
+
+    expect(result.attacks[0].status).toBe("miss");
+    expect(result.attacks[1].status).toBe("resisted");
+    expect(result.concentrationWeakens).toEqual([]);
+  });
+
   it.each([
     ["Concentration", concentrationModifier, "does not support concentration"],
   ] as Array<[string, ModifierInstance, string]>)(
-    "rejects %s before rolling",
-    (_label, modifier, message) => {
+    "accepts %s without rejecting before rolling",
+    (_label, modifier, _message) => {
       const roller = vi.fn(() => 20);
 
       expect(() =>
@@ -311,8 +380,8 @@ describe("executePowerSplitWithWeaken", () => {
           }),
           roller,
         ),
-      ).toThrow(message);
-      expect(roller).not.toHaveBeenCalled();
+      ).not.toThrow();
+      expect(roller).toHaveBeenCalled();
     },
   );
 });

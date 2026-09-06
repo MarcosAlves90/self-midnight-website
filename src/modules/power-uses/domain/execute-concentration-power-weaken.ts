@@ -27,6 +27,10 @@ import {
   getWeakenResistance,
   WEAKEN_EFFECT_ID,
 } from "./weaken-resolution";
+import type {
+  PowerAttackWithWeakenRequest,
+  PowerWeakenResolution,
+} from "./execute-power-attack-weaken";
 
 export interface ConcentrationPowerWeakenRequest {
   power: Power;
@@ -50,6 +54,34 @@ export interface ConcentrationPowerWeakenResult {
   session: SessionState;
   action: EncounterEvent;
   events: readonly SessionEvent[];
+}
+
+export function createConcentrationPowerWeakenRequest(
+  request: PowerAttackWithWeakenRequest,
+  resolution: Pick<
+    PowerWeakenResolution,
+    "status" | "lostPoints" | "weakenedTrait"
+  >,
+): ConcentrationPowerWeakenRequest | undefined {
+  if (
+    resolution.status !== "weakened" ||
+    resolution.lostPoints <= 0 ||
+    resolution.weakenedTrait?.concentration !== true
+  ) {
+    return undefined;
+  }
+
+  return {
+    power: request.use.power,
+    actorId: request.use.actorId,
+    targetId: request.use.targetId,
+    effectId: request.use.rule.effectId,
+    traitId: request.traitId,
+    resistanceModifiers: [...request.resistanceModifiers],
+    ...(request.targetIsInsubstantial === undefined
+      ? {}
+      : { targetIsInsubstantial: request.targetIsInsubstantial }),
+  };
 }
 
 function assertNonEmpty(value: unknown, message: string): void {

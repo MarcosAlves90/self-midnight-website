@@ -4,7 +4,11 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "../../encounter-state";
-import { createSessionState } from "../../session-state";
+import {
+  applySessionEvent,
+  createSessionState,
+  type WeakenedTrait,
+} from "../../session-state";
 import type { ModifierInstance, Power } from "../../powers";
 import {
   executePowerMultiattackWithWeaken,
@@ -75,6 +79,44 @@ const progressiveModifier: ModifierInstance = {
   },
 };
 
+const concentrationModifier: ModifierInstance = {
+  id: "concentration-weaken-1",
+  modifierId: "concentracao-enfraquecer",
+  modifier: {
+    id: "concentracao-enfraquecer",
+    name: "Concentração",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["enfraquecer"],
+    description: "Mantém o Enfraquecer com uma ação padrão.",
+  },
+};
+
+const concentrationPower: Power = {
+  ...power,
+  id: "multiattack-weaken-concentration-power-1",
+  modifiers: [...power.modifiers, concentrationModifier],
+};
+
+const genericConcentrationPower: Power = {
+  ...power,
+  id: "multiattack-weaken-generic-concentration-power-1",
+  modifiers: [
+    ...power.modifiers,
+    {
+      id: "generic-concentration-1",
+      modifierId: "concentracao",
+      modifier: {
+        id: "concentracao",
+        name: "Concentração",
+        type: "falha",
+        costPerRank: -1,
+        description: "Muda a duração do efeito.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   for (const participant of [
@@ -122,6 +164,23 @@ function request(
     targets: [target("villain-1"), target("villain-2")],
     ...overrides,
   };
+}
+
+function sessionWithCappedConcentrationTrait() {
+  const weakenedTrait = {
+    id: `power:${concentrationPower.id}:effect:enfraquecer:trait:forca`,
+    participantId: "villain-1",
+    traitId: "forca",
+    points: 5,
+    maximum: 5,
+    source: `power:${concentrationPower.id}:effect:enfraquecer`,
+    descriptors: [],
+    concentration: true,
+  } as WeakenedTrait;
+  return applySessionEvent(createSessionState(), {
+    type: "apply-weakened-trait",
+    weakenedTrait,
+  }).state;
 }
 
 describe("executePowerMultiattackWithWeaken", () => {
@@ -197,6 +256,74 @@ describe("executePowerMultiattackWithWeaken", () => {
       actionType: "standard",
     });
     expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+  });
+
+  it("publishes one independent Concentration request per weakened target", () => {
+    const result = executePowerMultiattackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({ power: concentrationPower }),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(result.concentrationWeakens).toHaveLength(2);
+    expect(result.concentrationWeakens.map((entry) => entry.targetId)).toEqual([
+      "villain-1",
+      "villain-2",
+    ]);
+    expect(
+      result.attacks.map((entry) => entry.concentration?.targetId),
+    ).toEqual(["villain-1", "villain-2"]);
+    expect(result.attacks[0].concentration).toEqual(
+      result.concentrationWeakens[0],
+    );
+  });
+
+  it("does not publish Concentration for a miss, resistance, capped result or generic duration flaw", () => {
+    const missOrResisted = executePowerMultiattackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: concentrationPower,
+        targets: [target("villain-1"), target("villain-2")],
+      }),
+      vi
+        .fn()
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(20),
+    );
+    const capped = executePowerMultiattackWithWeaken(
+      createStartedEncounter(),
+      sessionWithCappedConcentrationTrait(),
+      request({ power: concentrationPower }),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(1),
+    );
+    const generic = executePowerMultiattackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({ power: genericConcentrationPower }),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(missOrResisted.concentrationWeakens).toEqual([]);
+    expect(capped.attacks[0].status).toBe("capped");
+    expect(capped.concentrationWeakens).toEqual([]);
+    expect(generic.attacks[0].status).toBe("weakened");
+    expect(generic.concentrationWeakens).toEqual([]);
   });
 
   it("schedules Progressive Weaken independently for every weakened hit", () => {
@@ -404,46 +531,4 @@ describe("executePowerMultiattackWithWeaken", () => {
     ).toThrow(message);
     expect(roller).not.toHaveBeenCalled();
   });
-
-  it.each([
-    [
-      "concentration",
-      "concentracao-enfraquecer",
-      "Concentration",
-      "multiattack weaken does not support concentration",
-    ],
-  ])(
-    "rejects %s maintenance before consuming the action",
-    (_label, modifierId, name, message) => {
-      const unsupportedPower: Power = {
-        ...power,
-        id: `multiattack-weaken-${modifierId}`,
-        modifiers: [
-          ...power.modifiers,
-          {
-            id: `${modifierId}-1`,
-            modifierId,
-            modifier: {
-              id: modifierId,
-              name,
-              type: "extra",
-              costPerRank: 1,
-              description: "Manutenção especializada.",
-            },
-          } satisfies ModifierInstance,
-        ],
-      };
-      const roller = vi.fn(() => 15);
-
-      expect(() =>
-        executePowerMultiattackWithWeaken(
-          createStartedEncounter(),
-          createSessionState(),
-          request({ power: unsupportedPower }),
-          roller,
-        ),
-      ).toThrow(message);
-      expect(roller).not.toHaveBeenCalled();
-    },
-  );
 });

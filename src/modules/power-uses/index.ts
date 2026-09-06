@@ -256,7 +256,10 @@ export type {
   ProgressiveSimultaneousPowerWeakenResult,
   ProgressiveSimultaneousPowerWeakenStatus,
 } from "./domain/execute-progressive-simultaneous-weaken";
-export { executeConcentrationPowerWeaken } from "./domain/execute-concentration-power-weaken";
+export {
+  createConcentrationPowerWeakenRequest,
+  executeConcentrationPowerWeaken,
+} from "./domain/execute-concentration-power-weaken";
 export type {
   ConcentrationPowerWeakenRequest,
   ConcentrationPowerWeakenResult,

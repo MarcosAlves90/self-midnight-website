@@ -1,6 +1,6 @@
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import type { EncounterState } from "../../encounter-state";
-import { countModifierApplications, getPowerEffectProfile } from "../../powers";
+import { getPowerEffectProfile } from "../../powers";
 import type {
   SessionEvent,
   SessionState,
@@ -26,15 +26,16 @@ import {
   type ProgressivePowerWeakenSchedule,
 } from "./progressive-weaken-schedule";
 import type { SecondaryWeakenRequest } from "./execute-secondary-power-attack-weaken";
+import {
+  createConcentrationPowerWeakenRequest,
+  type ConcentrationPowerWeakenRequest,
+} from "./execute-concentration-power-weaken";
 import { hasPowerModifier } from "./power-object-target";
 import {
   createSecondaryEffectSchedule,
   type SecondaryEffectSchedule,
 } from "./secondary-effect-schedule";
-import {
-  CONCENTRATION_WEAKEN_MODIFIER_ID,
-  validateWeakenedTraitRecoveryPolicyField,
-} from "./weaken-resolution";
+import { validateWeakenedTraitRecoveryPolicyField } from "./weaken-resolution";
 
 const PROGRESSIVE_MODIFIER_ID = "progressiva";
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
@@ -63,6 +64,7 @@ export interface PowerSplitWeakenTargetResult {
   status: PowerAttackWithWeakenStatus;
   secondaryEffect?: SecondaryWeakenRequest;
   progressiveWeakenSchedule?: ProgressivePowerWeakenSchedule;
+  concentration?: ConcentrationPowerWeakenRequest;
   events: readonly SessionEvent[];
 }
 
@@ -77,6 +79,7 @@ export interface PowerSplitWeakenResult {
     kind: "weaken";
   })[];
   progressiveWeakenSchedules: readonly ProgressivePowerWeakenSchedule[];
+  concentrationWeakens: readonly ConcentrationPowerWeakenRequest[];
   action: ReturnType<typeof executePowerSplitAttack>["action"];
 }
 
@@ -171,15 +174,6 @@ function validateRequest(
         ? {}
         : { recoveryPolicy: target.recoveryPolicy }),
     });
-  }
-  if (
-    countModifierApplications(
-      request.power.modifiers,
-      request.rule.effectId,
-      CONCENTRATION_WEAKEN_MODIFIER_ID,
-    ) > 0
-  ) {
-    throw new Error("split weaken does not support concentration");
   }
 }
 
@@ -290,6 +284,7 @@ export function executePowerSplitWithWeaken(
     kind: "weaken";
   })[] = [];
   const progressiveWeakenSchedules: ProgressivePowerWeakenSchedule[] = [];
+  const concentrationWeakens: ConcentrationPowerWeakenRequest[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of split.attacks.entries()) {
@@ -348,6 +343,13 @@ export function executePowerSplitWithWeaken(
     if (progressiveWeakenSchedule !== undefined) {
       progressiveWeakenSchedules.push(progressiveWeakenSchedule);
     }
+    const concentration = createConcentrationPowerWeakenRequest(
+      weakenRequest,
+      resolution,
+    );
+    if (concentration !== undefined) {
+      concentrationWeakens.push(concentration);
+    }
     targetResults.push({
       targetId: attack.targetId,
       rank: attack.rank,
@@ -360,6 +362,7 @@ export function executePowerSplitWithWeaken(
       ...(progressiveWeakenSchedule === undefined
         ? {}
         : { progressiveWeakenSchedule }),
+      ...(concentration === undefined ? {} : { concentration }),
       events: resolution.events,
     });
   }
@@ -373,6 +376,7 @@ export function executePowerSplitWithWeaken(
     secondaryWeakens,
     secondaryEffectSchedules,
     progressiveWeakenSchedules,
+    concentrationWeakens,
     action: split.action,
   };
 }
