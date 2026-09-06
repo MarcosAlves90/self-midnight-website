@@ -8,7 +8,7 @@ import type {
   SavingThrowResolution,
 } from "../../combat-resolution";
 import type { EncounterState } from "../../encounter-state";
-import { countModifierApplications, getPowerEffectProfile } from "../../powers";
+import { getPowerEffectProfile } from "../../powers";
 import type { SessionEvent, SessionState } from "../../session-state";
 import { createAfflictionStages } from "./execute-power-saving-affliction";
 import {
@@ -18,10 +18,12 @@ import {
   type PowerSplitTarget,
 } from "./execute-power-attack-split";
 import {
+  createProgressiveAfflictionAgenda,
   resolvePowerAfflictionAfterHit,
   type PowerAfflictionAttackContext,
   type PowerAttackWithAfflictionRequest,
 } from "./execute-power-attack-affliction";
+import type { ProgressiveAfflictionSchedule } from "./progressive-affliction-schedule";
 import type { SecondaryAfflictionRequest } from "./execute-secondary-power-attack-affliction";
 import { hasPowerModifier } from "./power-object-target";
 import {
@@ -29,7 +31,6 @@ import {
   type SecondaryEffectSchedule,
 } from "./secondary-effect-schedule";
 
-const PROGRESSIVE_MODIFIER_ID = "progressiva";
 const CONCENTRATION_MODIFIER_ID = "concentracao";
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
@@ -53,6 +54,7 @@ export interface PowerSplitAfflictionTargetResult {
   resistance: SavingThrowResolution | null;
   stages: readonly AfflictionStage[];
   application: AfflictionStageResult | null;
+  progressiveAfflictionSchedule?: ProgressiveAfflictionSchedule;
   secondaryEffect?: SecondaryAfflictionRequest;
   events: readonly SessionEvent[];
 }
@@ -67,6 +69,7 @@ export interface PowerSplitAfflictionResult {
   secondaryEffectSchedules: readonly (SecondaryEffectSchedule & {
     kind: "affliction";
   })[];
+  progressiveAfflictionSchedules: readonly ProgressiveAfflictionSchedule[];
   action: ReturnType<typeof executePowerSplitAttack>["action"];
 }
 
@@ -177,15 +180,6 @@ function validateRequest(request: PowerSplitAfflictionRequest): void {
     throw new Error("split affliction requires at least two targets");
   }
   for (const target of request.targets) validateTarget(target);
-  if (
-    countModifierApplications(
-      request.power.modifiers,
-      request.rule.effectId,
-      PROGRESSIVE_MODIFIER_ID,
-    ) > 0
-  ) {
-    throw new Error("split affliction does not support progressive");
-  }
   if (
     hasPowerModifier(
       request.power,
@@ -312,6 +306,7 @@ export function executePowerSplitWithAffliction(
   const secondaryEffectSchedules: (SecondaryEffectSchedule & {
     kind: "affliction";
   })[] = [];
+  const progressiveAfflictionSchedules: ProgressiveAfflictionSchedule[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of split.attacks.entries()) {
@@ -347,6 +342,20 @@ export function executePowerSplitWithAffliction(
     });
     currentSession = resolution.session;
     events.push(...resolution.events);
+    const progressiveAfflictionSchedule = createProgressiveAfflictionAgenda(
+      {
+        ...afflictionRequest,
+        use: {
+          ...afflictionRequest.use,
+          power: { ...request.power, rank: attack.rank },
+        },
+      },
+      initialTurnKey,
+      resolution.application,
+    );
+    if (progressiveAfflictionSchedule !== undefined) {
+      progressiveAfflictionSchedules.push(progressiveAfflictionSchedule);
+    }
     targetResults.push({
       targetId: attack.targetId,
       rank: attack.rank,
@@ -354,6 +363,9 @@ export function executePowerSplitWithAffliction(
       resistance: resolution.resistance,
       stages: stagePlan.stages,
       application: resolution.application,
+      ...(progressiveAfflictionSchedule === undefined
+        ? {}
+        : { progressiveAfflictionSchedule }),
       ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
       events: resolution.events,
     });
@@ -367,6 +379,7 @@ export function executePowerSplitWithAffliction(
     events,
     secondaryAfflictions,
     secondaryEffectSchedules,
+    progressiveAfflictionSchedules,
     action: split.action,
   };
 }

@@ -8,11 +8,7 @@ import type {
   SavingThrowResolution,
 } from "../../combat-resolution";
 import type { EncounterState } from "../../encounter-state";
-import {
-  countModifierApplications,
-  getPowerEffectProfile,
-  type Power,
-} from "../../powers";
+import { getPowerEffectProfile, type Power } from "../../powers";
 import type { SessionEvent, SessionState } from "../../session-state";
 import { createAfflictionStages } from "./execute-power-saving-affliction";
 import {
@@ -22,10 +18,12 @@ import {
   type PowerMultiattackUseRequest,
 } from "./execute-power-attack-multiattack";
 import {
+  createProgressiveAfflictionAgenda,
   resolvePowerAfflictionAfterHit,
   type PowerAfflictionAttackContext,
   type PowerAttackWithAfflictionRequest,
 } from "./execute-power-attack-affliction";
+import type { ProgressiveAfflictionSchedule } from "./progressive-affliction-schedule";
 import type { SecondaryAfflictionRequest } from "./execute-secondary-power-attack-affliction";
 import { hasPowerModifier } from "./power-object-target";
 import {
@@ -33,7 +31,6 @@ import {
   type SecondaryEffectSchedule,
 } from "./secondary-effect-schedule";
 
-const PROGRESSIVE_MODIFIER_ID = "progressiva";
 const CONCENTRATION_MODIFIER_ID = "concentracao";
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
@@ -56,6 +53,7 @@ export interface PowerMultiattackAfflictionTargetResult {
   resistance: SavingThrowResolution | null;
   stages: readonly AfflictionStage[];
   application: AfflictionStageResult | null;
+  progressiveAfflictionSchedule?: ProgressiveAfflictionSchedule;
   secondaryEffect?: SecondaryAfflictionRequest;
   events: readonly SessionEvent[];
 }
@@ -70,6 +68,7 @@ export interface PowerMultiattackAfflictionResult {
   secondaryEffectSchedules: readonly (SecondaryEffectSchedule & {
     kind: "affliction";
   })[];
+  progressiveAfflictionSchedules: readonly ProgressiveAfflictionSchedule[];
   action: ReturnType<typeof executePowerMultiattack>["action"];
 }
 
@@ -168,15 +167,6 @@ function validateRequest(request: PowerMultiattackAfflictionRequest): void {
       throw new Error("multiattack affliction target ids must be unique");
     }
     targetIds.add(target.targetId);
-  }
-  if (
-    countModifierApplications(
-      request.power.modifiers,
-      request.rule.effectId,
-      PROGRESSIVE_MODIFIER_ID,
-    ) > 0
-  ) {
-    throw new Error("multiattack affliction does not support progressive");
   }
   if (
     hasPowerModifier(
@@ -318,6 +308,7 @@ export function executePowerMultiattackWithAffliction(
   const secondaryEffectSchedules: (SecondaryEffectSchedule & {
     kind: "affliction";
   })[] = [];
+  const progressiveAfflictionSchedules: ProgressiveAfflictionSchedule[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of multiattack.attacks.entries()) {
@@ -352,12 +343,23 @@ export function executePowerMultiattackWithAffliction(
     });
     currentSession = resolution.session;
     events.push(...resolution.events);
+    const progressiveAfflictionSchedule = createProgressiveAfflictionAgenda(
+      afflictionRequest,
+      initialTurnKey,
+      resolution.application,
+    );
+    if (progressiveAfflictionSchedule !== undefined) {
+      progressiveAfflictionSchedules.push(progressiveAfflictionSchedule);
+    }
     targetResults.push({
       targetId: attack.targetId,
       attack,
       resistance: resolution.resistance,
       stages: stagePlan.stages,
       application: resolution.application,
+      ...(progressiveAfflictionSchedule === undefined
+        ? {}
+        : { progressiveAfflictionSchedule }),
       ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
       events: resolution.events,
     });
@@ -371,6 +373,7 @@ export function executePowerMultiattackWithAffliction(
     events,
     secondaryAfflictions,
     secondaryEffectSchedules,
+    progressiveAfflictionSchedules,
     action: multiattack.action,
   };
 }

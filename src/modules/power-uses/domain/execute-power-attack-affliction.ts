@@ -200,9 +200,9 @@ function createProgressiveAfflictionSaveRequest(
   };
 }
 
-function createProgressiveAfflictionAgenda(
+export function createProgressiveAfflictionAgenda(
   request: PowerAttackWithAfflictionRequest,
-  attack: PowerAttackUseResult,
+  initialTurnKey: string,
   application: AfflictionStageResult,
 ): ProgressiveAfflictionSchedule | undefined {
   if (
@@ -219,7 +219,7 @@ function createProgressiveAfflictionAgenda(
 
   return createProgressiveAfflictionSchedule(
     createProgressiveAfflictionSaveRequest(request),
-    `${attack.execution.encounter.round}:${request.use.actorId}`,
+    initialTurnKey,
   );
 }
 
@@ -371,9 +371,10 @@ export function executePowerAttackWithAffliction(
     rollD20,
   });
   const secondaryEffect = createSecondaryEffect(request, save, stages, attack);
+  const initialTurnKey = `${attack.execution.encounter.round}:${request.use.actorId}`;
   const progressiveAfflictionSchedule = createProgressiveAfflictionAgenda(
     request,
-    attack,
+    initialTurnKey,
     resolution.application,
   );
 

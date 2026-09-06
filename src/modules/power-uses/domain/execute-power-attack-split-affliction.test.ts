@@ -226,8 +226,66 @@ describe("executePowerSplitWithAffliction", () => {
     );
   });
 
+  it("emits one reduced-rank Progressive Affliction schedule per failed target", () => {
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(7)
+      .mockReturnValueOnce(7);
+
+    const result = executePowerSplitWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: {
+          ...power,
+          modifiers: [splitModifier, progressiveModifier],
+        },
+      }),
+      roller,
+    );
+
+    expect(result.progressiveAfflictionSchedules).toHaveLength(2);
+    expect(
+      result.progressiveAfflictionSchedules.map(
+        (schedule) => schedule.dueTurnKey,
+      ),
+    ).toEqual(["2:villain-1", "2:villain-2"]);
+    expect(
+      result.progressiveAfflictionSchedules.map(
+        (schedule) => schedule.request.power.rank,
+      ),
+    ).toEqual([2, 3]);
+    expect(
+      result.attacks.map((attack) => attack.progressiveAfflictionSchedule),
+    ).toEqual(result.progressiveAfflictionSchedules);
+  });
+
+  it("does not schedule a miss or a resisted target", () => {
+    const result = executePowerSplitWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: {
+          ...power,
+          modifiers: [splitModifier, progressiveModifier],
+        },
+      }),
+      vi
+        .fn()
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(20),
+    );
+
+    expect(result.progressiveAfflictionSchedules).toEqual([]);
+    expect(
+      result.attacks.map((attack) => attack.progressiveAfflictionSchedule),
+    ).toEqual([undefined, undefined]);
+  });
+
   it.each([
-    ["Progressive", progressiveModifier, "does not support progressive"],
     ["Concentration", concentrationModifier, "does not support concentration"],
   ] as Array<[string, ModifierInstance, string]>)(
     "rejects %s before rolling",

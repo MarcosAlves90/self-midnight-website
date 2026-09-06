@@ -337,23 +337,64 @@ describe("executePowerMultiattackWithAffliction", () => {
     expect(rollD20).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["progressiva", "multiattack affliction does not support progressive"],
-    ["concentracao", "multiattack affliction does not support concentration"],
-  ] as const)(
-    "rejects unsupported %s maintenance before rolling",
-    (modifierId, message) => {
-      const rollD20 = vi.fn(() => 12);
+  it("emits one Progressive Affliction schedule per failed target", () => {
+    const result = executePowerMultiattackWithAffliction(
+      createStartedEncounter(),
+      sessionForTargets(),
+      { ...request(), power: powerWithModifier("progressiva") },
+      vi
+        .fn()
+        .mockReturnValueOnce(12)
+        .mockReturnValueOnce(12)
+        .mockReturnValueOnce(10)
+        .mockReturnValueOnce(10),
+    );
 
-      expect(() =>
-        executePowerMultiattackWithAffliction(
-          createStartedEncounter(),
-          sessionForTargets(),
-          { ...request(), power: powerWithModifier(modifierId) },
-          rollD20,
-        ),
-      ).toThrow(message);
-      expect(rollD20).not.toHaveBeenCalled();
-    },
-  );
+    expect(result.progressiveAfflictionSchedules).toHaveLength(2);
+    expect(
+      result.progressiveAfflictionSchedules.map(
+        (schedule) => schedule.dueTurnKey,
+      ),
+    ).toEqual(["2:villain-1", "2:villain-2"]);
+    expect(
+      result.progressiveAfflictionSchedules.map(
+        (schedule) => schedule.request.power.rank,
+      ),
+    ).toEqual([5, 5]);
+    expect(
+      result.attacks.map((attack) => attack.progressiveAfflictionSchedule),
+    ).toEqual(result.progressiveAfflictionSchedules);
+  });
+
+  it("does not schedule a miss or a resisted target", () => {
+    const result = executePowerMultiattackWithAffliction(
+      createStartedEncounter(),
+      sessionForTargets(),
+      { ...request(), power: powerWithModifier("progressiva") },
+      vi
+        .fn()
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(12)
+        .mockReturnValueOnce(20),
+    );
+
+    expect(result.progressiveAfflictionSchedules).toEqual([]);
+    expect(
+      result.attacks.map((attack) => attack.progressiveAfflictionSchedule),
+    ).toEqual([undefined, undefined]);
+  });
+
+  it("continues rejecting Concentration before rolling", () => {
+    const rollD20 = vi.fn(() => 12);
+
+    expect(() =>
+      executePowerMultiattackWithAffliction(
+        createStartedEncounter(),
+        sessionForTargets(),
+        { ...request(), power: powerWithModifier("concentracao") },
+        rollD20,
+      ),
+    ).toThrow("multiattack affliction does not support concentration");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
 });
