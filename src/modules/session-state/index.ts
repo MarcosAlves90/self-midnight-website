@@ -54,6 +54,8 @@ export type {
   SessionRecoveryPolicyAuditHistoryQuery,
   SessionRecoveryPolicyAuditRetentionPolicy,
 } from "./domain/session-recovery-policy-audit-history";
+export { classifySessionRecoveryPolicyAuditRecordWrite } from "./domain/session-recovery-policy-audit-storage-decision";
+export type { SessionRecoveryPolicyAuditWriteDecision } from "./domain/session-recovery-policy-audit-storage-decision";
 export {
   appendSessionEventRecord,
   classifySessionEventRecordWrite,
