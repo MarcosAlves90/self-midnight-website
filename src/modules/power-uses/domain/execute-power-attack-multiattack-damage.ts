@@ -26,6 +26,7 @@ import {
 } from "./secondary-effect-schedule";
 
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
+const HOMING_MODIFIER_ID = "teleguiado";
 
 export interface PowerMultiattackDamageTarget extends PowerMultiattackTarget {
   resistanceModifiers: readonly CheckModifier[];
@@ -187,6 +188,11 @@ function validateRequest(request: PowerMultiattackDamageRequest) {
     request.power,
     request.rule.effectId,
   );
+  if (
+    hasPowerModifier(request.power, request.rule.effectId, HOMING_MODIFIER_ID)
+  ) {
+    throw new Error("multiattack damage does not support homing composition");
+  }
   return damageProfile;
 }
 

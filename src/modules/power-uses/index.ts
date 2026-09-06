@@ -69,6 +69,15 @@ export type {
   PowerMultiattackUseResult,
 } from "./domain/execute-power-attack-multiattack";
 export {
+  createPowerHomingMultiTargetAttackRequest,
+  executeHomingMultiTargetPowerAttack,
+} from "./domain/execute-power-attack-homing-multi-target";
+export type {
+  PowerHomingMultiTargetAttackRequest,
+  PowerHomingMultiTargetAttackResult,
+  PowerHomingMultiTargetAttackUse,
+} from "./domain/execute-power-attack-homing-multi-target";
+export {
   executePowerSplitAttack,
   SPLIT_MODIFIER_ID,
 } from "./domain/execute-power-attack-split";

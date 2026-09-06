@@ -7,8 +7,11 @@ import {
 import { countModifierApplications, type Power } from "../../powers";
 import type { EncounterEvent, EncounterState } from "../../encounter-state";
 import { resolvePowerAttackTarget } from "./resolve-power-attack-target";
-
-const HOMING_MODIFIER_ID = "teleguiado";
+import {
+  createPowerHomingMultiTargetAttackRequest,
+  type PowerHomingMultiTargetAttackRequest,
+  type PowerHomingMultiTargetAttackUse,
+} from "./execute-power-attack-homing-multi-target";
 
 export interface PowerMultiattackTarget {
   targetId: string;
@@ -33,6 +36,7 @@ export interface PowerMultiattackUseResult {
   attacks: readonly PowerMultiattackAttackResult[];
   encounter: EncounterState;
   action: EncounterEvent;
+  homing?: PowerHomingMultiTargetAttackRequest;
 }
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -141,15 +145,6 @@ function validateRequest(request: PowerMultiattackUseRequest): void {
   ) {
     throw new Error("multiattack requires multiataque modifier");
   }
-  if (
-    countModifierApplications(
-      request.power.modifiers,
-      request.rule.effectId,
-      HOMING_MODIFIER_ID,
-    ) > 0
-  ) {
-    throw new Error("multiattack multiple targets does not support homing");
-  }
   if (!Array.isArray(request.targets) || request.targets.length < 2) {
     throw new Error("multiattack requires at least two targets");
   }
@@ -219,6 +214,15 @@ export function executePowerMultiattack(
   const [firstTarget, ...additionalTargets] = request.targets;
   const firstUse = createTargetUse(request, firstTarget);
   const first = executePowerAttack(encounter, firstUse, rollD20);
+  const homingApplications = countModifierApplications(
+    request.power.modifiers,
+    request.rule.effectId,
+    "teleguiado",
+  );
+  const homingUses: PowerHomingMultiTargetAttackUse[] = [];
+  if (first.homing !== undefined) {
+    homingUses.push({ use: first.homing.use, effectRank: first.effect.rank });
+  }
   const attacks: PowerMultiattackAttackResult[] = [
     {
       targetId: first.request.targetId,
@@ -227,14 +231,34 @@ export function executePowerMultiattack(
     },
   ];
   for (const target of additionalTargets) {
-    attacks.push(
-      resolveAdditionalTarget(createTargetUse(request, target), rollD20),
-    );
+    const targetUse = createTargetUse(request, target);
+    const attack = resolveAdditionalTarget(targetUse, rollD20);
+    attacks.push(attack);
+    if (
+      homingApplications > 0 &&
+      request.rule.homingBreakReason === undefined &&
+      attack.resolution.outcome === "miss"
+    ) {
+      homingUses.push({ use: targetUse, effectRank: first.effect.rank });
+    }
   }
+  const homing = createPowerHomingMultiTargetAttackRequest(
+    first.execution.encounter,
+    homingUses,
+    homingApplications,
+  );
   return {
     request,
     attacks,
     encounter: first.execution.encounter,
     action: first.execution.action,
+    ...(homing === undefined ? {} : { homing }),
   };
 }
+
+export { executeHomingMultiTargetPowerAttack } from "./execute-power-attack-homing-multi-target";
+export type {
+  PowerHomingMultiTargetAttackRequest,
+  PowerHomingMultiTargetAttackResult,
+  PowerHomingMultiTargetAttackUse,
+} from "./execute-power-attack-homing-multi-target";

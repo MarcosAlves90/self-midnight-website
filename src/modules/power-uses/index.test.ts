@@ -45,6 +45,8 @@ import {
   executePowerSavingThrowWithAffliction,
   type PowerSavingThrowWithAfflictionRequest,
   getMultiattackResistanceBonus,
+  createPowerHomingMultiTargetAttackRequest,
+  executeHomingMultiTargetPowerAttack,
   executePowerMultiattack,
   executePowerSplitAttack,
   executePowerSplitWithDamageResistance,
@@ -915,6 +917,11 @@ describe("power-uses public API", () => {
 
   it("exposes multiple-target Multiattack through the public barrel", () => {
     expect(executePowerMultiattack).toBeTypeOf("function");
+  });
+
+  it("exposes the bounded multi-target Homing contract", () => {
+    expect(createPowerHomingMultiTargetAttackRequest).toBeTypeOf("function");
+    expect(executeHomingMultiTargetPowerAttack).toBeTypeOf("function");
   });
 
   it("exposes multiple-target Multiattack Damage through the public barrel", () => {

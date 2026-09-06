@@ -7,10 +7,14 @@ import {
 } from "./execute-power-attack";
 import { resolvePowerAttackTarget } from "./resolve-power-attack-target";
 import type { AttackResolution, AttackTarget } from "../../combat-resolution";
+import {
+  createPowerHomingMultiTargetAttackRequest,
+  type PowerHomingMultiTargetAttackRequest,
+  type PowerHomingMultiTargetAttackUse,
+} from "./execute-power-attack-homing-multi-target";
 
 export const SPLIT_MODIFIER_ID = "dividido";
 
-const HOMING_MODIFIER_ID = "teleguiado";
 const MULTIATTACK_MODIFIER_ID = "multiataque";
 
 export interface PowerSplitTarget {
@@ -38,6 +42,7 @@ export interface PowerSplitAttackUseResult {
   attacks: readonly PowerSplitAttackResult[];
   encounter: EncounterState;
   action: EncounterEvent;
+  homing?: PowerHomingMultiTargetAttackRequest;
 }
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -135,15 +140,6 @@ function validateRequest(request: PowerSplitAttackRequest): void {
     countModifierApplications(
       request.power.modifiers,
       request.rule.effectId,
-      HOMING_MODIFIER_ID,
-    ) > 0
-  ) {
-    throw new Error("split attack does not support homing");
-  }
-  if (
-    countModifierApplications(
-      request.power.modifiers,
-      request.rule.effectId,
       MULTIATTACK_MODIFIER_ID,
     ) > 0
   ) {
@@ -203,6 +199,15 @@ export function executePowerSplitAttack(
     createTargetUse(request, firstTarget),
     rollD20,
   );
+  const homingApplications = countModifierApplications(
+    request.power.modifiers,
+    request.rule.effectId,
+    "teleguiado",
+  );
+  const homingUses: PowerHomingMultiTargetAttackUse[] = [];
+  if (first.homing !== undefined) {
+    homingUses.push({ use: first.homing.use, effectRank: firstTarget.rank });
+  }
   const attacks: PowerSplitAttackResult[] = [
     {
       targetId: firstTarget.targetId,
@@ -213,6 +218,7 @@ export function executePowerSplitAttack(
   ];
 
   for (const target of additionalTargets) {
+    const targetUse = createTargetUse(request, target);
     const resolution = resolvePowerAttackTarget(
       {
         attackerId: request.actorId,
@@ -234,12 +240,33 @@ export function executePowerSplitAttack(
       rank: target.rank,
       ...resolution,
     });
+    if (
+      homingApplications > 0 &&
+      request.rule.homingBreakReason === undefined &&
+      resolution.resolution.outcome === "miss"
+    ) {
+      homingUses.push({ use: targetUse, effectRank: target.rank });
+    }
   }
+
+  const homing = createPowerHomingMultiTargetAttackRequest(
+    first.execution.encounter,
+    homingUses,
+    homingApplications,
+  );
 
   return {
     request,
     attacks,
     encounter: first.execution.encounter,
     action: first.execution.action,
+    ...(homing === undefined ? {} : { homing }),
   };
 }
+
+export { executeHomingMultiTargetPowerAttack } from "./execute-power-attack-homing-multi-target";
+export type {
+  PowerHomingMultiTargetAttackRequest,
+  PowerHomingMultiTargetAttackResult,
+  PowerHomingMultiTargetAttackUse,
+} from "./execute-power-attack-homing-multi-target";

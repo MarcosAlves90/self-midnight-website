@@ -103,7 +103,9 @@ function assertOwnProperties(
   }
 }
 
-function validateRequest(request: PowerAttackUseRequest): void {
+export function validatePowerAttackUseRequest(
+  request: PowerAttackUseRequest,
+): void {
   if (typeof request !== "object" || request === null) {
     throw new Error("power attack use request must be an object");
   }
@@ -279,7 +281,7 @@ export function executePowerAttack(
   rollD20?: D20Roller,
   session?: SessionState,
 ): PowerAttackUseResult {
-  validateRequest(request);
+  validatePowerAttackUseRequest(request);
   const effect = getPowerEffectProfile(request.power, request.rule.effectId);
   assertPowerReactionActionMatches(effect, request.rule.actionType);
   const homingApplications = validateHomingRange(request, effect);
@@ -356,7 +358,7 @@ export function executeHomingPowerAttack(
   session?: SessionState,
 ): PowerAttackUseResult {
   validateHomingRequest(request);
-  validateRequest(request.use);
+  validatePowerAttackUseRequest(request.use);
   if (request.use.rule.homingBreakReason !== undefined) {
     throw new Error("homing retry lock is no longer valid");
   }

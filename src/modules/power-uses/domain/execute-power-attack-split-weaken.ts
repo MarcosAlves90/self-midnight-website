@@ -38,6 +38,7 @@ import {
 import { validateWeakenedTraitRecoveryPolicyField } from "./weaken-resolution";
 
 const PROGRESSIVE_MODIFIER_ID = "progressiva";
+const HOMING_MODIFIER_ID = "teleguiado";
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
 export interface PowerSplitWeakenTarget extends PowerSplitTarget {
@@ -174,6 +175,11 @@ function validateRequest(
         ? {}
         : { recoveryPolicy: target.recoveryPolicy }),
     });
+  }
+  if (
+    hasPowerModifier(request.power, request.rule.effectId, HOMING_MODIFIER_ID)
+  ) {
+    throw new Error("split weaken does not support homing composition");
   }
 }
 

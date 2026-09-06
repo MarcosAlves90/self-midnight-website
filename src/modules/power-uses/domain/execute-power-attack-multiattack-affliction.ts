@@ -36,6 +36,7 @@ import {
 } from "./secondary-effect-schedule";
 
 const GENERIC_CONCENTRATION_MODIFIER_ID = "concentracao";
+const HOMING_MODIFIER_ID = "teleguiado";
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
 export interface PowerMultiattackAfflictionTarget extends PowerMultiattackTarget {
@@ -182,6 +183,13 @@ function validateRequest(request: PowerMultiattackAfflictionRequest): void {
     )
   ) {
     throw new Error("multiattack affliction does not support concentration");
+  }
+  if (
+    hasPowerModifier(request.power, request.rule.effectId, HOMING_MODIFIER_ID)
+  ) {
+    throw new Error(
+      "multiattack affliction does not support homing composition",
+    );
   }
 }
 

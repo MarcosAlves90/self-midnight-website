@@ -6,7 +6,9 @@ import {
 } from "../../encounter-state";
 import type { ModifierInstance, Power } from "../../powers";
 import {
+  executeHomingMultiTargetPowerAttack,
   executePowerSplitAttack,
+  type PowerHomingMultiTargetAttackRequest,
   type PowerSplitAttackRequest,
 } from "./execute-power-attack-split";
 
@@ -49,6 +51,38 @@ const powerWithTwoSplits: Power = {
   modifiers: [splitModifier("split-1"), splitModifier("split-2")],
 };
 
+const powerWithHoming: Power = {
+  ...power,
+  id: "split-homing-power-1",
+  modifiers: [
+    ...power.modifiers,
+    {
+      id: "homing-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente.",
+      },
+    } satisfies ModifierInstance,
+    {
+      id: "homing-2",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   for (const participant of [
@@ -86,6 +120,16 @@ function request(
     ],
     ...overrides,
   };
+}
+
+function advanceToHeroTurn(
+  encounter: ReturnType<typeof createStartedEncounter>,
+) {
+  let current = encounter;
+  for (let index = 0; index < 4; index += 1) {
+    current = applyEncounterEvent(current, { type: "advance-turn" }).state;
+  }
+  return current;
 }
 
 describe("executePowerSplitAttack", () => {
@@ -160,6 +204,46 @@ describe("executePowerSplitAttack", () => {
 
     expect(result.attacks).toHaveLength(3);
     expect(result.attacks.map((attack) => attack.rank)).toEqual([1, 2, 2]);
+  });
+
+  it("publishes Homing with the reduced rank of each missed Split target", () => {
+    const initial = executePowerSplitAttack(
+      createStartedEncounter(),
+      request({ power: powerWithHoming }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20),
+    );
+
+    expect(initial.homing).toMatchObject({
+      attemptsRemaining: 2,
+      nextTurnKey: "2:hero-1",
+    });
+    expect(initial.homing?.uses).toHaveLength(1);
+    expect(initial.homing?.uses[0]).toMatchObject({
+      use: { targetId: "villain-1" },
+      effectRank: 2,
+    });
+  });
+
+  it("executes a selected Split Homing retry as one free action", () => {
+    const initial = executePowerSplitAttack(
+      createStartedEncounter(),
+      request({ power: powerWithHoming }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20),
+    );
+
+    const retry = executeHomingMultiTargetPowerAttack(
+      advanceToHeroTurn(initial.encounter),
+      initial.homing as PowerHomingMultiTargetAttackRequest,
+      "villain-1",
+      () => 20,
+    );
+
+    expect(retry.attack.execution.resolution.outcome).toBe("hit");
+    expect(retry.attack.execution.action).toMatchObject({
+      actionType: "free",
+      participantId: "hero-1",
+    });
+    expect(retry.homing).toBeUndefined();
   });
 
   it.each([

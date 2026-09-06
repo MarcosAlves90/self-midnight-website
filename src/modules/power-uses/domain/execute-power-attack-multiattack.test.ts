@@ -6,7 +6,9 @@ import {
 } from "../../encounter-state";
 import type { ModifierInstance, Power } from "../../powers";
 import {
+  executeHomingMultiTargetPowerAttack,
   executePowerMultiattack,
+  type PowerHomingMultiTargetAttackRequest,
   type PowerMultiattackUseRequest,
 } from "./execute-power-attack-multiattack";
 
@@ -37,6 +39,38 @@ const power: Power = {
         type: "extra",
         costPerRank: 1,
         description: "Atinge múltiplos alvos.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
+const homingPower: Power = {
+  ...power,
+  id: "multiattack-homing-power-1",
+  modifiers: [
+    ...power.modifiers,
+    {
+      id: "homing-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente.",
+      },
+    } satisfies ModifierInstance,
+    {
+      id: "homing-2",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente.",
       },
     } satisfies ModifierInstance,
   ],
@@ -75,6 +109,16 @@ function request(
     targets: [target("villain-1"), target("villain-2")],
     ...overrides,
   };
+}
+
+function advanceToHeroTurn(
+  encounter: ReturnType<typeof createStartedEncounter>,
+) {
+  let current = encounter;
+  for (let index = 0; index < 3; index += 1) {
+    current = applyEncounterEvent(current, { type: "advance-turn" }).state;
+  }
+  return current;
 }
 
 const invalidCases: Array<
@@ -221,35 +265,81 @@ describe("executePowerMultiattack", () => {
     expect(roller).not.toHaveBeenCalled();
   });
 
-  it("rejects Homing composition until its multiple-target contract exists", () => {
-    const homingPower: Power = {
-      ...power,
-      id: "multiattack-homing-power-1",
-      modifiers: [
-        ...power.modifiers,
-        {
-          id: "homing-1",
-          modifierId: "teleguiado",
-          modifier: {
-            id: "teleguiado",
-            name: "Teleguiado",
-            type: "extra",
-            costPerRank: 1,
-            isFlat: true,
-            description: "Tenta novamente.",
-          },
-        } satisfies ModifierInstance,
-      ],
-    };
-    const roller = vi.fn(() => 15);
+  it("publishes one bounded Homing queue for each missed target", () => {
+    const result = executePowerMultiattack(
+      createStartedEncounter(),
+      request({ power: homingPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20),
+    );
 
+    expect(result.homing).toMatchObject({
+      attemptsRemaining: 2,
+      nextTurnKey: "2:hero-1",
+    });
+    expect(result.homing?.uses).toHaveLength(1);
+    expect(result.homing?.uses[0]).toMatchObject({
+      use: { targetId: "villain-1" },
+      effectRank: 5,
+    });
+  });
+
+  it("retries one selected target per turn and removes a target after a hit", () => {
+    const initial = executePowerMultiattack(
+      createStartedEncounter(),
+      request({ power: homingPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+    const pending = initial.homing as PowerHomingMultiTargetAttackRequest;
+    const heroTurn = advanceToHeroTurn(initial.encounter);
+
+    const retry = executeHomingMultiTargetPowerAttack(
+      heroTurn,
+      pending,
+      "villain-2",
+      () => 20,
+    );
+
+    expect(retry.attack.execution.resolution.outcome).toBe("hit");
+    expect(retry.attack.execution.action).toMatchObject({
+      actionType: "free",
+      participantId: "hero-1",
+    });
+    expect(retry.attack.homing).toBeUndefined();
+    expect(retry.homing).toMatchObject({
+      attemptsRemaining: 1,
+      nextTurnKey: "3:hero-1",
+    });
+    expect(retry.homing?.uses.map(({ use }) => use.targetId)).toEqual([
+      "villain-1",
+    ]);
+    expect(retry.encounter.actionsByParticipant["hero-1"].free).toBe(1);
     expect(() =>
-      executePowerMultiattack(
-        createStartedEncounter(),
-        request({ power: homingPower }),
-        roller,
+      executeHomingMultiTargetPowerAttack(
+        retry.encounter,
+        retry.homing as PowerHomingMultiTargetAttackRequest,
+        "villain-1",
+        () => 20,
       ),
-    ).toThrow("does not support homing");
-    expect(roller).not.toHaveBeenCalled();
+    ).toThrow("homing retry turn key does not match encounter turn");
+  });
+
+  it("keeps a selected target after an ordinary miss and spends one attempt", () => {
+    const initial = executePowerMultiattack(
+      createStartedEncounter(),
+      request({ power: homingPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20),
+    );
+    const retry = executeHomingMultiTargetPowerAttack(
+      advanceToHeroTurn(initial.encounter),
+      initial.homing as PowerHomingMultiTargetAttackRequest,
+      "villain-1",
+      () => 1,
+    );
+
+    expect(retry.attack.execution.resolution.outcome).toBe("miss");
+    expect(retry.homing).toMatchObject({ attemptsRemaining: 1 });
+    expect(retry.homing?.uses.map(({ use }) => use.targetId)).toEqual([
+      "villain-1",
+    ]);
   });
 });

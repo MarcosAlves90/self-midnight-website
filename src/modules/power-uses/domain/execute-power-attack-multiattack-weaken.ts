@@ -38,6 +38,7 @@ import {
 } from "./secondary-effect-schedule";
 
 const PROGRESSIVE_MODIFIER_ID = "progressiva";
+const HOMING_MODIFIER_ID = "teleguiado";
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
 export interface PowerMultiattackWeakenTarget extends PowerMultiattackTarget {
@@ -191,6 +192,11 @@ function validateRequest(
         ? {}
         : { recoveryPolicy: target.recoveryPolicy }),
     });
+  }
+  if (
+    hasPowerModifier(request.power, request.rule.effectId, HOMING_MODIFIER_ID)
+  ) {
+    throw new Error("multiattack weaken does not support homing composition");
   }
 }
 
