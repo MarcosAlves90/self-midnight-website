@@ -412,6 +412,59 @@ describe("power attack use", () => {
     expect(session).toEqual(before);
   });
 
+  it("projects the attacker's weakened Fighting into the common attack check", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        id: "weak-lut-1",
+        participantId: "hero-1",
+        traitId: "LUT",
+        points: 2,
+        maximum: 5,
+      },
+    }).state;
+    const before = structuredClone(session);
+
+    const result = executePowerAttack(
+      createStartedEncounter(),
+      useRequest({ modifiers: [] }),
+      () => 15,
+      session,
+    );
+
+    expect(result.execution.resolution.check.request.modifiers).toContainEqual({
+      label: "Luta enfraquecida",
+      value: -2,
+    });
+    expect(session).toEqual(before);
+  });
+
+  it("projects the attacker's weakened Dexterity into ranged attack checks", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        id: "weak-des-1",
+        participantId: "hero-1",
+        traitId: "DES",
+        points: 3,
+        maximum: 5,
+      },
+    }).state;
+    const before = structuredClone(session);
+
+    const result = executePowerAttack(
+      createStartedEncounter(),
+      homingRequest({ modifiers: [] }),
+      () => 15,
+      session,
+    );
+
+    expect(result.execution.resolution.check.request.modifiers).toEqual([
+      { label: "Destreza enfraquecida", value: -3 },
+    ]);
+    expect(session).toEqual(before);
+  });
+
   it("projects the explicit Fighting condition scope into a power attack", () => {
     const session = applySessionEvent(createSessionState(), {
       type: "apply-condition",

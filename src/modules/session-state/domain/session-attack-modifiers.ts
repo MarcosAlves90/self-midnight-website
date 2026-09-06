@@ -4,6 +4,7 @@ import type {
 } from "../../check-resolution/domain/types";
 import { isProneCondition } from "./condition-implications";
 import { collectSessionConditionModifiers } from "./session-condition-modifiers";
+import { getWeakenedTraitPoints } from "./session-state";
 import type { SessionState } from "./types";
 
 export type SessionAttackRange = "close" | "ranged" | "other";
@@ -30,6 +31,22 @@ const PRONE_TARGET_RANGED_MODIFIER: CheckModifier = {
   value: -5,
 };
 
+const ATTACK_ABILITY_BY_RANGE = {
+  close: { id: "LUT", label: "Luta" },
+  ranged: { id: "DES", label: "Destreza" },
+} as const;
+
+type AttackAbility =
+  (typeof ATTACK_ABILITY_BY_RANGE)[keyof typeof ATTACK_ABILITY_BY_RANGE];
+
+function getAttackAbility(
+  range: SessionAttackRange,
+): AttackAbility | undefined {
+  if (range === "close") return ATTACK_ABILITY_BY_RANGE.close;
+  if (range === "ranged") return ATTACK_ABILITY_BY_RANGE.ranged;
+  return undefined;
+}
+
 function hasProneCondition(
   session: SessionState,
   participantId: string,
@@ -39,6 +56,23 @@ function hasProneCondition(
       isProneCondition(condition.conditionId),
     ) ?? false
   );
+}
+
+export function collectSessionAttackAbilityModifiers(
+  session: SessionState,
+  request: SessionAttackModifierRequest,
+): readonly CheckModifier[] {
+  const ability = getAttackAbility(request.range);
+  if (ability === undefined) return [];
+
+  const weakened = getWeakenedTraitPoints(
+    session,
+    request.attackerId,
+    ability.id,
+  );
+  return weakened === 0
+    ? []
+    : [{ label: `${ability.label} enfraquecida`, value: -weakened }];
 }
 
 export function collectSessionAttackConditionModifiers(
@@ -68,5 +102,15 @@ export function collectSessionAttackConditionModifiers(
   return [
     ...attackerConditionModifiers,
     ...(targetIsProne ? [{ ...PRONE_TARGET_RANGED_MODIFIER }] : []),
+  ];
+}
+
+export function collectSessionAttackModifiers(
+  session: SessionState,
+  request: SessionAttackModifierRequest,
+): readonly CheckModifier[] {
+  return [
+    ...collectSessionAttackAbilityModifiers(session, request),
+    ...collectSessionAttackConditionModifiers(session, request),
   ];
 }

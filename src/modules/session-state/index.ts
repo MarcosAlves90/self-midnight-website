@@ -63,7 +63,11 @@ export {
   isVulnerableCondition,
 } from "./domain/condition-implications";
 export { collectSessionConditionModifiers } from "./domain/session-condition-modifiers";
-export { collectSessionAttackConditionModifiers } from "./domain/session-attack-modifiers";
+export {
+  collectSessionAttackAbilityModifiers,
+  collectSessionAttackConditionModifiers,
+  collectSessionAttackModifiers,
+} from "./domain/session-attack-modifiers";
 export { getSessionMovementRestriction } from "./domain/session-movement-restriction";
 export {
   isAsleepCondition,

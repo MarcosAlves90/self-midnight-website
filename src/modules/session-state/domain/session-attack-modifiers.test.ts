@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { ConditionInstance } from "./types";
 import { applySessionEvent, createSessionState } from "./session-state";
 import {
+  collectSessionAttackAbilityModifiers,
   collectSessionAttackConditionModifiers,
+  collectSessionAttackModifiers,
   type SessionAttackModifierRequest,
 } from "./session-attack-modifiers";
 
@@ -52,6 +54,25 @@ function applyCondition(
   }).state;
 }
 
+function applyWeakened(
+  state: ReturnType<typeof createSessionState>,
+  id: string,
+  participantId: string,
+  traitId: string,
+  points: number,
+): ReturnType<typeof createSessionState> {
+  return applySessionEvent(state, {
+    type: "apply-weakened-trait",
+    weakenedTrait: {
+      id,
+      participantId,
+      traitId,
+      points,
+      maximum: 5,
+    },
+  }).state;
+}
+
 function request(
   overrides: Partial<SessionAttackModifierRequest> = {},
 ): SessionAttackModifierRequest {
@@ -64,6 +85,98 @@ function request(
 }
 
 describe("session prone attack modifiers", () => {
+  it("projects weakened Fighting into close attack checks", () => {
+    const session = applyWeakened(
+      createSessionState(),
+      "weak-lut-1",
+      "hero-1",
+      "LUT",
+      2,
+    );
+
+    expect(
+      collectSessionAttackAbilityModifiers(
+        session,
+        request({ range: "close" }),
+      ),
+    ).toEqual([{ label: "Luta enfraquecida", value: -2 }]);
+  });
+
+  it("projects weakened Dexterity into ranged attack checks", () => {
+    const session = applyWeakened(
+      createSessionState(),
+      "weak-des-1",
+      "hero-1",
+      "DES",
+      3,
+    );
+
+    expect(
+      collectSessionAttackAbilityModifiers(
+        session,
+        request({ range: "ranged" }),
+      ),
+    ).toEqual([{ label: "Destreza enfraquecida", value: -3 }]);
+  });
+
+  it("keeps weakened attack abilities isolated by participant and range", () => {
+    let session = createSessionState();
+    session = applyWeakened(session, "weak-lut-1", "hero-1", "LUT", 2);
+    session = applyWeakened(session, "weak-lut-2", "hero-1", "LUT", 1);
+    session = applyWeakened(
+      session,
+      "weak-lut-villain-1",
+      "villain-1",
+      "LUT",
+      4,
+    );
+    session = applyWeakened(session, "weak-des-1", "hero-1", "DES", 3);
+    const before = structuredClone(session);
+
+    expect(
+      collectSessionAttackAbilityModifiers(
+        session,
+        request({ range: "close" }),
+      ),
+    ).toEqual([{ label: "Luta enfraquecida", value: -3 }]);
+    expect(
+      collectSessionAttackAbilityModifiers(
+        session,
+        request({ range: "ranged" }),
+      ),
+    ).toEqual([{ label: "Destreza enfraquecida", value: -3 }]);
+    expect(
+      collectSessionAttackAbilityModifiers(
+        session,
+        request({ range: "other" }),
+      ),
+    ).toEqual([]);
+    expect(session).toEqual(before);
+  });
+
+  it("prepends ability loss while preserving condition and prone ordering", () => {
+    let session = applyWeakened(
+      createSessionState(),
+      "weak-lut-1",
+      "hero-1",
+      "LUT",
+      2,
+    );
+    session = applyCondition(
+      session,
+      "hero-1",
+      "attack-impaired",
+      "Attack Impaired",
+    );
+    session = applyCondition(session, "villain-1", "prone", "Prone");
+
+    expect(collectSessionAttackModifiers(session, request())).toEqual([
+      { label: "Luta enfraquecida", value: -2 },
+      { label: "Attack Impaired", value: -2 },
+      { label: "Alvo caído: ataque corpo a corpo", value: 5 },
+    ]);
+  });
+
   it("penalizes a prone attacker and benefits a close attacker against a prone target", () => {
     expect(
       collectSessionAttackConditionModifiers(proneSession(), request()),

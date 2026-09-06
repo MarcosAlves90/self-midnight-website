@@ -27,7 +27,7 @@ import {
 } from "../../powers";
 import type { CheckModifier } from "../../check-resolution";
 import {
-  collectSessionAttackConditionModifiers,
+  collectSessionAttackModifiers,
   type SessionAttackRange,
   type SessionState,
 } from "../../session-state";
@@ -289,7 +289,7 @@ export function executePowerAttack(
   const sessionModifiers =
     session === undefined
       ? []
-      : collectSessionAttackConditionModifiers(session, {
+      : collectSessionAttackModifiers(session, {
           attackerId: request.actorId,
           targetId: request.targetId,
           range: getSessionAttackRange(effect.range),

@@ -7,6 +7,8 @@ import {
   ATTACK_DISABLED_CONDITION_IDS,
   ATTACK_IMPAIRED_CONDITION_IDS,
   applySessionEvent,
+  collectSessionAttackAbilityModifiers,
+  collectSessionAttackModifiers,
   collectSessionConditionModifiers,
   collectTemporaryModifiers,
   createSessionState,
@@ -139,6 +141,8 @@ describe("session state public barrel", () => {
     expect(isAttackImpairedCondition).toBeTypeOf("function");
     expect(isAttackImpairedCondition("attack-impaired")).toBe(true);
     expect(collectSessionConditionModifiers).toBeTypeOf("function");
+    expect(collectSessionAttackAbilityModifiers).toBeTypeOf("function");
+    expect(collectSessionAttackModifiers).toBeTypeOf("function");
   });
 
   it("exposes the Fighting and Perception condition scopes", () => {
