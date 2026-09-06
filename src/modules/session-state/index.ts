@@ -33,6 +33,20 @@ export {
 } from "./domain/session-debilitated-ability";
 export { clampSessionWeakenLoss } from "./domain/session-weaken-limit";
 export {
+  appendSessionEventRecord,
+  classifySessionEventRecordWrite,
+  createSessionEventJournal,
+  parseSessionEventJournal,
+  replaySessionEventJournal,
+  serializeSessionEventJournal,
+  SESSION_EVENT_JOURNAL_VERSION,
+} from "./domain/session-event-journal";
+export type {
+  SessionEventJournal,
+  SessionEventRecord,
+  SessionEventWriteDecision,
+} from "./domain/session-event-journal";
+export {
   ATTACK_DISABLED_CONDITION_IDS,
   ATTACK_IMPAIRED_CONDITION_IDS,
   BOUND_CONDITION_IDS,
