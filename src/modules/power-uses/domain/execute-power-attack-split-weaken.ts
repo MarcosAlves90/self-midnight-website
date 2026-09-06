@@ -21,6 +21,10 @@ import {
   type PowerAttackWithWeakenStatus,
   type PowerWeakenAttackContext,
 } from "./execute-power-attack-weaken";
+import {
+  createProgressivePowerWeakenScheduleForEncounter,
+  type ProgressivePowerWeakenSchedule,
+} from "./progressive-weaken-schedule";
 import type { SecondaryWeakenRequest } from "./execute-secondary-power-attack-weaken";
 import { hasPowerModifier } from "./power-object-target";
 import {
@@ -58,6 +62,7 @@ export interface PowerSplitWeakenTargetResult {
   lostPoints: number;
   status: PowerAttackWithWeakenStatus;
   secondaryEffect?: SecondaryWeakenRequest;
+  progressiveWeakenSchedule?: ProgressivePowerWeakenSchedule;
   events: readonly SessionEvent[];
 }
 
@@ -71,6 +76,7 @@ export interface PowerSplitWeakenResult {
   secondaryEffectSchedules: readonly (SecondaryEffectSchedule & {
     kind: "weaken";
   })[];
+  progressiveWeakenSchedules: readonly ProgressivePowerWeakenSchedule[];
   action: ReturnType<typeof executePowerSplitAttack>["action"];
 }
 
@@ -165,15 +171,6 @@ function validateRequest(
         ? {}
         : { recoveryPolicy: target.recoveryPolicy }),
     });
-  }
-  if (
-    countModifierApplications(
-      request.power.modifiers,
-      request.rule.effectId,
-      PROGRESSIVE_MODIFIER_ID,
-    ) > 0
-  ) {
-    throw new Error("split weaken does not support progressive");
   }
   if (
     countModifierApplications(
@@ -292,6 +289,7 @@ export function executePowerSplitWithWeaken(
   const secondaryEffectSchedules: (SecondaryEffectSchedule & {
     kind: "weaken";
   })[] = [];
+  const progressiveWeakenSchedules: ProgressivePowerWeakenSchedule[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of split.attacks.entries()) {
@@ -324,6 +322,32 @@ export function executePowerSplitWithWeaken(
     });
     currentSession = resolution.session;
     events.push(...resolution.events);
+    const progressiveWeakenSchedule =
+      resolution.status === "weakened" &&
+      resolution.weakenedTrait?.progressive === true &&
+      hasPowerModifier(
+        request.power,
+        request.rule.effectId,
+        PROGRESSIVE_MODIFIER_ID,
+      )
+        ? createProgressivePowerWeakenScheduleForEncounter(
+            {
+              power: { ...request.power, rank: attack.rank },
+              actorId: request.actorId,
+              targetId: target.targetId,
+              effectId: request.rule.effectId,
+              traitId: target.traitId,
+              resistanceModifiers: target.resistanceModifiers,
+              ...(target.targetIsInsubstantial === undefined
+                ? {}
+                : { targetIsInsubstantial: target.targetIsInsubstantial }),
+            },
+            split.encounter,
+          )
+        : undefined;
+    if (progressiveWeakenSchedule !== undefined) {
+      progressiveWeakenSchedules.push(progressiveWeakenSchedule);
+    }
     targetResults.push({
       targetId: attack.targetId,
       rank: attack.rank,
@@ -333,6 +357,9 @@ export function executePowerSplitWithWeaken(
       lostPoints: resolution.lostPoints,
       status: resolution.status,
       ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
+      ...(progressiveWeakenSchedule === undefined
+        ? {}
+        : { progressiveWeakenSchedule }),
       events: resolution.events,
     });
   }
@@ -345,6 +372,7 @@ export function executePowerSplitWithWeaken(
     events,
     secondaryWeakens,
     secondaryEffectSchedules,
+    progressiveWeakenSchedules,
     action: split.action,
   };
 }

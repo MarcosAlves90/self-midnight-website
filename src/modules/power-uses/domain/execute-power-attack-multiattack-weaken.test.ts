@@ -63,6 +63,18 @@ const secondaryPower: Power = {
   ],
 };
 
+const progressiveModifier: ModifierInstance = {
+  id: "progressive-1",
+  modifierId: "progressiva",
+  modifier: {
+    id: "progressiva",
+    name: "Progressiva",
+    type: "extra",
+    costPerRank: 2,
+    description: "Aumenta a perda com manutenção.",
+  },
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   for (const participant of [
@@ -185,6 +197,43 @@ describe("executePowerMultiattackWithWeaken", () => {
       actionType: "standard",
     });
     expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+  });
+
+  it("schedules Progressive Weaken independently for every weakened hit", () => {
+    const progressivePower: Power = {
+      ...power,
+      id: "multiattack-weaken-progressive-power-1",
+      modifiers: [...power.modifiers, progressiveModifier],
+    };
+
+    const result = executePowerMultiattackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({ power: progressivePower }),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(result.attacks.map((entry) => entry.status)).toEqual([
+      "weakened",
+      "weakened",
+    ]);
+    expect(result.progressiveWeakenSchedules).toHaveLength(2);
+    expect(
+      result.progressiveWeakenSchedules.map(
+        (schedule) => schedule.request.targetId,
+      ),
+    ).toEqual(["villain-1", "villain-2"]);
+    expect(
+      result.progressiveWeakenSchedules.map((schedule) => schedule.dueTurnKey),
+    ).toEqual(["1:villain-1", "1:villain-2"]);
+    expect(
+      result.attacks.map((entry) => entry.progressiveWeakenSchedule),
+    ).toEqual(result.progressiveWeakenSchedules);
   });
 
   it("propagates each target recovery policy to its weakened trait", () => {
@@ -357,12 +406,6 @@ describe("executePowerMultiattackWithWeaken", () => {
   });
 
   it.each([
-    [
-      "progressive",
-      "progressiva",
-      "Progressive",
-      "multiattack weaken does not support progressive",
-    ],
     [
       "concentration",
       "concentracao-enfraquecer",

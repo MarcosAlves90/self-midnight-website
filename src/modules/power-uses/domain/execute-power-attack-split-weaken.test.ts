@@ -163,6 +163,46 @@ describe("executePowerSplitWithWeaken", () => {
     expect(roller).toHaveBeenCalledTimes(4);
   });
 
+  it("schedules Progressive Weaken at each target's allocated rank", () => {
+    const progressivePower: Power = {
+      ...power,
+      id: "split-weaken-progressive-power-1",
+      modifiers: [splitModifier, progressiveModifier],
+    };
+
+    const result = executePowerSplitWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({ power: progressivePower }),
+      vi
+        .fn()
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(result.attacks.map((entry) => entry.status)).toEqual([
+      "weakened",
+      "weakened",
+    ]);
+    expect(result.progressiveWeakenSchedules).toHaveLength(2);
+    expect(
+      result.progressiveWeakenSchedules.map(
+        (schedule) => schedule.request.targetId,
+      ),
+    ).toEqual(["villain-1", "villain-2"]);
+    expect(
+      result.progressiveWeakenSchedules.map(
+        (schedule) => schedule.request.power.rank,
+      ),
+    ).toEqual([2, 3]);
+    expect(
+      result.attacks.map((entry) => entry.progressiveWeakenSchedule),
+    ).toEqual(result.progressiveWeakenSchedules);
+    expect(result.request.power.rank).toBe(5);
+  });
+
   it("keeps a miss free of resistance while later targets continue", () => {
     const roller = vi
       .fn()
@@ -256,7 +296,6 @@ describe("executePowerSplitWithWeaken", () => {
   });
 
   it.each([
-    ["Progressive", progressiveModifier, "does not support progressive"],
     ["Concentration", concentrationModifier, "does not support concentration"],
   ] as Array<[string, ModifierInstance, string]>)(
     "rejects %s before rolling",

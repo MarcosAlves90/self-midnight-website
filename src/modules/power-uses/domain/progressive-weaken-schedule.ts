@@ -1,3 +1,4 @@
+import type { EncounterState } from "../../encounter-state";
 import type { ProgressivePowerWeakenRequest } from "./execute-power-attack-weaken";
 
 export interface ProgressivePowerWeakenSchedule {
@@ -139,6 +140,26 @@ function getScheduleOccurrenceIdentity(
   );
 }
 
+export function getNextProgressiveWeakenDueTurnKey(
+  encounter: EncounterState,
+  targetId: string,
+): string {
+  const activeParticipantId = encounter.activeParticipantId;
+  if (activeParticipantId === null) {
+    throw new Error(
+      "progressive weaken schedule requires an active encounter participant",
+    );
+  }
+  const targetIndex = encounter.initiativeOrder.indexOf(targetId);
+  const activeIndex = encounter.initiativeOrder.indexOf(activeParticipantId);
+  if (targetIndex === -1 || activeIndex === -1) {
+    throw new Error("progressive weaken schedule target must be in initiative");
+  }
+  const round =
+    targetIndex >= activeIndex ? encounter.round : encounter.round + 1;
+  return `${round}:${targetId}`;
+}
+
 export function createProgressivePowerWeakenSchedule(
   request: ProgressivePowerWeakenRequest,
   initialTurnKey: string,
@@ -165,6 +186,18 @@ export function createProgressivePowerWeakenSchedule(
     dueTurnKey,
     request,
   };
+}
+
+export function createProgressivePowerWeakenScheduleForEncounter(
+  request: ProgressivePowerWeakenRequest,
+  encounter: EncounterState,
+): ProgressivePowerWeakenSchedule {
+  const initialTurnKey = `${encounter.round}:${request.actorId}`;
+  return createProgressivePowerWeakenSchedule(
+    request,
+    initialTurnKey,
+    getNextProgressiveWeakenDueTurnKey(encounter, request.targetId),
+  );
 }
 
 export function createProgressivePowerWeakenScheduleForNextTurn(

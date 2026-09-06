@@ -19,11 +19,11 @@ import {
   type PowerAttackUseResult,
 } from "./execute-power-attack";
 import type { ProgressiveSimultaneousPowerWeakenRequest } from "./execute-progressive-simultaneous-weaken";
-import { getNextProgressiveWeakenDueTurnKey } from "./execute-power-attack-weaken";
 import {
   createProgressiveSimultaneousWeakenSchedule,
   type ProgressiveSimultaneousWeakenSchedule,
 } from "./progressive-simultaneous-weaken-schedule";
+import { getNextProgressiveWeakenDueTurnKey } from "./progressive-weaken-schedule";
 import {
   assertPowerTargetCanBeUsedOnObject,
   hasPowerModifier,

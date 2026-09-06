@@ -207,8 +207,10 @@ export type {
 export {
   consumeProgressivePowerWeakenSchedules,
   createProgressivePowerWeakenSchedule,
+  createProgressivePowerWeakenScheduleForEncounter,
   createProgressivePowerWeakenScheduleForNextTurn,
   enqueueProgressivePowerWeakenSchedules,
+  getNextProgressiveWeakenDueTurnKey,
   validateProgressivePowerWeakenSchedule,
   validateProgressivePowerWeakenScheduleState,
 } from "./domain/progressive-weaken-schedule";
