@@ -483,6 +483,12 @@ function validateWeakenedTrait(weakenedTrait: WeakenedTrait): void {
   ) {
     throw new Error("weakened trait fields must be own properties");
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(weakenedTrait, "recoveryPolicy") &&
+    "recoveryPolicy" in weakenedTrait
+  ) {
+    throw new Error("weakened trait fields must be own properties");
+  }
   assertNonEmpty(weakenedTrait.id, "weakened trait id must not be empty");
   assertNonEmpty(
     weakenedTrait.participantId,
@@ -525,6 +531,13 @@ function validateWeakenedTrait(weakenedTrait: WeakenedTrait): void {
     typeof weakenedTrait.concentration !== "boolean"
   ) {
     throw new Error("weakened trait concentration must be a boolean");
+  }
+  if (
+    weakenedTrait.recoveryPolicy !== undefined &&
+    weakenedTrait.recoveryPolicy !== "automatic" &&
+    weakenedTrait.recoveryPolicy !== "manual"
+  ) {
+    throw new Error("weakened trait recovery policy is invalid");
   }
 }
 
@@ -779,6 +792,7 @@ function recoverWeakenedTraitList(
   return weakenedTraits.flatMap((weakenedTrait) => {
     const cloned = cloneWeakenedTrait(weakenedTrait);
     if (cloned.participantId !== endedParticipantId) return [cloned];
+    if (cloned.recoveryPolicy === "manual") return [cloned];
     if (cloned.progressive) return [cloned];
     const normalizedTraitId =
       getAbilityIdFromTraitId(cloned.traitId) ??

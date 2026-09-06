@@ -6,6 +6,7 @@ import {
   createSessionState,
   getWeakenedTraitPoints,
 } from "./session-state";
+import type { WeakenedTrait } from "./types";
 
 const weakenedTrait = {
   id: "power:power-1:effect:enfraquecer:trait:forca",
@@ -41,6 +42,115 @@ describe("weakened trait session state", () => {
     expect(result.participants["hero-1"].weakenedTraits).toEqual([
       weakenedTrait,
     ]);
+  });
+
+  it("does not automatically recover a manual weakened trait on an object", () => {
+    let state = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "object-1",
+      kind: "object",
+    }).state;
+    const manualTrait: WeakenedTrait = {
+      ...weakenedTrait,
+      id: "object-toughness-1",
+      participantId: "object-1",
+      traitId: "toughness",
+      recoveryPolicy: "manual",
+      points: 3,
+    };
+    state = applySessionEvent(state, {
+      type: "apply-weakened-trait",
+      weakenedTrait: manualTrait,
+    }).state;
+
+    const result = advanceSessionTurnDurations(state, "object-1");
+
+    expect(result.participants["object-1"].weakenedTraits).toEqual([
+      manualTrait,
+    ]);
+  });
+
+  it("keeps automatic recovery available for another trait on the same object", () => {
+    let state = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "object-1",
+      kind: "object",
+    }).state;
+    const manualTrait: WeakenedTrait = {
+      ...weakenedTrait,
+      id: "object-toughness-1",
+      participantId: "object-1",
+      traitId: "toughness",
+      recoveryPolicy: "manual",
+      points: 3,
+    };
+    const automaticTrait: WeakenedTrait = {
+      ...weakenedTrait,
+      id: "object-other-trait-1",
+      participantId: "object-1",
+      traitId: "other-trait",
+      recoveryPolicy: "automatic",
+      points: 3,
+    };
+    state = applySessionEvent(state, {
+      type: "apply-weakened-trait",
+      weakenedTrait: manualTrait,
+    }).state;
+    state = applySessionEvent(state, {
+      type: "apply-weakened-trait",
+      weakenedTrait: automaticTrait,
+    }).state;
+
+    const result = advanceSessionTurnDurations(state, "object-1");
+
+    expect(result.participants["object-1"].weakenedTraits).toEqual([
+      manualTrait,
+      { ...automaticTrait, points: 2 },
+    ]);
+  });
+
+  it("applies a manual recovery policy independently of participant kind", () => {
+    const manualTrait: WeakenedTrait = {
+      ...weakenedTrait,
+      recoveryPolicy: "manual",
+      points: 3,
+    };
+    const state = applySessionEvent(createSessionState(), {
+      type: "apply-weakened-trait",
+      weakenedTrait: manualTrait,
+    }).state;
+
+    const result = advanceSessionTurnDurations(state, "hero-1");
+
+    expect(result.participants["hero-1"].weakenedTraits).toEqual([manualTrait]);
+  });
+
+  it("rejects an unknown weakened-trait recovery policy", () => {
+    const invalidTrait = {
+      ...weakenedTrait,
+      recoveryPolicy: "repair",
+    } as never;
+
+    expect(() =>
+      applySessionEvent(createSessionState(), {
+        type: "apply-weakened-trait",
+        weakenedTrait: invalidTrait,
+      }),
+    ).toThrow("weakened trait recovery policy is invalid");
+  });
+
+  it("rejects an inherited weakened-trait recovery policy", () => {
+    const inheritedTrait = Object.assign(
+      Object.create({ recoveryPolicy: "manual" }),
+      weakenedTrait,
+    ) as never;
+
+    expect(() =>
+      applySessionEvent(createSessionState(), {
+        type: "apply-weakened-trait",
+        weakenedTrait: inheritedTrait,
+      }),
+    ).toThrow("weakened trait fields must be own properties");
   });
 
   it("removes a ledger entry after its last lost point returns", () => {

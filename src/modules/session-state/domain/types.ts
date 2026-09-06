@@ -78,6 +78,8 @@ export interface TemporaryModifier {
   duration?: ConditionDuration;
 }
 
+export type WeakenedTraitRecoveryPolicy = "automatic" | "manual";
+
 export interface WeakenedTrait {
   id: string;
   participantId: string;
@@ -89,6 +91,7 @@ export interface WeakenedTrait {
   incurable?: boolean;
   progressive?: boolean;
   concentration?: boolean;
+  recoveryPolicy?: WeakenedTraitRecoveryPolicy;
 }
 
 export interface SessionCheckModifierConsumption {
