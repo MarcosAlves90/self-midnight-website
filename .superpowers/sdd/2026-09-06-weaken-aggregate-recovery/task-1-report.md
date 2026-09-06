@@ -55,4 +55,9 @@ Verifications in this round:
 - `npm run lint`: exit code 0, same 4 legacy warnings; 0 errors.
 - `git diff --check`: passed.
 
-Round 1 commit: `dc3d64711fbf0eb3c24bbf5276a72b3c23db55c4` (`test(session-state): cover weaken recovery immutability`).
+Round 1 commit: `dc56a3edfb2e358715ad07967cfac336038c60c7` (`test(session-state): cover weaken recovery immutability`).
+
+Controller follow-up: the two SDD documents were formatted with
+`npx prettier --write` after the initial report, and the PDF rule was
+reopened directly from the extracted English primary source. The remaining
+lint warnings are pre-existing legacy warnings.
