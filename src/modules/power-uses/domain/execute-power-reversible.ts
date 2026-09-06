@@ -13,7 +13,10 @@ import {
   type Power,
   type PowerEffectProfile,
 } from "../../powers";
-import { hasPowerModifier } from "./power-object-target";
+import {
+  assertPowerTargetCanBeUsedOnObject,
+  hasPowerModifier,
+} from "./power-object-target";
 
 const REVERSIBLE_MODIFIER_ID = "reversivel";
 
@@ -150,6 +153,14 @@ export function executePowerReversible(
   if (!hasParticipant(session, request.targetId)) {
     throw new Error("power reversible target must be a session participant");
   }
+  assertPowerTargetCanBeUsedOnObject(
+    session,
+    request.power,
+    request.rule.effectId,
+    request.targetId,
+    "power reversible requires afeta-objetos for object target",
+    "power reversible affects only objects",
+  );
 
   const tracked = getTrackedConsequences(
     session,

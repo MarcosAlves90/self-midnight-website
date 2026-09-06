@@ -17,6 +17,7 @@ import {
   type WeakenedTrait,
 } from "../../session-state";
 import type { PowerCureRule } from "./execute-power-cure";
+import { assertPowerTargetCanBeUsedOnObject } from "./power-object-target";
 
 const CURE_EFFECT_ID = "cura";
 const RESTORATIVE_MODIFIER_ID = "restaurativo";
@@ -159,6 +160,14 @@ export function executePowerCureRestorative(
       "power cure restorative target must be a session participant",
     );
   }
+  assertPowerTargetCanBeUsedOnObject(
+    session,
+    request.power,
+    request.rule.effectId,
+    request.targetId,
+    "power cure restorative requires afeta-objetos for object target",
+    "power cure restorative affects only objects",
+  );
 
   const weakenedTrait = session.participants[
     request.targetId

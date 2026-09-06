@@ -43,6 +43,19 @@ const persistent: ModifierInstance = {
   },
 };
 
+const affectsOnlyObjects: ModifierInstance = {
+  id: "modifier-affects-only-objects-1",
+  modifierId: "afeta-apenas-objetos",
+  modifier: {
+    id: "afeta-apenas-objetos",
+    name: "Afeta Apenas Objetos",
+    type: "falha",
+    costPerRank: 0,
+    appliesTo: ["cura"],
+    description: "Restringe a Cura a objetos.",
+  },
+};
+
 const restorativePower: Power = {
   id: "power-restorative-1",
   name: "Cura Restauradora",
@@ -115,8 +128,30 @@ function sessionWithoutWeakenedTrait(): SessionState {
   }).state;
 }
 
+function sessionWithObjectWeakenedTrait(points = 2): SessionState {
+  let session = sessionWithWeakenedTrait();
+  session = applySessionEvent(session, {
+    type: "register-participant",
+    participantId: "object-1",
+    kind: "object",
+  }).state;
+  return applySessionEvent(session, {
+    type: "apply-weakened-trait",
+    weakenedTrait: {
+      id: "weakened-toughness-object-1",
+      participantId: "object-1",
+      traitId: "toughness",
+      points,
+      maximum: 5,
+      source: "power:power-weaken-1:effect:enfraquecer",
+      recoveryPolicy: "manual",
+    },
+  }).state;
+}
+
 function request(
   power: Power = restorativePower,
+  overrides: Partial<PowerCureRestorativeUseRequest> = {},
 ): PowerCureRestorativeUseRequest {
   return {
     power,
@@ -124,6 +159,7 @@ function request(
     targetId: "hero-2",
     traitId: "forca",
     rule: { effectId: "cura", actionType: "standard" },
+    ...overrides,
   };
 }
 
@@ -249,5 +285,57 @@ describe("executePowerCureRestorative", () => {
         request(),
       ),
     ).toThrow("descriptors do not match");
+  });
+
+  it("rejects an object before restoring it without Affects Objects", () => {
+    const encounter = startedEncounter();
+    const session = sessionWithObjectWeakenedTrait();
+
+    expect(() =>
+      executePowerCureRestorative(
+        encounter,
+        session,
+        request(restorativePower, {
+          targetId: "object-1",
+          traitId: "toughness",
+        }),
+      ),
+    ).toThrow(
+      "power cure restorative requires afeta-objetos for object target",
+    );
+    expect(encounter.actionsByParticipant["hero-1"].standard).toBe(1);
+    expect(session.participants["object-1"].weakenedTraits).toHaveLength(1);
+  });
+
+  it("restores an object explicitly when the power affects only objects", () => {
+    const power = {
+      ...restorativePower,
+      modifiers: [restorative, affectsOnlyObjects],
+    };
+    const result = executePowerCureRestorative(
+      startedEncounter(),
+      sessionWithObjectWeakenedTrait(),
+      request(power, { targetId: "object-1", traitId: "toughness" }),
+    );
+
+    expect(result.restoredPoints).toBe(2);
+    expect(result.weakenedTrait).toBeNull();
+  });
+
+  it("rejects a character when the power affects only objects", () => {
+    const encounter = startedEncounter();
+    const power = {
+      ...restorativePower,
+      modifiers: [restorative, affectsOnlyObjects],
+    };
+
+    expect(() =>
+      executePowerCureRestorative(
+        encounter,
+        sessionWithWeakenedTrait(),
+        request(power),
+      ),
+    ).toThrow("power cure restorative affects only objects");
+    expect(encounter.actionsByParticipant["hero-1"].standard).toBe(1);
   });
 });

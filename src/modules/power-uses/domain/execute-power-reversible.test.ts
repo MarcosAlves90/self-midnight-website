@@ -30,6 +30,19 @@ const reversible: ModifierInstance = {
   },
 };
 
+const affectsOnlyObjects: ModifierInstance = {
+  id: "affects-only-objects-1",
+  modifierId: "afeta-apenas-objetos",
+  modifier: {
+    id: "afeta-apenas-objetos",
+    name: "Afeta Apenas Objetos",
+    type: "falha",
+    costPerRank: 0,
+    appliesTo: ["aflicao"],
+    description: "Restringe o efeito a objetos.",
+  },
+};
+
 const power: Power = {
   id: "reversible-power",
   name: "Laço reversível",
@@ -133,6 +146,30 @@ function sessionWithTrackedConsequences(): SessionState {
   }).state;
 }
 
+function sessionWithObjectTrackedConsequence(): SessionState {
+  let session = applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+  }).state;
+  session = applySessionEvent(session, {
+    type: "register-participant",
+    participantId: "object-1",
+    kind: "object",
+  }).state;
+  return applySessionEvent(session, {
+    type: "apply-condition",
+    condition: {
+      id: "object-affliction-1",
+      participantId: "object-1",
+      conditionId: "atordoado",
+      label: "Atordoado",
+      components: ["condition"],
+      source,
+    },
+  }).state;
+}
+
 function request(
   overrides: Partial<PowerReversibleUseRequest> = {},
 ): PowerReversibleUseRequest {
@@ -226,5 +263,36 @@ describe("executePowerReversible", () => {
     expect(() =>
       executePowerReversible(startedEncounter(), noTrackedEffect, request()),
     ).toThrow("reversible target has no tracked consequence");
+  });
+
+  it("rejects an object before removing its tracked consequence without Affects Objects", () => {
+    const encounter = startedEncounter();
+    const session = sessionWithObjectTrackedConsequence();
+
+    expect(() =>
+      executePowerReversible(
+        encounter,
+        session,
+        request({ targetId: "object-1" }),
+      ),
+    ).toThrow("power reversible requires afeta-objetos for object target");
+    expect(encounter.actionsByParticipant["hero-1"].free).toBe(1);
+    expect(session.participants["object-1"].conditions).toHaveLength(1);
+  });
+
+  it("removes an object's tracked consequence when the power affects only objects", () => {
+    const result = executePowerReversible(
+      startedEncounter(),
+      sessionWithObjectTrackedConsequence(),
+      request({
+        targetId: "object-1",
+        power: { ...power, modifiers: [reversible, affectsOnlyObjects] },
+      }),
+    );
+
+    expect(result.removedConditions.map((condition) => condition.id)).toEqual([
+      "object-affliction-1",
+    ]);
+    expect(result.session.participants["object-1"].conditions).toEqual([]);
   });
 });
