@@ -139,6 +139,56 @@ describe("weakened trait session state", () => {
     expect(getWeakenedTraitPoints(result, "hero-1", "FOR")).toBe(3);
   });
 
+  it("does not let a progressive source consume recovery for the same trait", () => {
+    let state = createSessionState();
+    state = applySessionEvent(state, {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        ...weakenedTrait,
+        id: "weak-progressive",
+        points: 2,
+        progressive: true,
+      },
+    }).state;
+    state = applySessionEvent(state, {
+      type: "apply-weakened-trait",
+      weakenedTrait: { ...weakenedTrait, id: "weak-regular", points: 2 },
+    }).state;
+
+    const result = advanceSessionTurnDurations(state, "hero-1");
+
+    expect(result.participants["hero-1"].weakenedTraits).toEqual([
+      {
+        ...weakenedTrait,
+        id: "weak-progressive",
+        points: 2,
+        progressive: true,
+      },
+      { ...weakenedTrait, id: "weak-regular", points: 1 },
+    ]);
+  });
+
+  it("does not mutate the input state while recovering weakened traits", () => {
+    let state = createSessionState();
+    state = applySessionEvent(state, {
+      type: "apply-weakened-trait",
+      weakenedTrait: { ...weakenedTrait, id: "weak-1", points: 2 },
+    }).state;
+    state = applySessionEvent(state, {
+      type: "apply-weakened-trait",
+      weakenedTrait: { ...weakenedTrait, id: "weak-2", points: 3 },
+    }).state;
+    const stateBeforeRecovery = structuredClone(state);
+
+    const result = advanceSessionTurnDurations(state, "hero-1");
+
+    expect(state).toEqual(stateBeforeRecovery);
+    expect(result).not.toBe(state);
+    expect(result.participants["hero-1"].weakenedTraits).not.toBe(
+      state.participants["hero-1"].weakenedTraits,
+    );
+  });
+
   it("recovers one point independently for each distinct weakened trait", () => {
     let state = createSessionState();
     state = applySessionEvent(state, {
