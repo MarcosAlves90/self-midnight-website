@@ -30,6 +30,11 @@ import {
   enqueueProgressivePowerWeakenSchedules,
   validateProgressivePowerWeakenScheduleState,
 } from "../../power-uses/domain/progressive-weaken-schedule";
+import {
+  consumeProgressiveSimultaneousWeakenSchedules,
+  enqueueProgressiveSimultaneousWeakenSchedules,
+  validateProgressiveSimultaneousWeakenScheduleState,
+} from "../../power-uses/domain/progressive-simultaneous-weaken-schedule";
 
 const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
@@ -657,6 +662,40 @@ function validateProgressivePowerWeakenScheduleParticipants(
   }
 }
 
+function cloneProgressiveSimultaneousWeakenScheduleState(
+  schedule: EncounterState["progressiveSimultaneousWeakenSchedule"],
+):
+  | NonNullable<EncounterState["progressiveSimultaneousWeakenSchedule"]>
+  | undefined {
+  if (schedule === undefined) {
+    return undefined;
+  }
+  validateProgressiveSimultaneousWeakenScheduleState(schedule);
+  return { pending: [...schedule.pending] };
+}
+
+function validateProgressiveSimultaneousWeakenScheduleParticipants(
+  state: EncounterState,
+  schedule: NonNullable<
+    EncounterState["progressiveSimultaneousWeakenSchedule"]
+  >,
+): void {
+  for (const item of schedule.pending) {
+    const actorId = item.request.actorId;
+    const targetId = item.request.targetId;
+    if (!hasOwnParticipant(state.participants, actorId)) {
+      throw new Error(
+        "progressive simultaneous weaken schedule actor was not found",
+      );
+    }
+    if (!hasOwnParticipant(state.participants, targetId)) {
+      throw new Error(
+        "progressive simultaneous weaken schedule target was not found",
+      );
+    }
+  }
+}
+
 function cloneState(state: EncounterState): EncounterState {
   return {
     ...state,
@@ -705,6 +744,14 @@ function cloneState(state: EncounterState): EncounterState {
           progressiveWeakenSchedule: cloneProgressivePowerWeakenScheduleState(
             state.progressiveWeakenSchedule,
           ),
+        }),
+    ...(state.progressiveSimultaneousWeakenSchedule === undefined
+      ? {}
+      : {
+          progressiveSimultaneousWeakenSchedule:
+            cloneProgressiveSimultaneousWeakenScheduleState(
+              state.progressiveSimultaneousWeakenSchedule,
+            ),
         }),
   };
 }
@@ -1474,6 +1521,95 @@ export function applyEncounterEvent(
           progressiveWeakenSchedule: cloneProgressivePowerWeakenScheduleState(
             consumption.state,
           ),
+        },
+        changed: true,
+      };
+    }
+
+    case "replace-progressive-simultaneous-weaken-schedule": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before replacing a progressive simultaneous weaken schedule",
+        );
+      }
+      validateProgressiveSimultaneousWeakenScheduleState(event.schedule);
+      validateProgressiveSimultaneousWeakenScheduleParticipants(
+        state,
+        event.schedule,
+      );
+      const current = state.progressiveSimultaneousWeakenSchedule;
+      if (current?.pending === event.schedule.pending) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          progressiveSimultaneousWeakenSchedule:
+            cloneProgressiveSimultaneousWeakenScheduleState(event.schedule),
+        },
+        changed: true,
+      };
+    }
+
+    case "enqueue-progressive-simultaneous-weaken-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before enqueueing a progressive simultaneous weaken schedule",
+        );
+      }
+      if (!Array.isArray(event.schedules)) {
+        throw new Error(
+          "progressive simultaneous weaken schedules must be a list",
+        );
+      }
+      const incoming = { pending: event.schedules };
+      validateProgressiveSimultaneousWeakenScheduleState(incoming);
+      validateProgressiveSimultaneousWeakenScheduleParticipants(
+        state,
+        incoming,
+      );
+      if (event.schedules.length === 0) {
+        return { state, changed: false };
+      }
+
+      const current = state.progressiveSimultaneousWeakenSchedule ?? {
+        pending: [],
+      };
+      const next = enqueueProgressiveSimultaneousWeakenSchedules(
+        current,
+        event.schedules,
+      );
+      return {
+        state: {
+          ...state,
+          progressiveSimultaneousWeakenSchedule:
+            cloneProgressiveSimultaneousWeakenScheduleState(next),
+        },
+        changed: true,
+      };
+    }
+
+    case "consume-progressive-simultaneous-weaken-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before consuming a progressive simultaneous weaken schedule",
+        );
+      }
+      const current = state.progressiveSimultaneousWeakenSchedule ?? {
+        pending: [],
+      };
+      const consumption = consumeProgressiveSimultaneousWeakenSchedules(
+        current,
+        event.dueTurnKey,
+      );
+      if (consumption.due.length === 0) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          progressiveSimultaneousWeakenSchedule:
+            cloneProgressiveSimultaneousWeakenScheduleState(consumption.state),
         },
         changed: true,
       };

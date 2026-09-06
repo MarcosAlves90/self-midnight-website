@@ -23,6 +23,7 @@ import {
 } from "../../power-uses/domain/secondary-effect-schedule";
 import { createProgressiveAfflictionSchedule } from "../../power-uses/domain/progressive-affliction-schedule";
 import { createProgressivePowerWeakenSchedule } from "../../power-uses/domain/progressive-weaken-schedule";
+import { createProgressiveSimultaneousWeakenSchedule } from "../../power-uses/domain/progressive-simultaneous-weaken-schedule";
 import { applySessionEvent, createSessionState } from "../../session-state";
 import { advanceEncounterTurn } from "./advance-encounter-turn";
 
@@ -1228,6 +1229,85 @@ describe("advanceEncounterTurn", () => {
         (trait) => trait.progressive,
       ),
     ).toBe(false);
+  });
+
+  it("persists and requeues Progressive plus Simultaneous Weaken after a failed save", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithProgressiveSimultaneousWeaken();
+    const schedule = createProgressiveSimultaneousWeakenSchedule(
+      progressiveSimultaneousWeakenRequest(),
+      "1:bob",
+      "1:alice",
+    );
+    const roller = vi.fn(() => 10);
+
+    const result = advanceEncounterTurn(encounter, session, {
+      progressiveSimultaneousWeakenSchedules: [schedule],
+      rollProgressiveSimultaneousWeaken: roller,
+    });
+
+    expect(result.progressiveSimultaneousWeakenSaves).toHaveLength(1);
+    expect(result.progressiveSimultaneousWeakenSaves[0].status).toBe(
+      "progressed",
+    );
+    expect(result.progressiveSimultaneousWeakenSchedule.pending).toHaveLength(
+      1,
+    );
+    expect(
+      result.progressiveSimultaneousWeakenSchedule.pending[0].dueTurnKey,
+    ).toBe("2:alice");
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes Progressive plus Simultaneous Weaken after a successful save", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithProgressiveSimultaneousWeaken();
+    const schedule = createProgressiveSimultaneousWeakenSchedule(
+      progressiveSimultaneousWeakenRequest(),
+      "1:bob",
+      "1:alice",
+    );
+
+    const result = advanceEncounterTurn(encounter, session, {
+      progressiveSimultaneousWeakenSchedules: [schedule],
+      rollProgressiveSimultaneousWeaken: () => 20,
+    });
+
+    expect(result.progressiveSimultaneousWeakenSaves[0].status).toBe("ended");
+    expect(result.progressiveSimultaneousWeakenSchedule.pending).toEqual([]);
+  });
+
+  it("keeps a capped shared effect scheduled until the target resists", () => {
+    let session = createSessionState();
+    for (const traitId of ["forca", "agilidade"]) {
+      session = applySessionEvent(session, {
+        type: "apply-weakened-trait",
+        weakenedTrait: {
+          id: `power:${progressiveSimultaneousWeakenPower.id}:effect:enfraquecer:trait:${traitId}`,
+          participantId: "alice",
+          traitId,
+          points: 5,
+          maximum: 5,
+          source: `power:${progressiveSimultaneousWeakenPower.id}:effect:enfraquecer`,
+          progressive: true,
+        },
+      }).state;
+    }
+    const schedule = createProgressiveSimultaneousWeakenSchedule(
+      progressiveSimultaneousWeakenRequest(),
+      "1:bob",
+      "1:alice",
+    );
+
+    const result = advanceEncounterTurn(createStartedEncounter(), session, {
+      progressiveSimultaneousWeakenSchedules: [schedule],
+      rollProgressiveSimultaneousWeaken: () => 10,
+    });
+
+    expect(result.progressiveSimultaneousWeakenSaves[0].status).toBe("capped");
+    expect(
+      result.progressiveSimultaneousWeakenSchedule.pending[0].dueTurnKey,
+    ).toBe("2:alice");
   });
 
   it("runs normal Affliction recovery when the scheduled target ends its turn", () => {

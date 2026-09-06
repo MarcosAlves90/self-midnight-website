@@ -31,7 +31,7 @@ const effect: Effect = {
 
 function modifierInstance(
   id: string,
-  modifierId: "amplo" | "simultaneo" | "preciso-enfraquecer",
+  modifierId: "amplo" | "simultaneo" | "preciso-enfraquecer" | "progressiva",
 ): ModifierInstance {
   return {
     id,
@@ -84,6 +84,15 @@ const precisePower: Power = {
     modifierInstance("broad-1", "amplo"),
     modifierInstance("simultaneous-1", "simultaneo"),
     modifierInstance("precise-1", "preciso-enfraquecer"),
+  ],
+};
+
+const progressiveSimultaneousPower: Power = {
+  ...simultaneousPower,
+  id: "power-progressive-simultaneous-weaken-1",
+  modifiers: [
+    ...simultaneousPower.modifiers,
+    modifierInstance("progressive-1", "progressiva"),
   ],
 };
 
@@ -213,6 +222,30 @@ describe("executePowerAttackWithSimultaneousWeaken", () => {
         .map((event) => event.weakenedTrait.traitId),
     ).toEqual(["forca", "agilidade"]);
     expect(result.events).toHaveLength(2);
+  });
+
+  it("publishes one maintenance schedule after a progressive shared loss", () => {
+    const result = executePowerAttackWithSimultaneousWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      simultaneousRequest({
+        use: {
+          ...simultaneousRequest().use,
+          power: progressiveSimultaneousPower,
+        },
+      }),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
+    );
+
+    expect(result.progressiveSimultaneousWeakenSchedule).toMatchObject({
+      initialTurnKey: "1:hero-1",
+      dueTurnKey: "1:villain-1",
+      request: {
+        actorId: "hero-1",
+        targetId: "villain-1",
+        traitIds: ["forca", "agilidade"],
+      },
+    });
   });
 
   it("uses the effective half rank for every selected insubstantial trait", () => {

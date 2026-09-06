@@ -224,7 +224,7 @@ function createSecondaryEffect(
   };
 }
 
-function getNextProgressiveWeakenDueTurnKey(
+export function getNextProgressiveWeakenDueTurnKey(
   encounter: EncounterState,
   targetId: string,
 ): string {

@@ -73,6 +73,12 @@ import {
   type ProgressivePowerWeakenScheduleState,
 } from "../../power-uses/domain/progressive-weaken-schedule";
 import {
+  consumeProgressiveSimultaneousWeakenSchedules,
+  createProgressiveSimultaneousWeakenScheduleForNextTurn,
+  type ProgressiveSimultaneousWeakenSchedule,
+  type ProgressiveSimultaneousWeakenScheduleState,
+} from "../../power-uses/domain/progressive-simultaneous-weaken-schedule";
+import {
   advanceSessionTurnDurations,
   advanceSessionDurations,
   applySessionEvent,
@@ -123,6 +129,8 @@ export interface AdvanceEncounterTurnOptions {
   progressiveAfflictionSchedules?: readonly ProgressiveAfflictionSchedule[];
   progressiveWeakenSchedule?: ProgressivePowerWeakenScheduleState;
   progressiveWeakenSchedules?: readonly ProgressivePowerWeakenSchedule[];
+  progressiveSimultaneousWeakenSchedule?: ProgressiveSimultaneousWeakenScheduleState;
+  progressiveSimultaneousWeakenSchedules?: readonly ProgressiveSimultaneousWeakenSchedule[];
   homingPowerAttacks?: Readonly<
     Record<string, readonly PowerHomingAttackRequest[]>
   >;
@@ -155,6 +163,7 @@ export interface AdvanceEncounterTurnResult {
   secondaryEffectSchedule: SecondaryEffectScheduleState;
   progressiveAfflictionSchedule: ProgressiveAfflictionScheduleState;
   progressiveWeakenSchedule: ProgressivePowerWeakenScheduleState;
+  progressiveSimultaneousWeakenSchedule: ProgressiveSimultaneousWeakenScheduleState;
   homingPowerAttacks: readonly PowerAttackUseResult[];
   homingDamageResistances: readonly PowerAttackWithDamageResistanceResult[];
   homingWeakens: readonly PowerAttackWithWeakenResult[];
@@ -959,12 +968,34 @@ export function advanceEncounterTurn(
     }).state;
   }
 
+  if (
+    encounterWithSchedule.progressiveSimultaneousWeakenSchedule === undefined &&
+    options?.progressiveSimultaneousWeakenSchedule !== undefined
+  ) {
+    encounterWithSchedule = applyEncounterEvent(encounterWithSchedule, {
+      type: "replace-progressive-simultaneous-weaken-schedule",
+      schedule: options.progressiveSimultaneousWeakenSchedule,
+    }).state;
+  }
+  const newProgressiveSimultaneousWeakenSchedules =
+    options?.progressiveSimultaneousWeakenSchedules ?? [];
+  if (newProgressiveSimultaneousWeakenSchedules.length > 0) {
+    encounterWithSchedule = applyEncounterEvent(encounterWithSchedule, {
+      type: "enqueue-progressive-simultaneous-weaken-schedules",
+      schedules: newProgressiveSimultaneousWeakenSchedules,
+    }).state;
+  }
+
   const queuedSecondaryEffectSchedule =
     encounterWithSchedule.secondaryEffectSchedule ?? { pending: [] };
   const queuedProgressiveAfflictionSchedule =
     encounterWithSchedule.progressiveAfflictionSchedule ?? { pending: [] };
   const queuedProgressiveWeakenSchedule =
     encounterWithSchedule.progressiveWeakenSchedule ?? { pending: [] };
+  const queuedProgressiveSimultaneousWeakenSchedule =
+    encounterWithSchedule.progressiveSimultaneousWeakenSchedule ?? {
+      pending: [],
+    };
   const encounterTransition = applyEncounterEvent(encounterWithSchedule, {
     type: "advance-turn",
   });
@@ -1019,6 +1050,22 @@ export function advanceEncounterTurn(
     nextEncounter = applyEncounterEvent(nextEncounter, {
       type: "consume-progressive-weaken-schedules",
       dueTurnKey: progressiveWeakenTurnKey as string,
+    }).state;
+  }
+  const progressiveSimultaneousWeakenTurnKey = progressiveWeakenTurnKey;
+  const progressiveSimultaneousWeakenConsumption =
+    progressiveSimultaneousWeakenTurnKey === null
+      ? { due: [], state: queuedProgressiveSimultaneousWeakenSchedule }
+      : consumeProgressiveSimultaneousWeakenSchedules(
+          queuedProgressiveSimultaneousWeakenSchedule,
+          progressiveSimultaneousWeakenTurnKey,
+        );
+  let progressiveSimultaneousWeakenSchedule =
+    progressiveSimultaneousWeakenConsumption.state;
+  if (progressiveSimultaneousWeakenConsumption.due.length > 0) {
+    nextEncounter = applyEncounterEvent(nextEncounter, {
+      type: "consume-progressive-simultaneous-weaken-schedules",
+      dueTurnKey: progressiveSimultaneousWeakenTurnKey as string,
     }).state;
   }
   let nextSession =
@@ -1331,9 +1378,30 @@ export function advanceEncounterTurn(
 
   const progressiveSimultaneousWeakenSaves: ProgressiveSimultaneousPowerWeakenResult[] =
     [];
+  const requeuedProgressiveSimultaneousWeakenSchedules: ProgressiveSimultaneousWeakenSchedule[] =
+    [];
   if (endingParticipantId !== null) {
     const rollProgressiveSimultaneousWeaken =
       options?.rollProgressiveSimultaneousWeaken;
+    for (const scheduled of progressiveSimultaneousWeakenConsumption.due) {
+      const result = executeProgressiveSimultaneousPowerWeaken(
+        nextSession,
+        scheduled.request,
+        rollProgressiveSimultaneousWeaken === undefined
+          ? undefined
+          : () => rollProgressiveSimultaneousWeaken(scheduled.request),
+      );
+      nextSession = result.session;
+      progressiveSimultaneousWeakenSaves.push(result);
+      if (result.status !== "ended") {
+        requeuedProgressiveSimultaneousWeakenSchedules.push(
+          createProgressiveSimultaneousWeakenScheduleForNextTurn(
+            result.request,
+            scheduled.dueTurnKey,
+          ),
+        );
+      }
+    }
     for (const request of options?.progressiveSimultaneousWeakenSaves?.[
       endingParticipantId
     ] ?? []) {
@@ -1347,6 +1415,14 @@ export function advanceEncounterTurn(
       nextSession = result.session;
       progressiveSimultaneousWeakenSaves.push(result);
     }
+  }
+  if (requeuedProgressiveSimultaneousWeakenSchedules.length > 0) {
+    nextEncounter = applyEncounterEvent(nextEncounter, {
+      type: "enqueue-progressive-simultaneous-weaken-schedules",
+      schedules: requeuedProgressiveSimultaneousWeakenSchedules,
+    }).state;
+    progressiveSimultaneousWeakenSchedule =
+      nextEncounter.progressiveSimultaneousWeakenSchedule ?? { pending: [] };
   }
 
   const moribundFortitude: MoribundFortitudeCheckResult[] = [];
@@ -1384,6 +1460,7 @@ export function advanceEncounterTurn(
     secondaryEffectSchedule,
     progressiveAfflictionSchedule,
     progressiveWeakenSchedule,
+    progressiveSimultaneousWeakenSchedule,
     homingPowerAttacks,
     homingDamageResistances,
     homingWeakens,

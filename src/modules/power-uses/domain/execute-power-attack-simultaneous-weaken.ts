@@ -18,6 +18,12 @@ import {
   type PowerAttackUseRequest,
   type PowerAttackUseResult,
 } from "./execute-power-attack";
+import type { ProgressiveSimultaneousPowerWeakenRequest } from "./execute-progressive-simultaneous-weaken";
+import { getNextProgressiveWeakenDueTurnKey } from "./execute-power-attack-weaken";
+import {
+  createProgressiveSimultaneousWeakenSchedule,
+  type ProgressiveSimultaneousWeakenSchedule,
+} from "./progressive-simultaneous-weaken-schedule";
 import {
   assertPowerTargetCanBeUsedOnObject,
   hasPowerModifier,
@@ -55,6 +61,7 @@ export interface SimultaneousPowerAttackWithWeakenResult {
   weakenedTraits: readonly WeakenedTrait[];
   lostPoints: number;
   status: SimultaneousPowerAttackWithWeakenStatus;
+  progressiveSimultaneousWeakenSchedule?: ProgressiveSimultaneousWeakenSchedule;
   session: SessionState;
   events: readonly SessionEvent[];
 }
@@ -182,6 +189,43 @@ function getExistingWeakenedTrait(
 ): WeakenedTrait | undefined {
   return session.participants[targetId]?.weakenedTraits?.find(
     (weakenedTrait) => weakenedTrait.id === weakenedTraitId,
+  );
+}
+
+function createProgressiveSimultaneousWeakenScheduleAfterHit(
+  request: SimultaneousPowerAttackWithWeakenRequest,
+  attack: PowerAttackUseResult,
+  status: SimultaneousPowerAttackWithWeakenStatus,
+  weakenedTraits: readonly WeakenedTrait[],
+): ProgressiveSimultaneousWeakenSchedule | undefined {
+  if (
+    status !== "weakened" ||
+    weakenedTraits.every((trait) => trait.progressive !== true) ||
+    !hasPowerModifier(request.use.power, WEAKEN_EFFECT_ID, "progressiva")
+  ) {
+    return undefined;
+  }
+
+  const progressiveRequest: ProgressiveSimultaneousPowerWeakenRequest = {
+    power: request.use.power,
+    actorId: request.use.actorId,
+    targetId: request.use.targetId,
+    effectId: WEAKEN_EFFECT_ID,
+    traitIds: request.traitIds,
+    resistanceModifiers: request.resistanceModifiers,
+    ...(request.targetIsInsubstantial === undefined
+      ? {}
+      : { targetIsInsubstantial: request.targetIsInsubstantial }),
+  };
+  const initialTurnKey = `${attack.execution.encounter.round}:${request.use.actorId}`;
+  const dueTurnKey = getNextProgressiveWeakenDueTurnKey(
+    attack.execution.encounter,
+    request.use.targetId,
+  );
+  return createProgressiveSimultaneousWeakenSchedule(
+    progressiveRequest,
+    initialTurnKey,
+    dueTurnKey,
   );
 }
 
@@ -348,13 +392,25 @@ export function executePowerAttackWithSimultaneousWeaken(
     lostPoints += loss;
   }
 
+  const status = lostPoints === 0 ? "capped" : "weakened";
+  const progressiveSimultaneousWeakenSchedule =
+    createProgressiveSimultaneousWeakenScheduleAfterHit(
+      request,
+      attack,
+      status,
+      weakenedTraits,
+    );
+
   return {
     request,
     attack,
     resistance,
     weakenedTraits,
     lostPoints,
-    status: lostPoints === 0 ? "capped" : "weakened",
+    status,
+    ...(progressiveSimultaneousWeakenSchedule === undefined
+      ? {}
+      : { progressiveSimultaneousWeakenSchedule }),
     session: nextSession,
     events,
   };

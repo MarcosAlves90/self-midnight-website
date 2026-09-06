@@ -7,7 +7,12 @@ import type {
   EncounterParticipant,
   EncounterState,
 } from "./types";
+import type { Power } from "../../powers";
 import type { SecondaryEffectSchedule } from "../../power-uses/domain/secondary-effect-schedule";
+import {
+  createProgressiveSimultaneousWeakenSchedule,
+  type ProgressiveSimultaneousWeakenSchedule,
+} from "../../power-uses/domain/progressive-simultaneous-weaken-schedule";
 
 const alice: EncounterParticipant = {
   id: "alice",
@@ -55,6 +60,29 @@ const secondarySchedule: SecondaryEffectSchedule = {
     initialTurnKey: "1:alice",
   },
 };
+
+const progressiveSimultaneousPower: Power = {
+  id: "progressive-simultaneous-power",
+  name: "Dreno",
+  effects: [],
+  rank: 5,
+  descriptors: [],
+  modifiers: [],
+};
+
+const progressiveSimultaneousSchedule: ProgressiveSimultaneousWeakenSchedule =
+  createProgressiveSimultaneousWeakenSchedule(
+    {
+      power: progressiveSimultaneousPower,
+      actorId: "bob",
+      targetId: "alice",
+      effectId: "enfraquecer",
+      traitIds: ["forca", "agilidade"],
+      resistanceModifiers: [],
+    },
+    "1:bob",
+    "1:alice",
+  );
 
 function apply(
   state: ReturnType<typeof createEncounterState>,
@@ -119,6 +147,28 @@ describe("encounter state", () => {
       secondarySchedule,
       replacement,
     ]);
+  });
+
+  it("persists and consumes progressive simultaneous schedules", () => {
+    let state = createStartedEncounterForSchedule();
+    state = apply(state, {
+      type: "enqueue-progressive-simultaneous-weaken-schedules",
+      schedules: [progressiveSimultaneousSchedule],
+    }).state;
+
+    expect(state.progressiveSimultaneousWeakenSchedule?.pending).toEqual([
+      progressiveSimultaneousSchedule,
+    ]);
+
+    const consumed = apply(state, {
+      type: "consume-progressive-simultaneous-weaken-schedules",
+      dueTurnKey: "1:alice",
+    });
+
+    expect(consumed.changed).toBe(true);
+    expect(
+      consumed.state.progressiveSimultaneousWeakenSchedule?.pending,
+    ).toEqual([]);
   });
 
   it("consumes only the exact due turn and is idempotent", () => {
