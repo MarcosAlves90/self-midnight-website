@@ -23,6 +23,10 @@ import {
   type PowerAfflictionAttackContext,
   type PowerAttackWithAfflictionRequest,
 } from "./execute-power-attack-affliction";
+import {
+  createPowerConcentrationAfflictionFromApplication,
+  type PowerConcentrationAffliction,
+} from "./execute-concentration-power-affliction";
 import type { ProgressiveAfflictionSchedule } from "./progressive-affliction-schedule";
 import type { SecondaryAfflictionRequest } from "./execute-secondary-power-attack-affliction";
 import { hasPowerModifier } from "./power-object-target";
@@ -31,7 +35,7 @@ import {
   type SecondaryEffectSchedule,
 } from "./secondary-effect-schedule";
 
-const CONCENTRATION_MODIFIER_ID = "concentracao";
+const GENERIC_CONCENTRATION_MODIFIER_ID = "concentracao";
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
 export interface PowerMultiattackAfflictionTarget extends PowerMultiattackTarget {
@@ -54,6 +58,7 @@ export interface PowerMultiattackAfflictionTargetResult {
   stages: readonly AfflictionStage[];
   application: AfflictionStageResult | null;
   progressiveAfflictionSchedule?: ProgressiveAfflictionSchedule;
+  concentration?: PowerConcentrationAffliction;
   secondaryEffect?: SecondaryAfflictionRequest;
   events: readonly SessionEvent[];
 }
@@ -69,6 +74,7 @@ export interface PowerMultiattackAfflictionResult {
     kind: "affliction";
   })[];
   progressiveAfflictionSchedules: readonly ProgressiveAfflictionSchedule[];
+  concentrationAfflictions: readonly PowerConcentrationAffliction[];
   action: ReturnType<typeof executePowerMultiattack>["action"];
 }
 
@@ -172,7 +178,7 @@ function validateRequest(request: PowerMultiattackAfflictionRequest): void {
     hasPowerModifier(
       request.power,
       request.rule.effectId,
-      CONCENTRATION_MODIFIER_ID,
+      GENERIC_CONCENTRATION_MODIFIER_ID,
     )
   ) {
     throw new Error("multiattack affliction does not support concentration");
@@ -301,6 +307,10 @@ export function executePowerMultiattackWithAffliction(
     toAttackRequest(request),
     rollD20,
   );
+  const effectRank = getPowerEffectProfile(
+    request.power,
+    request.rule.effectId,
+  ).rank;
   const initialTurnKey = `${multiattack.encounter.round}:${request.actorId}`;
   let currentSession = session;
   const targetResults: PowerMultiattackAfflictionTargetResult[] = [];
@@ -309,6 +319,7 @@ export function executePowerMultiattackWithAffliction(
     kind: "affliction";
   })[] = [];
   const progressiveAfflictionSchedules: ProgressiveAfflictionSchedule[] = [];
+  const concentrationAfflictions: PowerConcentrationAffliction[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of multiattack.attacks.entries()) {
@@ -351,6 +362,26 @@ export function executePowerMultiattackWithAffliction(
     if (progressiveAfflictionSchedule !== undefined) {
       progressiveAfflictionSchedules.push(progressiveAfflictionSchedule);
     }
+    const concentration = createPowerConcentrationAfflictionFromApplication(
+      multiattack.encounter,
+      currentSession,
+      {
+        actorId: request.actorId,
+        targetId: target.targetId,
+        power: request.power,
+        effectId: request.rule.effectId,
+        effectRank,
+        conditionInstanceIdPrefix: target.conditionInstanceIdPrefix,
+        resistanceModifiers: target.resistanceModifiers,
+        ...(target.targetCharacter === undefined
+          ? {}
+          : { targetCharacter: target.targetCharacter }),
+      },
+      resolution.application,
+    );
+    if (concentration !== undefined) {
+      concentrationAfflictions.push(concentration);
+    }
     targetResults.push({
       targetId: attack.targetId,
       attack,
@@ -360,6 +391,7 @@ export function executePowerMultiattackWithAffliction(
       ...(progressiveAfflictionSchedule === undefined
         ? {}
         : { progressiveAfflictionSchedule }),
+      ...(concentration === undefined ? {} : { concentration }),
       ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
       events: resolution.events,
     });
@@ -374,6 +406,7 @@ export function executePowerMultiattackWithAffliction(
     secondaryAfflictions,
     secondaryEffectSchedules,
     progressiveAfflictionSchedules,
+    concentrationAfflictions,
     action: multiattack.action,
   };
 }

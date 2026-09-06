@@ -23,6 +23,10 @@ import {
   type PowerAfflictionAttackContext,
   type PowerAttackWithAfflictionRequest,
 } from "./execute-power-attack-affliction";
+import {
+  createPowerConcentrationAfflictionFromApplication,
+  type PowerConcentrationAffliction,
+} from "./execute-concentration-power-affliction";
 import type { ProgressiveAfflictionSchedule } from "./progressive-affliction-schedule";
 import type { SecondaryAfflictionRequest } from "./execute-secondary-power-attack-affliction";
 import { hasPowerModifier } from "./power-object-target";
@@ -31,7 +35,7 @@ import {
   type SecondaryEffectSchedule,
 } from "./secondary-effect-schedule";
 
-const CONCENTRATION_MODIFIER_ID = "concentracao";
+const GENERIC_CONCENTRATION_MODIFIER_ID = "concentracao";
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
 export interface PowerSplitAfflictionTarget extends PowerSplitTarget {
@@ -55,6 +59,7 @@ export interface PowerSplitAfflictionTargetResult {
   stages: readonly AfflictionStage[];
   application: AfflictionStageResult | null;
   progressiveAfflictionSchedule?: ProgressiveAfflictionSchedule;
+  concentration?: PowerConcentrationAffliction;
   secondaryEffect?: SecondaryAfflictionRequest;
   events: readonly SessionEvent[];
 }
@@ -70,6 +75,7 @@ export interface PowerSplitAfflictionResult {
     kind: "affliction";
   })[];
   progressiveAfflictionSchedules: readonly ProgressiveAfflictionSchedule[];
+  concentrationAfflictions: readonly PowerConcentrationAffliction[];
   action: ReturnType<typeof executePowerSplitAttack>["action"];
 }
 
@@ -184,7 +190,7 @@ function validateRequest(request: PowerSplitAfflictionRequest): void {
     hasPowerModifier(
       request.power,
       request.rule.effectId,
-      CONCENTRATION_MODIFIER_ID,
+      GENERIC_CONCENTRATION_MODIFIER_ID,
     )
   ) {
     throw new Error("split affliction does not support concentration");
@@ -307,6 +313,7 @@ export function executePowerSplitWithAffliction(
     kind: "affliction";
   })[] = [];
   const progressiveAfflictionSchedules: ProgressiveAfflictionSchedule[] = [];
+  const concentrationAfflictions: PowerConcentrationAffliction[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of split.attacks.entries()) {
@@ -356,6 +363,26 @@ export function executePowerSplitWithAffliction(
     if (progressiveAfflictionSchedule !== undefined) {
       progressiveAfflictionSchedules.push(progressiveAfflictionSchedule);
     }
+    const concentration = createPowerConcentrationAfflictionFromApplication(
+      split.encounter,
+      currentSession,
+      {
+        actorId: request.actorId,
+        targetId: target.targetId,
+        power: { ...request.power, rank: attack.rank },
+        effectId: request.rule.effectId,
+        effectRank: attack.rank,
+        conditionInstanceIdPrefix: target.conditionInstanceIdPrefix,
+        resistanceModifiers: target.resistanceModifiers,
+        ...(target.targetCharacter === undefined
+          ? {}
+          : { targetCharacter: target.targetCharacter }),
+      },
+      resolution.application,
+    );
+    if (concentration !== undefined) {
+      concentrationAfflictions.push(concentration);
+    }
     targetResults.push({
       targetId: attack.targetId,
       rank: attack.rank,
@@ -366,6 +393,7 @@ export function executePowerSplitWithAffliction(
       ...(progressiveAfflictionSchedule === undefined
         ? {}
         : { progressiveAfflictionSchedule }),
+      ...(concentration === undefined ? {} : { concentration }),
       ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
       events: resolution.events,
     });
@@ -380,6 +408,7 @@ export function executePowerSplitWithAffliction(
     secondaryAfflictions,
     secondaryEffectSchedules,
     progressiveAfflictionSchedules,
+    concentrationAfflictions,
     action: split.action,
   };
 }

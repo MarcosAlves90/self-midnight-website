@@ -70,6 +70,26 @@ const secondaryPower: Power = {
   ],
 };
 
+const concentrationAfflictionPower: Power = {
+  ...power,
+  id: "concentration-affliction-multiattack-power",
+  modifiers: [
+    ...power.modifiers,
+    {
+      id: "concentration-affliction-1",
+      modifierId: "concentracao-aflicao",
+      modifier: {
+        id: "concentracao-aflicao",
+        name: "Concentração",
+        type: "extra",
+        costPerRank: 1,
+        appliesTo: ["aflicao"],
+        description: "Mantém cada Aflição com uma ação padrão.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
 function createStartedEncounter() {
   let encounter = createEncounterState("encounter-1");
   encounter = applyEncounterEvent(encounter, {
@@ -364,6 +384,57 @@ describe("executePowerMultiattackWithAffliction", () => {
     expect(
       result.attacks.map((attack) => attack.progressiveAfflictionSchedule),
     ).toEqual(result.progressiveAfflictionSchedules);
+  });
+
+  it("emits one independent Concentration token per failed hit", () => {
+    const result = executePowerMultiattackWithAffliction(
+      createStartedEncounter(),
+      sessionForTargets(),
+      { ...request(), power: concentrationAfflictionPower },
+      vi
+        .fn()
+        .mockReturnValueOnce(12)
+        .mockReturnValueOnce(12)
+        .mockReturnValueOnce(10)
+        .mockReturnValueOnce(10),
+    );
+
+    expect(result.concentrationAfflictions).toHaveLength(2);
+    expect(
+      result.attacks.map((target) => target.concentration?.targetId),
+    ).toEqual(["villain-1", "villain-2"]);
+    expect(
+      result.concentrationAfflictions.map(
+        (concentration) => concentration.nextMaintenanceTurnKey,
+      ),
+    ).toEqual(["2:hero-1", "2:hero-1"]);
+  });
+
+  it("does not emit Concentration tokens for a miss, resistance or third degree", () => {
+    const missOrResisted = executePowerMultiattackWithAffliction(
+      createStartedEncounter(),
+      sessionForTargets(),
+      { ...request(), power: concentrationAfflictionPower },
+      vi
+        .fn()
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(12)
+        .mockReturnValueOnce(20),
+    );
+    const thirdDegree = executePowerMultiattackWithAffliction(
+      createStartedEncounter(),
+      sessionForTargets(),
+      { ...request(), power: concentrationAfflictionPower },
+      vi
+        .fn()
+        .mockReturnValueOnce(12)
+        .mockReturnValueOnce(12)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(missOrResisted.concentrationAfflictions).toEqual([]);
+    expect(thirdDegree.concentrationAfflictions).toEqual([]);
   });
 
   it("does not schedule a miss or a resisted target", () => {

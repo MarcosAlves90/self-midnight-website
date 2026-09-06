@@ -10,6 +10,10 @@ import {
   executePowerSplitWithAffliction,
   type PowerSplitAfflictionRequest,
 } from "./execute-power-attack-split-affliction";
+import {
+  executePowerAfflictionConcentrationMaintenance,
+  type PowerConcentrationAffliction,
+} from "./execute-concentration-power-affliction";
 
 const effect: Effect = {
   id: "aflicao",
@@ -56,6 +60,19 @@ const concentrationModifier: ModifierInstance = {
     type: "extra",
     costPerRank: 1,
     description: "Exige manutenção.",
+  },
+};
+
+const concentrationAfflictionModifier: ModifierInstance = {
+  id: "concentration-affliction-1",
+  modifierId: "concentracao-aflicao",
+  modifier: {
+    id: "concentracao-aflicao",
+    name: "Concentração",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["aflicao"],
+    description: "Mantém cada Aflição com uma ação padrão.",
   },
 };
 
@@ -124,6 +141,16 @@ function request(
     targets: [target("villain-1", 2), target("villain-2", 3)],
     ...overrides,
   };
+}
+
+function advanceToNextHeroTurn(
+  encounter: ReturnType<typeof createStartedEncounter>,
+) {
+  let current = encounter;
+  for (let index = 0; index < 3; index += 1) {
+    current = applyEncounterEvent(current, { type: "advance-turn" }).state;
+  }
+  return current;
 }
 
 describe("executePowerSplitWithAffliction", () => {
@@ -260,6 +287,92 @@ describe("executePowerSplitWithAffliction", () => {
     expect(
       result.attacks.map((attack) => attack.progressiveAfflictionSchedule),
     ).toEqual(result.progressiveAfflictionSchedules);
+  });
+
+  it("emits Concentration tokens with the reduced Split rank", () => {
+    const result = executePowerSplitWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: {
+          ...power,
+          modifiers: [splitModifier, concentrationAfflictionModifier],
+        },
+      }),
+      vi
+        .fn()
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(7)
+        .mockReturnValueOnce(7),
+    );
+
+    expect(result.concentrationAfflictions).toHaveLength(2);
+    expect(
+      result.concentrationAfflictions.map(
+        (concentration) => concentration.effectRank,
+      ),
+    ).toEqual([2, 3]);
+    expect(
+      result.attacks.map((target) => target.concentration?.effectRank),
+    ).toEqual([2, 3]);
+  });
+
+  it("uses the reduced rank from a Split token during unitary maintenance", () => {
+    const initial = executePowerSplitWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: {
+          ...power,
+          modifiers: [splitModifier, concentrationAfflictionModifier],
+        },
+      }),
+      vi
+        .fn()
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(7)
+        .mockReturnValueOnce(7),
+    );
+    const result = executePowerAfflictionConcentrationMaintenance(
+      advanceToNextHeroTurn(initial.encounter),
+      initial.session,
+      initial.concentrationAfflictions[0] as PowerConcentrationAffliction,
+      () => 11,
+    );
+
+    expect(result.resistance.request.difficulty).toEqual({
+      label: "CD",
+      value: 12,
+      kind: "cd",
+    });
+    expect(result.status).toBe("maintained");
+    expect(result.concentration?.lastMaintainedTurnKey).toBe("2:hero-1");
+  });
+
+  it("does not emit a Concentration token for a miss or resisted target", () => {
+    const result = executePowerSplitWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: {
+          ...power,
+          modifiers: [splitModifier, concentrationAfflictionModifier],
+        },
+      }),
+      vi
+        .fn()
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(20),
+    );
+
+    expect(result.concentrationAfflictions).toEqual([]);
+    expect(result.attacks.map((target) => target.concentration)).toEqual([
+      undefined,
+      undefined,
+    ]);
   });
 
   it("does not schedule a miss or a resisted target", () => {

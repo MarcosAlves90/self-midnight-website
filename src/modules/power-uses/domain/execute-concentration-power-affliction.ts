@@ -310,6 +310,37 @@ export function createPowerConcentrationAffliction(
   return concentration;
 }
 
+export function createPowerConcentrationAfflictionFromApplication(
+  encounter: EncounterState,
+  session: SessionState,
+  seed: PowerConcentrationAfflictionSeed,
+  application: AfflictionStageResult,
+): PowerConcentrationAffliction | undefined {
+  if (
+    !hasPowerModifier(
+      seed.power,
+      seed.effectId,
+      CONCENTRATION_AFFLICTION_MODIFIER_ID,
+    ) ||
+    application.stage === null
+  ) {
+    return undefined;
+  }
+
+  const highestStage = getHighestAfflictionStage(
+    session,
+    seed.targetId,
+    application.stage.condition.source,
+  );
+  if (highestStage >= 3) return undefined;
+
+  return createPowerConcentrationAffliction(
+    encounter,
+    seed,
+    getCurrentTurnKey(encounter),
+  );
+}
+
 export function executePowerAfflictionConcentrationMaintenance(
   encounter: EncounterState,
   session: SessionState,

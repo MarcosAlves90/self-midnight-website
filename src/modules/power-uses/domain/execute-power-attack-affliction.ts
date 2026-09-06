@@ -26,13 +26,11 @@ import {
 } from "./execute-power-attack";
 import {
   createAfflictionStages,
-  getAfflictionConditions,
   type ProgressiveAfflictionSaveRequest,
   type AfflictionResistance,
 } from "./execute-power-saving-affliction";
 import {
-  CONCENTRATION_AFFLICTION_MODIFIER_ID,
-  createPowerConcentrationAffliction,
+  createPowerConcentrationAfflictionFromApplication,
   type PowerConcentrationAffliction,
 } from "./execute-concentration-power-affliction";
 import type { SecondaryAfflictionRequest } from "./execute-secondary-power-attack-affliction";
@@ -205,49 +203,6 @@ function createProgressiveAfflictionSaveRequest(
     modifiers: request.resistanceModifiers,
     conditionInstanceIdPrefix: request.conditionInstanceIdPrefix,
   };
-}
-
-function createConcentrationAffliction(
-  request: PowerAttackWithAfflictionRequest,
-  attack: PowerAttackUseResult,
-  application: AfflictionStageResult,
-  session: SessionState,
-): PowerConcentrationAffliction | undefined {
-  if (
-    !hasPowerModifier(
-      request.use.power,
-      request.use.rule.effectId,
-      CONCENTRATION_AFFLICTION_MODIFIER_ID,
-    ) ||
-    application.stage === null
-  ) {
-    return undefined;
-  }
-
-  const source = application.stage.condition.source;
-  const highestStage = getAfflictionConditions(
-    session,
-    request.use.targetId,
-    source,
-  ).reduce((highest, condition) => Math.max(highest, condition.stage ?? 1), 0);
-  if (highestStage >= 3) return undefined;
-
-  return createPowerConcentrationAffliction(
-    attack.execution.encounter,
-    {
-      actorId: request.use.actorId,
-      targetId: request.use.targetId,
-      power: request.use.power,
-      effectId: request.use.rule.effectId,
-      effectRank: attack.effect.rank,
-      conditionInstanceIdPrefix: request.conditionInstanceIdPrefix,
-      resistanceModifiers: request.resistanceModifiers,
-      ...(request.targetCharacter === undefined
-        ? {}
-        : { targetCharacter: request.targetCharacter }),
-    },
-    getCurrentTurnKey(attack.execution.encounter),
-  );
 }
 
 export function createProgressiveAfflictionAgenda(
@@ -427,11 +382,22 @@ export function executePowerAttackWithAffliction(
     initialTurnKey,
     resolution.application,
   );
-  const concentration = createConcentrationAffliction(
-    request,
-    attack,
-    resolution.application,
+  const concentration = createPowerConcentrationAfflictionFromApplication(
+    attack.execution.encounter,
     resolution.session,
+    {
+      actorId: request.use.actorId,
+      targetId: request.use.targetId,
+      power: request.use.power,
+      effectId: request.use.rule.effectId,
+      effectRank: attack.effect.rank,
+      conditionInstanceIdPrefix: request.conditionInstanceIdPrefix,
+      resistanceModifiers: request.resistanceModifiers,
+      ...(request.targetCharacter === undefined
+        ? {}
+        : { targetCharacter: request.targetCharacter }),
+    },
+    resolution.application,
   );
 
   return {

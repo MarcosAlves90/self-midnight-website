@@ -141,6 +141,7 @@ export type {
 export {
   CONCENTRATION_AFFLICTION_MODIFIER_ID,
   createPowerConcentrationAffliction,
+  createPowerConcentrationAfflictionFromApplication,
   executePowerAfflictionConcentrationMaintenance,
 } from "./domain/execute-concentration-power-affliction";
 export type {
