@@ -206,7 +206,7 @@ git diff --check
 Record exact pass counts and any pre-existing warnings in the Obsidian
 ledger; do not claim a clean gate if a command fails.
 
-- [ ] **Step 9: Update the Obsidian research ledger**
+- [x] **Step 9: Update the Obsidian research ledger**
 
 Add a structured note with the five required sections: book rule, current-code
 evidence, implementation, uncertainty, and residual backlog. Update `README`,
@@ -214,7 +214,7 @@ the index, coverage map, relevant combat/power gap notes, prioritized backlog,
 and `_Tarefas - Desenvolvimento M&M.md` with the note wikilinks, validation
 counts, and the implementation/documentation commit hashes.
 
-- [ ] **Step 10: Commit and push the completed slice**
+- [x] **Step 10: Commit and push the completed slice**
 
 Use a Conventional Commit on `release/general`:
 
@@ -224,5 +224,6 @@ git commit -m "feat(session): project weakened attack abilities"
 git push origin release/general
 ```
 
-Expected: the working tree is clean and `release/general` matches
-`origin/release/general`; `origin/main` remains unchanged.
+Result: implementation and review coverage were published as `0ffdd4d` on
+`origin/release/general`; the working tree was clean and `origin/main`
+remained unchanged.
