@@ -22,6 +22,7 @@ import {
   type SecondaryEffectScheduleState,
 } from "../../power-uses/domain/secondary-effect-schedule";
 import { createProgressiveAfflictionSchedule } from "../../power-uses/domain/progressive-affliction-schedule";
+import { createProgressivePowerWeakenSchedule } from "../../power-uses/domain/progressive-weaken-schedule";
 import { applySessionEvent, createSessionState } from "../../session-state";
 import { advanceEncounterTurn } from "./advance-encounter-turn";
 
@@ -1160,6 +1161,50 @@ describe("advanceEncounterTurn", () => {
       }),
     ).toThrow("progressive weaken schedule target must match participant key");
     expect(encounter).toEqual(before);
+  });
+
+  it("persists Progressive Weaken and requeues after a failed end-of-turn save", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithProgressiveWeaken();
+    const schedule = createProgressivePowerWeakenSchedule(
+      progressiveWeakenRequest(),
+      "1:bob",
+      "1:alice",
+    );
+    const roller = vi.fn(() => 10);
+
+    const result = advanceEncounterTurn(encounter, session, {
+      progressiveWeakenSchedules: [schedule],
+      rollProgressiveWeaken: roller,
+    });
+
+    expect(result.activeParticipantId).toBe("bob");
+    expect(result.progressiveWeakenSaves).toHaveLength(1);
+    expect(result.progressiveWeakenSaves[0].status).toBe("progressed");
+    expect(result.progressiveWeakenSchedule.pending).toHaveLength(1);
+    expect(result.progressiveWeakenSchedule.pending[0].dueTurnKey).toBe(
+      "2:alice",
+    );
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes a persisted Progressive Weaken schedule after a successful save", () => {
+    const encounter = createStartedEncounter();
+    const session = createSessionWithProgressiveWeaken();
+    const schedule = createProgressivePowerWeakenSchedule(
+      progressiveWeakenRequest(),
+      "1:bob",
+      "1:alice",
+    );
+
+    const result = advanceEncounterTurn(encounter, session, {
+      progressiveWeakenSchedules: [schedule],
+      rollProgressiveWeaken: () => 20,
+    });
+
+    expect(result.progressiveWeakenSaves).toHaveLength(1);
+    expect(result.progressiveWeakenSaves[0].status).toBe("ended");
+    expect(result.progressiveWeakenSchedule.pending).toEqual([]);
   });
 
   it("runs Progressive plus Simultaneous Weaken with one shared save", () => {

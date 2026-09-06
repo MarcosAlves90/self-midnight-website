@@ -204,6 +204,19 @@ export type {
   ProgressiveAfflictionScheduleConsumption,
   ProgressiveAfflictionScheduleState,
 } from "./domain/progressive-affliction-schedule";
+export {
+  consumeProgressivePowerWeakenSchedules,
+  createProgressivePowerWeakenSchedule,
+  createProgressivePowerWeakenScheduleForNextTurn,
+  enqueueProgressivePowerWeakenSchedules,
+  validateProgressivePowerWeakenSchedule,
+  validateProgressivePowerWeakenScheduleState,
+} from "./domain/progressive-weaken-schedule";
+export type {
+  ProgressivePowerWeakenSchedule,
+  ProgressivePowerWeakenScheduleConsumption,
+  ProgressivePowerWeakenScheduleState,
+} from "./domain/progressive-weaken-schedule";
 export { executePowerAttackWithSimultaneousWeaken } from "./domain/execute-power-attack-simultaneous-weaken";
 export type {
   SimultaneousPowerAttackWithWeakenRequest,

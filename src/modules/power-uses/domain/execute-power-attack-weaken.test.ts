@@ -880,6 +880,16 @@ describe("executePowerAttackWithWeaken", () => {
     expect(result.weakenedTrait).toEqual(
       expect.objectContaining({ points: 3, progressive: true }),
     );
+    expect(result.progressiveWeakenSchedule).toMatchObject({
+      initialTurnKey: "1:hero-1",
+      dueTurnKey: "1:villain-1",
+      request: {
+        actorId: "hero-1",
+        targetId: "villain-1",
+        effectId: "enfraquecer",
+        traitId: "forca",
+      },
+    });
   });
 
   it("adds another loss on a failed Progressive Weaken save", () => {

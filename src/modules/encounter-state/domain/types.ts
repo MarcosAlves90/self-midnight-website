@@ -6,6 +6,10 @@ import type {
   ProgressiveAfflictionSchedule,
   ProgressiveAfflictionScheduleState,
 } from "../../power-uses/domain/progressive-affliction-schedule";
+import type {
+  ProgressivePowerWeakenSchedule,
+  ProgressivePowerWeakenScheduleState,
+} from "../../power-uses/domain/progressive-weaken-schedule";
 
 export interface EncounterParticipant {
   id: string;
@@ -112,6 +116,7 @@ export interface EncounterState {
   reactionDispatchesById?: Readonly<Record<string, EncounterReactionDispatch>>;
   secondaryEffectSchedule?: SecondaryEffectScheduleState;
   progressiveAfflictionSchedule?: ProgressiveAfflictionScheduleState;
+  progressiveWeakenSchedule?: ProgressivePowerWeakenScheduleState;
 }
 
 export type EncounterEvent =
@@ -179,6 +184,18 @@ export type EncounterEvent =
     }
   | {
       type: "consume-progressive-affliction-schedules";
+      dueTurnKey: string;
+    }
+  | {
+      type: "replace-progressive-weaken-schedule";
+      schedule: ProgressivePowerWeakenScheduleState;
+    }
+  | {
+      type: "enqueue-progressive-weaken-schedules";
+      schedules: readonly ProgressivePowerWeakenSchedule[];
+    }
+  | {
+      type: "consume-progressive-weaken-schedules";
       dueTurnKey: string;
     }
   | ({

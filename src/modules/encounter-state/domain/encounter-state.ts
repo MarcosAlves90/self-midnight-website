@@ -25,6 +25,11 @@ import {
   enqueueProgressiveAfflictionSchedules,
   validateProgressiveAfflictionScheduleState,
 } from "../../power-uses/domain/progressive-affliction-schedule";
+import {
+  consumeProgressivePowerWeakenSchedules,
+  enqueueProgressivePowerWeakenSchedules,
+  validateProgressivePowerWeakenScheduleState,
+} from "../../power-uses/domain/progressive-weaken-schedule";
 
 const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
@@ -626,6 +631,32 @@ function validateProgressiveAfflictionScheduleParticipants(
   }
 }
 
+function cloneProgressivePowerWeakenScheduleState(
+  schedule: EncounterState["progressiveWeakenSchedule"],
+): NonNullable<EncounterState["progressiveWeakenSchedule"]> | undefined {
+  if (schedule === undefined) {
+    return undefined;
+  }
+  validateProgressivePowerWeakenScheduleState(schedule);
+  return { pending: [...schedule.pending] };
+}
+
+function validateProgressivePowerWeakenScheduleParticipants(
+  state: EncounterState,
+  schedule: NonNullable<EncounterState["progressiveWeakenSchedule"]>,
+): void {
+  for (const item of schedule.pending) {
+    const actorId = item.request.actorId;
+    const targetId = item.request.targetId;
+    if (!hasOwnParticipant(state.participants, actorId)) {
+      throw new Error("progressive weaken schedule actor was not found");
+    }
+    if (!hasOwnParticipant(state.participants, targetId)) {
+      throw new Error("progressive weaken schedule target was not found");
+    }
+  }
+}
+
 function cloneState(state: EncounterState): EncounterState {
   return {
     ...state,
@@ -667,6 +698,13 @@ function cloneState(state: EncounterState): EncounterState {
             cloneProgressiveAfflictionScheduleState(
               state.progressiveAfflictionSchedule,
             ),
+        }),
+    ...(state.progressiveWeakenSchedule === undefined
+      ? {}
+      : {
+          progressiveWeakenSchedule: cloneProgressivePowerWeakenScheduleState(
+            state.progressiveWeakenSchedule,
+          ),
         }),
   };
 }
@@ -1357,6 +1395,85 @@ export function applyEncounterEvent(
           ...state,
           progressiveAfflictionSchedule:
             cloneProgressiveAfflictionScheduleState(consumption.state),
+        },
+        changed: true,
+      };
+    }
+
+    case "replace-progressive-weaken-schedule": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before replacing a progressive weaken schedule",
+        );
+      }
+      validateProgressivePowerWeakenScheduleState(event.schedule);
+      validateProgressivePowerWeakenScheduleParticipants(state, event.schedule);
+      const current = state.progressiveWeakenSchedule;
+      if (current?.pending === event.schedule.pending) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          progressiveWeakenSchedule: cloneProgressivePowerWeakenScheduleState(
+            event.schedule,
+          ),
+        },
+        changed: true,
+      };
+    }
+
+    case "enqueue-progressive-weaken-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before enqueueing a progressive weaken schedule",
+        );
+      }
+      if (!Array.isArray(event.schedules)) {
+        throw new Error("progressive weaken schedules must be a list");
+      }
+      const incoming = { pending: event.schedules };
+      validateProgressivePowerWeakenScheduleState(incoming);
+      validateProgressivePowerWeakenScheduleParticipants(state, incoming);
+      if (event.schedules.length === 0) {
+        return { state, changed: false };
+      }
+
+      const current = state.progressiveWeakenSchedule ?? { pending: [] };
+      const next = enqueueProgressivePowerWeakenSchedules(
+        current,
+        event.schedules,
+      );
+      return {
+        state: {
+          ...state,
+          progressiveWeakenSchedule:
+            cloneProgressivePowerWeakenScheduleState(next),
+        },
+        changed: true,
+      };
+    }
+
+    case "consume-progressive-weaken-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before consuming a progressive weaken schedule",
+        );
+      }
+      const current = state.progressiveWeakenSchedule ?? { pending: [] };
+      const consumption = consumeProgressivePowerWeakenSchedules(
+        current,
+        event.dueTurnKey,
+      );
+      if (consumption.due.length === 0) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          progressiveWeakenSchedule: cloneProgressivePowerWeakenScheduleState(
+            consumption.state,
+          ),
         },
         changed: true,
       };

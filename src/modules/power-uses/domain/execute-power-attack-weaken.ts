@@ -36,6 +36,10 @@ import {
   type SecondaryEffectSchedule,
 } from "./secondary-effect-schedule";
 import {
+  createProgressivePowerWeakenSchedule,
+  type ProgressivePowerWeakenSchedule,
+} from "./progressive-weaken-schedule";
+import {
   getWeakenDifficulty,
   getWeakenEffectiveRank,
   getWeakenedTraitId,
@@ -98,6 +102,7 @@ export interface PowerAttackWithWeakenResult {
   status: PowerAttackWithWeakenStatus;
   secondaryEffect?: SecondaryWeakenRequest;
   secondaryEffectSchedule?: SecondaryEffectSchedule & { kind: "weaken" };
+  progressiveWeakenSchedule?: ProgressivePowerWeakenSchedule;
   homing?: PowerHomingWeakenRequest;
   session: SessionState;
   events: readonly SessionEvent[];
@@ -217,6 +222,66 @@ function createSecondaryEffect(
       : { recoveryPolicy: request.recoveryPolicy }),
     initialTurnKey: `${attack.execution.encounter.round}:${request.use.actorId}`,
   };
+}
+
+function getNextProgressiveWeakenDueTurnKey(
+  encounter: EncounterState,
+  targetId: string,
+): string {
+  const activeParticipantId = encounter.activeParticipantId;
+  if (activeParticipantId === null) {
+    throw new Error(
+      "progressive weaken schedule requires an active encounter participant",
+    );
+  }
+  const targetIndex = encounter.initiativeOrder.indexOf(targetId);
+  const activeIndex = encounter.initiativeOrder.indexOf(activeParticipantId);
+  if (targetIndex === -1 || activeIndex === -1) {
+    throw new Error("progressive weaken schedule target must be in initiative");
+  }
+  const round =
+    targetIndex >= activeIndex ? encounter.round : encounter.round + 1;
+  return `${round}:${targetId}`;
+}
+
+function createProgressiveWeakenScheduleAfterHit(
+  request: PowerAttackWithWeakenRequest,
+  attack: PowerAttackUseResult,
+  resolution: PowerWeakenResolution,
+): ProgressivePowerWeakenSchedule | undefined {
+  if (
+    resolution.status !== "weakened" ||
+    resolution.weakenedTrait?.progressive !== true ||
+    !hasPowerModifier(
+      request.use.power,
+      request.use.rule.effectId,
+      "progressiva",
+    )
+  ) {
+    return undefined;
+  }
+
+  const progressiveRequest: ProgressivePowerWeakenRequest = {
+    power: request.use.power,
+    actorId: request.use.actorId,
+    targetId: request.use.targetId,
+    effectId: request.use.rule.effectId,
+    traitId: request.traitId,
+    resistanceModifiers: request.resistanceModifiers,
+    ...(request.targetIsInsubstantial === undefined
+      ? {}
+      : { targetIsInsubstantial: request.targetIsInsubstantial }),
+  };
+  const initialTurnKey = `${attack.execution.encounter.round}:${request.use.actorId}`;
+  const dueTurnKey = getNextProgressiveWeakenDueTurnKey(
+    attack.execution.encounter,
+    request.use.targetId,
+  );
+  return createProgressivePowerWeakenSchedule(
+    progressiveRequest,
+    initialTurnKey,
+    dueTurnKey,
+  );
 }
 
 function validateRequest(request: PowerAttackWithWeakenRequest): void {
@@ -494,6 +559,11 @@ export function executePowerAttackWithWeaken(
     rollD20,
   });
   const secondaryEffect = createSecondaryEffect(request, attack);
+  const progressiveWeakenSchedule = createProgressiveWeakenScheduleAfterHit(
+    request,
+    attack,
+    resolution,
+  );
 
   return {
     request,
@@ -508,6 +578,9 @@ export function executePowerAttackWithWeaken(
             secondaryEffect,
           ),
         }),
+    ...(progressiveWeakenSchedule === undefined
+      ? {}
+      : { progressiveWeakenSchedule }),
   };
 }
 
