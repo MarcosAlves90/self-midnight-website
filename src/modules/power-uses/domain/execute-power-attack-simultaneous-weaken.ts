@@ -11,6 +11,7 @@ import {
   type SessionEvent,
   type SessionState,
   type WeakenedTrait,
+  type WeakenedTraitRecoveryPolicy,
 } from "../../session-state";
 import {
   executePowerAttack,
@@ -27,6 +28,7 @@ import {
   getWeakenedTraitId,
   getWeakenLoss,
   getWeakenResistance,
+  validateWeakenedTraitRecoveryPolicyField,
   INCURABLE_MODIFIER_ID,
   WEAKEN_EFFECT_ID,
 } from "./weaken-resolution";
@@ -37,6 +39,7 @@ export interface SimultaneousPowerAttackWithWeakenRequest {
   availableTraitIds?: readonly string[];
   resistanceModifiers: readonly CheckModifier[];
   targetIsInsubstantial?: boolean;
+  recoveryPolicy?: WeakenedTraitRecoveryPolicy;
 }
 
 export type SimultaneousPowerAttackWithWeakenStatus =
@@ -144,6 +147,7 @@ function validateRequest(
   ) {
     throw new Error("weaken target insubstantial flag must be boolean");
   }
+  validateWeakenedTraitRecoveryPolicyField(request);
 }
 
 function validateTraitSelection(
@@ -327,6 +331,12 @@ export function executePowerAttackWithSimultaneousWeaken(
       hasPowerModifier(attack.request.power, attack.effectId, "progressiva")
         ? { progressive: true }
         : {}),
+      ...(request.recoveryPolicy === undefined &&
+      current?.recoveryPolicy === undefined
+        ? {}
+        : {
+            recoveryPolicy: request.recoveryPolicy ?? current?.recoveryPolicy,
+          }),
     };
     const event: SessionEvent = {
       type: "apply-weakened-trait",

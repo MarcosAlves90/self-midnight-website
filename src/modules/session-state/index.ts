@@ -117,6 +117,7 @@ export type {
   WeakenedTrait,
   WeakenedTraitRecoveryPolicy,
 } from "./domain/types";
+export { isWeakenedTraitRecoveryPolicy } from "./domain/types";
 export type { SessionActionRestriction } from "./domain/session-action-restriction";
 export type { SessionAwareness } from "./domain/session-awareness";
 export type {

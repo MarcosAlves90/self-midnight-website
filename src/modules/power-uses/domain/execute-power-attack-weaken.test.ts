@@ -450,7 +450,10 @@ describe("executePowerAttackWithWeaken", () => {
       createStartedEncounter(),
       createSessionState(),
       {
-        use: homingSecondaryWeakenRequest(),
+        use: {
+          ...homingSecondaryWeakenRequest(),
+          recoveryPolicy: "manual",
+        },
         attemptsRemaining: 1,
         nextTurnKey: "1:hero-1",
       },
@@ -458,6 +461,9 @@ describe("executePowerAttackWithWeaken", () => {
     );
 
     expect(result.secondaryEffect).toBeDefined();
+    expect(result.secondaryEffect).toMatchObject({
+      recoveryPolicy: "manual",
+    });
     expect(result.secondaryEffectSchedule?.dueTurnKey).toBe("2:hero-1");
   });
 
@@ -662,6 +668,20 @@ describe("executePowerAttackWithWeaken", () => {
     expect(rollD20).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects an invalid recovery policy before rolling", () => {
+    const rollD20 = vi.fn(() => 10);
+
+    expect(() =>
+      executePowerAttackWithWeaken(
+        createStartedEncounter(),
+        createSessionState(),
+        request({ recoveryPolicy: "repair" } as never),
+        rollD20,
+      ),
+    ).toThrow("weaken recovery policy is invalid");
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
   it("records the failed resistance margin up to the power rank", () => {
     const rollD20 = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12);
 
@@ -794,13 +814,18 @@ describe("executePowerAttackWithWeaken", () => {
           ...request().use,
           power: affectsObjectsPower,
         },
+        recoveryPolicy: "manual",
       }),
       vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
     );
 
     expect(result.status).toBe("weakened");
     expect(result.weakenedTrait).toEqual(
-      expect.objectContaining({ participantId: "villain-1", points: 3 }),
+      expect.objectContaining({
+        participantId: "villain-1",
+        points: 3,
+        recoveryPolicy: "manual",
+      }),
     );
   });
 
@@ -866,6 +891,7 @@ describe("executePowerAttackWithWeaken", () => {
           ...request().use,
           power: progressivePower,
         },
+        recoveryPolicy: "manual",
       }),
       vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(12),
     );
@@ -879,7 +905,11 @@ describe("executePowerAttackWithWeaken", () => {
     expect(result.status).toBe("progressed");
     expect(result.lostPoints).toBe(2);
     expect(result.weakenedTrait).toEqual(
-      expect.objectContaining({ points: 5, progressive: true }),
+      expect.objectContaining({
+        points: 5,
+        progressive: true,
+        recoveryPolicy: "manual",
+      }),
     );
   });
 

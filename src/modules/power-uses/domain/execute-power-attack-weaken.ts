@@ -16,6 +16,7 @@ import {
   type SessionEvent,
   type SessionState,
   type WeakenedTrait,
+  type WeakenedTraitRecoveryPolicy,
 } from "../../session-state";
 import {
   getCurrentTurnKey,
@@ -40,6 +41,7 @@ import {
   getWeakenedTraitId,
   getWeakenLoss,
   getWeakenResistance,
+  validateWeakenedTraitRecoveryPolicyField,
   CONCENTRATION_WEAKEN_MODIFIER_ID,
   INCURABLE_MODIFIER_ID,
   WEAKEN_EFFECT_ID,
@@ -50,6 +52,7 @@ export interface PowerAttackWithWeakenRequest {
   traitId: string;
   resistanceModifiers: readonly CheckModifier[];
   targetIsInsubstantial?: boolean;
+  recoveryPolicy?: WeakenedTraitRecoveryPolicy;
 }
 
 export interface PowerHomingWeakenRequest {
@@ -209,6 +212,9 @@ function createSecondaryEffect(
     ...(request.targetIsInsubstantial === undefined
       ? {}
       : { targetIsInsubstantial: request.targetIsInsubstantial }),
+    ...(request.recoveryPolicy === undefined
+      ? {}
+      : { recoveryPolicy: request.recoveryPolicy }),
     initialTurnKey: `${attack.execution.encounter.round}:${request.use.actorId}`,
   };
 }
@@ -240,6 +246,7 @@ function validateRequest(request: PowerAttackWithWeakenRequest): void {
   ) {
     throw new Error("weaken target insubstantial flag must be boolean");
   }
+  validateWeakenedTraitRecoveryPolicyField(request);
 }
 
 export function validatePowerAttackWithWeakenRequest(
@@ -427,6 +434,9 @@ export function resolvePowerWeakenAfterHit(
     )
       ? { concentration: true }
       : {}),
+    ...(request.recoveryPolicy === undefined
+      ? {}
+      : { recoveryPolicy: request.recoveryPolicy }),
   };
   const event: SessionEvent = {
     type: "apply-weakened-trait",

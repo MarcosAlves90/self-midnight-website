@@ -231,6 +231,30 @@ describe("executePowerSplitWithWeaken", () => {
     );
   });
 
+  it("propagates each target recovery policy to its weakened trait", () => {
+    const result = executePowerSplitWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        targets: [
+          { ...target("villain-1", 2), recoveryPolicy: "manual" },
+          target("villain-2", 3),
+        ],
+      }),
+      vi
+        .fn()
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(20),
+    );
+
+    expect(result.attacks[0].weakenedTrait).toMatchObject({
+      recoveryPolicy: "manual",
+    });
+    expect(result.attacks[1].weakenedTrait).toBeNull();
+  });
+
   it.each([
     ["Progressive", progressiveModifier, "does not support progressive"],
     ["Concentration", concentrationModifier, "does not support concentration"],

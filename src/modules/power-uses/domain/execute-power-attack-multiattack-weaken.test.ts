@@ -187,6 +187,29 @@ describe("executePowerMultiattackWithWeaken", () => {
     expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
   });
 
+  it("propagates each target recovery policy to its weakened trait", () => {
+    const result = executePowerMultiattackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        targets: [
+          { ...target("villain-1"), recoveryPolicy: "manual" },
+          target("villain-2"),
+        ],
+      }),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(20),
+    );
+
+    expect(result.attacks[0].weakenedTrait).toMatchObject({
+      recoveryPolicy: "manual",
+    });
+  });
+
   it("chains independent resistance and trait results in target order", () => {
     const result = executePowerMultiattackWithWeaken(
       createStartedEncounter(),

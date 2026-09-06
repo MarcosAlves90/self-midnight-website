@@ -5,6 +5,7 @@ import type {
   SessionEvent,
   SessionState,
   WeakenedTrait,
+  WeakenedTraitRecoveryPolicy,
 } from "../../session-state";
 import type { SavingThrowResolution } from "../../combat-resolution";
 import {
@@ -26,7 +27,10 @@ import {
   createSecondaryEffectSchedule,
   type SecondaryEffectSchedule,
 } from "./secondary-effect-schedule";
-import { CONCENTRATION_WEAKEN_MODIFIER_ID } from "./weaken-resolution";
+import {
+  CONCENTRATION_WEAKEN_MODIFIER_ID,
+  validateWeakenedTraitRecoveryPolicyField,
+} from "./weaken-resolution";
 
 const PROGRESSIVE_MODIFIER_ID = "progressiva";
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
@@ -35,6 +39,7 @@ export interface PowerSplitWeakenTarget extends PowerSplitTarget {
   traitId: string;
   resistanceModifiers: readonly CheckModifier[];
   targetIsInsubstantial?: boolean;
+  recoveryPolicy?: WeakenedTraitRecoveryPolicy;
 }
 
 export interface PowerSplitWeakenRequest extends Omit<
@@ -109,6 +114,7 @@ function validateTarget(target: PowerSplitWeakenTarget): void {
   ) {
     throw new Error("split weaken target insubstantial flag must be boolean");
   }
+  validateWeakenedTraitRecoveryPolicyField(target);
 }
 
 function validateRequest(
@@ -155,6 +161,9 @@ function validateRequest(
       ...(target.targetIsInsubstantial === undefined
         ? {}
         : { targetIsInsubstantial: target.targetIsInsubstantial }),
+      ...(target.recoveryPolicy === undefined
+        ? {}
+        : { recoveryPolicy: target.recoveryPolicy }),
     });
   }
   if (
@@ -196,6 +205,9 @@ function toWeakenRequest(
     ...(target.targetIsInsubstantial === undefined
       ? {}
       : { targetIsInsubstantial: target.targetIsInsubstantial }),
+    ...(target.recoveryPolicy === undefined
+      ? {}
+      : { recoveryPolicy: target.recoveryPolicy }),
   };
 }
 
@@ -257,6 +269,9 @@ function createSecondaryEffect(
     ...(target.targetIsInsubstantial === undefined
       ? {}
       : { targetIsInsubstantial: target.targetIsInsubstantial }),
+    ...(target.recoveryPolicy === undefined
+      ? {}
+      : { recoveryPolicy: target.recoveryPolicy }),
     initialTurnKey,
     effectRank: attack.rank,
   };

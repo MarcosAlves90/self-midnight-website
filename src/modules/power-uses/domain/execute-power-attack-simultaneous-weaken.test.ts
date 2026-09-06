@@ -253,6 +253,23 @@ describe("executePowerAttackWithSimultaneousWeaken", () => {
     expect(before).toEqual(sessionWithWeakenedTraits({ forca: 4 }));
   });
 
+  it("propagates one explicit recovery policy to each selected trait", () => {
+    const result = executePowerAttackWithSimultaneousWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      simultaneousRequest({ recoveryPolicy: "manual" }),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(1),
+    );
+
+    expect(result.weakenedTraits).toEqual([
+      expect.objectContaining({ traitId: "forca", recoveryPolicy: "manual" }),
+      expect.objectContaining({
+        traitId: "agilidade",
+        recoveryPolicy: "manual",
+      }),
+    ]);
+  });
+
   it("performs one attack and one resistance roll", () => {
     const rollD20 = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(20);
     const result = executePowerAttackWithSimultaneousWeaken(

@@ -9,6 +9,7 @@ import {
   createSessionState,
   type SessionState,
   type WeakenedTrait,
+  type WeakenedTraitRecoveryPolicy,
 } from "../../session-state";
 import type { Effect, ModifierInstance, Power } from "../../powers";
 import { EFFECT_SPECIFIC_EXTRAS } from "@/lib/powers/modifiers";
@@ -121,6 +122,7 @@ function sessionWithConcentrationTrait(
   points = 1,
   concentration = true,
   maximum = concentrationPower.rank,
+  recoveryPolicy?: WeakenedTraitRecoveryPolicy,
 ): SessionState {
   const weakenedTrait = {
     id: `power:${concentrationPower.id}:effect:enfraquecer:trait:forca`,
@@ -131,6 +133,7 @@ function sessionWithConcentrationTrait(
     source: `power:${concentrationPower.id}:effect:enfraquecer`,
     descriptors: ["sombrio"],
     concentration,
+    ...(recoveryPolicy === undefined ? {} : { recoveryPolicy }),
   } as WeakenedTrait;
   return applySessionEvent(createSessionState(), {
     type: "apply-weakened-trait",
@@ -178,6 +181,17 @@ describe("executeConcentrationPowerWeaken", () => {
     expect(result.weakenedTrait.points).toBe(5);
     expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
     expect(rollD20).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves the stored recovery policy during maintenance", () => {
+    const result = executeConcentrationPowerWeaken(
+      createStartedEncounter(),
+      sessionWithConcentrationTrait(1, true, concentrationPower.rank, "manual"),
+      concentrationRequest(),
+      () => 10,
+    );
+
+    expect(result.weakenedTrait).toMatchObject({ recoveryPolicy: "manual" });
   });
 
   it("keeps the stored effective rank for an insubstantial maintenance save", () => {

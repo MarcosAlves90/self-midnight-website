@@ -13,6 +13,7 @@ import type {
   TemporaryModifier,
   WeakenedTrait,
 } from "./types";
+import { isWeakenedTraitRecoveryPolicy } from "./types";
 import type {
   CheckKind,
   CheckModifier,
@@ -534,8 +535,7 @@ function validateWeakenedTrait(weakenedTrait: WeakenedTrait): void {
   }
   if (
     weakenedTrait.recoveryPolicy !== undefined &&
-    weakenedTrait.recoveryPolicy !== "automatic" &&
-    weakenedTrait.recoveryPolicy !== "manual"
+    !isWeakenedTraitRecoveryPolicy(weakenedTrait.recoveryPolicy)
   ) {
     throw new Error("weakened trait recovery policy is invalid");
   }

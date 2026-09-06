@@ -1,10 +1,28 @@
 import type { SavingThrowKind } from "../../combat-resolution";
+import { isWeakenedTraitRecoveryPolicy } from "../../session-state";
 import { countModifierApplications, type Power } from "../../powers";
 
 export const WEAKEN_EFFECT_ID = "enfraquecer";
 export const INCURABLE_MODIFIER_ID = "incuravel";
 export const CONCENTRATION_WEAKEN_MODIFIER_ID = "concentracao-enfraquecer";
 export const AFFECTS_INSUBSTANTIAL_MODIFIER_ID = "afeta-intangivel";
+
+export function validateWeakenedTraitRecoveryPolicyField(value: object): void {
+  if (
+    !Object.prototype.hasOwnProperty.call(value, "recoveryPolicy") &&
+    "recoveryPolicy" in value
+  ) {
+    throw new Error("weaken recovery policy fields must be own properties");
+  }
+
+  const recoveryPolicy = (value as { recoveryPolicy?: unknown }).recoveryPolicy;
+  if (
+    recoveryPolicy !== undefined &&
+    !isWeakenedTraitRecoveryPolicy(recoveryPolicy)
+  ) {
+    throw new Error("weaken recovery policy is invalid");
+  }
+}
 
 function hasModifierForEffect(
   power: Power,

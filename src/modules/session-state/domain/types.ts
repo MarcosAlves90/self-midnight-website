@@ -80,6 +80,12 @@ export interface TemporaryModifier {
 
 export type WeakenedTraitRecoveryPolicy = "automatic" | "manual";
 
+export function isWeakenedTraitRecoveryPolicy(
+  value: unknown,
+): value is WeakenedTraitRecoveryPolicy {
+  return value === "automatic" || value === "manual";
+}
+
 export interface WeakenedTrait {
   id: string;
   participantId: string;

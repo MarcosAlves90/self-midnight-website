@@ -9,6 +9,7 @@ import type {
   SessionEvent,
   SessionState,
   WeakenedTrait,
+  WeakenedTraitRecoveryPolicy,
 } from "../../session-state";
 import type { SavingThrowResolution } from "../../combat-resolution";
 import {
@@ -26,7 +27,10 @@ import {
 } from "./execute-power-attack-weaken";
 import type { SecondaryWeakenRequest } from "./execute-secondary-power-attack-weaken";
 import { hasPowerModifier } from "./power-object-target";
-import { CONCENTRATION_WEAKEN_MODIFIER_ID } from "./weaken-resolution";
+import {
+  CONCENTRATION_WEAKEN_MODIFIER_ID,
+  validateWeakenedTraitRecoveryPolicyField,
+} from "./weaken-resolution";
 import {
   createSecondaryEffectSchedule,
   type SecondaryEffectSchedule,
@@ -39,6 +43,7 @@ export interface PowerMultiattackWeakenTarget extends PowerMultiattackTarget {
   traitId: string;
   resistanceModifiers: readonly CheckModifier[];
   targetIsInsubstantial?: boolean;
+  recoveryPolicy?: WeakenedTraitRecoveryPolicy;
 }
 
 export interface PowerMultiattackWeakenRequest extends Omit<
@@ -120,6 +125,7 @@ function validateTarget(target: PowerMultiattackWeakenTarget): void {
       "multiattack weaken target insubstantial flag must be boolean",
     );
   }
+  validateWeakenedTraitRecoveryPolicyField(target);
 }
 
 function validateRequest(
@@ -194,6 +200,9 @@ function validateRequest(
       ...(target.targetIsInsubstantial === undefined
         ? {}
         : { targetIsInsubstantial: target.targetIsInsubstantial }),
+      ...(target.recoveryPolicy === undefined
+        ? {}
+        : { recoveryPolicy: target.recoveryPolicy }),
     });
   }
 }
@@ -232,6 +241,9 @@ function toWeakenRequest(
     ...(target.targetIsInsubstantial === undefined
       ? {}
       : { targetIsInsubstantial: target.targetIsInsubstantial }),
+    ...(target.recoveryPolicy === undefined
+      ? {}
+      : { recoveryPolicy: target.recoveryPolicy }),
   };
 }
 
@@ -289,6 +301,9 @@ function createSecondaryEffect(
     ...(target.targetIsInsubstantial === undefined
       ? {}
       : { targetIsInsubstantial: target.targetIsInsubstantial }),
+    ...(target.recoveryPolicy === undefined
+      ? {}
+      : { recoveryPolicy: target.recoveryPolicy }),
     initialTurnKey,
   };
 }
