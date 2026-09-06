@@ -4,6 +4,7 @@ import {
   advanceSessionTurnDurations,
   applySessionEvent,
   createSessionState,
+  getWeakenedTraitPoints,
 } from "./session-state";
 
 const weakenedTrait = {
@@ -90,5 +91,78 @@ describe("weakened trait session state", () => {
     expect(second.state.participants["hero-2"].weakenedTraits).toEqual([
       { ...weakenedTrait, participantId: "hero-2" },
     ]);
+  });
+
+  it("recovers one aggregate point when multiple sources weaken one trait", () => {
+    let state = createSessionState();
+    state = applySessionEvent(state, {
+      type: "apply-weakened-trait",
+      weakenedTrait: { ...weakenedTrait, id: "weak-1", points: 2 },
+    }).state;
+    state = applySessionEvent(state, {
+      type: "apply-weakened-trait",
+      weakenedTrait: { ...weakenedTrait, id: "weak-2", points: 3 },
+    }).state;
+
+    const result = advanceSessionTurnDurations(state, "hero-1");
+
+    expect(getWeakenedTraitPoints(result, "hero-1", "forca")).toBe(4);
+    expect(result.participants["hero-1"].weakenedTraits).toEqual([
+      { ...weakenedTrait, id: "weak-1", points: 1 },
+      { ...weakenedTrait, id: "weak-2", points: 3 },
+    ]);
+  });
+
+  it("shares the recovery budget across localized and acronym ability aliases", () => {
+    let state = createSessionState();
+    state = applySessionEvent(state, {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        ...weakenedTrait,
+        id: "weak-forca",
+        traitId: "forca",
+        points: 2,
+      },
+    }).state;
+    state = applySessionEvent(state, {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        ...weakenedTrait,
+        id: "weak-strength",
+        traitId: "FOR",
+        points: 2,
+      },
+    }).state;
+
+    const result = advanceSessionTurnDurations(state, "hero-1");
+
+    expect(getWeakenedTraitPoints(result, "hero-1", "FOR")).toBe(3);
+  });
+
+  it("recovers one point independently for each distinct weakened trait", () => {
+    let state = createSessionState();
+    state = applySessionEvent(state, {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        ...weakenedTrait,
+        id: "weak-forca",
+        traitId: "forca",
+        points: 2,
+      },
+    }).state;
+    state = applySessionEvent(state, {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        ...weakenedTrait,
+        id: "weak-agilidade",
+        traitId: "agilidade",
+        points: 2,
+      },
+    }).state;
+
+    const result = advanceSessionTurnDurations(state, "hero-1");
+
+    expect(getWeakenedTraitPoints(result, "hero-1", "forca")).toBe(1);
+    expect(getWeakenedTraitPoints(result, "hero-1", "agilidade")).toBe(1);
   });
 });

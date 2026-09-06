@@ -774,10 +774,18 @@ function recoverWeakenedTraitList(
   weakenedTraits: readonly WeakenedTrait[],
   endedParticipantId: string,
 ): WeakenedTrait[] {
+  const recoveredTraitIds = new Set<string>();
+
   return weakenedTraits.flatMap((weakenedTrait) => {
     const cloned = cloneWeakenedTrait(weakenedTrait);
     if (cloned.participantId !== endedParticipantId) return [cloned];
     if (cloned.progressive) return [cloned];
+    const normalizedTraitId =
+      getAbilityIdFromTraitId(cloned.traitId) ??
+      normalizeDescriptor(cloned.traitId);
+    if (recoveredTraitIds.has(normalizedTraitId)) return [cloned];
+
+    recoveredTraitIds.add(normalizedTraitId);
     if (cloned.points <= 1) return [];
     return [{ ...cloned, points: cloned.points - 1 }];
   });
