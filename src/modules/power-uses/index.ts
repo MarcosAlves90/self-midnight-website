@@ -122,6 +122,15 @@ export type {
   PowerMultiattackWeakenTarget,
   PowerMultiattackWeakenTargetResult,
 } from "./domain/execute-power-attack-multiattack-weaken";
+export {
+  createPowerHomingMultiTargetWeakenRequest,
+  executeHomingMultiTargetPowerAttackWithWeaken,
+} from "./domain/execute-power-attack-homing-multi-target-weaken";
+export type {
+  PowerHomingMultiTargetWeakenRequest,
+  PowerHomingMultiTargetWeakenResult,
+  PowerHomingMultiTargetWeakenUse,
+} from "./domain/execute-power-attack-homing-multi-target-weaken";
 export { executePowerMultiattackWithAffliction } from "./domain/execute-power-attack-multiattack-affliction";
 export type {
   PowerMultiattackAfflictionRequest,

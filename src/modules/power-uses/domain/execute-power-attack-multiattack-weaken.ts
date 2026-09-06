@@ -15,6 +15,11 @@ import {
   type PowerMultiattackUseRequest,
 } from "./execute-power-attack-multiattack";
 import {
+  createPowerHomingMultiTargetWeakenRequest,
+  type PowerHomingMultiTargetWeakenRequest,
+  type PowerHomingMultiTargetWeakenUse,
+} from "./execute-power-attack-homing-multi-target-weaken";
+import {
   resolvePowerWeakenAfterHit,
   validatePowerAttackWithWeakenRequest,
   type PowerAttackWithWeakenRequest,
@@ -38,7 +43,6 @@ import {
 } from "./secondary-effect-schedule";
 
 const PROGRESSIVE_MODIFIER_ID = "progressiva";
-const HOMING_MODIFIER_ID = "teleguiado";
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
 export interface PowerMultiattackWeakenTarget extends PowerMultiattackTarget {
@@ -80,6 +84,7 @@ export interface PowerMultiattackWeakenResult {
   })[];
   progressiveWeakenSchedules: readonly ProgressivePowerWeakenSchedule[];
   concentrationWeakens: readonly ConcentrationPowerWeakenRequest[];
+  homing?: PowerHomingMultiTargetWeakenRequest;
   action: ReturnType<typeof executePowerMultiattack>["action"];
 }
 
@@ -193,11 +198,6 @@ function validateRequest(
         : { recoveryPolicy: target.recoveryPolicy }),
     });
   }
-  if (
-    hasPowerModifier(request.power, request.rule.effectId, HOMING_MODIFIER_ID)
-  ) {
-    throw new Error("multiattack weaken does not support homing composition");
-  }
 }
 
 function toAttackRequest(
@@ -228,6 +228,12 @@ function toWeakenRequest(
       rule: request.rule,
       modifiers: attack.resolution.request.modifiers,
       targetDefense: target.targetDefense,
+      ...(request.actionNature === undefined
+        ? {}
+        : { actionNature: request.actionNature }),
+      ...(request.checkTrait === undefined
+        ? {}
+        : { checkTrait: request.checkTrait }),
     },
     traitId: target.traitId,
     resistanceModifiers: target.resistanceModifiers,
@@ -322,11 +328,15 @@ export function executePowerMultiattackWithWeaken(
   })[] = [];
   const progressiveWeakenSchedules: ProgressivePowerWeakenSchedule[] = [];
   const concentrationWeakens: ConcentrationPowerWeakenRequest[] = [];
+  const homingUses: PowerHomingMultiTargetWeakenUse[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of multiattack.attacks.entries()) {
     const target = request.targets[index];
     if (attack.resolution.outcome === "miss") {
+      if (multiattack.homing !== undefined) {
+        homingUses.push({ use: toWeakenRequest(request, target, attack) });
+      }
       targetResults.push(createMissResult(attack));
       continue;
     }
@@ -402,6 +412,15 @@ export function executePowerMultiattackWithWeaken(
     });
   }
 
+  const homing =
+    multiattack.homing === undefined
+      ? undefined
+      : createPowerHomingMultiTargetWeakenRequest(
+          multiattack.encounter,
+          homingUses,
+          multiattack.homing.attemptsRemaining,
+        );
+
   return {
     request,
     attacks: targetResults,
@@ -412,6 +431,10 @@ export function executePowerMultiattackWithWeaken(
     secondaryEffectSchedules,
     progressiveWeakenSchedules,
     concentrationWeakens,
+    ...(homing === undefined ? {} : { homing }),
     action: multiattack.action,
   };
 }
+
+export { executeHomingMultiTargetPowerAttackWithWeaken } from "./execute-power-attack-homing-multi-target-weaken";
+export type { PowerHomingMultiTargetWeakenResult } from "./execute-power-attack-homing-multi-target-weaken";

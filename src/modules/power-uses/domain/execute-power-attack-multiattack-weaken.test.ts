@@ -14,6 +14,10 @@ import {
   executePowerMultiattackWithWeaken,
   type PowerMultiattackWeakenRequest,
 } from "./execute-power-attack-multiattack-weaken";
+import {
+  executeHomingMultiTargetPowerAttackWithWeaken,
+  type PowerHomingMultiTargetWeakenRequest,
+} from "./execute-power-attack-homing-multi-target-weaken";
 
 const power: Power = {
   id: "multiattack-weaken-power-1",
@@ -42,6 +46,40 @@ const power: Power = {
         type: "extra",
         costPerRank: 1,
         description: "Atinge múltiplos alvos.",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
+const homingPower: Power = {
+  ...power,
+  id: "multiattack-homing-weaken-power-1",
+  name: "Dreno múltiplo teleguiado",
+  effects: [{ ...power.effects[0], range: "distancia" }],
+  modifiers: [
+    ...power.modifiers,
+    {
+      id: "homing-weaken-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no turno seguinte.",
+      },
+    } satisfies ModifierInstance,
+    {
+      id: "homing-weaken-2",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no turno seguinte.",
       },
     } satisfies ModifierInstance,
   ],
@@ -151,6 +189,16 @@ function target(
     resistanceModifiers,
     ...(targetIsInsubstantial === undefined ? {} : { targetIsInsubstantial }),
   };
+}
+
+function advanceToHeroTurn(
+  encounter: ReturnType<typeof createStartedEncounter>,
+) {
+  let current = encounter;
+  for (let index = 0; index < 4; index += 1) {
+    current = applyEncounterEvent(current, { type: "advance-turn" }).state;
+  }
+  return current;
 }
 
 function request(
@@ -324,6 +372,161 @@ describe("executePowerMultiattackWithWeaken", () => {
     expect(capped.concentrationWeakens).toEqual([]);
     expect(generic.attacks[0].status).toBe("weakened");
     expect(generic.concentrationWeakens).toEqual([]);
+  });
+
+  it("publishes a specialized Homing queue for every missed target", () => {
+    const result = executePowerMultiattackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: homingPower,
+        targets: [target("villain-1"), target("villain-2")],
+      }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    expect(result.attacks.map((entry) => entry.status)).toEqual([
+      "miss",
+      "miss",
+    ]);
+    expect(result.homing).toMatchObject({
+      attemptsRemaining: 2,
+      nextTurnKey: "2:hero-1",
+    });
+    expect(result.homing?.uses).toHaveLength(2);
+    expect(result.homing?.uses.map(({ use }) => use.use.targetId)).toEqual([
+      "villain-1",
+      "villain-2",
+    ]);
+    expect(result.homing?.uses[0].use.traitId).toBe("forca");
+    expect(result.homing?.uses[0].use.use.modifiers).toEqual([
+      { label: "Multiattack", value: -2 },
+    ]);
+  });
+
+  it("preserves action context in the specialized Homing queue", () => {
+    const result = executePowerMultiattackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: homingPower,
+        actionNature: "mental",
+        checkTrait: "fighting",
+        targets: [target("villain-1"), target("villain-2")],
+      }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    expect(result.homing?.uses[0].use.use).toMatchObject({
+      actionNature: "mental",
+      checkTrait: "fighting",
+    });
+  });
+
+  it("retries a selected target with the complete Weaken consequence", () => {
+    const initial = executePowerMultiattackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: homingPower,
+        targets: [target("villain-1"), target("villain-2")],
+      }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+    const pending = initial.homing as PowerHomingMultiTargetWeakenRequest;
+
+    const retry = executeHomingMultiTargetPowerAttackWithWeaken(
+      advanceToHeroTurn(initial.encounter),
+      initial.session,
+      pending,
+      "villain-2",
+      vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1),
+    );
+
+    expect(retry.attack.status).toBe("weakened");
+    expect(retry.attack.attack.execution.action).toMatchObject({
+      actionType: "free",
+      participantId: "hero-1",
+    });
+    expect(retry.attack.attack.homing).toBeUndefined();
+    expect(retry.attack.weakenedTrait).toMatchObject({
+      participantId: "villain-2",
+      traitId: "forca",
+    });
+    expect(retry.session.participants["villain-2"].weakenedTraits).toHaveLength(
+      1,
+    );
+    expect(retry.homing).toMatchObject({
+      attemptsRemaining: 1,
+      nextTurnKey: "3:hero-1",
+    });
+    expect(retry.homing?.uses.map(({ use }) => use.use.targetId)).toEqual([
+      "villain-1",
+    ]);
+    expect(retry.encounter.actionsByParticipant["hero-1"].free).toBe(1);
+  });
+
+  it("keeps a selected target after an ordinary miss and consumes one attempt", () => {
+    const initial = executePowerMultiattackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: homingPower,
+        targets: [target("villain-1"), target("villain-2")],
+      }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    const retry = executeHomingMultiTargetPowerAttackWithWeaken(
+      advanceToHeroTurn(initial.encounter),
+      initial.session,
+      initial.homing as PowerHomingMultiTargetWeakenRequest,
+      "villain-1",
+      () => 1,
+    );
+
+    expect(retry.attack.status).toBe("miss");
+    expect(retry.homing).toMatchObject({ attemptsRemaining: 1 });
+    expect(retry.homing?.uses.map(({ use }) => use.use.targetId)).toEqual([
+      "villain-1",
+      "villain-2",
+    ]);
+    expect(retry.session).toEqual(initial.session);
+  });
+
+  it("rejects a retry before rolling when the target is not pending or the turn is stale", () => {
+    const initial = executePowerMultiattackWithWeaken(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: homingPower,
+        targets: [target("villain-1"), target("villain-2")],
+      }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executeHomingMultiTargetPowerAttackWithWeaken(
+        initial.encounter,
+        initial.session,
+        initial.homing as PowerHomingMultiTargetWeakenRequest,
+        "villain-1",
+        roller,
+      ),
+    ).toThrow("turn key");
+    expect(roller).not.toHaveBeenCalled();
+
+    expect(() =>
+      executeHomingMultiTargetPowerAttackWithWeaken(
+        advanceToHeroTurn(initial.encounter),
+        initial.session,
+        initial.homing as PowerHomingMultiTargetWeakenRequest,
+        "villain-3",
+        roller,
+      ),
+    ).toThrow("not pending");
+    expect(roller).not.toHaveBeenCalled();
   });
 
   it("schedules Progressive Weaken independently for every weakened hit", () => {

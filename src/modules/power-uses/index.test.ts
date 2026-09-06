@@ -54,6 +54,8 @@ import {
   executePowerSplitWithWeaken,
   executePowerMultiattackWithDamageResistance,
   executePowerMultiattackWithWeaken,
+  createPowerHomingMultiTargetWeakenRequest,
+  executeHomingMultiTargetPowerAttackWithWeaken,
   executePowerMultiattackWithAffliction,
   executePowerNullify,
   executePowerNullifyArea,
@@ -156,6 +158,13 @@ describe("power-uses public API", () => {
 
   it("exposes multi-target Affliction composition", () => {
     expect(executePowerMultiattackWithAffliction).toBeTypeOf("function");
+  });
+
+  it("exposes multi-target Homing Weaken composition", () => {
+    expect(createPowerHomingMultiTargetWeakenRequest).toBeTypeOf("function");
+    expect(executeHomingMultiTargetPowerAttackWithWeaken).toBeTypeOf(
+      "function",
+    );
   });
 
   it("exposes the initial Affliction attack composition", () => {
