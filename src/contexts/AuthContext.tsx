@@ -3,12 +3,14 @@
 import * as React from "react";
 import { getClientAuth } from "@/lib/firebase-auth";
 import { isLocalMode } from "@/lib/runtime-mode";
+import { extractEncounterRolesFromClaims } from "@/modules/encounter-state/application/encounter-authorization-claims";
 import type { User } from "firebase/auth";
 import { onAuthStateChanged, signOut as firebaseSignOut } from "firebase/auth";
 
 type AuthContextValue = {
   user: User | null;
   isAdmin: boolean;
+  encounterRoles: readonly string[];
   loading: boolean;
   signOut: () => Promise<void>;
   refreshUser: () => void;
@@ -30,12 +32,16 @@ const LOCAL_USER = {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = React.useState<User | null>(null);
   const [isAdmin, setIsAdmin] = React.useState(false);
+  const [encounterRoles, setEncounterRoles] = React.useState<readonly string[]>(
+    [],
+  );
   const [loading, setLoading] = React.useState(true);
 
   React.useEffect(() => {
     if (isLocalMode) {
       setUser(LOCAL_USER);
       setIsAdmin(false);
+      setEncounterRoles([]);
       setLoading(false);
       return;
     }
@@ -54,12 +60,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
           const token = await u.getIdTokenResult(true);
           setIsAdmin(!!token.claims.admin);
+          setEncounterRoles(extractEncounterRolesFromClaims(token.claims));
         } catch (err) {
           console.error("Erro ao verificar claims de admin:", err);
           setIsAdmin(false);
+          setEncounterRoles([]);
         }
       } else {
         setIsAdmin(false);
+        setEncounterRoles([]);
       }
 
       setLoading(false);
@@ -120,7 +129,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, isAdmin, loading, signOut, refreshUser }}
+      value={{ user, isAdmin, encounterRoles, loading, signOut, refreshUser }}
     >
       {children}
     </AuthContext.Provider>

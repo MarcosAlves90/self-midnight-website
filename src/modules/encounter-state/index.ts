@@ -19,6 +19,10 @@ export {
 } from "./application/homing-lock-break-authorization";
 export type { EncounterAuthorizationPrincipal } from "./application/homing-lock-break-authorization";
 export {
+  ENCOUNTER_ROLES_CLAIM,
+  extractEncounterRolesFromClaims,
+} from "./application/encounter-authorization-claims";
+export {
   ENCOUNTER_EVENT_JOURNAL_VERSION,
   appendEncounterEventRecord,
   classifyEncounterEventRecordWrite,
