@@ -58,6 +58,20 @@ export function clonePowerConcentrationAfflictions(
   return concentrations.map(clonePowerConcentrationAffliction);
 }
 
+export function getDuePowerConcentrationAfflictions(
+  concentrations: readonly PowerConcentrationAffliction[],
+  turnKey: string,
+): readonly PowerConcentrationAffliction[] {
+  validatePowerConcentrationAfflictionLedger(concentrations);
+  assertNonEmpty(
+    turnKey,
+    "concentration affliction due turn key must not be empty",
+  );
+  return concentrations
+    .filter((concentration) => concentration.nextMaintenanceTurnKey === turnKey)
+    .map(clonePowerConcentrationAffliction);
+}
+
 export function enqueuePowerConcentrationAfflictions(
   current: readonly PowerConcentrationAffliction[],
   incoming: readonly PowerConcentrationAffliction[],

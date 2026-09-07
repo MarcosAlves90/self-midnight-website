@@ -282,7 +282,10 @@ export type {
   PowerConcentrationAfflictionSeed,
   PowerConcentrationAfflictionStatus,
 } from "./domain/execute-concentration-power-affliction";
-export { getPowerConcentrationAfflictionIdentity } from "./domain/concentration-affliction-ledger";
+export {
+  getDuePowerConcentrationAfflictions,
+  getPowerConcentrationAfflictionIdentity,
+} from "./domain/concentration-affliction-ledger";
 export {
   executePowerAttackWithConsequence,
   executePowerAttackWithConsequences,
