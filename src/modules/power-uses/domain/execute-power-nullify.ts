@@ -4,6 +4,8 @@ import type {
   OpposedCheckResolution,
 } from "../../check-resolution";
 import { resolveCheck, resolveOpposedCheck } from "../../check-resolution";
+import { projectCharacterDefenses } from "../../character-defense";
+import type { CharacterSavingThrowCharacter } from "../../combat-resolution";
 import {
   applyEncounterEvent,
   type EncounterEvent,
@@ -36,6 +38,12 @@ export type PowerNullifyTargetResistanceKind =
   | PowerNullifyResistance
   | "effect-rank";
 
+export interface PowerNullifyTargetCharacter {
+  character: CharacterSavingThrowCharacter;
+  session?: SessionState;
+  participantId?: string;
+}
+
 export interface PowerNullifyTarget {
   effectId: string;
   effectRank: number;
@@ -44,6 +52,7 @@ export interface PowerNullifyTarget {
   targetRole: PowerNullifyTargetRole;
   targetWill?: number;
   targetFortitude?: number;
+  targetCharacter?: PowerNullifyTargetCharacter;
   effectUserId?: string;
 }
 
@@ -333,6 +342,54 @@ function validateModifiers(
   }
 }
 
+function validateTargetCharacterSource(
+  targetCharacter: PowerNullifyTargetCharacter,
+): void {
+  if (
+    typeof targetCharacter !== "object" ||
+    targetCharacter === null ||
+    Array.isArray(targetCharacter)
+  ) {
+    throw new Error("power nullify target character must be an object");
+  }
+  assertOwnProperties(
+    targetCharacter,
+    ["character"],
+    "power nullify target character fields must be own properties",
+  );
+  if (
+    typeof targetCharacter.character !== "object" ||
+    targetCharacter.character === null ||
+    Array.isArray(targetCharacter.character)
+  ) {
+    throw new Error(
+      "power nullify target character snapshot must be an object",
+    );
+  }
+  if (
+    targetCharacter.session !== undefined &&
+    (typeof targetCharacter.session !== "object" ||
+      targetCharacter.session === null ||
+      Array.isArray(targetCharacter.session))
+  ) {
+    throw new Error("power nullify target character session must be an object");
+  }
+  if (
+    (targetCharacter.session === undefined) !==
+    (targetCharacter.participantId === undefined)
+  ) {
+    throw new Error(
+      "power nullify target character session requires participant id",
+    );
+  }
+  if (targetCharacter.participantId !== undefined) {
+    assertNonEmpty(
+      targetCharacter.participantId,
+      "power nullify target character participant id must not be empty",
+    );
+  }
+}
+
 function validateBroadAuthorization(
   authorization: PowerNullifyBroadAuthorization | undefined,
   powerDescriptors: readonly string[],
@@ -441,6 +498,18 @@ function validateRequest(request: PowerNullifyUseRequest): void {
       request.targetEffect.effectUserId.trim() === "")
   ) {
     throw new Error("power nullify effect user id must not be empty");
+  }
+  if (request.targetEffect.targetCharacter !== undefined) {
+    validateTargetCharacterSource(request.targetEffect.targetCharacter);
+    if (
+      request.targetEffect.targetRole === "user" &&
+      (request.targetEffect.targetWill !== undefined ||
+        request.targetEffect.targetFortitude !== undefined)
+    ) {
+      throw new Error(
+        "power nullify user target cannot combine raw and projected defense",
+      );
+    }
   }
   if (
     hasPowerModifier(
@@ -815,6 +884,24 @@ function getTargetResistance(
 } {
   if (target.targetRole === "subject") {
     return { value: target.effectRank, kind: "effect-rank" };
+  }
+
+  if (target.targetCharacter !== undefined) {
+    const defenseId = resistance === "fortitude" ? "fortitude" : "vontade";
+    const projection = projectCharacterDefenses({
+      attributes: target.targetCharacter.character.attributes,
+      defenses: target.targetCharacter.character.defenses,
+      session: target.targetCharacter.session,
+      participantId: target.targetCharacter.participantId,
+    });
+    const projectedDefense = projection[defenseId];
+    if ((projectedDefense.absentAbilities?.length ?? 0) > 0) {
+      return { value: target.effectRank, kind: "effect-rank" };
+    }
+    return {
+      value: Math.max(target.effectRank, projectedDefense.total),
+      kind: resistance,
+    };
   }
 
   const field = resistance === "fortitude" ? "targetFortitude" : "targetWill";

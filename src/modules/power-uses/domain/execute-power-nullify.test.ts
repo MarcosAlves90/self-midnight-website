@@ -583,6 +583,155 @@ describe("power nullify use", () => {
     expect(result.targetResistanceKind).toBe("vontade");
   });
 
+  it("projects Will from the target character when a projection source is provided", () => {
+    const result = executePowerNullify(
+      createStartedEncounter(),
+      request({
+        effectId: "barreira-1",
+        effectRank: 8,
+        descriptors: ["energia"],
+        innate: false,
+        targetRole: "user",
+        targetCharacter: {
+          character: {
+            attributes: [{ id: "PRO", value: 12 }],
+            defenses: {
+              aparar: 0,
+              esquiva: 0,
+              fortitude: 0,
+              resistencia: 0,
+              vontade: 4,
+            },
+          },
+        },
+      } as PowerNullifyTarget),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(result.targetResistance).toBe(16);
+    expect(result.targetResistanceKind).toBe("vontade");
+  });
+
+  it("uses only effect rank when projected Will is absent", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "villain-1",
+      kind: "character",
+      absentAbilities: ["PRO"],
+    }).state;
+    const result = executePowerNullify(
+      createStartedEncounter(),
+      request({
+        effectId: "barreira-1",
+        effectRank: 8,
+        descriptors: ["energia"],
+        innate: false,
+        targetRole: "user",
+        targetCharacter: {
+          character: {
+            attributes: [{ id: "PRO", value: 12 }],
+            defenses: {
+              aparar: 0,
+              esquiva: 0,
+              fortitude: 0,
+              resistencia: 0,
+              vontade: 20,
+            },
+          },
+          session,
+          participantId: "villain-1",
+        },
+      } as PowerNullifyTarget),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(result.targetResistance).toBe(8);
+    expect(result.targetResistanceKind).toBe("effect-rank");
+  });
+
+  it("uses only effect rank when projected alternate Fortitude is absent", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "villain-1",
+      kind: "character",
+      absentAbilities: ["VIG"],
+    }).state;
+    const result = executePowerNullify(
+      createStartedEncounter(),
+      requestWithPower(alternateResistancePower, {
+        effectId: "barreira-1",
+        effectRank: 8,
+        descriptors: ["energia"],
+        innate: false,
+        targetRole: "user",
+        targetCharacter: {
+          character: {
+            attributes: [{ id: "VIG", value: 12 }],
+            defenses: {
+              aparar: 0,
+              esquiva: 0,
+              fortitude: 20,
+              resistencia: 0,
+              vontade: 0,
+            },
+          },
+          session,
+          participantId: "villain-1",
+        },
+      } as PowerNullifyTarget),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1),
+    );
+
+    expect(result.targetResistance).toBe(8);
+    expect(result.targetResistanceKind).toBe("effect-rank");
+  });
+
+  it("rejects mixed raw and projected user defenses before rolling", () => {
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerNullify(
+        createStartedEncounter(),
+        request({
+          effectId: "barreira-1",
+          effectRank: 8,
+          descriptors: ["energia"],
+          innate: false,
+          targetRole: "user",
+          targetWill: 10,
+          targetCharacter: {
+            character: {
+              attributes: [{ id: "PRO", value: 12 }],
+              defenses: {
+                aparar: 0,
+                esquiva: 0,
+                fortitude: 0,
+                resistencia: 0,
+                vontade: 4,
+              },
+            },
+          },
+        } as PowerNullifyTarget),
+        roller,
+      ),
+    ).toThrow(
+      "power nullify user target cannot combine raw and projected defense",
+    );
+    expect(roller).not.toHaveBeenCalled();
+  });
+
   it("uses Fortitude and reports it when Alternate Resistance is applied", () => {
     const result = executePowerNullify(
       createStartedEncounter(),

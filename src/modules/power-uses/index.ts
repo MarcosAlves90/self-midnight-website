@@ -66,6 +66,7 @@ export type {
   PowerNullifySideEffectHandoff,
   PowerNullifyResistance,
   PowerNullifyTarget,
+  PowerNullifyTargetCharacter,
   PowerNullifyTargetResistanceKind,
   PowerNullifyTargetRole,
   PowerNullifyUseRequest,
