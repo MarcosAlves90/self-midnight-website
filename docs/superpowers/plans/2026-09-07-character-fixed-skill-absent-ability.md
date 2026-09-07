@@ -113,7 +113,7 @@ Registrar fonte PDF, contratos, invariantes, casos especiais, validação,
 limites e próximo caller nas notas relacionadas, sem duplicar a pesquisa de
 Absent Ability já existente.
 
-- [ ] **Step 6: Commit local e aprovação antes do push**
+- [x] **Step 6: Commit local e aprovação antes do push**
 
 ```bash
 git add src/modules/skill-resolution/index.ts src/modules/skill-resolution/index.test.ts docs/superpowers/plans/2026-09-07-character-fixed-skill-absent-ability.md
@@ -132,5 +132,5 @@ Após a verificação independente e a apresentação da fatia, publicar em
 - Suíte integral: `206` arquivos e `2.065` testes aprovados.
 - Typecheck e build aprovados; lint com `0` erros e `4` avisos históricos;
   Prettier e `git diff --check` aprovados.
-- Implementação local: `f97271d`; Obsidian atualizado com a nota, índices,
-  mapa, gaps, backlog, tarefas e diário. O push ainda será confirmado.
+- Implementação: `f97271d`; documentação: `3f185ca`; ambos publicados em
+  `origin/release/general`. `origin/main` permanece em `3a1390c`.
