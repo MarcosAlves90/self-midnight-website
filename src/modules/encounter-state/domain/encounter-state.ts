@@ -50,6 +50,11 @@ import {
   enqueueHomingMultiTargetAfflictionSchedules,
   validateHomingMultiTargetAfflictionScheduleState,
 } from "../../power-uses/domain/homing-multi-target-affliction-schedule";
+import {
+  consumeHomingMultiTargetWeakenSchedules,
+  enqueueHomingMultiTargetWeakenSchedules,
+  validateHomingMultiTargetWeakenScheduleState,
+} from "../../power-uses/domain/homing-multi-target-weaken-schedule";
 
 const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
@@ -712,6 +717,53 @@ function validateHomingMultiTargetAfflictionScheduleParticipants(
   }
 }
 
+function cloneHomingMultiTargetWeakenScheduleState(
+  schedule: EncounterState["homingMultiTargetWeakenSchedule"],
+): NonNullable<EncounterState["homingMultiTargetWeakenSchedule"]> | undefined {
+  if (schedule === undefined) return undefined;
+  validateHomingMultiTargetWeakenScheduleState(schedule);
+  return {
+    pending: schedule.pending.map((item) => ({
+      ...item,
+      request: {
+        ...item.request,
+        uses: item.request.uses.map((entry) => ({
+          ...entry,
+          use: {
+            ...entry.use,
+            use: {
+              ...entry.use.use,
+              rule: { ...entry.use.use.rule },
+              modifiers: [...entry.use.use.modifiers],
+              targetDefense: { ...entry.use.use.targetDefense },
+            },
+            resistanceModifiers: [...entry.use.resistanceModifiers],
+          },
+        })),
+      },
+    })),
+  };
+}
+
+function validateHomingMultiTargetWeakenScheduleParticipants(
+  state: EncounterState,
+  schedule: NonNullable<EncounterState["homingMultiTargetWeakenSchedule"]>,
+): void {
+  for (const item of schedule.pending) {
+    const actorId = item.request.uses[0].use.use.actorId;
+    if (state.participants[actorId] === undefined) {
+      throw new Error(
+        "homing multi-target weaken schedule actor was not found",
+      );
+    }
+    if (state.participants[item.targetId] === undefined) {
+      throw new Error(
+        "homing multi-target weaken schedule target was not found",
+      );
+    }
+  }
+}
+
 function validateSecondaryEffectScheduleParticipants(
   state: EncounterState,
   schedule: NonNullable<EncounterState["secondaryEffectSchedule"]>,
@@ -869,6 +921,14 @@ function cloneState(state: EncounterState): EncounterState {
           homingMultiTargetAfflictionSchedule:
             cloneHomingMultiTargetAfflictionScheduleState(
               state.homingMultiTargetAfflictionSchedule,
+            ),
+        }),
+    ...(state.homingMultiTargetWeakenSchedule === undefined
+      ? {}
+      : {
+          homingMultiTargetWeakenSchedule:
+            cloneHomingMultiTargetWeakenScheduleState(
+              state.homingMultiTargetWeakenSchedule,
             ),
         }),
     ...(state.progressiveAfflictionSchedule === undefined
@@ -1749,6 +1809,90 @@ export function applyEncounterEvent(
           ...state,
           homingMultiTargetAfflictionSchedule:
             cloneHomingMultiTargetAfflictionScheduleState(consumption.state),
+        },
+        changed: true,
+      };
+    }
+
+    case "replace-homing-multi-target-weaken-schedule": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before replacing a Homing multi-target weaken schedule",
+        );
+      }
+      validateHomingMultiTargetWeakenScheduleState(event.schedule);
+      validateHomingMultiTargetWeakenScheduleParticipants(
+        state,
+        event.schedule,
+      );
+      const current = state.homingMultiTargetWeakenSchedule;
+      if (current?.pending === event.schedule.pending) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          homingMultiTargetWeakenSchedule:
+            cloneHomingMultiTargetWeakenScheduleState(event.schedule),
+        },
+        changed: true,
+      };
+    }
+
+    case "enqueue-homing-multi-target-weaken-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before enqueueing a Homing multi-target weaken schedule",
+        );
+      }
+      if (!Array.isArray(event.schedules)) {
+        throw new Error("Homing multi-target weaken schedules must be a list");
+      }
+      const incoming = { pending: event.schedules };
+      validateHomingMultiTargetWeakenScheduleState(incoming);
+      validateHomingMultiTargetWeakenScheduleParticipants(state, incoming);
+      if (event.schedules.length === 0) {
+        return { state, changed: false };
+      }
+
+      const current = state.homingMultiTargetWeakenSchedule ?? {
+        pending: [],
+      };
+      const next = enqueueHomingMultiTargetWeakenSchedules(
+        current,
+        event.schedules,
+      );
+      return {
+        state: {
+          ...state,
+          homingMultiTargetWeakenSchedule:
+            cloneHomingMultiTargetWeakenScheduleState(next),
+        },
+        changed: true,
+      };
+    }
+
+    case "consume-homing-multi-target-weaken-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before consuming a Homing multi-target weaken schedule",
+        );
+      }
+      const current = state.homingMultiTargetWeakenSchedule ?? {
+        pending: [],
+      };
+      const consumption = consumeHomingMultiTargetWeakenSchedules(
+        current,
+        event.dueTurnKey,
+      );
+      if (consumption.due.length === 0) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          homingMultiTargetWeakenSchedule:
+            cloneHomingMultiTargetWeakenScheduleState(consumption.state),
         },
         changed: true,
       };

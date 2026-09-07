@@ -26,6 +26,10 @@ import type {
   HomingMultiTargetAfflictionSchedule,
   HomingMultiTargetAfflictionScheduleState,
 } from "../../power-uses/domain/homing-multi-target-affliction-schedule";
+import type {
+  HomingMultiTargetWeakenSchedule,
+  HomingMultiTargetWeakenScheduleState,
+} from "../../power-uses/domain/homing-multi-target-weaken-schedule";
 
 export interface EncounterParticipant {
   id: string;
@@ -133,6 +137,7 @@ export interface EncounterState {
   homingAttackSchedule?: HomingAttackScheduleState;
   homingMultiTargetDamageSchedule?: HomingMultiTargetDamageScheduleState;
   homingMultiTargetAfflictionSchedule?: HomingMultiTargetAfflictionScheduleState;
+  homingMultiTargetWeakenSchedule?: HomingMultiTargetWeakenScheduleState;
   secondaryEffectSchedule?: SecondaryEffectScheduleState;
   progressiveAfflictionSchedule?: ProgressiveAfflictionScheduleState;
   progressiveWeakenSchedule?: ProgressivePowerWeakenScheduleState;
@@ -228,6 +233,18 @@ export type EncounterEvent =
     }
   | {
       type: "consume-homing-multi-target-affliction-schedules";
+      dueTurnKey: string;
+    }
+  | {
+      type: "replace-homing-multi-target-weaken-schedule";
+      schedule: HomingMultiTargetWeakenScheduleState;
+    }
+  | {
+      type: "enqueue-homing-multi-target-weaken-schedules";
+      schedules: readonly HomingMultiTargetWeakenSchedule[];
+    }
+  | {
+      type: "consume-homing-multi-target-weaken-schedules";
       dueTurnKey: string;
     }
   | {

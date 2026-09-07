@@ -22,6 +22,11 @@ import {
   type HomingMultiTargetAfflictionSchedule,
 } from "../../power-uses/domain/homing-multi-target-affliction-schedule";
 import type { PowerHomingMultiTargetAfflictionRequest } from "../../power-uses/domain/execute-power-attack-homing-multi-target-affliction";
+import {
+  createHomingMultiTargetWeakenSchedule,
+  type HomingMultiTargetWeakenSchedule,
+} from "../../power-uses/domain/homing-multi-target-weaken-schedule";
+import type { PowerHomingMultiTargetWeakenRequest } from "../../power-uses/domain/execute-power-attack-homing-multi-target-weaken";
 import type { SecondaryEffectSchedule } from "../../power-uses/domain/secondary-effect-schedule";
 import {
   createProgressiveSimultaneousWeakenSchedule,
@@ -244,6 +249,67 @@ const homingMultiTargetAfflictionSchedule: HomingMultiTargetAfflictionSchedule =
     "bob",
   );
 
+const homingMultiTargetWeakenPower: Power = {
+  id: "homing-multi-target-weaken-power",
+  name: "Dreno teleguiado",
+  effects: [
+    {
+      id: "enfraquecer",
+      name: "Enfraquecer",
+      baseCost: 1,
+      description: "Ataque à distância",
+      category: "ataque",
+      action: "padrao",
+      range: "distancia",
+      duration: "instantaneo",
+    },
+  ],
+  rank: 5,
+  descriptors: [],
+  modifiers: [
+    {
+      id: "homing-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no próximo turno",
+      },
+    },
+  ],
+};
+
+function createHomingMultiTargetWeakenRequest(): PowerHomingMultiTargetWeakenRequest {
+  return {
+    uses: ["bob", "cara"].map((targetId, index) => ({
+      use: {
+        use: {
+          power: homingMultiTargetWeakenPower,
+          actorId: "alice",
+          targetId,
+          rule: { effectId: "enfraquecer", actionType: "standard" },
+          modifiers: [],
+          targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+        },
+        traitId: "forca",
+        resistanceModifiers: [],
+      },
+      effectRank: index === 0 ? 3 : 2,
+    })),
+    attemptsRemaining: 1,
+    nextTurnKey: "2:alice",
+  };
+}
+
+const homingMultiTargetWeakenSchedule: HomingMultiTargetWeakenSchedule =
+  createHomingMultiTargetWeakenSchedule(
+    createHomingMultiTargetWeakenRequest(),
+    "bob",
+  );
+
 const progressiveSimultaneousPower: Power = {
   id: "progressive-simultaneous-power",
   name: "Dreno",
@@ -420,6 +486,33 @@ describe("encounter state", () => {
     expect(
       consumed.state.progressiveSimultaneousWeakenSchedule?.pending,
     ).toEqual([]);
+  });
+
+  it("persists and consumes a target-specific multi-target Enfraquecer retry", () => {
+    let state = createStartedEncounterForSchedule();
+    const queued = apply(state, {
+      type: "enqueue-homing-multi-target-weaken-schedules",
+      schedules: [homingMultiTargetWeakenSchedule],
+    });
+
+    expect(queued.changed).toBe(true);
+    expect(queued.state.homingMultiTargetWeakenSchedule?.pending).toEqual([
+      homingMultiTargetWeakenSchedule,
+    ]);
+    expect(
+      queued.state.homingMultiTargetWeakenSchedule?.pending[0].request.uses[0],
+    ).toMatchObject({
+      effectRank: 3,
+      use: { traitId: "forca" },
+    });
+
+    const consumed = apply(queued.state, {
+      type: "consume-homing-multi-target-weaken-schedules",
+      dueTurnKey: "2:alice",
+    });
+
+    expect(consumed.changed).toBe(true);
+    expect(consumed.state.homingMultiTargetWeakenSchedule?.pending).toEqual([]);
   });
 
   it("consumes only the exact due turn and is idempotent", () => {

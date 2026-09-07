@@ -15,6 +15,7 @@ import type { Power } from "../../powers";
 import { createHomingAttackSchedule } from "../../power-uses/domain/homing-attack-schedule";
 import { createHomingMultiTargetDamageSchedule } from "../../power-uses/domain/homing-multi-target-damage-schedule";
 import { createHomingMultiTargetAfflictionSchedule } from "../../power-uses/domain/homing-multi-target-affliction-schedule";
+import { createHomingMultiTargetWeakenSchedule } from "../../power-uses/domain/homing-multi-target-weaken-schedule";
 import { createProgressivePowerWeakenSchedule } from "../../power-uses/domain/progressive-weaken-schedule";
 
 const alice: EncounterParticipant = {
@@ -215,6 +216,60 @@ const homingMultiTargetAfflictionSchedule =
     "alice",
   );
 
+const homingMultiTargetWeakenSchedule = createHomingMultiTargetWeakenSchedule(
+  {
+    uses: ["alice", "cara"].map((targetId, index) => ({
+      use: {
+        use: {
+          power: {
+            id: "homing-weaken-power",
+            name: "Dreno teleguiado",
+            effects: [
+              {
+                id: "enfraquecer",
+                name: "Enfraquecer",
+                baseCost: 1,
+                description: "Ataque à distância",
+                category: "ataque",
+                action: "padrao",
+                range: "distancia",
+                duration: "instantaneo",
+              },
+            ],
+            rank: 5,
+            descriptors: [],
+            modifiers: [
+              {
+                id: "homing-1",
+                modifierId: "teleguiado",
+                modifier: {
+                  id: "teleguiado",
+                  name: "Teleguiado",
+                  type: "extra",
+                  costPerRank: 1,
+                  isFlat: true,
+                  description: "Tenta novamente no próximo turno",
+                },
+              },
+            ],
+          },
+          actorId: "bob",
+          targetId,
+          rule: { effectId: "enfraquecer", actionType: "standard" },
+          modifiers: [],
+          targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+        },
+        traitId: "forca",
+        resistanceModifiers: [],
+      },
+      effectRank: index === 0 ? 3 : 2,
+    })),
+    attemptsRemaining: 1,
+    nextTurnKey: "1:bob",
+  },
+  "alice",
+);
+
 function record(
   eventId: string,
   revision: number,
@@ -355,6 +410,33 @@ describe("encounter event journal", () => {
     expect(replayed).toEqual(applyEvents(events));
     expect(replayed.homingMultiTargetAfflictionSchedule?.pending).toEqual([
       homingMultiTargetAfflictionSchedule,
+    ]);
+  });
+
+  it("serializa e reproduz o alvo selecionado de Homing + Enfraquecer multi-alvo", () => {
+    const events: readonly EncounterEvent[] = [
+      { type: "add-participant", participant: alice },
+      { type: "add-participant", participant: bob },
+      { type: "start-encounter" },
+      {
+        type: "enqueue-homing-multi-target-weaken-schedules",
+        schedules: [homingMultiTargetWeakenSchedule],
+      },
+    ];
+    const journal = createEncounterEventJournal(
+      events.map((event, index) =>
+        record(`homing-weaken-${index + 1}`, index + 1, event),
+      ),
+    );
+
+    const replayed = replayEncounterEventJournal(
+      parseEncounterEventJournal(serializeEncounterEventJournal(journal)),
+      createEncounterState("scene-1"),
+    );
+
+    expect(replayed).toEqual(applyEvents(events));
+    expect(replayed.homingMultiTargetWeakenSchedule?.pending).toEqual([
+      homingMultiTargetWeakenSchedule,
     ]);
   });
 
