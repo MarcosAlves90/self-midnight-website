@@ -11,3 +11,14 @@ export type {
   ConvertEncounterActionRequest,
   ConvertEncounterActionResult,
 } from "./domain/convert-encounter-action";
+export {
+  issueConstructOrder,
+  registerConstructControl,
+} from "./domain/construct-command";
+export type {
+  ConstructControl,
+  ConstructControlRegistrationInput,
+  ConstructOrder,
+  IssueConstructOrderRequest,
+  IssueConstructOrderResult,
+} from "./domain/construct-command";
