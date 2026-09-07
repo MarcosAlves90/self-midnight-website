@@ -64,6 +64,12 @@ import {
   validateHomingMultiTargetScheduleState,
 } from "../../power-uses/domain/homing-multi-target-schedule";
 import { validateHomingLockBreakObservation } from "../../power-uses/domain/homing-lock";
+import {
+  clonePowerConcentrationAfflictions,
+  enqueuePowerConcentrationAfflictions,
+  removePowerConcentrationAffliction,
+  validatePowerConcentrationAfflictionLedger,
+} from "../../power-uses/domain/concentration-affliction-ledger";
 
 const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
@@ -875,6 +881,29 @@ function validateProgressiveSimultaneousWeakenScheduleParticipants(
   }
 }
 
+function cloneConcentrationAfflictions(
+  concentrations: EncounterState["concentrationAfflictions"],
+): EncounterState["concentrationAfflictions"] {
+  if (concentrations === undefined) {
+    return undefined;
+  }
+  return clonePowerConcentrationAfflictions(concentrations);
+}
+
+function validateConcentrationAfflictionParticipants(
+  state: EncounterState,
+  concentrations: NonNullable<EncounterState["concentrationAfflictions"]>,
+): void {
+  for (const concentration of concentrations) {
+    if (!hasOwnParticipant(state.participants, concentration.actorId)) {
+      throw new Error("concentration affliction actor was not found");
+    }
+    if (!hasOwnParticipant(state.participants, concentration.targetId)) {
+      throw new Error("concentration affliction target was not found");
+    }
+  }
+}
+
 function cloneState(state: EncounterState): EncounterState {
   return {
     ...state,
@@ -939,6 +968,13 @@ function cloneState(state: EncounterState): EncounterState {
             cloneHomingMultiTargetWeakenScheduleState(
               state.homingMultiTargetWeakenSchedule,
             ),
+        }),
+    ...(state.concentrationAfflictions === undefined
+      ? {}
+      : {
+          concentrationAfflictions: cloneConcentrationAfflictions(
+            state.concentrationAfflictions,
+          ),
         }),
     ...(state.progressiveAfflictionSchedule === undefined
       ? {}
@@ -2034,6 +2070,77 @@ export function applyEncounterEvent(
         }
       }
       return { state: nextState, changed: nextState !== state };
+    }
+
+    case "replace-concentration-afflictions": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before replacing concentration afflictions",
+        );
+      }
+      validatePowerConcentrationAfflictionLedger(event.concentrations);
+      validateConcentrationAfflictionParticipants(state, event.concentrations);
+      if (state.concentrationAfflictions === event.concentrations) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          concentrationAfflictions: cloneConcentrationAfflictions(
+            event.concentrations,
+          ),
+        },
+        changed: true,
+      };
+    }
+
+    case "enqueue-concentration-afflictions": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before enqueueing concentration afflictions",
+        );
+      }
+      validatePowerConcentrationAfflictionLedger(event.concentrations);
+      validateConcentrationAfflictionParticipants(state, event.concentrations);
+      if (event.concentrations.length === 0) {
+        return { state, changed: false };
+      }
+
+      const current = state.concentrationAfflictions ?? [];
+      const next = enqueuePowerConcentrationAfflictions(
+        current,
+        event.concentrations,
+      );
+      return {
+        state: {
+          ...state,
+          concentrationAfflictions: cloneConcentrationAfflictions(next),
+        },
+        changed: true,
+      };
+    }
+
+    case "remove-concentration-affliction": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before removing concentration afflictions",
+        );
+      }
+      const current = state.concentrationAfflictions ?? [];
+      const next = removePowerConcentrationAffliction(
+        current,
+        event.concentrationId,
+      );
+      if (next === current) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          concentrationAfflictions: cloneConcentrationAfflictions(next),
+        },
+        changed: true,
+      };
     }
 
     case "replace-progressive-affliction-schedule": {

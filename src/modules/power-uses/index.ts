@@ -274,6 +274,7 @@ export {
   createPowerConcentrationAffliction,
   createPowerConcentrationAfflictionFromApplication,
   executePowerAfflictionConcentrationMaintenance,
+  validatePowerConcentrationAffliction,
 } from "./domain/execute-concentration-power-affliction";
 export type {
   PowerConcentrationAffliction,
@@ -281,6 +282,7 @@ export type {
   PowerConcentrationAfflictionSeed,
   PowerConcentrationAfflictionStatus,
 } from "./domain/execute-concentration-power-affliction";
+export { getPowerConcentrationAfflictionIdentity } from "./domain/concentration-affliction-ledger";
 export {
   executePowerAttackWithConsequence,
   executePowerAttackWithConsequences,

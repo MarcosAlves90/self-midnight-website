@@ -18,6 +18,8 @@ import { createHomingMultiTargetAfflictionSchedule } from "../../power-uses/doma
 import { createHomingMultiTargetWeakenSchedule } from "../../power-uses/domain/homing-multi-target-weaken-schedule";
 import { createHomingMultiTargetScheduleState } from "../../power-uses/domain/homing-multi-target-schedule";
 import { createProgressivePowerWeakenSchedule } from "../../power-uses/domain/progressive-weaken-schedule";
+import { createPowerConcentrationAffliction } from "../../power-uses/domain/execute-concentration-power-affliction";
+import { getPowerConcentrationAfflictionIdentity } from "../../power-uses/domain/concentration-affliction-ledger";
 
 const alice: EncounterParticipant = {
   id: "alice",
@@ -52,6 +54,66 @@ const progressiveSchedule = createProgressivePowerWeakenSchedule(
     resistanceModifiers: [],
   },
   "1:bob",
+  "1:alice",
+);
+
+const concentrationPower: Power = {
+  id: "concentration-affliction-power",
+  name: "Laço persistente",
+  effects: [
+    {
+      id: "aflicao",
+      name: "Aflição",
+      baseCost: 1,
+      description: "Mantém a condição com concentração.",
+      category: "controle",
+      action: "padrao",
+      range: "distancia",
+      duration: "instantaneo",
+    },
+  ],
+  rank: 5,
+  descriptors: ["mental"],
+  modifiers: [
+    {
+      id: "concentracao-aflicao-1",
+      modifierId: "concentracao-aflicao",
+      modifier: {
+        id: "concentracao-aflicao",
+        name: "Concentração",
+        type: "extra",
+        costPerRank: 1,
+        description: "Mantém a Aflição com uma ação padrão.",
+      },
+      appliesTo: ["aflicao"],
+    },
+  ],
+};
+
+function startedEncounter(): ReturnType<typeof createEncounterState> {
+  let state = createEncounterState("scene-1");
+  state = applyEncounterEvent(state, {
+    type: "add-participant",
+    participant: alice,
+  }).state;
+  state = applyEncounterEvent(state, {
+    type: "add-participant",
+    participant: bob,
+  }).state;
+  return applyEncounterEvent(state, { type: "start-encounter" }).state;
+}
+
+const concentrationAffliction = createPowerConcentrationAffliction(
+  startedEncounter(),
+  {
+    actorId: "alice",
+    targetId: "bob",
+    power: concentrationPower,
+    effectId: "aflicao",
+    effectRank: 5,
+    conditionInstanceIdPrefix: "concentration-affliction:1",
+    resistanceModifiers: [],
+  },
   "1:alice",
 );
 
@@ -305,6 +367,40 @@ function applyEvents(events: readonly EncounterEvent[]) {
 }
 
 describe("encounter event journal", () => {
+  it("serializa e reproduz o ledger de Aflição com Concentração", () => {
+    const events: readonly EncounterEvent[] = [
+      { type: "add-participant", participant: alice },
+      { type: "add-participant", participant: bob },
+      { type: "start-encounter" },
+      {
+        type: "enqueue-concentration-afflictions",
+        concentrations: [concentrationAffliction],
+      },
+      {
+        type: "remove-concentration-affliction",
+        concentrationId: getPowerConcentrationAfflictionIdentity(
+          concentrationAffliction,
+        ),
+      },
+    ];
+    const journal = createEncounterEventJournal(
+      events.map((event, index) =>
+        record(`concentration-affliction-${index + 1}`, index + 1, event),
+      ),
+    );
+
+    const serialized = serializeEncounterEventJournal(journal);
+    const parsed = parseEncounterEventJournal(serialized);
+    const replayed = replayEncounterEventJournal(
+      parsed,
+      createEncounterState("scene-1"),
+    );
+
+    expect(parsed.records.at(-1)?.event).toEqual(events.at(-1));
+    expect(replayed).toEqual(applyEvents(events));
+    expect(replayed.concentrationAfflictions).toEqual([]);
+  });
+
   it("ordena, serializa e reproduz uma agenda progressiva sem perdê-la", () => {
     const events = startedEncounterEvents();
     const journal = createEncounterEventJournal([

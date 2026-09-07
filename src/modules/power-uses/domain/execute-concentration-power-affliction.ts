@@ -215,6 +215,12 @@ function validateConcentrationToken(
   }
 }
 
+export function validatePowerConcentrationAffliction(
+  concentration: PowerConcentrationAffliction,
+): void {
+  validateConcentrationToken(concentration);
+}
+
 function getHighestAfflictionStage(
   session: SessionState,
   targetId: string,

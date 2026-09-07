@@ -35,6 +35,7 @@ import type {
   HomingMultiTargetScheduleState,
 } from "../../power-uses/domain/homing-multi-target-schedule";
 import type { HomingLockBreakObservation } from "../../power-uses/domain/homing-lock";
+import type { PowerConcentrationAffliction } from "../../power-uses/domain/execute-concentration-power-affliction";
 
 export interface EncounterParticipant {
   id: string;
@@ -147,6 +148,7 @@ export interface EncounterState {
   progressiveAfflictionSchedule?: ProgressiveAfflictionScheduleState;
   progressiveWeakenSchedule?: ProgressivePowerWeakenScheduleState;
   progressiveSimultaneousWeakenSchedule?: ProgressiveSimultaneousWeakenScheduleState;
+  concentrationAfflictions?: readonly PowerConcentrationAffliction[];
 }
 
 export type EncounterEvent =
@@ -303,6 +305,18 @@ export type EncounterEvent =
   | {
       type: "consume-progressive-simultaneous-weaken-schedules";
       dueTurnKey: string;
+    }
+  | {
+      type: "replace-concentration-afflictions";
+      concentrations: readonly PowerConcentrationAffliction[];
+    }
+  | {
+      type: "enqueue-concentration-afflictions";
+      concentrations: readonly PowerConcentrationAffliction[];
+    }
+  | {
+      type: "remove-concentration-affliction";
+      concentrationId: string;
     }
   | ({
       type: "convert-action";

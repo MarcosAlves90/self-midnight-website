@@ -31,6 +31,11 @@ import type { PowerHomingMultiTargetWeakenRequest } from "../../power-uses/domai
 import { createHomingMultiTargetScheduleState } from "../../power-uses/domain/homing-multi-target-schedule";
 import type { SecondaryEffectSchedule } from "../../power-uses/domain/secondary-effect-schedule";
 import {
+  createPowerConcentrationAffliction,
+  type PowerConcentrationAffliction,
+} from "../../power-uses/domain/execute-concentration-power-affliction";
+import { getPowerConcentrationAfflictionIdentity } from "../../power-uses/domain/concentration-affliction-ledger";
+import {
   createProgressiveSimultaneousWeakenSchedule,
   type ProgressiveSimultaneousWeakenSchedule,
 } from "../../power-uses/domain/progressive-simultaneous-weaken-schedule";
@@ -335,6 +340,39 @@ const progressiveSimultaneousSchedule: ProgressiveSimultaneousWeakenSchedule =
     "1:alice",
   );
 
+const concentrationAfflictionPower: Power = {
+  id: "concentration-affliction-power",
+  name: "Laço persistente",
+  effects: [
+    {
+      id: "aflicao",
+      name: "Aflição",
+      baseCost: 1,
+      description: "Mantém a condição com concentração.",
+      category: "controle",
+      action: "padrao",
+      range: "distancia",
+      duration: "instantaneo",
+    },
+  ],
+  rank: 5,
+  descriptors: ["mental"],
+  modifiers: [
+    {
+      id: "concentracao-aflicao-1",
+      modifierId: "concentracao-aflicao",
+      modifier: {
+        id: "concentracao-aflicao",
+        name: "Concentração",
+        type: "extra",
+        costPerRank: 1,
+        description: "Mantém a Aflição com uma ação padrão.",
+      },
+      appliesTo: ["aflicao"],
+    },
+  ],
+};
+
 function apply(
   state: ReturnType<typeof createEncounterState>,
   event: EncounterEvent,
@@ -353,6 +391,24 @@ function createStartedEncounterForSchedule(): EncounterState {
     participant: bob,
   }).state;
   return apply(state, { type: "start-encounter" }).state;
+}
+
+function createConcentrationAffliction(
+  encounter = createStartedEncounterForSchedule(),
+): PowerConcentrationAffliction {
+  return createPowerConcentrationAffliction(
+    encounter,
+    {
+      actorId: "alice",
+      targetId: "bob",
+      power: concentrationAfflictionPower,
+      effectId: "aflicao",
+      effectRank: 5,
+      conditionInstanceIdPrefix: "concentration-affliction:1",
+      resistanceModifiers: [],
+    },
+    "1:alice",
+  );
 }
 
 describe("encounter state", () => {
@@ -398,6 +454,66 @@ describe("encounter state", () => {
       secondarySchedule,
       replacement,
     ]);
+  });
+
+  it("persists and reconciles active Affliction concentration tokens", () => {
+    const state = createStartedEncounterForSchedule();
+    const concentration = createConcentrationAffliction(state);
+    const before = structuredClone(state);
+
+    const queued = apply(state, {
+      type: "enqueue-concentration-afflictions",
+      concentrations: [concentration],
+    });
+
+    expect(state).toEqual(before);
+    expect(queued.changed).toBe(true);
+    expect(queued.state.concentrationAfflictions).toEqual([concentration]);
+    expect(queued.state.concentrationAfflictions).not.toBe(
+      state.concentrationAfflictions,
+    );
+
+    const replacement = {
+      ...concentration,
+      nextMaintenanceTurnKey: "3:alice",
+    };
+    const reconciled = apply(queued.state, {
+      type: "enqueue-concentration-afflictions",
+      concentrations: [replacement],
+    });
+
+    expect(reconciled.state.concentrationAfflictions).toEqual([replacement]);
+    expect(reconciled.state.concentrationAfflictions).toHaveLength(1);
+
+    const removed = apply(reconciled.state, {
+      type: "remove-concentration-affliction",
+      concentrationId: getPowerConcentrationAfflictionIdentity(replacement),
+    });
+
+    expect(removed.changed).toBe(true);
+    expect(removed.state.concentrationAfflictions).toEqual([]);
+  });
+
+  it("rejects invalid concentration tokens before mutating the encounter", () => {
+    const state = createStartedEncounterForSchedule();
+    const concentration = createConcentrationAffliction(state);
+    const before = structuredClone(state);
+
+    expect(() =>
+      apply(state, {
+        type: "enqueue-concentration-afflictions",
+        concentrations: [{ ...concentration, targetId: "missing-participant" }],
+      }),
+    ).toThrow("concentration affliction target was not found");
+    expect(state).toEqual(before);
+
+    expect(() =>
+      apply(state, {
+        type: "enqueue-concentration-afflictions",
+        concentrations: [concentration, concentration],
+      }),
+    ).toThrow("concentration affliction occurrences must be unique");
+    expect(state).toEqual(before);
   });
 
   it("persists and consumes a Homing retry through encounter events", () => {
