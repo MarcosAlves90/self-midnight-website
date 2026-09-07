@@ -27,27 +27,27 @@
 - Modify: `src/modules/character-defense/domain/project-character-defenses.ts`
 - Test: `src/modules/character-defense/domain/project-character-defenses.test.ts`
 
-- [ ] **Step 1: Write failing regression tests**
+- [x] **Step 1: Write failing regression tests**
 
   Cover AGI→Dodge, VIG→Fortitude, INT/PRO/PRE→Will, preservation of other
   defenses and metadata, participant scoping, and legacy behavior.
 
-- [ ] **Step 2: Run focused tests and verify RED**
+- [x] **Step 2: Run focused tests and verify RED**
 
   Run: `npx vitest run src/modules/character-defense/domain/project-character-defenses.test.ts --no-file-parallelism`
 
   Expected: absent defenses continue returning their numeric totals.
 
-- [ ] **Step 3: Implement the smallest projection change**
+- [x] **Step 3: Implement the smallest projection change**
 
   Map only the explicit defense consequences, set unavailable totals to zero,
   and annotate the triggering canonical IDs.
 
-- [ ] **Step 4: Run focused tests and verify GREEN**
+- [x] **Step 4: Run focused tests and verify GREEN**
 
   Re-run the focused file and the character-defense regression.
 
-- [ ] **Step 5: Format changed files and commit**
+- [x] **Step 5: Format changed files and commit**
 
   Commit: `feat: project absent ability defense limits`.
 
@@ -59,21 +59,36 @@
 - Create/modify: Obsidian research note, README, index, coverage map, gaps,
   backlog, tasks, and diary.
 
-- [ ] **Step 1: Run all gates**
+- [x] **Step 1: Run all gates**
 
   Run `npm test`, `npm run type`, `npm run lint`, targeted Prettier,
   `npm run build`, and `git -c core.whitespace=cr-at-eol diff --check`.
 
-- [ ] **Step 2: Record source evidence and limits in Obsidian**
+- [x] **Step 2: Record source evidence and limits in Obsidian**
 
   Link the PDF pages, projected defense mapping, validation, and remaining
   absent-ability consequences.
 
-- [ ] **Step 3: Commit documentation**
+- [x] **Step 3: Commit documentation**
 
   Commit: `docs: close absent ability defense slice`.
 
-- [ ] **Step 4: Push and verify branches**
+- [x] **Step 4: Push and verify branches**
 
   Push `release/general`, confirm it is clean, and confirm `origin/main` is
   unchanged.
+
+## Result
+
+- RED showed Dodge, Fortitude, and Will still using numeric totals despite
+  explicit absent-ability metadata.
+- GREEN passed with 31 focused defense tests; character-defense plus
+  combat-resolution regression passed with 99 tests.
+- Full suite passed with 205 files and 2,042 tests.
+- Typecheck, lint (0 errors/4 historical warnings), targeted Prettier, build,
+  and diff check passed.
+- Implementation published in `395555e`; documentation is being closed in the
+  following commit on `origin/release/general`.
+- `origin/main` remains at `3a1390c992f8b44f0ef260e345c28302bc596123`.
+- Limits preserved: no Parry/Resistance changes, no attack or skill behavior,
+  no rank/label inference, and no UI/Firebase/schema changes.
