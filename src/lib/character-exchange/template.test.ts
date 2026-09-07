@@ -56,6 +56,7 @@ describe("character pack template", () => {
     expect(guide?.rules.join(" ")).toContain("quartel-general");
     expect(guide?.workflow.join(" ")).toContain("15 pontos de poder");
     expect(guide?.workflow.join(" ")).toContain("constructProfile");
+    expect(guide?.rules.join(" ")).toContain("immobile-intellect");
     expect(
       guide?.fieldReference.characters?.fields?.constructProfile?.description,
     ).toContain("Construct");

@@ -240,7 +240,7 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
     "profile é opcional e só pode aparecer em equipment. Use kind weapon para registrar categoria melee/ranged, effect (effectId, rank, descritores opcionais e strengthBased opcional) e criticalRange de 1 a 20; use kind armor para registrar categoria archaic/modern/shield e Protection ou bônus de defesa ativa; use kind vehicle para registrar movimento e traços explícitos; use kind headquarters para registrar size, toughness e features. O perfil documenta o item e não executa ataque, defesa, stacking, PL ou permissões de campanha.",
     "Para um veículo, use profile.kind vehicle, size medium/large/huge/gargantuan/colossal/awesome, Strength, Defense e Toughness coerentes com as bases do tamanho, e ao menos um modo em speed com effectId e rank. Features são nomes informativos únicos; perseguições, controle, dano e custo continuam fora do perfil.",
     "Para um quartel-general, use profile.kind headquarters, size miniscule/fine/diminutive/tiny/small/medium/large/huge/gargantuan/colossal/awesome, toughness 6 ou um valor maior em incrementos de 2 e features com nomes únicos. O PDF define Small/Toughness 6 como base, +1 ponto por categoria de tamanho e +1 ponto por +2 Toughness/Feature; pointCost continua explícito no asset. Não modele aqui permissões, compartilhamento, Alternate Headquarters, dano ou efeitos de Features.",
-    "Para um Construct, adicione constructProfile somente quando a ficha representar um personagem completo desse tipo. absentAbilities declara qual par de habilidades está ausente; noStamina e fortitudeImmunity devem ser true. As consequências automaton, imobilidade, compra de habilidades ausentes e reparo ficam para perfis ou fatias próprias.",
+    "Para um Construct, adicione constructProfile somente quando a ficha representar um personagem completo desse tipo. absentAbilities declara qual par de habilidades está ausente; noStamina e fortitudeImmunity devem ser true. No motor, intellect-presence projeta o modo automaton e strength-agility projeta o modo immobile-intellect; essas projeções alimentam metadata de sessão, não criam condições ou ações automaticamente.",
     "Não acrescente perícias arbitrárias à lista principal: use os IDs oficiais descritos no guia. Perícias personalizadas devem ser especializações com parentId e specialization.",
     "Uma perícia ausente equivale a valor 0 na importação. Ainda assim, inclua as perícias relevantes para tornar o arquivo claro para uma pessoa.",
     "Em modifiers, modifierId deve ser igual a modifier.id. Use appliesTo somente com IDs presentes em effects; omita-o quando o modificador vale para o poder inteiro.",
@@ -358,7 +358,7 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
                   example: '"construct"',
                 }),
                 absentAbilities: guideEntry(
-                  "Par de habilidades que o Construct não possui: Intellect + Presence ou Strength + Agility.",
+                  "Par de habilidades que o Construct não possui: Intellect + Presence (modo automaton) ou Strength + Agility (modo immobile-intellect).",
                   {
                     type: '"intellect-presence"|"strength-agility"',
                     required: true,
