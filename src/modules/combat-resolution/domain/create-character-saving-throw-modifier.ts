@@ -1,14 +1,11 @@
-import type { Attribute, CharacterDocument } from "@/lib/types/character";
 import {
   projectCharacterDefenses,
   projectCharacterToughness,
   type CharacterDefenseId,
 } from "../../character-defense";
-import type { AdvantageInstance } from "@/modules/advantages/domain/types";
-import type { Power } from "@/modules/powers/domain/types";
-import type { SessionState } from "../../session-state";
+import type { AbsentAbilityId, SessionState } from "../../session-state";
 import type { CheckModifier } from "../../check-resolution";
-import type { SavingThrowKind } from "./types";
+import type { CharacterSavingThrowCharacter, SavingThrowKind } from "./types";
 
 const SAVING_THROW_KINDS: readonly SavingThrowKind[] = [
   "fortitude",
@@ -29,12 +26,7 @@ const SAVE_LABELS: Readonly<Record<SavingThrowKind, string>> = {
 };
 
 export interface CharacterSavingThrowModifierRequest {
-  character: {
-    attributes: readonly Pick<Attribute, "id" | "value">[];
-    defenses?: CharacterDocument["defenses"];
-    powers?: readonly Power[];
-    advantages?: readonly AdvantageInstance[];
-  };
+  character: CharacterSavingThrowCharacter;
   save: SavingThrowKind;
   session?: SessionState;
   participantId?: string;
@@ -44,6 +36,29 @@ function isSavingThrowKind(value: unknown): value is SavingThrowKind {
   return (
     typeof value === "string" &&
     (SAVING_THROW_KINDS as readonly string[]).includes(value)
+  );
+}
+
+export function getCharacterSavingThrowLabel(save: SavingThrowKind): string {
+  return SAVE_LABELS[save];
+}
+
+export function getCharacterSavingThrowAbsentAbilities(
+  request: CharacterSavingThrowModifierRequest,
+): readonly AbsentAbilityId[] {
+  if (request.save === "resistencia") return [];
+
+  const projectionInput = {
+    attributes: request.character.attributes,
+    defenses: request.character.defenses,
+    powers: request.character.powers,
+    advantages: request.character.advantages,
+    session: request.session,
+    participantId: request.participantId,
+  };
+  const defenseId = SAVE_TO_DEFENSE[request.save];
+  return (
+    projectCharacterDefenses(projectionInput)[defenseId].absentAbilities ?? []
   );
 }
 
@@ -74,7 +89,7 @@ export function createCharacterSavingThrowModifier(
       : projectCharacterDefenses(projectionInput)[SAVE_TO_DEFENSE[request.save]]
           .total;
   return {
-    label: SAVE_LABELS[request.save],
+    label: getCharacterSavingThrowLabel(request.save),
     value,
   };
 }

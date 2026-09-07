@@ -8,6 +8,11 @@ export {
   createCharacterSavingThrowModifier,
   type CharacterSavingThrowModifierRequest,
 } from "./domain/create-character-saving-throw-modifier";
+export {
+  buildCharacterSavingThrowRequest,
+  getCharacterSavingThrowAutomaticFailureDetails,
+  resolveCharacterSavingThrowOutcome,
+} from "./domain/resolve-character-saving-throw";
 export type {
   AttackTarget,
   AttackRequest,
@@ -15,6 +20,11 @@ export type {
   DefenselessAttackMode,
   DefenselessAttackRequest,
   DefenselessAttackResolution,
+  CharacterSavingThrowAutomaticFailure,
+  CharacterSavingThrowCharacter,
+  CharacterSavingThrowOutcome,
+  CharacterSavingThrowRequest,
+  CharacterSavingThrowResolution,
   SavingThrowKind,
   SavingThrowRequest,
   SavingThrowResolution,

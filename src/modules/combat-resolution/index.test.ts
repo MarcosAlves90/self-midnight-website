@@ -2,10 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import type {
   AttackRequest,
+  CharacterSavingThrowRequest,
   DefenselessAttackRequest,
   SavingThrowRequest,
 } from ".";
-import { resolveAttack, resolveDefenselessAttack, resolveSavingThrow } from ".";
+import {
+  resolveAttack,
+  resolveCharacterSavingThrowOutcome,
+  resolveDefenselessAttack,
+  resolveSavingThrow,
+} from ".";
 
 const attack: AttackRequest = {
   attackerId: "hero-1",
@@ -22,6 +28,24 @@ const savingThrow: SavingThrowRequest = {
   save: "fortitude",
   modifiers: [{ label: "Fortitude", value: 2 }],
   difficulty: { label: "CD", value: 15, kind: "cd" },
+};
+
+const characterSavingThrow: CharacterSavingThrowRequest = {
+  attackerId: "villain-1",
+  targetId: "hero-1",
+  effectId: "stun-1",
+  save: "fortitude",
+  difficulty: { label: "CD", value: 15, kind: "cd" },
+  character: {
+    attributes: [{ id: "VIG", value: 3 }],
+    defenses: {
+      aparar: 0,
+      esquiva: 0,
+      fortitude: 2,
+      resistencia: 2,
+      vontade: 0,
+    },
+  },
 };
 
 const defenselessAttack: DefenselessAttackRequest = {
@@ -42,5 +66,11 @@ describe("combat-resolution public API", () => {
     expect(resolveDefenselessAttack(defenselessAttack).attack.outcome).toBe(
       "hit",
     );
+  });
+
+  it("exports the character saving throw outcome adapter", () => {
+    expect(
+      resolveCharacterSavingThrowOutcome(characterSavingThrow, () => 15).kind,
+    ).toBe("resolved");
   });
 });

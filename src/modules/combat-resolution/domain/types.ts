@@ -4,6 +4,10 @@ import type {
   CheckTrait,
   ResolutionResult,
 } from "../../check-resolution";
+import type { AbsentAbilityId, SessionState } from "../../session-state";
+import type { Attribute, CharacterDocument } from "@/lib/types/character";
+import type { AdvantageInstance } from "@/modules/advantages/domain/types";
+import type { Power } from "@/modules/powers/domain/types";
 
 export interface AttackTarget extends CheckTarget {
   kind: "defesa";
@@ -55,3 +59,42 @@ export interface SavingThrowResolution {
   check: ResolutionResult;
   outcome: "resisted" | "failed";
 }
+
+export interface CharacterSavingThrowCharacter {
+  attributes: readonly Pick<Attribute, "id" | "value">[];
+  defenses?: CharacterDocument["defenses"];
+  powers?: readonly Power[];
+  advantages?: readonly AdvantageInstance[];
+}
+
+export interface CharacterSavingThrowRequest {
+  attackerId: string;
+  targetId: string;
+  effectId: string;
+  save: SavingThrowKind;
+  difficulty: CheckTarget & { kind: "cd" };
+  character: CharacterSavingThrowCharacter;
+  modifiers?: readonly CheckModifier[];
+  session?: SessionState;
+  participantId?: string;
+}
+
+export interface CharacterSavingThrowResolution {
+  request: CharacterSavingThrowRequest;
+  savingThrow: SavingThrowResolution;
+}
+
+export interface CharacterSavingThrowAutomaticFailure {
+  request: CharacterSavingThrowRequest;
+  savingThrow: SavingThrowRequest;
+  absentAbilities: readonly AbsentAbilityId[];
+  outcome: "failed";
+  explanation: string;
+}
+
+export type CharacterSavingThrowOutcome =
+  | {
+      kind: "resolved";
+      result: CharacterSavingThrowResolution;
+    }
+  | ({ kind: "automatic-failure" } & CharacterSavingThrowAutomaticFailure);
