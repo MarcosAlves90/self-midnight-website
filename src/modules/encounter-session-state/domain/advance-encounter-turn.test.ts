@@ -12,6 +12,7 @@ import {
 } from "../../power-uses/domain/execute-power-saving-affliction";
 import type { PowerHomingAttackRequest } from "../../power-uses/domain/execute-power-attack";
 import type { PowerHomingDamageResistanceRequest } from "../../power-uses/domain/execute-power-attack-damage-resistance";
+import type { PowerHomingMultiTargetAfflictionRequest } from "../../power-uses/domain/execute-power-attack-homing-multi-target-affliction";
 import type { PowerHomingMultiTargetDamageResistanceRequest } from "../../power-uses/domain/execute-power-attack-homing-multi-target-damage";
 import type { SecondaryAfflictionRequest } from "../../power-uses/domain/execute-secondary-power-attack-affliction";
 import type { SecondaryWeakenRequest } from "../../power-uses/domain/execute-secondary-power-attack-weaken";
@@ -258,6 +259,27 @@ const homingDamagePower: Power = {
   ],
 };
 
+const homingAfflictionPower: Power = {
+  ...homingPower,
+  id: "homing-affliction-power-1",
+  name: "Laço mental teleguiado",
+  effects: [
+    {
+      ...homingPower.effects[0],
+      id: "aflicao",
+      name: "Aflição",
+    },
+  ],
+  effectOptions: {
+    aflicao: {
+      aflicaoResistencia: "vontade",
+      aflicaoGrau1: "tonto",
+      aflicaoGrau2: "atordoado",
+      aflicaoGrau3: "incapacitado",
+    },
+  },
+};
+
 const homingWeakenPower: Power = {
   ...progressiveWeakenPower,
   id: "homing-weaken-power-1",
@@ -444,6 +466,29 @@ function homingMultiTargetDamageRequest(): PowerHomingMultiTargetDamageResistanc
             targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
           },
           resistanceModifiers: [],
+        },
+      },
+    ],
+    attemptsRemaining: 1,
+    nextTurnKey: "1:bob",
+  };
+}
+
+function homingMultiTargetAfflictionRequest(): PowerHomingMultiTargetAfflictionRequest {
+  return {
+    uses: [
+      {
+        use: {
+          use: {
+            power: homingAfflictionPower,
+            actorId: "bob",
+            targetId: "alice",
+            rule: { effectId: "aflicao", actionType: "standard" },
+            modifiers: [],
+            targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+          },
+          resistanceModifiers: [],
+          conditionInstanceIdPrefix: "homing-affliction-alice",
         },
       },
     ],
@@ -1517,6 +1562,43 @@ describe("advanceEncounterTurn", () => {
     ).toBe("failed");
     expect(result.session.participants.alice.conditions).toMatchObject([
       { conditionId: "abatido" },
+    ]);
+    expect(roller).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs a scheduled multi-target Homing Affliction retry for its selected target", () => {
+    const request = homingMultiTargetAfflictionRequest();
+    const roller = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9);
+
+    const result = advanceEncounterTurn(
+      createStartedEncounter(),
+      createSessionWithParticipants(),
+      {
+        homingMultiTargetAfflictions: {
+          bob: [{ request, targetId: "alice" }],
+        },
+        rollHomingMultiTargetAffliction: (scheduledRequest, targetId) => {
+          expect(scheduledRequest).toEqual(request);
+          expect(targetId).toBe("alice");
+          return roller();
+        },
+      },
+    );
+
+    expect(result.activeParticipantId).toBe("bob");
+    expect(result.homingMultiTargetAfflictions).toHaveLength(1);
+    expect(
+      result.homingMultiTargetAfflictions[0].attack.attack.execution.action,
+    ).toEqual({
+      type: "spend-action",
+      participantId: "bob",
+      actionType: "free",
+    });
+    expect(
+      result.homingMultiTargetAfflictions[0].attack.resistance?.outcome,
+    ).toBe("failed");
+    expect(result.session.participants.alice.conditions).toMatchObject([
+      { conditionId: "atordoado" },
     ]);
     expect(roller).toHaveBeenCalledTimes(2);
   });
