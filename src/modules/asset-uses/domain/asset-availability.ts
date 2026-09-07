@@ -1,4 +1,7 @@
-import type { CharacterAsset } from "../../character-assets";
+import {
+  findCharacterAsset,
+  type CharacterAsset,
+} from "../../character-assets";
 import type { SessionState } from "../../session-state";
 import type {
   CharacterAssetAvailability,
@@ -31,20 +34,6 @@ function validateRequest(request: EquipmentOnHandRequest): void {
   );
 }
 
-function findAsset(
-  assets: readonly CharacterAsset[],
-  assetId: string,
-): CharacterAsset {
-  if (!Array.isArray(assets)) {
-    throw new Error("character assets must be a list");
-  }
-  const asset = assets.find((candidate) => candidate.id === assetId);
-  if (asset === undefined) {
-    throw new Error("asset must exist");
-  }
-  return asset;
-}
-
 function getOnHandAssetIds(session: SessionState, participantId: string) {
   const participant = session.participants[participantId];
   if (participant === undefined) {
@@ -75,7 +64,7 @@ export function getCharacterAssetAvailability(
     throw new Error("session participants must be an object");
   }
 
-  const asset = findAsset(assets, request.assetId);
+  const asset = findCharacterAsset(assets, request.assetId);
   const onHandAssetIds = getOnHandAssetIds(session, request.participantId);
   if (asset.kind === "device") {
     return { status: "available", reason: "device", asset };
