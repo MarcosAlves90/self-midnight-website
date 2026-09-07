@@ -601,6 +601,37 @@ function homingMultiTargetAfflictionRequest(): PowerHomingMultiTargetAfflictionR
   };
 }
 
+const homingAfflictionTargetCharacter = {
+  attributes: [
+    { id: "VIG", value: 3 },
+    { id: "PRO", value: 2 },
+    { id: "INT", value: 1 },
+    { id: "PRE", value: 1 },
+  ],
+  defenses: {
+    aparar: 2,
+    esquiva: 1,
+    fortitude: 2,
+    resistencia: 3,
+    vontade: 2,
+  },
+};
+
+function createSessionWithAbsentWillTarget() {
+  let session = createSessionState();
+  session = applySessionEvent(session, {
+    type: "register-participant",
+    participantId: "alice",
+    kind: "character",
+    absentAbilities: ["PRE"],
+  }).state;
+  return applySessionEvent(session, {
+    type: "register-participant",
+    participantId: "bob",
+    kind: "character",
+  }).state;
+}
+
 function homingMultiTargetAfflictionRequestWithTwoAttempts(): PowerHomingMultiTargetAfflictionRequest {
   const base = homingMultiTargetAfflictionRequest();
   return {
@@ -1861,6 +1892,54 @@ describe("advanceEncounterTurn", () => {
       { conditionId: "atordoado" },
     ]);
     expect(roller).toHaveBeenCalledTimes(2);
+  });
+
+  it("publishes scheduled automatic failure without requeueing the consumed target", () => {
+    const baseRequest = homingMultiTargetAfflictionRequest();
+    const request = {
+      ...baseRequest,
+      uses: [
+        {
+          use: {
+            ...baseRequest.uses[0].use,
+            targetCharacter: homingAfflictionTargetCharacter,
+          },
+        },
+      ],
+    };
+    const schedule = createHomingMultiTargetAfflictionSchedule(
+      request,
+      "alice",
+    );
+    const roller = vi.fn(() => 20);
+
+    const result = advanceEncounterTurn(
+      createStartedEncounter(),
+      createSessionWithAbsentWillTarget(),
+      {
+        homingMultiTargetAfflictionSchedules: [schedule],
+        rollHomingMultiTargetAffliction: (scheduledRequest, targetId) => {
+          expect(scheduledRequest).toEqual(request);
+          expect(targetId).toBe("alice");
+          return roller();
+        },
+      },
+    );
+
+    expect(result.homingMultiTargetAfflictionOutcomes).toHaveLength(1);
+    const outcome = result.homingMultiTargetAfflictionOutcomes[0];
+    expect(outcome.kind).toBe("automatic-failure");
+    if (outcome.kind === "automatic-failure") {
+      expect(outcome.attack.execution.resolution.outcome).toBe("hit");
+      expect(outcome.resistance).toBeNull();
+      expect(outcome.application).toBeNull();
+      expect(outcome.absentAbilities).toEqual(["PRE"]);
+      expect(outcome.homing).toBeUndefined();
+    }
+    expect(result.homingMultiTargetAfflictions).toEqual([]);
+    expect(result.homingMultiTargetAfflictionSchedule.pending).toEqual([]);
+    expect(result.session.participants.alice.conditions).toEqual([]);
+    expect(roller).toHaveBeenCalledTimes(1);
   });
 
   it("consumes persisted multi-target Homing Affliction and requeues a missed target", () => {
