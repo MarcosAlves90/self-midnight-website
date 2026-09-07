@@ -7,7 +7,7 @@ import type {
   ResolutionResult,
 } from "../../check-resolution";
 import type { Attribute, Skill } from "@/lib/types/character";
-import type { SessionState } from "../../session-state";
+import type { AbilityId, SessionState } from "../../session-state";
 
 export interface SkillCheckRequest {
   skillId: string;
@@ -59,6 +59,20 @@ export interface CharacterSkillCheckResolution {
   request: CharacterSkillCheckRequest;
   skill: SkillCheckResolution;
 }
+
+export type CharacterSkillCheckOutcome =
+  | {
+      kind: "resolved";
+      result: CharacterSkillCheckResolution;
+    }
+  | {
+      kind: "automatic-failure";
+      request: CharacterSkillCheckRequest;
+      skill: SkillCheckRequest;
+      requiredAbilityId: AbilityId;
+      outcome: "failure";
+      explanation: string;
+    };
 
 export interface CharacterSkillMasteryCheckRequest {
   skill: CharacterSkillCheckRequest;

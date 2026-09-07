@@ -8,6 +8,7 @@ import {
   resolveCharacterChooseTwentySkillCheck,
   resolveCharacterComparativeSkillCheck,
   resolveCharacterSkillCheck,
+  resolveCharacterSkillCheckOutcome,
   resolveCharacterSkillMasteryCheck,
   resolveCharacterRoutineSkillCheck,
   resolveCharacterTeamworkCheck,
@@ -60,8 +61,11 @@ describe("skill-resolution public API", () => {
       target: { label: "CD", value: 15, kind: "cd" },
     };
 
-    expect(resolveCharacterSkillCheck(request, () => 10).skill.check.total).toBe(
-      15,
+    expect(
+      resolveCharacterSkillCheck(request, () => 10).skill.check.total,
+    ).toBe(15);
+    expect(resolveCharacterSkillCheckOutcome(request, () => 10).kind).toBe(
+      "resolved",
     );
   });
 

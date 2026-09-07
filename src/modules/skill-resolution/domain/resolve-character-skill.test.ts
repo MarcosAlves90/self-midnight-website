@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   getCharacterSkillCheckModifiers,
   resolveCharacterSkillCheck,
+  resolveCharacterSkillCheckOutcome,
 } from "./resolve-character-skill";
 import type { CharacterSkillCheckRequest } from "./types";
 import { applySessionEvent, createSessionState } from "../../session-state";
@@ -250,5 +251,43 @@ describe("resolveCharacterSkillCheck", () => {
       label: "Perception Disabled",
       value: -5,
     });
+  });
+
+  it("returns automatic failure before rolling when the skill ability is absent", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+      absentAbilities: ["INT"],
+    }).state;
+    const before = structuredClone(session);
+    const roller = vi.fn(() => 20);
+
+    const result = resolveCharacterSkillCheckOutcome(
+      { ...request, session, participantId: "hero-1" },
+      roller,
+    );
+
+    expect(result).toMatchObject({
+      kind: "automatic-failure",
+      requiredAbilityId: "INT",
+      outcome: "failure",
+      skill: { skillId: "INVESTIGACAO" },
+    });
+    expect(result).not.toHaveProperty("d20");
+    expect(roller).not.toHaveBeenCalled();
+    expect(session).toEqual(before);
+  });
+
+  it("delegates to the legacy resolver when the required ability is available", () => {
+    const roller = vi.fn(() => 7);
+
+    const result = resolveCharacterSkillCheckOutcome(request, roller);
+
+    expect(result.kind).toBe("resolved");
+    if (result.kind === "resolved") {
+      expect(result.result.skill.check.total).toBe(17);
+    }
+    expect(roller).toHaveBeenCalledTimes(1);
   });
 });

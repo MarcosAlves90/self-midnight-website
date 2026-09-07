@@ -4,10 +4,13 @@ import { isCheckTrait } from "../../check-resolution";
 import type { Attribute, Skill } from "@/lib/types/character";
 import {
   collectSessionConditionModifiers,
+  getAbilityIdFromTraitId,
+  getSessionCheckRestriction,
   getWeakenedTraitPoints,
 } from "../../session-state";
 import type {
   CharacterSkillCheckRequest,
+  CharacterSkillCheckOutcome,
   CharacterSkillCheckResolution,
   SkillModifierProjectionInput,
   SkillCheckRequest,
@@ -135,6 +138,43 @@ export function resolveCharacterSkillCheck(
   );
 
   return { request, skill: skillResolution };
+}
+
+export function resolveCharacterSkillCheckOutcome(
+  request: CharacterSkillCheckRequest,
+  rollD20?: D20Roller,
+): CharacterSkillCheckOutcome {
+  const skillRequest = buildCharacterSkillCheckRequest(request);
+  const skill = getSkill(request.skills, request.skillId);
+  const requiredAbilityId = getAbilityIdFromTraitId(skill.attribute);
+
+  if (
+    requiredAbilityId !== undefined &&
+    request.session !== undefined &&
+    request.participantId !== undefined &&
+    getSessionCheckRestriction(
+      request.session,
+      request.participantId,
+      requiredAbilityId,
+    ) === "automatic-failure"
+  ) {
+    return {
+      kind: "automatic-failure",
+      request,
+      skill: skillRequest,
+      requiredAbilityId,
+      outcome: "failure",
+      explanation: `falha automática: habilidade requerida ${requiredAbilityId} está ausente`,
+    };
+  }
+
+  return {
+    kind: "resolved",
+    result: {
+      request,
+      skill: resolveSkillCheck(skillRequest, rollD20),
+    },
+  };
 }
 
 export function getCharacterSkillCheckModifiers({

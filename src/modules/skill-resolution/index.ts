@@ -8,19 +8,16 @@ export {
 export {
   getCharacterSkillCheckModifiers,
   resolveCharacterSkillCheck,
+  resolveCharacterSkillCheckOutcome,
 } from "./domain/resolve-character-skill";
 export {
   resolveCharacterChooseOneSkillCheck,
   resolveCharacterChooseTwentySkillCheck,
   resolveCharacterRoutineSkillCheck,
 } from "./domain/resolve-character-fixed-skill";
-export {
-  resolveCharacterSkillMasteryCheck,
-} from "./domain/resolve-character-skill-mastery";
+export { resolveCharacterSkillMasteryCheck } from "./domain/resolve-character-skill-mastery";
 export { resolveCharacterTeamworkCheck } from "./domain/resolve-character-teamwork";
-export {
-  resolveCharacterComparativeSkillCheck,
-} from "./domain/resolve-character-comparative";
+export { resolveCharacterComparativeSkillCheck } from "./domain/resolve-character-comparative";
 export { resolveOpposedCharacterSkillCheck } from "./domain/resolve-opposed-character-skill";
 export type {
   ChooseOneSkillCheckResolution,
@@ -31,6 +28,7 @@ export type {
   CharacterOpposedSkillSideResolution,
   CharacterSkillCheckRequest,
   CharacterSkillCheckResolution,
+  CharacterSkillCheckOutcome,
   CharacterSkillParticipantRequest,
   CharacterComparativeSkillCheckRequest,
   CharacterComparativeSkillCheckResolution,
