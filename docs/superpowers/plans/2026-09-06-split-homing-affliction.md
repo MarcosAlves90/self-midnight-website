@@ -52,8 +52,15 @@ reutilizando o executor unitário após torná-lo consciente do rank opcional.
 
 - [x] Rodar testes focados, regressão, typecheck, lint, Prettier, build e diff
       check.
-- [ ] Atualizar Obsidian: pesquisa, índice, mapa, gaps, backlog, tarefas,
+- [x] Atualizar Obsidian: pesquisa, índice, mapa, gaps, backlog, tarefas,
       README e diário.
-- [ ] Marcar o plano, commitar e publicar; conferir `origin/main` e árvore
+- [x] Marcar o plano, commitar e publicar; conferir `origin/main` e árvore
       limpa.
-- [ ] Reabrir o backlog para Split + Homing + Dano ou scheduler local.
+- [x] Reabrir o backlog para Split + Homing + Dano ou scheduler local.
+
+## Fechamento
+
+- Implementação publicada em `c73a568`.
+- Obsidian atualizado com a pesquisa, evidências do PDF, cobertura, riscos e
+  próxima fatia.
+- Próxima fatia selecionada: `Split + Homing + Dano`.
