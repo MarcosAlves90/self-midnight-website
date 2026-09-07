@@ -14,6 +14,7 @@ import type { EncounterEvent, EncounterParticipant } from "./types";
 import type { Power } from "../../powers";
 import { createHomingAttackSchedule } from "../../power-uses/domain/homing-attack-schedule";
 import { createHomingMultiTargetDamageSchedule } from "../../power-uses/domain/homing-multi-target-damage-schedule";
+import { createHomingMultiTargetAfflictionSchedule } from "../../power-uses/domain/homing-multi-target-affliction-schedule";
 import { createProgressivePowerWeakenSchedule } from "../../power-uses/domain/progressive-weaken-schedule";
 
 const alice: EncounterParticipant = {
@@ -152,6 +153,68 @@ const homingMultiTargetDamageSchedule = createHomingMultiTargetDamageSchedule(
   "alice",
 );
 
+const homingMultiTargetAfflictionSchedule =
+  createHomingMultiTargetAfflictionSchedule(
+    {
+      uses: ["alice", "cara"].map((targetId) => ({
+        use: {
+          use: {
+            power: {
+              id: "homing-affliction-power",
+              name: "Laço mental teleguiado",
+              effects: [
+                {
+                  id: "aflicao",
+                  name: "Aflição",
+                  baseCost: 1,
+                  description: "Ataque à distância",
+                  category: "ataque",
+                  action: "padrao",
+                  range: "distancia",
+                  duration: "instantaneo",
+                },
+              ],
+              rank: 5,
+              descriptors: [],
+              modifiers: [
+                {
+                  id: "homing-1",
+                  modifierId: "teleguiado",
+                  modifier: {
+                    id: "teleguiado",
+                    name: "Teleguiado",
+                    type: "extra",
+                    costPerRank: 1,
+                    isFlat: true,
+                    description: "Tenta novamente no próximo turno",
+                  },
+                },
+              ],
+              effectOptions: {
+                aflicao: {
+                  aflicaoResistencia: "vontade",
+                  aflicaoGrau1: "tonto",
+                  aflicaoGrau2: "atordoado",
+                  aflicaoGrau3: "incapacitado",
+                },
+              },
+            },
+            actorId: "bob",
+            targetId,
+            rule: { effectId: "aflicao", actionType: "standard" },
+            modifiers: [],
+            targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+          },
+          resistanceModifiers: [],
+          conditionInstanceIdPrefix: `journal-${targetId}`,
+        },
+      })),
+      attemptsRemaining: 1,
+      nextTurnKey: "1:bob",
+    },
+    "alice",
+  );
+
 function record(
   eventId: string,
   revision: number,
@@ -261,6 +324,37 @@ describe("encounter event journal", () => {
     expect(replayed).toEqual(applyEvents(events));
     expect(replayed.homingMultiTargetDamageSchedule?.pending).toEqual([
       homingMultiTargetDamageSchedule,
+    ]);
+  });
+
+  it("serializa e reproduz o alvo selecionado de Homing + Aflição multi-alvo", () => {
+    const events: readonly EncounterEvent[] = [
+      { type: "add-participant", participant: alice },
+      { type: "add-participant", participant: bob },
+      {
+        type: "add-participant",
+        participant: { ...alice, id: "cara", label: "Cara" },
+      },
+      { type: "start-encounter" },
+      {
+        type: "enqueue-homing-multi-target-affliction-schedules",
+        schedules: [homingMultiTargetAfflictionSchedule],
+      },
+    ];
+    const journal = createEncounterEventJournal(
+      events.map((event, index) =>
+        record(`homing-affliction-${index + 1}`, index + 1, event),
+      ),
+    );
+
+    const replayed = replayEncounterEventJournal(
+      parseEncounterEventJournal(serializeEncounterEventJournal(journal)),
+      createEncounterState("scene-1"),
+    );
+
+    expect(replayed).toEqual(applyEvents(events));
+    expect(replayed.homingMultiTargetAfflictionSchedule?.pending).toEqual([
+      homingMultiTargetAfflictionSchedule,
     ]);
   });
 

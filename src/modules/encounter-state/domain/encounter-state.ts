@@ -45,6 +45,11 @@ import {
   enqueueHomingMultiTargetDamageSchedules,
   validateHomingMultiTargetDamageScheduleState,
 } from "../../power-uses/domain/homing-multi-target-damage-schedule";
+import {
+  consumeHomingMultiTargetAfflictionSchedules,
+  enqueueHomingMultiTargetAfflictionSchedules,
+  validateHomingMultiTargetAfflictionScheduleState,
+} from "../../power-uses/domain/homing-multi-target-affliction-schedule";
 
 const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
@@ -659,6 +664,54 @@ function validateHomingMultiTargetDamageScheduleParticipants(
   }
 }
 
+function cloneHomingMultiTargetAfflictionScheduleState(
+  schedule: EncounterState["homingMultiTargetAfflictionSchedule"],
+):
+  | NonNullable<EncounterState["homingMultiTargetAfflictionSchedule"]>
+  | undefined {
+  if (schedule === undefined) return undefined;
+  validateHomingMultiTargetAfflictionScheduleState(schedule);
+  return {
+    pending: schedule.pending.map((item) => ({
+      ...item,
+      request: {
+        ...item.request,
+        uses: item.request.uses.map((entry) => ({
+          use: {
+            ...entry.use,
+            use: {
+              ...entry.use.use,
+              rule: { ...entry.use.use.rule },
+              modifiers: [...entry.use.use.modifiers],
+              targetDefense: { ...entry.use.use.targetDefense },
+            },
+            resistanceModifiers: [...entry.use.resistanceModifiers],
+          },
+        })),
+      },
+    })),
+  };
+}
+
+function validateHomingMultiTargetAfflictionScheduleParticipants(
+  state: EncounterState,
+  schedule: NonNullable<EncounterState["homingMultiTargetAfflictionSchedule"]>,
+): void {
+  for (const item of schedule.pending) {
+    const actorId = item.request.uses[0].use.use.actorId;
+    if (state.participants[actorId] === undefined) {
+      throw new Error(
+        "homing multi-target affliction schedule actor was not found",
+      );
+    }
+    if (state.participants[item.targetId] === undefined) {
+      throw new Error(
+        "homing multi-target affliction schedule target was not found",
+      );
+    }
+  }
+}
+
 function validateSecondaryEffectScheduleParticipants(
   state: EncounterState,
   schedule: NonNullable<EncounterState["secondaryEffectSchedule"]>,
@@ -808,6 +861,14 @@ function cloneState(state: EncounterState): EncounterState {
           homingMultiTargetDamageSchedule:
             cloneHomingMultiTargetDamageScheduleState(
               state.homingMultiTargetDamageSchedule,
+            ),
+        }),
+    ...(state.homingMultiTargetAfflictionSchedule === undefined
+      ? {}
+      : {
+          homingMultiTargetAfflictionSchedule:
+            cloneHomingMultiTargetAfflictionScheduleState(
+              state.homingMultiTargetAfflictionSchedule,
             ),
         }),
     ...(state.progressiveAfflictionSchedule === undefined
@@ -1602,6 +1663,92 @@ export function applyEncounterEvent(
           ...state,
           homingMultiTargetDamageSchedule:
             cloneHomingMultiTargetDamageScheduleState(consumption.state),
+        },
+        changed: true,
+      };
+    }
+
+    case "replace-homing-multi-target-affliction-schedule": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before replacing a Homing multi-target affliction schedule",
+        );
+      }
+      validateHomingMultiTargetAfflictionScheduleState(event.schedule);
+      validateHomingMultiTargetAfflictionScheduleParticipants(
+        state,
+        event.schedule,
+      );
+      const current = state.homingMultiTargetAfflictionSchedule;
+      if (current?.pending === event.schedule.pending) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          homingMultiTargetAfflictionSchedule:
+            cloneHomingMultiTargetAfflictionScheduleState(event.schedule),
+        },
+        changed: true,
+      };
+    }
+
+    case "enqueue-homing-multi-target-affliction-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before enqueueing a Homing multi-target affliction schedule",
+        );
+      }
+      if (!Array.isArray(event.schedules)) {
+        throw new Error(
+          "Homing multi-target affliction schedules must be a list",
+        );
+      }
+      const incoming = { pending: event.schedules };
+      validateHomingMultiTargetAfflictionScheduleState(incoming);
+      validateHomingMultiTargetAfflictionScheduleParticipants(state, incoming);
+      if (event.schedules.length === 0) {
+        return { state, changed: false };
+      }
+
+      const current = state.homingMultiTargetAfflictionSchedule ?? {
+        pending: [],
+      };
+      const next = enqueueHomingMultiTargetAfflictionSchedules(
+        current,
+        event.schedules,
+      );
+      return {
+        state: {
+          ...state,
+          homingMultiTargetAfflictionSchedule:
+            cloneHomingMultiTargetAfflictionScheduleState(next),
+        },
+        changed: true,
+      };
+    }
+
+    case "consume-homing-multi-target-affliction-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before consuming a Homing multi-target affliction schedule",
+        );
+      }
+      const current = state.homingMultiTargetAfflictionSchedule ?? {
+        pending: [],
+      };
+      const consumption = consumeHomingMultiTargetAfflictionSchedules(
+        current,
+        event.dueTurnKey,
+      );
+      if (consumption.due.length === 0) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          homingMultiTargetAfflictionSchedule:
+            cloneHomingMultiTargetAfflictionScheduleState(consumption.state),
         },
         changed: true,
       };

@@ -17,6 +17,11 @@ import {
   type HomingMultiTargetDamageSchedule,
 } from "../../power-uses/domain/homing-multi-target-damage-schedule";
 import type { PowerHomingMultiTargetDamageResistanceRequest } from "../../power-uses/domain/execute-power-attack-homing-multi-target-damage";
+import {
+  createHomingMultiTargetAfflictionSchedule,
+  type HomingMultiTargetAfflictionSchedule,
+} from "../../power-uses/domain/homing-multi-target-affliction-schedule";
+import type { PowerHomingMultiTargetAfflictionRequest } from "../../power-uses/domain/execute-power-attack-homing-multi-target-affliction";
 import type { SecondaryEffectSchedule } from "../../power-uses/domain/secondary-effect-schedule";
 import {
   createProgressiveSimultaneousWeakenSchedule,
@@ -171,6 +176,74 @@ const homingMultiTargetDamageRequest: PowerHomingMultiTargetDamageResistanceRequ
 const homingMultiTargetDamageSchedule: HomingMultiTargetDamageSchedule =
   createHomingMultiTargetDamageSchedule(homingMultiTargetDamageRequest, "bob");
 
+const homingMultiTargetAfflictionPower: Power = {
+  id: "homing-multi-target-affliction-power",
+  name: "Laço mental teleguiado",
+  effects: [
+    {
+      id: "aflicao",
+      name: "Aflição",
+      baseCost: 1,
+      description: "Ataque à distância",
+      category: "ataque",
+      action: "padrao",
+      range: "distancia",
+      duration: "instantaneo",
+    },
+  ],
+  rank: 5,
+  descriptors: [],
+  modifiers: [
+    {
+      id: "homing-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no próximo turno",
+      },
+    },
+  ],
+  effectOptions: {
+    aflicao: {
+      aflicaoResistencia: "vontade",
+      aflicaoGrau1: "tonto",
+      aflicaoGrau2: "atordoado",
+      aflicaoGrau3: "incapacitado",
+    },
+  },
+};
+
+function createHomingMultiTargetAfflictionRequest(): PowerHomingMultiTargetAfflictionRequest {
+  return {
+    uses: ["bob", "cara"].map((targetId) => ({
+      use: {
+        use: {
+          power: homingMultiTargetAfflictionPower,
+          actorId: "alice",
+          targetId,
+          rule: { effectId: "aflicao", actionType: "standard" },
+          modifiers: [],
+          targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+        },
+        resistanceModifiers: [],
+        conditionInstanceIdPrefix: `homing-${targetId}`,
+      },
+    })),
+    attemptsRemaining: 1,
+    nextTurnKey: "2:alice",
+  };
+}
+
+const homingMultiTargetAfflictionSchedule: HomingMultiTargetAfflictionSchedule =
+  createHomingMultiTargetAfflictionSchedule(
+    createHomingMultiTargetAfflictionRequest(),
+    "bob",
+  );
+
 const progressiveSimultaneousPower: Power = {
   id: "progressive-simultaneous-power",
   name: "Dreno",
@@ -302,6 +375,29 @@ describe("encounter state", () => {
 
     expect(consumed.changed).toBe(true);
     expect(consumed.state.homingMultiTargetDamageSchedule?.pending).toEqual([]);
+  });
+
+  it("persists and consumes a target-specific multi-target Aflição retry", () => {
+    let state = createStartedEncounterForSchedule();
+    const queued = apply(state, {
+      type: "enqueue-homing-multi-target-affliction-schedules",
+      schedules: [homingMultiTargetAfflictionSchedule],
+    });
+
+    expect(queued.changed).toBe(true);
+    expect(queued.state.homingMultiTargetAfflictionSchedule?.pending).toEqual([
+      homingMultiTargetAfflictionSchedule,
+    ]);
+
+    const consumed = apply(queued.state, {
+      type: "consume-homing-multi-target-affliction-schedules",
+      dueTurnKey: "2:alice",
+    });
+
+    expect(consumed.changed).toBe(true);
+    expect(consumed.state.homingMultiTargetAfflictionSchedule?.pending).toEqual(
+      [],
+    );
   });
 
   it("persists and consumes progressive simultaneous schedules", () => {
