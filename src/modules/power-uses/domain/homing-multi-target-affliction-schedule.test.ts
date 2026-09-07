@@ -53,7 +53,7 @@ const power: Power = {
   },
 };
 
-function use(targetId: string): PowerHomingMultiTargetAfflictionUse {
+function afflictionUse(targetId: string): PowerHomingMultiTargetAfflictionUse {
   return {
     use: {
       use: {
@@ -74,7 +74,7 @@ function request(
   nextTurnKey = "2:alice",
 ): PowerHomingMultiTargetAfflictionRequest {
   return {
-    uses: [use("bob"), use("cara")],
+    uses: [afflictionUse("bob"), afflictionUse("cara")],
     attemptsRemaining: 1,
     nextTurnKey,
   };
