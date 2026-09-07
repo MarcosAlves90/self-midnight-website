@@ -48,6 +48,15 @@ function sessionWithHero(): SessionState {
   }).state;
 }
 
+function sessionWithAbsentIntellectHero(): SessionState {
+  return applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+    absentAbilities: ["INT"],
+  }).state;
+}
+
 describe("executeExtraEffortSkill", () => {
   it("adds the extra-effort bonus to a character skill check", () => {
     const session = sessionWithHero();
@@ -55,14 +64,17 @@ describe("executeExtraEffortSkill", () => {
 
     const result = executeExtraEffortSkill(session, request, () => 7);
 
-    expect(result.resolution.skill.check.request.modifiers).toEqual([
+    if (result.resolution.kind !== "resolved") {
+      throw new Error("expected a resolved Skill check");
+    }
+    expect(result.resolution.result.skill.check.request.modifiers).toEqual([
       { label: "Intelecto", value: 3 },
       { label: "Investigação", value: 4 },
       { label: "Outros", value: 1 },
       { label: "Cobertura", value: 2 },
       { label: "Esforço extra", value: 2 },
     ]);
-    expect(result.resolution.skill.check.total).toBe(19);
+    expect(result.resolution.result.skill.check.total).toBe(19);
     expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
       1,
     );
@@ -109,6 +121,24 @@ describe("executeExtraEffortSkill", () => {
         throw new Error("roller failed");
       }),
     ).toThrow("roller failed");
+    expect(session).toEqual(before);
+  });
+
+  it("returns automatic failure without rolling when Intellect is absent", () => {
+    const session = sessionWithAbsentIntellectHero();
+    const before = structuredClone(session);
+    const roller = vi.fn(() => 20);
+
+    const result = executeExtraEffortSkill(session, request, roller);
+
+    expect(result.resolution.kind).toBe("automatic-failure");
+    if (result.resolution.kind === "automatic-failure") {
+      expect(result.resolution.requiredAbilityId).toBe("INT");
+    }
+    expect(roller).not.toHaveBeenCalled();
+    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
+      1,
+    );
     expect(session).toEqual(before);
   });
 });

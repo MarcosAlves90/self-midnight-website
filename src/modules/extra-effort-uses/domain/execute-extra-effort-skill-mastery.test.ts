@@ -50,6 +50,15 @@ function sessionWithHero(): SessionState {
   }).state;
 }
 
+function sessionWithAbsentIntellectHero(): SessionState {
+  return applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+    absentAbilities: ["INT"],
+  }).state;
+}
+
 describe("executeExtraEffortSkillMastery", () => {
   it("adds the extra-effort bonus to a mastered skill check", () => {
     const session = sessionWithHero();
@@ -58,14 +67,17 @@ describe("executeExtraEffortSkillMastery", () => {
 
     const result = executeExtraEffortSkillMastery(session, request);
 
-    expect(result.resolution.skill.check.request.modifiers).toEqual([
+    if (result.resolution.kind !== "resolved") {
+      throw new Error("expected a resolved Skill Mastery check");
+    }
+    expect(result.resolution.result.skill.check.request.modifiers).toEqual([
       { label: "Intelecto", value: 3 },
       { label: "Investigação", value: 4 },
       { label: "Outros", value: 1 },
       { label: "Esforço extra", value: 2 },
     ]);
-    expect(result.resolution.skill.check.request.d20).toBe(10);
-    expect(result.resolution.skill.check.total).toBe(20);
+    expect(result.resolution.result.skill.check.request.d20).toBe(10);
+    expect(result.resolution.result.skill.check.total).toBe(20);
     expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
       1,
     );
@@ -106,6 +118,23 @@ describe("executeExtraEffortSkillMastery", () => {
         skill: { ...request.skill, masteredSkillIds: [] },
       }),
     ).toThrow("skill is not mastered: INVESTIGACAO");
+    expect(session).toEqual(before);
+  });
+
+  it("returns automatic failure instead of routine success when Intellect is absent", () => {
+    const session = sessionWithAbsentIntellectHero();
+    const before = structuredClone(session);
+
+    const result = executeExtraEffortSkillMastery(session, request);
+
+    expect(result.resolution.kind).toBe("automatic-failure");
+    if (result.resolution.kind === "automatic-failure") {
+      expect(result.resolution.requiredAbilityId).toBe("INT");
+    }
+    expect(result.resolution).not.toHaveProperty("result.skill.check");
+    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
+      1,
+    );
     expect(session).toEqual(before);
   });
 });

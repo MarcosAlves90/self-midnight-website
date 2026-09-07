@@ -21,9 +21,9 @@ import type {
   CharacterOpposedSkillCheckRequest,
   CharacterOpposedSkillCheckResolution,
   CharacterSkillCheckRequest,
-  CharacterSkillCheckResolution,
+  CharacterSkillCheckOutcome,
   CharacterSkillMasteryCheckRequest,
-  CharacterSkillMasteryCheckResolution,
+  CharacterSkillMasteryCheckOutcome,
   CharacterTeamworkCheckRequest,
   CharacterTeamworkCheckResolution,
 } from "../../skill-resolution";
@@ -111,7 +111,7 @@ export interface ExtraEffortSkillRequest {
 export interface ExtraEffortSkillResult {
   request: ExtraEffortSkillRequest;
   bonus: ExtraEffortBonusResult;
-  resolution: CharacterSkillCheckResolution;
+  resolution: CharacterSkillCheckOutcome;
   session: SessionState;
 }
 
@@ -124,7 +124,7 @@ export interface ExtraEffortSkillMasteryRequest {
 export interface ExtraEffortSkillMasteryResult {
   request: ExtraEffortSkillMasteryRequest;
   bonus: ExtraEffortBonusResult;
-  resolution: CharacterSkillMasteryCheckResolution;
+  resolution: CharacterSkillMasteryCheckOutcome;
   session: SessionState;
 }
 

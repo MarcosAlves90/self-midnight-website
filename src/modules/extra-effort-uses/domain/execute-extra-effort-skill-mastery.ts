@@ -1,6 +1,5 @@
 import {
-  resolveCharacterSkillMasteryCheck,
-  type CharacterSkillMasteryCheckResolution,
+  resolveCharacterSkillMasteryCheckOutcome,
 } from "../../skill-resolution";
 import type { SessionState } from "../../session-state";
 import { executeExtraEffortBonus } from "./execute-extra-effort-bonus";
@@ -56,8 +55,7 @@ export function executeExtraEffortSkillMastery(
 ): ExtraEffortSkillMasteryResult {
   validateRequest(request);
   const bonus = executeExtraEffortBonus(session, request.extraEffort);
-  const resolution: CharacterSkillMasteryCheckResolution =
-    resolveCharacterSkillMasteryCheck({
+  const resolution = resolveCharacterSkillMasteryCheckOutcome({
       ...request.skill,
       skill: {
         ...request.skill.skill,
@@ -65,6 +63,8 @@ export function executeExtraEffortSkillMastery(
           ...(request.skill.skill.modifiers ?? []),
           bonus.modifier,
         ],
+        session: bonus.session,
+        participantId: request.participantId,
       },
     });
 

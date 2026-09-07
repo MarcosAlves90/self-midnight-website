@@ -1,7 +1,6 @@
 import type { D20Roller } from "../../check-resolution";
 import {
-  resolveCharacterSkillCheck,
-  type CharacterSkillCheckResolution,
+  resolveCharacterSkillCheckOutcome,
 } from "../../skill-resolution";
 import type { SessionState } from "../../session-state";
 import { executeExtraEffortBonus } from "./execute-extra-effort-bonus";
@@ -58,10 +57,12 @@ export function executeExtraEffortSkill(
 ): ExtraEffortSkillResult {
   validateRequest(request);
   const bonus = executeExtraEffortBonus(session, request.extraEffort);
-  const resolution: CharacterSkillCheckResolution = resolveCharacterSkillCheck(
+  const resolution = resolveCharacterSkillCheckOutcome(
     {
       ...request.skill,
       modifiers: [...(request.skill.modifiers ?? []), bonus.modifier],
+      session: bonus.session,
+      participantId: request.participantId,
     },
     rollD20,
   );

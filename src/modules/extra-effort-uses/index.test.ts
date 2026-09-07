@@ -189,8 +189,11 @@ describe("extra-effort-uses public barrel", () => {
 
     const result = executeExtraEffortSkill(session, request, () => 7);
 
-    expect(result.resolution.skill.check.modifierTotal).toBe(10);
-    expect(result.resolution.skill.check.total).toBe(17);
+    if (result.resolution.kind !== "resolved") {
+      throw new Error("expected a resolved Skill check");
+    }
+    expect(result.resolution.result.skill.check.modifierTotal).toBe(10);
+    expect(result.resolution.result.skill.check.total).toBe(17);
   });
 
   it("exports the skill mastery composition and carries the bonus into resolution", () => {
@@ -237,8 +240,11 @@ describe("extra-effort-uses public barrel", () => {
 
     const result = executeExtraEffortSkillMastery(session, request);
 
-    expect(result.resolution.skill.check.modifierTotal).toBe(10);
-    expect(result.resolution.skill.check.total).toBe(20);
+    if (result.resolution.kind !== "resolved") {
+      throw new Error("expected a resolved Skill Mastery check");
+    }
+    expect(result.resolution.result.skill.check.modifierTotal).toBe(10);
+    expect(result.resolution.result.skill.check.total).toBe(20);
   });
 
   it("exports the opposed skill composition and affects only the selected side", () => {
