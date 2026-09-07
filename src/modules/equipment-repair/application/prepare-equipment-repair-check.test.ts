@@ -83,6 +83,7 @@ describe("prepareEquipmentRepairCheck", () => {
       mode: "jury-rigged",
       buildDifficulty: 25,
       buildTimeRank: 14,
+      juryRigDamageMode: "feature-loss",
       session,
       withoutProperTools: true,
     });

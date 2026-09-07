@@ -2,7 +2,10 @@ import {
   findCharacterAsset,
   type CharacterAsset,
 } from "../../character-assets";
-import { EQUIPMENT_REPAIR_SKILL_ID } from "../../equipment-lifecycle";
+import {
+  EQUIPMENT_REPAIR_SKILL_ID,
+  type EquipmentDamageMode,
+} from "../../equipment-lifecycle";
 import type { SessionState } from "../../session-state";
 import type { CharacterSkillCheckRequest } from "../../skill-resolution";
 import type { Attribute, Skill } from "@/lib/types/character";
@@ -22,6 +25,7 @@ export interface PrepareEquipmentRepairCheckInput extends Omit<
   skills: readonly Skill[];
   attributes: readonly Attribute[];
   session?: SessionState;
+  juryRigDamageMode?: EquipmentDamageMode;
 }
 
 export interface EquipmentRepairCheckPreparation {
@@ -29,6 +33,7 @@ export interface EquipmentRepairCheckPreparation {
   assetId: string;
   plan: EquipmentRepairCheckPlan;
   request: CharacterSkillCheckRequest;
+  juryRigDamageMode?: EquipmentDamageMode;
 }
 
 function assertNonEmpty(
@@ -49,6 +54,19 @@ function validateInput(input: PrepareEquipmentRepairCheckInput): void {
     "equipment repair participant id must not be empty",
   );
   assertNonEmpty(input.assetId, "equipment repair asset id must not be empty");
+  if (
+    input.juryRigDamageMode !== undefined &&
+    input.juryRigDamageMode !== "feature-loss" &&
+    input.juryRigDamageMode !== "circumstance-penalty"
+  ) {
+    throw new Error("equipment jury-rig damage mode is invalid");
+  }
+  if (input.mode === "jury-rigged" && input.juryRigDamageMode === undefined) {
+    throw new Error("jury-rigged repair requires a damage mode");
+  }
+  if (input.mode === "normal" && input.juryRigDamageMode !== undefined) {
+    throw new Error("normal repair cannot select a jury-rig damage mode");
+  }
 }
 
 export function prepareEquipmentRepairCheck(
@@ -89,5 +107,8 @@ export function prepareEquipmentRepairCheck(
     assetId: asset.id,
     plan,
     request,
+    ...(input.juryRigDamageMode === undefined
+      ? {}
+      : { juryRigDamageMode: input.juryRigDamageMode }),
   };
 }

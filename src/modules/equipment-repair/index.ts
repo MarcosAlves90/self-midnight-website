@@ -10,3 +10,8 @@ export type {
   EquipmentRepairCheckPreparation,
   PrepareEquipmentRepairCheckInput,
 } from "./application/prepare-equipment-repair-check";
+export { createEquipmentRepairLifecycleDecision } from "./application/create-equipment-repair-lifecycle-decision";
+export type {
+  EquipmentRepairLifecycleDecision,
+  EquipmentRepairLifecycleEvent,
+} from "./application/create-equipment-repair-lifecycle-decision";
