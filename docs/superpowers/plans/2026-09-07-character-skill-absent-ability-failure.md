@@ -21,7 +21,7 @@ fabricar uma rolagem.
 - [x] Implementar outcome discriminado, delegando o caminho normal.
 - [x] Executar foco e regressões de skill/session em GREEN.
 - [x] Rodar typecheck, lint, Prettier, build, suíte integral e diff check.
-- [ ] Atualizar Obsidian, fechar este plano e publicar em
+- [x] Atualizar Obsidian, fechar este plano e publicar em
       `origin/release/general`.
 
 ## Resultado técnico até aqui
@@ -33,6 +33,10 @@ fabricar uma rolagem.
   passaram; diff check será repetido antes do commit.
 - Escopo: ausência explícita retorna outcome discriminado antes do roller;
   caminho sem ausência delega ao resolver legado e preserva compatibilidade.
+- Obsidian: nota, índice, mapa de cobertura, gaps, backlog, tarefas e diário
+  atualizados com a fonte primária e os limites desta fatia.
+- Publicação de implementação: `7762230` em `origin/release/general`;
+  `origin/main` permanece em `3a1390c`.
 
 ## Limites
 
