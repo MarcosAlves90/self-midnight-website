@@ -1,6 +1,7 @@
 export {
   applyEquipmentLifecycleEvent,
   createEquipmentLifecycleState,
+  EQUIPMENT_REPAIR_SKILL_ID,
   getEquipmentDamage,
   getEquipmentCondition,
   validateEquipmentLifecycleEvent,
@@ -27,6 +28,7 @@ export type {
   EquipmentDamageMode,
   EquipmentDamageSource,
   EquipmentDamageState,
+  EquipmentRepairCheck,
   EquipmentLifecycleApplyResult,
   EquipmentLifecycleCondition,
   EquipmentLifecycleDegradedCondition,

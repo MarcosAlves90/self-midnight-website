@@ -30,6 +30,8 @@ const DAMAGE_SOURCES: readonly EquipmentDamageSource[] = [
   "gm-adjudication",
 ];
 
+export const EQUIPMENT_REPAIR_SKILL_ID = "TECNOLOGIA" as const;
+
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error(message);
@@ -115,6 +117,7 @@ export function validateEquipmentLifecycleEvent(
   }
   if (
     event.type !== "damage-equipment" &&
+    event.type !== "repair-equipment" &&
     event.type !== "set-equipment-condition" &&
     event.type !== "restore-equipment"
   ) {
@@ -134,6 +137,23 @@ export function validateEquipmentLifecycleEvent(
     }
     if (!DAMAGE_SOURCES.includes(event.source)) {
       throw new Error("equipment damage source is invalid");
+    }
+    return;
+  }
+  if (event.type === "repair-equipment") {
+    if (event.source !== "technology-check") {
+      throw new Error("equipment repair source is invalid");
+    }
+    if (typeof event.check !== "object" || event.check === null) {
+      throw new Error("equipment repair check must be an object");
+    }
+    if (event.check.skillId !== EQUIPMENT_REPAIR_SKILL_ID) {
+      throw new Error("equipment repair requires Technology check");
+    }
+    if (event.check.outcome !== "success") {
+      throw new Error(
+        "equipment repair requires a successful Technology check",
+      );
     }
     return;
   }
@@ -244,6 +264,18 @@ export function applyEquipmentLifecycleEvent(
   const entries = cloneEntries(state.entries);
   const index = findEntryIndex(entries, event.participantId, event.assetId);
 
+  if (event.type === "repair-equipment") {
+    const current = entries[index];
+    if (current === undefined) {
+      throw new Error("equipment does not need repair");
+    }
+    if (current.condition !== "damaged") {
+      throw new Error("lost or destroyed equipment needs replacement");
+    }
+    entries.splice(index, 1);
+    return { state: { entries }, changed: true };
+  }
+
   if (event.type === "damage-equipment") {
     const current = entries[index];
     if (current?.condition === "lost" || current?.condition === "destroyed") {
@@ -297,6 +329,7 @@ export type {
   EquipmentDamageMode,
   EquipmentDamageSource,
   EquipmentDamageState,
+  EquipmentRepairCheck,
   EquipmentLifecycleApplyResult,
   EquipmentLifecycleCondition,
   EquipmentLifecycleDegradedCondition,

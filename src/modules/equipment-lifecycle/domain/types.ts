@@ -18,6 +18,11 @@ export interface EquipmentDamageState {
   circumstancePenalty: number;
 }
 
+export interface EquipmentRepairCheck {
+  skillId: "TECNOLOGIA";
+  outcome: "success";
+}
+
 export type EquipmentLifecycleEvent =
   | {
       type: "damage-equipment";
@@ -25,6 +30,13 @@ export type EquipmentLifecycleEvent =
       assetId: string;
       mode: EquipmentDamageMode;
       source: EquipmentDamageSource;
+    }
+  | {
+      type: "repair-equipment";
+      participantId: string;
+      assetId: string;
+      check: EquipmentRepairCheck;
+      source: "technology-check";
     }
   | {
       type: "set-equipment-condition";
