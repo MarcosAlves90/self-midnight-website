@@ -4,8 +4,8 @@ import type {
   D20Roller,
 } from "../../check-resolution";
 import {
-  resolveCharacterSkillCheck,
-  type CharacterSkillCheckResolution,
+  resolveCharacterSkillCheckOutcome,
+  type CharacterSkillCheckOutcome,
 } from "../../skill-resolution";
 import type { Attribute, Skill } from "@/lib/types/character";
 import {
@@ -38,7 +38,7 @@ export interface TreatmentDiseasePoisonRequest {
 
 export interface TreatmentDiseasePoisonResult {
   request: TreatmentDiseasePoisonRequest;
-  resolution: CharacterSkillCheckResolution;
+  resolution: CharacterSkillCheckOutcome;
   bonus: 0 | 2 | 5;
   session: SessionState;
   events: readonly SessionEvent[];
@@ -203,18 +203,23 @@ export function executeTreatmentDiseasePoison(
     ...(request.actorId === request.targetId ? [SELF_TREATMENT_MODIFIER] : []),
     ...(request.modifiers ?? []),
   ];
-  const resolution = resolveCharacterSkillCheck(
+  const resolution = resolveCharacterSkillCheckOutcome(
     {
       skillId: TREATMENT_SKILL_ID,
       skills: request.skills,
       attributes: request.attributes,
       target: request.difficulty,
       modifiers,
+      session,
+      participantId: request.actorId,
     },
     rollD20,
   );
 
-  if (resolution.skill.check.outcome === "failure") {
+  if (
+    resolution.kind === "automatic-failure" ||
+    resolution.result.skill.check.outcome === "failure"
+  ) {
     return {
       request,
       resolution,
@@ -224,7 +229,7 @@ export function executeTreatmentDiseasePoison(
     };
   }
 
-  const bonus = resolution.skill.check.degree >= 3 ? 5 : 2;
+  const bonus = resolution.result.skill.check.degree >= 3 ? 5 : 2;
   const modifier = {
     id: getNextModifierId(session, request.targetId),
     participantId: request.targetId,

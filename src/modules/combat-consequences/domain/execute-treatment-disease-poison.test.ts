@@ -61,6 +61,22 @@ function sessionWithParticipants(): SessionState {
   return session;
 }
 
+function sessionWithAbsentIntellect(): SessionState {
+  let session = createSessionState();
+  session = applySessionEvent(session, {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+    absentAbilities: ["INT"],
+  }).state;
+  session = applySessionEvent(session, {
+    type: "register-participant",
+    participantId: "hero-2",
+    kind: "character",
+  }).state;
+  return session;
+}
+
 describe("executeTreatmentDiseasePoison", () => {
   it("grants +2 after one degree of Treatment success", () => {
     const result = executeTreatmentDiseasePoison(
@@ -92,7 +108,12 @@ describe("executeTreatmentDiseasePoison", () => {
       () => 18,
     );
 
-    expect(result.resolution.skill.check.degree).toBeGreaterThanOrEqual(3);
+    if (result.resolution.kind !== "resolved") {
+      throw new Error("expected a resolved Treatment check");
+    }
+    expect(result.resolution.result.skill.check.degree).toBeGreaterThanOrEqual(
+      3,
+    );
     expect(result.bonus).toBe(5);
     expect(
       result.session.participants["hero-2"].temporaryModifiers[0].value,
@@ -109,6 +130,24 @@ describe("executeTreatmentDiseasePoison", () => {
     expect(result.session).toEqual(session);
   });
 
+  it("returns automatic failure without rolling when Intellect is absent", () => {
+    const session = sessionWithAbsentIntellect();
+    const before = structuredClone(session);
+    const rollD20 = vi.fn(() => 20);
+
+    const result = executeTreatmentDiseasePoison(session, baseRequest, rollD20);
+
+    expect(result.resolution.kind).toBe("automatic-failure");
+    if (result.resolution.kind === "automatic-failure") {
+      expect(result.resolution.requiredAbilityId).toBe("INT");
+    }
+    expect(result.bonus).toBe(0);
+    expect(result.events).toEqual([]);
+    expect(result.session).toEqual(session);
+    expect(session).toEqual(before);
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
   it("allows self-treatment with one explicit -5 circumstance penalty", () => {
     const request = { ...baseRequest, actorId: "hero-1", targetId: "hero-1" };
 
@@ -118,7 +157,12 @@ describe("executeTreatmentDiseasePoison", () => {
       () => 15,
     );
 
-    expect(result.resolution.skill.check.request.modifiers).toContainEqual({
+    if (result.resolution.kind !== "resolved") {
+      throw new Error("expected a resolved Treatment check");
+    }
+    expect(
+      result.resolution.result.skill.check.request.modifiers,
+    ).toContainEqual({
       label: "Tratamento de si mesmo",
       value: -5,
     });
