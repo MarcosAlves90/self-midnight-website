@@ -359,8 +359,11 @@ describe("extra-effort-uses public barrel", () => {
 
     const result = executeExtraEffortTeamwork(session, request, () => 10);
 
-    expect(result.resolution.leader.check.modifierTotal).toBe(9);
-    expect(result.resolution.effectiveLeader.check.modifierTotal).toBe(9);
+    expect(result.resolution.kind).toBe("resolved");
+    if (result.resolution.kind !== "resolved") return;
+
+    expect(result.resolution.result.leader.check.modifierTotal).toBe(9);
+    expect(result.resolution.result.effectiveLeader.check.modifierTotal).toBe(9);
   });
 
   it("exports the enhanced power saving throw composition", () => {

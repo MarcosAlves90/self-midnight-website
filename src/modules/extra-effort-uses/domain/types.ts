@@ -22,7 +22,7 @@ import type {
   CharacterSkillMasteryCheckRequest,
   CharacterSkillMasteryCheckOutcome,
   CharacterTeamworkCheckRequest,
-  CharacterTeamworkCheckResolution,
+  CharacterTeamworkCheckOutcome,
 } from "../../skill-resolution";
 import type {
   PowerAttackUseRequest,
@@ -153,7 +153,7 @@ export interface ExtraEffortTeamworkRequest {
 export interface ExtraEffortTeamworkResult {
   request: ExtraEffortTeamworkRequest;
   bonus: ExtraEffortBonusResult;
-  resolution: CharacterTeamworkCheckResolution;
+  resolution: CharacterTeamworkCheckOutcome;
   session: SessionState;
 }
 

@@ -1,6 +1,6 @@
 import {
-  resolveCharacterTeamworkCheck,
-  type CharacterTeamworkCheckResolution,
+  resolveCharacterTeamworkCheckOutcome,
+  type CharacterTeamworkCheckOutcome,
 } from "../../skill-resolution";
 import type { D20Roller } from "../../check-resolution";
 import type { SessionState } from "../../session-state";
@@ -91,18 +91,32 @@ export function executeExtraEffortTeamwork(
   const selectedWithBonus = {
     ...selected,
     modifiers: [...(selected.modifiers ?? []), bonus.modifier],
+    session: bonus.session,
   };
   const teamwork =
     participant.role === "leader"
-      ? { ...request.teamwork, leader: selectedWithBonus }
+      ? {
+          ...request.teamwork,
+          leader: selectedWithBonus,
+          helpers: request.teamwork.helpers.map((helper) => ({
+            ...helper,
+            session: bonus.session,
+          })),
+        }
       : {
           ...request.teamwork,
+          leader: {
+            ...request.teamwork.leader,
+            session: bonus.session,
+          },
           helpers: request.teamwork.helpers.map((helper, index) =>
-            index === participant.index ? selectedWithBonus : helper,
+            index === participant.index
+              ? selectedWithBonus
+              : { ...helper, session: bonus.session },
           ),
         };
-  const resolution: CharacterTeamworkCheckResolution =
-    resolveCharacterTeamworkCheck(teamwork, rollD20);
+  const resolution: CharacterTeamworkCheckOutcome =
+    resolveCharacterTeamworkCheckOutcome(teamwork, rollD20);
 
   return {
     request,

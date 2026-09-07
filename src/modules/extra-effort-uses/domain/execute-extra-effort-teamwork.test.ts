@@ -79,6 +79,52 @@ function sessionWithHeroAndAlly(): SessionState {
   }).state;
 }
 
+function sessionWithAbsentAgilityLeader(): SessionState {
+  const withLeader = applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+    absentAbilities: ["AGI"],
+  }).state;
+
+  return applySessionEvent(withLeader, {
+    type: "register-participant",
+    participantId: "ally-1",
+    kind: "character",
+  }).state;
+}
+
+function sessionWithAbsentIntHelper(): SessionState {
+  const withLeader = applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+  }).state;
+
+  return applySessionEvent(withLeader, {
+    type: "register-participant",
+    participantId: "ally-1",
+    kind: "character",
+    absentAbilities: ["INT"],
+  }).state;
+}
+
+function sessionWithAbsentLeaderAndHelper(): SessionState {
+  const withLeader = applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+    absentAbilities: ["AGI"],
+  }).state;
+
+  return applySessionEvent(withLeader, {
+    type: "register-participant",
+    participantId: "ally-1",
+    kind: "character",
+    absentAbilities: ["INT"],
+  }).state;
+}
+
 describe("executeExtraEffortTeamwork", () => {
   it("adds the bonus only to the selected leader", () => {
     const session = sessionWithHeroAndAlly();
@@ -91,15 +137,18 @@ describe("executeExtraEffortTeamwork", () => {
       vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(10),
     );
 
-    expect(result.resolution.leader.check.request.modifiers).toContainEqual({
+    expect(result.resolution.kind).toBe("resolved");
+    if (result.resolution.kind !== "resolved") return;
+
+    expect(result.resolution.result.leader.check.request.modifiers).toContainEqual({
       label: "Esforço extra",
       value: 2,
     });
-    expect(result.resolution.helpers[0].check.request.modifiers).not.toContainEqual(
+    expect(result.resolution.result.helpers[0].check.request.modifiers).not.toContainEqual(
       { label: "Esforço extra", value: 2 },
     );
-    expect(result.resolution.leader.check.total).toBe(20);
-    expect(result.resolution.effectiveLeader.check.total).toBe(22);
+    expect(result.resolution.result.leader.check.total).toBe(20);
+    expect(result.resolution.result.effectiveLeader.check.total).toBe(22);
     expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
       1,
     );
@@ -118,14 +167,92 @@ describe("executeExtraEffortTeamwork", () => {
 
     const result = executeExtraEffortTeamwork(session, helperRequest, () => 10);
 
-    expect(result.resolution.leader.check.request.modifiers).not.toContainEqual(
+    expect(result.resolution.kind).toBe("resolved");
+    if (result.resolution.kind !== "resolved") return;
+
+    expect(result.resolution.result.leader.check.request.modifiers).not.toContainEqual(
       { label: "Esforço extra", value: 2 },
     );
-    expect(result.resolution.helpers[0].check.request.modifiers).toContainEqual({
-      label: "Esforço extra",
-      value: 2,
-    });
-    expect(result.resolution.totalHelperBonus).toBe(2);
+    expect(result.resolution.result.helpers[0].check.request.modifiers).toContainEqual(
+      {
+        label: "Esforço extra",
+        value: 2,
+      },
+    );
+    expect(result.resolution.result.totalHelperBonus).toBe(2);
+  });
+
+  it("reports an absent leader without rolling and preserves effort cost", () => {
+    const session = sessionWithAbsentAgilityLeader();
+    const before = structuredClone(session);
+    const roller = vi.fn(() => 20);
+
+    const result = executeExtraEffortTeamwork(session, request, roller);
+
+    expect(result.resolution.kind).toBe("automatic-failure");
+    if (result.resolution.kind !== "automatic-failure") return;
+
+    expect(result.resolution.failures).toEqual([
+      expect.objectContaining({
+        role: "leader",
+        helperIndex: undefined,
+        actorId: "hero-1",
+        requiredAbilityId: "AGI",
+        outcome: "failure",
+      }),
+    ]);
+    expect(roller).not.toHaveBeenCalled();
+    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
+      1,
+    );
+    expect(session).toEqual(before);
+  });
+
+  it("reports an absent helper with its index without rolling", () => {
+    const session = sessionWithAbsentIntHelper();
+    const before = structuredClone(session);
+    const roller = vi.fn(() => 20);
+
+    const result = executeExtraEffortTeamwork(session, request, roller);
+
+    expect(result.resolution.kind).toBe("automatic-failure");
+    if (result.resolution.kind !== "automatic-failure") return;
+
+    expect(result.resolution.failures).toEqual([
+      expect.objectContaining({
+        role: "helper",
+        helperIndex: 0,
+        actorId: "ally-1",
+        requiredAbilityId: "INT",
+        outcome: "failure",
+      }),
+    ]);
+    expect(roller).not.toHaveBeenCalled();
+    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
+      1,
+    );
+    expect(session).toEqual(before);
+  });
+
+  it("reports all absent teamwork participants in stable order", () => {
+    const session = sessionWithAbsentLeaderAndHelper();
+    const roller = vi.fn(() => 20);
+
+    const result = executeExtraEffortTeamwork(session, request, roller);
+
+    expect(result.resolution.kind).toBe("automatic-failure");
+    if (result.resolution.kind !== "automatic-failure") return;
+
+    expect(
+      result.resolution.failures.map(({ role, helperIndex }) => [
+        role,
+        helperIndex,
+      ]),
+    ).toEqual([
+      ["leader", undefined],
+      ["helper", 0],
+    ]);
+    expect(roller).not.toHaveBeenCalled();
   });
 
   it("rejects a participant mismatch before consuming effort or rolling", () => {
