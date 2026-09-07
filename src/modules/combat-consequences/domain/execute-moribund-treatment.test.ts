@@ -59,6 +59,32 @@ function sessionWithMoribund(): SessionState {
   return session;
 }
 
+function sessionWithMoribundAndAbsentIntellect(): SessionState {
+  let session = createSessionState();
+  session = applySessionEvent(session, {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+    absentAbilities: ["INT"],
+  }).state;
+  session = applySessionEvent(session, {
+    type: "register-participant",
+    participantId: "hero-2",
+    kind: "character",
+  }).state;
+  session = applySessionEvent(session, {
+    type: "apply-condition",
+    condition: {
+      id: "moribund-1",
+      participantId: "hero-2",
+      conditionId: "moribundo",
+      label: "Moribundo",
+      components: ["condition"],
+    },
+  }).state;
+  return session;
+}
+
 describe("executeMoribundTreatment", () => {
   it("stabilizes another moribund participant after a successful Treatment check", () => {
     const result = executeMoribundTreatment(
@@ -68,8 +94,11 @@ describe("executeMoribundTreatment", () => {
     );
 
     expect(result.status).toBe("stabilized");
-    expect(result.resolution.skill.check.outcome).toBe("success");
-    expect(result.resolution.skill.check.request.target).toEqual({
+    if (result.resolution.kind !== "resolved") {
+      throw new Error("expected a resolved Treatment check");
+    }
+    expect(result.resolution.result.skill.check.outcome).toBe("success");
+    expect(result.resolution.result.skill.check.request.target).toEqual({
       label: "CD de Tratamento",
       value: 15,
       kind: "cd",
@@ -92,6 +121,24 @@ describe("executeMoribundTreatment", () => {
     expect(result.status).toBe("continues");
     expect(result.events).toEqual([]);
     expect(result.session).toEqual(session);
+  });
+
+  it("returns automatic failure without rolling when Intellect is absent", () => {
+    const session = sessionWithMoribundAndAbsentIntellect();
+    const before = structuredClone(session);
+    const rollD20 = vi.fn(() => 20);
+
+    const result = executeMoribundTreatment(session, request, rollD20);
+
+    expect(result.status).toBe("continues");
+    expect(result.resolution.kind).toBe("automatic-failure");
+    if (result.resolution.kind === "automatic-failure") {
+      expect(result.resolution.requiredAbilityId).toBe("INT");
+    }
+    expect(result.events).toEqual([]);
+    expect(result.session).toEqual(session);
+    expect(session).toEqual(before);
+    expect(rollD20).not.toHaveBeenCalled();
   });
 
   it("rejects self-treatment before rolling", () => {
@@ -130,7 +177,12 @@ describe("executeMoribundTreatment", () => {
       () => 15,
     );
 
-    expect(result.resolution.skill.check.request.modifiers).toContainEqual({
+    if (result.resolution.kind !== "resolved") {
+      throw new Error("expected a resolved Treatment check");
+    }
+    expect(
+      result.resolution.result.skill.check.request.modifiers,
+    ).toContainEqual({
       label: "Sem ferramentas",
       value: -5,
     });

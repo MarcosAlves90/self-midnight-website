@@ -1,6 +1,6 @@
 import {
-  resolveCharacterSkillCheck,
-  type CharacterSkillCheckResolution,
+  resolveCharacterSkillCheckOutcome,
+  type CharacterSkillCheckOutcome,
 } from "../../skill-resolution";
 import type { Attribute, Skill } from "@/lib/types/character";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
@@ -29,7 +29,7 @@ export type MoribundTreatmentStatus = "continues" | "stabilized";
 
 export interface MoribundTreatmentResult {
   request: MoribundTreatmentRequest;
-  resolution: CharacterSkillCheckResolution;
+  resolution: CharacterSkillCheckOutcome;
   status: MoribundTreatmentStatus;
   session: SessionState;
   events: readonly SessionEvent[];
@@ -128,18 +128,23 @@ export function executeMoribundTreatment(
     throw new Error("treatment target must be a session participant");
   }
   const condition = getMoribundCondition(session, request.targetId);
-  const resolution = resolveCharacterSkillCheck(
+  const resolution = resolveCharacterSkillCheckOutcome(
     {
       skillId: TREATMENT_SKILL_ID,
       skills: request.skills,
       attributes: request.attributes,
       target: TREATMENT_DIFFICULTY,
       modifiers: request.modifiers,
+      session,
+      participantId: request.actorId,
     },
     rollD20,
   );
 
-  if (resolution.skill.check.outcome === "failure") {
+  if (
+    resolution.kind === "automatic-failure" ||
+    resolution.result.skill.check.outcome === "failure"
+  ) {
     return {
       request,
       resolution,
