@@ -34,11 +34,9 @@ import {
 } from "../../session-state";
 import { assertPowerReactionTriggerMatches } from "./validate-power-reaction-trigger";
 import { assertPowerReactionActionMatches } from "./validate-power-reaction-action";
+import type { HomingLockBreakReason } from "./homing-lock";
 
-export type PowerHomingBreakReason =
-  | "concealment"
-  | "countered"
-  | "different-target";
+export type PowerHomingBreakReason = HomingLockBreakReason;
 
 export interface PowerAttackRule {
   effectId: string;

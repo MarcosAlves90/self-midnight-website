@@ -36,21 +36,25 @@ import {
   validateProgressiveSimultaneousWeakenScheduleState,
 } from "../../power-uses/domain/progressive-simultaneous-weaken-schedule";
 import {
+  breakHomingAttackSchedules,
   consumeHomingAttackSchedules,
   enqueueHomingAttackSchedules,
   validateHomingAttackScheduleState,
 } from "../../power-uses/domain/homing-attack-schedule";
 import {
+  breakHomingMultiTargetDamageSchedules,
   consumeHomingMultiTargetDamageSchedules,
   enqueueHomingMultiTargetDamageSchedules,
   validateHomingMultiTargetDamageScheduleState,
 } from "../../power-uses/domain/homing-multi-target-damage-schedule";
 import {
+  breakHomingMultiTargetAfflictionSchedules,
   consumeHomingMultiTargetAfflictionSchedules,
   enqueueHomingMultiTargetAfflictionSchedules,
   validateHomingMultiTargetAfflictionScheduleState,
 } from "../../power-uses/domain/homing-multi-target-affliction-schedule";
 import {
+  breakHomingMultiTargetWeakenSchedules,
   consumeHomingMultiTargetWeakenSchedules,
   enqueueHomingMultiTargetWeakenSchedules,
   validateHomingMultiTargetWeakenScheduleState,
@@ -59,6 +63,7 @@ import {
   splitHomingMultiTargetScheduleState,
   validateHomingMultiTargetScheduleState,
 } from "../../power-uses/domain/homing-multi-target-schedule";
+import { validateHomingLockBreakObservation } from "../../power-uses/domain/homing-lock";
 
 const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
@@ -1979,6 +1984,57 @@ export function applyEncounterEvent(
           dueTurnKey: event.dueTurnKey,
         },
       ]);
+
+    case "break-homing-locks": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before breaking a Homing lock",
+        );
+      }
+      validateHomingLockBreakObservation(event.observation);
+
+      let nextState = state;
+      if (state.homingAttackSchedule !== undefined) {
+        const next = breakHomingAttackSchedules(
+          state.homingAttackSchedule,
+          event.observation,
+        );
+        if (next !== state.homingAttackSchedule) {
+          nextState = { ...nextState, homingAttackSchedule: next };
+        }
+      }
+      if (state.homingMultiTargetDamageSchedule !== undefined) {
+        const next = breakHomingMultiTargetDamageSchedules(
+          state.homingMultiTargetDamageSchedule,
+          event.observation,
+        );
+        if (next !== state.homingMultiTargetDamageSchedule) {
+          nextState = { ...nextState, homingMultiTargetDamageSchedule: next };
+        }
+      }
+      if (state.homingMultiTargetAfflictionSchedule !== undefined) {
+        const next = breakHomingMultiTargetAfflictionSchedules(
+          state.homingMultiTargetAfflictionSchedule,
+          event.observation,
+        );
+        if (next !== state.homingMultiTargetAfflictionSchedule) {
+          nextState = {
+            ...nextState,
+            homingMultiTargetAfflictionSchedule: next,
+          };
+        }
+      }
+      if (state.homingMultiTargetWeakenSchedule !== undefined) {
+        const next = breakHomingMultiTargetWeakenSchedules(
+          state.homingMultiTargetWeakenSchedule,
+          event.observation,
+        );
+        if (next !== state.homingMultiTargetWeakenSchedule) {
+          nextState = { ...nextState, homingMultiTargetWeakenSchedule: next };
+        }
+      }
+      return { state: nextState, changed: nextState !== state };
+    }
 
     case "replace-progressive-affliction-schedule": {
       if (!state.started) {

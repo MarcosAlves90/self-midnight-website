@@ -10,6 +10,19 @@ export type {
   PowerHomingAttackRequest,
 } from "./domain/execute-power-attack";
 export {
+  getHomingLockBreakScheduleIds,
+  validateHomingLockBreakObservation,
+  HOMING_LOCK_BREAK_REASONS,
+  HOMING_SCHEDULE_FAMILIES,
+} from "./domain/homing-lock";
+export type {
+  HomingLockBreakOccurrence,
+  HomingLockBreakObservation,
+  HomingLockBreakReason,
+  HomingScheduleFamily,
+} from "./domain/homing-lock";
+export {
+  breakHomingAttackSchedules,
   consumeHomingAttackSchedules,
   createHomingAttackSchedule,
   enqueueHomingAttackSchedules,
@@ -147,6 +160,7 @@ export type {
   PowerHomingMultiTargetDamageResistanceUse,
 } from "./domain/execute-power-attack-homing-multi-target-damage";
 export {
+  breakHomingMultiTargetDamageSchedules,
   consumeHomingMultiTargetDamageSchedules,
   createHomingMultiTargetDamageSchedule,
   enqueueHomingMultiTargetDamageSchedules,
@@ -176,6 +190,7 @@ export type {
   PowerHomingMultiTargetWeakenUse,
 } from "./domain/execute-power-attack-homing-multi-target-weaken";
 export {
+  breakHomingMultiTargetWeakenSchedules,
   consumeHomingMultiTargetWeakenSchedules,
   createHomingMultiTargetWeakenSchedule,
   enqueueHomingMultiTargetWeakenSchedules,
@@ -222,6 +237,7 @@ export type {
   PowerHomingMultiTargetAfflictionUse,
 } from "./domain/execute-power-attack-homing-multi-target-affliction";
 export {
+  breakHomingMultiTargetAfflictionSchedules,
   consumeHomingMultiTargetAfflictionSchedules,
   createHomingMultiTargetAfflictionSchedule,
   enqueueHomingMultiTargetAfflictionSchedules,

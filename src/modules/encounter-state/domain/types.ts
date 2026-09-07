@@ -34,6 +34,7 @@ import type {
   HomingMultiTargetScheduleEntry,
   HomingMultiTargetScheduleState,
 } from "../../power-uses/domain/homing-multi-target-schedule";
+import type { HomingLockBreakObservation } from "../../power-uses/domain/homing-lock";
 
 export interface EncounterParticipant {
   id: string;
@@ -262,6 +263,10 @@ export type EncounterEvent =
   | {
       type: "consume-homing-multi-target-schedules";
       dueTurnKey: string;
+    }
+  | {
+      type: "break-homing-locks";
+      observation: HomingLockBreakObservation;
     }
   | {
       type: "replace-progressive-affliction-schedule";

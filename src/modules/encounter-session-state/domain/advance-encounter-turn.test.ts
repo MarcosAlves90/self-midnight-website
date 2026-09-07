@@ -2046,6 +2046,39 @@ describe("advanceEncounterTurn", () => {
     expect(second.homingMultiTargetSchedule.pending).toEqual([]);
   });
 
+  it("does not roll a Homing retry after an explicit lock break", () => {
+    const schedule = createHomingMultiTargetDamageSchedule(
+      homingMultiTargetDamageRequest(),
+      "alice",
+    );
+    let encounter = createStartedEncounter();
+    encounter = applyEncounterEvent(encounter, {
+      type: "enqueue-homing-multi-target-damage-schedules",
+      schedules: [schedule],
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "break-homing-locks",
+      observation: {
+        reason: "different-target",
+        occurrences: [{ kind: "damage", scheduleId: schedule.id }],
+      },
+    }).state;
+    const roller = vi.fn(() => 20);
+
+    const result = advanceEncounterTurn(
+      encounter,
+      createSessionWithParticipants(),
+      { rollHomingMultiTargetDamageResistance: roller },
+    );
+
+    expect(result.activeParticipantId).toBe("bob");
+    expect(result.homingMultiTargetDamageResistances).toEqual([]);
+    expect(roller).not.toHaveBeenCalled();
+    expect(result.encounter.homingMultiTargetDamageSchedule?.pending).toEqual(
+      [],
+    );
+  });
+
   it("consumes only one retry for two targets sharing a Homing budget", () => {
     const baseRequest = homingMultiTargetDamageRequestWithTwoAttempts();
     const request = {

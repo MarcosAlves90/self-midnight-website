@@ -561,6 +561,127 @@ describe("encounter state", () => {
     expect(consumed.state.homingMultiTargetWeakenSchedule?.pending).toEqual([]);
   });
 
+  it("records an explicit Homing lock break for selected schedule occurrences", () => {
+    let state = createStartedEncounterForSchedule();
+    state = apply(state, {
+      type: "enqueue-homing-attack-schedules",
+      schedules: [homingSchedule],
+    }).state;
+    state = apply(state, {
+      type: "replace-homing-multi-target-schedule",
+      schedule: createHomingMultiTargetScheduleState({
+        damage: { pending: [homingMultiTargetDamageSchedule] },
+        affliction: { pending: [homingMultiTargetAfflictionSchedule] },
+        weaken: { pending: [homingMultiTargetWeakenSchedule] },
+      }),
+    }).state;
+    const before = structuredClone(state);
+    const event = {
+      type: "break-homing-locks" as const,
+      observation: {
+        reason: "concealment" as const,
+        occurrences: [
+          { kind: "single" as const, scheduleId: homingSchedule.id },
+          {
+            kind: "damage" as const,
+            scheduleId: homingMultiTargetDamageSchedule.id,
+          },
+          {
+            kind: "weaken" as const,
+            scheduleId: homingMultiTargetWeakenSchedule.id,
+          },
+        ],
+      },
+    };
+
+    const broken = apply(state, event);
+
+    expect(state).toEqual(before);
+    expect(broken.changed).toBe(true);
+    expect(broken.state.homingAttackSchedule?.pending).toEqual([]);
+    expect(broken.state.homingMultiTargetDamageSchedule?.pending).toEqual([]);
+    expect(broken.state.homingMultiTargetAfflictionSchedule?.pending).toEqual([
+      homingMultiTargetAfflictionSchedule,
+    ]);
+    expect(broken.state.homingMultiTargetWeakenSchedule?.pending).toEqual([]);
+
+    const afflictionBroken = apply(broken.state, {
+      type: "break-homing-locks",
+      observation: {
+        reason: "countered",
+        occurrences: [
+          {
+            kind: "affliction",
+            scheduleId: homingMultiTargetAfflictionSchedule.id,
+          },
+        ],
+      },
+    });
+    expect(afflictionBroken.changed).toBe(true);
+    expect(
+      afflictionBroken.state.homingMultiTargetAfflictionSchedule?.pending,
+    ).toEqual([]);
+
+    const replay = apply(afflictionBroken.state, {
+      type: "break-homing-locks",
+      observation: {
+        reason: "countered",
+        occurrences: [
+          {
+            kind: "affliction",
+            scheduleId: homingMultiTargetAfflictionSchedule.id,
+          },
+        ],
+      },
+    });
+    expect(replay.changed).toBe(false);
+    expect(replay.state).toBe(afflictionBroken.state);
+  });
+
+  it("rejects invalid Homing lock observations before mutating state", () => {
+    let state = createStartedEncounterForSchedule();
+    state = apply(state, {
+      type: "enqueue-homing-attack-schedules",
+      schedules: [homingSchedule],
+    }).state;
+    const before = structuredClone(state);
+
+    expect(() =>
+      apply(state, {
+        type: "break-homing-locks",
+        observation: {
+          reason: "unknown" as never,
+          occurrences: [{ kind: "single", scheduleId: homingSchedule.id }],
+        },
+      }),
+    ).toThrow("homing lock break reason is unsupported");
+    expect(state).toEqual(before);
+
+    expect(() =>
+      apply(state, {
+        type: "break-homing-locks",
+        observation: {
+          reason: "concealment",
+          occurrences: [
+            { kind: "single", scheduleId: homingSchedule.id },
+            { kind: "single", scheduleId: homingSchedule.id },
+          ],
+        },
+      }),
+    ).toThrow("homing lock break occurrences must be unique");
+    expect(state).toEqual(before);
+
+    const unknownOccurrence = apply(state, {
+      type: "break-homing-locks",
+      observation: {
+        reason: "countered",
+        occurrences: [{ kind: "single", scheduleId: "missing-schedule" }],
+      },
+    });
+    expect(unknownOccurrence.changed).toBe(false);
+    expect(unknownOccurrence.state).toBe(state);
+  });
+
   it("consumes only the exact due turn and is idempotent", () => {
     let state = createStartedEncounterForSchedule();
     state = apply(state, {

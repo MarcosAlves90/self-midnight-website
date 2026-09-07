@@ -356,6 +356,41 @@ describe("encounter event journal", () => {
     expect(replayed.homingAttackSchedule?.pending).toEqual([homingSchedule]);
   });
 
+  it("serializa e reproduz a quebra observada de um lock Homing", () => {
+    const events: readonly EncounterEvent[] = [
+      { type: "add-participant", participant: alice },
+      { type: "add-participant", participant: bob },
+      { type: "start-encounter" },
+      {
+        type: "enqueue-homing-attack-schedules",
+        schedules: [homingSchedule],
+      },
+      {
+        type: "break-homing-locks",
+        observation: {
+          reason: "countered",
+          occurrences: [{ kind: "single", scheduleId: homingSchedule.id }],
+        },
+      },
+    ];
+    const journal = createEncounterEventJournal(
+      events.map((event, index) =>
+        record(`homing-break-${index + 1}`, index + 1, event),
+      ),
+    );
+
+    const serialized = serializeEncounterEventJournal(journal);
+    const parsed = parseEncounterEventJournal(serialized);
+    const replayed = replayEncounterEventJournal(
+      parsed,
+      createEncounterState("scene-1"),
+    );
+
+    expect(parsed.records.at(-1)?.event).toEqual(events.at(-1));
+    expect(replayed).toEqual(applyEvents(events));
+    expect(replayed.homingAttackSchedule?.pending).toEqual([]);
+  });
+
   it("serializa e reproduz o alvo selecionado de Homing + Dano multi-alvo", () => {
     const events: readonly EncounterEvent[] = [
       { type: "add-participant", participant: alice },

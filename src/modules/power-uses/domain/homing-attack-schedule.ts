@@ -3,6 +3,10 @@ import {
   validatePowerAttackUseRequest,
   type PowerHomingAttackRequest,
 } from "./execute-power-attack";
+import {
+  getHomingLockBreakScheduleIds,
+  type HomingLockBreakObservation,
+} from "./homing-lock";
 
 const HOMING_MODIFIER_ID = "teleguiado";
 
@@ -220,4 +224,17 @@ export function consumeHomingAttackSchedules(
     return false;
   });
   return { due, state: { pending } };
+}
+
+export function breakHomingAttackSchedules(
+  state: HomingAttackScheduleState,
+  observation: HomingLockBreakObservation,
+): HomingAttackScheduleState {
+  validateHomingAttackScheduleState(state);
+  const scheduleIds = getHomingLockBreakScheduleIds(observation, "single");
+  if (scheduleIds.size === 0) return state;
+  const pending = state.pending.filter(
+    (schedule) => !scheduleIds.has(schedule.id),
+  );
+  return pending.length === state.pending.length ? state : { pending };
 }

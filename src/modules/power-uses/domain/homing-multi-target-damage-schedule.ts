@@ -2,6 +2,10 @@ import {
   validatePowerHomingMultiTargetDamageResistanceRequest,
   type PowerHomingMultiTargetDamageResistanceRequest,
 } from "./execute-power-attack-homing-multi-target-damage";
+import {
+  getHomingLockBreakScheduleIds,
+  type HomingLockBreakObservation,
+} from "./homing-lock";
 
 export interface HomingMultiTargetDamageSchedule {
   id: string;
@@ -214,4 +218,17 @@ export function consumeHomingMultiTargetDamageSchedules(
     return false;
   });
   return { due, state: { pending } };
+}
+
+export function breakHomingMultiTargetDamageSchedules(
+  state: HomingMultiTargetDamageScheduleState,
+  observation: HomingLockBreakObservation,
+): HomingMultiTargetDamageScheduleState {
+  validateHomingMultiTargetDamageScheduleState(state);
+  const scheduleIds = getHomingLockBreakScheduleIds(observation, "damage");
+  if (scheduleIds.size === 0) return state;
+  const pending = state.pending.filter(
+    (schedule) => !scheduleIds.has(schedule.id),
+  );
+  return pending.length === state.pending.length ? state : { pending };
 }

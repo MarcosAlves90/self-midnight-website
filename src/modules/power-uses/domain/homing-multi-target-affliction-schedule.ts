@@ -2,6 +2,10 @@ import {
   validatePowerHomingMultiTargetAfflictionRequest,
   type PowerHomingMultiTargetAfflictionRequest,
 } from "./execute-power-attack-homing-multi-target-affliction";
+import {
+  getHomingLockBreakScheduleIds,
+  type HomingLockBreakObservation,
+} from "./homing-lock";
 
 export interface HomingMultiTargetAfflictionSchedule {
   id: string;
@@ -216,4 +220,17 @@ export function consumeHomingMultiTargetAfflictionSchedules(
     return false;
   });
   return { due, state: { pending } };
+}
+
+export function breakHomingMultiTargetAfflictionSchedules(
+  state: HomingMultiTargetAfflictionScheduleState,
+  observation: HomingLockBreakObservation,
+): HomingMultiTargetAfflictionScheduleState {
+  validateHomingMultiTargetAfflictionScheduleState(state);
+  const scheduleIds = getHomingLockBreakScheduleIds(observation, "affliction");
+  if (scheduleIds.size === 0) return state;
+  const pending = state.pending.filter(
+    (schedule) => !scheduleIds.has(schedule.id),
+  );
+  return pending.length === state.pending.length ? state : { pending };
 }
