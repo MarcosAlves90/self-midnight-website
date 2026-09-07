@@ -5,11 +5,16 @@ import type {
 } from "../../combat-consequences";
 import type {
   CharacterSavingThrowModifierRequest,
+  SavingThrowRequest,
   SavingThrowResolution,
 } from "../../combat-resolution";
 import type { EncounterState } from "../../encounter-state";
 import { getPowerEffectProfile } from "../../powers";
-import type { SessionEvent, SessionState } from "../../session-state";
+import type {
+  AbsentAbilityId,
+  SessionEvent,
+  SessionState,
+} from "../../session-state";
 import { createAfflictionStages } from "./execute-power-saving-affliction";
 import {
   executePowerSplitAttack,
@@ -20,7 +25,9 @@ import {
 import {
   createProgressiveAfflictionAgenda,
   resolvePowerAfflictionAfterHit,
+  resolvePowerAfflictionAfterHitOutcome,
   type PowerAfflictionAttackContext,
+  type PowerAfflictionAfterHitOutcome,
   type PowerAttackWithAfflictionRequest,
 } from "./execute-power-attack-affliction";
 import {
@@ -84,6 +91,36 @@ export interface PowerSplitAfflictionResult {
   action: ReturnType<typeof executePowerSplitAttack>["action"];
   homing?: PowerHomingSplitAfflictionRequest;
 }
+
+export interface PowerSplitAfflictionTargetAutomaticFailureResult extends Omit<
+  PowerSplitAfflictionTargetResult,
+  "resistance" | "application"
+> {
+  kind: "automatic-failure";
+  resistance: null;
+  application: null;
+  savingThrow: SavingThrowRequest;
+  absentAbilities: readonly AbsentAbilityId[];
+  outcome: "failed";
+  consequence: "not-applied";
+  explanation: string;
+}
+
+export type PowerSplitAfflictionTargetOutcomeResult =
+  | (PowerSplitAfflictionTargetResult & { kind: "resolved" })
+  | PowerSplitAfflictionTargetAutomaticFailureResult;
+
+export interface PowerSplitAfflictionOutcomeUse extends Omit<
+  PowerSplitAfflictionResult,
+  "attacks"
+> {
+  attacks: readonly PowerSplitAfflictionTargetOutcomeResult[];
+}
+
+export type PowerSplitAfflictionOutcomeResult = {
+  kind: "resolved";
+  use: PowerSplitAfflictionOutcomeUse;
+};
 
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
@@ -439,6 +476,182 @@ export function executePowerSplitWithAffliction(
     concentrationAfflictions,
     action: split.action,
     ...(homing === undefined ? {} : { homing }),
+  };
+}
+
+export function executePowerSplitWithAfflictionOutcome(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerSplitAfflictionRequest,
+  rollD20?: D20Roller,
+): PowerSplitAfflictionOutcomeResult {
+  validateRequest(request);
+  const stagePlans = request.targets.map((target) =>
+    createAfflictionStages(
+      request.power,
+      request.rule.effectId,
+      target.targetId,
+      target.conditionInstanceIdPrefix,
+    ),
+  );
+  const split = executePowerSplitAttack(encounter, request, rollD20);
+  const initialTurnKey = `${split.encounter.round}:${request.actorId}`;
+  let currentSession = session;
+  const targetResults: PowerSplitAfflictionTargetOutcomeResult[] = [];
+  const secondaryAfflictions: SecondaryAfflictionRequest[] = [];
+  const secondaryEffectSchedules: (SecondaryEffectSchedule & {
+    kind: "affliction";
+  })[] = [];
+  const progressiveAfflictionSchedules: ProgressiveAfflictionSchedule[] = [];
+  const concentrationAfflictions: PowerConcentrationAffliction[] = [];
+  const homingUses: PowerHomingSplitAfflictionUse[] = [];
+  const events: SessionEvent[] = [];
+
+  for (const [index, attack] of split.attacks.entries()) {
+    const target = request.targets[index];
+    const stagePlan = stagePlans[index];
+    if (attack.resolution.outcome === "miss") {
+      if (split.homing !== undefined) {
+        homingUses.push({
+          use: toAfflictionRequest(request, target, attack),
+          effectRank: attack.rank,
+        });
+      }
+      targetResults.push({
+        ...createMissResult(attack, stagePlan.stages),
+        kind: "resolved",
+      });
+      continue;
+    }
+
+    const afflictionRequest = toAfflictionRequest(request, target, attack);
+    const resolution: PowerAfflictionAfterHitOutcome =
+      resolvePowerAfflictionAfterHitOutcome({
+        attack: toAttackContext(afflictionRequest, attack.rank),
+        request: afflictionRequest,
+        save: stagePlan.save,
+        stages: stagePlan.stages,
+        session: currentSession,
+        rollD20,
+      });
+    currentSession =
+      resolution.kind === "resolved"
+        ? resolution.resolution.session
+        : resolution.session;
+    events.push(
+      ...(resolution.kind === "resolved"
+        ? resolution.resolution.events
+        : resolution.events),
+    );
+
+    if (resolution.kind === "automatic-failure") {
+      targetResults.push({
+        kind: "automatic-failure",
+        targetId: attack.targetId,
+        rank: attack.rank,
+        attack,
+        resistance: null,
+        stages: stagePlan.stages,
+        application: null,
+        savingThrow: resolution.savingThrow,
+        absentAbilities: resolution.absentAbilities,
+        outcome: resolution.outcome,
+        consequence: resolution.consequence,
+        explanation: resolution.explanation,
+        events: resolution.events,
+      });
+      continue;
+    }
+
+    const resolved = resolution.resolution;
+    const secondaryEffect = createSecondaryEffect(
+      request,
+      target,
+      stagePlan,
+      attack,
+      initialTurnKey,
+    );
+    if (secondaryEffect !== undefined) {
+      secondaryAfflictions.push(secondaryEffect);
+      secondaryEffectSchedules.push(
+        createSecondaryEffectSchedule("affliction", secondaryEffect),
+      );
+    }
+    const progressiveAfflictionSchedule = createProgressiveAfflictionAgenda(
+      {
+        ...afflictionRequest,
+        use: {
+          ...afflictionRequest.use,
+          power: { ...request.power, rank: attack.rank },
+        },
+      },
+      initialTurnKey,
+      resolved.application,
+    );
+    if (progressiveAfflictionSchedule !== undefined) {
+      progressiveAfflictionSchedules.push(progressiveAfflictionSchedule);
+    }
+    const concentration = createPowerConcentrationAfflictionFromApplication(
+      split.encounter,
+      currentSession,
+      {
+        actorId: request.actorId,
+        targetId: target.targetId,
+        power: { ...request.power, rank: attack.rank },
+        effectId: request.rule.effectId,
+        effectRank: attack.rank,
+        conditionInstanceIdPrefix: target.conditionInstanceIdPrefix,
+        resistanceModifiers: target.resistanceModifiers,
+        ...(target.targetCharacter === undefined
+          ? {}
+          : { targetCharacter: target.targetCharacter }),
+      },
+      resolved.application,
+    );
+    if (concentration !== undefined) {
+      concentrationAfflictions.push(concentration);
+    }
+    targetResults.push({
+      kind: "resolved",
+      targetId: attack.targetId,
+      rank: attack.rank,
+      attack,
+      resistance: resolved.resistance,
+      stages: stagePlan.stages,
+      application: resolved.application,
+      ...(progressiveAfflictionSchedule === undefined
+        ? {}
+        : { progressiveAfflictionSchedule }),
+      ...(concentration === undefined ? {} : { concentration }),
+      ...(secondaryEffect === undefined ? {} : { secondaryEffect }),
+      events: resolved.events,
+    });
+  }
+
+  const homing =
+    split.homing === undefined
+      ? undefined
+      : createPowerHomingSplitAfflictionRequest(
+          split.encounter,
+          homingUses,
+          split.homing.attemptsRemaining,
+        );
+
+  return {
+    kind: "resolved",
+    use: {
+      request,
+      attacks: targetResults,
+      encounter: split.encounter,
+      session: currentSession,
+      events,
+      secondaryAfflictions,
+      secondaryEffectSchedules,
+      progressiveAfflictionSchedules,
+      concentrationAfflictions,
+      action: split.action,
+      ...(homing === undefined ? {} : { homing }),
+    },
   };
 }
 

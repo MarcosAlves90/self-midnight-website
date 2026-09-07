@@ -114,12 +114,19 @@ export type {
   PowerSplitAttackUseResult,
   PowerSplitTarget,
 } from "./domain/execute-power-attack-split";
-export { executePowerSplitWithAffliction } from "./domain/execute-power-attack-split-affliction";
+export {
+  executePowerSplitWithAffliction,
+  executePowerSplitWithAfflictionOutcome,
+} from "./domain/execute-power-attack-split-affliction";
 export type {
   PowerSplitAfflictionRequest,
   PowerSplitAfflictionResult,
   PowerSplitAfflictionTarget,
   PowerSplitAfflictionTargetResult,
+  PowerSplitAfflictionTargetAutomaticFailureResult,
+  PowerSplitAfflictionTargetOutcomeResult,
+  PowerSplitAfflictionOutcomeUse,
+  PowerSplitAfflictionOutcomeResult,
 } from "./domain/execute-power-attack-split-affliction";
 export {
   createPowerHomingSplitAfflictionRequest,

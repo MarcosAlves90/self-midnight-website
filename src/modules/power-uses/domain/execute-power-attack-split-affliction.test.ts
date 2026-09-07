@@ -4,10 +4,16 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "../../encounter-state";
-import { createSessionState } from "../../session-state";
+import {
+  applySessionEvent,
+  createSessionState,
+  type AbilityId,
+  type SessionState,
+} from "../../session-state";
 import type { Effect, ModifierInstance, Power } from "../../powers";
 import {
   executePowerSplitWithAffliction,
+  executePowerSplitWithAfflictionOutcome,
   type PowerSplitAfflictionRequest,
 } from "./execute-power-attack-split-affliction";
 import {
@@ -109,6 +115,22 @@ const power: Power = {
   },
 };
 
+const targetCharacter = {
+  attributes: [
+    { id: "VIG", value: 3 },
+    { id: "PRO", value: 2 },
+    { id: "INT", value: 1 },
+    { id: "PRE", value: 1 },
+  ],
+  defenses: {
+    aparar: 2,
+    esquiva: 1,
+    fortitude: 2,
+    resistencia: 3,
+    vontade: 2,
+  },
+};
+
 const homingPower: Power = {
   ...power,
   id: "split-homing-affliction-power",
@@ -181,6 +203,23 @@ function request(
   };
 }
 
+function sessionWithAbsentAbilities(
+  absentAbilitiesByParticipant: Readonly<Record<string, readonly AbilityId[]>>,
+): SessionState {
+  let session = createSessionState();
+  for (const [participantId, absentAbilities] of Object.entries(
+    absentAbilitiesByParticipant,
+  )) {
+    session = applySessionEvent(session, {
+      type: "register-participant",
+      participantId,
+      kind: "character",
+      absentAbilities,
+    }).state;
+  }
+  return session;
+}
+
 function advanceToNextHeroTurn(
   encounter: ReturnType<typeof createStartedEncounter>,
 ) {
@@ -192,6 +231,87 @@ function advanceToNextHeroTurn(
 }
 
 describe("executePowerSplitWithAffliction", () => {
+  it("isolates automatic failure to one target while another resolves normally", () => {
+    const rollD20 = vi
+      .fn<() => number>()
+      .mockReturnValueOnce(12)
+      .mockReturnValueOnce(12)
+      .mockReturnValueOnce(1);
+
+    const result = executePowerSplitWithAfflictionOutcome(
+      createStartedEncounter(),
+      sessionWithAbsentAbilities({ "villain-1": ["PRO"], "villain-2": [] }),
+      request({
+        targets: [
+          { ...request().targets[0], targetCharacter },
+          { ...request().targets[1], targetCharacter },
+        ],
+      }),
+      rollD20,
+    );
+
+    expect(result.kind).toBe("resolved");
+    if (result.kind === "resolved") {
+      const [automatic, resolved] = result.use.attacks;
+      expect(automatic.kind).toBe("automatic-failure");
+      if (automatic.kind === "automatic-failure") {
+        expect(automatic.absentAbilities).toEqual(["PRO"]);
+        expect(automatic.resistance).toBeNull();
+        expect(automatic.application).toBeNull();
+        expect(automatic.consequence).toBe("not-applied");
+      }
+      expect(resolved.kind).toBe("resolved");
+      if (resolved.kind === "resolved") {
+        expect(resolved.resistance).not.toBeNull();
+        expect(resolved.application).not.toBeNull();
+      }
+      expect(result.use.session.participants["villain-1"].conditions).toEqual(
+        [],
+      );
+      expect(
+        result.use.session.participants["villain-2"].conditions,
+      ).not.toEqual([]);
+      expect(result.use.action.type).toBe("spend-action");
+    }
+    expect(rollD20).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps a miss target independent from automatic and resolved targets", () => {
+    const rollD20 = vi
+      .fn<() => number>()
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(12)
+      .mockReturnValueOnce(1);
+
+    const result = executePowerSplitWithAfflictionOutcome(
+      createStartedEncounter(),
+      sessionWithAbsentAbilities({ "villain-1": ["PRO"], "villain-2": [] }),
+      request({
+        targets: [
+          { ...request().targets[0], targetCharacter },
+          { ...request().targets[1], targetCharacter },
+        ],
+      }),
+      rollD20,
+    );
+
+    expect(result.kind).toBe("resolved");
+    if (result.kind === "resolved") {
+      const [miss, resolved] = result.use.attacks;
+      expect(miss.kind).toBe("resolved");
+      if (miss.kind === "resolved") {
+        expect(miss.attack.resolution.outcome).toBe("miss");
+        expect(miss.resistance).toBeNull();
+        expect(miss.application).toBeNull();
+      }
+      expect(resolved.kind).toBe("resolved");
+      if (resolved.kind === "resolved") {
+        expect(resolved.application).not.toBeNull();
+      }
+    }
+    expect(rollD20).toHaveBeenCalledTimes(3);
+  });
+
   it("uses each target rank for Affliction resistance", () => {
     const roller = vi
       .fn()
