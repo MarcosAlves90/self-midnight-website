@@ -221,11 +221,18 @@ export type {
   HomingMultiTargetScheduleStateSources,
   HomingMultiTargetScheduleStateSplit,
 } from "./domain/homing-multi-target-schedule";
-export { executePowerMultiattackWithAffliction } from "./domain/execute-power-attack-multiattack-affliction";
+export {
+  executePowerMultiattackWithAffliction,
+  executePowerMultiattackWithAfflictionOutcome,
+} from "./domain/execute-power-attack-multiattack-affliction";
 export type {
+  PowerMultiattackAfflictionOutcomeResult,
+  PowerMultiattackAfflictionOutcomeUse,
   PowerMultiattackAfflictionRequest,
   PowerMultiattackAfflictionResult,
   PowerMultiattackAfflictionTarget,
+  PowerMultiattackAfflictionTargetAutomaticFailureResult,
+  PowerMultiattackAfflictionTargetOutcomeResult,
   PowerMultiattackAfflictionTargetResult,
 } from "./domain/execute-power-attack-multiattack-affliction";
 export {
@@ -261,8 +268,11 @@ export {
   executePowerAttackWithAfflictionOutcome,
   executeHomingPowerAttackWithAffliction,
   resolvePowerAfflictionAfterHit,
+  resolvePowerAfflictionAfterHitOutcome,
 } from "./domain/execute-power-attack-affliction";
 export type {
+  PowerAfflictionAfterHitOutcome,
+  PowerAfflictionAutomaticFailureResolution,
   PowerAfflictionAfterHitRequest,
   PowerAfflictionAttackContext,
   PowerAfflictionResolution,

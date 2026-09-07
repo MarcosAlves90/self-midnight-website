@@ -124,6 +124,23 @@ export interface PowerAfflictionResolution {
   events: readonly SessionEvent[];
 }
 
+export interface PowerAfflictionAutomaticFailureResolution {
+  kind: "automatic-failure";
+  resistance: null;
+  application: null;
+  savingThrow: SavingThrowRequest;
+  absentAbilities: readonly AbsentAbilityId[];
+  outcome: "failed";
+  consequence: "not-applied";
+  explanation: string;
+  session: SessionState;
+  events: readonly SessionEvent[];
+}
+
+export type PowerAfflictionAfterHitOutcome =
+  | { kind: "resolved"; resolution: PowerAfflictionResolution }
+  | PowerAfflictionAutomaticFailureResolution;
+
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error(message);
@@ -379,6 +396,59 @@ export function resolvePowerAfflictionAfterHit(
     application,
     session: application.state,
     events: [...resistanceModifiers.events, ...application.events],
+  };
+}
+
+export function resolvePowerAfflictionAfterHitOutcome(
+  input: PowerAfflictionAfterHitRequest,
+): PowerAfflictionAfterHitOutcome {
+  const { attack, request } = input;
+  const effectRank = input.attack.effectRank ?? input.attack.effect.rank;
+  if (!Number.isInteger(effectRank) || effectRank < 0) {
+    throw new Error("affliction effect rank must be a non-negative integer");
+  }
+
+  if (request.targetCharacter !== undefined) {
+    const preflightSavingThrow: SavingThrowRequest = {
+      attackerId: request.use.actorId,
+      targetId: request.use.targetId,
+      effectId: request.use.rule.effectId,
+      save: input.save,
+      modifiers: request.resistanceModifiers,
+      difficulty: getPowerSavingThrowDifficulty(effectRank),
+    };
+    const automaticFailure = getCharacterSavingThrowAutomaticFailureDetails({
+      ...preflightSavingThrow,
+      character: request.targetCharacter,
+      session: input.session,
+      participantId: request.use.targetId,
+    } satisfies CharacterSavingThrowRequest);
+
+    if (automaticFailure !== undefined) {
+      const resistanceModifiers = createResistanceModifiers(
+        input.session,
+        request,
+        input.save,
+      );
+      return {
+        kind: "automatic-failure",
+        resistance: null,
+        application: null,
+        savingThrow: {
+          ...preflightSavingThrow,
+          modifiers: resistanceModifiers.modifiers,
+        },
+        ...automaticFailure,
+        consequence: "not-applied",
+        session: resistanceModifiers.state,
+        events: resistanceModifiers.events,
+      };
+    }
+  }
+
+  return {
+    kind: "resolved",
+    resolution: resolvePowerAfflictionAfterHit(input),
   };
 }
 
