@@ -6,6 +6,7 @@ import type {
   PowerHomingMultiTargetAfflictionUse,
 } from "./execute-power-attack-homing-multi-target-affliction";
 import {
+  breakHomingMultiTargetAfflictionSchedules,
   consumeHomingMultiTargetAfflictionSchedules,
   createHomingMultiTargetAfflictionSchedule,
   enqueueHomingMultiTargetAfflictionSchedules,
@@ -153,6 +154,31 @@ describe("homing multi-target affliction schedule", () => {
     );
     expect(consumption.due).toEqual([replacement]);
     expect(consumption.state.pending).toEqual([later]);
+  });
+
+  it("does not break a different claimed action group", () => {
+    const schedule = createHomingMultiTargetAfflictionSchedule(
+      request(),
+      "bob",
+      "action",
+      "target-a",
+      "group-a",
+    );
+    const state = { pending: [schedule] };
+
+    expect(
+      breakHomingMultiTargetAfflictionSchedules(state, {
+        reason: "countered",
+        occurrences: [
+          {
+            kind: "affliction",
+            scheduleId: "action",
+            occurrenceId: "target-a",
+            groupId: "group-b",
+          },
+        ],
+      }),
+    ).toBe(state);
   });
 
   it("keeps distinct durable occurrences with the same logical schedule id", () => {

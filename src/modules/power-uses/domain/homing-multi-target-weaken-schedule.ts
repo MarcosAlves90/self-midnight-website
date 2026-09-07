@@ -242,6 +242,7 @@ export function breakHomingMultiTargetWeakenSchedules(
           occurrence,
           schedule.id,
           schedule.occurrenceId ?? schedule.id,
+          schedule.groupId,
         ),
       ),
   );

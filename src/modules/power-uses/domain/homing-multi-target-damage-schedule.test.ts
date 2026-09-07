@@ -5,6 +5,7 @@ import type { PowerHomingMultiTargetDamageResistanceRequest } from "./execute-po
 import {
   consumeHomingMultiTargetDamageSchedules,
   createHomingMultiTargetDamageSchedule,
+  breakHomingMultiTargetDamageSchedules,
   enqueueHomingMultiTargetDamageSchedules,
   validateHomingMultiTargetDamageScheduleState,
 } from "./homing-multi-target-damage-schedule";
@@ -133,6 +134,44 @@ describe("homing multi-target damage schedule", () => {
     );
     expect(consumption.due).toEqual([replacement]);
     expect(consumption.state.pending).toEqual([later]);
+  });
+
+  it("breaks only the explicitly claimed action group", () => {
+    const schedule = createHomingMultiTargetDamageSchedule(
+      request(),
+      "bob",
+      "action",
+      "target-a",
+      "group-a",
+    );
+    const state = { pending: [schedule] };
+
+    expect(
+      breakHomingMultiTargetDamageSchedules(state, {
+        reason: "concealment",
+        occurrences: [
+          {
+            kind: "damage",
+            scheduleId: "action",
+            occurrenceId: "target-a",
+            groupId: "group-b",
+          },
+        ],
+      }),
+    ).toBe(state);
+    expect(
+      breakHomingMultiTargetDamageSchedules(state, {
+        reason: "concealment",
+        occurrences: [
+          {
+            kind: "damage",
+            scheduleId: "action",
+            occurrenceId: "target-a",
+            groupId: "group-a",
+          },
+        ],
+      }).pending,
+    ).toEqual([]);
   });
 
   it("rejects a selected target that is not pending in the request", () => {

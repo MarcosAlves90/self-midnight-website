@@ -6,6 +6,7 @@ import type {
   PowerHomingMultiTargetWeakenUse,
 } from "./execute-power-attack-homing-multi-target-weaken";
 import {
+  breakHomingMultiTargetWeakenSchedules,
   consumeHomingMultiTargetWeakenSchedules,
   createHomingMultiTargetWeakenSchedule,
   enqueueHomingMultiTargetWeakenSchedules,
@@ -145,6 +146,31 @@ describe("homing multi-target weaken schedule", () => {
     );
     expect(consumption.due).toEqual([replacement]);
     expect(consumption.state.pending).toEqual([later]);
+  });
+
+  it("does not break a different claimed action group", () => {
+    const schedule = createHomingMultiTargetWeakenSchedule(
+      request(),
+      "bob",
+      "action",
+      "target-a",
+      "group-a",
+    );
+    const state = { pending: [schedule] };
+
+    expect(
+      breakHomingMultiTargetWeakenSchedules(state, {
+        reason: "different-target",
+        occurrences: [
+          {
+            kind: "weaken",
+            scheduleId: "action",
+            occurrenceId: "target-a",
+            groupId: "group-b",
+          },
+        ],
+      }),
+    ).toBe(state);
   });
 
   it("rejects a selected target that is not pending or has a divergent due key", () => {

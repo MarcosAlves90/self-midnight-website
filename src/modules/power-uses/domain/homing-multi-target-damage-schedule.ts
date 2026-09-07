@@ -242,6 +242,7 @@ export function breakHomingMultiTargetDamageSchedules(
           occurrence,
           schedule.id,
           schedule.occurrenceId ?? schedule.id,
+          schedule.groupId,
         ),
       ),
   );

@@ -19,6 +19,7 @@ export interface HomingLockBreakOccurrence {
   kind: HomingScheduleFamily;
   scheduleId: string;
   occurrenceId?: string;
+  groupId?: string;
 }
 
 export interface HomingLockBreakObservation {
@@ -119,7 +120,23 @@ export function validateHomingLockBreakObservation(
         "homing lock break occurrence id must not be empty",
       );
     }
-    const identity = `${occurrence.kind}:${occurrence.scheduleId}:${occurrence.occurrenceId ?? occurrence.scheduleId}`;
+    if (Object.prototype.hasOwnProperty.call(occurrence, "groupId")) {
+      assertNonEmpty(
+        occurrence.groupId,
+        "homing lock break occurrence group id must not be empty",
+      );
+      if (occurrence.kind === "single") {
+        throw new Error(
+          "homing lock break occurrence group id is unsupported for single",
+        );
+      }
+    }
+    const identity = JSON.stringify([
+      occurrence.kind,
+      occurrence.scheduleId,
+      occurrence.occurrenceId ?? occurrence.scheduleId,
+      occurrence.groupId ?? null,
+    ]);
     if (identities.has(identity)) {
       throw new Error("homing lock break occurrences must be unique");
     }
@@ -186,11 +203,15 @@ export function matchesHomingLockBreakOccurrence(
   occurrence: HomingLockBreakOccurrence,
   scheduleId: string,
   scheduleOccurrenceId: string,
+  scheduleGroupId?: string,
 ): boolean {
   return (
     occurrence.scheduleId === scheduleId &&
     (occurrence.occurrenceId === undefined
       ? scheduleOccurrenceId === scheduleId
-      : occurrence.occurrenceId === scheduleOccurrenceId)
+      : occurrence.occurrenceId === scheduleOccurrenceId) &&
+    (occurrence.groupId === undefined
+      ? scheduleGroupId === undefined
+      : occurrence.groupId === scheduleGroupId)
   );
 }

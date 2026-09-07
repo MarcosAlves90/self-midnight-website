@@ -487,6 +487,55 @@ describe("encounter event journal", () => {
     expect(replayed.homingAttackSchedule?.pending).toEqual([]);
   });
 
+  it("serializa e reproduz a quebra Homing multi-alvo no grupo exato", () => {
+    const groupedSchedule = createHomingMultiTargetDamageSchedule(
+      homingMultiTargetDamageSchedule.request,
+      homingMultiTargetDamageSchedule.targetId,
+      homingMultiTargetDamageSchedule.id,
+      homingMultiTargetDamageSchedule.occurrenceId,
+      "group-a",
+    );
+    const events: readonly EncounterEvent[] = [
+      { type: "add-participant", participant: alice },
+      { type: "add-participant", participant: bob },
+      { type: "start-encounter" },
+      {
+        type: "enqueue-homing-multi-target-damage-schedules",
+        schedules: [groupedSchedule],
+      },
+      {
+        type: "break-homing-locks",
+        observation: {
+          reason: "different-target",
+          occurrences: [
+            {
+              kind: "damage",
+              scheduleId: groupedSchedule.id,
+              occurrenceId: groupedSchedule.occurrenceId,
+              groupId: "group-a",
+            },
+          ],
+        },
+      },
+    ];
+    const journal = createEncounterEventJournal(
+      events.map((event, index) =>
+        record(`homing-group-break-${index + 1}`, index + 1, event),
+      ),
+    );
+
+    const serialized = serializeEncounterEventJournal(journal);
+    const parsed = parseEncounterEventJournal(serialized);
+    const replayed = replayEncounterEventJournal(
+      parsed,
+      createEncounterState("scene-1"),
+    );
+
+    expect(parsed.records.at(-1)?.event).toEqual(events.at(-1));
+    expect(replayed).toEqual(applyEvents(events));
+    expect(replayed.homingMultiTargetDamageSchedule?.pending).toEqual([]);
+  });
+
   it("serializa e reproduz o alvo selecionado de Homing + Dano multi-alvo", () => {
     const events: readonly EncounterEvent[] = [
       { type: "add-participant", participant: alice },
