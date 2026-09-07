@@ -27,6 +27,7 @@ import {
   type HomingMultiTargetWeakenSchedule,
 } from "../../power-uses/domain/homing-multi-target-weaken-schedule";
 import type { PowerHomingMultiTargetWeakenRequest } from "../../power-uses/domain/execute-power-attack-homing-multi-target-weaken";
+import { createHomingMultiTargetScheduleState } from "../../power-uses/domain/homing-multi-target-schedule";
 import type { SecondaryEffectSchedule } from "../../power-uses/domain/secondary-effect-schedule";
 import {
   createProgressiveSimultaneousWeakenSchedule,
@@ -512,6 +513,51 @@ describe("encounter state", () => {
     });
 
     expect(consumed.changed).toBe(true);
+    expect(consumed.state.homingMultiTargetWeakenSchedule?.pending).toEqual([]);
+  });
+
+  it("bridges the versioned union through specialized states without mutation", () => {
+    const state = createStartedEncounterForSchedule();
+    const before = structuredClone(state);
+    const schedule = createHomingMultiTargetScheduleState({
+      damage: { pending: [homingMultiTargetDamageSchedule] },
+      affliction: { pending: [homingMultiTargetAfflictionSchedule] },
+      weaken: { pending: [homingMultiTargetWeakenSchedule] },
+    });
+
+    const replaced = apply(state, {
+      type: "replace-homing-multi-target-schedule",
+      schedule,
+    });
+
+    expect(state).toEqual(before);
+    expect(replaced.changed).toBe(true);
+    expect(replaced.state.homingMultiTargetDamageSchedule?.pending).toEqual([
+      homingMultiTargetDamageSchedule,
+    ]);
+    expect(replaced.state.homingMultiTargetAfflictionSchedule?.pending).toEqual(
+      [homingMultiTargetAfflictionSchedule],
+    );
+    expect(replaced.state.homingMultiTargetWeakenSchedule?.pending).toEqual([
+      homingMultiTargetWeakenSchedule,
+    ]);
+
+    const wrongTurn = apply(replaced.state, {
+      type: "consume-homing-multi-target-schedules",
+      dueTurnKey: "3:alice",
+    });
+    expect(wrongTurn.changed).toBe(false);
+    expect(wrongTurn.state).toBe(replaced.state);
+
+    const consumed = apply(replaced.state, {
+      type: "consume-homing-multi-target-schedules",
+      dueTurnKey: "2:alice",
+    });
+    expect(consumed.changed).toBe(true);
+    expect(consumed.state.homingMultiTargetDamageSchedule?.pending).toEqual([]);
+    expect(consumed.state.homingMultiTargetAfflictionSchedule?.pending).toEqual(
+      [],
+    );
     expect(consumed.state.homingMultiTargetWeakenSchedule?.pending).toEqual([]);
   });
 

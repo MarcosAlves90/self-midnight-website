@@ -55,6 +55,10 @@ import {
   enqueueHomingMultiTargetWeakenSchedules,
   validateHomingMultiTargetWeakenScheduleState,
 } from "../../power-uses/domain/homing-multi-target-weaken-schedule";
+import {
+  splitHomingMultiTargetScheduleState,
+  validateHomingMultiTargetScheduleState,
+} from "../../power-uses/domain/homing-multi-target-schedule";
 
 const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
@@ -1147,6 +1151,20 @@ export function createEncounterState(id: string): EncounterState {
   };
 }
 
+function applyEncounterEvents(
+  state: EncounterState,
+  events: readonly EncounterEvent[],
+): { state: EncounterState; changed: boolean } {
+  let nextState = state;
+  let changed = false;
+  for (const event of events) {
+    const result = applyEncounterEvent(nextState, event);
+    nextState = result.state;
+    changed = changed || result.changed;
+  }
+  return { state: nextState, changed };
+}
+
 export function applyEncounterEvent(
   state: EncounterState,
   event: EncounterEvent,
@@ -1897,6 +1915,70 @@ export function applyEncounterEvent(
         changed: true,
       };
     }
+
+    case "replace-homing-multi-target-schedule": {
+      validateHomingMultiTargetScheduleState(event.schedule);
+      const split = splitHomingMultiTargetScheduleState(event.schedule);
+      return applyEncounterEvents(state, [
+        {
+          type: "replace-homing-multi-target-damage-schedule",
+          schedule: split.damage,
+        },
+        {
+          type: "replace-homing-multi-target-affliction-schedule",
+          schedule: split.affliction,
+        },
+        {
+          type: "replace-homing-multi-target-weaken-schedule",
+          schedule: split.weaken,
+        },
+      ]);
+    }
+
+    case "enqueue-homing-multi-target-schedules": {
+      const unionState = {
+        version: 1 as const,
+        pending: event.schedules,
+      };
+      validateHomingMultiTargetScheduleState(unionState);
+      const grouped = splitHomingMultiTargetScheduleState(unionState);
+      const events: EncounterEvent[] = [];
+      if (grouped.damage.pending.length > 0) {
+        events.push({
+          type: "enqueue-homing-multi-target-damage-schedules",
+          schedules: grouped.damage.pending,
+        });
+      }
+      if (grouped.affliction.pending.length > 0) {
+        events.push({
+          type: "enqueue-homing-multi-target-affliction-schedules",
+          schedules: grouped.affliction.pending,
+        });
+      }
+      if (grouped.weaken.pending.length > 0) {
+        events.push({
+          type: "enqueue-homing-multi-target-weaken-schedules",
+          schedules: grouped.weaken.pending,
+        });
+      }
+      return applyEncounterEvents(state, events);
+    }
+
+    case "consume-homing-multi-target-schedules":
+      return applyEncounterEvents(state, [
+        {
+          type: "consume-homing-multi-target-damage-schedules",
+          dueTurnKey: event.dueTurnKey,
+        },
+        {
+          type: "consume-homing-multi-target-affliction-schedules",
+          dueTurnKey: event.dueTurnKey,
+        },
+        {
+          type: "consume-homing-multi-target-weaken-schedules",
+          dueTurnKey: event.dueTurnKey,
+        },
+      ]);
 
     case "replace-progressive-affliction-schedule": {
       if (!state.started) {

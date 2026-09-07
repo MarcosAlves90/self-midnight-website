@@ -30,6 +30,10 @@ import type {
   HomingMultiTargetWeakenSchedule,
   HomingMultiTargetWeakenScheduleState,
 } from "../../power-uses/domain/homing-multi-target-weaken-schedule";
+import type {
+  HomingMultiTargetScheduleEntry,
+  HomingMultiTargetScheduleState,
+} from "../../power-uses/domain/homing-multi-target-schedule";
 
 export interface EncounterParticipant {
   id: string;
@@ -245,6 +249,18 @@ export type EncounterEvent =
     }
   | {
       type: "consume-homing-multi-target-weaken-schedules";
+      dueTurnKey: string;
+    }
+  | {
+      type: "replace-homing-multi-target-schedule";
+      schedule: HomingMultiTargetScheduleState;
+    }
+  | {
+      type: "enqueue-homing-multi-target-schedules";
+      schedules: readonly HomingMultiTargetScheduleEntry[];
+    }
+  | {
+      type: "consume-homing-multi-target-schedules";
       dueTurnKey: string;
     }
   | {

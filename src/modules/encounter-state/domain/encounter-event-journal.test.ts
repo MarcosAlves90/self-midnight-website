@@ -16,6 +16,7 @@ import { createHomingAttackSchedule } from "../../power-uses/domain/homing-attac
 import { createHomingMultiTargetDamageSchedule } from "../../power-uses/domain/homing-multi-target-damage-schedule";
 import { createHomingMultiTargetAfflictionSchedule } from "../../power-uses/domain/homing-multi-target-affliction-schedule";
 import { createHomingMultiTargetWeakenSchedule } from "../../power-uses/domain/homing-multi-target-weaken-schedule";
+import { createHomingMultiTargetScheduleState } from "../../power-uses/domain/homing-multi-target-schedule";
 import { createProgressivePowerWeakenSchedule } from "../../power-uses/domain/progressive-weaken-schedule";
 
 const alice: EncounterParticipant = {
@@ -435,6 +436,45 @@ describe("encounter event journal", () => {
     );
 
     expect(replayed).toEqual(applyEvents(events));
+    expect(replayed.homingMultiTargetWeakenSchedule?.pending).toEqual([
+      homingMultiTargetWeakenSchedule,
+    ]);
+  });
+
+  it("serializa e reproduz a união versionada nos estados especializados", () => {
+    const schedule = createHomingMultiTargetScheduleState({
+      damage: { pending: [homingMultiTargetDamageSchedule] },
+      affliction: { pending: [homingMultiTargetAfflictionSchedule] },
+      weaken: { pending: [homingMultiTargetWeakenSchedule] },
+    });
+    const events: readonly EncounterEvent[] = [
+      { type: "add-participant", participant: alice },
+      { type: "add-participant", participant: bob },
+      {
+        type: "add-participant",
+        participant: { ...alice, id: "cara", label: "Cara" },
+      },
+      { type: "start-encounter" },
+      { type: "replace-homing-multi-target-schedule", schedule },
+    ];
+    const journal = createEncounterEventJournal(
+      events.map((event, index) =>
+        record(`homing-union-${index + 1}`, index + 1, event),
+      ),
+    );
+
+    const replayed = replayEncounterEventJournal(
+      parseEncounterEventJournal(serializeEncounterEventJournal(journal)),
+      createEncounterState("scene-1"),
+    );
+
+    expect(replayed).toEqual(applyEvents(events));
+    expect(replayed.homingMultiTargetDamageSchedule?.pending).toEqual([
+      homingMultiTargetDamageSchedule,
+    ]);
+    expect(replayed.homingMultiTargetAfflictionSchedule?.pending).toEqual([
+      homingMultiTargetAfflictionSchedule,
+    ]);
     expect(replayed.homingMultiTargetWeakenSchedule?.pending).toEqual([
       homingMultiTargetWeakenSchedule,
     ]);
