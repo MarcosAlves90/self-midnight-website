@@ -64,10 +64,31 @@ export interface EquipmentVehicleProfile {
   features?: readonly string[];
 }
 
+export type EquipmentHeadquartersSize =
+  | "miniscule"
+  | "fine"
+  | "diminutive"
+  | "tiny"
+  | "small"
+  | "medium"
+  | "large"
+  | "huge"
+  | "gargantuan"
+  | "colossal"
+  | "awesome";
+
+export interface EquipmentHeadquartersProfile {
+  kind: "headquarters";
+  size: EquipmentHeadquartersSize;
+  toughness: number;
+  features?: readonly string[];
+}
+
 export type CharacterAssetOperationalProfile =
   | EquipmentWeaponProfile
   | EquipmentArmorProfile
-  | EquipmentVehicleProfile;
+  | EquipmentVehicleProfile
+  | EquipmentHeadquartersProfile;
 
 export interface CharacterAsset {
   id: string;

@@ -155,6 +155,20 @@ const powerExample = {
           notes:
             "Este custo é abatido do orçamento de Equipment: ranks da vantagem equipamento × 5.",
         },
+        {
+          id: "headquarters-1",
+          name: "Base dos Guardiões",
+          kind: "equipment",
+          pointCost: 5,
+          profile: {
+            kind: "headquarters",
+            size: "large",
+            toughness: 8,
+            features: ["laboratório", "sistema de segurança"],
+          },
+          notes:
+            "Ficha declarativa de base: permissões, compartilhamento e dano são decididos fora deste perfil.",
+        },
       ],
     },
   ],
@@ -199,8 +213,9 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
     "Não transforme números em strings. attributes, valores de skills, rank, baseCost, costPerRank e defenses devem ser números.",
     "assets é opcional. Cada item precisa de id, name, kind (equipment ou device) e pointCost inteiro não negativo. equipment não pode usar linkedPowerIds; device precisa de linkedPowerIds não vazio e cada ID deve existir em powers.",
     "Para assets do tipo equipment, pointCost é gasto do orçamento de equipamento (ranks da vantagem equipamento × 5). Para device, pointCost documenta o custo do dispositivo e não substitui o custo dos poderes vinculados em powers.",
-    "profile é opcional e só pode aparecer em equipment. Use kind weapon para registrar categoria melee/ranged, effect (effectId, rank, descritores opcionais e strengthBased opcional) e criticalRange de 1 a 20; use kind armor para registrar categoria archaic/modern/shield e Protection ou bônus de defesa ativa. O perfil documenta o item e não executa ataque, defesa, stacking ou PL.",
+    "profile é opcional e só pode aparecer em equipment. Use kind weapon para registrar categoria melee/ranged, effect (effectId, rank, descritores opcionais e strengthBased opcional) e criticalRange de 1 a 20; use kind armor para registrar categoria archaic/modern/shield e Protection ou bônus de defesa ativa; use kind vehicle para registrar movimento e traços explícitos; use kind headquarters para registrar size, toughness e features. O perfil documenta o item e não executa ataque, defesa, stacking, PL ou permissões de campanha.",
     "Para um veículo, use profile.kind vehicle, size medium/large/huge/gargantuan/colossal/awesome, Strength, Defense e Toughness coerentes com as bases do tamanho, e ao menos um modo em speed com effectId e rank. Features são nomes informativos únicos; perseguições, controle, dano e custo continuam fora do perfil.",
+    "Para um quartel-general, use profile.kind headquarters, size miniscule/fine/diminutive/tiny/small/medium/large/huge/gargantuan/colossal/awesome, toughness 6 ou um valor maior em incrementos de 2 e features com nomes únicos. O PDF define Small/Toughness 6 como base, +1 ponto por categoria de tamanho e +1 ponto por +2 Toughness/Feature; pointCost continua explícito no asset. Não modele aqui permissões, compartilhamento, Alternate Headquarters, dano ou efeitos de Features.",
     "Não acrescente perícias arbitrárias à lista principal: use os IDs oficiais descritos no guia. Perícias personalizadas devem ser especializações com parentId e specialization.",
     "Uma perícia ausente equivale a valor 0 na importação. Ainda assim, inclua as perícias relevantes para tornar o arquivo claro para uma pessoa.",
     "Em modifiers, modifierId deve ser igual a modifier.id. Use appliesTo somente com IDs presentes em effects; omita-o quando o modificador vale para o poder inteiro.",
@@ -356,15 +371,19 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
                       '{ "kind": "weapon", "category": "melee", "effect": { "effectId": "damage", "rank": 3, "strengthBased": true }, "criticalRange": 19 }',
                     fields: {
                       kind: guideEntry("Tipo do perfil operacional.", {
-                        type: '"weapon"|"armor"|"vehicle"',
+                        type: '"weapon"|"armor"|"vehicle"|"headquarters"',
                         required: true,
-                        allowedValues: ["weapon", "armor", "vehicle"],
+                        allowedValues: [
+                          "weapon",
+                          "armor",
+                          "vehicle",
+                          "headquarters",
+                        ],
                       }),
                       category: guideEntry(
-                        "Categoria de weapon (melee/ranged) ou armor (archaic/modern/shield). Veículos usam size, não category.",
+                        "Categoria de weapon (melee/ranged) ou armor (archaic/modern/shield). Veículos e headquarters usam size, não category.",
                         {
                           type: "string",
-                          required: true,
                           allowedValues: [
                             "melee",
                             "ranged",
@@ -419,10 +438,15 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
                         { type: "string" },
                       ),
                       size: guideEntry(
-                        "Categoria de tamanho do veículo; determina as bases de Strength, Defense e Toughness.",
+                        "Categoria de tamanho do veículo ou headquarters. Para veículos determina as bases de Strength, Defense e Toughness; para headquarters usa a tabela de Structure Size Categories.",
                         {
                           type: "string",
                           allowedValues: [
+                            "miniscule",
+                            "fine",
+                            "diminutive",
+                            "tiny",
+                            "small",
                             "medium",
                             "large",
                             "huge",
@@ -467,11 +491,11 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
                         { type: "integer" },
                       ),
                       toughness: guideEntry(
-                        "Toughness explícita do veículo, nunca abaixo da base de size.",
+                        "Toughness explícita: para veículo, nunca abaixo da base de size; para headquarters, começa em 6 e avança em incrementos de 2.",
                         { type: "integer" },
                       ),
                       features: guideEntry(
-                        "Features opcionais do veículo, como sistema de navegação; use nomes únicos.",
+                        "Features opcionais do veículo ou headquarters; para headquarters cada Feature representa um recurso do livro e custa 1 ponto no orçamento, enquanto este perfil apenas registra o nome. Use nomes únicos.",
                         { type: "string[]" },
                       ),
                     },

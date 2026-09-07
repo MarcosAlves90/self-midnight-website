@@ -2,6 +2,7 @@ import type { AdvantageInstance } from "../../advantages/domain/types";
 import type {
   CharacterAsset,
   CharacterAssetValidationViolation,
+  EquipmentHeadquartersSize,
   EquipmentVehicleSize,
   EquipmentVehicleSizeBaseline,
   EquipmentPointBreakdown,
@@ -27,6 +28,35 @@ const VEHICLE_MOVEMENT_MODES = [
   "space",
   "special",
 ] as const;
+const HEADQUARTERS_SIZES = [
+  "miniscule",
+  "fine",
+  "diminutive",
+  "tiny",
+  "small",
+  "medium",
+  "large",
+  "huge",
+  "gargantuan",
+  "colossal",
+  "awesome",
+] as const;
+
+const HEADQUARTERS_SIZE_COSTS: Readonly<
+  Record<EquipmentHeadquartersSize, number>
+> = {
+  miniscule: -4,
+  fine: -3,
+  diminutive: -2,
+  tiny: -1,
+  small: 0,
+  medium: 1,
+  large: 2,
+  huge: 3,
+  gargantuan: 4,
+  colossal: 5,
+  awesome: 6,
+};
 
 const VEHICLE_SIZE_BASELINES: Readonly<
   Record<EquipmentVehicleSize, EquipmentVehicleSizeBaseline>
@@ -61,6 +91,12 @@ export function getVehicleSizeBaseline(
   size: EquipmentVehicleSize,
 ): EquipmentVehicleSizeBaseline {
   return { ...VEHICLE_SIZE_BASELINES[size] };
+}
+
+export function getHeadquartersSizeEquipmentCost(
+  size: EquipmentHeadquartersSize,
+): number {
+  return HEADQUARTERS_SIZE_COSTS[size];
 }
 
 function validateProfileDescriptors(
@@ -449,12 +485,64 @@ function validateOperationalProfile(
     return;
   }
 
+  if (profile.kind === "headquarters") {
+    const size = profile.size;
+    if (
+      !HEADQUARTERS_SIZES.includes(size as (typeof HEADQUARTERS_SIZES)[number])
+    ) {
+      addViolation(
+        violations,
+        "asset.headquarters-size-invalid",
+        `${path}.size`,
+        "error",
+        "Tamanho do quartel-general deve ser uma categoria válida de estrutura.",
+      );
+    }
+
+    if (
+      !Number.isInteger(profile.toughness) ||
+      (profile.toughness as number) < 6 ||
+      ((profile.toughness as number) - 6) % 2 !== 0
+    ) {
+      addViolation(
+        violations,
+        "asset.headquarters-toughness-invalid",
+        `${path}.toughness`,
+        "error",
+        "Toughness do quartel-general deve ser 6 ou um inteiro maior em incrementos de 2.",
+      );
+    }
+
+    if (profile.features !== undefined) {
+      if (
+        !Array.isArray(profile.features) ||
+        profile.features.some((feature) => !isNonEmptyText(feature)) ||
+        new Set(
+          profile.features.map((feature) =>
+            typeof feature === "string"
+              ? feature.trim().toLocaleLowerCase()
+              : feature,
+          ),
+        ).size !== profile.features.length
+      ) {
+        addViolation(
+          violations,
+          "asset.headquarters-features-invalid",
+          `${path}.features`,
+          "error",
+          "Features do quartel-general devem ser textos não vazios e únicos.",
+        );
+      }
+    }
+    return;
+  }
+
   addViolation(
     violations,
     "asset.operational-profile-kind-invalid",
     `${path}.kind`,
     "error",
-    "Tipo de perfil operacional deve ser weapon ou armor.",
+    "Tipo de perfil operacional deve ser weapon, armor, vehicle ou headquarters.",
   );
 }
 

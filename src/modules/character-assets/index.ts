@@ -1,5 +1,6 @@
 export {
   calculateEquipmentPointBreakdown,
+  getHeadquartersSizeEquipmentCost,
   getCharacterAssetOperationalProfileViolations,
   getCharacterAssetValidationViolations,
 } from "./domain/asset-budget";
@@ -16,6 +17,8 @@ export type {
   EquipmentVehicleProfile,
   EquipmentVehicleSize,
   EquipmentVehicleSizeBaseline,
+  EquipmentHeadquartersProfile,
+  EquipmentHeadquartersSize,
   CharacterAssetValidationSeverity,
   EquipmentWeaponCategory,
   EquipmentWeaponEffectProfile,

@@ -83,6 +83,18 @@ const character: CharacterDocument = {
         toughness: 5,
       },
     },
+    {
+      id: "headquarters-source",
+      name: "Base dos Guardiões",
+      kind: "equipment",
+      pointCost: 5,
+      profile: {
+        kind: "headquarters",
+        size: "large",
+        toughness: 8,
+        features: ["laboratório", "sistema de segurança"],
+      },
+    },
   ],
 };
 
@@ -101,9 +113,13 @@ describe("character asset exchange", () => {
           id: "vehicle-source",
           profile: expect.objectContaining({ kind: "vehicle" }),
         }),
+        expect.objectContaining({
+          id: "headquarters-source",
+          profile: expect.objectContaining({ kind: "headquarters" }),
+        }),
       ]),
     );
-    expect(pack.characters[0].assets).toHaveLength(3);
+    expect(pack.characters[0].assets).toHaveLength(4);
   });
 
   it("accepts a legacy pack without assets and preserves assets in a round trip", () => {
@@ -203,6 +219,49 @@ describe("character asset exchange", () => {
         }),
         expect.objectContaining({
           path: "characters[0].assets[2].profile.speed",
+        }),
+      ]),
+    );
+  });
+
+  it("preserves a headquarters profile in an export/import round trip", () => {
+    const pack = exportCharacterPack({ characters: [character], folders: [] });
+    const parsed = parseCharacterPack(JSON.stringify(pack));
+
+    expect(parsed).toMatchObject({ ok: true });
+    if (!parsed.ok) throw new Error("expected headquarters pack to parse");
+    expect(parsed.plan.characters[0].data.assets?.[3]).toMatchObject({
+      profile: {
+        kind: "headquarters",
+        size: "large",
+        toughness: 8,
+        features: ["laboratório", "sistema de segurança"],
+      },
+    });
+  });
+
+  it("rejects a headquarters with invalid Toughness at the portable boundary", () => {
+    const pack = exportCharacterPack({ characters: [character], folders: [] });
+    const malformed = structuredClone(pack);
+    malformed.characters[0].assets![3].profile = {
+      kind: "headquarters",
+      size: "small",
+      toughness: 7,
+      features: ["laboratório", " laboratório "],
+    };
+
+    const parsed = parseCharacterPack(JSON.stringify(malformed));
+
+    expect(parsed).toMatchObject({ ok: false });
+    if (parsed.ok)
+      throw new Error("expected malformed headquarters to be rejected");
+    expect(parsed.errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: "characters[0].assets[3].profile.toughness",
+        }),
+        expect.objectContaining({
+          path: "characters[0].assets[3].profile.features",
         }),
       ]),
     );

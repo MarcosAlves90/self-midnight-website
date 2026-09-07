@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AdvantageInstance } from "../../advantages/domain/types";
 import {
   calculateEquipmentPointBreakdown,
+  getHeadquartersSizeEquipmentCost,
   getVehicleSizeBaseline,
   getCharacterAssetValidationViolations,
   type CharacterAsset,
@@ -54,6 +55,13 @@ const vehicleProfile = {
   defense: 0,
   toughness: 8,
   features: ["sistema de navegação"],
+} as const;
+
+const headquartersProfile = {
+  kind: "headquarters",
+  size: "large",
+  toughness: 8,
+  features: ["laboratório", "sistema de segurança"],
 } as const;
 
 function advantages(ranks: number): AdvantageInstance[] {
@@ -148,6 +156,23 @@ describe("character asset budget", () => {
     const violations = getCharacterAssetValidationViolations(
       [
         { ...equipment, profile: vehicleProfile },
+      ] as unknown as CharacterAsset[],
+      new Set(),
+    );
+
+    expect(violations).toEqual([]);
+  });
+
+  it("exposes the book's headquarters size costs", () => {
+    expect(getHeadquartersSizeEquipmentCost("miniscule")).toBe(-4);
+    expect(getHeadquartersSizeEquipmentCost("small")).toBe(0);
+    expect(getHeadquartersSizeEquipmentCost("awesome")).toBe(6);
+  });
+
+  it("accepts a reduced headquarters profile with explicit features", () => {
+    const violations = getCharacterAssetValidationViolations(
+      [
+        { ...equipment, profile: headquartersProfile },
       ] as unknown as CharacterAsset[],
       new Set(),
     );
@@ -250,6 +275,40 @@ describe("character asset budget", () => {
         expect.objectContaining({
           code: "asset.vehicle-toughness-below-base",
           path: "assets[0].profile.toughness",
+        }),
+      ]),
+    );
+  });
+
+  it("rejects malformed headquarters values and duplicated features", () => {
+    const violations = getCharacterAssetValidationViolations(
+      [
+        {
+          ...equipment,
+          profile: {
+            kind: "headquarters",
+            size: "unknown",
+            toughness: 7,
+            features: ["laboratório", " laboratório "],
+          },
+        },
+      ] as unknown as CharacterAsset[],
+      new Set(),
+    );
+
+    expect(violations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: "asset.headquarters-size-invalid",
+          path: "assets[0].profile.size",
+        }),
+        expect.objectContaining({
+          code: "asset.headquarters-toughness-invalid",
+          path: "assets[0].profile.toughness",
+        }),
+        expect.objectContaining({
+          code: "asset.headquarters-features-invalid",
+          path: "assets[0].profile.features",
         }),
       ]),
     );
