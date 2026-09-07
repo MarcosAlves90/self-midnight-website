@@ -17,8 +17,8 @@ import {
 import type { EncounterState } from "../../encounter-state";
 import type { Attribute, Skill } from "@/lib/types/character";
 import {
-  resolveCharacterSkillCheck,
-  type CharacterSkillCheckResolution,
+  resolveCharacterSkillCheckOutcome,
+  type CharacterSkillCheckOutcome,
 } from "../../skill-resolution";
 import {
   getPowerEffectProfile,
@@ -149,7 +149,7 @@ export interface AfflictionThirdDegreeRecoveryResult {
   powerId: string;
   effectId: string;
   effect: ReturnType<typeof getPowerEffectProfile>;
-  resolution: CharacterSkillCheckResolution | null;
+  resolution: CharacterSkillCheckOutcome | null;
   status: "ended" | "maintained";
   stage: AfflictionStage | null;
   session: SessionState;
@@ -881,7 +881,7 @@ export function executeAfflictionThirdDegreeRecovery(
     );
   }
 
-  const resolution = resolveCharacterSkillCheck(
+  const resolution = resolveCharacterSkillCheckOutcome(
     {
       skillId: TREATMENT_SKILL_ID,
       skills: request.recovery.skills,
@@ -892,10 +892,15 @@ export function executeAfflictionThirdDegreeRecovery(
         kind: "cd",
       },
       modifiers: request.recovery.modifiers,
+      session,
+      participantId: request.recovery.actorId,
     },
     rollD20,
   );
-  if (resolution.skill.check.outcome === "failure") {
+  if (
+    resolution.kind === "automatic-failure" ||
+    resolution.result.skill.check.outcome === "failure"
+  ) {
     return {
       request,
       powerId: request.power.id,

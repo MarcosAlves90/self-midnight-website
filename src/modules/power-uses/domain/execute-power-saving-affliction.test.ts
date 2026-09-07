@@ -405,6 +405,15 @@ function sessionWithTreatmentParticipant() {
   }).state;
 }
 
+function sessionWithAbsentIntellectTreatmentParticipant() {
+  return applySessionEvent(sessionWithAfflictionStage(3), {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+    absentAbilities: ["INT"],
+  }).state;
+}
+
 function addDiseaseProtection(
   session: ReturnType<typeof sessionWithAfflictionStage>,
 ) {
@@ -886,7 +895,10 @@ describe("executeAfflictionThirdDegreeRecovery", () => {
     );
 
     expect(result.status).toBe("ended");
-    expect(result.resolution?.skill.check.request.target).toEqual({
+    if (result.resolution?.kind !== "resolved") {
+      throw new Error("expected a resolved Treatment check");
+    }
+    expect(result.resolution.result.skill.check.request.target).toEqual({
       label: "CD de Recuperação de Aflição",
       value: 15,
       kind: "cd",
@@ -917,9 +929,41 @@ describe("executeAfflictionThirdDegreeRecovery", () => {
     );
 
     expect(result.status).toBe("maintained");
-    expect(result.resolution?.skill.check.outcome).toBe("failure");
+    if (result.resolution?.kind !== "resolved") {
+      throw new Error("expected a resolved Treatment check");
+    }
+    expect(result.resolution.result.skill.check.outcome).toBe("failure");
     expect(result.session).toBe(session);
     expect(result.events).toEqual([]);
+  });
+
+  it("keeps third-degree affliction without rolling when Intellect is absent", () => {
+    const session = sessionWithAbsentIntellectTreatmentParticipant();
+    const before = structuredClone(session);
+    const rollD20 = vi.fn(() => 20);
+
+    const result = executeAfflictionThirdDegreeRecovery(
+      session,
+      thirdDegreeRecoveryRequest({
+        recovery: {
+          kind: "treatment",
+          actorId: "hero-1",
+          skills: [treatmentSkill],
+          attributes: [treatmentAttribute],
+        },
+      }),
+      rollD20,
+    );
+
+    expect(result.status).toBe("maintained");
+    expect(result.resolution?.kind).toBe("automatic-failure");
+    if (result.resolution?.kind === "automatic-failure") {
+      expect(result.resolution.requiredAbilityId).toBe("INT");
+    }
+    expect(result.events).toEqual([]);
+    expect(result.session).toBe(session);
+    expect(session).toEqual(before);
+    expect(rollD20).not.toHaveBeenCalled();
   });
 
   it("requires third degree and outside help before rolling", () => {
