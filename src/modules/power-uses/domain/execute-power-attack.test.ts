@@ -533,6 +533,45 @@ describe("power attack use", () => {
     expect(roller).not.toHaveBeenCalled();
   });
 
+  it("rejects a physical power attack for an immobile Construct before rolling", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+      absentAbilities: ["FOR", "AGI"],
+    }).state;
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerAttack(
+        createStartedEncounter(),
+        useRequest({ actionNature: "physical" }),
+        roller,
+        session,
+      ),
+    ).toThrow("absent Strength and Agility cannot make physical attacks");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("allows a mental power attack for an immobile Construct", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+      absentAbilities: ["FOR", "AGI"],
+    }).state;
+
+    const result = executePowerAttack(
+      createStartedEncounter(),
+      useRequest({ actionNature: "mental" }),
+      () => 15,
+      session,
+    );
+
+    expect(result.execution.resolution.outcome).toBe("hit");
+    expect(result.execution.action).toMatchObject({ actionNature: "mental" });
+  });
+
   it("projects the explicit Fighting condition scope into a power attack", () => {
     const session = applySessionEvent(createSessionState(), {
       type: "apply-condition",

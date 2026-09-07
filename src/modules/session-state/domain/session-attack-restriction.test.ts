@@ -122,4 +122,26 @@ describe("session attack restriction", () => {
     ).toThrow("absent Dexterity cannot make physical attacks");
     expect(session).toEqual(before);
   });
+
+  it("blocks a physical attack when Strength and Agility are both absent", () => {
+    const session = sessionWithAbsentAbilities(["FOR", "AGI"]);
+
+    expect(
+      getSessionAttackRestriction(session, "hero-1", "close", "physical"),
+    ).toBe("physical-forbidden");
+    expect(() =>
+      assertSessionAttackAllowed(session, "hero-1", "close", "physical"),
+    ).toThrow("absent Strength and Agility cannot make physical attacks");
+  });
+
+  it("keeps a mental attack allowed for a Construct without Strength and Agility", () => {
+    const session = sessionWithAbsentAbilities(["FOR", "AGI"]);
+
+    expect(
+      getSessionAttackRestriction(session, "hero-1", "close", "mental"),
+    ).toBe("none");
+    expect(() =>
+      assertSessionAttackAllowed(session, "hero-1", "close", "mental"),
+    ).not.toThrow();
+  });
 });

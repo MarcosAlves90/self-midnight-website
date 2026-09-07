@@ -291,6 +291,7 @@ export function executePowerAttack(
       session,
       request.actorId,
       getSessionAttackRange(effect.range),
+      request.actionNature,
     );
   }
 

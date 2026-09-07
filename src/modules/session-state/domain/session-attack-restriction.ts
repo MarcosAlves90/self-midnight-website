@@ -2,20 +2,40 @@ import type { SessionAttackRange } from "./session-attack-modifiers";
 import { hasSessionDebilitatedAbility } from "./session-debilitated-ability";
 import { hasSessionAbsentAbility } from "./session-absent-ability";
 import type { SessionState } from "./types";
+import type { EncounterActionNature } from "../../encounter-state";
 
 export type SessionAttackRestriction =
   | "none"
   | "close-forbidden"
   | "physical-forbidden";
 
+const IMMOBILE_ABSENT_ABILITY_IDS = ["FOR", "AGI"] as const;
+
+function hasAbsentStrengthAndAgility(
+  session: SessionState,
+  participantId: string,
+): boolean {
+  return IMMOBILE_ABSENT_ABILITY_IDS.every((abilityId) =>
+    hasSessionAbsentAbility(session, participantId, abilityId),
+  );
+}
+
 export function getSessionAttackRestriction(
   session: SessionState,
   participantId: string,
   range: SessionAttackRange,
+  actionNature?: EncounterActionNature,
 ): SessionAttackRestriction {
   if (
     (range === "close" || range === "ranged") &&
     hasSessionAbsentAbility(session, participantId, "DES")
+  ) {
+    return "physical-forbidden";
+  }
+
+  if (
+    actionNature === "physical" &&
+    hasAbsentStrengthAndAgility(session, participantId)
   ) {
     return "physical-forbidden";
   }
@@ -35,11 +55,27 @@ export function assertSessionAttackAllowed(
   session: SessionState,
   participantId: string,
   range: SessionAttackRange,
+  actionNature?: EncounterActionNature,
 ): void {
+  if (
+    (range === "close" || range === "ranged") &&
+    hasSessionAbsentAbility(session, participantId, "DES")
+  ) {
+    throw new Error("absent Dexterity cannot make physical attacks");
+  }
+
+  if (
+    actionNature === "physical" &&
+    hasAbsentStrengthAndAgility(session, participantId)
+  ) {
+    throw new Error("absent Strength and Agility cannot make physical attacks");
+  }
+
   const restriction = getSessionAttackRestriction(
     session,
     participantId,
     range,
+    actionNature,
   );
 
   if (restriction === "physical-forbidden") {
