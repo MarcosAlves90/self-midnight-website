@@ -5,6 +5,7 @@ import {
   getAdvantageDefinition,
   validateAdvantageDefinition,
 } from "./catalog";
+import { getCompanionPowerPointBudget } from "./domain/companion-budget";
 
 describe("catálogo de vantagens", () => {
   const definitions = () => Object.values(advantageCatalog).filter((advantage): advantage is NonNullable<typeof advantage> => advantage !== undefined);
@@ -32,7 +33,38 @@ describe("catálogo de vantagens", () => {
     expect(namesByCategory("combate")).toEqual(expect.arrayContaining(["Ataque Aprimorado", "Ataque Poderoso", "Defesa Aprimorada", "Crítico Aprimorado", "Rolamento Defensivo", "Sacar Rápido"]));
     expect(namesByCategory("pericia")).toEqual(expect.arrayContaining(["Especialização", "Inventor", "Memória Eidética", "Fascinar", "Linguista", "Bem Informado"]));
     expect(namesByCategory("sorte")).toEqual(expect.arrayContaining(["Sorte", "Esforço Extra", "Esforço Extraordinário", "Sorte do Aventureiro"]));
-    expect(namesByCategory("geral")).toEqual(expect.arrayContaining(["Benefício", "Capanga", "Equipamento", "Atrativo", "Liderança", "Impassível", "Trabalho em Equipe"]));
+    expect(namesByCategory("geral")).toEqual(expect.arrayContaining(["Benefício", "Capanga", "Sidekick", "Equipamento", "Atrativo", "Liderança", "Impassível", "Trabalho em Equipe"]));
+  });
+
+  it("descreve Capanga e Sidekick sem inventar um limite fixo de graduação", () => {
+    expect(advantageCatalog.capanga).toMatchObject({
+      ranked: true,
+      summary: expect.stringContaining("15"),
+    });
+    expect(advantageCatalog.capanga?.maxRanks).toBeUndefined();
+    expect(advantageCatalog.sidekick).toMatchObject({
+      name: "Sidekick",
+      ranked: true,
+      summary: expect.stringContaining("5"),
+    });
+  });
+
+  it("calcula o orçamento de pontos de poder de cada entidade", () => {
+    expect(getCompanionPowerPointBudget("capanga", 2)).toEqual({
+      advantageId: "capanga",
+      kind: "minion",
+      pointsPerRank: 15,
+      powerPoints: 30,
+    });
+    expect(getCompanionPowerPointBudget("sidekick", 3)).toEqual({
+      advantageId: "sidekick",
+      kind: "sidekick",
+      pointsPerRank: 5,
+      powerPoints: 15,
+    });
+    expect(getCompanionPowerPointBudget("equipamento", 1)).toBeUndefined();
+    expect(getCompanionPowerPointBudget("capanga", 0)).toBeUndefined();
+    expect(getCompanionPowerPointBudget("sidekick", 1.5)).toBeUndefined();
   });
 
   it("exige metadados completos e categorias representadas", () => {

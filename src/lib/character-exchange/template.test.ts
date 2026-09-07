@@ -54,6 +54,11 @@ describe("character pack template", () => {
         ?.speed?.description,
     ).toContain("movimento");
     expect(guide?.rules.join(" ")).toContain("quartel-general");
+    expect(guide?.workflow.join(" ")).toContain("15 pontos de poder");
+    expect(guide?.advantageCatalog.sidekick).toMatchObject({
+      name: "Sidekick",
+      ranked: true,
+    });
     expect(
       guide?.fieldReference.characters?.fields?.assets?.fields?.profile?.fields
         ?.features?.description,

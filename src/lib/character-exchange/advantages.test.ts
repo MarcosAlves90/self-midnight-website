@@ -97,6 +97,26 @@ describe("character pack advantages and v2 migration", () => {
     expect(result.plan.characters[0].data.advantages).toEqual(v2Pack.characters[0].advantages);
   });
 
+  it("parses the official Sidekick advantage without creating a runtime entity", () => {
+    const result = parseCharacterPack(serializeCharacterPack({
+      ...v2Pack,
+      characters: [
+        {
+          ...v2Pack.characters[0],
+          advantages: [
+            { id: "sidekick-1", advantageId: "sidekick", ranks: 2 },
+          ],
+        },
+      ],
+    }));
+
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) throw new Error("expected Sidekick pack to parse");
+    expect(result.plan.characters[0].data.advantages).toEqual([
+      { id: "sidekick-1", advantageId: "sidekick", ranks: 2 },
+    ]);
+  });
+
   it("rejects unknown official advantages unless they are explicitly namespaced extensions", () => {
     const officialUnknown = parseCharacterPack(JSON.stringify({
       ...v2Pack,
