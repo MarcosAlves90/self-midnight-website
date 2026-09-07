@@ -1,14 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   applyEncounterEvent,
   createEncounterState,
 } from "../../encounter-state";
 import type { EncounterState } from "../../encounter-state";
-import { applySessionEvent, createSessionState } from "../../session-state";
+import {
+  applySessionEvent,
+  createSessionState,
+  type AbilityId,
+  type SessionState,
+} from "../../session-state";
 import type { Effect, Power } from "../../powers";
 import {
   executePowerSavingThrowWithSession,
+  executePowerSavingThrowWithSessionOutcome,
   type PowerSavingThrowWithSessionRequest,
 } from "./execute-power-saving-throw-with-session";
 
@@ -79,7 +85,122 @@ function savingRequest(
   };
 }
 
+function sessionWithAbsentAbilities(
+  absentAbilities: readonly AbilityId[],
+): SessionState {
+  return applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "villain-1",
+    kind: "character",
+    absentAbilities,
+  }).state;
+}
+
 describe("power saving throw character integration", () => {
+  it("returns automatic failure without rolling and still consumes action and temporary modifiers", () => {
+    let session = sessionWithAbsentAbilities(["VIG"]);
+    session = applySessionEvent(session, {
+      type: "apply-temporary-modifier",
+      modifier: {
+        id: "cover-1",
+        participantId: "villain-1",
+        label: "Cobertura",
+        value: 1,
+        appliesTo: ["salvamento"],
+        consumption: "next-applicable-check",
+      },
+    }).state;
+    const roller = vi.fn(() => 20);
+
+    const result = executePowerSavingThrowWithSessionOutcome(
+      createStartedEncounter(),
+      session,
+      savingRequest({ targetCharacter }),
+      roller,
+    );
+
+    expect(result.kind).toBe("automatic-failure");
+    if (result.kind === "automatic-failure") {
+      expect(result.absentAbilities).toEqual(["VIG"]);
+      expect(result.savingThrow.modifiers).toEqual([
+        { label: "Fortitude", value: 0 },
+        { label: "Poder", value: 2 },
+        { label: "Cobertura", value: 1 },
+      ]);
+      expect(result).not.toHaveProperty("resolution");
+      expect(result.encounter.actionsByParticipant["hero-1"]).toEqual({
+        standard: 0,
+        move: 1,
+        free: 1,
+      });
+      expect(
+        result.session.participants["villain-1"].temporaryModifiers,
+      ).toEqual([]);
+    }
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("keeps Resistance eligible when Vigor is absent", () => {
+    const roller = vi.fn(() => 20);
+
+    const result = executePowerSavingThrowWithSessionOutcome(
+      createStartedEncounter(),
+      sessionWithAbsentAbilities(["VIG"]),
+      savingRequest({
+        targetCharacter,
+        rule: {
+          effectId: "stun-1",
+          actionType: "standard",
+          save: "resistencia",
+        },
+      }),
+      roller,
+    );
+
+    expect(result.kind).toBe("resolved");
+    if (result.kind === "resolved") {
+      expect(result.use.execution.resolution.outcome).toBe("resisted");
+      expect(result.use.execution.resolution.check.request.d20).toBe(20);
+    }
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
+  it("delegates an eligible character save to the legacy executor exactly once", () => {
+    const roller = vi.fn(() => 10);
+
+    const result = executePowerSavingThrowWithSessionOutcome(
+      createStartedEncounter(),
+      sessionWithAbsentAbilities([]),
+      savingRequest({ targetCharacter }),
+      roller,
+    );
+
+    expect(result.kind).toBe("resolved");
+    if (result.kind === "resolved") {
+      expect(result.use.execution.resolution.request.save).toBe("fortitude");
+    }
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves the legacy executor when no target character is supplied", () => {
+    const roller = vi.fn(() => 10);
+
+    const result = executePowerSavingThrowWithSessionOutcome(
+      createStartedEncounter(),
+      createSessionState(),
+      savingRequest(),
+      roller,
+    );
+
+    expect(result.kind).toBe("resolved");
+    if (result.kind === "resolved") {
+      expect(result.use.execution.resolution.request.modifiers).toEqual([
+        { label: "Poder", value: 2 },
+      ]);
+    }
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
   it("forwards session restrictions to the saving throw action engine", () => {
     const session = applySessionEvent(createSessionState(), {
       type: "apply-condition",

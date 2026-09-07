@@ -21,6 +21,7 @@ import {
   type PowerAttackWithDamageResistanceRequest,
   executeSecondaryPowerAttackWithDamageResistance,
   executePowerSavingThrow,
+  executePowerSavingThrowWithSessionOutcome,
   type PowerSavingThrowUseRequest,
   executePowerSavingThrowWithConsequence,
   executePowerSavingThrowWithConsequences,
@@ -119,6 +120,10 @@ function sessionForEncounter(): SessionState {
 }
 
 describe("power-uses public API", () => {
+  it("exposes the character saving throw outcome boundary", () => {
+    expect(executePowerSavingThrowWithSessionOutcome).toBeTypeOf("function");
+  });
+
   it("exposes the Nullify Area modifier id and execution", () => {
     expect(AREA_NULLIFY_MODIFIER_ID).toBe("area");
     expect(SELECTIVE_NULLIFY_MODIFIER_ID).toBe("seletivo");

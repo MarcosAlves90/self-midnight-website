@@ -402,7 +402,10 @@ export type {
   ConcentrationPowerWeakenStatus,
 } from "./domain/execute-concentration-power-weaken";
 export { executePowerSavingThrow } from "./domain/execute-power-saving-throw";
-export { executePowerSavingThrowWithSession } from "./domain/execute-power-saving-throw-with-session";
+export {
+  executePowerSavingThrowWithSession,
+  executePowerSavingThrowWithSessionOutcome,
+} from "./domain/execute-power-saving-throw-with-session";
 export { getPowerSavingThrowDifficulty } from "./domain/power-saving-difficulty";
 export type { PowerSavingThrowDifficulty } from "./domain/power-saving-difficulty";
 export type {
@@ -411,6 +414,8 @@ export type {
   PowerSavingThrowUseResult,
 } from "./domain/execute-power-saving-throw";
 export type {
+  PowerSavingThrowWithSessionAutomaticFailureResult,
+  PowerSavingThrowWithSessionOutcomeResult,
   PowerSavingThrowWithSessionRequest,
   PowerSavingThrowWithSessionResult,
 } from "./domain/execute-power-saving-throw-with-session";

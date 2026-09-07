@@ -68,7 +68,9 @@ function assertOwnProperties(
   }
 }
 
-function validateRequest(request: PowerSavingThrowUseRequest): void {
+export function validatePowerSavingThrowRequest(
+  request: PowerSavingThrowUseRequest,
+): void {
   if (typeof request !== "object" || request === null) {
     throw new Error("power saving throw use request must be an object");
   }
@@ -122,20 +124,23 @@ function validateRequest(request: PowerSavingThrowUseRequest): void {
   assertNonEmpty(request.rule.effectId, "power effect id must not be empty");
 }
 
-export function executePowerSavingThrow(
-  encounter: EncounterState,
+export function getPowerSavingThrowEffect(
   request: PowerSavingThrowUseRequest,
-  rollD20?: D20Roller,
-  session?: SessionState,
-): PowerSavingThrowUseResult {
-  validateRequest(request);
+): PowerEffectProfile {
+  validatePowerSavingThrowRequest(request);
   const effect = getPowerEffectProfile(request.power, request.rule.effectId);
   assertPowerReactionActionMatches(effect, request.rule.actionType);
   if (request.rule.actionType === "reaction") {
     assertPowerReactionTriggerMatches(effect, request.rule.reactionTrigger);
   }
+  return effect;
+}
 
-  const savingThrow: SavingThrowRequest = {
+export function createPowerSavingThrowRequest(
+  request: PowerSavingThrowUseRequest,
+  effect: PowerEffectProfile,
+): SavingThrowRequest {
+  return {
     attackerId: request.actorId,
     targetId: request.targetId,
     effectId: request.rule.effectId,
@@ -144,6 +149,16 @@ export function executePowerSavingThrow(
     difficulty:
       request.difficulty ?? getPowerSavingThrowDifficulty(effect.rank),
   };
+}
+
+export function executePowerSavingThrow(
+  encounter: EncounterState,
+  request: PowerSavingThrowUseRequest,
+  rollD20?: D20Roller,
+  session?: SessionState,
+): PowerSavingThrowUseResult {
+  const effect = getPowerSavingThrowEffect(request);
+  const savingThrow = createPowerSavingThrowRequest(request, effect);
   const execution = executeSavingThrow(
     encounter,
     {
