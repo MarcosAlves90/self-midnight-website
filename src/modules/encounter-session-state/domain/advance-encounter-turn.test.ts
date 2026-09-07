@@ -691,6 +691,37 @@ function homingMultiTargetWeakenRequestWithTwoAttempts(): PowerHomingMultiTarget
   };
 }
 
+const homingWeakenTargetCharacter = {
+  attributes: [
+    { id: "VIG", value: 3 },
+    { id: "PRO", value: 2 },
+    { id: "INT", value: 1 },
+    { id: "PRE", value: 1 },
+  ],
+  defenses: {
+    aparar: 2,
+    esquiva: 1,
+    fortitude: 2,
+    resistencia: 3,
+    vontade: 2,
+  },
+};
+
+function createSessionWithAbsentFortitudeTarget() {
+  let session = createSessionState();
+  session = applySessionEvent(session, {
+    type: "register-participant",
+    participantId: "alice",
+    kind: "character",
+    absentAbilities: ["VIG"],
+  }).state;
+  return applySessionEvent(session, {
+    type: "register-participant",
+    participantId: "bob",
+    kind: "character",
+  }).state;
+}
+
 function homingWeakenRequest(): PowerHomingWeakenRequest {
   return {
     use: {
@@ -2543,5 +2574,85 @@ describe("advanceEncounterTurn", () => {
       { participantId: "alice", traitId: "forca", points: 1 },
     ]);
     expect(roller).toHaveBeenCalledTimes(2);
+  });
+
+  it("publishes scheduled Weaken automatic failure without requeueing the hit target", () => {
+    const baseRequest = homingMultiTargetWeakenRequest();
+    const request = {
+      ...baseRequest,
+      uses: [
+        {
+          ...baseRequest.uses[0],
+          use: {
+            ...baseRequest.uses[0].use,
+            targetCharacter: homingWeakenTargetCharacter,
+          },
+        },
+      ],
+    };
+    const schedule = createHomingMultiTargetWeakenSchedule(request, "alice");
+    const roller = vi.fn(() => 20);
+
+    const result = advanceEncounterTurn(
+      createStartedEncounter(),
+      createSessionWithAbsentFortitudeTarget(),
+      {
+        homingMultiTargetWeakenSchedules: [schedule],
+        rollHomingMultiTargetWeaken: (scheduledRequest, targetId) => {
+          expect(scheduledRequest).toEqual(request);
+          expect(targetId).toBe("alice");
+          return roller();
+        },
+      },
+    );
+
+    expect(result.homingMultiTargetWeakenOutcomes).toHaveLength(1);
+    const outcome = result.homingMultiTargetWeakenOutcomes[0];
+    expect(outcome.kind).toBe("automatic-failure");
+    if (outcome.kind === "automatic-failure") {
+      expect(outcome.attack.execution.resolution.outcome).toBe("hit");
+      expect(outcome.absentAbilities).toEqual(["VIG"]);
+      expect(outcome.resistance).toBeNull();
+      expect(outcome.lostPoints).toBe(0);
+      expect(outcome.homing).toBeUndefined();
+    }
+    expect(result.homingMultiTargetWeakens).toEqual([]);
+    expect(result.homingMultiTargetWeakenSchedule.pending).toEqual([]);
+    expect(result.session.participants.alice.weakenedTraits).toBeUndefined();
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves the Weaken outcome when the retry comes from the versioned union", () => {
+    const baseRequest = homingMultiTargetWeakenRequest();
+    const request = {
+      ...baseRequest,
+      uses: [
+        {
+          ...baseRequest.uses[0],
+          use: {
+            ...baseRequest.uses[0].use,
+            targetCharacter: homingWeakenTargetCharacter,
+          },
+        },
+      ],
+    };
+    const schedule = createHomingMultiTargetWeakenSchedule(request, "alice");
+    const result = advanceEncounterTurn(
+      createStartedEncounter(),
+      createSessionWithAbsentFortitudeTarget(),
+      {
+        homingMultiTargetSchedule: createHomingMultiTargetScheduleState({
+          weaken: { pending: [schedule] },
+        }),
+        rollHomingMultiTargetWeaken: () => 20,
+      },
+    );
+
+    expect(result.homingMultiTargetWeakenOutcomes).toHaveLength(1);
+    expect(result.homingMultiTargetWeakenOutcomes[0].kind).toBe(
+      "automatic-failure",
+    );
+    expect(result.homingMultiTargetWeakens).toEqual([]);
+    expect(result.homingMultiTargetSchedule.pending).toEqual([]);
   });
 });

@@ -47,8 +47,9 @@ import {
   type PowerHomingMultiTargetAfflictionResult,
 } from "../../power-uses/domain/execute-power-attack-homing-multi-target-affliction";
 import {
-  executeHomingMultiTargetPowerAttackWithWeaken,
+  executeHomingMultiTargetPowerAttackWithWeakenOutcome,
   type PowerHomingMultiTargetWeakenRequest,
+  type PowerHomingMultiTargetWeakenOutcomeResult,
   type PowerHomingMultiTargetWeakenResult,
 } from "../../power-uses/domain/execute-power-attack-homing-multi-target-weaken";
 import {
@@ -366,6 +367,7 @@ export interface AdvanceEncounterTurnResult {
   homingMultiTargetAfflictions: readonly PowerHomingMultiTargetAfflictionResult[];
   homingMultiTargetAfflictionOutcomes: readonly PowerHomingMultiTargetAfflictionOutcomeResult[];
   homingMultiTargetWeakens: readonly PowerHomingMultiTargetWeakenResult[];
+  homingMultiTargetWeakenOutcomes: readonly PowerHomingMultiTargetWeakenOutcomeResult[];
   homingWeakens: readonly PowerAttackWithWeakenResult[];
 }
 
@@ -2046,6 +2048,8 @@ export function advanceEncounterTurn(
   );
 
   const homingMultiTargetWeakens: PowerHomingMultiTargetWeakenResult[] = [];
+  const homingMultiTargetWeakenOutcomes: PowerHomingMultiTargetWeakenOutcomeResult[] =
+    [];
   const rollHomingMultiTargetWeaken = options?.rollHomingMultiTargetWeaken;
   const enqueueHomingMultiTargetWeakenRetries = (
     request: PowerHomingMultiTargetWeakenRequest,
@@ -2073,8 +2077,8 @@ export function advanceEncounterTurn(
     request: PowerHomingMultiTargetWeakenRequest,
     targetId: string,
     id?: string,
-  ): PowerHomingMultiTargetWeakenResult => {
-    const result = executeHomingMultiTargetPowerAttackWithWeaken(
+  ): PowerHomingMultiTargetWeakenOutcomeResult => {
+    const result = executeHomingMultiTargetPowerAttackWithWeakenOutcome(
       nextEncounter,
       nextSession,
       request,
@@ -2083,8 +2087,12 @@ export function advanceEncounterTurn(
         ? undefined
         : () => rollHomingMultiTargetWeaken(request, targetId),
     );
-    nextEncounter = result.encounter;
-    nextSession = result.session;
+    nextEncounter =
+      result.kind === "resolved"
+        ? result.use.encounter
+        : result.attack.execution.encounter;
+    nextSession =
+      result.kind === "resolved" ? result.use.session : result.session;
     return result;
   };
   const weakenRetryEntries: HomingMultiTargetRetryEntry<PowerHomingMultiTargetWeakenRequest>[] =
@@ -2120,9 +2128,15 @@ export function advanceEncounterTurn(
     },
     (entry) =>
       executeHomingMultiTargetWeakenRetry(entry.request, entry.targetId),
-    (result) => result.homing,
+    (result) =>
+      result.kind === "resolved" ? result.use.homing : result.homing,
     enqueueHomingMultiTargetWeakenRetries,
-    (result) => homingMultiTargetWeakens.push(result),
+    (result) => {
+      homingMultiTargetWeakenOutcomes.push(result);
+      if (result.kind === "resolved") {
+        homingMultiTargetWeakens.push(result.use);
+      }
+    },
   );
 
   homingMultiTargetSchedule = createHomingMultiTargetScheduleState({
@@ -2465,6 +2479,7 @@ export function advanceEncounterTurn(
     homingMultiTargetAfflictions,
     homingMultiTargetAfflictionOutcomes,
     homingMultiTargetWeakens,
+    homingMultiTargetWeakenOutcomes,
     homingWeakens,
   };
 }
