@@ -44,6 +44,7 @@ import {
   executePowerSavingThrowWithConsequenceTable,
   type PowerSavingThrowWithConsequenceTableRequest,
   executePowerSavingThrowWithAffliction,
+  executePowerSavingThrowWithAfflictionOutcome,
   type PowerSavingThrowWithAfflictionRequest,
   getMultiattackResistanceBonus,
   createPowerHomingMultiTargetAttackRequest,
@@ -122,6 +123,10 @@ function sessionForEncounter(): SessionState {
 describe("power-uses public API", () => {
   it("exposes the character saving throw outcome boundary", () => {
     expect(executePowerSavingThrowWithSessionOutcome).toBeTypeOf("function");
+  });
+
+  it("exposes the Affliction automatic-failure outcome boundary", () => {
+    expect(executePowerSavingThrowWithAfflictionOutcome).toBeTypeOf("function");
   });
 
   it("exposes the Nullify Area modifier id and execution", () => {

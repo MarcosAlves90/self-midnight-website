@@ -8,6 +8,7 @@ import {
   advanceSessionDurations,
   applySessionEvent,
   createSessionState,
+  type AbilityId,
 } from "../../session-state";
 import type { Effect, Power } from "../../powers";
 import {
@@ -15,6 +16,7 @@ import {
   executeAfflictionThirdDegreeRecovery,
   createAfflictionStages,
   executePowerSavingThrowWithAffliction,
+  executePowerSavingThrowWithAfflictionOutcome,
   executeProgressiveAfflictionSave,
   type AfflictionRecoverySaveRequest,
   type AfflictionThirdDegreeRecoveryRequest,
@@ -237,6 +239,33 @@ function request() {
   };
 }
 
+const targetCharacter = {
+  attributes: [
+    { id: "VIG", value: 3 },
+    { id: "PRO", value: 2 },
+    { id: "INT", value: 1 },
+    { id: "PRE", value: 1 },
+  ],
+  defenses: {
+    aparar: 2,
+    esquiva: 1,
+    fortitude: 2,
+    resistencia: 3,
+    vontade: 2,
+  },
+};
+
+function sessionWithAbsentAbilities(
+  absentAbilities: readonly AbilityId[],
+): ReturnType<typeof createSessionState> {
+  return applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "villain-1",
+    kind: "character",
+    absentAbilities,
+  }).state;
+}
+
 describe("createAfflictionStages", () => {
   it("derives the resistance and configured conditions without executing an action", () => {
     const result = createAfflictionStages(
@@ -395,6 +424,56 @@ function addDiseaseProtection(
 }
 
 describe("executePowerSavingThrowWithAffliction", () => {
+  it("reports automatic failure without choosing an Affliction condition", () => {
+    const roller = vi.fn(() => 20);
+
+    const result = executePowerSavingThrowWithAfflictionOutcome(
+      createStartedEncounter(),
+      sessionWithAbsentAbilities(["PRO"]),
+      {
+        ...request(),
+        use: { ...request().use, targetCharacter },
+      },
+      roller,
+    );
+
+    expect(result.kind).toBe("automatic-failure");
+    if (result.kind === "automatic-failure") {
+      expect(result.use.absentAbilities).toEqual(["PRO"]);
+      expect(result.consequence).toBe("not-applied");
+      expect(result.application).toBeNull();
+      expect(result.stages).toHaveLength(3);
+      expect(result.use.encounter.actionsByParticipant["hero-1"].standard).toBe(
+        0,
+      );
+      expect(result.use.session.participants["villain-1"].conditions).toEqual(
+        [],
+      );
+    }
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("keeps normal Affliction application for an eligible character", () => {
+    const roller = vi.fn(() => 10);
+
+    const result = executePowerSavingThrowWithAfflictionOutcome(
+      createStartedEncounter(),
+      sessionWithAbsentAbilities([]),
+      {
+        ...request(),
+        use: { ...request().use, targetCharacter },
+      },
+      roller,
+    );
+
+    expect(result.kind).toBe("resolved");
+    if (result.kind === "resolved") {
+      expect(result.use.application.stage).not.toBeNull();
+      expect(result.use.use.execution.resolution.request.save).toBe("vontade");
+    }
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
   it("replaces degree-three Incapacitated with Asleep for Sonífero", () => {
     const result = executePowerSavingThrowWithAffliction(
       createStartedEncounter(),

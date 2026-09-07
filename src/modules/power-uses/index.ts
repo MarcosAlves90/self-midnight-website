@@ -446,6 +446,7 @@ export {
   createAfflictionStages,
   getAfflictionConditions,
   executePowerSavingThrowWithAffliction,
+  executePowerSavingThrowWithAfflictionOutcome,
   executeProgressiveAfflictionSave,
 } from "./domain/execute-power-saving-affliction";
 export type {
@@ -460,6 +461,8 @@ export type {
   ProgressiveAfflictionSaveResult,
   PowerSavingThrowWithAfflictionRequest,
   PowerSavingThrowWithAfflictionResult,
+  PowerSavingThrowWithAfflictionAutomaticFailureResult,
+  PowerSavingThrowWithAfflictionOutcomeResult,
 } from "./domain/execute-power-saving-affliction";
 export { executePowerUse } from "./domain/execute-power-use";
 export { executeReactionDispatch } from "./domain/execute-reaction-dispatch";

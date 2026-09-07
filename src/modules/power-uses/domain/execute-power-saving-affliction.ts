@@ -32,12 +32,12 @@ import {
   type SessionEvent,
   type SessionState,
 } from "../../session-state";
-import {
-  type PowerSavingThrowRule,
-  type PowerSavingThrowUseRequest,
-} from "./execute-power-saving-throw";
+import { type PowerSavingThrowRule } from "./execute-power-saving-throw";
 import {
   executePowerSavingThrowWithSession,
+  executePowerSavingThrowWithSessionOutcome,
+  type PowerSavingThrowWithSessionAutomaticFailureResult,
+  type PowerSavingThrowWithSessionRequest,
   type PowerSavingThrowWithSessionResult,
 } from "./execute-power-saving-throw-with-session";
 import {
@@ -51,7 +51,7 @@ import {
 } from "../../powers/domain/modifier-applications";
 
 export type PowerAfflictionUseRequest = Omit<
-  PowerSavingThrowUseRequest,
+  PowerSavingThrowWithSessionRequest,
   "rule"
 > & {
   rule: Omit<PowerSavingThrowRule, "save">;
@@ -68,6 +68,21 @@ export interface PowerSavingThrowWithAfflictionResult {
   stages: readonly AfflictionStage[];
   application: AfflictionStageResult;
 }
+
+export interface PowerSavingThrowWithAfflictionAutomaticFailureResult extends Omit<
+  PowerSavingThrowWithAfflictionResult,
+  "use" | "application"
+> {
+  kind: "automatic-failure";
+  use: PowerSavingThrowWithSessionAutomaticFailureResult;
+  application: null;
+  consequence: "not-applied";
+  explanation: string;
+}
+
+export type PowerSavingThrowWithAfflictionOutcomeResult =
+  | { kind: "resolved"; use: PowerSavingThrowWithAfflictionResult }
+  | PowerSavingThrowWithAfflictionAutomaticFailureResult;
 
 export interface ProgressiveAfflictionSaveRequest {
   power: Power;
@@ -663,6 +678,60 @@ export function executePowerSavingThrowWithAffliction(
   );
 
   return { request, use, stages, application };
+}
+
+export function executePowerSavingThrowWithAfflictionOutcome(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerSavingThrowWithAfflictionRequest,
+  rollD20?: D20Roller,
+): PowerSavingThrowWithAfflictionOutcomeResult {
+  validateRequest(request);
+  const { save, stages } = createAfflictionStages(
+    request.use.power,
+    request.use.rule.effectId,
+    request.use.targetId,
+    request.conditionInstanceIdPrefix,
+  );
+  const use = executePowerSavingThrowWithSessionOutcome(
+    encounter,
+    session,
+    {
+      ...request.use,
+      rule: { ...request.use.rule, save },
+    },
+    rollD20,
+  );
+
+  if (use.kind === "automatic-failure") {
+    return {
+      kind: "automatic-failure",
+      request,
+      use,
+      stages,
+      application: null,
+      consequence: "not-applied",
+      explanation: use.explanation,
+    };
+  }
+
+  const application = applyAfflictionStage(
+    use.use.session,
+    use.use.execution.resolution,
+    stages,
+    {
+      cumulative: hasPowerModifier(
+        request.use.power,
+        request.use.rule.effectId,
+        CUMULATIVE_MODIFIER_ID,
+      ),
+    },
+  );
+
+  return {
+    kind: "resolved",
+    use: { request, use: use.use, stages, application },
+  };
 }
 
 export function executeAfflictionRecoverySave(
