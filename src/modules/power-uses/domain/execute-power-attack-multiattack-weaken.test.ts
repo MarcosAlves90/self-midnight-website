@@ -18,6 +18,7 @@ import {
 } from "./execute-power-attack-multiattack-weaken";
 import {
   executeHomingMultiTargetPowerAttackWithWeaken,
+  executeHomingMultiTargetPowerAttackWithWeakenOutcome,
   type PowerHomingMultiTargetWeakenRequest,
 } from "./execute-power-attack-homing-multi-target-weaken";
 
@@ -547,6 +548,92 @@ describe("executePowerMultiattackWithWeaken", () => {
       "villain-1",
     ]);
     expect(retry.encounter.actionsByParticipant["hero-1"].free).toBe(1);
+  });
+
+  it("isolates Absent Ability automatic failure in a Homing retry", () => {
+    const initial = executePowerMultiattackWithWeakenOutcome(
+      createStartedEncounter(),
+      sessionWithAbsentAbilities({
+        "villain-1": ["VIG"],
+        "villain-2": [],
+      }),
+      request({
+        power: homingPower,
+        targets: [
+          { ...target("villain-1"), targetCharacter },
+          { ...target("villain-2"), targetCharacter },
+        ],
+      }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    expect(initial.kind).toBe("resolved");
+    if (initial.kind !== "resolved" || initial.use.homing === undefined) {
+      throw new Error("expected a resolved Homing queue");
+    }
+
+    const roller = vi.fn(() => 20);
+    const retry = executeHomingMultiTargetPowerAttackWithWeakenOutcome(
+      advanceToHeroTurn(initial.use.encounter),
+      initial.use.session,
+      initial.use.homing,
+      "villain-1",
+      roller,
+    );
+
+    expect(retry.kind).toBe("automatic-failure");
+    if (retry.kind === "automatic-failure") {
+      expect(retry.absentAbilities).toEqual(["VIG"]);
+      expect(retry.attack.execution.resolution.outcome).toBe("hit");
+      expect(retry.resistance).toBeNull();
+      expect(retry.lostPoints).toBe(0);
+      expect(retry.session.participants["villain-1"].weakenedTraits).toBe(
+        undefined,
+      );
+      expect(retry.homing).toMatchObject({
+        attemptsRemaining: 1,
+        nextTurnKey: "3:hero-1",
+      });
+      expect(retry.homing?.uses.map(({ use }) => use.use.targetId)).toEqual([
+        "villain-2",
+      ]);
+    }
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps an eligible Homing retry on the resolved outcome boundary", () => {
+    const initial = executePowerMultiattackWithWeakenOutcome(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: homingPower,
+        targets: [
+          { ...target("villain-1"), targetCharacter },
+          { ...target("villain-2"), targetCharacter },
+        ],
+      }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    if (initial.kind !== "resolved" || initial.use.homing === undefined) {
+      throw new Error("expected a resolved Homing queue");
+    }
+
+    const retry = executeHomingMultiTargetPowerAttackWithWeakenOutcome(
+      advanceToHeroTurn(initial.use.encounter),
+      initial.use.session,
+      initial.use.homing,
+      "villain-1",
+      vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1),
+    );
+
+    expect(retry.kind).toBe("resolved");
+    if (retry.kind === "resolved") {
+      expect(retry.use.attack.status).toBe("weakened");
+      expect(retry.use.homing?.uses.map(({ use }) => use.use.targetId)).toEqual(
+        ["villain-2"],
+      );
+    }
   });
 
   it("keeps a selected target after an ordinary miss and consumes one attempt", () => {

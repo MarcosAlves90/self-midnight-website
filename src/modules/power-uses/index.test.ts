@@ -67,6 +67,7 @@ import {
   executePowerAttackWithWeakenOutcome,
   createPowerHomingMultiTargetWeakenRequest,
   executeHomingMultiTargetPowerAttackWithWeaken,
+  executeHomingMultiTargetPowerAttackWithWeakenOutcome,
   executePowerMultiattackWithAffliction,
   executePowerMultiattackWithAfflictionOutcome,
   createPowerHomingMultiTargetAfflictionRequest,
@@ -211,6 +212,12 @@ describe("power-uses public API", () => {
   it("exposes multi-target Homing Weaken composition", () => {
     expect(createPowerHomingMultiTargetWeakenRequest).toBeTypeOf("function");
     expect(executeHomingMultiTargetPowerAttackWithWeaken).toBeTypeOf(
+      "function",
+    );
+  });
+
+  it("exposes multi-target Homing Weaken automatic-failure outcomes", () => {
+    expect(executeHomingMultiTargetPowerAttackWithWeakenOutcome).toBeTypeOf(
       "function",
     );
   });

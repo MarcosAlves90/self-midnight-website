@@ -4,7 +4,10 @@ import { countModifierApplications } from "../../powers";
 import type { SessionState } from "../../session-state";
 import {
   executePowerAttackWithWeaken,
+  executePowerAttackWithWeakenOutcome,
   validatePowerAttackWithWeakenRequest,
+  type PowerAttackWithWeakenAutomaticFailureResult,
+  type PowerAttackWithWeakenOutcomeResult,
   type PowerAttackWithWeakenRequest,
   type PowerAttackWithWeakenResult,
 } from "./execute-power-attack-weaken";
@@ -12,6 +15,7 @@ import {
   getCurrentTurnKey,
   getNextTurnKey,
   validatePowerAttackUseRequest,
+  type PowerAttackUseResult,
 } from "./execute-power-attack";
 import { validateWeakenedTraitRecoveryPolicyField } from "./weaken-resolution";
 
@@ -35,6 +39,18 @@ export interface PowerHomingMultiTargetWeakenResult {
   session: SessionState;
   homing?: PowerHomingMultiTargetWeakenRequest;
 }
+
+export interface PowerHomingMultiTargetWeakenAutomaticFailureResult extends Omit<
+  PowerAttackWithWeakenAutomaticFailureResult,
+  "homing"
+> {
+  target: PowerHomingMultiTargetWeakenUse;
+  homing?: PowerHomingMultiTargetWeakenRequest;
+}
+
+export type PowerHomingMultiTargetWeakenOutcomeResult =
+  | { kind: "resolved"; use: PowerHomingMultiTargetWeakenResult }
+  | PowerHomingMultiTargetWeakenAutomaticFailureResult;
 
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
@@ -103,6 +119,23 @@ function validateQueueEntryShape(entry: PowerHomingMultiTargetWeakenUse): void {
   ) {
     throw new Error(
       "homing multi-target weaken use fields must be own properties",
+    );
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "targetCharacter") &&
+    "targetCharacter" in request
+  ) {
+    throw new Error(
+      "homing multi-target weaken use fields must be own properties",
+    );
+  }
+  if (
+    request.targetCharacter !== undefined &&
+    (typeof request.targetCharacter !== "object" ||
+      request.targetCharacter === null)
+  ) {
+    throw new Error(
+      "homing multi-target weaken target character must be an object",
     );
   }
   if (
@@ -249,13 +282,15 @@ export function createPowerHomingMultiTargetWeakenRequest(
   return request;
 }
 
-export function executeHomingMultiTargetPowerAttackWithWeaken(
+function prepareHomingMultiTargetWeakenRetry(
   encounter: EncounterState,
   session: SessionState,
   request: PowerHomingMultiTargetWeakenRequest,
   targetId: string,
-  rollD20?: D20Roller,
-): PowerHomingMultiTargetWeakenResult {
+): {
+  target: PowerHomingMultiTargetWeakenUse;
+  retryRequest: PowerAttackWithWeakenRequest;
+} {
   validateRequest(request, session);
   assertNonEmpty(
     targetId,
@@ -280,36 +315,65 @@ export function executeHomingMultiTargetPowerAttackWithWeaken(
     throw new Error("homing retry turn key does not match encounter turn");
   }
 
-  const retryRequest: PowerAttackWithWeakenRequest = {
-    ...cloneUse(target.use),
-    effectRank: target.effectRank,
-    use: {
-      ...target.use.use,
-      rule: { ...target.use.use.rule, actionType: "free" },
+  return {
+    target,
+    retryRequest: {
+      ...cloneUse(target.use),
+      effectRank: target.effectRank,
+      use: {
+        ...target.use.use,
+        rule: { ...target.use.use.rule, actionType: "free" },
+      },
     },
   };
+}
+
+function createNextHomingMultiTargetWeakenRequest(
+  encounter: EncounterState,
+  request: PowerHomingMultiTargetWeakenRequest,
+  target: PowerHomingMultiTargetWeakenUse,
+  attack: PowerAttackUseResult,
+): PowerHomingMultiTargetWeakenRequest | undefined {
+  const attemptsRemaining = request.attemptsRemaining - 1;
+  const pendingUses =
+    attack.execution.resolution.outcome === "hit"
+      ? request.uses.filter(
+          (entry) => entry.use.use.targetId !== target.use.use.targetId,
+        )
+      : request.uses;
+
+  return createPowerHomingMultiTargetWeakenRequest(
+    encounter,
+    pendingUses,
+    attemptsRemaining,
+  );
+}
+
+export function executeHomingMultiTargetPowerAttackWithWeaken(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerHomingMultiTargetWeakenRequest,
+  targetId: string,
+  rollD20?: D20Roller,
+): PowerHomingMultiTargetWeakenResult {
+  const { target, retryRequest } = prepareHomingMultiTargetWeakenRetry(
+    encounter,
+    session,
+    request,
+    targetId,
+  );
   const result = executePowerAttackWithWeaken(
     encounter,
     session,
     retryRequest,
     rollD20,
   );
-  const attemptsRemaining = request.attemptsRemaining - 1;
-  const pendingUses =
-    result.attack.execution.resolution.outcome === "hit"
-      ? request.uses.filter((entry) => entry.use.use.targetId !== targetId)
-      : request.uses;
-  const homing =
-    attemptsRemaining === 0 || pendingUses.length === 0
-      ? undefined
-      : {
-          uses: cloneQueue(pendingUses),
-          attemptsRemaining,
-          nextTurnKey: getNextTurnKey(
-            result.attack.execution.encounter,
-            target.use.use.actorId,
-          ),
-        };
+  const homing = createNextHomingMultiTargetWeakenRequest(
+    result.attack.execution.encounter,
+    request,
+    target,
+    result.attack,
+  );
   const { homing: _ignored, ...attack } = result;
 
   return {
@@ -318,5 +382,55 @@ export function executeHomingMultiTargetPowerAttackWithWeaken(
     encounter: result.attack.execution.encounter,
     session: result.session,
     ...(homing === undefined ? {} : { homing }),
+  };
+}
+
+export function executeHomingMultiTargetPowerAttackWithWeakenOutcome(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerHomingMultiTargetWeakenRequest,
+  targetId: string,
+  rollD20?: D20Roller,
+): PowerHomingMultiTargetWeakenOutcomeResult {
+  const { target, retryRequest } = prepareHomingMultiTargetWeakenRetry(
+    encounter,
+    session,
+    request,
+    targetId,
+  );
+  const result: PowerAttackWithWeakenOutcomeResult =
+    executePowerAttackWithWeakenOutcome(
+      encounter,
+      session,
+      retryRequest,
+      rollD20,
+    );
+  const attack = result.kind === "resolved" ? result.use.attack : result.attack;
+  const homing = createNextHomingMultiTargetWeakenRequest(
+    attack.execution.encounter,
+    request,
+    target,
+    attack,
+  );
+
+  if (result.kind === "automatic-failure") {
+    const { homing: _ignored, ...automaticFailure } = result;
+    return {
+      ...automaticFailure,
+      target,
+      ...(homing === undefined ? {} : { homing }),
+    };
+  }
+
+  const { homing: _ignored, ...resolvedAttack } = result.use;
+  return {
+    kind: "resolved",
+    use: {
+      target,
+      attack: resolvedAttack,
+      encounter: resolvedAttack.attack.execution.encounter,
+      session: resolvedAttack.session,
+      ...(homing === undefined ? {} : { homing }),
+    },
   };
 }

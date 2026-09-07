@@ -208,9 +208,12 @@ export type {
 export {
   createPowerHomingMultiTargetWeakenRequest,
   executeHomingMultiTargetPowerAttackWithWeaken,
+  executeHomingMultiTargetPowerAttackWithWeakenOutcome,
   validatePowerHomingMultiTargetWeakenRequest,
 } from "./domain/execute-power-attack-homing-multi-target-weaken";
 export type {
+  PowerHomingMultiTargetWeakenAutomaticFailureResult,
+  PowerHomingMultiTargetWeakenOutcomeResult,
   PowerHomingMultiTargetWeakenRequest,
   PowerHomingMultiTargetWeakenResult,
   PowerHomingMultiTargetWeakenUse,
