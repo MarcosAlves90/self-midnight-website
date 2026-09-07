@@ -21,7 +21,7 @@ resultado/rolagem.
 - [x] Implementar a consulta mínima sobre `hasSessionAbsentAbility`.
 - [x] Executar foco, regressão de sessão e teste do barrel em GREEN.
 - [x] Rodar typecheck, lint, Prettier, build, suíte integral e diff check.
-- [ ] Atualizar Obsidian, fechar este plano e publicar em
+- [x] Atualizar Obsidian, fechar este plano e publicar em
       `origin/release/general`.
 
 ## Resultado técnico até aqui
@@ -33,6 +33,13 @@ resultado/rolagem.
   passaram; diff check permanece obrigatório antes do commit.
 - Escopo: retorno puro `automatic-failure` apenas para ausência explícita do
   ID requerido; nenhum `ResolutionResult`, dado ou caller foi alterado.
+
+## Resultado final
+
+- Obsidian atualizado com nota de pesquisa, README, índice, mapa de cobertura,
+  gaps, backlog, tarefas e diário.
+- Implementação `f8db0df` publicada em `origin/release/general`.
+- `origin/main` permanece em `3a1390c992f8b44f0ef260e345c28302bc596123`.
 
 ## Limites
 
