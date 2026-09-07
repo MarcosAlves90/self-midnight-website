@@ -23,36 +23,43 @@ a fila multi-alvo de Dano já existente.
 
 **File:** `src/modules/power-uses/domain/execute-power-attack-split-damage.test.ts`
 
-- [ ] Adicionar poder ranged com Split + Homing e duas parcelas.
-- [ ] Cobrir dois misses, fila, orçamento e `damageRank` `[2, 3]`.
-- [ ] Cobrir retry hit com ação livre, CD reduzida e remoção.
-- [ ] Cobrir retry miss mantendo a parcela e consumindo uma tentativa.
-- [ ] Cobrir contexto, personagem e Secondary Damage no request.
+- [x] Adicionar poder ranged com Split + Homing e duas parcelas.
+- [x] Cobrir dois misses, fila, orçamento e `damageRank` `[2, 3]`.
+- [x] Cobrir retry hit com ação livre, CD reduzida e remoção.
+- [x] Cobrir retry miss mantendo a parcela e consumindo uma tentativa.
+- [x] Cobrir contexto, personagem e Secondary Damage no request.
 
 ## Task 2: Rank efetivo unitário
 
 **Files:** executor unitário de Dano e fila multi-alvo existente.
 
-- [ ] Validar `damageRank` opcional como inteiro não negativo até o rank do
+- [x] Validar `damageRank` opcional como inteiro não negativo até o rank do
       poder.
-- [ ] Usar `damageRank` para Impervious, CD, consequência e Secondary.
-- [ ] Preservar `damageRank` durante clone e retry da fila.
+- [x] Usar `damageRank` para Impervious, CD, consequência e Secondary.
+- [x] Preservar `damageRank` durante clone e retry da fila.
 
 ## Task 3: Integração e API
 
 **Files:** wrapper Split, barrel e testes públicos.
 
-- [ ] Remover a rejeição de Homing e converter somente misses.
-- [ ] Transportar rank da parcela, contexto de ação e alvo.
-- [ ] Reutilizar `createPowerHomingMultiTargetDamageResistanceRequest`.
-- [ ] Validar foco GREEN e regressão dos wrappers existentes.
+- [x] Remover a rejeição de Homing e converter somente misses.
+- [x] Transportar rank da parcela, contexto de ação e alvo.
+- [x] Reutilizar `createPowerHomingMultiTargetDamageResistanceRequest`.
+- [x] Validar foco GREEN e regressão dos wrappers existentes.
 
 ## Task 4: Gates e publicação
 
-- [ ] Rodar testes focados, regressão, typecheck, lint, Prettier, build e diff
+- [x] Rodar testes focados, regressão, typecheck, lint, Prettier, build e diff
       check.
-- [ ] Atualizar Obsidian: pesquisa, índice, mapa, gaps, backlog, tarefas,
+- [x] Atualizar Obsidian: pesquisa, índice, mapa, gaps, backlog, tarefas,
       README e diário.
-- [ ] Marcar o plano, commitar e publicar; conferir `origin/main` e árvore
+- [x] Marcar o plano, commitar e publicar; conferir `origin/main` e árvore
       limpa.
-- [ ] Reabrir o backlog para a próxima composição ou scheduler local.
+- [x] Reabrir o backlog para a próxima composição ou scheduler local.
+
+## Fechamento
+
+- Implementação publicada em `89631af`.
+- Obsidian atualizado com a pesquisa, evidências do PDF, cobertura, riscos e
+  próxima decisão.
+- Próxima decisão: outra composição explícita ou contrato de scheduler local.
