@@ -174,6 +174,28 @@ export interface CharacterOpposedSkillCheckResolution {
   tieBreak?: OpposedCheckTieBreak;
 }
 
+export interface CharacterOpposedSkillAutomaticFailure {
+  side: "first" | "second";
+  actorId: string;
+  skillId: string;
+  requiredAbilityId: AbilityId;
+  outcome: "failure";
+  explanation: string;
+}
+
+export type CharacterOpposedSkillCheckOutcome =
+  | {
+      kind: "resolved";
+      result: CharacterOpposedSkillCheckResolution;
+    }
+  | {
+      kind: "automatic-failure";
+      request: CharacterOpposedSkillCheckRequest;
+      failures: readonly CharacterOpposedSkillAutomaticFailure[];
+      winner: "first" | "second" | "none";
+      explanation: string;
+    };
+
 export interface CharacterTeamworkCheckRequest {
   leader: CharacterSkillParticipantRequest;
   helpers: readonly CharacterSkillParticipantRequest[];

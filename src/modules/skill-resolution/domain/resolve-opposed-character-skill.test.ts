@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { resolveOpposedCharacterSkillCheck } from "./resolve-opposed-character-skill";
+import {
+  resolveOpposedCharacterSkillCheck,
+  resolveOpposedCharacterSkillCheckOutcome,
+} from "./resolve-opposed-character-skill";
 import type { CharacterOpposedSkillCheckRequest } from "./types";
 import { applySessionEvent, createSessionState } from "../../session-state";
 
@@ -167,5 +170,115 @@ describe("resolveOpposedCharacterSkillCheck", () => {
     resolveOpposedCharacterSkillCheck(request, () => 10);
 
     expect(request).toEqual(before);
+  });
+
+  it("returns the second winner when the first ability is absent", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+      absentAbilities: ["AGI"],
+    }).state;
+    const roller = vi.fn(() => 10);
+
+    const result = resolveOpposedCharacterSkillCheckOutcome(
+      { ...request, first: { ...request.first, session } },
+      roller,
+    );
+
+    expect(result).toMatchObject({
+      kind: "automatic-failure",
+      winner: "second",
+      failures: [
+        {
+          side: "first",
+          actorId: "hero-1",
+          skillId: "FURTIVIDADE",
+          requiredAbilityId: "AGI",
+          outcome: "failure",
+        },
+      ],
+    });
+    expect(result).not.toHaveProperty("result");
+    expect(result).not.toHaveProperty("d20");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("returns the first winner when the second ability is absent", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "villain-1",
+      kind: "character",
+      absentAbilities: ["PRO"],
+    }).state;
+    const roller = vi.fn(() => 10);
+
+    const result = resolveOpposedCharacterSkillCheckOutcome(
+      { ...request, second: { ...request.second, session } },
+      roller,
+    );
+
+    expect(result).toMatchObject({
+      kind: "automatic-failure",
+      winner: "first",
+      failures: [
+        {
+          side: "second",
+          actorId: "villain-1",
+          skillId: "PERCEPCAO",
+          requiredAbilityId: "PRO",
+          outcome: "failure",
+        },
+      ],
+    });
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("returns no numeric winner when both abilities are absent", () => {
+    const firstSession = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+      absentAbilities: ["AGI"],
+    }).state;
+    const secondSession = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "villain-1",
+      kind: "character",
+      absentAbilities: ["PRO"],
+    }).state;
+    const roller = vi.fn(() => 10);
+
+    const result = resolveOpposedCharacterSkillCheckOutcome(
+      {
+        ...request,
+        first: { ...request.first, session: firstSession },
+        second: { ...request.second, session: secondSession },
+      },
+      roller,
+    );
+
+    expect(result).toMatchObject({
+      kind: "automatic-failure",
+      winner: "none",
+      failures: [
+        { side: "first", requiredAbilityId: "AGI" },
+        { side: "second", requiredAbilityId: "PRO" },
+      ],
+    });
+    expect(result).not.toHaveProperty("result");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("delegates the eligible opposed check to the legacy resolver", () => {
+    const roller = vi.fn().mockReturnValueOnce(8).mockReturnValueOnce(10);
+
+    const result = resolveOpposedCharacterSkillCheckOutcome(request, roller);
+
+    expect(result).toMatchObject({
+      kind: "resolved",
+      result: { winner: "first" },
+    });
+    expect(roller).toHaveBeenCalledTimes(2);
   });
 });

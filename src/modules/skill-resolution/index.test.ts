@@ -17,6 +17,7 @@ import {
   resolveCharacterRoutineSkillCheckOutcome,
   resolveCharacterTeamworkCheck,
   resolveOpposedCharacterSkillCheck,
+  resolveOpposedCharacterSkillCheckOutcome,
   resolveRoutineSkillCheck,
   resolveSkillMasteryCheck,
   resolveSkillCheck,
@@ -184,6 +185,45 @@ describe("skill-resolution public API", () => {
 
     expect(result.first.actorId).toBe("hero-1");
     expect(result.second.skillId).toBe("FURTIVIDADE");
+  });
+
+  it("exports the opposed absent ability outcome adapter", () => {
+    const side = {
+      actorId: "hero-1",
+      label: "Furtividade",
+      skill: {
+        id: "FURTIVIDADE",
+        name: "Furtividade",
+        attribute: "AGI",
+        value: 2,
+      },
+      attributes: [
+        {
+          id: "AGI",
+          name: "Agilidade",
+          abbreviation: "AGI",
+          color: "amber",
+          value: 3,
+          type: "attribute" as const,
+        },
+      ],
+    };
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+      absentAbilities: ["AGI"],
+    }).state;
+
+    expect(
+      resolveOpposedCharacterSkillCheckOutcome(
+        {
+          first: { ...side, session },
+          second: { ...side, actorId: "villain-1" },
+        },
+        () => 10,
+      ),
+    ).toMatchObject({ kind: "automatic-failure", winner: "second" });
   });
 
   it("exports the character teamwork adapter from the module boundary", () => {

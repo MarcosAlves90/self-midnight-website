@@ -8,6 +8,7 @@ import {
   getSessionCheckRestriction,
   getWeakenedTraitPoints,
 } from "../../session-state";
+import type { SessionState } from "../../session-state";
 import type {
   CharacterSkillCheckAutomaticFailure,
   CharacterSkillCheckRequest,
@@ -56,26 +57,24 @@ function getSkill(skills: readonly Skill[], skillId: string): Skill {
   return skill;
 }
 
-type CharacterSkillCheckAutomaticFailureDetails = Pick<
+export type CharacterSkillCheckAutomaticFailureDetails = Pick<
   CharacterSkillCheckAutomaticFailure,
   "requiredAbilityId" | "outcome" | "explanation"
 >;
 
-export function getCharacterSkillCheckAutomaticFailureDetails(
-  request: CharacterSkillCheckRequest,
+export function getCharacterSkillAutomaticFailureDetails(
+  skill: Skill,
+  session?: SessionState,
+  participantId?: string,
 ): CharacterSkillCheckAutomaticFailureDetails | undefined {
-  const skill = getSkill(request.skills, request.skillId);
   const requiredAbilityId = getAbilityIdFromTraitId(skill.attribute);
 
   if (
     requiredAbilityId === undefined ||
-    request.session === undefined ||
-    request.participantId === undefined ||
-    getSessionCheckRestriction(
-      request.session,
-      request.participantId,
-      requiredAbilityId,
-    ) !== "automatic-failure"
+    session === undefined ||
+    participantId === undefined ||
+    getSessionCheckRestriction(session, participantId, requiredAbilityId) !==
+      "automatic-failure"
   ) {
     return undefined;
   }
@@ -85,6 +84,17 @@ export function getCharacterSkillCheckAutomaticFailureDetails(
     outcome: "failure",
     explanation: `falha automática: habilidade requerida ${requiredAbilityId} está ausente`,
   };
+}
+
+export function getCharacterSkillCheckAutomaticFailureDetails(
+  request: CharacterSkillCheckRequest,
+): CharacterSkillCheckAutomaticFailureDetails | undefined {
+  const skill = getSkill(request.skills, request.skillId);
+  return getCharacterSkillAutomaticFailureDetails(
+    skill,
+    request.session,
+    request.participantId,
+  );
 }
 
 function getAttribute(
@@ -177,9 +187,8 @@ export function resolveCharacterSkillCheckOutcome(
   rollD20?: D20Roller,
 ): CharacterSkillCheckOutcome {
   const skillRequest = buildCharacterSkillCheckRequest(request);
-  const automaticFailure = getCharacterSkillCheckAutomaticFailureDetails(
-    request,
-  );
+  const automaticFailure =
+    getCharacterSkillCheckAutomaticFailureDetails(request);
 
   if (automaticFailure !== undefined) {
     return {

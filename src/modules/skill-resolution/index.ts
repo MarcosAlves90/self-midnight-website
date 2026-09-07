@@ -24,12 +24,17 @@ export {
 } from "./domain/resolve-character-skill-mastery";
 export { resolveCharacterTeamworkCheck } from "./domain/resolve-character-teamwork";
 export { resolveCharacterComparativeSkillCheck } from "./domain/resolve-character-comparative";
-export { resolveOpposedCharacterSkillCheck } from "./domain/resolve-opposed-character-skill";
+export {
+  resolveOpposedCharacterSkillCheck,
+  resolveOpposedCharacterSkillCheckOutcome,
+} from "./domain/resolve-opposed-character-skill";
 export type {
   ChooseOneSkillCheckResolution,
   ChooseTwentySkillCheckResolution,
   CharacterOpposedSkillCheckRequest,
   CharacterOpposedSkillCheckResolution,
+  CharacterOpposedSkillAutomaticFailure,
+  CharacterOpposedSkillCheckOutcome,
   CharacterOpposedSkillSideRequest,
   CharacterOpposedSkillSideResolution,
   CharacterSkillCheckRequest,

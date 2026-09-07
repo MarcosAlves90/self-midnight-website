@@ -1,7 +1,12 @@
 import { resolveOpposedCheck, type D20Roller } from "../../check-resolution";
-import { getCharacterSkillCheckModifiers } from "./resolve-character-skill";
+import {
+  getCharacterSkillAutomaticFailureDetails,
+  getCharacterSkillCheckModifiers,
+} from "./resolve-character-skill";
 import type {
+  CharacterOpposedSkillAutomaticFailure,
   CharacterOpposedSkillCheckRequest,
+  CharacterOpposedSkillCheckOutcome,
   CharacterOpposedSkillCheckResolution,
   CharacterOpposedSkillSideRequest,
 } from "./types";
@@ -84,5 +89,65 @@ export function resolveOpposedCharacterSkillCheck(
     },
     winner: result.winner,
     tieBreak: result.tieBreak,
+  };
+}
+
+function getOpposedSideAutomaticFailure(
+  side: CharacterOpposedSkillSideRequest,
+  sideId: CharacterOpposedSkillAutomaticFailure["side"],
+): CharacterOpposedSkillAutomaticFailure | undefined {
+  const automaticFailure = getCharacterSkillAutomaticFailureDetails(
+    side.skill,
+    side.session,
+    side.actorId,
+  );
+
+  if (automaticFailure === undefined) return undefined;
+
+  return {
+    side: sideId,
+    actorId: side.actorId,
+    skillId: side.skill.id,
+    ...automaticFailure,
+  };
+}
+
+export function resolveOpposedCharacterSkillCheckOutcome(
+  request: CharacterOpposedSkillCheckRequest,
+  rollD20?: D20Roller,
+): CharacterOpposedSkillCheckOutcome {
+  validateRequest(request);
+
+  const failures = [
+    getOpposedSideAutomaticFailure(request.first, "first"),
+    getOpposedSideAutomaticFailure(request.second, "second"),
+  ].filter(
+    (failure): failure is CharacterOpposedSkillAutomaticFailure =>
+      failure !== undefined,
+  );
+
+  if (failures.length === 0) {
+    return {
+      kind: "resolved",
+      result: resolveOpposedCharacterSkillCheck(request, rollD20),
+    };
+  }
+
+  const winner =
+    failures.length === 1
+      ? failures[0].side === "first"
+        ? "second"
+        : "first"
+      : "none";
+
+  return {
+    kind: "automatic-failure",
+    request,
+    failures,
+    winner,
+    explanation:
+      winner === "none"
+        ? "ambos os lados falham automaticamente; não há resultado numérico para comparar"
+        : `o lado ${winner} vence porque o lado oposto falhou automaticamente`,
   };
 }
