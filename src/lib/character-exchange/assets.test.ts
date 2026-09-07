@@ -41,6 +41,12 @@ const character: CharacterDocument = {
     history: "",
     complications: [],
   },
+  constructProfile: {
+    kind: "construct",
+    absentAbilities: "intellect-presence",
+    noStamina: true,
+    fortitudeImmunity: true,
+  },
   attributes: [],
   skills: [],
   powers: [power],
@@ -120,6 +126,9 @@ describe("character asset exchange", () => {
       ]),
     );
     expect(pack.characters[0].assets).toHaveLength(4);
+    expect(pack.characters[0].constructProfile).toEqual(
+      character.constructProfile,
+    );
   });
 
   it("accepts a legacy pack without assets and preserves assets in a round trip", () => {
@@ -262,6 +271,51 @@ describe("character asset exchange", () => {
         }),
         expect.objectContaining({
           path: "characters[0].assets[3].profile.features",
+        }),
+      ]),
+    );
+  });
+
+  it("preserves a construct profile in an export/import round trip", () => {
+    const pack = exportCharacterPack({ characters: [character], folders: [] });
+    const parsed = parseCharacterPack(JSON.stringify(pack));
+
+    expect(parsed).toMatchObject({ ok: true });
+    if (!parsed.ok) throw new Error("expected construct pack to parse");
+    expect(parsed.plan.characters[0].data.constructProfile).toEqual(
+      character.constructProfile,
+    );
+  });
+
+  it("rejects a construct profile that does not follow the book invariants", () => {
+    const pack = exportCharacterPack({ characters: [character], folders: [] });
+    const malformed = structuredClone(pack);
+    const malformedCharacter = malformed.characters[0] as unknown as Record<
+      string,
+      unknown
+    >;
+    malformedCharacter.constructProfile = {
+      kind: "construct",
+      absentAbilities: "presence-only",
+      noStamina: false,
+      fortitudeImmunity: false,
+    };
+
+    const parsed = parseCharacterPack(JSON.stringify(malformed));
+
+    expect(parsed).toMatchObject({ ok: false });
+    if (parsed.ok)
+      throw new Error("expected malformed construct to be rejected");
+    expect(parsed.errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: "characters[0].constructProfile.absentAbilities",
+        }),
+        expect.objectContaining({
+          path: "characters[0].constructProfile.noStamina",
+        }),
+        expect.objectContaining({
+          path: "characters[0].constructProfile.fortitudeImmunity",
         }),
       ]),
     );

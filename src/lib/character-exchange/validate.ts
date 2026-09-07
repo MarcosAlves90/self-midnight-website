@@ -4,6 +4,7 @@ import type { Attribute, Skill } from "@/lib/types/character";
 import type { Power } from "@/modules/powers/domain/types";
 import { getAdvantageDefinition } from "@/modules/advantages";
 import { getCharacterAssetOperationalProfileViolations } from "@/modules/character-assets";
+import { getConstructProfileViolations } from "@/modules/constructs";
 import type {
   CharacterImportFields,
   CharacterImportPlan,
@@ -607,6 +608,13 @@ export function validateCharacterPack(
         : [],
     );
     validateAssets(character.assets, `${path}.assets`, powerIds, errors);
+    if (character.constructProfile !== undefined)
+      getConstructProfileViolations(
+        character.constructProfile,
+        `${path}.constructProfile`,
+      ).forEach((violation) =>
+        add(errors, violation.path, violation.message),
+      );
     validateAdvantages(character.advantages, `${path}.advantages`, errors);
     if (!isObject(character.status))
       add(errors, `${path}.status`, "deve ser um objeto");
@@ -672,6 +680,7 @@ function toCharacterImportFields(
     powers: _powers,
     advantages: _advantages,
     assets: _assets,
+    constructProfile: _constructProfile,
     status: _status,
     defenses: _defenses,
     customDescriptors: _customDescriptors,
@@ -726,6 +735,9 @@ function toCharacterImportFields(
     ...(character.assets === undefined
       ? {}
       : { assets: structuredClone(character.assets) }),
+    ...(character.constructProfile === undefined
+      ? {}
+      : { constructProfile: structuredClone(character.constructProfile) }),
     status: structuredClone(
       character.status,
     ) as CharacterImportFields["status"],

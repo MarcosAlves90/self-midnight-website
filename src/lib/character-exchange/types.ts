@@ -2,6 +2,7 @@ import type { CharacterData, IdentityData } from "@/lib/types/character";
 import type { Power } from "@/modules/powers/domain/types";
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
 import type { CharacterAsset } from "@/modules/character-assets";
+import type { CharacterConstructProfile } from "@/modules/constructs";
 import {
   CHARACTER_PACK_FORMAT,
   CURRENT_CHARACTER_PACK_VERSION,
@@ -38,6 +39,7 @@ export interface PortableCharacter {
   powers: Power[];
   advantages: AdvantageInstance[];
   assets?: CharacterAsset[];
+  constructProfile?: CharacterConstructProfile;
   status: Record<string, unknown>;
   defenses?: Record<string, number>;
   customDescriptors: string[];

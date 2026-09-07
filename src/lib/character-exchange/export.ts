@@ -156,6 +156,9 @@ function exportCharacter(
                 }),
           })),
         }),
+    ...(character.constructProfile === undefined
+      ? {}
+      : { constructProfile: structuredClone(character.constructProfile) }),
     status: { ...character.status },
     ...(character.defenses ? { defenses: { ...character.defenses } } : {}),
     customDescriptors: [...character.customDescriptors],

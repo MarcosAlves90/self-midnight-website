@@ -40,4 +40,26 @@ describe("mapFirestoreToCharacter advantages", () => {
       },
     ]);
   });
+
+  it("hydrates a persisted construct profile and leaves legacy profiles absent", () => {
+    const construct = mapFirestoreToCharacter("construct-1", {
+      ...baseData,
+      constructProfile: {
+        kind: "construct",
+        absentAbilities: "strength-agility",
+        noStamina: true,
+        fortitudeImmunity: true,
+      },
+    });
+
+    expect(construct.constructProfile).toEqual({
+      kind: "construct",
+      absentAbilities: "strength-agility",
+      noStamina: true,
+      fortitudeImmunity: true,
+    });
+    expect(
+      mapFirestoreToCharacter("legacy-1", baseData).constructProfile,
+    ).toBeUndefined();
+  });
 });

@@ -186,6 +186,27 @@ const folderedExample = {
   })),
 };
 
+const constructExample = {
+  ...minimalExample,
+  characters: [
+    {
+      ...minimalExample.characters[0],
+      identity: {
+        ...exampleIdentity,
+        name: "Autômato da Aurora",
+        heroName: "Sentinela Mecânica",
+        powerOrigin: "Engenharia artificial",
+      },
+      constructProfile: {
+        kind: "construct" as const,
+        absentAbilities: "intellect-presence" as const,
+        noStamina: true as const,
+        fortitudeImmunity: true as const,
+      },
+    },
+  ],
+};
+
 const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
   role: "Você é um editor de fichas para a plataforma Midnight. Gere dados de personagens compatíveis com o formato midnight.character-pack.",
   objective:
@@ -202,7 +223,8 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
     "9. Valide referências: todo folderKey deve existir em folders; todo parentKey deve existir em folders; todo appliesTo e toda chave de effectOptions deve apontar para um efeito do mesmo poder; todo linkedPowerIds deve apontar para um poder do personagem.",
     "10. Vantagens usam advantageId oficial, id de instância estável, ranks inteiro e notes opcional; use extension nomeada somente para conteúdo de campanha.",
     "11. Para Capanga/Minion use advantageId capanga: cada graduação reserva 15 pontos de poder para um minion independente. Para Sidekick use advantageId sidekick: cada graduação reserva 5 pontos de poder para um personagem independente, sempre abaixo do proprietário. O catálogo não fixa um maxRanks de livro; limites de PL e a ficha vinculada ainda dependem de implementação futura.",
-    "12. Remova comentários, markdown e texto fora do objeto. A resposta final deve ser somente um JSON válido pronto para colar no importador.",
+    "12. Para um Construct, use constructProfile com kind construct, absentAbilities intellect-presence ou strength-agility, noStamina true e fortitudeImmunity true. O perfil declara somente as exceções estruturais do PDF; não remova atributos nem derive ações, imunidades adicionais ou custos.",
+    "13. Remova comentários, markdown e texto fora do objeto. A resposta final deve ser somente um JSON válido pronto para colar no importador.",
   ],
   rules: [
     "Retorne somente JSON; não envolva o conteúdo em ```json e não inclua explicações antes ou depois.",
@@ -218,6 +240,7 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
     "profile é opcional e só pode aparecer em equipment. Use kind weapon para registrar categoria melee/ranged, effect (effectId, rank, descritores opcionais e strengthBased opcional) e criticalRange de 1 a 20; use kind armor para registrar categoria archaic/modern/shield e Protection ou bônus de defesa ativa; use kind vehicle para registrar movimento e traços explícitos; use kind headquarters para registrar size, toughness e features. O perfil documenta o item e não executa ataque, defesa, stacking, PL ou permissões de campanha.",
     "Para um veículo, use profile.kind vehicle, size medium/large/huge/gargantuan/colossal/awesome, Strength, Defense e Toughness coerentes com as bases do tamanho, e ao menos um modo em speed com effectId e rank. Features são nomes informativos únicos; perseguições, controle, dano e custo continuam fora do perfil.",
     "Para um quartel-general, use profile.kind headquarters, size miniscule/fine/diminutive/tiny/small/medium/large/huge/gargantuan/colossal/awesome, toughness 6 ou um valor maior em incrementos de 2 e features com nomes únicos. O PDF define Small/Toughness 6 como base, +1 ponto por categoria de tamanho e +1 ponto por +2 Toughness/Feature; pointCost continua explícito no asset. Não modele aqui permissões, compartilhamento, Alternate Headquarters, dano ou efeitos de Features.",
+    "Para um Construct, adicione constructProfile somente quando a ficha representar um personagem completo desse tipo. absentAbilities declara qual par de habilidades está ausente; noStamina e fortitudeImmunity devem ser true. As consequências automaton, imobilidade, compra de habilidades ausentes e reparo ficam para perfis ou fatias próprias.",
     "Não acrescente perícias arbitrárias à lista principal: use os IDs oficiais descritos no guia. Perícias personalizadas devem ser especializações com parentId e specialization.",
     "Uma perícia ausente equivale a valor 0 na importação. Ainda assim, inclua as perícias relevantes para tornar o arquivo claro para uma pessoa.",
     "Em modifiers, modifierId deve ser igual a modifier.id. Use appliesTo somente com IDs presentes em effects; omita-o quando o modificador vale para o poder inteiro.",
@@ -320,6 +343,37 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
               type: "object",
               required: true,
               example: '{ "powerLevel": 10, "extraPoints": 0 }',
+            },
+          ),
+          constructProfile: guideEntry(
+            "Perfil estrutural opcional de Construct. É metadata da ficha, não um asset, Device ou efeito Summon.",
+            {
+              type: "object",
+              example:
+                '{ "kind": "construct", "absentAbilities": "intellect-presence", "noStamina": true, "fortitudeImmunity": true }',
+              fields: {
+                kind: guideEntry("Tipo estrutural da ficha.", {
+                  type: '"construct"',
+                  required: true,
+                  example: '"construct"',
+                }),
+                absentAbilities: guideEntry(
+                  "Par de habilidades que o Construct não possui: Intellect + Presence ou Strength + Agility.",
+                  {
+                    type: '"intellect-presence"|"strength-agility"',
+                    required: true,
+                    allowedValues: ["intellect-presence", "strength-agility"],
+                  },
+                ),
+                noStamina: guideEntry(
+                  "Declara a ausência de Stamina exigida pelo perfil estrutural.",
+                  { type: "boolean", required: true, example: "true" },
+                ),
+                fortitudeImmunity: guideEntry(
+                  "Declara a imunidade a efeitos de Fortitude, salvo efeitos que afetem objetos.",
+                  { type: "boolean", required: true, example: "true" },
+                ),
+              },
             },
           ),
           assets: guideEntry(
@@ -871,6 +925,7 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
     minimal: JSON.stringify(minimalExample, null, 2),
     foldered: JSON.stringify(folderedExample, null, 2),
     power: JSON.stringify(powerExample, null, 2),
+    construct: JSON.stringify(constructExample, null, 2),
     complete: JSON.stringify(
       {
         ...powerExample,

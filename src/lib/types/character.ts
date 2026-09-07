@@ -1,6 +1,7 @@
 import type { Power } from "@/modules/powers/domain/types";
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
 import type { CharacterAsset } from "@/modules/character-assets";
+import type { CharacterConstructProfile } from "@/modules/constructs";
 
 export interface Complication {
   id: string;
@@ -93,6 +94,8 @@ export interface CharacterDocument {
   advantages: AdvantageInstance[];
   /** Equipamentos comuns e dispositivos vinculados a poderes. Ausente em fichas legadas. */
   assets?: CharacterAsset[];
+  /** Exceções estruturais de uma ficha Construct. Ausente em fichas legadas. */
+  constructProfile?: CharacterConstructProfile;
   status: {
     powerLevel: number;
     extraPoints: number;

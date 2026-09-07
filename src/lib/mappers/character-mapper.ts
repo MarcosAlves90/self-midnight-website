@@ -11,6 +11,7 @@ import type {
 import type { Power } from "@/modules/powers/domain/types";
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
 import type { CharacterAsset } from "@/modules/character-assets";
+import type { CharacterConstructProfile } from "@/modules/constructs";
 
 /**
  * Converte valores do Firestore (que podem ser Timestamps) para objetos Date.
@@ -151,6 +152,10 @@ export function mapFirestoreToCharacter(
   const assets = Array.isArray(data.assets)
     ? (structuredClone(data.assets) as CharacterAsset[])
     : undefined;
+  const constructProfile =
+    data.constructProfile && typeof data.constructProfile === "object"
+      ? (structuredClone(data.constructProfile) as CharacterConstructProfile)
+      : undefined;
 
   const result: CharacterDocument = {
     id,
@@ -167,6 +172,7 @@ export function mapFirestoreToCharacter(
     powers: (data.powers as Power[]) || [],
     advantages: (data.advantages as AdvantageInstance[]) || [],
     ...(assets === undefined ? {} : { assets }),
+    ...(constructProfile === undefined ? {} : { constructProfile }),
     status: {
       powerLevel: 10,
       extraPoints: 0,

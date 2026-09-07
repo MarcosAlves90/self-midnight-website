@@ -55,6 +55,10 @@ describe("character pack template", () => {
     ).toContain("movimento");
     expect(guide?.rules.join(" ")).toContain("quartel-general");
     expect(guide?.workflow.join(" ")).toContain("15 pontos de poder");
+    expect(guide?.workflow.join(" ")).toContain("constructProfile");
+    expect(
+      guide?.fieldReference.characters?.fields?.constructProfile?.description,
+    ).toContain("Construct");
     expect(guide?.advantageCatalog.sidekick).toMatchObject({
       name: "Sidekick",
       ranked: true,
@@ -65,6 +69,7 @@ describe("character pack template", () => {
     ).toContain("headquarters");
     expect(guide?.examples.minimal).toContain("characters");
     expect(guide?.examples.foldered).toContain("folderKey");
+    expect(guide?.examples.construct).toContain("absentAbilities");
     expect(guide?.examples.complete).toContain("advantages");
   });
 
