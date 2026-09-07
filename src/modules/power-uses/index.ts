@@ -10,12 +10,14 @@ export type {
   PowerHomingAttackRequest,
 } from "./domain/execute-power-attack";
 export {
+  assertHomingLockBreakAuthorized,
   getHomingLockBreakScheduleIds,
   validateHomingLockBreakObservation,
   HOMING_LOCK_BREAK_REASONS,
   HOMING_SCHEDULE_FAMILIES,
 } from "./domain/homing-lock";
 export type {
+  HomingLockBreakAuthorization,
   HomingLockBreakOccurrence,
   HomingLockBreakObservation,
   HomingLockBreakReason,

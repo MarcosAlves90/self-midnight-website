@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { applyEncounterEvent, createEncounterState } from "./encounter-state";
+import { applyAuthorizedHomingLockBreak } from "./homing-lock-break";
 import type {
   ActionBudget,
   EncounterEvent,
@@ -680,6 +681,52 @@ describe("encounter state", () => {
     });
     expect(unknownOccurrence.changed).toBe(false);
     expect(unknownOccurrence.state).toBe(state);
+  });
+
+  it("requires an authorized observer before applying a Homing lock break", () => {
+    let state = createStartedEncounterForSchedule();
+    state = apply(state, {
+      type: "enqueue-homing-attack-schedules",
+      schedules: [homingSchedule],
+    }).state;
+    const observation = {
+      observerId: "game-master",
+      reason: "countered" as const,
+      occurrences: [{ kind: "single" as const, scheduleId: homingSchedule.id }],
+    };
+    const before = structuredClone(state);
+
+    expect(() =>
+      applyAuthorizedHomingLockBreak(state, observation, {
+        authorizedObserverIds: ["alice"],
+      }),
+    ).toThrow("homing lock break observer is not authorized");
+    expect(state).toEqual(before);
+
+    expect(() =>
+      applyAuthorizedHomingLockBreak(state, observation, {
+        authorizedObserverIds: [""],
+      }),
+    ).toThrow("authorized homing lock break observer id must not be empty");
+    expect(state).toEqual(before);
+
+    expect(() =>
+      applyAuthorizedHomingLockBreak(
+        state,
+        {
+          reason: "countered",
+          occurrences: [{ kind: "single", scheduleId: homingSchedule.id }],
+        },
+        { authorizedObserverIds: ["game-master"] },
+      ),
+    ).toThrow("homing lock break observer id is required");
+    expect(state).toEqual(before);
+
+    const authorized = applyAuthorizedHomingLockBreak(state, observation, {
+      authorizedObserverIds: ["game-master"],
+    });
+    expect(authorized.changed).toBe(true);
+    expect(authorized.state.homingAttackSchedule?.pending).toEqual([]);
   });
 
   it("consumes only the exact due turn and is idempotent", () => {

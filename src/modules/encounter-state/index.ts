@@ -12,6 +12,7 @@ export {
   validateEncounterReactionTrigger,
   validateEncounterActionNature,
 } from "./domain/encounter-state";
+export { applyAuthorizedHomingLockBreak } from "./domain/homing-lock-break";
 export {
   ENCOUNTER_EVENT_JOURNAL_VERSION,
   appendEncounterEventRecord,

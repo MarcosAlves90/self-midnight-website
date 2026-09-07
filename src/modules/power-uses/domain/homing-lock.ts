@@ -21,8 +21,13 @@ export interface HomingLockBreakOccurrence {
 }
 
 export interface HomingLockBreakObservation {
+  observerId?: string;
   reason: HomingLockBreakReason;
   occurrences: readonly HomingLockBreakOccurrence[];
+}
+
+export interface HomingLockBreakAuthorization {
+  authorizedObserverIds: readonly string[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -77,6 +82,12 @@ export function validateHomingLockBreakObservation(
   if (!isHomingLockBreakReason(observation.reason)) {
     throw new Error("homing lock break reason is unsupported");
   }
+  if (Object.prototype.hasOwnProperty.call(observation, "observerId")) {
+    assertNonEmpty(
+      observation.observerId,
+      "homing lock break observer id must not be empty",
+    );
+  }
   if (
     !Array.isArray(observation.occurrences) ||
     observation.occurrences.length === 0
@@ -106,6 +117,37 @@ export function validateHomingLockBreakObservation(
       throw new Error("homing lock break occurrences must be unique");
     }
     identities.add(identity);
+  }
+}
+
+function validateAuthorization(
+  authorization: unknown,
+): asserts authorization is HomingLockBreakAuthorization {
+  if (
+    !isRecord(authorization) ||
+    !Array.isArray(authorization.authorizedObserverIds)
+  ) {
+    throw new Error("homing lock break authorization must list observer ids");
+  }
+  for (const observerId of authorization.authorizedObserverIds) {
+    assertNonEmpty(
+      observerId,
+      "authorized homing lock break observer id must not be empty",
+    );
+  }
+}
+
+export function assertHomingLockBreakAuthorized(
+  observation: HomingLockBreakObservation,
+  authorization: HomingLockBreakAuthorization,
+): void {
+  validateHomingLockBreakObservation(observation);
+  validateAuthorization(authorization);
+  if (observation.observerId === undefined) {
+    throw new Error("homing lock break observer id is required");
+  }
+  if (!authorization.authorizedObserverIds.includes(observation.observerId)) {
+    throw new Error("homing lock break observer is not authorized");
   }
 }
 
