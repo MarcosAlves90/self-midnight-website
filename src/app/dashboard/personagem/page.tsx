@@ -88,12 +88,17 @@ export default function PersonagemPage() {
           <span className="text-sm text-muted-foreground">Classificado</span>
         </div>
 
-        <div className="rounded-lg border p-6 opacity-60">
+        <div className="rounded-lg border p-6">
           <h3 className="font-semibold mb-2">Inventário</h3>
           <p className="text-sm text-muted-foreground mb-4">
             Arsenal pessoal, equipamentos táticos e bens materiais registrados.
           </p>
-          <span className="text-sm text-muted-foreground">Classificado</span>
+          <Link
+            href="/dashboard/personagem/inventario"
+            className="text-sm text-primary hover:underline"
+          >
+            Acessar →
+          </Link>
         </div>
 
         <div className="rounded-lg border p-6 opacity-60">

@@ -341,6 +341,7 @@ function setSheetContext({
       skills: [],
       powers: [],
       advantages,
+      assets: [],
       status: { powerLevel: 10, extraPoints: 0 },
       defenses: emptyDefenses(),
       customDescriptors: [],

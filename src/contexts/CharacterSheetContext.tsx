@@ -21,6 +21,7 @@ import type {
 } from "@/lib/types/character";
 import type { Power } from "@/modules/powers/domain/types";
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
+import type { CharacterAsset } from "@/modules/character-assets";
 import {
   validateCharacterBuild,
   type CharacterBuildReport,
@@ -36,6 +37,7 @@ const createSheetStateFromDocument = (
   skills: document.skills,
   powers: document.powers,
   advantages: document.advantages,
+  assets: document.assets ?? [],
   status: document.status,
   defenses: document.defenses,
   customDescriptors: document.customDescriptors,
@@ -48,6 +50,7 @@ export const buildCharacterFingerprint = (data: CharacterDocument): string =>
     getCheapFingerprint(data.skills),
     getCheapFingerprint(data.powers),
     getCheapFingerprint(data.advantages),
+    getCheapFingerprint(data.assets ?? []),
     getCheapFingerprint(data.status),
     getCheapFingerprint(data.defenses),
     getCheapFingerprint(data.customDescriptors),
@@ -170,6 +173,7 @@ export interface CharacterSheetState {
   skills: Skill[];
   powers: Power[];
   advantages: AdvantageInstance[];
+  assets: CharacterAsset[];
   status: CharacterDocument["status"];
   defenses?: CharacterDocument["defenses"];
   customDescriptors: string[];
@@ -201,6 +205,9 @@ export interface CharacterSheetContextType {
     updater:
       | AdvantageInstance[]
       | ((prev: AdvantageInstance[]) => AdvantageInstance[]),
+  ) => void;
+  updateAssets: (
+    updater: CharacterAsset[] | ((prev: CharacterAsset[]) => CharacterAsset[]),
   ) => void;
   updateStatus: (status: Partial<CharacterSheetState["status"]>) => void;
   updateDefenses: (
@@ -379,6 +386,12 @@ export function CharacterSheetProvider({
             selectedCharacter.advantages,
             dirtyFields,
             "advantages",
+          ),
+          assets: mergeSection(
+            prev.assets,
+            selectedCharacter.assets ?? [],
+            dirtyFields,
+            "assets",
           ),
           customDescriptors: mergeSection(
             prev.customDescriptors,
@@ -580,6 +593,32 @@ export function CharacterSheetProvider({
     [scheduleAutoSave],
   );
 
+  const updateAssets = useCallback(
+    (
+      updater:
+        | CharacterAsset[]
+        | ((prev: CharacterAsset[]) => CharacterAsset[]),
+    ) => {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextAssets =
+          typeof updater === "function" ? updater(prev.assets) : updater;
+
+        return applyListSectionUpdate(
+          prev.assets,
+          nextAssets,
+          "assets",
+          scheduleAutoSave,
+          setDirtyFields,
+          setIsSyncing,
+          stateRef,
+          (nextSection) => ({ ...prev, assets: nextSection }),
+        );
+      });
+    },
+    [scheduleAutoSave],
+  );
+
   const updateCustomDescriptors = useCallback(
     (updater: string[] | ((prev: string[]) => string[])) => {
       setState((prev) => {
@@ -656,6 +695,7 @@ export function CharacterSheetProvider({
       updateSkills,
       updatePowers,
       updateAdvantages,
+      updateAssets,
       updateStatus,
       updateDefenses,
       markFieldDirty,
@@ -670,6 +710,7 @@ export function CharacterSheetProvider({
       updateSkills,
       updatePowers,
       updateAdvantages,
+      updateAssets,
       updateStatus,
       markFieldDirty,
       updateDefenses,
@@ -697,6 +738,7 @@ export function CharacterSheetProvider({
       skills: state.skills,
       advantages: state.advantages,
       powers: state.powers,
+      assets: state.assets,
     });
   }, [state]);
 

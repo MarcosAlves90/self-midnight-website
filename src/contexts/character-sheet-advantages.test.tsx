@@ -217,6 +217,7 @@ function sheetState(advantages: AdvantageInstance[]): CharacterSheetState {
     skills: character.skills,
     powers: character.powers,
     advantages: character.advantages,
+    assets: character.assets ?? [],
     status: character.status,
     defenses: character.defenses,
     customDescriptors: character.customDescriptors,

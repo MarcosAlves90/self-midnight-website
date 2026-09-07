@@ -31,4 +31,13 @@ describe("getDashboardPageKind", () => {
       "skills",
     );
   });
+
+  it("selects the inventory provider for inventory character pages", () => {
+    expect(getDashboardPageKind("/dashboard/personagem/inventario")).toBe(
+      "inventory",
+    );
+    expect(
+      getDashboardPageKind("/dashboard/personagem/inventario/character-1"),
+    ).toBe("inventory");
+  });
 });
