@@ -38,5 +38,14 @@ a `advanceEncounterTurn`, reutilizando o executor multi-alvo.
 
 - [x] Exportar tipos pelo barrel de encounter-session-state.
 - [x] Rodar foco, regressão, typecheck, lint, Prettier, build e diff check.
-- [ ] Atualizar Obsidian, fechar plano, commitar e publicar.
+- [x] Atualizar Obsidian, fechar plano, commitar e publicar.
 - [ ] Reabrir a próxima família de scheduler.
+
+## Resultado
+
+- Implementação: `248b90c` (`feat: schedule multi-target homing damage retries`).
+- Publicação: `origin/release/general`; `origin/main` não foi alterada.
+- Gates: foco 38/38, regressão 198/1.986, typecheck, lint, Prettier, build e
+  `git diff --check` aprovados.
+- Conhecimento: [[_Pesquisa - Homing Multi-target Damage Scheduler]] registra a
+  evidência do PDF, o contrato, os limites e a próxima investigação.
