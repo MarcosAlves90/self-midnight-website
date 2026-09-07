@@ -5,6 +5,7 @@ import { ChevronDown, Search, X, Plus } from "lucide-react";
 import { EditToggle } from "@/components/ui/edit-toggle";
 import SkillCard from "./skill-card";
 import { useSkillsContext } from "@/contexts/SkillsContext";
+import { useAttributesContext } from "@/contexts/AttributesContext";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,8 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { SkillCheckDialog } from "./skill-check-dialog";
+import type { Skill } from "./types";
 
 type SortOption =
   | "name-asc"
@@ -35,6 +38,7 @@ function SkillsList({
 }) {
   const { skills, updateSkill, addSpecialization, removeSkill } =
     useSkillsContext();
+  const { attributes } = useAttributesContext();
   const [isEditMode, setIsEditMode] = useState(initialIsEditMode);
   const [isControlsOpen, setIsControlsOpen] = useState(false);
   const [sortOption, setSortOption] = useState<SortOption>("name-asc");
@@ -44,6 +48,7 @@ function SkillsList({
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState("");
   const [specName, setSpecName] = useState("");
+  const [skillToCheck, setSkillToCheck] = useState<Skill | null>(null);
 
   const templates = useMemo(
     () => INITIAL_SKILLS.filter((s) => s.isTemplate),
@@ -305,6 +310,7 @@ function SkillsList({
               value={skill.value ?? 0}
               others={skill.others ?? 0}
               onChange={handleChange}
+              onRoll={setSkillToCheck}
               onRemove={
                 skill.parentId ? () => removeSkill(skill.id) : undefined
               }
@@ -313,6 +319,14 @@ function SkillsList({
           ))}
         </tbody>
       </table>
+      <SkillCheckDialog
+        open={skillToCheck !== null}
+        onOpenChange={(open) => {
+          if (!open) setSkillToCheck(null);
+        }}
+        skill={skillToCheck}
+        attributes={attributes}
+      />
       {sortedSkills.length === 0 && (
         <div className="text-center py-8 text-muted-foreground">
           Nenhuma perícia encontrada

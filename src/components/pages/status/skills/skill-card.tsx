@@ -7,7 +7,6 @@ import { getColorClasses } from "@/lib/colors";
 import { useAttributesContext } from "@/contexts/AttributesContext";
 import { useStatusContext } from "@/contexts/StatusContext";
 import { useSkillsContext } from "@/contexts/SkillsContext";
-import { rollDice } from "@/lib/dice-system";
 import { DiceIcon } from "@/components/ui/icons/dice-icon";
 import { useEditableValue } from "@/hooks/use-editable-value";
 import SkillWarning from "@/components/ui/custom/warning-icon";
@@ -19,6 +18,7 @@ interface SkillCardProps extends Skill {
   value?: number;
   // onChange reports which field changed: 'value' or 'others' and its new numeric value
   onChange?: (id: string, field: "value" | "others", value: number) => void;
+  onRoll?: (skill: Skill) => void;
   onRemove?: () => void;
   disabled?: boolean;
 }
@@ -33,6 +33,7 @@ function SkillCard({
   onlyTrained,
   action,
   onChange,
+  onRoll,
   onRemove,
   disabled = false,
 }: SkillCardProps) {
@@ -72,14 +73,7 @@ function SkillCard({
       others: othersState.value,
       onlyTrained,
     }),
-    [
-      id,
-      name,
-      attribute,
-      valueState.value,
-      othersState.value,
-      onlyTrained,
-    ],
+    [id, name, attribute, valueState.value, othersState.value, onlyTrained],
   );
   const skillModifiers = useMemo(() => {
     try {
@@ -103,15 +97,7 @@ function SkillCard({
   const combatLimitExceeded = isCombatSkill && totalBonus > 2 * powerLevel;
 
   const handleRollSkill = () => {
-    if (skillModifiers.length === 0) return;
-
-    rollDice({
-      count: 1,
-      faces: 20,
-      modifiers: skillModifiers.map((modifier) => modifier.value),
-      notify: true,
-      color: attributeColor,
-    });
+    onRoll?.(skillSnapshot);
   };
 
   return (
