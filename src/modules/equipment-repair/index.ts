@@ -15,3 +15,8 @@ export type {
   EquipmentRepairLifecycleDecision,
   EquipmentRepairLifecycleEvent,
 } from "./application/create-equipment-repair-lifecycle-decision";
+export { applyEquipmentRepairLifecycleDecision } from "./application/apply-equipment-repair-lifecycle-decision";
+export type {
+  ApplyEquipmentRepairLifecycleDecisionInput,
+  EquipmentRepairLifecycleApplication,
+} from "./application/apply-equipment-repair-lifecycle-decision";
