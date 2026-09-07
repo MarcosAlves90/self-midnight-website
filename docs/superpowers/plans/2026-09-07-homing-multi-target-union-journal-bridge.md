@@ -28,4 +28,13 @@ três estados legados como fonte operacional.
   check.
 - [x] Update Obsidian with the bridge boundary and remaining advance-turn
   migration.
-- [ ] Commit and push `release/general`, keeping `origin/main` unchanged.
+- [x] Commit and push `release/general`, keeping `origin/main` unchanged.
+
+## Result
+
+- Implementation commit: `87ba463`.
+- Focused validation: 77 state/journal tests passed.
+- Full validation: 203 files / 2,017 tests passed; typecheck, lint, Prettier,
+  production build and `git diff --check` passed.
+- The bridge keeps legacy schedule fields as the operational source and records
+  runtime advance-turn migration as the next slice.
