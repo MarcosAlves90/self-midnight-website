@@ -8,6 +8,11 @@ export type {
   AttackExecutionRequest,
   AttackExecutionResult,
 } from "./domain/execute-attack";
+export { executeTeamAttack } from "./domain/execute-team-attack";
+export type {
+  TeamAttackExecutionRequest,
+  TeamAttackExecutionResult,
+} from "./domain/execute-team-attack";
 export type { EncounterActionNature } from "../encounter-state";
 export { recordContactOccurrence } from "./domain/record-contact";
 export type {
@@ -24,6 +29,7 @@ export type { ActionConversionResult } from "./domain/convert-encounter-action";
 export {
   assertEncounterCureAvailable,
   consumeEncounterAction,
+  consumeTeamAttackActions,
   consumeEncounterCureAction,
   consumeEncounterCureRetryAction,
 } from "./domain/consume-encounter-action";

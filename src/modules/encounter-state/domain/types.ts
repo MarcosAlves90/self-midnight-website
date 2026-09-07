@@ -129,6 +129,11 @@ export interface ActionBudget {
   free: number;
 }
 
+export interface DelayedTurn {
+  round: number;
+  initiativeIndex: number;
+}
+
 export interface EncounterState {
   id: string;
   started: boolean;
@@ -137,6 +142,7 @@ export interface EncounterState {
   initiativeOrder: readonly string[];
   activeParticipantId: string | null;
   actionsByParticipant: Readonly<Record<string, ActionBudget>>;
+  delayedTurnsByParticipant?: Readonly<Record<string, DelayedTurn>>;
   cureUseTurnByParticipant?: Readonly<Record<string, string>>;
   reactionTriggersById?: Readonly<Record<string, EncounterReactionTrigger>>;
   reactionDispatchesById?: Readonly<Record<string, EncounterReactionDispatch>>;
@@ -167,6 +173,13 @@ export type EncounterEvent =
       actionType: EncounterActionType;
       actionNature?: EncounterActionNature;
       reactionTrigger?: EncounterReactionTrigger;
+    }
+  | { type: "delay-turn"; participantId: string }
+  | {
+      type: "spend-team-attack";
+      participantIds: readonly string[];
+      actionType: "standard";
+      actionNature?: EncounterActionNature;
     }
   | {
       type: "record-reaction-trigger";

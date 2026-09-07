@@ -545,6 +545,39 @@ function cloneActionBudgets(
   );
 }
 
+function cloneDelayedTurns(
+  delayedTurns: EncounterState["delayedTurnsByParticipant"],
+): Record<
+  string,
+  NonNullable<EncounterState["delayedTurnsByParticipant"]>[string]
+> {
+  if (delayedTurns === undefined) {
+    return {};
+  }
+  if (typeof delayedTurns !== "object" || delayedTurns === null) {
+    throw new Error("delayed turns must be an object");
+  }
+  return Object.fromEntries(
+    Object.entries(delayedTurns).map(([participantId, delayedTurn]) => {
+      assertNonEmpty(
+        participantId,
+        "delayed turn participant id must not be empty",
+      );
+      if (
+        typeof delayedTurn !== "object" ||
+        delayedTurn === null ||
+        !Number.isInteger(delayedTurn.round) ||
+        delayedTurn.round < 1 ||
+        !Number.isInteger(delayedTurn.initiativeIndex) ||
+        delayedTurn.initiativeIndex < 0
+      ) {
+        throw new Error("delayed turn is invalid");
+      }
+      return [participantId, { ...delayedTurn }];
+    }),
+  );
+}
+
 function cloneReactionTriggers(
   triggers: Readonly<Record<string, EncounterReactionTrigger>> | undefined,
 ): Record<string, EncounterReactionTrigger> {
@@ -910,6 +943,13 @@ function cloneState(state: EncounterState): EncounterState {
     participants: cloneParticipants(state.participants),
     initiativeOrder: [...state.initiativeOrder],
     actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
+    ...(state.delayedTurnsByParticipant === undefined
+      ? {}
+      : {
+          delayedTurnsByParticipant: cloneDelayedTurns(
+            state.delayedTurnsByParticipant,
+          ),
+        }),
     ...(state.cureUseTurnByParticipant === undefined
       ? {}
       : {
@@ -1044,6 +1084,63 @@ function assertValidInitiativeOrder(state: EncounterState): void {
     )
   ) {
     throw new Error("initiative order must match participants");
+  }
+}
+
+export function assertEncounterTeamAttackAllowed(
+  state: EncounterState,
+  participantIds: readonly string[],
+): void {
+  if (!state.started) {
+    throw new Error("encounter must be started before spending a Team Attack");
+  }
+  assertValidInitiativeOrder(state);
+  if (!Array.isArray(participantIds) || participantIds.length < 2) {
+    throw new Error("team attack requires at least two participants");
+  }
+  const uniqueIds = new Set<string>();
+  for (const participantId of participantIds) {
+    assertNonEmpty(
+      participantId,
+      "team attack participant id must not be empty",
+    );
+    if (uniqueIds.has(participantId)) {
+      throw new Error("team attack participant ids must be unique");
+    }
+    uniqueIds.add(participantId);
+    if (!hasOwnParticipant(state.participants, participantId)) {
+      throw new Error("team attack participant was not found");
+    }
+  }
+
+  const activeParticipantId = state.activeParticipantId;
+  if (activeParticipantId === null || !uniqueIds.has(activeParticipantId)) {
+    throw new Error("team attack active participant must be included");
+  }
+  const activeIndex = state.initiativeOrder.indexOf(activeParticipantId);
+  if (activeIndex === -1) {
+    throw new Error(
+      "team attack active participant is not in initiative order",
+    );
+  }
+  const actionsByParticipant = getValidActionBudgets(state);
+  const delayedTurns = state.delayedTurnsByParticipant;
+  for (const participantId of participantIds) {
+    const initiativeIndex = state.initiativeOrder.indexOf(participantId);
+    if (initiativeIndex > activeIndex) {
+      throw new Error("team attack active participant must be the slowest");
+    }
+    if (actionsByParticipant[participantId].standard < 1) {
+      throw new Error("standard action has no remaining balance");
+    }
+    if (participantId === activeParticipantId) continue;
+    const delayedTurn = delayedTurns?.[participantId];
+    if (delayedTurn === undefined || delayedTurn.round !== state.round) {
+      throw new Error("team attack participant must have delayed");
+    }
+    if (delayedTurn.initiativeIndex !== initiativeIndex) {
+      throw new Error("team attack delayed initiative does not match");
+    }
   }
 }
 
@@ -1417,6 +1514,94 @@ export function applyEncounterEvent(
         },
         changed: true,
       };
+    }
+
+    case "delay-turn": {
+      if (!state.started) {
+        throw new Error("encounter must be started before delaying a turn");
+      }
+      assertNonEmpty(
+        event.participantId,
+        "delay participant id must be a non-empty string",
+      );
+      if (!hasOwnParticipant(state.participants, event.participantId)) {
+        throw new Error("participant was not found");
+      }
+      if (state.activeParticipantId !== event.participantId) {
+        throw new Error("only the active participant can delay a turn");
+      }
+      assertValidInitiativeOrder(state);
+      const currentActionsByParticipant = getValidActionBudgets(state);
+      const budget = currentActionsByParticipant[event.participantId];
+      if (budget.standard !== 1 || budget.move !== 1) {
+        throw new Error("cannot delay after taking an action");
+      }
+      if (state.initiativeOrder.length < 2) {
+        throw new Error("delay requires another participant");
+      }
+      const activeIndex = state.initiativeOrder.indexOf(event.participantId);
+      const nextIndex = (activeIndex + 1) % state.initiativeOrder.length;
+      const wrapsRound = nextIndex === 0;
+      const nextParticipantId = state.initiativeOrder[nextIndex];
+      const nextState = cloneState(state);
+      const delayedTurns = cloneDelayedTurns(state.delayedTurnsByParticipant);
+      delayedTurns[event.participantId] = {
+        round: state.round,
+        initiativeIndex: activeIndex,
+      };
+      if (wrapsRound) {
+        delete delayedTurns[nextParticipantId];
+        nextState.round += 1;
+      }
+      nextState.activeParticipantId = nextParticipantId;
+      if (wrapsRound) {
+        const actionsByParticipant = cloneActionBudgets(
+          currentActionsByParticipant,
+        );
+        actionsByParticipant[nextParticipantId] = createActionBudget();
+        nextState.actionsByParticipant = actionsByParticipant;
+      }
+      if (Object.keys(delayedTurns).length === 0) {
+        delete nextState.delayedTurnsByParticipant;
+      } else {
+        nextState.delayedTurnsByParticipant = delayedTurns;
+      }
+      return { state: nextState, changed: true };
+    }
+
+    case "spend-team-attack": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before spending a Team Attack",
+        );
+      }
+      if (event.actionType !== "standard") {
+        throw new Error("team attack action type must be standard");
+      }
+      validateEncounterActionNature(event.actionNature);
+      assertEncounterTeamAttackAllowed(state, event.participantIds);
+
+      const nextState = cloneState(state);
+      const actionsByParticipant = cloneActionBudgets(
+        state.actionsByParticipant,
+      );
+      for (const participantId of event.participantIds) {
+        actionsByParticipant[participantId] = {
+          ...actionsByParticipant[participantId],
+          standard: actionsByParticipant[participantId].standard - 1,
+        };
+      }
+      nextState.actionsByParticipant = actionsByParticipant;
+      const delayedTurns = cloneDelayedTurns(state.delayedTurnsByParticipant);
+      for (const participantId of event.participantIds) {
+        delete delayedTurns[participantId];
+      }
+      if (Object.keys(delayedTurns).length === 0) {
+        delete nextState.delayedTurnsByParticipant;
+      } else {
+        nextState.delayedTurnsByParticipant = delayedTurns;
+      }
+      return { state: nextState, changed: true };
     }
 
     case "convert-action": {
@@ -2757,17 +2942,26 @@ export function applyEncounterEvent(
       }
 
       const wrapsRound = activeIndex === state.initiativeOrder.length - 1;
-      const nextState = cloneState(state);
-      nextState.activeParticipantId =
+      const nextParticipantId =
         state.initiativeOrder[wrapsRound ? 0 : activeIndex + 1];
+      const nextState = cloneState(state);
+      nextState.activeParticipantId = nextParticipantId;
       const nextActionsByParticipant = cloneActionBudgets(
         currentActionsByParticipant,
       );
-      nextActionsByParticipant[nextState.activeParticipantId] =
-        createActionBudget();
+      const nextRound = state.round + (wrapsRound ? 1 : 0);
+      const delayedTurns = cloneDelayedTurns(state.delayedTurnsByParticipant);
+      const delayedTurn = delayedTurns[nextParticipantId];
+      if (delayedTurn !== undefined && delayedTurn.round < nextRound) {
+        delete delayedTurns[nextParticipantId];
+      }
+      nextActionsByParticipant[nextParticipantId] = createActionBudget();
       nextState.actionsByParticipant = nextActionsByParticipant;
-      if (wrapsRound) {
-        nextState.round += 1;
+      nextState.round = nextRound;
+      if (Object.keys(delayedTurns).length === 0) {
+        delete nextState.delayedTurnsByParticipant;
+      } else {
+        nextState.delayedTurnsByParticipant = delayedTurns;
       }
       return { state: nextState, changed: true };
     }

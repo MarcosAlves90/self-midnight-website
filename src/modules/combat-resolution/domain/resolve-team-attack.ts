@@ -165,7 +165,7 @@ function validateMember(member: TeamAttackMemberRequest): void {
   validateAdvantages(member.advantages);
 }
 
-function validateRequest(request: TeamAttackRequest): void {
+export function validateTeamAttackRequest(request: TeamAttackRequest): void {
   if (typeof request !== "object" || request === null) {
     throw new Error("team attack request must be an object");
   }
@@ -256,7 +256,7 @@ export function resolveTeamAttack(
   request: TeamAttackRequest,
   rollD20?: D20Roller,
 ): TeamAttackResolution {
-  validateRequest(request);
+  validateTeamAttackRequest(request);
   validateRoller(rollD20);
 
   const preliminary = request.members.map((member) => {

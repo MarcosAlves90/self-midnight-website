@@ -1,6 +1,7 @@
 import {
   assertEncounterReactionTriggerRecorded,
   applyEncounterEvent,
+  assertEncounterTeamAttackAllowed,
   validateEncounterActionNature,
   type EncounterActionType,
   type EncounterActionNature,
@@ -126,6 +127,33 @@ export function consumeEncounterAction(
     actionType,
     ...(actionNature === undefined ? {} : { actionNature }),
     ...(reactionTrigger === undefined ? {} : { reactionTrigger }),
+  };
+  const applied = applyEncounterEvent(encounter, action);
+  return { encounter: applied.state, action };
+}
+
+export function consumeTeamAttackActions(
+  encounter: EncounterState,
+  participantIds: readonly string[],
+  session?: SessionState,
+  actionNature?: EncounterActionNature,
+): { encounter: EncounterState; action: EncounterEvent } {
+  assertEncounterTeamAttackAllowed(encounter, participantIds);
+  for (const participantId of participantIds) {
+    assertEncounterActionAllowed(
+      encounter,
+      participantId,
+      "standard",
+      session,
+      undefined,
+      actionNature,
+    );
+  }
+  const action: EncounterEvent = {
+    type: "spend-team-attack",
+    participantIds: [...participantIds],
+    actionType: "standard",
+    ...(actionNature === undefined ? {} : { actionNature }),
   };
   const applied = applyEncounterEvent(encounter, action);
   return { encounter: applied.state, action };

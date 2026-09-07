@@ -1,5 +1,6 @@
 export {
   assertEncounterReactionTriggerRecorded,
+  assertEncounterTeamAttackAllowed,
   applyEncounterEvent,
   createEncounterState,
   getEncounterReactionDispatchId,
@@ -52,6 +53,7 @@ export type {
 } from "./domain/encounter-event-journal";
 export type {
   ActionBudget,
+  DelayedTurn,
   EncounterActionConversion,
   EncounterActionNature,
   EncounterActionType,

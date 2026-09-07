@@ -3,7 +3,10 @@ export {
   resolveAttack,
   resolveSavingThrow,
 } from "./domain/resolve-combat";
-export { resolveTeamAttack } from "./domain/resolve-team-attack";
+export {
+  resolveTeamAttack,
+  validateTeamAttackRequest,
+} from "./domain/resolve-team-attack";
 export { resolveDefenselessAttack } from "./domain/resolve-defenseless-attack";
 export {
   createCharacterDefenseTarget,
