@@ -12,7 +12,11 @@ export {
   validateEncounterReactionTrigger,
   validateEncounterActionNature,
 } from "./domain/encounter-state";
-export { applyAuthorizedHomingLockBreak } from "./domain/homing-lock-break";
+export {
+  applyAuthorizedHomingLockBreak,
+  createAuthorizedHomingLockBreakEvent,
+} from "./domain/homing-lock-break";
+export type { AuthorizedHomingLockBreakEvent } from "./domain/homing-lock-break";
 export {
   createHomingLockBreakAuthorization,
   HOMING_LOCK_BREAK_OBSERVER_ROLE,
