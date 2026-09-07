@@ -22,22 +22,31 @@ scheduler de turnos existente sem perder `effectRank` por alvo.
 
 **File:** `src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts`
 
-- [ ] Criar request multi-alvo de Weaken com `effectRank` explícito.
-- [ ] Cobrir retry em ação livre e callback `(request, targetId)`.
-- [ ] Cobrir resistência, ledger de Weaken e encadeamento da sessão.
+- [x] Criar request multi-alvo de Weaken com `effectRank` explícito.
+- [x] Cobrir retry em ação livre e callback `(request, targetId)`.
+- [x] Cobrir resistência, ledger de Weaken e encadeamento da sessão.
 
 ## Task 2: Adapter
 
 **File:** `src/modules/encounter-session-state/domain/advance-encounter-turn.ts`
 
-- [ ] Adicionar tipo de entrada `{ request, targetId }`.
-- [ ] Validar participante, ator, alvo pendente, turno e callback.
-- [ ] Executar cada entrada em ordem, encadeando encounter/session.
-- [ ] Expor resultados sem persistir a fila.
+- [x] Adicionar tipo de entrada `{ request, targetId }`.
+- [x] Validar participante, ator, alvo pendente, turno e callback.
+- [x] Executar cada entrada em ordem, encadeando encounter/session.
+- [x] Expor resultados sem persistir a fila.
 
 ## Task 3: API e gates
 
-- [ ] Exportar o tipo pelo barrel de encounter-session-state.
-- [ ] Rodar foco, regressão, typecheck, lint, Prettier, build e diff check.
-- [ ] Atualizar Obsidian, fechar plano, commitar e publicar.
+- [x] Exportar o tipo pelo barrel de encounter-session-state.
+- [x] Rodar foco, regressão, typecheck, lint, Prettier, build e diff check.
+- [x] Atualizar Obsidian, fechar plano, commitar e publicar.
 - [ ] Reabrir a próxima família de scheduler.
+
+## Resultado
+
+- Implementação: `24b9431` (`feat: schedule multi-target homing weaken retries`).
+- Publicação: `origin/release/general`; `origin/main` não foi alterada.
+- Gates: foco 40/40, regressão 198/1.988, typecheck, lint, Prettier, build e
+  `git diff --check` aprovados.
+- Conhecimento: [[_Pesquisa - Homing Multi-target Weaken Scheduler]] registra
+  a evidência do PDF, o contrato, os limites e a próxima investigação.
