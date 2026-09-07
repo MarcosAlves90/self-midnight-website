@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { applySessionEvent, createSessionState } from "./session-state";
+import type { AbilityId } from "./ability-rank-snapshot";
 import {
   getSessionAttackRestriction,
   assertSessionAttackAllowed,
@@ -16,6 +17,17 @@ function sessionWithCondition(conditionId: string) {
       label: conditionId,
       components: ["condition"],
     },
+  }).state;
+}
+
+function sessionWithAbsentAbilities(
+  absentAbilities: readonly AbilityId[],
+): ReturnType<typeof createSessionState> {
+  return applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+    absentAbilities,
   }).state;
 }
 
@@ -63,5 +75,51 @@ describe("session attack restriction", () => {
         "ranged",
       ),
     ).not.toThrow();
+  });
+
+  it("blocks physical attacks for absent Dexterity but leaves other attacks alone", () => {
+    const session = sessionWithAbsentAbilities(["DES"]);
+
+    expect(getSessionAttackRestriction(session, "hero-1", "close")).toBe(
+      "physical-forbidden",
+    );
+    expect(getSessionAttackRestriction(session, "hero-1", "ranged")).toBe(
+      "physical-forbidden",
+    );
+    expect(getSessionAttackRestriction(session, "hero-1", "other")).toBe(
+      "none",
+    );
+  });
+
+  it("blocks only close attacks for absent Fighting", () => {
+    const session = sessionWithAbsentAbilities(["LUT"]);
+
+    expect(getSessionAttackRestriction(session, "hero-1", "close")).toBe(
+      "close-forbidden",
+    );
+    expect(getSessionAttackRestriction(session, "hero-1", "ranged")).toBe(
+      "none",
+    );
+    expect(getSessionAttackRestriction(session, "hero-1", "other")).toBe(
+      "none",
+    );
+  });
+
+  it("uses the broader physical restriction when Dexterity and Fighting are absent", () => {
+    const session = sessionWithAbsentAbilities(["DES", "LUT"]);
+
+    expect(getSessionAttackRestriction(session, "hero-1", "close")).toBe(
+      "physical-forbidden",
+    );
+  });
+
+  it("rejects absent Dexterity physical attacks without mutating the session", () => {
+    const session = sessionWithAbsentAbilities(["DES"]);
+    const before = structuredClone(session);
+
+    expect(() =>
+      assertSessionAttackAllowed(session, "hero-1", "ranged"),
+    ).toThrow("absent Dexterity cannot make physical attacks");
+    expect(session).toEqual(before);
   });
 });

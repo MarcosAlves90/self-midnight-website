@@ -513,6 +513,26 @@ describe("power attack use", () => {
     expect(session).toEqual(before);
   });
 
+  it("rejects a physical power attack for an actor with absent Dexterity before rolling", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+      absentAbilities: ["DES"],
+    }).state;
+    const roller = vi.fn(() => 15);
+
+    expect(() =>
+      executePowerAttack(
+        createStartedEncounter(),
+        homingRequest({ modifiers: [] }),
+        roller,
+        session,
+      ),
+    ).toThrow("absent Dexterity cannot make physical attacks");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
   it("projects the explicit Fighting condition scope into a power attack", () => {
     const session = applySessionEvent(createSessionState(), {
       type: "apply-condition",
