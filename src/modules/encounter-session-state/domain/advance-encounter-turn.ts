@@ -46,6 +46,11 @@ import {
   type PowerHomingMultiTargetAfflictionResult,
 } from "../../power-uses/domain/execute-power-attack-homing-multi-target-affliction";
 import {
+  executeHomingMultiTargetPowerAttackWithWeaken,
+  type PowerHomingMultiTargetWeakenRequest,
+  type PowerHomingMultiTargetWeakenResult,
+} from "../../power-uses/domain/execute-power-attack-homing-multi-target-weaken";
+import {
   executeHomingPowerAttackWithWeaken,
   type PowerAttackWithWeakenResult,
   type PowerHomingWeakenRequest,
@@ -102,6 +107,11 @@ export interface HomingMultiTargetDamageResistanceSchedule {
 
 export interface HomingMultiTargetAfflictionSchedule {
   request: PowerHomingMultiTargetAfflictionRequest;
+  targetId: string;
+}
+
+export interface HomingMultiTargetWeakenSchedule {
+  request: PowerHomingMultiTargetWeakenRequest;
   targetId: string;
 }
 
@@ -175,6 +185,13 @@ export interface AdvanceEncounterTurnOptions {
     request: PowerHomingMultiTargetAfflictionRequest,
     targetId: string,
   ) => number;
+  homingMultiTargetWeakens?: Readonly<
+    Record<string, readonly HomingMultiTargetWeakenSchedule[]>
+  >;
+  rollHomingMultiTargetWeaken?: (
+    request: PowerHomingMultiTargetWeakenRequest,
+    targetId: string,
+  ) => number;
   homingWeakens?: Readonly<Record<string, readonly PowerHomingWeakenRequest[]>>;
   rollHomingWeaken?: (request: PowerHomingWeakenRequest) => number;
 }
@@ -202,6 +219,7 @@ export interface AdvanceEncounterTurnResult {
   homingDamageResistances: readonly PowerAttackWithDamageResistanceResult[];
   homingMultiTargetDamageResistances: readonly PowerHomingMultiTargetDamageResistanceResult[];
   homingMultiTargetAfflictions: readonly PowerHomingMultiTargetAfflictionResult[];
+  homingMultiTargetWeakens: readonly PowerHomingMultiTargetWeakenResult[];
   homingWeakens: readonly PowerAttackWithWeakenResult[];
 }
 
@@ -397,6 +415,20 @@ function validateOptions(
     typeof options.rollHomingMultiTargetAffliction !== "function"
   ) {
     throw new Error("homing multi-target affliction roller must be a function");
+  }
+  if (
+    options.homingMultiTargetWeakens !== undefined &&
+    (typeof options.homingMultiTargetWeakens !== "object" ||
+      options.homingMultiTargetWeakens === null ||
+      Array.isArray(options.homingMultiTargetWeakens))
+  ) {
+    throw new Error("homing multi-target weaken schedule must be an object");
+  }
+  if (
+    options.rollHomingMultiTargetWeaken !== undefined &&
+    typeof options.rollHomingMultiTargetWeaken !== "function"
+  ) {
+    throw new Error("homing multi-target weaken roller must be a function");
   }
 
   for (const [participantId, modifiers] of Object.entries(
@@ -888,6 +920,81 @@ function validateOptions(
       ) {
         throw new Error(
           "homing multi-target affliction scheduled attempts remaining must be a positive integer",
+        );
+      }
+    }
+  }
+
+  for (const [participantId, schedules] of Object.entries(
+    options.homingMultiTargetWeakens ?? {},
+  )) {
+    assertNonEmpty(
+      participantId,
+      "homing multi-target weaken scheduled participant id must not be empty",
+    );
+    if (!Array.isArray(schedules)) {
+      throw new Error("homing multi-target weaken schedules must be a list");
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        encounter.participants,
+        participantId,
+      )
+    ) {
+      throw new Error(
+        "homing multi-target weaken scheduled participant must exist in encounter",
+      );
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(session.participants, participantId)
+    ) {
+      throw new Error(
+        "homing multi-target weaken scheduled participant must exist in session",
+      );
+    }
+    for (const schedule of schedules) {
+      if (
+        typeof schedule !== "object" ||
+        schedule === null ||
+        typeof schedule.request !== "object" ||
+        schedule.request === null
+      ) {
+        throw new Error(
+          "homing multi-target weaken schedule entry must be an object",
+        );
+      }
+      const request = schedule.request as PowerHomingMultiTargetWeakenRequest;
+      if (!Array.isArray(request.uses) || request.uses.length === 0) {
+        throw new Error(
+          "homing multi-target weaken schedule requires pending uses",
+        );
+      }
+      if (request.uses[0].use.use.actorId !== participantId) {
+        throw new Error(
+          "homing multi-target weaken schedule actor must match participant key",
+        );
+      }
+      assertNonEmpty(
+        schedule.targetId,
+        "homing multi-target weaken schedule target id must not be empty",
+      );
+      if (
+        !request.uses.some(({ use }) => use.use.targetId === schedule.targetId)
+      ) {
+        throw new Error(
+          "homing multi-target weaken schedule target must be pending",
+        );
+      }
+      assertNonEmpty(
+        request.nextTurnKey,
+        "homing multi-target weaken scheduled next turn key must not be empty",
+      );
+      if (
+        !Number.isInteger(request.attemptsRemaining) ||
+        request.attemptsRemaining <= 0
+      ) {
+        throw new Error(
+          "homing multi-target weaken scheduled attempts remaining must be a positive integer",
         );
       }
     }
@@ -1412,6 +1519,26 @@ export function advanceEncounterTurn(
     homingMultiTargetAfflictions.push(result);
   }
 
+  const homingMultiTargetWeakens: PowerHomingMultiTargetWeakenResult[] = [];
+  const rollHomingMultiTargetWeaken = options?.rollHomingMultiTargetWeaken;
+  for (const schedule of options?.homingMultiTargetWeakens?.[
+    activeParticipantId
+  ] ?? []) {
+    const result = executeHomingMultiTargetPowerAttackWithWeaken(
+      nextEncounter,
+      nextSession,
+      schedule.request,
+      schedule.targetId,
+      rollHomingMultiTargetWeaken === undefined
+        ? undefined
+        : () =>
+            rollHomingMultiTargetWeaken(schedule.request, schedule.targetId),
+    );
+    nextEncounter = result.encounter;
+    nextSession = result.session;
+    homingMultiTargetWeakens.push(result);
+  }
+
   const homingWeakens: PowerAttackWithWeakenResult[] = [];
   const rollHomingWeaken = options?.rollHomingWeaken;
   for (const request of options?.homingWeakens?.[activeParticipantId] ?? []) {
@@ -1739,6 +1866,7 @@ export function advanceEncounterTurn(
     homingDamageResistances,
     homingMultiTargetDamageResistances,
     homingMultiTargetAfflictions,
+    homingMultiTargetWeakens,
     homingWeakens,
   };
 }

@@ -14,6 +14,7 @@ import type { PowerHomingAttackRequest } from "../../power-uses/domain/execute-p
 import type { PowerHomingDamageResistanceRequest } from "../../power-uses/domain/execute-power-attack-damage-resistance";
 import type { PowerHomingMultiTargetAfflictionRequest } from "../../power-uses/domain/execute-power-attack-homing-multi-target-affliction";
 import type { PowerHomingMultiTargetDamageResistanceRequest } from "../../power-uses/domain/execute-power-attack-homing-multi-target-damage";
+import type { PowerHomingMultiTargetWeakenRequest } from "../../power-uses/domain/execute-power-attack-homing-multi-target-weaken";
 import type { SecondaryAfflictionRequest } from "../../power-uses/domain/execute-secondary-power-attack-affliction";
 import type { SecondaryWeakenRequest } from "../../power-uses/domain/execute-secondary-power-attack-weaken";
 import type { PowerHomingWeakenRequest } from "../../power-uses/domain/execute-power-attack-weaken";
@@ -490,6 +491,30 @@ function homingMultiTargetAfflictionRequest(): PowerHomingMultiTargetAfflictionR
           resistanceModifiers: [],
           conditionInstanceIdPrefix: "homing-affliction-alice",
         },
+      },
+    ],
+    attemptsRemaining: 1,
+    nextTurnKey: "1:bob",
+  };
+}
+
+function homingMultiTargetWeakenRequest(): PowerHomingMultiTargetWeakenRequest {
+  return {
+    uses: [
+      {
+        use: {
+          use: {
+            power: homingWeakenPower,
+            actorId: "bob",
+            targetId: "alice",
+            rule: { effectId: "enfraquecer", actionType: "standard" },
+            modifiers: [],
+            targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+          },
+          traitId: "forca",
+          resistanceModifiers: [],
+        },
+        effectRank: 3,
       },
     ],
     attemptsRemaining: 1,
@@ -1599,6 +1624,41 @@ describe("advanceEncounterTurn", () => {
     ).toBe("failed");
     expect(result.session.participants.alice.conditions).toMatchObject([
       { conditionId: "atordoado" },
+    ]);
+    expect(roller).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs a scheduled multi-target Homing Weaken retry with its target rank", () => {
+    const request = homingMultiTargetWeakenRequest();
+    const roller = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(12);
+
+    const result = advanceEncounterTurn(
+      createStartedEncounter(),
+      createSessionWithParticipants(),
+      {
+        homingMultiTargetWeakens: {
+          bob: [{ request, targetId: "alice" }],
+        },
+        rollHomingMultiTargetWeaken: (scheduledRequest, targetId) => {
+          expect(scheduledRequest).toEqual(request);
+          expect(targetId).toBe("alice");
+          return roller();
+        },
+      },
+    );
+
+    expect(result.activeParticipantId).toBe("bob");
+    expect(result.homingMultiTargetWeakens).toHaveLength(1);
+    expect(
+      result.homingMultiTargetWeakens[0].attack.attack.execution.action,
+    ).toEqual({
+      type: "spend-action",
+      participantId: "bob",
+      actionType: "free",
+    });
+    expect(result.homingMultiTargetWeakens[0].attack.status).toBe("weakened");
+    expect(result.session.participants.alice.weakenedTraits).toMatchObject([
+      { participantId: "alice", traitId: "forca", points: 1 },
     ]);
     expect(roller).toHaveBeenCalledTimes(2);
   });
