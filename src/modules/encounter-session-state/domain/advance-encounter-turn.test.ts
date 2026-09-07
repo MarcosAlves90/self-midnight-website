@@ -26,6 +26,7 @@ import {
 } from "../../power-uses/domain/secondary-effect-schedule";
 import { createHomingAttackSchedule } from "../../power-uses/domain/homing-attack-schedule";
 import { createHomingMultiTargetDamageSchedule } from "../../power-uses/domain/homing-multi-target-damage-schedule";
+import { createHomingMultiTargetAfflictionSchedule } from "../../power-uses/domain/homing-multi-target-affliction-schedule";
 import { createProgressiveAfflictionSchedule } from "../../power-uses/domain/progressive-affliction-schedule";
 import { createProgressivePowerWeakenSchedule } from "../../power-uses/domain/progressive-weaken-schedule";
 import { createProgressiveSimultaneousWeakenSchedule } from "../../power-uses/domain/progressive-simultaneous-weaken-schedule";
@@ -307,6 +308,18 @@ const homingAfflictionPower: Power = {
   },
 };
 
+const homingAfflictionPowerWithTwoApplications: Power = {
+  ...homingAfflictionPower,
+  id: "homing-affliction-power-2",
+  modifiers: [
+    ...homingAfflictionPower.modifiers,
+    {
+      ...homingAfflictionPower.modifiers[0],
+      id: "homing-affliction-2",
+    },
+  ],
+};
+
 const homingWeakenPower: Power = {
   ...progressiveWeakenPower,
   id: "homing-weaken-power-1",
@@ -544,6 +557,23 @@ function homingMultiTargetAfflictionRequest(): PowerHomingMultiTargetAfflictionR
     ],
     attemptsRemaining: 1,
     nextTurnKey: "1:bob",
+  };
+}
+
+function homingMultiTargetAfflictionRequestWithTwoAttempts(): PowerHomingMultiTargetAfflictionRequest {
+  const base = homingMultiTargetAfflictionRequest();
+  return {
+    ...base,
+    attemptsRemaining: 2,
+    uses: base.uses.map((entry) => ({
+      use: {
+        ...entry.use,
+        use: {
+          ...entry.use.use,
+          power: homingAfflictionPowerWithTwoApplications,
+        },
+      },
+    })),
   };
 }
 
@@ -1772,6 +1802,76 @@ describe("advanceEncounterTurn", () => {
       { conditionId: "atordoado" },
     ]);
     expect(roller).toHaveBeenCalledTimes(2);
+  });
+
+  it("consumes persisted multi-target Homing Affliction and requeues a missed target", () => {
+    const request = homingMultiTargetAfflictionRequestWithTwoAttempts();
+    const schedule = createHomingMultiTargetAfflictionSchedule(
+      request,
+      "alice",
+    );
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(9);
+
+    const first = advanceEncounterTurn(
+      createStartedEncounter(),
+      createSessionWithParticipants(),
+      {
+        homingMultiTargetAfflictionSchedules: [schedule],
+        rollHomingMultiTargetAffliction: (scheduledRequest, targetId) => {
+          expect(targetId).toBe("alice");
+          expect(scheduledRequest.uses[0].use.conditionInstanceIdPrefix).toBe(
+            "homing-affliction-alice",
+          );
+          expect(scheduledRequest.attemptsRemaining).toBe(2);
+          return roller();
+        },
+      },
+    );
+
+    expect(first.homingMultiTargetAfflictions).toHaveLength(1);
+    expect(
+      first.homingMultiTargetAfflictions[0].attack.attack.execution.resolution
+        .outcome,
+    ).toBe("miss");
+    expect(first.homingMultiTargetAfflictionSchedule.pending).toHaveLength(1);
+    expect(first.homingMultiTargetAfflictionSchedule.pending[0].targetId).toBe(
+      "alice",
+    );
+    expect(
+      first.homingMultiTargetAfflictionSchedule.pending[0].dueTurnKey,
+    ).toBe("2:bob");
+
+    const between = advanceEncounterTurn(first.encounter, first.session);
+    expect(between.activeParticipantId).toBe("alice");
+    expect(between.homingMultiTargetAfflictions).toEqual([]);
+    expect(
+      between.encounter.homingMultiTargetAfflictionSchedule?.pending,
+    ).toHaveLength(1);
+
+    const second = advanceEncounterTurn(between.encounter, between.session, {
+      rollHomingMultiTargetAffliction: (scheduledRequest, targetId) => {
+        expect(targetId).toBe("alice");
+        expect(scheduledRequest.attemptsRemaining).toBe(1);
+        return roller();
+      },
+    });
+
+    expect(second.activeParticipantId).toBe("bob");
+    expect(second.homingMultiTargetAfflictions).toHaveLength(1);
+    expect(
+      second.homingMultiTargetAfflictions[0].attack.attack.execution.resolution
+        .outcome,
+    ).toBe("hit");
+    expect(
+      second.homingMultiTargetAfflictions[0].attack.application?.stage,
+    ).toMatchObject({
+      condition: { conditionId: "atordoado" },
+    });
+    expect(second.homingMultiTargetAfflictionSchedule.pending).toEqual([]);
   });
 
   it("runs a scheduled multi-target Homing Weaken retry with its target rank", () => {
