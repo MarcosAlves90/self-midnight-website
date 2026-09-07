@@ -4,6 +4,8 @@ export {
   EQUIPMENT_REPAIR_SKILL_ID,
   getEquipmentDamage,
   getEquipmentCondition,
+  getEquipmentEffectiveCondition,
+  getEquipmentEffectiveDamage,
   validateEquipmentLifecycleEvent,
 } from "./domain/equipment-lifecycle";
 export {
@@ -28,6 +30,7 @@ export type {
   EquipmentDamageMode,
   EquipmentDamageSource,
   EquipmentDamageState,
+  EquipmentJuryRigState,
   EquipmentRepairCheck,
   EquipmentLifecycleApplyResult,
   EquipmentLifecycleCondition,

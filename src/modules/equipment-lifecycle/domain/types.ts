@@ -23,6 +23,12 @@ export interface EquipmentRepairCheck {
   outcome: "success";
 }
 
+export interface EquipmentJuryRigState {
+  mode: EquipmentDamageMode;
+  status: "active" | "expired";
+  expires: "scene";
+}
+
 export type EquipmentLifecycleEvent =
   | {
       type: "damage-equipment";
@@ -37,6 +43,20 @@ export type EquipmentLifecycleEvent =
       assetId: string;
       check: EquipmentRepairCheck;
       source: "technology-check";
+    }
+  | {
+      type: "jury-rig-equipment";
+      participantId: string;
+      assetId: string;
+      mode: EquipmentDamageMode;
+      check: EquipmentRepairCheck;
+      source: "technology-check";
+    }
+  | {
+      type: "expire-jury-rigged-equipment";
+      participantId: string;
+      assetId: string;
+      source: "scene-end";
     }
   | {
       type: "set-equipment-condition";
@@ -57,6 +77,7 @@ export interface EquipmentLifecycleEntry {
   assetId: string;
   condition: EquipmentLifecycleDegradedCondition;
   damage?: EquipmentDamageState;
+  juryRigged?: EquipmentJuryRigState;
 }
 
 export interface EquipmentLifecycleState {

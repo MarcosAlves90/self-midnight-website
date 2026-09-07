@@ -6,6 +6,8 @@ import type {
   EquipmentDamageMode,
   EquipmentDamageSource,
   EquipmentDamageState,
+  EquipmentJuryRigState,
+  EquipmentRepairCheck,
   EquipmentLifecycleApplyResult,
   EquipmentLifecycleCondition,
   EquipmentLifecycleDegradedCondition,
@@ -58,6 +60,26 @@ function validateDamageState(damage: EquipmentDamageState): void {
   );
 }
 
+function validateTechnologyCheck(
+  check: unknown,
+  messages: {
+    invalid: string;
+    skill: string;
+    outcome: string;
+  },
+): asserts check is EquipmentRepairCheck {
+  if (typeof check !== "object" || check === null) {
+    throw new Error(messages.invalid);
+  }
+  const candidate = check as Record<string, unknown>;
+  if (candidate.skillId !== EQUIPMENT_REPAIR_SKILL_ID) {
+    throw new Error(messages.skill);
+  }
+  if (candidate.outcome !== "success") {
+    throw new Error(messages.outcome);
+  }
+}
+
 function validateState(state: EquipmentLifecycleState): void {
   if (typeof state !== "object" || state === null) {
     throw new Error("equipment lifecycle state must be an object");
@@ -90,6 +112,36 @@ function validateState(state: EquipmentLifecycleState): void {
       }
       validateDamageState(entry.damage);
     }
+    if (entry.juryRigged !== undefined) {
+      if (entry.condition !== "damaged") {
+        throw new Error(
+          "jury-rigged state requires a damaged lifecycle condition",
+        );
+      }
+      if (!DAMAGE_MODES.includes(entry.juryRigged.mode)) {
+        throw new Error("equipment jury-rig mode is invalid");
+      }
+      if (
+        entry.juryRigged.status !== "active" &&
+        entry.juryRigged.status !== "expired"
+      ) {
+        throw new Error("equipment jury-rig status is invalid");
+      }
+      if (entry.juryRigged.expires !== "scene") {
+        throw new Error("equipment jury-rig expiration is invalid");
+      }
+      const damage = entry.damage ?? {
+        lostFeatureCount: 0,
+        circumstancePenalty: 0,
+      };
+      const available =
+        entry.juryRigged.mode === "feature-loss"
+          ? damage.lostFeatureCount
+          : damage.circumstancePenalty;
+      if (available < 1) {
+        throw new Error("equipment jury-rig mode has no damage");
+      }
+    }
     const identity = `${entry.participantId}\u0000${entry.assetId}`;
     if (identities.has(identity)) {
       throw new Error("equipment lifecycle entry is duplicated");
@@ -105,6 +157,9 @@ function cloneEntries(
   return entries.map((entry) => {
     const clone = { ...entry };
     if (entry.damage !== undefined) clone.damage = { ...entry.damage };
+    if (entry.juryRigged !== undefined) {
+      clone.juryRigged = { ...entry.juryRigged };
+    }
     return clone;
   });
 }
@@ -118,6 +173,8 @@ export function validateEquipmentLifecycleEvent(
   if (
     event.type !== "damage-equipment" &&
     event.type !== "repair-equipment" &&
+    event.type !== "jury-rig-equipment" &&
+    event.type !== "expire-jury-rigged-equipment" &&
     event.type !== "set-equipment-condition" &&
     event.type !== "restore-equipment"
   ) {
@@ -144,16 +201,30 @@ export function validateEquipmentLifecycleEvent(
     if (event.source !== "technology-check") {
       throw new Error("equipment repair source is invalid");
     }
-    if (typeof event.check !== "object" || event.check === null) {
-      throw new Error("equipment repair check must be an object");
+    validateTechnologyCheck(event.check, {
+      invalid: "equipment repair check must be an object",
+      skill: "equipment repair requires Technology check",
+      outcome: "equipment repair requires a successful Technology check",
+    });
+    return;
+  }
+  if (event.type === "jury-rig-equipment") {
+    if (!DAMAGE_MODES.includes(event.mode)) {
+      throw new Error("equipment jury-rig mode is invalid");
     }
-    if (event.check.skillId !== EQUIPMENT_REPAIR_SKILL_ID) {
-      throw new Error("equipment repair requires Technology check");
+    if (event.source !== "technology-check") {
+      throw new Error("equipment jury-rig source is invalid");
     }
-    if (event.check.outcome !== "success") {
-      throw new Error(
-        "equipment repair requires a successful Technology check",
-      );
+    validateTechnologyCheck(event.check, {
+      invalid: "equipment jury-rig check must be an object",
+      skill: "equipment jury-rig requires Technology check",
+      outcome: "equipment jury-rig requires a successful Technology check",
+    });
+    return;
+  }
+  if (event.type === "expire-jury-rigged-equipment") {
+    if (event.source !== "scene-end") {
+      throw new Error("equipment jury-rig expiration source is invalid");
     }
     return;
   }
@@ -251,6 +322,70 @@ export function getEquipmentDamage(
     : { ...entry.damage };
 }
 
+export function getEquipmentEffectiveDamage(
+  state: EquipmentLifecycleState,
+  participantId: string,
+  assetId: string,
+): EquipmentDamageState {
+  validateState(state);
+  assertNonEmpty(
+    participantId,
+    "equipment lifecycle participant id must not be empty",
+  );
+  assertNonEmpty(assetId, "equipment lifecycle asset id must not be empty");
+  const entry = state.entries.find(
+    (candidate) =>
+      candidate.participantId === participantId &&
+      candidate.assetId === assetId,
+  );
+  const damage = entry?.damage ?? {
+    lostFeatureCount: 0,
+    circumstancePenalty: 0,
+  };
+  if (entry?.juryRigged?.status !== "active") return { ...damage };
+  return {
+    lostFeatureCount:
+      damage.lostFeatureCount -
+      (entry.juryRigged.mode === "feature-loss" ? 1 : 0),
+    circumstancePenalty:
+      damage.circumstancePenalty -
+      (entry.juryRigged.mode === "circumstance-penalty" ? 1 : 0),
+  };
+}
+
+export function getEquipmentEffectiveCondition(
+  state: EquipmentLifecycleState,
+  participantId: string,
+  assetId: string,
+): EquipmentLifecycleCondition {
+  validateState(state);
+  assertNonEmpty(
+    participantId,
+    "equipment lifecycle participant id must not be empty",
+  );
+  assertNonEmpty(assetId, "equipment lifecycle asset id must not be empty");
+  const entry = state.entries.find(
+    (candidate) =>
+      candidate.participantId === participantId &&
+      candidate.assetId === assetId,
+  );
+  if (entry === undefined) return "intact";
+  if (entry.condition === "damaged" && entry.juryRigged?.status === "active") {
+    const effectiveDamage = getEquipmentEffectiveDamage(
+      state,
+      participantId,
+      assetId,
+    );
+    if (
+      effectiveDamage.lostFeatureCount === 0 &&
+      effectiveDamage.circumstancePenalty === 0
+    ) {
+      return "intact";
+    }
+  }
+  return entry.condition;
+}
+
 export function applyEquipmentLifecycleEvent(
   state: EquipmentLifecycleState,
   assets: readonly CharacterAsset[],
@@ -273,6 +408,54 @@ export function applyEquipmentLifecycleEvent(
       throw new Error("lost or destroyed equipment needs replacement");
     }
     entries.splice(index, 1);
+    return { state: { entries }, changed: true };
+  }
+
+  if (event.type === "jury-rig-equipment") {
+    const current = entries[index];
+    if (current === undefined) {
+      throw new Error("equipment does not need repair");
+    }
+    if (current.condition !== "damaged") {
+      throw new Error("lost or destroyed equipment needs replacement");
+    }
+    if (current.juryRigged !== undefined) {
+      throw new Error("equipment cannot be jury-rigged before full repair");
+    }
+    const damage = current.damage ?? {
+      lostFeatureCount: 0,
+      circumstancePenalty: 0,
+    };
+    const available =
+      event.mode === "feature-loss"
+        ? damage.lostFeatureCount
+        : damage.circumstancePenalty;
+    if (available < 1) {
+      throw new Error("equipment jury-rig mode is not present");
+    }
+    entries[index] = {
+      ...current,
+      juryRigged: {
+        mode: event.mode,
+        status: "active",
+        expires: "scene",
+      },
+    };
+    return { state: { entries }, changed: true };
+  }
+
+  if (event.type === "expire-jury-rigged-equipment") {
+    const current = entries[index];
+    if (current?.juryRigged === undefined) {
+      throw new Error("equipment does not have a jury-rigged repair");
+    }
+    if (current.juryRigged.status === "expired") {
+      return { state, changed: false };
+    }
+    entries[index] = {
+      ...current,
+      juryRigged: { ...current.juryRigged, status: "expired" },
+    };
     return { state: { entries }, changed: true };
   }
 
@@ -299,6 +482,9 @@ export function applyEquipmentLifecycleEvent(
       condition: "damaged",
       damage,
     };
+    if (current?.juryRigged !== undefined) {
+      nextEntry.juryRigged = current.juryRigged;
+    }
     if (index === -1) entries.push(nextEntry);
     else entries[index] = nextEntry;
     return { state: { entries }, changed: true };
@@ -329,6 +515,7 @@ export type {
   EquipmentDamageMode,
   EquipmentDamageSource,
   EquipmentDamageState,
+  EquipmentJuryRigState,
   EquipmentRepairCheck,
   EquipmentLifecycleApplyResult,
   EquipmentLifecycleCondition,
