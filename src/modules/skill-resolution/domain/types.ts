@@ -60,19 +60,43 @@ export interface CharacterSkillCheckResolution {
   skill: SkillCheckResolution;
 }
 
+export interface CharacterSkillCheckAutomaticFailure {
+  request: CharacterSkillCheckRequest;
+  skill: SkillCheckRequest;
+  requiredAbilityId: AbilityId;
+  outcome: "failure";
+  explanation: string;
+}
+
 export type CharacterSkillCheckOutcome =
   | {
       kind: "resolved";
       result: CharacterSkillCheckResolution;
     }
+  | ({ kind: "automatic-failure" } & CharacterSkillCheckAutomaticFailure);
+
+export type CharacterFixedSkillCheckMode =
+  | "routine"
+  | "choose-one"
+  | "choose-twenty";
+
+export interface CharacterFixedSkillCheckResolution {
+  request: CharacterSkillCheckRequest;
+  skill:
+    | RoutineSkillCheckResolution
+    | ChooseOneSkillCheckResolution
+    | ChooseTwentySkillCheckResolution;
+}
+
+export type CharacterFixedSkillCheckOutcome =
   | {
+      kind: "resolved";
+      result: CharacterFixedSkillCheckResolution;
+    }
+  | ({
       kind: "automatic-failure";
-      request: CharacterSkillCheckRequest;
-      skill: SkillCheckRequest;
-      requiredAbilityId: AbilityId;
-      outcome: "failure";
-      explanation: string;
-    };
+      mode: CharacterFixedSkillCheckMode;
+    } & CharacterSkillCheckAutomaticFailure);
 
 export interface CharacterSkillMasteryCheckRequest {
   skill: CharacterSkillCheckRequest;

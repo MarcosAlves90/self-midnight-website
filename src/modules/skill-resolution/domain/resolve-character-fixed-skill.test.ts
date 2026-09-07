@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   resolveCharacterChooseOneSkillCheck,
+  resolveCharacterChooseOneSkillCheckOutcome,
   resolveCharacterChooseTwentySkillCheck,
+  resolveCharacterChooseTwentySkillCheckOutcome,
   resolveCharacterRoutineSkillCheck,
+  resolveCharacterRoutineSkillCheckOutcome,
 } from "./resolve-character-fixed-skill";
 import type { CharacterSkillCheckRequest } from "./types";
+import { applySessionEvent, createSessionState } from "../../session-state";
 
 const request: CharacterSkillCheckRequest = {
   skillId: "INVESTIGACAO",
@@ -75,5 +79,104 @@ describe("character fixed skill checks", () => {
     resolveCharacterChooseTwentySkillCheck(request);
 
     expect(request).toEqual(before);
+  });
+
+  it("returns an automatic failure for an absent ability in routine mode", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+      absentAbilities: ["INT"],
+    }).state;
+    const before = structuredClone(session);
+
+    const result = resolveCharacterRoutineSkillCheckOutcome({
+      ...request,
+      session,
+      participantId: "hero-1",
+    });
+
+    expect(result).toMatchObject({
+      kind: "automatic-failure",
+      mode: "routine",
+      requiredAbilityId: "INT",
+      outcome: "failure",
+      skill: { skillId: "INVESTIGACAO" },
+    });
+    expect(result).not.toHaveProperty("result");
+    expect(result).not.toHaveProperty("skill.check");
+    expect(session).toEqual(before);
+  });
+
+  it("returns an automatic failure for an absent ability in choose-one mode", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+      absentAbilities: ["INT"],
+    }).state;
+
+    const result = resolveCharacterChooseOneSkillCheckOutcome({
+      ...request,
+      target: { label: "CD", value: 100, kind: "cd" },
+      session,
+      participantId: "hero-1",
+    });
+
+    expect(result).toMatchObject({
+      kind: "automatic-failure",
+      mode: "choose-one",
+      requiredAbilityId: "INT",
+      outcome: "failure",
+    });
+    expect(result).not.toHaveProperty("result");
+    expect(result).not.toHaveProperty("skill.check");
+  });
+
+  it("returns an automatic failure for an absent ability in choose-twenty mode", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+      absentAbilities: ["INT"],
+    }).state;
+
+    const result = resolveCharacterChooseTwentySkillCheckOutcome({
+      ...request,
+      session,
+      participantId: "hero-1",
+    });
+
+    expect(result).toMatchObject({
+      kind: "automatic-failure",
+      mode: "choose-twenty",
+      requiredAbilityId: "INT",
+      outcome: "failure",
+    });
+    expect(result).not.toHaveProperty("result");
+    expect(result).not.toHaveProperty("skill.check");
+  });
+
+  it("preserves each fixed mode when the required ability is available", () => {
+    const routine = resolveCharacterRoutineSkillCheckOutcome(request);
+    const chooseOne = resolveCharacterChooseOneSkillCheckOutcome(request);
+    const chooseTwenty = resolveCharacterChooseTwentySkillCheckOutcome(request);
+
+    expect(routine).toMatchObject({
+      kind: "resolved",
+      result: { skill: { mode: "routine", check: { request: { d20: 10 } } } },
+    });
+    expect(chooseOne).toMatchObject({
+      kind: "resolved",
+      result: {
+        skill: { mode: "choose-one", check: { request: { d20: 1 } } },
+      },
+    });
+    expect(chooseTwenty).toMatchObject({
+      kind: "resolved",
+      result: {
+        skill: { mode: "choose-twenty", check: { request: { d20: 20 } } },
+      },
+    });
   });
 });

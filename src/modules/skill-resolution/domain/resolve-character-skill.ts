@@ -9,6 +9,7 @@ import {
   getWeakenedTraitPoints,
 } from "../../session-state";
 import type {
+  CharacterSkillCheckAutomaticFailure,
   CharacterSkillCheckRequest,
   CharacterSkillCheckOutcome,
   CharacterSkillCheckResolution,
@@ -53,6 +54,37 @@ function getSkill(skills: readonly Skill[], skillId: string): Skill {
   const skill = skills.find((candidate) => candidate.id === skillId);
   if (!skill) throw new Error(`skill not found: ${skillId}`);
   return skill;
+}
+
+type CharacterSkillCheckAutomaticFailureDetails = Pick<
+  CharacterSkillCheckAutomaticFailure,
+  "requiredAbilityId" | "outcome" | "explanation"
+>;
+
+export function getCharacterSkillCheckAutomaticFailureDetails(
+  request: CharacterSkillCheckRequest,
+): CharacterSkillCheckAutomaticFailureDetails | undefined {
+  const skill = getSkill(request.skills, request.skillId);
+  const requiredAbilityId = getAbilityIdFromTraitId(skill.attribute);
+
+  if (
+    requiredAbilityId === undefined ||
+    request.session === undefined ||
+    request.participantId === undefined ||
+    getSessionCheckRestriction(
+      request.session,
+      request.participantId,
+      requiredAbilityId,
+    ) !== "automatic-failure"
+  ) {
+    return undefined;
+  }
+
+  return {
+    requiredAbilityId,
+    outcome: "failure",
+    explanation: `falha automática: habilidade requerida ${requiredAbilityId} está ausente`,
+  };
 }
 
 function getAttribute(
@@ -145,26 +177,16 @@ export function resolveCharacterSkillCheckOutcome(
   rollD20?: D20Roller,
 ): CharacterSkillCheckOutcome {
   const skillRequest = buildCharacterSkillCheckRequest(request);
-  const skill = getSkill(request.skills, request.skillId);
-  const requiredAbilityId = getAbilityIdFromTraitId(skill.attribute);
+  const automaticFailure = getCharacterSkillCheckAutomaticFailureDetails(
+    request,
+  );
 
-  if (
-    requiredAbilityId !== undefined &&
-    request.session !== undefined &&
-    request.participantId !== undefined &&
-    getSessionCheckRestriction(
-      request.session,
-      request.participantId,
-      requiredAbilityId,
-    ) === "automatic-failure"
-  ) {
+  if (automaticFailure !== undefined) {
     return {
       kind: "automatic-failure",
       request,
       skill: skillRequest,
-      requiredAbilityId,
-      outcome: "failure",
-      explanation: `falha automática: habilidade requerida ${requiredAbilityId} está ausente`,
+      ...automaticFailure,
     };
   }
 

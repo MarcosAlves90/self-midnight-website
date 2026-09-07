@@ -5,18 +5,22 @@ import {
   resolveChooseOneSkillCheck,
   resolveChooseTwentySkillCheck,
   resolveCharacterChooseOneSkillCheck,
+  resolveCharacterChooseOneSkillCheckOutcome,
   resolveCharacterChooseTwentySkillCheck,
+  resolveCharacterChooseTwentySkillCheckOutcome,
   resolveCharacterComparativeSkillCheck,
   resolveCharacterSkillCheck,
   resolveCharacterSkillCheckOutcome,
   resolveCharacterSkillMasteryCheck,
   resolveCharacterRoutineSkillCheck,
+  resolveCharacterRoutineSkillCheckOutcome,
   resolveCharacterTeamworkCheck,
   resolveOpposedCharacterSkillCheck,
   resolveRoutineSkillCheck,
   resolveSkillMasteryCheck,
   resolveSkillCheck,
 } from ".";
+import { applySessionEvent, createSessionState } from "../session-state";
 import type {
   CharacterSkillCheckRequest,
   CharacterSkillMasteryCheckRequest,
@@ -106,6 +110,48 @@ describe("skill-resolution public API", () => {
 
     expect(resolveRoutineSkillCheck(request).mode).toBe("routine");
     expect(resolveRoutineSkillCheck(request).check.request.d20).toBe(10);
+  });
+
+  it("exports fixed character skill outcome adapters", () => {
+    const request: CharacterSkillCheckRequest = {
+      skillId: "INVESTIGACAO",
+      skills: [
+        {
+          id: "INVESTIGACAO",
+          name: "Investigação",
+          attribute: "INT",
+          value: 4,
+        },
+      ],
+      attributes: [
+        {
+          id: "INT",
+          name: "Intelecto",
+          abbreviation: "INT",
+          color: "blue",
+          value: 3,
+          type: "attribute",
+        },
+      ],
+      target: { label: "CD", value: 15, kind: "cd" },
+      session: applySessionEvent(createSessionState(), {
+        type: "register-participant",
+        participantId: "hero-1",
+        kind: "character",
+        absentAbilities: ["INT"],
+      }).state,
+      participantId: "hero-1",
+    };
+
+    expect(resolveCharacterRoutineSkillCheckOutcome(request).kind).toBe(
+      "automatic-failure",
+    );
+    expect(resolveCharacterChooseOneSkillCheckOutcome(request).kind).toBe(
+      "automatic-failure",
+    );
+    expect(resolveCharacterChooseTwentySkillCheckOutcome(request).kind).toBe(
+      "automatic-failure",
+    );
   });
 
   it("exports the character opposed adapter from the module boundary", () => {
