@@ -100,6 +100,31 @@ describe("homing multi-target affliction schedule", () => {
     );
   });
 
+  it("preserves an explicit action group and rejects an empty one", () => {
+    const schedule = createHomingMultiTargetAfflictionSchedule(
+      request(),
+      "bob",
+      "action-1",
+      "occurrence-1",
+      "group-1",
+    );
+
+    expect(schedule).toMatchObject({
+      id: "action-1",
+      occurrenceId: "occurrence-1",
+      groupId: "group-1",
+    });
+    expect(() =>
+      createHomingMultiTargetAfflictionSchedule(
+        request(),
+        "bob",
+        undefined,
+        undefined,
+        " ",
+      ),
+    ).toThrow("group id must not be empty");
+  });
+
   it("replaces an occurrence and consumes only its exact due turn", () => {
     const first = createHomingMultiTargetAfflictionSchedule(request(), "bob");
     const replacement = createHomingMultiTargetAfflictionSchedule(

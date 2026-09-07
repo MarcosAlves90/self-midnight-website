@@ -2400,6 +2400,75 @@ describe("advanceEncounterTurn", () => {
     expect(result.homingMultiTargetDamageSchedule.pending).toHaveLength(2);
   });
 
+  it("keeps budgets independent for explicit Homing action groups", () => {
+    const baseRequest = homingMultiTargetDamageRequestWithTwoAttempts();
+    const request = {
+      ...baseRequest,
+      uses: [
+        ...baseRequest.uses,
+        {
+          use: {
+            ...baseRequest.uses[0].use,
+            use: {
+              ...baseRequest.uses[0].use.use,
+              targetId: "cara",
+            },
+          },
+        },
+      ],
+    };
+
+    const result = advanceEncounterTurn(
+      createStartedEncounterWithSecondTarget(),
+      createSessionWithSecondTarget(),
+      {
+        homingMultiTargetDamageSchedules: [
+          createHomingMultiTargetDamageSchedule(
+            request,
+            "alice",
+            "action-a-alice",
+            "occurrence-a-alice",
+            "group-a",
+          ),
+          createHomingMultiTargetDamageSchedule(
+            request,
+            "cara",
+            "action-a-cara",
+            "occurrence-a-cara",
+            "group-a",
+          ),
+          createHomingMultiTargetDamageSchedule(
+            request,
+            "alice",
+            "action-b-alice",
+            "occurrence-b-alice",
+            "group-b",
+          ),
+          createHomingMultiTargetDamageSchedule(
+            request,
+            "cara",
+            "action-b-cara",
+            "occurrence-b-cara",
+            "group-b",
+          ),
+        ],
+        rollHomingMultiTargetDamageResistance: () => 1,
+      },
+    );
+
+    expect(result.homingMultiTargetDamageResistances).toHaveLength(2);
+    expect(
+      result.homingMultiTargetDamageSchedule.pending.map(
+        ({ targetId, groupId }) => ({ targetId, groupId }),
+      ),
+    ).toEqual([
+      { targetId: "alice", groupId: "group-a" },
+      { targetId: "cara", groupId: "group-a" },
+      { targetId: "alice", groupId: "group-b" },
+      { targetId: "cara", groupId: "group-b" },
+    ]);
+  });
+
   it("shares the Homing budget for two persisted Weaken targets", () => {
     const baseRequest = homingMultiTargetWeakenRequestWithTwoAttempts();
     const request = {

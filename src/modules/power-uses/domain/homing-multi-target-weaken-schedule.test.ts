@@ -92,6 +92,31 @@ describe("homing multi-target weaken schedule", () => {
     });
   });
 
+  it("preserves an explicit action group and rejects an empty one", () => {
+    const schedule = createHomingMultiTargetWeakenSchedule(
+      request(),
+      "bob",
+      "action-1",
+      "occurrence-1",
+      "group-1",
+    );
+
+    expect(schedule).toMatchObject({
+      id: "action-1",
+      occurrenceId: "occurrence-1",
+      groupId: "group-1",
+    });
+    expect(() =>
+      createHomingMultiTargetWeakenSchedule(
+        request(),
+        "bob",
+        undefined,
+        undefined,
+        " ",
+      ),
+    ).toThrow("group id must not be empty");
+  });
+
   it("replaces an occurrence and consumes only its exact due turn", () => {
     const first = createHomingMultiTargetWeakenSchedule(request(), "bob");
     const replacement = createHomingMultiTargetWeakenSchedule(

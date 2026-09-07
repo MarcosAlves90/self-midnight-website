@@ -11,6 +11,7 @@ import {
 export interface HomingMultiTargetWeakenSchedule {
   id: string;
   occurrenceId?: string;
+  groupId?: string;
   request: PowerHomingMultiTargetWeakenRequest;
   targetId: string;
   dueTurnKey: string;
@@ -97,6 +98,12 @@ export function validateHomingMultiTargetWeakenSchedule(
       "homing multi-target weaken schedule occurrence id must not be empty",
     );
   }
+  if (Object.prototype.hasOwnProperty.call(schedule, "groupId")) {
+    assertNonEmpty(
+      schedule.groupId,
+      "homing multi-target weaken schedule group id must not be empty",
+    );
+  }
   validatePowerHomingMultiTargetWeakenRequest(schedule.request);
   assertNonEmpty(
     schedule.targetId,
@@ -128,6 +135,7 @@ export function createHomingMultiTargetWeakenSchedule(
   targetId: string,
   id?: string,
   occurrenceId?: string,
+  groupId?: string,
 ): HomingMultiTargetWeakenSchedule {
   const scheduleId = id ?? getDefaultId(request, targetId);
   const schedule: HomingMultiTargetWeakenSchedule = {
@@ -137,6 +145,9 @@ export function createHomingMultiTargetWeakenSchedule(
     targetId,
     dueTurnKey: request.nextTurnKey,
   };
+  if (groupId !== undefined) {
+    schedule.groupId = groupId;
+  }
   validateHomingMultiTargetWeakenSchedule(schedule);
   return schedule;
 }

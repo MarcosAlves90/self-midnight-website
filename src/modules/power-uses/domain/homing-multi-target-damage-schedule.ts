@@ -11,6 +11,7 @@ import {
 export interface HomingMultiTargetDamageSchedule {
   id: string;
   occurrenceId?: string;
+  groupId?: string;
   request: PowerHomingMultiTargetDamageResistanceRequest;
   targetId: string;
   dueTurnKey: string;
@@ -97,6 +98,12 @@ export function validateHomingMultiTargetDamageSchedule(
       "homing multi-target damage schedule occurrence id must not be empty",
     );
   }
+  if (Object.prototype.hasOwnProperty.call(schedule, "groupId")) {
+    assertNonEmpty(
+      schedule.groupId,
+      "homing multi-target damage schedule group id must not be empty",
+    );
+  }
   validatePowerHomingMultiTargetDamageResistanceRequest(schedule.request);
   assertNonEmpty(
     schedule.targetId,
@@ -128,6 +135,7 @@ export function createHomingMultiTargetDamageSchedule(
   targetId: string,
   id?: string,
   occurrenceId?: string,
+  groupId?: string,
 ): HomingMultiTargetDamageSchedule {
   const scheduleId = id ?? getDefaultId(request, targetId);
   const schedule: HomingMultiTargetDamageSchedule = {
@@ -137,6 +145,9 @@ export function createHomingMultiTargetDamageSchedule(
     targetId,
     dueTurnKey: request.nextTurnKey,
   };
+  if (groupId !== undefined) {
+    schedule.groupId = groupId;
+  }
   validateHomingMultiTargetDamageSchedule(schedule);
   return schedule;
 }

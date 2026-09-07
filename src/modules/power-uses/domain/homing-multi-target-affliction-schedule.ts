@@ -11,6 +11,7 @@ import {
 export interface HomingMultiTargetAfflictionSchedule {
   id: string;
   occurrenceId?: string;
+  groupId?: string;
   request: PowerHomingMultiTargetAfflictionRequest;
   targetId: string;
   dueTurnKey: string;
@@ -99,6 +100,12 @@ export function validateHomingMultiTargetAfflictionSchedule(
       "homing multi-target affliction schedule occurrence id must not be empty",
     );
   }
+  if (Object.prototype.hasOwnProperty.call(schedule, "groupId")) {
+    assertNonEmpty(
+      schedule.groupId,
+      "homing multi-target affliction schedule group id must not be empty",
+    );
+  }
   validatePowerHomingMultiTargetAfflictionRequest(schedule.request);
   assertNonEmpty(
     schedule.targetId,
@@ -130,6 +137,7 @@ export function createHomingMultiTargetAfflictionSchedule(
   targetId: string,
   id?: string,
   occurrenceId?: string,
+  groupId?: string,
 ): HomingMultiTargetAfflictionSchedule {
   const scheduleId = id ?? getDefaultId(request, targetId);
   const schedule: HomingMultiTargetAfflictionSchedule = {
@@ -139,6 +147,9 @@ export function createHomingMultiTargetAfflictionSchedule(
     targetId,
     dueTurnKey: request.nextTurnKey,
   };
+  if (groupId !== undefined) {
+    schedule.groupId = groupId;
+  }
   validateHomingMultiTargetAfflictionSchedule(schedule);
   return schedule;
 }
