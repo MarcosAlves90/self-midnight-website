@@ -42,6 +42,7 @@ const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
   "edit-scene",
   "negate-effect",
   "recovery",
+  "equipment-on-hand",
 ];
 
 const EXTRA_EFFORT_BENEFITS: readonly ExtraEffortBenefit[] = [
@@ -574,6 +575,36 @@ function getTemporaryModifiers(
     : undefined;
 }
 
+function getOnHandAssetIds(
+  participant: ParticipantSessionState,
+): readonly string[] | undefined {
+  if (
+    !Object.prototype.hasOwnProperty.call(participant, "onHandAssetIds") &&
+    "onHandAssetIds" in participant
+  ) {
+    throw new Error("on-hand asset fields must be own properties");
+  }
+  return Object.prototype.hasOwnProperty.call(participant, "onHandAssetIds")
+    ? participant.onHandAssetIds
+    : undefined;
+}
+
+function cloneOnHandAssetIds(
+  assetIds: readonly string[] | undefined,
+): string[] | undefined {
+  if (assetIds === undefined) return undefined;
+  if (!Array.isArray(assetIds)) {
+    throw new Error("on-hand asset ids must be a list");
+  }
+  for (const assetId of assetIds) {
+    assertNonEmpty(assetId, "on-hand asset id must not be empty");
+  }
+  if (new Set(assetIds).size !== assetIds.length) {
+    throw new Error("on-hand asset ids must not contain duplicates");
+  }
+  return [...assetIds];
+}
+
 function getWeakenedTraits(
   participant: ParticipantSessionState,
 ): readonly WeakenedTrait[] | undefined {
@@ -850,6 +881,7 @@ function cloneParticipant(
   const temporaryModifiers = cloneTemporaryModifiers(
     getTemporaryModifiers(participant),
   );
+  const onHandAssetIds = cloneOnHandAssetIds(getOnHandAssetIds(participant));
   const weakenedTraits = cloneWeakenedTraits(getWeakenedTraits(participant));
   const baseAbilityRanks = cloneBaseAbilityRankSnapshot(
     participant.baseAbilityRanks,
@@ -862,6 +894,7 @@ function cloneParticipant(
     heroPoints,
     extraEffort,
     temporaryModifiers,
+    ...(onHandAssetIds === undefined ? {} : { onHandAssetIds }),
     ...(baseAbilityRanks === undefined ? {} : { baseAbilityRanks }),
     ...(absentAbilities === undefined ? {} : { absentAbilities }),
     ...(weakenedTraits === undefined ? {} : { weakenedTraits }),
@@ -1022,6 +1055,9 @@ export function endSessionScene(state: SessionState): SessionState {
       nextParticipant.temporaryModifiers,
       "scene",
     );
+    if (getOnHandAssetIds(nextParticipant) !== undefined) {
+      nextParticipant.onHandAssetIds = [];
+    }
     participants[participantId] = nextParticipant;
   }
 
@@ -1284,6 +1320,27 @@ export function applySessionEvent(
         throw new Error("hero points balance is empty");
       }
       nextParticipant.heroPoints -= 1;
+      return {
+        state: withParticipant(state, event.participantId, nextParticipant),
+        changed: true,
+      };
+    }
+
+    case "grant-equipment-on-hand": {
+      assertNonEmpty(event.participantId, "participant id must not be empty");
+      assertNonEmpty(event.assetId, "asset id must not be empty");
+      const participant = hasOwnParticipant(state, event.participantId)
+        ? state.participants[event.participantId]
+        : undefined;
+      if (participant === undefined) {
+        throw new Error("participant must exist");
+      }
+      const currentAssetIds = getOnHandAssetIds(participant) ?? [];
+      if (currentAssetIds.includes(event.assetId)) {
+        throw new Error("equipment is already on-hand");
+      }
+      const nextParticipant = cloneParticipant(participant);
+      nextParticipant.onHandAssetIds = [...currentAssetIds, event.assetId];
       return {
         state: withParticipant(state, event.participantId, nextParticipant),
         changed: true,

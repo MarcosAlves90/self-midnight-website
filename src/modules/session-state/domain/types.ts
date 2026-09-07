@@ -38,6 +38,7 @@ export interface ParticipantSessionState {
   damage: number;
   fatigue: number;
   heroPoints: number;
+  onHandAssetIds?: readonly string[];
   extraEffort: ExtraEffortState;
   temporaryModifiers: readonly TemporaryModifier[];
   weakenedTraits?: readonly WeakenedTrait[];
@@ -48,7 +49,8 @@ export type HeroPointPurpose =
   | "inspiration"
   | "edit-scene"
   | "negate-effect"
-  | "recovery";
+  | "recovery"
+  | "equipment-on-hand";
 
 export type ExtraEffortBenefit =
   | "action"
@@ -151,6 +153,11 @@ export type SessionEvent =
       type: "spend-hero-point";
       participantId: string;
       purpose: HeroPointPurpose;
+    }
+  | {
+      type: "grant-equipment-on-hand";
+      participantId: string;
+      assetId: string;
     }
   | {
       type: "use-extra-effort";
