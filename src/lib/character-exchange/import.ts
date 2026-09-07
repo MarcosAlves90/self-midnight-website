@@ -1,4 +1,5 @@
 import type { IdentityData } from "@/lib/types/character";
+import type { CharacterAsset } from "@/modules/character-assets";
 import type { Power } from "@/modules/powers/domain/types";
 
 export type ImportedPowerIdKind =
@@ -8,6 +9,7 @@ export type ImportedPowerIdKind =
   | "modifier-instance";
 
 export type ImportedPowerIdFactory = (kind: ImportedPowerIdKind) => string;
+export type ImportedPowerIdMap = Map<string, string>;
 
 export function sanitizeImportedIdentity(identity: IdentityData): IdentityData {
   return {
@@ -45,12 +47,35 @@ export function sanitizeImportedIdentity(identity: IdentityData): IdentityData {
 export function remapImportedPowers(
   powers: Power[],
   createId: ImportedPowerIdFactory,
+  powerIdMap: ImportedPowerIdMap = new Map(),
 ): Power[] {
-  return powers.map((power) => remapPower(power, createId));
+  return powers.map((power) => remapPower(power, createId, powerIdMap));
 }
 
-function remapPower(power: Power, createId: ImportedPowerIdFactory): Power {
+export function remapImportedAssets(
+  assets: CharacterAsset[] | undefined,
+  powerIdMap: ImportedPowerIdMap,
+): CharacterAsset[] | undefined {
+  if (assets === undefined) return undefined;
+  return structuredClone(assets).map((asset) => ({
+    ...asset,
+    ...(asset.linkedPowerIds === undefined
+      ? {}
+      : {
+          linkedPowerIds: asset.linkedPowerIds.map(
+            (powerId) => powerIdMap.get(powerId) ?? powerId,
+          ),
+        }),
+  }));
+}
+
+function remapPower(
+  power: Power,
+  createId: ImportedPowerIdFactory,
+  powerIdMap: ImportedPowerIdMap,
+): Power {
   const { image: _image, ...portablePower } = structuredClone(power);
+  const originalPowerId = portablePower.id;
   const effectIds = new Map(
     portablePower.effects.map((effect) => [effect.id, createId("effect")]),
   );
@@ -82,7 +107,7 @@ function remapPower(power: Power, createId: ImportedPowerIdFactory): Power {
     };
   });
 
-  return {
+  const remappedPower = {
     ...portablePower,
     id: createId("power"),
     effects,
@@ -103,8 +128,10 @@ function remapPower(power: Power, createId: ImportedPowerIdFactory): Power {
       ? {}
       : {
           alternatives: portablePower.alternatives.map((alternative) =>
-            remapPower(alternative, createId),
+            remapPower(alternative, createId, powerIdMap),
           ),
         }),
   };
+  powerIdMap.set(originalPowerId, remappedPower.id);
+  return remappedPower;
 }

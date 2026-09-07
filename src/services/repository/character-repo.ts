@@ -34,6 +34,7 @@ import type {
   CharacterImportResult,
 } from "@/lib/character-exchange";
 import {
+  remapImportedAssets,
   remapImportedPowers,
   sanitizeImportedIdentity,
 } from "@/lib/character-exchange";
@@ -44,8 +45,22 @@ const USERS_COLLECTION = "users";
 const CHARACTERS_SUBCOLLECTION = "characters";
 const FOLDERS_SUBCOLLECTION = "folders";
 const IMPORT_RESERVED_KEYS = new Set([
-  "id", "userId", "createdAt", "updatedAt", "version", "adminHidden", "folderId",
-  "identity", "attributes", "skills", "powers", "advantages", "status", "defenses", "customDescriptors",
+  "id",
+  "userId",
+  "createdAt",
+  "updatedAt",
+  "version",
+  "adminHidden",
+  "folderId",
+  "identity",
+  "attributes",
+  "skills",
+  "powers",
+  "advantages",
+  "assets",
+  "status",
+  "defenses",
+  "customDescriptors",
 ]);
 
 function createImportId(prefix: string): string {
@@ -501,6 +516,14 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     const unknownFields = Object.fromEntries(
       Object.entries(source).filter(([key]) => !IMPORT_RESERVED_KEYS.has(key)),
     );
+    const powerIdMap = new Map<string, string>();
+    const powers = options.importMode
+      ? remapImportedPowers(data.powers ?? [], createImportId, powerIdMap)
+      : (data.powers ?? []);
+    const assets = options.importMode
+      ? remapImportedAssets(data.assets, powerIdMap)
+      : data.assets;
+
     return {
       ...unknownFields,
       id,
@@ -514,10 +537,9 @@ export class FirebaseCharacterRepository implements CharacterRepository {
         (data.attributes as Attribute[]) ?? INITIAL_ATTRIBUTES,
       ),
       skills: serializeSkills((data.skills as Skill[]) ?? INITIAL_SKILLS),
-      powers: options.importMode
-        ? remapImportedPowers(data.powers ?? [], createImportId)
-        : (data.powers ?? []),
+      powers,
       advantages: structuredClone(data.advantages ?? []),
+      ...(assets === undefined ? {} : { assets: structuredClone(assets) }),
       status: data.status ?? { powerLevel: 10, extraPoints: 0 },
       defenses: data.defenses ?? {
         aparar: 0,

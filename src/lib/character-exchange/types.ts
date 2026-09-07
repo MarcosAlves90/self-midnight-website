@@ -1,9 +1,7 @@
-import type {
-  CharacterData,
-  IdentityData,
-} from "@/lib/types/character";
+import type { CharacterData, IdentityData } from "@/lib/types/character";
 import type { Power } from "@/modules/powers/domain/types";
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
+import type { CharacterAsset } from "@/modules/character-assets";
 import {
   CHARACTER_PACK_FORMAT,
   CURRENT_CHARACTER_PACK_VERSION,
@@ -12,7 +10,8 @@ import {
 export type CharacterImportFields = Omit<
   CharacterData,
   "userId" | "createdAt" | "updatedAt" | "version" | "adminHidden" | "folderId"
-> & Record<string, unknown>;
+> &
+  Record<string, unknown>;
 
 export interface PortableFolder {
   key: string;
@@ -38,6 +37,7 @@ export interface PortableCharacter {
   skills: PortableSkill[];
   powers: Power[];
   advantages: AdvantageInstance[];
+  assets?: CharacterAsset[];
   status: Record<string, unknown>;
   defenses?: Record<string, number>;
   customDescriptors: string[];
@@ -58,7 +58,18 @@ export interface CharacterPackAiGuide {
   workflow: string[];
   rules: string[];
   fieldReference: Record<string, CharacterPackGuideEntry>;
-  advantageCatalog: Record<string, { id: string; name: string; category: string; ranked: boolean; maxRanks?: number; costPerRank: 1; summary: string }>;
+  advantageCatalog: Record<
+    string,
+    {
+      id: string;
+      name: string;
+      category: string;
+      ranked: boolean;
+      maxRanks?: number;
+      costPerRank: 1;
+      summary: string;
+    }
+  >;
   examples: Record<string, string>;
 }
 

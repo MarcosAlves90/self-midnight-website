@@ -10,6 +10,7 @@ import type {
   CharacterImportResult,
 } from "@/lib/character-exchange";
 import {
+  remapImportedAssets,
   remapImportedPowers,
   sanitizeImportedIdentity,
 } from "@/lib/character-exchange";
@@ -308,6 +309,13 @@ export class LocalCharacterRepository implements CharacterRepository {
       if (character.folderKey && !folderId) {
         throw new Error("Invalid import plan character folder");
       }
+      const powerIdMap = new Map<string, string>();
+      const powers = remapImportedPowers(
+        character.data.powers ?? [],
+        createId,
+        powerIdMap,
+      );
+      const assets = remapImportedAssets(character.data.assets, powerIdMap);
       return {
         ...hydrateCharacterEconomy(clone(character.data)),
         id: createId("character"),
@@ -319,7 +327,8 @@ export class LocalCharacterRepository implements CharacterRepository {
         identity: sanitizeImportedIdentity(
           normalizeIdentity(clone(character.data.identity)),
         ),
-        powers: remapImportedPowers(character.data.powers ?? [], createId),
+        powers,
+        ...(assets === undefined ? {} : { assets }),
         folderId,
       } as CharacterDocument;
     });

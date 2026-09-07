@@ -36,7 +36,9 @@ export function selectExportFolders(
 
   if (!includeAllFolders) {
     for (const character of characters) {
-      let folder = character.folderId ? foldersById.get(character.folderId) : undefined;
+      let folder = character.folderId
+        ? foldersById.get(character.folderId)
+        : undefined;
 
       while (folder && !requiredIds.has(folder.id)) {
         requiredIds.add(folder.id);
@@ -86,11 +88,15 @@ export function exportCharacterPack(
   return {
     format: CHARACTER_PACK_FORMAT,
     version: CURRENT_CHARACTER_PACK_VERSION,
-    folders: selectedFolders.map((folder): PortableFolder => ({
-      key: folderKeys.get(folder.id)!,
-      name: folder.name,
-      parentKey: folder.parentId ? folderKeys.get(folder.parentId) ?? null : null,
-    })),
+    folders: selectedFolders.map(
+      (folder): PortableFolder => ({
+        key: folderKeys.get(folder.id)!,
+        name: folder.name,
+        parentKey: folder.parentId
+          ? (folderKeys.get(folder.parentId) ?? null)
+          : null,
+      }),
+    ),
     characters: selection.characters.map((character) =>
       exportCharacter(character, folderKeys, counters),
     ),
@@ -103,6 +109,10 @@ function exportCharacter(
   counters: PowerCounters,
 ): PortableCharacter {
   const identity = character.identity;
+  const powerIdMap = new Map<string, string>();
+  const powers = character.powers.map((power) =>
+    rekeyPower(power, counters, powerIdMap),
+  );
 
   return {
     ...(character.folderId && folderKeys.has(character.folderId)
@@ -110,16 +120,17 @@ function exportCharacter(
       : {}),
     identity: {
       ...identity,
-      complications: identity.complications.map(({ id: _complicationId, ...complication }) => complication),
+      complications: identity.complications.map(
+        ({ id: _complicationId, ...complication }) => complication,
+      ),
     },
     attributes: Object.fromEntries(
       character.attributes
         .filter((attribute) => attribute.value !== 0)
         .map((attribute) => [attribute.abbreviation, attribute.value]),
     ),
-    skills: character.skills
-      .filter(hasPortableSkillData)
-      .map((skill): PortableSkill => ({
+    skills: character.skills.filter(hasPortableSkillData).map(
+      (skill): PortableSkill => ({
         id: skill.id,
         value: skill.value ?? 0,
         others: skill.others ?? 0,
@@ -127,9 +138,24 @@ function exportCharacter(
         ...(skill.specialization === undefined
           ? {}
           : { specialization: skill.specialization }),
-      })),
-    powers: character.powers.map((power) => rekeyPower(power, counters)),
+      }),
+    ),
+    powers,
     advantages: structuredClone(character.advantages ?? []),
+    ...(character.assets === undefined
+      ? {}
+      : {
+          assets: structuredClone(character.assets).map((asset) => ({
+            ...asset,
+            ...(asset.linkedPowerIds === undefined
+              ? {}
+              : {
+                  linkedPowerIds: asset.linkedPowerIds.map(
+                    (powerId) => powerIdMap.get(powerId) ?? powerId,
+                  ),
+                }),
+          })),
+        }),
     status: { ...character.status },
     ...(character.defenses ? { defenses: { ...character.defenses } } : {}),
     customDescriptors: [...character.customDescriptors],
@@ -137,15 +163,25 @@ function exportCharacter(
 }
 
 function hasPortableSkillData(skill: Skill): boolean {
-  return (skill.value ?? 0) !== 0 || (skill.others ?? 0) !== 0 || skill.specialization !== undefined;
+  return (
+    (skill.value ?? 0) !== 0 ||
+    (skill.others ?? 0) !== 0 ||
+    skill.specialization !== undefined
+  );
 }
 
-function rekeyPower(power: Power, counters: PowerCounters): Power {
+function rekeyPower(
+  power: Power,
+  counters: PowerCounters,
+  powerIdMap: Map<string, string>,
+): Power {
   const clonedPower = structuredClone(power);
+  const originalPowerId = clonedPower.id;
   const effectKeys = new Map<string, string>();
 
   delete clonedPower.image;
   clonedPower.id = `power-${++counters.power}`;
+  powerIdMap.set(originalPowerId, clonedPower.id);
   clonedPower.effects = clonedPower.effects.map((effect) => {
     const key = `effect-${++counters.effect}`;
     effectKeys.set(effect.id, key);
@@ -186,7 +222,7 @@ function rekeyPower(power: Power, counters: PowerCounters): Power {
     );
   }
   clonedPower.alternatives = clonedPower.alternatives?.map((alternative) =>
-    rekeyPower(alternative, counters),
+    rekeyPower(alternative, counters, powerIdMap),
   );
 
   return clonedPower;

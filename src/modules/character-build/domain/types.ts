@@ -1,4 +1,5 @@
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
+import type { CharacterAsset } from "@/modules/character-assets";
 import type { Power } from "@/modules/powers/domain/types";
 
 export interface CharacterBudgetInput {
@@ -19,6 +20,7 @@ export interface CharacterBudgetInput {
   }>;
   advantages: AdvantageInstance[];
   powers: Power[];
+  assets?: CharacterAsset[];
 }
 
 export interface PowerPointBreakdown {

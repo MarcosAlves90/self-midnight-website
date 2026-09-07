@@ -3,6 +3,11 @@ import {
   validateAdvantageDefinition,
 } from "@/modules/advantages";
 import {
+  calculateEquipmentPointBreakdown,
+  getCharacterAssetValidationViolations,
+  type EquipmentPointBreakdown,
+} from "@/modules/character-assets";
+import {
   getPowerLimitEvaluations,
   getPowerReactionActionViolations,
   getPowerReactionTriggerViolations,
@@ -22,6 +27,7 @@ export interface RuleViolation {
 
 export interface CharacterBuildReport {
   budget: PowerPointBreakdown;
+  equipmentBudget: EquipmentPointBreakdown;
   violations: RuleViolation[];
 }
 
@@ -47,6 +53,7 @@ const normalizeInput = (input: CharacterBudgetInput): CharacterBudgetInput => {
     skills: Array.isArray(partial.skills) ? partial.skills : [],
     advantages: Array.isArray(partial.advantages) ? partial.advantages : [],
     powers: Array.isArray(partial.powers) ? partial.powers : [],
+    assets: Array.isArray(partial.assets) ? partial.assets : [],
   };
 };
 
@@ -327,10 +334,38 @@ export function validateCharacterBuild(
 ): CharacterBuildReport {
   const normalized = normalizeInput(input);
   const budget = calculatePowerPointBreakdown(normalized);
+  const equipmentBudget = calculateEquipmentPointBreakdown(
+    normalized.advantages,
+    normalized.assets,
+  );
   const powerViolations = validatePowerLimits(normalized);
+  const assetViolations = getCharacterAssetValidationViolations(
+    normalized.assets,
+    new Set(normalized.powers.map((power) => power.id)),
+  );
+  const assetRuleViolations: RuleViolation[] = assetViolations.map(
+    (violation) => ({
+      code: violation.code,
+      path: violation.path,
+      severity: violation.severity,
+      message: violation.message,
+    }),
+  );
+  if (equipmentBudget.remaining < 0) {
+    assetRuleViolations.unshift({
+      code: "asset.equipment-budget.exceeded",
+      path: "assets.equipmentBudget.remaining",
+      severity: "error",
+      message:
+        "Equipamentos excedem os pontos concedidos pela vantagem Equipamento.",
+      actual: equipmentBudget.remaining,
+      limit: 0,
+    });
+  }
 
   return {
     budget,
+    equipmentBudget,
     violations: [
       ...validateBudget(budget),
       ...validateAdvantages(normalized),
@@ -340,6 +375,7 @@ export function validateCharacterBuild(
       ...powerViolations.configurations,
       ...validateIncompleteInput(input),
       ...powerViolations.notEvaluable,
+      ...assetRuleViolations,
     ],
   };
 }

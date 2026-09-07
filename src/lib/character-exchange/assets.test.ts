@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+
+import { exportCharacterPack } from "./export";
+import { remapImportedAssets, remapImportedPowers } from "./import";
+import { parseCharacterPack } from "./parse";
+import type { CharacterDocument } from "@/lib/types/character";
+import type { Power } from "@/modules/powers/domain/types";
+
+const power: Power = {
+  id: "power-source",
+  name: "Armadura de força",
+  effects: [],
+  rank: 4,
+  descriptors: ["tecnologia"],
+  modifiers: [],
+};
+
+const character: CharacterDocument = {
+  id: "character-1",
+  userId: "user-1",
+  createdAt: new Date("2026-01-01T00:00:00.000Z"),
+  updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+  version: 1,
+  identity: {
+    name: "Aline",
+    heroName: "Sentinela",
+    alternateIdentity: "",
+    gender: "",
+    age: "",
+    height: "",
+    weight: "",
+    eyes: "",
+    hair: "",
+    groupAffiliation: "",
+    baseOfOperations: "",
+    powerOrigin: "",
+    motivation: "",
+    placeOfBirth: "",
+    occupation: "",
+    favoriteColor: "",
+    history: "",
+    complications: [],
+  },
+  attributes: [],
+  skills: [],
+  powers: [power],
+  advantages: [
+    { id: "equipment-advantage", advantageId: "equipamento", ranks: 2 },
+  ],
+  status: { powerLevel: 10, extraPoints: 0 },
+  customDescriptors: [],
+  assets: [
+    {
+      id: "device-source",
+      name: "Exotraje",
+      kind: "device",
+      pointCost: 4,
+      linkedPowerIds: ["power-source"],
+    },
+    {
+      id: "equipment-source",
+      name: "Kit médico",
+      kind: "equipment",
+      pointCost: 3,
+    },
+  ],
+};
+
+describe("character asset exchange", () => {
+  it("exports assets and remaps device power links to portable power ids", () => {
+    const pack = exportCharacterPack({ characters: [character], folders: [] });
+
+    expect(pack.characters[0].assets).toEqual([
+      expect.objectContaining({
+        id: "device-source",
+        linkedPowerIds: ["power-1"],
+      }),
+      expect.objectContaining({ id: "equipment-source" }),
+    ]);
+  });
+
+  it("accepts a legacy pack without assets and preserves assets in a round trip", () => {
+    const exported = exportCharacterPack({
+      characters: [character],
+      folders: [],
+    });
+    const result = parseCharacterPack(JSON.stringify(exported));
+
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) throw new Error("expected asset pack to parse");
+    expect(result.plan.characters[0].data.assets).toEqual(
+      exported.characters[0].assets,
+    );
+
+    const legacy = structuredClone(exported);
+    delete legacy.characters[0].assets;
+    expect(parseCharacterPack(JSON.stringify(legacy))).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it("remaps device links after imported powers receive runtime ids", () => {
+    const sourceAssets = structuredClone(character.assets);
+    const powerIdMap = new Map<string, string>();
+    const importedPowers = remapImportedPowers(
+      [power],
+      (kind) => `${kind}-generated`,
+      powerIdMap,
+    );
+    const importedAssets = remapImportedAssets(character.assets, powerIdMap);
+
+    expect(importedPowers[0].id).toBe("power-generated");
+    expect(importedAssets?.[0].linkedPowerIds).toEqual(["power-generated"]);
+    expect(importedAssets?.[1].linkedPowerIds).toBeUndefined();
+    expect(character.assets).toEqual(sourceAssets);
+  });
+});
