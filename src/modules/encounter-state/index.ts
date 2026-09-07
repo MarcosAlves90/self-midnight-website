@@ -15,6 +15,7 @@ export {
 export {
   applyAuthorizedHomingLockBreak,
   createAuthorizedHomingLockBreakEvent,
+  createAuthorizedHomingLockBreakEventRecord,
 } from "./domain/homing-lock-break";
 export type { AuthorizedHomingLockBreakEvent } from "./domain/homing-lock-break";
 export {
@@ -31,6 +32,7 @@ export {
   appendEncounterEventRecord,
   classifyEncounterEventRecordWrite,
   createEncounterEventJournal,
+  createEncounterEventRecord,
   parseEncounterEventJournal,
   replayEncounterEventJournal,
   serializeEncounterEventJournal,
@@ -44,6 +46,10 @@ export {
   REACTION_TRIGGER_KINDS,
   TOUCHED_REACTION_TRIGGER_KIND,
 } from "./domain/reaction-trigger-catalog";
+export type {
+  EncounterEventRecord,
+  EncounterEventRecordMetadata,
+} from "./domain/encounter-event-journal";
 export type {
   ActionBudget,
   EncounterActionConversion,

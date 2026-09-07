@@ -3,11 +3,14 @@ import type { EncounterEvent, EncounterState } from "./types";
 
 export const ENCOUNTER_EVENT_JOURNAL_VERSION = 1 as const;
 
-export interface EncounterEventRecord {
+export interface EncounterEventRecordMetadata {
   eventId: string;
   revision: number;
   recordedAt: number;
   source: string;
+}
+
+export interface EncounterEventRecord extends EncounterEventRecordMetadata {
   event: EncounterEvent;
 }
 
@@ -165,6 +168,21 @@ function stableSerialize(value: unknown): string {
 
 function fingerprintRecord(record: EncounterEventRecord): string {
   return stableSerialize(record);
+}
+
+export function createEncounterEventRecord(
+  event: EncounterEvent,
+  metadata: EncounterEventRecordMetadata,
+): EncounterEventRecord {
+  const record = {
+    eventId: metadata.eventId,
+    revision: metadata.revision,
+    recordedAt: metadata.recordedAt,
+    source: metadata.source,
+    event: structuredClone(event),
+  };
+  validateRecord(record);
+  return record;
 }
 
 export function createEncounterEventJournal(

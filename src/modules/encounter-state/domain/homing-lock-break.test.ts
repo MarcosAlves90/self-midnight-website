@@ -2,8 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { applyEncounterEvent, createEncounterState } from "./encounter-state";
 import {
+  createEncounterEventJournal,
+  parseEncounterEventJournal,
+  serializeEncounterEventJournal,
+} from "./encounter-event-journal";
+import {
   applyAuthorizedHomingLockBreak,
   createAuthorizedHomingLockBreakEvent,
+  createAuthorizedHomingLockBreakEventRecord,
 } from "./homing-lock-break";
 
 const observation = {
@@ -50,6 +56,48 @@ describe("authorized Homing lock break command", () => {
       createAuthorizedHomingLockBreakEvent(observation, {
         authorizedObserverIds: ["other-gm"],
       }),
+    ).toThrow("homing lock break observer is not authorized");
+  });
+
+  it("composes the authorized event with journal metadata", () => {
+    const record = createAuthorizedHomingLockBreakEventRecord(
+      observation,
+      { authorizedObserverIds: ["gm-1"] },
+      {
+        eventId: "event-lock-break-1",
+        revision: 9,
+        recordedAt: 2_000,
+        source: "encounter-worker",
+      },
+    );
+
+    expect(record).toEqual({
+      eventId: "event-lock-break-1",
+      revision: 9,
+      recordedAt: 2_000,
+      source: "encounter-worker",
+      event: {
+        type: "break-homing-locks",
+        observation,
+      },
+    });
+
+    const journal = createEncounterEventJournal([record]);
+    const roundTripped = parseEncounterEventJournal(
+      serializeEncounterEventJournal(journal),
+    );
+    expect(roundTripped.records).toEqual([record]);
+    expect(() =>
+      createAuthorizedHomingLockBreakEventRecord(
+        observation,
+        { authorizedObserverIds: ["other-gm"] },
+        {
+          eventId: "event-lock-break-1",
+          revision: 9,
+          recordedAt: 2_000,
+          source: "encounter-worker",
+        },
+      ),
     ).toThrow("homing lock break observer is not authorized");
   });
 });

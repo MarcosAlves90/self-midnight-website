@@ -4,6 +4,7 @@ import { applyEncounterEvent, createEncounterState } from "./encounter-state";
 import {
   appendEncounterEventRecord,
   classifyEncounterEventRecordWrite,
+  createEncounterEventRecord,
   createEncounterEventJournal,
   parseEncounterEventJournal,
   replayEncounterEventJournal,
@@ -367,6 +368,42 @@ function applyEvents(events: readonly EncounterEvent[]) {
 }
 
 describe("encounter event journal", () => {
+  it("cria um record com metadados do caller e cópia defensiva do evento", () => {
+    const event: EncounterEvent = {
+      type: "add-participant",
+      participant: alice,
+    };
+
+    const record = createEncounterEventRecord(event, {
+      eventId: "event-1",
+      revision: 7,
+      recordedAt: 2_000,
+      source: "encounter-worker",
+    });
+
+    expect(record).toEqual({
+      eventId: "event-1",
+      revision: 7,
+      recordedAt: 2_000,
+      source: "encounter-worker",
+      event,
+    });
+    expect(record.event).not.toBe(event);
+    expect(
+      (record.event as Extract<EncounterEvent, { type: "add-participant" }>)
+        .participant,
+    ).not.toBe(alice);
+
+    expect(() =>
+      createEncounterEventRecord(event, {
+        eventId: " ",
+        revision: 7,
+        recordedAt: 2_000,
+        source: "encounter-worker",
+      }),
+    ).toThrow("encounter event record id must be a non-empty string");
+  });
+
   it("serializa e reproduz o ledger de Aflição com Concentração", () => {
     const events: readonly EncounterEvent[] = [
       { type: "add-participant", participant: alice },

@@ -1,4 +1,9 @@
 import { applyEncounterEvent } from "./encounter-state";
+import {
+  createEncounterEventRecord,
+  type EncounterEventRecord,
+  type EncounterEventRecordMetadata,
+} from "./encounter-event-journal";
 import type { EncounterEvent, EncounterState } from "./types";
 import {
   assertHomingLockBreakAuthorized,
@@ -20,6 +25,17 @@ export function createAuthorizedHomingLockBreakEvent(
     type: "break-homing-locks",
     observation: structuredClone(observation),
   };
+}
+
+export function createAuthorizedHomingLockBreakEventRecord(
+  observation: HomingLockBreakObservation,
+  authorization: HomingLockBreakAuthorization,
+  metadata: EncounterEventRecordMetadata,
+): EncounterEventRecord {
+  return createEncounterEventRecord(
+    createAuthorizedHomingLockBreakEvent(observation, authorization),
+    metadata,
+  );
 }
 
 export function applyAuthorizedHomingLockBreak(
