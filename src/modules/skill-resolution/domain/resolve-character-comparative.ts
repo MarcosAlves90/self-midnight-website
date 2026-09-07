@@ -3,8 +3,11 @@ import {
   type D20Roller,
 } from "../../check-resolution";
 import { getWeakenedTraitPoints } from "../../session-state";
+import { getCharacterSkillAutomaticFailureDetails } from "./resolve-character-skill";
 import type {
+  CharacterComparativeSkillAutomaticFailure,
   CharacterComparativeSkillCheckRequest,
+  CharacterComparativeSkillCheckOutcome,
   CharacterComparativeSkillCheckResolution,
   CharacterComparativeSkillSideRequest,
 } from "./types";
@@ -44,7 +47,10 @@ function validateSide(side: CharacterComparativeSkillSideRequest): void {
   if (typeof side.skill !== "object" || side.skill === null) {
     throw new Error("character comparative skill must be an object");
   }
-  assertNonEmpty(side.skill.id, "character comparative skill id must not be empty");
+  assertNonEmpty(
+    side.skill.id,
+    "character comparative skill id must not be empty",
+  );
   getSkillRank(side);
 }
 
@@ -62,6 +68,26 @@ function validateRequest(request: CharacterComparativeSkillCheckRequest): void {
   }
   validateSide(request.first);
   validateSide(request.second);
+}
+
+function getAutomaticFailure(
+  side: CharacterComparativeSkillSideRequest,
+  sideId: "first" | "second",
+): CharacterComparativeSkillAutomaticFailure | undefined {
+  const failure = getCharacterSkillAutomaticFailureDetails(
+    side.skill,
+    side.session,
+    side.actorId,
+  );
+
+  if (failure === undefined) return undefined;
+
+  return {
+    side: sideId,
+    actorId: side.actorId,
+    skillId: side.skill.id,
+    ...failure,
+  };
 }
 
 export function resolveCharacterComparativeSkillCheck(
@@ -98,5 +124,45 @@ export function resolveCharacterComparativeSkillCheck(
     },
     winner: comparison.winner,
     tieBreak: comparison.tieBreak,
+  };
+}
+
+export function resolveCharacterComparativeSkillCheckOutcome(
+  request: CharacterComparativeSkillCheckRequest,
+  rollD20?: D20Roller,
+): CharacterComparativeSkillCheckOutcome {
+  validateRequest(request);
+
+  const failures = [
+    getAutomaticFailure(request.first, "first"),
+    getAutomaticFailure(request.second, "second"),
+  ].filter(
+    (failure): failure is CharacterComparativeSkillAutomaticFailure =>
+      failure !== undefined,
+  );
+
+  if (failures.length > 0) {
+    const winner =
+      failures.length === 2
+        ? "none"
+        : failures[0].side === "first"
+          ? "second"
+          : "first";
+
+    return {
+      kind: "automatic-failure",
+      request,
+      failures,
+      winner,
+      explanation:
+        winner === "none"
+          ? "ambos os lados falham automaticamente; não há rank ou tie-break numérico para comparar"
+          : `o lado ${winner} vence porque o lado oposto falhou automaticamente`,
+    };
+  }
+
+  return {
+    kind: "resolved",
+    result: resolveCharacterComparativeSkillCheck(request, rollD20),
   };
 }

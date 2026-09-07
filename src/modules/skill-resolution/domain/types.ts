@@ -270,3 +270,25 @@ export interface CharacterComparativeSkillCheckResolution {
   winner: "first" | "second" | "tie";
   tieBreak?: ComparativeCheckTieBreak;
 }
+
+export interface CharacterComparativeSkillAutomaticFailure {
+  side: "first" | "second";
+  actorId: string;
+  skillId: string;
+  requiredAbilityId: AbilityId;
+  outcome: "failure";
+  explanation: string;
+}
+
+export type CharacterComparativeSkillCheckOutcome =
+  | {
+      kind: "resolved";
+      result: CharacterComparativeSkillCheckResolution;
+    }
+  | {
+      kind: "automatic-failure";
+      request: CharacterComparativeSkillCheckRequest;
+      failures: readonly CharacterComparativeSkillAutomaticFailure[];
+      winner: "first" | "second" | "none";
+      explanation: string;
+    };

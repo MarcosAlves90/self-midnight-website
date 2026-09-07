@@ -9,6 +9,7 @@ import {
   resolveCharacterChooseTwentySkillCheck,
   resolveCharacterChooseTwentySkillCheckOutcome,
   resolveCharacterComparativeSkillCheck,
+  resolveCharacterComparativeSkillCheckOutcome,
   resolveCharacterSkillCheck,
   resolveCharacterSkillCheckOutcome,
   resolveCharacterSkillMasteryCheckOutcome,
@@ -332,6 +333,45 @@ describe("skill-resolution public API", () => {
     expect(resolveCharacterComparativeSkillCheck(comparative).winner).toBe(
       "first",
     );
+  });
+
+  it("exports the character comparative absent ability outcome adapter", () => {
+    const comparative: CharacterComparativeSkillCheckRequest = {
+      first: {
+        actorId: "hero-1",
+        label: "Força A",
+        skill: {
+          id: "ATLETISMO",
+          name: "Atletismo",
+          attribute: "FOR",
+          value: 5,
+        },
+        session: applySessionEvent(createSessionState(), {
+          type: "register-participant",
+          participantId: "hero-1",
+          kind: "character",
+          absentAbilities: ["FOR"],
+        }).state,
+      },
+      second: {
+        actorId: "rival-1",
+        label: "Força B",
+        skill: {
+          id: "ATLETISMO",
+          name: "Atletismo",
+          attribute: "FOR",
+          value: 4,
+        },
+      },
+    };
+
+    expect(
+      resolveCharacterComparativeSkillCheckOutcome(comparative),
+    ).toMatchObject({
+      kind: "automatic-failure",
+      winner: "second",
+      failures: [{ side: "first", requiredAbilityId: "FOR" }],
+    });
   });
 
   it("exports fixed skill check operations from the module boundary", () => {
