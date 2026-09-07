@@ -19,6 +19,11 @@ export {
   createBaseAbilityRankSnapshot,
   getAbilityIdFromTraitId,
 } from "./domain/ability-rank-snapshot";
+export {
+  ABSENT_ABILITY_IDS,
+  getSessionAbsentAbilityIds,
+  hasSessionAbsentAbility,
+} from "./domain/session-absent-ability";
 export { getSessionActionRestriction } from "./domain/session-action-restriction";
 export { getSessionAwareness } from "./domain/session-awareness";
 export {
@@ -139,6 +144,7 @@ export type {
   AbilityRankSnapshotEntry,
   BaseAbilityRankSnapshot,
 } from "./domain/ability-rank-snapshot";
+export type { AbsentAbilityId } from "./domain/session-absent-ability";
 export type {
   ConditionDuration,
   ConditionInstance,

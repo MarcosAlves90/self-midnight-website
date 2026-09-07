@@ -31,6 +31,10 @@ import {
   cloneBaseAbilityRankSnapshot,
   getAbilityIdFromTraitId,
 } from "./ability-rank-snapshot";
+import {
+  areAbsentAbilityIdsEqual,
+  cloneAbsentAbilityIds,
+} from "./session-absent-ability";
 
 const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
   "reroll",
@@ -850,6 +854,7 @@ function cloneParticipant(
   const baseAbilityRanks = cloneBaseAbilityRankSnapshot(
     participant.baseAbilityRanks,
   );
+  const absentAbilities = cloneAbsentAbilityIds(participant.absentAbilities);
 
   return {
     ...participant,
@@ -858,6 +863,7 @@ function cloneParticipant(
     extraEffort,
     temporaryModifiers,
     ...(baseAbilityRanks === undefined ? {} : { baseAbilityRanks }),
+    ...(absentAbilities === undefined ? {} : { absentAbilities }),
     ...(weakenedTraits === undefined ? {} : { weakenedTraits }),
   };
 }
@@ -1091,6 +1097,9 @@ export function applySessionEvent(
       const requestedBaseAbilityRanks = cloneBaseAbilityRankSnapshot(
         event.baseAbilityRanks,
       );
+      const requestedAbsentAbilities = cloneAbsentAbilityIds(
+        event.absentAbilities,
+      );
       const participant = hasOwnParticipant(state, event.participantId)
         ? cloneParticipant(state.participants[event.participantId])
         : emptyParticipant();
@@ -1107,15 +1116,33 @@ export function applySessionEvent(
       ) {
         throw new Error("base ability ranks cannot change");
       }
+      if (
+        participant.absentAbilities !== undefined &&
+        requestedAbsentAbilities !== undefined &&
+        !areAbsentAbilityIdsEqual(
+          participant.absentAbilities,
+          requestedAbsentAbilities,
+        )
+      ) {
+        throw new Error("absent abilities cannot change");
+      }
       if (participant.kind === event.kind) {
-        if (
+        const shouldBackfillBaseAbilityRanks =
           participant.baseAbilityRanks === undefined &&
-          requestedBaseAbilityRanks !== undefined
-        ) {
+          requestedBaseAbilityRanks !== undefined;
+        const shouldBackfillAbsentAbilities =
+          participant.absentAbilities === undefined &&
+          requestedAbsentAbilities !== undefined;
+        if (shouldBackfillBaseAbilityRanks || shouldBackfillAbsentAbilities) {
           return {
             state: withParticipant(state, event.participantId, {
               ...participant,
-              baseAbilityRanks: requestedBaseAbilityRanks,
+              ...(shouldBackfillBaseAbilityRanks
+                ? { baseAbilityRanks: requestedBaseAbilityRanks }
+                : {}),
+              ...(shouldBackfillAbsentAbilities
+                ? { absentAbilities: requestedAbsentAbilities }
+                : {}),
             }),
             changed: true,
           };
@@ -1129,6 +1156,9 @@ export function applySessionEvent(
           ...(requestedBaseAbilityRanks === undefined
             ? {}
             : { baseAbilityRanks: requestedBaseAbilityRanks }),
+          ...(requestedAbsentAbilities === undefined
+            ? {}
+            : { absentAbilities: requestedAbsentAbilities }),
         }),
         changed: true,
       };

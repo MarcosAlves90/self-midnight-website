@@ -2,7 +2,10 @@ import type {
   CheckKind,
   CheckModifier,
 } from "../../check-resolution/domain/types";
-import type { BaseAbilityRankSnapshot } from "./ability-rank-snapshot";
+import type {
+  AbilityId,
+  BaseAbilityRankSnapshot,
+} from "./ability-rank-snapshot";
 
 export type ConditionDuration =
   | { kind: "rounds"; remaining: number }
@@ -30,6 +33,7 @@ export interface ConditionInstance {
 export interface ParticipantSessionState {
   kind?: SessionParticipantKind;
   baseAbilityRanks?: BaseAbilityRankSnapshot;
+  absentAbilities?: readonly AbilityId[];
   conditions: readonly ConditionInstance[];
   damage: number;
   fatigue: number;
@@ -122,6 +126,7 @@ export type SessionEvent =
       participantId: string;
       kind: SessionParticipantKind;
       baseAbilityRanks?: BaseAbilityRankSnapshot;
+      absentAbilities?: readonly AbilityId[];
     }
   | { type: "apply-condition"; condition: ConditionInstance }
   | {
