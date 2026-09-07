@@ -1,4 +1,8 @@
-export { resolveAttack, resolveSavingThrow } from "./domain/resolve-combat";
+export {
+  resolveAid,
+  resolveAttack,
+  resolveSavingThrow,
+} from "./domain/resolve-combat";
 export { resolveDefenselessAttack } from "./domain/resolve-defenseless-attack";
 export {
   createCharacterDefenseTarget,
@@ -14,6 +18,8 @@ export {
   resolveCharacterSavingThrowOutcome,
 } from "./domain/resolve-character-saving-throw";
 export type {
+  AidRequest,
+  AidResolution,
   AttackTarget,
   AttackRequest,
   AttackResolution,

@@ -41,6 +41,27 @@ function createStartedEncounter(): EncounterState {
   return applyEncounterEvent(state, { type: "start-encounter" }).state;
 }
 
+function createSessionWithAidModifier(targetId: string) {
+  let state = applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+  }).state;
+  return applySessionEvent(state, {
+    type: "apply-temporary-modifier",
+    modifier: {
+      id: "aid:hero-1:" + targetId + ":1",
+      participantId: "hero-1",
+      label: "Auxílio",
+      value: 2,
+      appliesTo: ["ataque"],
+      appliesToDescriptors: [targetId],
+      consumption: "next-applicable-check",
+      source: "aid",
+    },
+  }).state;
+}
+
 function recordReactionTrigger(
   encounter: EncounterState,
   trigger: { id: string; kind: string; participantId: string },
@@ -522,5 +543,50 @@ describe("attack action execution", () => {
     ).toThrow("defenseless target");
     expect(rollD20).not.toHaveBeenCalled();
     expect(encounter.actionsByParticipant["hero-1"].standard).toBe(1);
+  });
+
+  it("applies and consumes an Aid bonus on the matching target attack", () => {
+    const result = executeAttack(
+      createStartedEncounter(),
+      executionRequest(),
+      () => 12,
+      createSessionWithAidModifier("villain-1"),
+    );
+
+    expect(result.resolution.outcome).toBe("hit");
+    expect(result.resolution.check.request.modifiers).toEqual([
+      { label: "Ataque", value: 2 },
+      { label: "Auxílio", value: 2 },
+    ]);
+    expect(result.session?.participants["hero-1"].temporaryModifiers).toEqual(
+      [],
+    );
+    expect(result.sessionEvents).toEqual([
+      {
+        type: "remove-temporary-modifier",
+        participantId: "hero-1",
+        modifierId: "aid:hero-1:villain-1:1",
+      },
+    ]);
+  });
+
+  it("does not consume an Aid bonus scoped to another target", () => {
+    const result = executeAttack(
+      createStartedEncounter(),
+      executionRequest(),
+      () => 12,
+      createSessionWithAidModifier("villain-2"),
+    );
+
+    expect(result.resolution.outcome).toBe("miss");
+    expect(result.resolution.check.request.modifiers).toEqual([
+      { label: "Ataque", value: 2 },
+    ]);
+    expect(result.session?.participants["hero-1"].temporaryModifiers).toEqual([
+      expect.objectContaining({
+        id: "aid:hero-1:villain-2:1",
+      }),
+    ]);
+    expect(result.sessionEvents).toEqual([]);
   });
 });

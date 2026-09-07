@@ -3,7 +3,7 @@ import {
   type CheckModifier,
   type D20Roller,
 } from "../../check-resolution";
-import { TEAMWORK_ADVANTAGE_ID } from "../../advantages";
+import { hasPositiveAdvantage, TEAMWORK_ADVANTAGE_ID } from "../../advantages";
 import {
   getCharacterSkillAutomaticFailureDetails,
   getCharacterSkillCheckModifiers,
@@ -82,10 +82,7 @@ function getParticipantModifiers(
 ): readonly CheckModifier[] {
   const teamworkModifier =
     supportsTeamwork &&
-    participant.advantages?.some(
-      (advantage) =>
-        advantage.advantageId === TEAMWORK_ADVANTAGE_ID && advantage.ranks > 0,
-    )
+    hasPositiveAdvantage(participant.advantages, TEAMWORK_ADVANTAGE_ID)
       ? [{ label: "Trabalho em equipe", value: 5 }]
       : [];
 

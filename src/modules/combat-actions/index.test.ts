@@ -5,6 +5,7 @@ import type { EncounterState } from "../encounter-state";
 import {
   convertEncounterAction,
   consumeEncounterAction,
+  executeAid,
   executeAttack,
   recordContactOccurrence,
   type AttackExecutionRequest,
@@ -26,6 +27,10 @@ function startedEncounter(): EncounterState {
 }
 
 describe("combat-actions public API", () => {
+  it("exports the Aid action executor", () => {
+    expect(executeAid).toBeTypeOf("function");
+  });
+
   it("records a contact occurrence through the public API", () => {
     const result = recordContactOccurrence(startedEncounter(), {
       sourceId: "hero-1",

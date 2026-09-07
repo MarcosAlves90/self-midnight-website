@@ -5,7 +5,10 @@ import {
   type CheckTarget,
   type D20Roller,
 } from "../../check-resolution";
+import { hasPositiveAdvantage, TEAMWORK_ADVANTAGE_ID } from "../../advantages";
 import type {
+  AidRequest,
+  AidResolution,
   AttackRequest,
   AttackResolution,
   SavingThrowKind,
@@ -146,6 +149,60 @@ export function resolveAttack(
     request,
     check,
     outcome: check.outcome === "success" ? "hit" : "miss",
+  };
+}
+
+function validateAidRequest(request: AidRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("aid request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["supporterId", "allyId", "targetId", "modifiers"],
+    "aid request fields must be own properties",
+  );
+  assertNonEmpty(request.supporterId, "aid supporter id must not be empty");
+  assertNonEmpty(request.allyId, "aid ally id must not be empty");
+  assertNonEmpty(request.targetId, "aid target id must not be empty");
+  if (request.checkTrait !== undefined && !isCheckTrait(request.checkTrait)) {
+    throw new Error("aid check trait is invalid");
+  }
+  if (request.advantages !== undefined && !Array.isArray(request.advantages)) {
+    throw new Error("aid advantages must be a list");
+  }
+  validateModifiers(request.modifiers);
+}
+
+export function resolveAid(
+  request: AidRequest,
+  rollD20?: D20Roller,
+): AidResolution {
+  validateAidRequest(request);
+  validateRoller(rollD20);
+
+  const modifiers = [
+    ...request.modifiers,
+    ...(hasPositiveAdvantage(request.advantages, TEAMWORK_ADVANTAGE_ID)
+      ? [{ label: "Trabalho em equipe", value: 5 }]
+      : []),
+  ];
+  const check = rollCheck(
+    {
+      kind: "ataque",
+      ...(request.checkTrait === undefined
+        ? {}
+        : { checkTrait: request.checkTrait }),
+      modifiers,
+      target: { label: "CD de auxílio", value: 10, kind: "cd" },
+    },
+    rollD20,
+  );
+
+  return {
+    request,
+    check,
+    outcome: check.outcome === "success" ? "success" : "failure",
+    bonus: check.outcome === "success" ? 2 : 0,
   };
 }
 

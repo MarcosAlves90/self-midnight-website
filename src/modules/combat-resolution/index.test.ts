@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import type {
+  AidRequest,
   AttackRequest,
   CharacterSavingThrowRequest,
   DefenselessAttackRequest,
   SavingThrowRequest,
 } from ".";
 import {
+  resolveAid,
   resolveAttack,
   resolveCharacterSavingThrowOutcome,
   resolveDefenselessAttack,
@@ -28,6 +30,13 @@ const savingThrow: SavingThrowRequest = {
   save: "fortitude",
   modifiers: [{ label: "Fortitude", value: 2 }],
   difficulty: { label: "CD", value: 15, kind: "cd" },
+};
+
+const aid: AidRequest = {
+  supporterId: "hero-1",
+  allyId: "ally-1",
+  targetId: "villain-1",
+  modifiers: [],
 };
 
 const characterSavingThrow: CharacterSavingThrowRequest = {
@@ -57,6 +66,10 @@ const defenselessAttack: DefenselessAttackRequest = {
 };
 
 describe("combat-resolution public API", () => {
+  it("exports the Aid resolver", () => {
+    expect(resolveAid(aid, () => 10).bonus).toBe(2);
+  });
+
   it("exports attack and saving throw adapters without internal imports", () => {
     expect(resolveAttack(attack, () => 15).outcome).toBe("hit");
     expect(resolveSavingThrow(savingThrow, () => 15).outcome).toBe("resisted");

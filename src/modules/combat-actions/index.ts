@@ -1,3 +1,8 @@
+export { executeAid } from "./domain/execute-aid";
+export type {
+  AidExecutionRequest,
+  AidExecutionResult,
+} from "./domain/execute-aid";
 export { executeAttack } from "./domain/execute-attack";
 export type {
   AttackExecutionRequest,

@@ -43,6 +43,22 @@ export interface AttackResolution {
   outcome: "hit" | "miss";
 }
 
+export interface AidRequest {
+  supporterId: string;
+  allyId: string;
+  targetId: string;
+  checkTrait?: CheckTrait;
+  modifiers: readonly CheckModifier[];
+  advantages?: readonly AdvantageInstance[];
+}
+
+export interface AidResolution {
+  request: AidRequest;
+  check: ResolutionResult;
+  outcome: "success" | "failure";
+  bonus: 0 | 2;
+}
+
 export type SavingThrowKind = "fortitude" | "resistencia" | "vontade";
 
 export interface SavingThrowRequest {

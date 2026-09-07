@@ -17,7 +17,12 @@ import {
   type DefenselessAttackResolution,
 } from "../../combat-resolution";
 import type { D20Roller } from "../../check-resolution";
-import type { SessionState } from "../../session-state";
+import {
+  consumeTemporaryModifiersForCheck,
+  type SessionEvent,
+  type SessionState,
+} from "../../session-state";
+import { AID_SOURCE } from "./execute-aid";
 import {
   assertEncounterActionAllowed,
   consumeEncounterAction,
@@ -41,6 +46,8 @@ export interface AttackExecutionResult {
   emittedReactionTrigger?: EncounterReactionTrigger;
   encounter: EncounterState;
   action: EncounterEvent;
+  session?: SessionState;
+  sessionEvents: readonly SessionEvent[];
 }
 
 function assertOwnProperties(
@@ -150,6 +157,23 @@ export function executeAttack(
           type: "record-reaction-trigger",
           trigger: emittedReactionTrigger,
         }).state;
+  const temporary =
+    session === undefined
+      ? undefined
+      : consumeTemporaryModifiersForCheck(
+          session,
+          request.attack.attackerId,
+          "ataque",
+          [request.attack.targetId],
+          AID_SOURCE,
+        );
+  const attack =
+    temporary === undefined
+      ? request.attack
+      : {
+          ...request.attack,
+          modifiers: [...request.attack.modifiers, ...temporary.modifiers],
+        };
   const targetDefense = request.attack.targetDefense;
   const defenselessMode =
     request.defenselessMode ??
@@ -157,20 +181,16 @@ export function executeAttack(
   const defenseless =
     defenselessMode === undefined
       ? undefined
-      : resolveDefenselessAttack(
-          { attack: request.attack, mode: defenselessMode },
-          rollD20,
-        );
-  const resolution =
-    defenseless?.attack ?? resolveAttack(request.attack, rollD20);
+      : resolveDefenselessAttack({ attack, mode: defenselessMode }, rollD20);
+  const resolution = defenseless?.attack ?? resolveAttack(attack, rollD20);
   const criticalHit =
     (defenseless?.criticalHit ?? false) ||
     isConfirmedNaturalCritical(resolution);
   const consumed = consumeEncounterAction(
     encounterWithEmittedReactionTrigger,
-    request.attack.attackerId,
+    attack.attackerId,
     request.actionType,
-    session,
+    temporary?.state,
     request.reactionTrigger,
     request.actionNature,
   );
@@ -183,5 +203,7 @@ export function executeAttack(
     ...(emittedReactionTrigger === undefined ? {} : { emittedReactionTrigger }),
     encounter: consumed.encounter,
     action: consumed.action,
+    ...(temporary === undefined ? {} : { session: temporary.state }),
+    sessionEvents: temporary?.events ?? [],
   };
 }
