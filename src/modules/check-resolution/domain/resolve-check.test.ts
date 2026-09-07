@@ -542,8 +542,16 @@ describe("resolveTeamworkCheck", () => {
     },
     helpers: [
       { label: "Ajudante 1", kind: "pericia", modifiers: [] },
-      { label: "Ajudante 2", kind: "pericia", modifiers: [{ label: "Bônus", value: 10 }] },
-      { label: "Ajudante 3", kind: "pericia", modifiers: [{ label: "Penalidade", value: -2 }] },
+      {
+        label: "Ajudante 2",
+        kind: "pericia",
+        modifiers: [{ label: "Bônus", value: 10 }],
+      },
+      {
+        label: "Ajudante 3",
+        kind: "pericia",
+        modifiers: [{ label: "Penalidade", value: -2 }],
+      },
     ],
   };
 
@@ -558,30 +566,41 @@ describe("resolveTeamworkCheck", () => {
       total: 16,
       outcome: "success",
     });
-    expect(result.helpers.map(({ check, bonus }) => [check.total, bonus])).toEqual([
+    expect(
+      result.helpers.map(({ check, bonus }) => [check.total, bonus]),
+    ).toEqual([
       [10, 2],
-      [20, 3],
+      [20, 5],
       [8, 0],
     ]);
-    expect(result.helpers.every(({ check }) => check.request.target.value === 10)).toBe(
-      true,
-    );
+    expect(
+      result.helpers.every(({ check }) => check.request.target.value === 10),
+    ).toBe(true);
     expect(result.totalHelperBonus).toBe(5);
   });
 
-  it("increases the helper bonus for every ten points above CD 10", () => {
+  it("maps individual helper degrees to the source bonus bands", () => {
     const result = resolveTeamworkCheck(
       {
         leader: request.leader,
         helpers: [
-          { label: "A", kind: "pericia", modifiers: [{ label: "Bônus", value: 10 }] },
-          { label: "B", kind: "pericia", modifiers: [{ label: "Bônus", value: 20 }] },
+          {
+            label: "A",
+            kind: "pericia",
+            modifiers: [{ label: "Bônus", value: 10 }],
+          },
+          {
+            label: "B",
+            kind: "pericia",
+            modifiers: [{ label: "Bônus", value: 20 }],
+          },
         ],
       },
       () => 10,
     );
 
-    expect(result.helpers.map(({ bonus }) => bonus)).toEqual([3, 4]);
+    expect(result.helpers.map(({ bonus }) => bonus)).toEqual([5, 5]);
+    expect(result.totalHelperBonus).toBe(5);
   });
 
   it("allows a leader without helpers", () => {
@@ -623,7 +642,7 @@ describe("resolveTeamworkCheck", () => {
     expect(result.effectiveLeader.outcome).toBe("success");
   });
 
-  it("reuses the raw result when no helper succeeds", () => {
+  it("applies the penalty for two or more aggregate failure degrees", () => {
     const result = resolveTeamworkCheck(
       {
         leader: request.leader,
@@ -638,6 +657,51 @@ describe("resolveTeamworkCheck", () => {
       () => 10,
     );
 
+    expect(result.helpers[0].bonus).toBe(-2);
+    expect(result.totalHelperBonus).toBe(-2);
+    expect(result.effectiveLeader).not.toBe(result.leader);
+    expect(result.effectiveLeader.total).toBe(14);
+  });
+
+  it("uses the aggregate band instead of summing individual success bonuses", () => {
+    const result = resolveTeamworkCheck(
+      {
+        leader: request.leader,
+        helpers: [
+          { label: "A", kind: "pericia", modifiers: [] },
+          { label: "B", kind: "pericia", modifiers: [] },
+        ],
+      },
+      () => 10,
+    );
+
+    expect(result.helpers.map(({ bonus }) => bonus)).toEqual([2, 2]);
+    expect(result.totalHelperBonus).toBe(2);
+    expect(result.effectiveLeader.total).toBe(18);
+  });
+
+  it("cancels one success degree with one failure degree", () => {
+    const result = resolveTeamworkCheck(
+      {
+        leader: request.leader,
+        helpers: [
+          { label: "A", kind: "pericia", modifiers: [] },
+          {
+            label: "B",
+            kind: "pericia",
+            modifiers: [{ label: "Penalidade", value: -2 }],
+          },
+        ],
+      },
+      () => 10,
+    );
+
+    expect(
+      result.helpers.map(({ check, bonus }) => [check.degree, bonus]),
+    ).toEqual([
+      [1, 2],
+      [-1, 0],
+    ]);
     expect(result.totalHelperBonus).toBe(0);
     expect(result.effectiveLeader).toBe(result.leader);
   });

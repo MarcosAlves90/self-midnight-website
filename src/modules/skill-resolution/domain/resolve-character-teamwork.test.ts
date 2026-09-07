@@ -129,7 +129,7 @@ describe("resolveCharacterTeamworkCheck", () => {
       })),
     ).toEqual([
       { actorId: "ally-1", skillId: "INVESTIGACAO", total: 14, bonus: 2 },
-      { actorId: "ally-2", skillId: "TECNOLOGIA", total: 29, bonus: 3 },
+      { actorId: "ally-2", skillId: "TECNOLOGIA", total: 29, bonus: 5 },
     ]);
     expect(result.totalHelperBonus).toBe(5);
   });

@@ -467,10 +467,11 @@ function validateTeamworkRequest(request: TeamworkCheckRequest): void {
   }
 }
 
-function getTeamworkHelperBonus(check: ResolutionResult): number {
-  if (check.outcome === "failure") return 0;
-
-  return 2 + Math.max(0, Math.floor((check.total - 10) / 10));
+function getTeamworkBonusForDegrees(totalDegrees: number): number {
+  if (totalDegrees >= 3) return 5;
+  if (totalDegrees >= 1) return 2;
+  if (totalDegrees <= -2) return -2;
+  return 0;
 }
 
 export function resolveTeamworkCheck(
@@ -498,12 +499,17 @@ export function resolveTeamworkCheck(
       target: { label: "CD de auxílio", value: 10, kind: "cd" },
     });
 
-    return { request: helper, check, bonus: getTeamworkHelperBonus(check) };
+    return {
+      request: helper,
+      check,
+      bonus: getTeamworkBonusForDegrees(check.degree),
+    };
   });
-  const totalHelperBonus = helpers.reduce(
-    (total, helper) => total + helper.bonus,
+  const totalHelperDegrees = helpers.reduce(
+    (total, helper) => total + helper.check.degree,
     0,
   );
+  const totalHelperBonus = getTeamworkBonusForDegrees(totalHelperDegrees);
   const effectiveLeader =
     totalHelperBonus === 0
       ? leader
