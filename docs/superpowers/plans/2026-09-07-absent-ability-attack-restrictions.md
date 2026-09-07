@@ -22,7 +22,7 @@ execução de ataques de poderes.
 - [x] Implementar o menor mapeamento explícito, preservando `Debilitated`.
 - [x] Executar foco e regressões de sessão/poderes em GREEN.
 - [x] Rodar typecheck, lint, Prettier, build, suíte integral e diff check.
-- [ ] Atualizar Obsidian, marcar este plano e publicar em
+- [x] Atualizar Obsidian, marcar este plano e publicar em
       `origin/release/general`.
 
 ## Resultado técnico até aqui
@@ -37,6 +37,13 @@ execução de ataques de poderes.
 - Escopo: `DES` ausente retorna `physical-forbidden` em `close`/`ranged`,
   `LUT` ausente retorna `close-forbidden` somente em `close`, e `other` não é
   classificado como físico.
+
+## Resultado final
+
+- Obsidian atualizado com nota de pesquisa, README, índice, mapa de cobertura,
+  gaps, backlog, tarefas e diário.
+- Implementação `def2d91` publicada em `origin/release/general`.
+- `origin/main` permanece em `3a1390c992f8b44f0ef260e345c28302bc596123`.
 
 ## Limites de segurança
 
