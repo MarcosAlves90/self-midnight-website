@@ -11,6 +11,7 @@ import {
   resolveCharacterComparativeSkillCheck,
   resolveCharacterSkillCheck,
   resolveCharacterSkillCheckOutcome,
+  resolveCharacterSkillMasteryCheckOutcome,
   resolveCharacterSkillMasteryCheck,
   resolveCharacterRoutineSkillCheck,
   resolveCharacterRoutineSkillCheckOutcome,
@@ -338,6 +339,24 @@ describe("skill-resolution public API", () => {
         mode: "skill-mastery",
         check: { request: { d20: 10 }, total: 15 },
       },
+    });
+
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+      absentAbilities: ["FOR"],
+    }).state;
+
+    expect(
+      resolveCharacterSkillMasteryCheckOutcome({
+        ...request,
+        skill: { ...request.skill, session, participantId: "hero-1" },
+      }),
+    ).toMatchObject({
+      kind: "automatic-failure",
+      mode: "skill-mastery",
+      requiredAbilityId: "FOR",
     });
   });
 });

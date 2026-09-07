@@ -60,8 +60,10 @@ export interface CharacterSkillCheckResolution {
   skill: SkillCheckResolution;
 }
 
-export interface CharacterSkillCheckAutomaticFailure {
-  request: CharacterSkillCheckRequest;
+export interface CharacterSkillCheckAutomaticFailure<
+  TRequest = CharacterSkillCheckRequest,
+> {
+  request: TRequest;
   skill: SkillCheckRequest;
   requiredAbilityId: AbilityId;
   outcome: "failure";
@@ -107,6 +109,16 @@ export interface CharacterSkillMasteryCheckResolution {
   request: CharacterSkillMasteryCheckRequest;
   skill: SkillMasteryCheckResolution;
 }
+
+export type CharacterSkillMasteryCheckOutcome =
+  | {
+      kind: "resolved";
+      result: CharacterSkillMasteryCheckResolution;
+    }
+  | ({
+      kind: "automatic-failure";
+      mode: "skill-mastery";
+    } & CharacterSkillCheckAutomaticFailure<CharacterSkillMasteryCheckRequest>);
 
 export interface CharacterRoutineSkillCheckResolution {
   request: CharacterSkillCheckRequest;

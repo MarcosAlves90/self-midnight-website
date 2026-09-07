@@ -153,7 +153,9 @@ export function resolveChooseTwentySkillCheck(
   return { ...result, mode: "choose-twenty" };
 }
 
-function validateSkillMasteryRequest(request: SkillMasteryCheckRequest): void {
+export function validateSkillMasteryRequest(
+  request: SkillMasteryCheckRequest,
+): void {
   if (typeof request !== "object" || request === null) {
     throw new Error("skill mastery request must be an object");
   }

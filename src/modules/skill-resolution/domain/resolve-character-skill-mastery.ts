@@ -1,8 +1,15 @@
-import { buildCharacterSkillCheckRequest } from "./resolve-character-skill";
-import { resolveSkillMasteryCheck } from "./resolve-skill";
+import {
+  buildCharacterSkillCheckRequest,
+  getCharacterSkillCheckAutomaticFailureDetails,
+} from "./resolve-character-skill";
+import {
+  resolveSkillMasteryCheck,
+  validateSkillMasteryRequest,
+} from "./resolve-skill";
 import type {
   CharacterSkillMasteryCheckRequest,
   CharacterSkillMasteryCheckResolution,
+  CharacterSkillMasteryCheckOutcome,
 } from "./types";
 
 function validateRequest(request: CharacterSkillMasteryCheckRequest): void {
@@ -36,5 +43,41 @@ export function resolveCharacterSkillMasteryCheck(
       skill: buildCharacterSkillCheckRequest(request.skill),
       masteredSkillIds: request.masteredSkillIds,
     }),
+  };
+}
+
+export function resolveCharacterSkillMasteryCheckOutcome(
+  request: CharacterSkillMasteryCheckRequest,
+): CharacterSkillMasteryCheckOutcome {
+  validateRequest(request);
+
+  const skillRequest = buildCharacterSkillCheckRequest(request.skill);
+  const masteryRequest = {
+    skill: skillRequest,
+    masteredSkillIds: request.masteredSkillIds,
+  };
+
+  validateSkillMasteryRequest(masteryRequest);
+
+  const automaticFailure = getCharacterSkillCheckAutomaticFailureDetails(
+    request.skill,
+  );
+
+  if (automaticFailure !== undefined) {
+    return {
+      kind: "automatic-failure",
+      request,
+      skill: skillRequest,
+      mode: "skill-mastery",
+      ...automaticFailure,
+    };
+  }
+
+  return {
+    kind: "resolved",
+    result: {
+      request,
+      skill: resolveSkillMasteryCheck(masteryRequest),
+    },
   };
 }

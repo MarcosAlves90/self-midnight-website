@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { resolveCharacterSkillMasteryCheck } from "./resolve-character-skill-mastery";
+import {
+  resolveCharacterSkillMasteryCheck,
+  resolveCharacterSkillMasteryCheckOutcome,
+} from "./resolve-character-skill-mastery";
 import type { CharacterSkillMasteryCheckRequest } from "./types";
+import { applySessionEvent, createSessionState } from "../../session-state";
 
 const request: CharacterSkillMasteryCheckRequest = {
   skill: {
@@ -131,5 +135,66 @@ describe("resolveCharacterSkillMasteryCheck", () => {
     expect(masteryRequest).toEqual(before);
 
     random.mockRestore();
+  });
+
+  it("returns automatic failure before routine resolution for absent mastery", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+      absentAbilities: ["INT"],
+    }).state;
+    const before = structuredClone(session);
+
+    const result = resolveCharacterSkillMasteryCheckOutcome({
+      ...request,
+      skill: {
+        ...request.skill,
+        session,
+        participantId: "hero-1",
+      },
+    });
+
+    expect(result).toMatchObject({
+      kind: "automatic-failure",
+      mode: "skill-mastery",
+      requiredAbilityId: "INT",
+      outcome: "failure",
+      skill: { skillId: "INVESTIGACAO" },
+    });
+    expect(result).not.toHaveProperty("result");
+    expect(result).not.toHaveProperty("skill.check");
+    expect(session).toEqual(before);
+  });
+
+  it("preserves the routine result when mastery is available", () => {
+    const result = resolveCharacterSkillMasteryCheckOutcome(request);
+
+    expect(result).toMatchObject({
+      kind: "resolved",
+      result: {
+        skill: {
+          mode: "skill-mastery",
+          check: { request: { d20: 10 }, total: 20 },
+        },
+      },
+    });
+  });
+
+  it("validates mastery before absent ability can produce an outcome", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+      absentAbilities: ["INT"],
+    }).state;
+
+    expect(() =>
+      resolveCharacterSkillMasteryCheckOutcome({
+        ...request,
+        skill: { ...request.skill, session, participantId: "hero-1" },
+        masteredSkillIds: ["PERCEPCAO"],
+      }),
+    ).toThrow("skill is not mastered: INVESTIGACAO");
   });
 });
