@@ -6,7 +6,10 @@ import {
   HOMING_LOCK_BREAK_OBSERVER_ROLE,
 } from "@/modules/encounter-state";
 import { assertHomingLockBreakAuthorized } from "@/modules/power-uses/domain/homing-lock";
-import { createHomingLockBreakAuthorizationFromVerifiedToken } from "./firebase-encounter-authorization";
+import {
+  createAuthorizedHomingLockBreakEventRecordFromVerifiedToken,
+  createHomingLockBreakAuthorizationFromVerifiedToken,
+} from "./firebase-encounter-authorization";
 
 const observation = {
   observerId: "actor-1",
@@ -61,5 +64,43 @@ describe("Firebase encounter authorization mapper", () => {
         }),
       ),
     ).toEqual({ authorizedObserverIds: [] });
+  });
+
+  it("composes a verified token into an authorized journal record", () => {
+    const record = createAuthorizedHomingLockBreakEventRecordFromVerifiedToken(
+      createVerifiedToken({
+        [ENCOUNTER_ROLES_CLAIM]: [HOMING_LOCK_BREAK_OBSERVER_ROLE],
+      }),
+      observation,
+      {
+        eventId: "event-1",
+        revision: 3,
+        recordedAt: 2_000,
+        source: "encounter-route",
+      },
+    );
+
+    expect(record).toEqual({
+      eventId: "event-1",
+      revision: 3,
+      recordedAt: 2_000,
+      source: "encounter-route",
+      event: {
+        type: "break-homing-locks",
+        observation,
+      },
+    });
+    expect(() =>
+      createAuthorizedHomingLockBreakEventRecordFromVerifiedToken(
+        createVerifiedToken(),
+        observation,
+        {
+          eventId: "event-2",
+          revision: 4,
+          recordedAt: 2_001,
+          source: "encounter-route",
+        },
+      ),
+    ).toThrow("homing lock break observer is not authorized");
   });
 });

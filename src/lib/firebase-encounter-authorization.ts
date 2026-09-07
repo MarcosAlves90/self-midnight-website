@@ -1,10 +1,18 @@
 import type { DecodedIdToken } from "firebase-admin/auth";
 
 import {
+  createAuthorizedHomingLockBreakEventRecord,
   createHomingLockBreakAuthorization,
   extractEncounterRolesFromClaims,
 } from "@/modules/encounter-state";
-import type { HomingLockBreakAuthorization } from "@/modules/power-uses/domain/homing-lock";
+import type {
+  EncounterEventRecord,
+  EncounterEventRecordMetadata,
+} from "@/modules/encounter-state";
+import type {
+  HomingLockBreakAuthorization,
+  HomingLockBreakObservation,
+} from "@/modules/power-uses/domain/homing-lock";
 
 /**
  * Maps a token that has already been verified by Firebase Admin.
@@ -20,4 +28,16 @@ export function createHomingLockBreakAuthorizationFromVerifiedToken(
     subjectId: token.uid,
     roles: extractEncounterRolesFromClaims(token),
   });
+}
+
+export function createAuthorizedHomingLockBreakEventRecordFromVerifiedToken(
+  token: DecodedIdToken,
+  observation: HomingLockBreakObservation,
+  metadata: EncounterEventRecordMetadata,
+): EncounterEventRecord {
+  return createAuthorizedHomingLockBreakEventRecord(
+    observation,
+    createHomingLockBreakAuthorizationFromVerifiedToken(token),
+    metadata,
+  );
 }
