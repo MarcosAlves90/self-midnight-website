@@ -28,4 +28,13 @@ quebrar schedules ou eventos legados.
       check.
 - [x] Update the Obsidian README, index, coverage, gaps, backlog, tasks and diary
       with the transport-only scope and the remaining runtime migration.
-- [ ] Commit and push `release/general`, keeping `origin/main` unchanged.
+- [x] Commit and push `release/general`, keeping `origin/main` unchanged.
+
+## Result
+
+- Implementation commit: `25a4017`.
+- Focused validation: 4 files / 12 tests passed.
+- Full validation: 203 files / 2,015 tests passed; typecheck, lint, Prettier,
+  production build and `git diff --check` passed.
+- The Obsidian closeout records PDF pp. 186, 193 and 195, the transport-only
+  scope and the remaining runtime migration boundary.
