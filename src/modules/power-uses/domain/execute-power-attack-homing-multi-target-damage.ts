@@ -193,6 +193,12 @@ function validateRequest(
   }
 }
 
+export function validatePowerHomingMultiTargetDamageResistanceRequest(
+  request: PowerHomingMultiTargetDamageResistanceRequest,
+): void {
+  validateRequest(request);
+}
+
 export function createPowerHomingMultiTargetDamageResistanceRequest(
   encounter: EncounterState,
   uses: readonly PowerHomingMultiTargetDamageResistanceUse[],

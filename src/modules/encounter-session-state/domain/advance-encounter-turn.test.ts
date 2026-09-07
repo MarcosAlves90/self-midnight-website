@@ -25,6 +25,7 @@ import {
   type SecondaryEffectScheduleState,
 } from "../../power-uses/domain/secondary-effect-schedule";
 import { createHomingAttackSchedule } from "../../power-uses/domain/homing-attack-schedule";
+import { createHomingMultiTargetDamageSchedule } from "../../power-uses/domain/homing-multi-target-damage-schedule";
 import { createProgressiveAfflictionSchedule } from "../../power-uses/domain/progressive-affliction-schedule";
 import { createProgressivePowerWeakenSchedule } from "../../power-uses/domain/progressive-weaken-schedule";
 import { createProgressiveSimultaneousWeakenSchedule } from "../../power-uses/domain/progressive-simultaneous-weaken-schedule";
@@ -273,6 +274,18 @@ const homingDamagePower: Power = {
   ],
 };
 
+const homingDamagePowerWithTwoApplications: Power = {
+  ...homingDamagePower,
+  id: "homing-damage-power-2",
+  modifiers: [
+    ...homingDamagePower.modifiers,
+    {
+      ...homingDamagePower.modifiers[0],
+      id: "homing-damage-2",
+    },
+  ],
+};
+
 const homingAfflictionPower: Power = {
   ...homingPower,
   id: "homing-affliction-power-1",
@@ -494,6 +507,20 @@ function homingMultiTargetDamageRequest(): PowerHomingMultiTargetDamageResistanc
     ],
     attemptsRemaining: 1,
     nextTurnKey: "1:bob",
+  };
+}
+
+function homingMultiTargetDamageRequestWithTwoAttempts(): PowerHomingMultiTargetDamageResistanceRequest {
+  const base = homingMultiTargetDamageRequest();
+  return {
+    ...base,
+    attemptsRemaining: 2,
+    uses: base.uses.map((entry) => ({
+      use: {
+        ...entry.use,
+        use: { ...entry.use.use, power: homingDamagePowerWithTwoApplications },
+      },
+    })),
   };
 }
 
@@ -1649,6 +1676,65 @@ describe("advanceEncounterTurn", () => {
       { conditionId: "abatido" },
     ]);
     expect(roller).toHaveBeenCalledTimes(2);
+  });
+
+  it("consumes persisted multi-target Homing Damage and requeues a missed target", () => {
+    const request = homingMultiTargetDamageRequestWithTwoAttempts();
+    const schedule = createHomingMultiTargetDamageSchedule(request, "alice");
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(20);
+
+    const first = advanceEncounterTurn(
+      createStartedEncounter(),
+      createSessionWithParticipants(),
+      {
+        homingMultiTargetDamageSchedules: [schedule],
+        rollHomingMultiTargetDamageResistance: (scheduledRequest, targetId) => {
+          expect(targetId).toBe("alice");
+          expect(scheduledRequest).toEqual(request);
+          return roller();
+        },
+      },
+    );
+
+    expect(first.homingMultiTargetDamageResistances).toHaveLength(1);
+    expect(
+      first.homingMultiTargetDamageResistances[0].attack.attack.execution
+        .resolution.outcome,
+    ).toBe("miss");
+    expect(first.homingMultiTargetDamageSchedule.pending).toHaveLength(1);
+    expect(first.homingMultiTargetDamageSchedule.pending[0].targetId).toBe(
+      "alice",
+    );
+    expect(first.homingMultiTargetDamageSchedule.pending[0].dueTurnKey).toBe(
+      "2:bob",
+    );
+
+    const between = advanceEncounterTurn(first.encounter, first.session);
+    expect(between.activeParticipantId).toBe("alice");
+    expect(between.homingMultiTargetDamageResistances).toEqual([]);
+    expect(
+      between.encounter.homingMultiTargetDamageSchedule?.pending,
+    ).toHaveLength(1);
+
+    const second = advanceEncounterTurn(between.encounter, between.session, {
+      rollHomingMultiTargetDamageResistance: (scheduledRequest, targetId) => {
+        expect(targetId).toBe("alice");
+        expect(scheduledRequest.attemptsRemaining).toBe(1);
+        return roller();
+      },
+    });
+
+    expect(second.activeParticipantId).toBe("bob");
+    expect(second.homingMultiTargetDamageResistances).toHaveLength(1);
+    expect(
+      second.homingMultiTargetDamageResistances[0].attack.attack.execution
+        .resolution.outcome,
+    ).toBe("hit");
+    expect(second.homingMultiTargetDamageSchedule.pending).toEqual([]);
   });
 
   it("runs a scheduled multi-target Homing Affliction retry for its selected target", () => {

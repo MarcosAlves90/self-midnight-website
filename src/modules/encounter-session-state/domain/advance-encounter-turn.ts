@@ -82,6 +82,12 @@ import {
   type HomingAttackScheduleState,
 } from "../../power-uses/domain/homing-attack-schedule";
 import {
+  consumeHomingMultiTargetDamageSchedules,
+  createHomingMultiTargetDamageSchedule,
+  type HomingMultiTargetDamageSchedule,
+  type HomingMultiTargetDamageScheduleState,
+} from "../../power-uses/domain/homing-multi-target-damage-schedule";
+import {
   consumeProgressiveAfflictionSchedules,
   createProgressiveAfflictionSchedule,
   type ProgressiveAfflictionSchedule,
@@ -163,6 +169,8 @@ export interface AdvanceEncounterTurnOptions {
   secondaryEffectSchedules?: readonly SecondaryEffectSchedule[];
   homingAttackSchedule?: HomingAttackScheduleState;
   homingAttackSchedules?: readonly HomingAttackSchedule[];
+  homingMultiTargetDamageSchedule?: HomingMultiTargetDamageScheduleState;
+  homingMultiTargetDamageSchedules?: readonly HomingMultiTargetDamageSchedule[];
   progressiveAfflictionSchedule?: ProgressiveAfflictionScheduleState;
   progressiveAfflictionSchedules?: readonly ProgressiveAfflictionSchedule[];
   progressiveWeakenSchedule?: ProgressivePowerWeakenScheduleState;
@@ -221,6 +229,7 @@ export interface AdvanceEncounterTurnResult {
   secondaryWeakenResistances: readonly SecondaryPowerAttackWithWeakenResult[];
   secondaryEffectSchedule: SecondaryEffectScheduleState;
   homingAttackSchedule: HomingAttackScheduleState;
+  homingMultiTargetDamageSchedule: HomingMultiTargetDamageScheduleState;
   progressiveAfflictionSchedule: ProgressiveAfflictionScheduleState;
   progressiveWeakenSchedule: ProgressivePowerWeakenScheduleState;
   progressiveSimultaneousWeakenSchedule: ProgressiveSimultaneousWeakenScheduleState;
@@ -383,6 +392,24 @@ function validateOptions(
     !Array.isArray(options.homingAttackSchedules)
   ) {
     throw new Error("persisted Homing attack schedules must be a list");
+  }
+  if (
+    options.homingMultiTargetDamageSchedule !== undefined &&
+    (typeof options.homingMultiTargetDamageSchedule !== "object" ||
+      options.homingMultiTargetDamageSchedule === null ||
+      Array.isArray(options.homingMultiTargetDamageSchedule))
+  ) {
+    throw new Error(
+      "persisted Homing multi-target damage schedule must be an object",
+    );
+  }
+  if (
+    options.homingMultiTargetDamageSchedules !== undefined &&
+    !Array.isArray(options.homingMultiTargetDamageSchedules)
+  ) {
+    throw new Error(
+      "persisted Homing multi-target damage schedules must be a list",
+    );
   }
   if (
     options.rollHomingPowerAttack !== undefined &&
@@ -1270,6 +1297,24 @@ export function advanceEncounterTurn(
 
   let encounterWithSchedule = encounter;
   if (
+    encounterWithSchedule.homingMultiTargetDamageSchedule === undefined &&
+    options?.homingMultiTargetDamageSchedule !== undefined
+  ) {
+    encounterWithSchedule = applyEncounterEvent(encounterWithSchedule, {
+      type: "replace-homing-multi-target-damage-schedule",
+      schedule: options.homingMultiTargetDamageSchedule,
+    }).state;
+  }
+  const newHomingMultiTargetDamageSchedules =
+    options?.homingMultiTargetDamageSchedules ?? [];
+  if (newHomingMultiTargetDamageSchedules.length > 0) {
+    encounterWithSchedule = applyEncounterEvent(encounterWithSchedule, {
+      type: "enqueue-homing-multi-target-damage-schedules",
+      schedules: newHomingMultiTargetDamageSchedules,
+    }).state;
+  }
+
+  if (
     encounterWithSchedule.homingAttackSchedule === undefined &&
     options?.homingAttackSchedule !== undefined
   ) {
@@ -1361,6 +1406,8 @@ export function advanceEncounterTurn(
     encounterWithSchedule.secondaryEffectSchedule ?? { pending: [] };
   const queuedHomingAttackSchedule =
     encounterWithSchedule.homingAttackSchedule ?? { pending: [] };
+  const queuedHomingMultiTargetDamageSchedule =
+    encounterWithSchedule.homingMultiTargetDamageSchedule ?? { pending: [] };
   const queuedProgressiveAfflictionSchedule =
     encounterWithSchedule.progressiveAfflictionSchedule ?? { pending: [] };
   const queuedProgressiveWeakenSchedule =
@@ -1388,6 +1435,19 @@ export function advanceEncounterTurn(
   if (homingAttackConsumption.due.length > 0) {
     nextEncounter = applyEncounterEvent(nextEncounter, {
       type: "consume-homing-attack-schedules",
+      dueTurnKey: homingAttackTurnKey,
+    }).state;
+  }
+  const homingMultiTargetDamageConsumption =
+    consumeHomingMultiTargetDamageSchedules(
+      queuedHomingMultiTargetDamageSchedule,
+      homingAttackTurnKey,
+    );
+  let homingMultiTargetDamageSchedule =
+    homingMultiTargetDamageConsumption.state;
+  if (homingMultiTargetDamageConsumption.due.length > 0) {
+    nextEncounter = applyEncounterEvent(nextEncounter, {
+      type: "consume-homing-multi-target-damage-schedules",
       dueTurnKey: homingAttackTurnKey,
     }).state;
   }
@@ -1554,25 +1614,57 @@ export function advanceEncounterTurn(
     [];
   const rollHomingMultiTargetDamageResistance =
     options?.rollHomingMultiTargetDamageResistance;
-  for (const schedule of options?.homingMultiTargetDamageResistances?.[
-    activeParticipantId
-  ] ?? []) {
+  const enqueueHomingMultiTargetDamageRetry = (
+    request: PowerHomingMultiTargetDamageResistanceRequest,
+    targetId: string,
+    id?: string,
+  ): void => {
+    if (!request.uses.some((entry) => entry.use.use.targetId === targetId)) {
+      return;
+    }
+    nextEncounter = applyEncounterEvent(nextEncounter, {
+      type: "enqueue-homing-multi-target-damage-schedules",
+      schedules: [createHomingMultiTargetDamageSchedule(request, targetId, id)],
+    }).state;
+    homingMultiTargetDamageSchedule =
+      nextEncounter.homingMultiTargetDamageSchedule ?? { pending: [] };
+  };
+  const executeHomingMultiTargetDamageRetry = (
+    request: PowerHomingMultiTargetDamageResistanceRequest,
+    targetId: string,
+    id?: string,
+  ): PowerHomingMultiTargetDamageResistanceResult => {
     const result = executeHomingMultiTargetPowerAttackWithDamageResistance(
       nextEncounter,
       nextSession,
-      schedule.request,
-      schedule.targetId,
+      request,
+      targetId,
       rollHomingMultiTargetDamageResistance === undefined
         ? undefined
-        : () =>
-            rollHomingMultiTargetDamageResistance(
-              schedule.request,
-              schedule.targetId,
-            ),
+        : () => rollHomingMultiTargetDamageResistance(request, targetId),
     );
     nextEncounter = result.encounter;
     nextSession = result.session;
-    homingMultiTargetDamageResistances.push(result);
+    if (result.homing !== undefined) {
+      enqueueHomingMultiTargetDamageRetry(result.homing, targetId, id);
+    }
+    return result;
+  };
+  for (const scheduled of homingMultiTargetDamageConsumption.due) {
+    homingMultiTargetDamageResistances.push(
+      executeHomingMultiTargetDamageRetry(
+        scheduled.request,
+        scheduled.targetId,
+        scheduled.id,
+      ),
+    );
+  }
+  for (const schedule of options?.homingMultiTargetDamageResistances?.[
+    activeParticipantId
+  ] ?? []) {
+    homingMultiTargetDamageResistances.push(
+      executeHomingMultiTargetDamageRetry(schedule.request, schedule.targetId),
+    );
   }
 
   const homingMultiTargetAfflictions: PowerHomingMultiTargetAfflictionResult[] =
@@ -1941,6 +2033,7 @@ export function advanceEncounterTurn(
     secondaryWeakenResistances,
     secondaryEffectSchedule,
     homingAttackSchedule,
+    homingMultiTargetDamageSchedule,
     progressiveAfflictionSchedule,
     progressiveWeakenSchedule,
     progressiveSimultaneousWeakenSchedule,

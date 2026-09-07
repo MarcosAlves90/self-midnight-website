@@ -139,12 +139,25 @@ export type {
 export {
   createPowerHomingMultiTargetDamageResistanceRequest,
   executeHomingMultiTargetPowerAttackWithDamageResistance,
+  validatePowerHomingMultiTargetDamageResistanceRequest,
 } from "./domain/execute-power-attack-homing-multi-target-damage";
 export type {
   PowerHomingMultiTargetDamageResistanceRequest,
   PowerHomingMultiTargetDamageResistanceResult,
   PowerHomingMultiTargetDamageResistanceUse,
 } from "./domain/execute-power-attack-homing-multi-target-damage";
+export {
+  consumeHomingMultiTargetDamageSchedules,
+  createHomingMultiTargetDamageSchedule,
+  enqueueHomingMultiTargetDamageSchedules,
+  validateHomingMultiTargetDamageSchedule,
+  validateHomingMultiTargetDamageScheduleState,
+} from "./domain/homing-multi-target-damage-schedule";
+export type {
+  HomingMultiTargetDamageSchedule,
+  HomingMultiTargetDamageScheduleConsumption,
+  HomingMultiTargetDamageScheduleState,
+} from "./domain/homing-multi-target-damage-schedule";
 export { executePowerMultiattackWithWeaken } from "./domain/execute-power-attack-multiattack-weaken";
 export type {
   PowerMultiattackWeakenRequest,

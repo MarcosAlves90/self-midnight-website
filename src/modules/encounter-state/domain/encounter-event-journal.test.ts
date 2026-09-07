@@ -13,6 +13,7 @@ import {
 import type { EncounterEvent, EncounterParticipant } from "./types";
 import type { Power } from "../../powers";
 import { createHomingAttackSchedule } from "../../power-uses/domain/homing-attack-schedule";
+import { createHomingMultiTargetDamageSchedule } from "../../power-uses/domain/homing-multi-target-damage-schedule";
 import { createProgressivePowerWeakenSchedule } from "../../power-uses/domain/progressive-weaken-schedule";
 
 const alice: EncounterParticipant = {
@@ -97,6 +98,60 @@ const homingSchedule = createHomingAttackSchedule({
   nextTurnKey: "1:bob",
 });
 
+const homingMultiTargetDamageSchedule = createHomingMultiTargetDamageSchedule(
+  {
+    uses: [
+      {
+        use: {
+          use: {
+            power: {
+              id: "homing-damage-power",
+              name: "Rajada de dano teleguiada",
+              effects: [
+                {
+                  id: "dano",
+                  name: "Dano",
+                  baseCost: 1,
+                  description: "Ataque à distância",
+                  category: "ataque",
+                  action: "padrao",
+                  range: "distancia",
+                  duration: "instantaneo",
+                },
+              ],
+              rank: 5,
+              descriptors: [],
+              modifiers: [
+                {
+                  id: "homing-1",
+                  modifierId: "teleguiado",
+                  modifier: {
+                    id: "teleguiado",
+                    name: "Teleguiado",
+                    type: "extra",
+                    costPerRank: 1,
+                    isFlat: true,
+                    description: "Tenta novamente no próximo turno",
+                  },
+                },
+              ],
+            },
+            actorId: "bob",
+            targetId: "alice",
+            rule: { effectId: "dano", actionType: "standard" },
+            modifiers: [],
+            targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+          },
+          resistanceModifiers: [],
+        },
+      },
+    ],
+    attemptsRemaining: 1,
+    nextTurnKey: "1:bob",
+  },
+  "alice",
+);
+
 function record(
   eventId: string,
   revision: number,
@@ -180,6 +235,33 @@ describe("encounter event journal", () => {
 
     expect(replayed).toEqual(applyEvents(events));
     expect(replayed.homingAttackSchedule?.pending).toEqual([homingSchedule]);
+  });
+
+  it("serializa e reproduz o alvo selecionado de Homing + Dano multi-alvo", () => {
+    const events: readonly EncounterEvent[] = [
+      { type: "add-participant", participant: alice },
+      { type: "add-participant", participant: bob },
+      { type: "start-encounter" },
+      {
+        type: "enqueue-homing-multi-target-damage-schedules",
+        schedules: [homingMultiTargetDamageSchedule],
+      },
+    ];
+    const journal = createEncounterEventJournal(
+      events.map((event, index) =>
+        record(`homing-damage-${index + 1}`, index + 1, event),
+      ),
+    );
+
+    const replayed = replayEncounterEventJournal(
+      parseEncounterEventJournal(serializeEncounterEventJournal(journal)),
+      createEncounterState("scene-1"),
+    );
+
+    expect(replayed).toEqual(applyEvents(events));
+    expect(replayed.homingMultiTargetDamageSchedule?.pending).toEqual([
+      homingMultiTargetDamageSchedule,
+    ]);
   });
 
   it("mantém o journal imutável ao clonar registros e ao anexar eventos", () => {

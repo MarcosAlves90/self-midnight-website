@@ -40,6 +40,11 @@ import {
   enqueueHomingAttackSchedules,
   validateHomingAttackScheduleState,
 } from "../../power-uses/domain/homing-attack-schedule";
+import {
+  consumeHomingMultiTargetDamageSchedules,
+  enqueueHomingMultiTargetDamageSchedules,
+  validateHomingMultiTargetDamageScheduleState,
+} from "../../power-uses/domain/homing-multi-target-damage-schedule";
 
 const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
@@ -625,6 +630,35 @@ function validateHomingAttackScheduleParticipants(
   }
 }
 
+function cloneHomingMultiTargetDamageScheduleState(
+  schedule: EncounterState["homingMultiTargetDamageSchedule"],
+): NonNullable<EncounterState["homingMultiTargetDamageSchedule"]> | undefined {
+  if (schedule === undefined) {
+    return undefined;
+  }
+  validateHomingMultiTargetDamageScheduleState(schedule);
+  return { pending: [...schedule.pending] };
+}
+
+function validateHomingMultiTargetDamageScheduleParticipants(
+  state: EncounterState,
+  schedule: NonNullable<EncounterState["homingMultiTargetDamageSchedule"]>,
+): void {
+  for (const item of schedule.pending) {
+    const firstUse = item.request.uses[0].use.use;
+    if (!hasOwnParticipant(state.participants, firstUse.actorId)) {
+      throw new Error(
+        "homing multi-target damage schedule actor was not found",
+      );
+    }
+    if (!hasOwnParticipant(state.participants, item.targetId)) {
+      throw new Error(
+        "homing multi-target damage schedule target was not found",
+      );
+    }
+  }
+}
+
 function validateSecondaryEffectScheduleParticipants(
   state: EncounterState,
   schedule: NonNullable<EncounterState["secondaryEffectSchedule"]>,
@@ -767,6 +801,14 @@ function cloneState(state: EncounterState): EncounterState {
           homingAttackSchedule: cloneHomingAttackScheduleState(
             state.homingAttackSchedule,
           ),
+        }),
+    ...(state.homingMultiTargetDamageSchedule === undefined
+      ? {}
+      : {
+          homingMultiTargetDamageSchedule:
+            cloneHomingMultiTargetDamageScheduleState(
+              state.homingMultiTargetDamageSchedule,
+            ),
         }),
     ...(state.progressiveAfflictionSchedule === undefined
       ? {}
@@ -1476,6 +1518,90 @@ export function applyEncounterEvent(
           homingAttackSchedule: cloneHomingAttackScheduleState(
             consumption.state,
           ),
+        },
+        changed: true,
+      };
+    }
+
+    case "replace-homing-multi-target-damage-schedule": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before replacing a Homing multi-target damage schedule",
+        );
+      }
+      validateHomingMultiTargetDamageScheduleState(event.schedule);
+      validateHomingMultiTargetDamageScheduleParticipants(
+        state,
+        event.schedule,
+      );
+      const current = state.homingMultiTargetDamageSchedule;
+      if (current?.pending === event.schedule.pending) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          homingMultiTargetDamageSchedule:
+            cloneHomingMultiTargetDamageScheduleState(event.schedule),
+        },
+        changed: true,
+      };
+    }
+
+    case "enqueue-homing-multi-target-damage-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before enqueueing a Homing multi-target damage schedule",
+        );
+      }
+      if (!Array.isArray(event.schedules)) {
+        throw new Error("Homing multi-target damage schedules must be a list");
+      }
+      const incoming = { pending: event.schedules };
+      validateHomingMultiTargetDamageScheduleState(incoming);
+      validateHomingMultiTargetDamageScheduleParticipants(state, incoming);
+      if (event.schedules.length === 0) {
+        return { state, changed: false };
+      }
+
+      const current = state.homingMultiTargetDamageSchedule ?? {
+        pending: [],
+      };
+      const next = enqueueHomingMultiTargetDamageSchedules(
+        current,
+        event.schedules,
+      );
+      return {
+        state: {
+          ...state,
+          homingMultiTargetDamageSchedule:
+            cloneHomingMultiTargetDamageScheduleState(next),
+        },
+        changed: true,
+      };
+    }
+
+    case "consume-homing-multi-target-damage-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before consuming a Homing multi-target damage schedule",
+        );
+      }
+      const current = state.homingMultiTargetDamageSchedule ?? {
+        pending: [],
+      };
+      const consumption = consumeHomingMultiTargetDamageSchedules(
+        current,
+        event.dueTurnKey,
+      );
+      if (consumption.due.length === 0) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          homingMultiTargetDamageSchedule:
+            cloneHomingMultiTargetDamageScheduleState(consumption.state),
         },
         changed: true,
       };

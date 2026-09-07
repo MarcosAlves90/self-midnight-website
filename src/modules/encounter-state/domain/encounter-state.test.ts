@@ -12,6 +12,11 @@ import {
   createHomingAttackSchedule,
   type HomingAttackSchedule,
 } from "../../power-uses/domain/homing-attack-schedule";
+import {
+  createHomingMultiTargetDamageSchedule,
+  type HomingMultiTargetDamageSchedule,
+} from "../../power-uses/domain/homing-multi-target-damage-schedule";
+import type { PowerHomingMultiTargetDamageResistanceRequest } from "../../power-uses/domain/execute-power-attack-homing-multi-target-damage";
 import type { SecondaryEffectSchedule } from "../../power-uses/domain/secondary-effect-schedule";
 import {
   createProgressiveSimultaneousWeakenSchedule,
@@ -108,6 +113,63 @@ const homingSchedule: HomingAttackSchedule = createHomingAttackSchedule({
   attemptsRemaining: 1,
   nextTurnKey: "2:alice",
 });
+
+const homingMultiTargetDamagePower: Power = {
+  id: "homing-multi-target-damage-power",
+  name: "Rajada de dano teleguiada",
+  effects: [
+    {
+      id: "dano",
+      name: "Dano",
+      baseCost: 1,
+      description: "Ataque à distância",
+      category: "ataque",
+      action: "padrao",
+      range: "distancia",
+      duration: "instantaneo",
+    },
+  ],
+  rank: 5,
+  descriptors: [],
+  modifiers: [
+    {
+      id: "homing-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no próximo turno",
+      },
+    },
+  ],
+};
+
+const homingMultiTargetDamageRequest: PowerHomingMultiTargetDamageResistanceRequest =
+  {
+    uses: [
+      {
+        use: {
+          use: {
+            power: homingMultiTargetDamagePower,
+            actorId: "alice",
+            targetId: "bob",
+            rule: { effectId: "dano", actionType: "standard" },
+            modifiers: [],
+            targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+          },
+          resistanceModifiers: [],
+        },
+      },
+    ],
+    attemptsRemaining: 1,
+    nextTurnKey: "2:alice",
+  };
+
+const homingMultiTargetDamageSchedule: HomingMultiTargetDamageSchedule =
+  createHomingMultiTargetDamageSchedule(homingMultiTargetDamageRequest, "bob");
 
 const progressiveSimultaneousPower: Power = {
   id: "progressive-simultaneous-power",
@@ -219,6 +281,27 @@ describe("encounter state", () => {
 
     expect(consumed.changed).toBe(true);
     expect(consumed.state.homingAttackSchedule?.pending).toEqual([]);
+  });
+
+  it("persists and consumes a target-specific multi-target Dano retry", () => {
+    let state = createStartedEncounterForSchedule();
+    const queued = apply(state, {
+      type: "enqueue-homing-multi-target-damage-schedules",
+      schedules: [homingMultiTargetDamageSchedule],
+    });
+
+    expect(queued.changed).toBe(true);
+    expect(queued.state.homingMultiTargetDamageSchedule?.pending).toEqual([
+      homingMultiTargetDamageSchedule,
+    ]);
+
+    const consumed = apply(queued.state, {
+      type: "consume-homing-multi-target-damage-schedules",
+      dueTurnKey: "2:alice",
+    });
+
+    expect(consumed.changed).toBe(true);
+    expect(consumed.state.homingMultiTargetDamageSchedule?.pending).toEqual([]);
   });
 
   it("persists and consumes progressive simultaneous schedules", () => {
