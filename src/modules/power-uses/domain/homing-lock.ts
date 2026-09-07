@@ -18,6 +18,7 @@ export type HomingScheduleFamily = (typeof HOMING_SCHEDULE_FAMILIES)[number];
 export interface HomingLockBreakOccurrence {
   kind: HomingScheduleFamily;
   scheduleId: string;
+  occurrenceId?: string;
 }
 
 export interface HomingLockBreakObservation {
@@ -112,7 +113,13 @@ export function validateHomingLockBreakObservation(
       occurrence.scheduleId,
       "homing lock break schedule id must not be empty",
     );
-    const identity = `${occurrence.kind}:${occurrence.scheduleId}`;
+    if (Object.prototype.hasOwnProperty.call(occurrence, "occurrenceId")) {
+      assertNonEmpty(
+        occurrence.occurrenceId,
+        "homing lock break occurrence id must not be empty",
+      );
+    }
+    const identity = `${occurrence.kind}:${occurrence.scheduleId}:${occurrence.occurrenceId ?? occurrence.scheduleId}`;
     if (identities.has(identity)) {
       throw new Error("homing lock break occurrences must be unique");
     }
@@ -155,13 +162,35 @@ export function getHomingLockBreakScheduleIds(
   observation: HomingLockBreakObservation,
   kind: HomingScheduleFamily,
 ): ReadonlySet<string> {
+  return new Set(
+    getHomingLockBreakOccurrences(observation, kind).map(
+      (occurrence) => occurrence.scheduleId,
+    ),
+  );
+}
+
+export function getHomingLockBreakOccurrences(
+  observation: HomingLockBreakObservation,
+  kind: HomingScheduleFamily,
+): readonly HomingLockBreakOccurrence[] {
   validateHomingLockBreakObservation(observation);
   if (!isHomingScheduleFamily(kind)) {
     throw new Error("homing lock break schedule family is unsupported");
   }
-  return new Set(
-    observation.occurrences
-      .filter((occurrence) => occurrence.kind === kind)
-      .map((occurrence) => occurrence.scheduleId),
+  return observation.occurrences.filter(
+    (occurrence) => occurrence.kind === kind,
+  );
+}
+
+export function matchesHomingLockBreakOccurrence(
+  occurrence: HomingLockBreakOccurrence,
+  scheduleId: string,
+  scheduleOccurrenceId: string,
+): boolean {
+  return (
+    occurrence.scheduleId === scheduleId &&
+    (occurrence.occurrenceId === undefined
+      ? scheduleOccurrenceId === scheduleId
+      : occurrence.occurrenceId === scheduleOccurrenceId)
   );
 }

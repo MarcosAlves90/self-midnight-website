@@ -1667,7 +1667,11 @@ describe("advanceEncounterTurn", () => {
 
   it("consumes persisted Homing retries and requeues a failed attempt", () => {
     const request = homingRetryRequestWithTwoAttempts();
-    const schedule = createHomingAttackSchedule(request);
+    const schedule = createHomingAttackSchedule(
+      request,
+      "shared-homing-action",
+      "shared-homing-action@1:bob",
+    );
     const roller = vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20);
 
     const first = advanceEncounterTurn(
@@ -1685,6 +1689,9 @@ describe("advanceEncounterTurn", () => {
     );
     expect(first.homingAttackSchedule.pending).toHaveLength(1);
     expect(first.homingAttackSchedule.pending[0].dueTurnKey).toBe("2:bob");
+    expect(first.homingAttackSchedule.pending[0].occurrenceId).toBe(
+      "shared-homing-action@1:bob",
+    );
 
     const between = advanceEncounterTurn(first.encounter, first.session);
     expect(between.activeParticipantId).toBe("alice");
@@ -1947,6 +1954,8 @@ describe("advanceEncounterTurn", () => {
     const schedule = createHomingMultiTargetAfflictionSchedule(
       request,
       "alice",
+      "shared-affliction-action",
+      "shared-affliction-action@1:alice",
     );
     const roller = vi
       .fn()
@@ -1979,6 +1988,9 @@ describe("advanceEncounterTurn", () => {
     expect(first.homingMultiTargetAfflictionSchedule.pending[0].targetId).toBe(
       "alice",
     );
+    expect(
+      first.homingMultiTargetAfflictionSchedule.pending[0].occurrenceId,
+    ).toBe("shared-affliction-action@1:alice");
     expect(
       first.homingMultiTargetAfflictionSchedule.pending[0].dueTurnKey,
     ).toBe("2:bob");

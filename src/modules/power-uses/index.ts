@@ -11,7 +11,9 @@ export type {
 } from "./domain/execute-power-attack";
 export {
   assertHomingLockBreakAuthorized,
+  getHomingLockBreakOccurrences,
   getHomingLockBreakScheduleIds,
+  matchesHomingLockBreakOccurrence,
   validateHomingLockBreakObservation,
   HOMING_LOCK_BREAK_REASONS,
   HOMING_SCHEDULE_FAMILIES,

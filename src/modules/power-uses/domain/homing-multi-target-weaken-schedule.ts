@@ -3,7 +3,8 @@ import {
   type PowerHomingMultiTargetWeakenRequest,
 } from "./execute-power-attack-homing-multi-target-weaken";
 import {
-  getHomingLockBreakScheduleIds,
+  getHomingLockBreakOccurrences,
+  matchesHomingLockBreakOccurrence,
   type HomingLockBreakObservation,
 } from "./homing-lock";
 
@@ -95,11 +96,6 @@ export function validateHomingMultiTargetWeakenSchedule(
       schedule.occurrenceId,
       "homing multi-target weaken schedule occurrence id must not be empty",
     );
-    if (schedule.occurrenceId !== schedule.id) {
-      throw new Error(
-        "homing multi-target weaken schedule occurrence id must match schedule id",
-      );
-    }
   }
   validatePowerHomingMultiTargetWeakenRequest(schedule.request);
   assertNonEmpty(
@@ -131,11 +127,12 @@ export function createHomingMultiTargetWeakenSchedule(
   request: PowerHomingMultiTargetWeakenRequest,
   targetId: string,
   id?: string,
+  occurrenceId?: string,
 ): HomingMultiTargetWeakenSchedule {
   const scheduleId = id ?? getDefaultId(request, targetId);
   const schedule: HomingMultiTargetWeakenSchedule = {
     id: scheduleId,
-    occurrenceId: scheduleId,
+    occurrenceId: occurrenceId ?? scheduleId,
     request,
     targetId,
     dueTurnKey: request.nextTurnKey,
@@ -225,10 +222,17 @@ export function breakHomingMultiTargetWeakenSchedules(
   observation: HomingLockBreakObservation,
 ): HomingMultiTargetWeakenScheduleState {
   validateHomingMultiTargetWeakenScheduleState(state);
-  const scheduleIds = getHomingLockBreakScheduleIds(observation, "weaken");
-  if (scheduleIds.size === 0) return state;
+  const occurrences = getHomingLockBreakOccurrences(observation, "weaken");
+  if (occurrences.length === 0) return state;
   const pending = state.pending.filter(
-    (schedule) => !scheduleIds.has(schedule.id),
+    (schedule) =>
+      !occurrences.some((occurrence) =>
+        matchesHomingLockBreakOccurrence(
+          occurrence,
+          schedule.id,
+          schedule.occurrenceId ?? schedule.id,
+        ),
+      ),
   );
   return pending.length === state.pending.length ? state : { pending };
 }

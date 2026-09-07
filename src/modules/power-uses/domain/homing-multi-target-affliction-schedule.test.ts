@@ -130,6 +130,28 @@ describe("homing multi-target affliction schedule", () => {
     expect(consumption.state.pending).toEqual([later]);
   });
 
+  it("keeps distinct durable occurrences with the same logical schedule id", () => {
+    const first = createHomingMultiTargetAfflictionSchedule(
+      request(),
+      "bob",
+      "shared-action",
+      "shared-action@first",
+    );
+    const second = createHomingMultiTargetAfflictionSchedule(
+      request(),
+      "bob",
+      "shared-action",
+      "shared-action@second",
+    );
+
+    const state = enqueueHomingMultiTargetAfflictionSchedules({ pending: [] }, [
+      first,
+      second,
+    ]);
+
+    expect(state.pending).toEqual([first, second]);
+  });
+
   it("rejects a selected target that is not pending or has a divergent due key", () => {
     expect(() =>
       createHomingMultiTargetAfflictionSchedule(request(), "dora"),

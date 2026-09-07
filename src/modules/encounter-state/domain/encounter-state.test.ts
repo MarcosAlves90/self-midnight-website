@@ -755,6 +755,41 @@ describe("encounter state", () => {
     expect(replay.state).toBe(afflictionBroken.state);
   });
 
+  it("breaks only the authorized durable Homing occurrence", () => {
+    const first = {
+      ...homingMultiTargetAfflictionSchedule,
+      id: "shared-affliction-action",
+      occurrenceId: "shared-affliction-action@first",
+    };
+    const second = {
+      ...first,
+      occurrenceId: "shared-affliction-action@second",
+    };
+    let state = createStartedEncounterForSchedule();
+    state = apply(state, {
+      type: "enqueue-homing-multi-target-affliction-schedules",
+      schedules: [first, second],
+    }).state;
+
+    const broken = apply(state, {
+      type: "break-homing-locks",
+      observation: {
+        reason: "different-target",
+        occurrences: [
+          {
+            kind: "affliction",
+            scheduleId: first.id,
+            occurrenceId: first.occurrenceId,
+          },
+        ],
+      },
+    });
+
+    expect(broken.state.homingMultiTargetAfflictionSchedule?.pending).toEqual([
+      second,
+    ]);
+  });
+
   it("rejects invalid Homing lock observations before mutating state", () => {
     let state = createStartedEncounterForSchedule();
     state = apply(state, {

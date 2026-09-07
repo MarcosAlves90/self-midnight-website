@@ -4,7 +4,8 @@ import {
   type PowerHomingAttackRequest,
 } from "./execute-power-attack";
 import {
-  getHomingLockBreakScheduleIds,
+  getHomingLockBreakOccurrences,
+  matchesHomingLockBreakOccurrence,
   type HomingLockBreakObservation,
 } from "./homing-lock";
 
@@ -118,13 +119,19 @@ function cloneRequest(
 export function createHomingAttackSchedule(
   request: PowerHomingAttackRequest,
   id?: string,
+  occurrenceId?: string,
 ): HomingAttackSchedule {
   validateHomingRequest(request);
   const scheduleId = id ?? getDefaultId(request);
   assertNonEmpty(scheduleId, "homing schedule id must not be empty");
+  const durableOccurrenceId = occurrenceId ?? scheduleId;
+  assertNonEmpty(
+    durableOccurrenceId,
+    "homing schedule occurrence id must not be empty",
+  );
   return {
     id: scheduleId,
-    occurrenceId: scheduleId,
+    occurrenceId: durableOccurrenceId,
     request: cloneRequest(request),
     dueTurnKey: request.nextTurnKey,
   };
@@ -147,9 +154,6 @@ export function validateHomingAttackSchedule(
       schedule.occurrenceId,
       "homing schedule occurrence id must not be empty",
     );
-    if (schedule.occurrenceId !== schedule.id) {
-      throw new Error("homing schedule occurrence id must match schedule id");
-    }
   }
   validateHomingRequest(schedule.request);
   assertNonEmpty(schedule.dueTurnKey, "homing due turn key must not be empty");
@@ -231,10 +235,17 @@ export function breakHomingAttackSchedules(
   observation: HomingLockBreakObservation,
 ): HomingAttackScheduleState {
   validateHomingAttackScheduleState(state);
-  const scheduleIds = getHomingLockBreakScheduleIds(observation, "single");
-  if (scheduleIds.size === 0) return state;
+  const occurrences = getHomingLockBreakOccurrences(observation, "single");
+  if (occurrences.length === 0) return state;
   const pending = state.pending.filter(
-    (schedule) => !scheduleIds.has(schedule.id),
+    (schedule) =>
+      !occurrences.some((occurrence) =>
+        matchesHomingLockBreakOccurrence(
+          occurrence,
+          schedule.id,
+          schedule.occurrenceId ?? schedule.id,
+        ),
+      ),
   );
   return pending.length === state.pending.length ? state : { pending };
 }

@@ -157,6 +157,12 @@ interface HomingMultiTargetRetryEntry<
   request: Request;
   targetId: string;
   id?: string;
+  occurrenceId?: string;
+}
+
+interface HomingScheduleIdentity {
+  id?: string;
+  occurrenceId?: string;
 }
 
 interface HomingMultiTargetUseDetails {
@@ -206,7 +212,7 @@ function processHomingMultiTargetRetryGroups<
   getHoming: (result: Result) => Request | undefined,
   enqueue: (
     request: Request,
-    idsByTarget: ReadonlyMap<string, string | undefined>,
+    identitiesByTarget: ReadonlyMap<string, HomingScheduleIdentity>,
   ) => void,
   collect: (result: Result) => void,
 ): void {
@@ -220,7 +226,15 @@ function processHomingMultiTargetRetryGroups<
     collect(result);
     const homing = getHoming(result);
     if (homing !== undefined) {
-      enqueue(homing, new Map(group.map(({ targetId, id }) => [targetId, id])));
+      enqueue(
+        homing,
+        new Map(
+          group.map(({ targetId, id, occurrenceId }) => [
+            targetId,
+            { id, occurrenceId },
+          ]),
+        ),
+      );
     }
   }
 }
@@ -1785,10 +1799,11 @@ export function advanceEncounterTurn(
   const enqueueHomingRetry = (
     request: PowerHomingAttackRequest,
     id?: string,
+    occurrenceId?: string,
   ): void => {
     nextEncounter = applyEncounterEvent(nextEncounter, {
       type: "enqueue-homing-attack-schedules",
-      schedules: [createHomingAttackSchedule(request, id)],
+      schedules: [createHomingAttackSchedule(request, id, occurrenceId)],
     }).state;
     homingAttackSchedule = nextEncounter.homingAttackSchedule ?? {
       pending: [],
@@ -1797,6 +1812,7 @@ export function advanceEncounterTurn(
   const executeHomingRetry = (
     request: PowerHomingAttackRequest,
     id?: string,
+    occurrenceId?: string,
   ): PowerAttackUseResult => {
     const result = executeHomingPowerAttack(
       nextEncounter,
@@ -1808,13 +1824,17 @@ export function advanceEncounterTurn(
     );
     nextEncounter = result.execution.encounter;
     if (result.homing !== undefined) {
-      enqueueHomingRetry(result.homing, id);
+      enqueueHomingRetry(result.homing, id, occurrenceId);
     }
     return result;
   };
   for (const scheduled of homingAttackConsumption.due) {
     homingPowerAttacks.push(
-      executeHomingRetry(scheduled.request, scheduled.id),
+      executeHomingRetry(
+        scheduled.request,
+        scheduled.id,
+        scheduled.occurrenceId,
+      ),
     );
   }
   for (const request of options?.homingPowerAttacks?.[activeParticipantId] ??
@@ -1846,14 +1866,16 @@ export function advanceEncounterTurn(
     options?.rollHomingMultiTargetDamageResistance;
   const enqueueHomingMultiTargetDamageRetries = (
     request: PowerHomingMultiTargetDamageResistanceRequest,
-    idsByTarget: ReadonlyMap<string, string | undefined>,
+    identitiesByTarget: ReadonlyMap<string, HomingScheduleIdentity>,
   ): void => {
     const schedules = request.uses.map((entry) => {
       const targetId = entry.use.use.targetId;
+      const identity = identitiesByTarget.get(targetId);
       return createHomingMultiTargetDamageSchedule(
         request,
         targetId,
-        idsByTarget.get(targetId),
+        identity?.id,
+        identity?.occurrenceId,
       );
     });
     nextEncounter = applyEncounterEvent(nextEncounter, {
@@ -1884,7 +1906,12 @@ export function advanceEncounterTurn(
   const damageRetryEntries: HomingMultiTargetRetryEntry<PowerHomingMultiTargetDamageResistanceRequest>[] =
     [
       ...dueHomingMultiTargetSchedules.damage.pending.map(
-        ({ request, targetId, id }) => ({ request, targetId, id }),
+        ({ request, targetId, id, occurrenceId }) => ({
+          request,
+          targetId,
+          id,
+          occurrenceId,
+        }),
       ),
       ...(
         options?.homingMultiTargetDamageResistances?.[activeParticipantId] ?? []
@@ -1918,14 +1945,16 @@ export function advanceEncounterTurn(
     options?.rollHomingMultiTargetAffliction;
   const enqueueHomingMultiTargetAfflictionRetries = (
     request: PowerHomingMultiTargetAfflictionRequest,
-    idsByTarget: ReadonlyMap<string, string | undefined>,
+    identitiesByTarget: ReadonlyMap<string, HomingScheduleIdentity>,
   ): void => {
     const schedules = request.uses.map((entry) => {
       const targetId = entry.use.use.targetId;
+      const identity = identitiesByTarget.get(targetId);
       return createHomingMultiTargetAfflictionSchedule(
         request,
         targetId,
-        idsByTarget.get(targetId),
+        identity?.id,
+        identity?.occurrenceId,
       );
     });
     nextEncounter = applyEncounterEvent(nextEncounter, {
@@ -1961,7 +1990,12 @@ export function advanceEncounterTurn(
   const afflictionRetryEntries: HomingMultiTargetRetryEntry<PowerHomingMultiTargetAfflictionRequest>[] =
     [
       ...dueHomingMultiTargetSchedules.affliction.pending.map(
-        ({ request, targetId, id }) => ({ request, targetId, id }),
+        ({ request, targetId, id, occurrenceId }) => ({
+          request,
+          targetId,
+          id,
+          occurrenceId,
+        }),
       ),
       ...(
         options?.homingMultiTargetAfflictions?.[activeParticipantId] ?? []
@@ -1997,14 +2031,16 @@ export function advanceEncounterTurn(
   const rollHomingMultiTargetWeaken = options?.rollHomingMultiTargetWeaken;
   const enqueueHomingMultiTargetWeakenRetries = (
     request: PowerHomingMultiTargetWeakenRequest,
-    idsByTarget: ReadonlyMap<string, string | undefined>,
+    identitiesByTarget: ReadonlyMap<string, HomingScheduleIdentity>,
   ): void => {
     const schedules = request.uses.map((entry) => {
       const targetId = entry.use.use.targetId;
+      const identity = identitiesByTarget.get(targetId);
       return createHomingMultiTargetWeakenSchedule(
         request,
         targetId,
-        idsByTarget.get(targetId),
+        identity?.id,
+        identity?.occurrenceId,
       );
     });
     nextEncounter = applyEncounterEvent(nextEncounter, {
@@ -2035,7 +2071,12 @@ export function advanceEncounterTurn(
   const weakenRetryEntries: HomingMultiTargetRetryEntry<PowerHomingMultiTargetWeakenRequest>[] =
     [
       ...dueHomingMultiTargetSchedules.weaken.pending.map(
-        ({ request, targetId, id }) => ({ request, targetId, id }),
+        ({ request, targetId, id, occurrenceId }) => ({
+          request,
+          targetId,
+          id,
+          occurrenceId,
+        }),
       ),
       ...(options?.homingMultiTargetWeakens?.[activeParticipantId] ?? []).map(
         ({ request, targetId }) => ({ request, targetId }),
