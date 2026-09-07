@@ -9,7 +9,23 @@ export type EquipmentLifecycleDegradedCondition = Exclude<
   "intact"
 >;
 
+export type EquipmentDamageMode = "feature-loss" | "circumstance-penalty";
+
+export type EquipmentDamageSource = "damage-resolution" | "gm-adjudication";
+
+export interface EquipmentDamageState {
+  lostFeatureCount: number;
+  circumstancePenalty: number;
+}
+
 export type EquipmentLifecycleEvent =
+  | {
+      type: "damage-equipment";
+      participantId: string;
+      assetId: string;
+      mode: EquipmentDamageMode;
+      source: EquipmentDamageSource;
+    }
   | {
       type: "set-equipment-condition";
       participantId: string;
@@ -28,6 +44,7 @@ export interface EquipmentLifecycleEntry {
   participantId: string;
   assetId: string;
   condition: EquipmentLifecycleDegradedCondition;
+  damage?: EquipmentDamageState;
 }
 
 export interface EquipmentLifecycleState {

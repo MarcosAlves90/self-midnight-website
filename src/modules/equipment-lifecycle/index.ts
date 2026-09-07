@@ -1,6 +1,7 @@
 export {
   applyEquipmentLifecycleEvent,
   createEquipmentLifecycleState,
+  getEquipmentDamage,
   getEquipmentCondition,
   validateEquipmentLifecycleEvent,
 } from "./domain/equipment-lifecycle";
@@ -23,6 +24,9 @@ export type {
   EquipmentLifecycleAdjudication,
 } from "./application/equipment-lifecycle-authorization";
 export type {
+  EquipmentDamageMode,
+  EquipmentDamageSource,
+  EquipmentDamageState,
   EquipmentLifecycleApplyResult,
   EquipmentLifecycleCondition,
   EquipmentLifecycleDegradedCondition,

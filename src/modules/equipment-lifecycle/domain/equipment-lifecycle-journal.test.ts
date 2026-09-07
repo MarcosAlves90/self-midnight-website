@@ -34,11 +34,11 @@ const damageRecord: EquipmentLifecycleEventRecord = {
   recordedAt: 1_000,
   source: "gm-session-adapter",
   event: {
-    type: "set-equipment-condition",
+    type: "damage-equipment",
     participantId: "hero-1",
     assetId: equipment.id,
-    condition: "damaged",
-    source: "gm-complication",
+    mode: "feature-loss",
+    source: "damage-resolution",
   },
 };
 

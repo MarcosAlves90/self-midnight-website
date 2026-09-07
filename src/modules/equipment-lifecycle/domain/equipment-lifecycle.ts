@@ -3,6 +3,9 @@ import {
   type CharacterAsset,
 } from "../../character-assets";
 import type {
+  EquipmentDamageMode,
+  EquipmentDamageSource,
+  EquipmentDamageState,
   EquipmentLifecycleApplyResult,
   EquipmentLifecycleCondition,
   EquipmentLifecycleDegradedCondition,
@@ -17,10 +20,40 @@ const DEGRADED_CONDITIONS: readonly EquipmentLifecycleDegradedCondition[] = [
   "destroyed",
 ];
 
+const DAMAGE_MODES: readonly EquipmentDamageMode[] = [
+  "feature-loss",
+  "circumstance-penalty",
+];
+
+const DAMAGE_SOURCES: readonly EquipmentDamageSource[] = [
+  "damage-resolution",
+  "gm-adjudication",
+];
+
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error(message);
   }
+}
+
+function assertNonNegativeInteger(value: unknown, message: string): void {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+    throw new Error(message);
+  }
+}
+
+function validateDamageState(damage: EquipmentDamageState): void {
+  if (typeof damage !== "object" || damage === null) {
+    throw new Error("equipment damage state must be an object");
+  }
+  assertNonNegativeInteger(
+    damage.lostFeatureCount,
+    "equipment lost Feature count must be a non-negative integer",
+  );
+  assertNonNegativeInteger(
+    damage.circumstancePenalty,
+    "equipment circumstance penalty must be a non-negative integer",
+  );
 }
 
 function validateState(state: EquipmentLifecycleState): void {
@@ -47,6 +80,14 @@ function validateState(state: EquipmentLifecycleState): void {
     if (!DEGRADED_CONDITIONS.includes(entry.condition)) {
       throw new Error("equipment lifecycle condition is invalid");
     }
+    if (entry.damage !== undefined) {
+      if (entry.condition !== "damaged") {
+        throw new Error(
+          "equipment damage details require a damaged lifecycle condition",
+        );
+      }
+      validateDamageState(entry.damage);
+    }
     const identity = `${entry.participantId}\u0000${entry.assetId}`;
     if (identities.has(identity)) {
       throw new Error("equipment lifecycle entry is duplicated");
@@ -59,7 +100,11 @@ function cloneEntries(
   entries: readonly EquipmentLifecycleEntry[],
 ): EquipmentLifecycleEntry[] {
   validateState({ entries });
-  return entries.map((entry) => ({ ...entry }));
+  return entries.map((entry) => {
+    const clone = { ...entry };
+    if (entry.damage !== undefined) clone.damage = { ...entry.damage };
+    return clone;
+  });
 }
 
 export function validateEquipmentLifecycleEvent(
@@ -69,6 +114,7 @@ export function validateEquipmentLifecycleEvent(
     throw new Error("equipment lifecycle event must be an object");
   }
   if (
+    event.type !== "damage-equipment" &&
     event.type !== "set-equipment-condition" &&
     event.type !== "restore-equipment"
   ) {
@@ -82,6 +128,15 @@ export function validateEquipmentLifecycleEvent(
     event.assetId,
     "equipment lifecycle asset id must not be empty",
   );
+  if (event.type === "damage-equipment") {
+    if (!DAMAGE_MODES.includes(event.mode)) {
+      throw new Error("equipment damage mode is invalid");
+    }
+    if (!DAMAGE_SOURCES.includes(event.source)) {
+      throw new Error("equipment damage source is invalid");
+    }
+    return;
+  }
   if (event.type === "set-equipment-condition") {
     if (!DEGRADED_CONDITIONS.includes(event.condition)) {
       throw new Error("equipment lifecycle condition is invalid");
@@ -155,6 +210,27 @@ export function getEquipmentCondition(
   return entry?.condition ?? "intact";
 }
 
+export function getEquipmentDamage(
+  state: EquipmentLifecycleState,
+  participantId: string,
+  assetId: string,
+): EquipmentDamageState {
+  validateState(state);
+  assertNonEmpty(
+    participantId,
+    "equipment lifecycle participant id must not be empty",
+  );
+  assertNonEmpty(assetId, "equipment lifecycle asset id must not be empty");
+  const entry = state.entries.find(
+    (candidate) =>
+      candidate.participantId === participantId &&
+      candidate.assetId === assetId,
+  );
+  return entry?.damage === undefined
+    ? { lostFeatureCount: 0, circumstancePenalty: 0 }
+    : { ...entry.damage };
+}
+
 export function applyEquipmentLifecycleEvent(
   state: EquipmentLifecycleState,
   assets: readonly CharacterAsset[],
@@ -167,6 +243,34 @@ export function applyEquipmentLifecycleEvent(
 
   const entries = cloneEntries(state.entries);
   const index = findEntryIndex(entries, event.participantId, event.assetId);
+
+  if (event.type === "damage-equipment") {
+    const current = entries[index];
+    if (current?.condition === "lost" || current?.condition === "destroyed") {
+      throw new Error("equipment must be intact or damaged to record damage");
+    }
+    const currentDamage = current?.damage ?? {
+      lostFeatureCount: 0,
+      circumstancePenalty: 0,
+    };
+    const damage: EquipmentDamageState = {
+      lostFeatureCount:
+        currentDamage.lostFeatureCount +
+        (event.mode === "feature-loss" ? 1 : 0),
+      circumstancePenalty:
+        currentDamage.circumstancePenalty +
+        (event.mode === "circumstance-penalty" ? 1 : 0),
+    };
+    const nextEntry: EquipmentLifecycleEntry = {
+      participantId: event.participantId,
+      assetId: event.assetId,
+      condition: "damaged",
+      damage,
+    };
+    if (index === -1) entries.push(nextEntry);
+    else entries[index] = nextEntry;
+    return { state: { entries }, changed: true };
+  }
 
   if (event.type === "set-equipment-condition") {
     if (entries[index]?.condition === event.condition) {
@@ -190,6 +294,9 @@ export function applyEquipmentLifecycleEvent(
 }
 
 export type {
+  EquipmentDamageMode,
+  EquipmentDamageSource,
+  EquipmentDamageState,
   EquipmentLifecycleApplyResult,
   EquipmentLifecycleCondition,
   EquipmentLifecycleDegradedCondition,
