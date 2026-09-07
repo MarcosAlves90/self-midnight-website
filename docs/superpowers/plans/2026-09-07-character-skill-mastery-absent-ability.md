@@ -119,4 +119,5 @@ git push origin release/general
 - Suíte integral: `206` arquivos e `2.068` testes aprovados.
 - Typecheck/build aprovados; lint com `0` erros e `4` avisos históricos;
   Prettier e `git diff --check` aprovados.
-- A documentação do Obsidian será atualizada antes do commit/push de fechamento.
+- Implementação local: `b41a0be`; Obsidian atualizado com nota, índice, mapa,
+  gaps, backlog, tarefas e diário. O push ainda será confirmado.
