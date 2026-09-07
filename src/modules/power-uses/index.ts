@@ -187,6 +187,23 @@ export type {
   HomingMultiTargetWeakenScheduleConsumption,
   HomingMultiTargetWeakenScheduleState,
 } from "./domain/homing-multi-target-weaken-schedule";
+export {
+  consumeHomingMultiTargetSchedules,
+  createHomingMultiTargetScheduleState,
+  enqueueHomingMultiTargetSchedules,
+  splitHomingMultiTargetScheduleState,
+  validateHomingMultiTargetScheduleEntry,
+  validateHomingMultiTargetScheduleState,
+  HOMING_MULTI_TARGET_SCHEDULE_VERSION,
+} from "./domain/homing-multi-target-schedule";
+export type {
+  HomingMultiTargetScheduleConsumption,
+  HomingMultiTargetScheduleEntry,
+  HomingMultiTargetScheduleKind,
+  HomingMultiTargetScheduleState,
+  HomingMultiTargetScheduleStateSources,
+  HomingMultiTargetScheduleStateSplit,
+} from "./domain/homing-multi-target-schedule";
 export { executePowerMultiattackWithAffliction } from "./domain/execute-power-attack-multiattack-affliction";
 export type {
   PowerMultiattackAfflictionRequest,
