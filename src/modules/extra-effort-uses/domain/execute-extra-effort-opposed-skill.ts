@@ -1,7 +1,4 @@
-import {
-  resolveOpposedCharacterSkillCheck,
-  type CharacterOpposedSkillCheckResolution,
-} from "../../skill-resolution";
+import { resolveOpposedCharacterSkillCheckOutcome } from "../../skill-resolution";
 import type { D20Roller } from "../../check-resolution";
 import type { SessionState } from "../../session-state";
 import { executeExtraEffortBonus } from "./execute-extra-effort-bonus";
@@ -75,13 +72,21 @@ export function executeExtraEffortOpposedSkill(
   const selectedWithBonus = {
     ...selected,
     modifiers: [...(selected.modifiers ?? []), bonus.modifier],
+    session: bonus.session,
   };
   const opposed =
     request.side === "first"
-      ? { ...request.opposed, first: selectedWithBonus }
-      : { ...request.opposed, second: selectedWithBonus };
-  const resolution: CharacterOpposedSkillCheckResolution =
-    resolveOpposedCharacterSkillCheck(opposed, rollD20);
+      ? {
+          ...request.opposed,
+          first: selectedWithBonus,
+          second: { ...request.opposed.second, session: bonus.session },
+        }
+      : {
+          ...request.opposed,
+          first: { ...request.opposed.first, session: bonus.session },
+          second: selectedWithBonus,
+        };
+  const resolution = resolveOpposedCharacterSkillCheckOutcome(opposed, rollD20);
 
   return {
     request,

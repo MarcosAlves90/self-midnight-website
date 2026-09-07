@@ -70,6 +70,46 @@ function sessionWithHero(): SessionState {
   }).state;
 }
 
+function sessionWithAbsentAgilityHero(): SessionState {
+  return applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+    absentAbilities: ["AGI"],
+  }).state;
+}
+
+function sessionWithAbsentPerceptionVillain(): SessionState {
+  const withHero = applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+  }).state;
+
+  return applySessionEvent(withHero, {
+    type: "register-participant",
+    participantId: "villain-1",
+    kind: "character",
+    absentAbilities: ["PRO"],
+  }).state;
+}
+
+function sessionWithAbsentAgilityHeroAndPerceptionVillain(): SessionState {
+  const withHero = applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+    absentAbilities: ["AGI"],
+  }).state;
+
+  return applySessionEvent(withHero, {
+    type: "register-participant",
+    participantId: "villain-1",
+    kind: "character",
+    absentAbilities: ["PRO"],
+  }).state;
+}
+
 describe("executeExtraEffortOpposedSkill", () => {
   it("adds the bonus only to the selected side", () => {
     const session = sessionWithHero();
@@ -82,23 +122,26 @@ describe("executeExtraEffortOpposedSkill", () => {
       vi.fn().mockReturnValueOnce(8).mockReturnValueOnce(10),
     );
 
-    expect(result.resolution.first.check.request.modifiers).toEqual([
+    if (result.resolution.kind !== "resolved") {
+      throw new Error("expected a resolved opposed skill check");
+    }
+    expect(result.resolution.result.first.check.request.modifiers).toEqual([
       { label: "Agilidade", value: 3 },
       { label: "Furtividade", value: 4 },
       { label: "Escuridão", value: 1 },
       { label: "Esforço extra", value: 2 },
     ]);
-    expect(result.resolution.second.check.request.modifiers).toEqual([
+    expect(result.resolution.result.second.check.request.modifiers).toEqual([
       { label: "Prontidão", value: 2 },
       { label: "Percepção", value: 2 },
       { label: "Alerta", value: -1 },
     ]);
-    expect(result.resolution.first.check.total).toBe(18);
-    expect(result.resolution.second.check.total).toBe(13);
-    expect(result.resolution.winner).toBe("first");
-    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
-      1,
-    );
+    expect(result.resolution.result.first.check.total).toBe(18);
+    expect(result.resolution.result.second.check.total).toBe(13);
+    expect(result.resolution.result.winner).toBe("first");
+    expect(
+      result.session.participants["hero-1"].extraEffort.pendingFatigue,
+    ).toBe(1);
     expect(session).toEqual(before);
     expect(request).toEqual(beforeRequest);
   });
@@ -114,7 +157,9 @@ describe("executeExtraEffortOpposedSkill", () => {
         { ...request, participantId: "villain-1" },
         roller,
       ),
-    ).toThrow("extra-effort opposed skill participant must match selected actor");
+    ).toThrow(
+      "extra-effort opposed skill participant must match selected actor",
+    );
     expect(roller).not.toHaveBeenCalled();
     expect(session).toEqual(before);
   });
@@ -144,6 +189,60 @@ describe("executeExtraEffortOpposedSkill", () => {
         throw new Error("roller failed");
       }),
     ).toThrow("roller failed");
+    expect(session).toEqual(before);
+  });
+
+  it("lets the second side win without rolling when the selected first ability is absent", () => {
+    const session = sessionWithAbsentAgilityHero();
+    const before = structuredClone(session);
+    const roller = vi.fn(() => 20);
+
+    const result = executeExtraEffortOpposedSkill(session, request, roller);
+
+    if (result.resolution.kind !== "automatic-failure") {
+      throw new Error("expected an automatic opposed failure");
+    }
+    expect(result.resolution.winner).toBe("second");
+    expect(roller).not.toHaveBeenCalled();
+    expect(
+      result.session.participants["hero-1"].extraEffort.pendingFatigue,
+    ).toBe(1);
+    expect(session).toEqual(before);
+  });
+
+  it("lets the selected first side win without rolling when the second ability is absent", () => {
+    const session = sessionWithAbsentPerceptionVillain();
+    const before = structuredClone(session);
+    const roller = vi.fn(() => 20);
+
+    const result = executeExtraEffortOpposedSkill(session, request, roller);
+
+    if (result.resolution.kind !== "automatic-failure") {
+      throw new Error("expected an automatic opposed failure");
+    }
+    expect(result.resolution.winner).toBe("first");
+    expect(roller).not.toHaveBeenCalled();
+    expect(
+      result.session.participants["hero-1"].extraEffort.pendingFatigue,
+    ).toBe(1);
+    expect(session).toEqual(before);
+  });
+
+  it("does not invent a numeric winner when both opposed abilities are absent", () => {
+    const session = sessionWithAbsentAgilityHeroAndPerceptionVillain();
+    const before = structuredClone(session);
+    const roller = vi.fn(() => 20);
+
+    const result = executeExtraEffortOpposedSkill(session, request, roller);
+
+    if (result.resolution.kind !== "automatic-failure") {
+      throw new Error("expected an automatic opposed failure");
+    }
+    expect(result.resolution.winner).toBe("none");
+    expect(roller).not.toHaveBeenCalled();
+    expect(
+      result.session.participants["hero-1"].extraEffort.pendingFatigue,
+    ).toBe(1);
     expect(session).toEqual(before);
   });
 });

@@ -64,11 +64,7 @@ describe("extra-effort-uses public barrel", () => {
       amount: 1,
     }).state;
 
-    const result = executeExtraEffortAction(
-      encounter,
-      session,
-      request,
-    );
+    const result = executeExtraEffortAction(encounter, session, request);
 
     expect(result.encounter.actionsByParticipant["hero-1"].move).toBe(2);
   });
@@ -110,12 +106,17 @@ describe("extra-effort-uses public barrel", () => {
       },
     };
 
-    const result = executeExtraEffortAttack(encounter, session, request, () => 11);
+    const result = executeExtraEffortAttack(
+      encounter,
+      session,
+      request,
+      () => 11,
+    );
 
     expect(result.attack.resolution.check.modifierTotal).toBe(4);
-    expect(result.attack.encounter.actionsByParticipant["hero-1"].standard).toBe(
-      0,
-    );
+    expect(
+      result.attack.encounter.actionsByParticipant["hero-1"].standard,
+    ).toBe(0);
   });
 
   it("exports the saving throw composition and carries the bonus into resolution", () => {
@@ -306,14 +307,13 @@ describe("extra-effort-uses public barrel", () => {
       },
     };
 
-    const result = executeExtraEffortOpposedSkill(
-      session,
-      request,
-      () => 10,
-    );
+    const result = executeExtraEffortOpposedSkill(session, request, () => 10);
 
-    expect(result.resolution.first.check.modifierTotal).toBe(9);
-    expect(result.resolution.second.check.modifierTotal).toBe(4);
+    if (result.resolution.kind !== "resolved") {
+      throw new Error("expected a resolved opposed skill check");
+    }
+    expect(result.resolution.result.first.check.modifierTotal).toBe(9);
+    expect(result.resolution.result.second.check.modifierTotal).toBe(4);
   });
 
   it("exports the teamwork composition and affects only the selected participant", () => {
@@ -647,9 +647,9 @@ describe("extra-effort-uses public barrel", () => {
     const result = executeExtraEffortReroll(session, request, () => 12);
 
     expect(result.rerolledD20).toBe(12);
-    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
-      1,
-    );
+    expect(
+      result.session.participants["hero-1"].extraEffort.pendingFatigue,
+    ).toBe(1);
   });
 
   it("exports the bonus benefit operation and returns a check modifier", () => {

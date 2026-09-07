@@ -1,7 +1,4 @@
-import type {
-  D20Roller,
-  RerollCheckResolution,
-} from "../../check-resolution";
+import type { D20Roller, RerollCheckResolution } from "../../check-resolution";
 import type {
   SavingThrowRequest,
   SavingThrowResolution,
@@ -19,7 +16,7 @@ import type {
 } from "../../check-resolution";
 import type {
   CharacterOpposedSkillCheckRequest,
-  CharacterOpposedSkillCheckResolution,
+  CharacterOpposedSkillCheckOutcome,
   CharacterSkillCheckRequest,
   CharacterSkillCheckOutcome,
   CharacterSkillMasteryCheckRequest,
@@ -138,7 +135,7 @@ export interface ExtraEffortOpposedSkillRequest {
 export interface ExtraEffortOpposedSkillResult {
   request: ExtraEffortOpposedSkillRequest;
   bonus: ExtraEffortBonusResult;
-  resolution: CharacterOpposedSkillCheckResolution;
+  resolution: CharacterOpposedSkillCheckOutcome;
   session: SessionState;
 }
 
