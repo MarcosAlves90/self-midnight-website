@@ -10,6 +10,18 @@ export type {
   PowerHomingAttackRequest,
 } from "./domain/execute-power-attack";
 export {
+  consumeHomingAttackSchedules,
+  createHomingAttackSchedule,
+  enqueueHomingAttackSchedules,
+  validateHomingAttackSchedule,
+  validateHomingAttackScheduleState,
+} from "./domain/homing-attack-schedule";
+export type {
+  HomingAttackSchedule,
+  HomingAttackScheduleConsumption,
+  HomingAttackScheduleState,
+} from "./domain/homing-attack-schedule";
+export {
   executePowerNullify,
   executePowerNullifyConcentrationMaintenance,
   executePowerNullifyConcentrationReactivation,

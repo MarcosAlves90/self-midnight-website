@@ -35,6 +35,11 @@ import {
   enqueueProgressiveSimultaneousWeakenSchedules,
   validateProgressiveSimultaneousWeakenScheduleState,
 } from "../../power-uses/domain/progressive-simultaneous-weaken-schedule";
+import {
+  consumeHomingAttackSchedules,
+  enqueueHomingAttackSchedules,
+  validateHomingAttackScheduleState,
+} from "../../power-uses/domain/homing-attack-schedule";
 
 const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
@@ -594,6 +599,32 @@ function cloneSecondaryEffectScheduleState(
   return { pending: [...schedule.pending] };
 }
 
+function cloneHomingAttackScheduleState(
+  schedule: EncounterState["homingAttackSchedule"],
+): NonNullable<EncounterState["homingAttackSchedule"]> | undefined {
+  if (schedule === undefined) {
+    return undefined;
+  }
+  validateHomingAttackScheduleState(schedule);
+  return { pending: [...schedule.pending] };
+}
+
+function validateHomingAttackScheduleParticipants(
+  state: EncounterState,
+  schedule: NonNullable<EncounterState["homingAttackSchedule"]>,
+): void {
+  for (const item of schedule.pending) {
+    const actorId = item.request.use.actorId;
+    const targetId = item.request.use.targetId;
+    if (!hasOwnParticipant(state.participants, actorId)) {
+      throw new Error("homing attack schedule actor was not found");
+    }
+    if (!hasOwnParticipant(state.participants, targetId)) {
+      throw new Error("homing attack schedule target was not found");
+    }
+  }
+}
+
 function validateSecondaryEffectScheduleParticipants(
   state: EncounterState,
   schedule: NonNullable<EncounterState["secondaryEffectSchedule"]>,
@@ -728,6 +759,13 @@ function cloneState(state: EncounterState): EncounterState {
       : {
           secondaryEffectSchedule: cloneSecondaryEffectScheduleState(
             state.secondaryEffectSchedule,
+          ),
+        }),
+    ...(state.homingAttackSchedule === undefined
+      ? {}
+      : {
+          homingAttackSchedule: cloneHomingAttackScheduleState(
+            state.homingAttackSchedule,
           ),
         }),
     ...(state.progressiveAfflictionSchedule === undefined
@@ -1363,6 +1401,79 @@ export function applyEncounterEvent(
         state: {
           ...state,
           secondaryEffectSchedule: cloneSecondaryEffectScheduleState(
+            consumption.state,
+          ),
+        },
+        changed: true,
+      };
+    }
+
+    case "replace-homing-attack-schedule": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before replacing a Homing attack schedule",
+        );
+      }
+      validateHomingAttackScheduleState(event.schedule);
+      validateHomingAttackScheduleParticipants(state, event.schedule);
+      const current = state.homingAttackSchedule;
+      if (current?.pending === event.schedule.pending) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          homingAttackSchedule: cloneHomingAttackScheduleState(event.schedule),
+        },
+        changed: true,
+      };
+    }
+
+    case "enqueue-homing-attack-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before enqueueing a Homing attack schedule",
+        );
+      }
+      if (!Array.isArray(event.schedules)) {
+        throw new Error("Homing attack schedules must be a list");
+      }
+      const incoming = { pending: event.schedules };
+      validateHomingAttackScheduleState(incoming);
+      validateHomingAttackScheduleParticipants(state, incoming);
+      if (event.schedules.length === 0) {
+        return { state, changed: false };
+      }
+
+      const current = state.homingAttackSchedule ?? { pending: [] };
+      const next = enqueueHomingAttackSchedules(current, event.schedules);
+      return {
+        state: {
+          ...state,
+          homingAttackSchedule: cloneHomingAttackScheduleState(next),
+        },
+        changed: true,
+      };
+    }
+
+    case "consume-homing-attack-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before consuming a Homing attack schedule",
+        );
+      }
+      const current = state.homingAttackSchedule ?? { pending: [] };
+      const consumption = consumeHomingAttackSchedules(
+        current,
+        event.dueTurnKey,
+      );
+      if (consumption.due.length === 0) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          homingAttackSchedule: cloneHomingAttackScheduleState(
             consumption.state,
           ),
         },

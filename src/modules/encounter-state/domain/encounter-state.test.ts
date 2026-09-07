@@ -8,6 +8,10 @@ import type {
   EncounterState,
 } from "./types";
 import type { Power } from "../../powers";
+import {
+  createHomingAttackSchedule,
+  type HomingAttackSchedule,
+} from "../../power-uses/domain/homing-attack-schedule";
 import type { SecondaryEffectSchedule } from "../../power-uses/domain/secondary-effect-schedule";
 import {
   createProgressiveSimultaneousWeakenSchedule,
@@ -60,6 +64,50 @@ const secondarySchedule: SecondaryEffectSchedule = {
     initialTurnKey: "1:alice",
   },
 };
+
+const homingSchedule: HomingAttackSchedule = createHomingAttackSchedule({
+  use: {
+    power: {
+      id: "homing-power",
+      name: "Rajada teleguiada",
+      effects: [
+        {
+          id: "rajada",
+          name: "Rajada",
+          baseCost: 1,
+          description: "Ataque à distância",
+          category: "ataque",
+          action: "padrao",
+          range: "distancia",
+          duration: "instantaneo",
+        },
+      ],
+      rank: 5,
+      descriptors: [],
+      modifiers: [
+        {
+          id: "homing-1",
+          modifierId: "teleguiado",
+          modifier: {
+            id: "teleguiado",
+            name: "Teleguiado",
+            type: "extra",
+            costPerRank: 1,
+            isFlat: true,
+            description: "Tenta novamente no próximo turno",
+          },
+        },
+      ],
+    },
+    actorId: "alice",
+    targetId: "bob",
+    rule: { effectId: "rajada", actionType: "standard" },
+    modifiers: [],
+    targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+  },
+  attemptsRemaining: 1,
+  nextTurnKey: "2:alice",
+});
 
 const progressiveSimultaneousPower: Power = {
   id: "progressive-simultaneous-power",
@@ -147,6 +195,30 @@ describe("encounter state", () => {
       secondarySchedule,
       replacement,
     ]);
+  });
+
+  it("persists and consumes a Homing retry through encounter events", () => {
+    let state = createStartedEncounterForSchedule();
+    const queued = apply(state, {
+      type: "enqueue-homing-attack-schedules",
+      schedules: [homingSchedule],
+    });
+
+    expect(queued.changed).toBe(true);
+    expect(queued.state.homingAttackSchedule?.pending).toEqual([
+      homingSchedule,
+    ]);
+    expect(queued.state.homingAttackSchedule?.pending).not.toBe(
+      state.homingAttackSchedule?.pending,
+    );
+
+    const consumed = apply(queued.state, {
+      type: "consume-homing-attack-schedules",
+      dueTurnKey: "2:alice",
+    });
+
+    expect(consumed.changed).toBe(true);
+    expect(consumed.state.homingAttackSchedule?.pending).toEqual([]);
   });
 
   it("persists and consumes progressive simultaneous schedules", () => {

@@ -12,6 +12,7 @@ import {
 } from "./encounter-event-journal";
 import type { EncounterEvent, EncounterParticipant } from "./types";
 import type { Power } from "../../powers";
+import { createHomingAttackSchedule } from "../../power-uses/domain/homing-attack-schedule";
 import { createProgressivePowerWeakenSchedule } from "../../power-uses/domain/progressive-weaken-schedule";
 
 const alice: EncounterParticipant = {
@@ -49,6 +50,52 @@ const progressiveSchedule = createProgressivePowerWeakenSchedule(
   "1:bob",
   "1:alice",
 );
+
+const homingPower: Power = {
+  id: "homing-power",
+  name: "Rajada teleguiada",
+  effects: [
+    {
+      id: "rajada",
+      name: "Rajada",
+      baseCost: 1,
+      description: "Ataque à distância",
+      category: "ataque",
+      action: "padrao",
+      range: "distancia",
+      duration: "instantaneo",
+    },
+  ],
+  rank: 5,
+  descriptors: [],
+  modifiers: [
+    {
+      id: "homing-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no próximo turno",
+      },
+    },
+  ],
+};
+
+const homingSchedule = createHomingAttackSchedule({
+  use: {
+    power: homingPower,
+    actorId: "bob",
+    targetId: "alice",
+    rule: { effectId: "rajada", actionType: "standard" },
+    modifiers: [],
+    targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+  },
+  attemptsRemaining: 1,
+  nextTurnKey: "1:bob",
+});
 
 function record(
   eventId: string,
@@ -108,6 +155,31 @@ describe("encounter event journal", () => {
     expect(replayed.progressiveWeakenSchedule?.pending).toEqual([
       progressiveSchedule,
     ]);
+  });
+
+  it("serializa e reproduz uma fila Homing sem perder a tentativa", () => {
+    const events: readonly EncounterEvent[] = [
+      { type: "add-participant", participant: alice },
+      { type: "add-participant", participant: bob },
+      { type: "start-encounter" },
+      {
+        type: "enqueue-homing-attack-schedules",
+        schedules: [homingSchedule],
+      },
+    ];
+    const journal = createEncounterEventJournal(
+      events.map((event, index) =>
+        record(`homing-${index + 1}`, index + 1, event),
+      ),
+    );
+
+    const replayed = replayEncounterEventJournal(
+      parseEncounterEventJournal(serializeEncounterEventJournal(journal)),
+      createEncounterState("scene-1"),
+    );
+
+    expect(replayed).toEqual(applyEvents(events));
+    expect(replayed.homingAttackSchedule?.pending).toEqual([homingSchedule]);
   });
 
   it("mantém o journal imutável ao clonar registros e ao anexar eventos", () => {

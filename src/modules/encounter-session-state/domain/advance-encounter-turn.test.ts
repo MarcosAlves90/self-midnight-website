@@ -24,6 +24,7 @@ import {
   createSecondaryEffectSchedule,
   type SecondaryEffectScheduleState,
 } from "../../power-uses/domain/secondary-effect-schedule";
+import { createHomingAttackSchedule } from "../../power-uses/domain/homing-attack-schedule";
 import { createProgressiveAfflictionSchedule } from "../../power-uses/domain/progressive-affliction-schedule";
 import { createProgressivePowerWeakenSchedule } from "../../power-uses/domain/progressive-weaken-schedule";
 import { createProgressiveSimultaneousWeakenSchedule } from "../../power-uses/domain/progressive-simultaneous-weaken-schedule";
@@ -247,6 +248,18 @@ const homingPower: Power = {
   ],
 };
 
+const homingPowerWithTwoApplications: Power = {
+  ...homingPower,
+  id: "homing-power-2",
+  modifiers: [
+    ...homingPower.modifiers,
+    {
+      ...homingPower.modifiers[0],
+      id: "homing-2",
+    },
+  ],
+};
+
 const homingDamagePower: Power = {
   ...homingPower,
   id: "homing-damage-power-1",
@@ -432,6 +445,15 @@ function homingRequest(): PowerHomingAttackRequest {
     },
     attemptsRemaining: 1,
     nextTurnKey: "1:bob",
+  };
+}
+
+function homingRetryRequestWithTwoAttempts(): PowerHomingAttackRequest {
+  const base = homingRequest();
+  return {
+    ...base,
+    use: { ...base.use, power: homingPowerWithTwoApplications },
+    attemptsRemaining: 2,
   };
 }
 
@@ -1494,6 +1516,44 @@ describe("advanceEncounterTurn", () => {
       move: 1,
       free: 1,
     });
+  });
+
+  it("consumes persisted Homing retries and requeues a failed attempt", () => {
+    const request = homingRetryRequestWithTwoAttempts();
+    const schedule = createHomingAttackSchedule(request);
+    const roller = vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20);
+
+    const first = advanceEncounterTurn(
+      createStartedEncounter(),
+      createSessionWithParticipants(),
+      {
+        homingAttackSchedules: [schedule],
+        rollHomingPowerAttack: roller,
+      },
+    );
+
+    expect(first.homingPowerAttacks).toHaveLength(1);
+    expect(first.homingPowerAttacks[0].execution.resolution.outcome).toBe(
+      "miss",
+    );
+    expect(first.homingAttackSchedule.pending).toHaveLength(1);
+    expect(first.homingAttackSchedule.pending[0].dueTurnKey).toBe("2:bob");
+
+    const between = advanceEncounterTurn(first.encounter, first.session);
+    expect(between.activeParticipantId).toBe("alice");
+    expect(between.homingPowerAttacks).toEqual([]);
+    expect(between.encounter.homingAttackSchedule?.pending).toHaveLength(1);
+
+    const second = advanceEncounterTurn(between.encounter, between.session, {
+      rollHomingPowerAttack: roller,
+    });
+    expect(second.activeParticipantId).toBe("bob");
+    expect(second.homingPowerAttacks).toHaveLength(1);
+    expect(second.homingPowerAttacks[0].execution.resolution.outcome).toBe(
+      "hit",
+    );
+    expect(second.homingAttackSchedule.pending).toEqual([]);
+    expect(roller).toHaveBeenCalledTimes(2);
   });
 
   it("runs a scheduled Homing Damage retry and propagates its session consequences", () => {

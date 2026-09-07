@@ -14,6 +14,10 @@ import type {
   ProgressiveSimultaneousWeakenSchedule,
   ProgressiveSimultaneousWeakenScheduleState,
 } from "../../power-uses/domain/progressive-simultaneous-weaken-schedule";
+import type {
+  HomingAttackSchedule,
+  HomingAttackScheduleState,
+} from "../../power-uses/domain/homing-attack-schedule";
 
 export interface EncounterParticipant {
   id: string;
@@ -118,6 +122,7 @@ export interface EncounterState {
   cureUseTurnByParticipant?: Readonly<Record<string, string>>;
   reactionTriggersById?: Readonly<Record<string, EncounterReactionTrigger>>;
   reactionDispatchesById?: Readonly<Record<string, EncounterReactionDispatch>>;
+  homingAttackSchedule?: HomingAttackScheduleState;
   secondaryEffectSchedule?: SecondaryEffectScheduleState;
   progressiveAfflictionSchedule?: ProgressiveAfflictionScheduleState;
   progressiveWeakenSchedule?: ProgressivePowerWeakenScheduleState;
@@ -177,6 +182,18 @@ export type EncounterEvent =
     }
   | {
       type: "consume-secondary-effect-schedules";
+      dueTurnKey: string;
+    }
+  | {
+      type: "replace-homing-attack-schedule";
+      schedule: HomingAttackScheduleState;
+    }
+  | {
+      type: "enqueue-homing-attack-schedules";
+      schedules: readonly HomingAttackSchedule[];
+    }
+  | {
+      type: "consume-homing-attack-schedules";
       dueTurnKey: string;
     }
   | {
