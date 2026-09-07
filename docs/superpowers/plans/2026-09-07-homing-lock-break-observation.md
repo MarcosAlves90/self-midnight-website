@@ -2,17 +2,27 @@
 
 ## Tarefas
 
-- [ ] Adicionar RED para cancelar um schedule já persistido sem adulterar a
+- [x] Adicionar RED para cancelar um schedule já persistido sem adulterar a
       request válida.
-- [ ] Criar contrato validado de razão e ocorrência (`kind` + `scheduleId`).
-- [ ] Implementar remoção imutável para Homing unitário e os três schedules
+- [x] Criar contrato validado de razão e ocorrência (`kind` + `scheduleId`).
+- [x] Implementar remoção imutável para Homing unitário e os três schedules
       multi-alvo.
-- [ ] Integrar um evento `break-homing-locks` ao reducer e ao replay, mantendo
+- [x] Integrar um evento `break-homing-locks` ao reducer e ao replay, mantendo
       a união versionada como transporte dos schedules multi-alvo.
-- [ ] Cobrir cancelamento parcial, idempotência, IDs desconhecidos, validação,
+- [x] Cobrir cancelamento parcial, idempotência, IDs desconhecidos, validação,
       não mutação e avanço sem roller.
-- [ ] Rodar gates focados e completos, registrando baselines preexistentes.
-- [ ] Atualizar o Obsidian, commitar, publicar e verificar `origin/main`.
+- [x] Rodar gates focados e completos, registrando baselines preexistentes.
+- [x] Atualizar o Obsidian, commitar, publicar e verificar `origin/main`.
+
+## Fechamento
+
+- Implementação: `a5e4703`.
+- Documentação: [[_Pesquisa - Homing Lock Break Observation]] no vault
+  Obsidian compartilhado.
+- Validação: 203 arquivos/2.028 testes; type, lint, build, Prettier
+  direcionado e diff check aprovados.
+- O check global de Prettier mantém o baseline histórico já documentado em
+  `.polis/policy.json` e `.superpowers/sdd/*`.
 
 ## Gates
 
