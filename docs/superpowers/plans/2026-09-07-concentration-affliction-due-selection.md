@@ -31,37 +31,37 @@
 - Consumes: `PowerConcentrationAffliction`, `validatePowerConcentrationAfflictionLedger` e clone do ledger existente.
 - Produces: `getDuePowerConcentrationAfflictions(concentrations, turnKey)`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
   Cobrir seleção exata por `nextMaintenanceTurnKey`, preservação da ordem,
   clone do resultado, entrada vazia e chave vazia.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
   Run: `npx vitest run src/modules/power-uses/domain/concentration-affliction-ledger.test.ts --no-file-parallelism`
 
   Expected: falha porque `getDuePowerConcentrationAfflictions` ainda não é
   exportada.
 
-- [ ] **Step 3: Write minimal implementation**
+- [x] **Step 3: Write minimal implementation**
 
   Validar a lista, validar `turnKey`, filtrar igualdade exata e clonar apenas
   os tokens selecionados.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
   Run: `npx vitest run src/modules/power-uses/domain/concentration-affliction-ledger.test.ts --no-file-parallelism`
 
-- [ ] **Step 5: Export the public query and format changed files**
+- [x] **Step 5: Export the public query and format changed files**
 
   Exportar a consulta em `src/modules/power-uses/index.ts` e rodar Prettier
   somente nos arquivos alterados.
 
-- [ ] **Step 6: Run focused regression**
+- [x] **Step 6: Run focused regression**
 
   Run: `npx vitest run src/modules/power-uses/domain/concentration-affliction-ledger.test.ts src/modules/encounter-state/domain/encounter-state.test.ts src/modules/encounter-state/domain/encounter-event-journal.test.ts --no-file-parallelism`
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
   Commit: `feat: select due concentration afflictions`.
 
@@ -72,21 +72,35 @@
 - Modify: `docs/superpowers/plans/2026-09-07-concentration-affliction-due-selection.md`
 - Create/modify: Obsidian note, README, índice, mapa, gaps, backlog, tarefas e diário.
 
-- [ ] **Step 1: Run full gates**
+- [x] **Step 1: Run full gates**
 
   Executar `npm test`, `npm run type`, `npm run lint`, Prettier direcionado,
   `npm run build` e `git -c core.whitespace=cr-at-eol diff --check`.
 
-- [ ] **Step 2: Record evidence**
+- [x] **Step 2: Record evidence**
 
   Registrar PDF, mecanismo, limites, contagens e hash real do commit no
   Obsidian, mantendo wikilinks existentes.
 
-- [ ] **Step 3: Commit documentation**
+- [x] **Step 3: Commit documentation**
 
   Commit: `docs: close concentration affliction due selection slice`.
 
-- [ ] **Step 4: Push and verify branches**
+- [x] **Step 4: Push and verify branches**
 
   Publicar `release/general`, confirmar que a branch local está limpa e que
   `origin/main` não mudou.
+
+## Resultado
+
+- RED confirmou a ausência de `getDuePowerConcentrationAfflictions`.
+- GREEN confirmou seleção por igualdade exata, preservação de ordem, clone
+  profundo e rejeição de chave vazia.
+- Foco: 86 testes; suíte: 204 arquivos/2.034 testes.
+- Typecheck, lint (0 erros/4 avisos históricos), Prettier, build e diff check
+  aprovados.
+- Implementação publicada em `c51c3df`; documentação desta fatia foi fechada
+  no commit seguinte e publicada em `origin/release/general`.
+- `origin/main` permaneceu em `3a1390c992f8b44f0ef260e345c28302bc596123`.
+- Limite preservado: sem scheduler, ação padrão, salvamento, consequência,
+  inferência de turno/participante ou integração UI/Firebase.
