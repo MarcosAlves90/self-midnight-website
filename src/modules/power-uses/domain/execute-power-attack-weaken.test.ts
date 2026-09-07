@@ -4,12 +4,17 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "../../encounter-state";
-import { applySessionEvent, createSessionState } from "../../session-state";
+import {
+  applySessionEvent,
+  createSessionState,
+  type AbilityId,
+} from "../../session-state";
 import type { Effect, ModifierInstance, Power } from "../../powers";
 import {
   executeHomingPowerAttackWithWeaken,
   executeProgressivePowerWeaken,
   executePowerAttackWithWeaken,
+  executePowerAttackWithWeakenOutcome,
   resolvePowerWeakenAfterHit,
   type PowerHomingWeakenRequest,
   type ProgressivePowerWeakenRequest,
@@ -89,6 +94,22 @@ const willWithoutAlternateResistancePower: Power = {
   ...willResistancePower,
   id: "power-weaken-will-without-extra-1",
   modifiers: [],
+};
+
+const targetCharacter = {
+  attributes: [
+    { id: "VIG", value: 3 },
+    { id: "PRO", value: 2 },
+    { id: "INT", value: 1 },
+    { id: "PRE", value: 1 },
+  ],
+  defenses: {
+    aparar: 2,
+    esquiva: 1,
+    fortitude: 2,
+    resistencia: 3,
+    vontade: 2,
+  },
 };
 
 const affectsInsubstantialPower: Power = {
@@ -330,6 +351,15 @@ function createObjectSession() {
   }).state;
 }
 
+function sessionWithAbsentAbilities(absentAbilities: readonly AbilityId[]) {
+  return applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "villain-1",
+    kind: "character",
+    absentAbilities,
+  }).state;
+}
+
 function progressiveRequest(
   overrides: Partial<ProgressivePowerWeakenRequest> = {},
 ): ProgressivePowerWeakenRequest {
@@ -345,6 +375,107 @@ function progressiveRequest(
 }
 
 describe("executePowerAttackWithWeaken", () => {
+  it("returns automatic failure after a hit when Fortitude needs an absent ability", () => {
+    const roller = vi.fn(() => 15);
+    let session = sessionWithAbsentAbilities(["VIG"]);
+    session = applySessionEvent(session, {
+      type: "apply-temporary-modifier",
+      modifier: {
+        id: "weaken-save-bonus",
+        participantId: "villain-1",
+        label: "Bônus temporário",
+        value: 2,
+        appliesTo: ["salvamento"],
+        consumption: "next-applicable-check",
+      },
+    }).state;
+    const before = structuredClone(session);
+    const result = executePowerAttackWithWeakenOutcome(
+      createStartedEncounter(),
+      session,
+      { ...request(), targetCharacter },
+      roller,
+    );
+
+    expect(result.kind).toBe("automatic-failure");
+    if (result.kind === "automatic-failure") {
+      expect(result.attack.execution.resolution.outcome).toBe("hit");
+      expect(result.absentAbilities).toEqual(["VIG"]);
+      expect(result.resistance).toBeNull();
+      expect(result.weakenedTrait).toBeNull();
+      expect(result.lostPoints).toBe(0);
+      expect(result.consequence).toBe("not-applied");
+      expect(result.session.participants["villain-1"].weakenedTraits).toBe(
+        undefined,
+      );
+      expect(result.session.participants["villain-1"].temporaryModifiers).toEqual(
+        [],
+      );
+      expect(result.events).toHaveLength(1);
+    }
+    expect(session).toEqual(before);
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves a miss without rolling Weaken resistance for an absent ability", () => {
+    const roller = vi.fn(() => 1);
+    const result = executePowerAttackWithWeakenOutcome(
+      createStartedEncounter(),
+      sessionWithAbsentAbilities(["VIG"]),
+      { ...request(), targetCharacter },
+      roller,
+    );
+
+    expect(result.kind).toBe("resolved");
+    if (result.kind === "resolved") {
+      expect(result.use.status).toBe("miss");
+      expect(result.use.resistance).toBeNull();
+    }
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the target character's Fortitude in the normal outcome", () => {
+    const roller = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9);
+    const result = executePowerAttackWithWeakenOutcome(
+      createStartedEncounter(),
+      createSessionState(),
+      { ...request(), targetCharacter },
+      roller,
+    );
+
+    expect(result.kind).toBe("resolved");
+    if (result.kind === "resolved") {
+      expect(result.use.resistance?.request.modifiers).toContainEqual({
+        label: "Fortitude",
+        value: 5,
+      });
+      expect(result.use.status).toBe("weakened");
+    }
+    expect(roller).toHaveBeenCalledTimes(2);
+  });
+
+  it("detects an absent Will for Alternate Resistance", () => {
+    const roller = vi.fn(() => 15);
+    const result = executePowerAttackWithWeakenOutcome(
+      createStartedEncounter(),
+      sessionWithAbsentAbilities(["PRE"]),
+      {
+        ...request(),
+        use: { ...request().use, power: willResistancePower },
+        targetCharacter,
+      },
+      roller,
+    );
+
+    expect(result.kind).toBe("automatic-failure");
+    if (result.kind === "automatic-failure") {
+      expect(result.absentAbilities).toEqual(["PRE"]);
+      expect(result.savingThrow.save).toBe("vontade");
+      expect(result.consequence).toBe("not-applied");
+    }
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
   it("exposes the reusable post-hit Weaken resolver", () => {
     const weakenRequest = request();
     const session = createSessionState();

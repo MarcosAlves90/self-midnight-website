@@ -1,11 +1,17 @@
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import {
+  createCharacterSavingThrowModifier,
+  getCharacterSavingThrowAutomaticFailureDetails,
   resolveSavingThrow,
+  type CharacterSavingThrowModifierRequest,
+  type CharacterSavingThrowRequest,
+  type SavingThrowRequest,
   type SavingThrowResolution,
 } from "../../combat-resolution";
 import type { EncounterState } from "../../encounter-state";
 import {
   countModifierApplications,
+  getPowerEffectProfile,
   type Power,
   type PowerEffectProfile,
 } from "../../powers";
@@ -13,6 +19,7 @@ import {
   applySessionEvent,
   clampSessionWeakenLoss,
   consumeTemporaryModifiersForCheck,
+  type AbsentAbilityId,
   type SessionEvent,
   type SessionState,
   type WeakenedTrait,
@@ -57,6 +64,7 @@ export interface PowerAttackWithWeakenRequest {
   resistanceModifiers: readonly CheckModifier[];
   effectRank?: number;
   targetIsInsubstantial?: boolean;
+  targetCharacter?: CharacterSavingThrowModifierRequest["character"];
   recoveryPolicy?: WeakenedTraitRecoveryPolicy;
 }
 
@@ -109,6 +117,25 @@ export interface PowerAttackWithWeakenResult {
   session: SessionState;
   events: readonly SessionEvent[];
 }
+
+export interface PowerAttackWithWeakenAutomaticFailureResult extends Omit<
+  PowerAttackWithWeakenResult,
+  "resistance" | "weakenedTrait" | "lostPoints" | "status"
+> {
+  kind: "automatic-failure";
+  resistance: null;
+  weakenedTrait: null;
+  lostPoints: 0;
+  savingThrow: SavingThrowRequest;
+  absentAbilities: readonly AbsentAbilityId[];
+  outcome: "failed";
+  consequence: "not-applied";
+  explanation: string;
+}
+
+export type PowerAttackWithWeakenOutcomeResult =
+  | { kind: "resolved"; use: PowerAttackWithWeakenResult }
+  | PowerAttackWithWeakenAutomaticFailureResult;
 
 export interface PowerWeakenResolution {
   resistance: SavingThrowResolution;
@@ -222,6 +249,9 @@ function createSecondaryEffect(
     ...(request.targetIsInsubstantial === undefined
       ? {}
       : { targetIsInsubstantial: request.targetIsInsubstantial }),
+    ...(request.targetCharacter === undefined
+      ? {}
+      : { targetCharacter: request.targetCharacter }),
     ...(request.recoveryPolicy === undefined
       ? {}
       : { recoveryPolicy: request.recoveryPolicy }),
@@ -310,6 +340,21 @@ function validateRequest(request: PowerAttackWithWeakenRequest): void {
     typeof request.targetIsInsubstantial !== "boolean"
   ) {
     throw new Error("weaken target insubstantial flag must be boolean");
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "targetCharacter") &&
+    "targetCharacter" in request
+  ) {
+    throw new Error(
+      "power attack weaken request fields must be own properties",
+    );
+  }
+  if (
+    request.targetCharacter !== undefined &&
+    (typeof request.targetCharacter !== "object" ||
+      request.targetCharacter === null)
+  ) {
+    throw new Error("weaken target character must be an object");
   }
   validateWeakenedTraitRecoveryPolicyField(request);
 }
@@ -418,17 +463,16 @@ export function resolvePowerWeakenAfterHit(
     request.use.power,
     request.use.rule.effectId,
   );
-  const temporary = consumeTemporaryModifiersForCheck(
-    input.session,
-    request.use.targetId,
-    "salvamento",
-    request.use.power.descriptors,
-  );
   const effectiveRank = getWeakenEffectiveRank(
     request.use.power,
     WEAKEN_EFFECT_ID,
     effectRank,
     request.targetIsInsubstantial,
+  );
+  const resistanceModifiers = createWeakenResistanceModifiers(
+    input.session,
+    request,
+    resistanceSave,
   );
   const resistance = resolveSavingThrow(
     {
@@ -436,7 +480,7 @@ export function resolvePowerWeakenAfterHit(
       targetId: request.use.targetId,
       effectId: request.use.rule.effectId,
       save: resistanceSave,
-      modifiers: [...request.resistanceModifiers, ...temporary.modifiers],
+      modifiers: resistanceModifiers.modifiers,
       difficulty: getWeakenDifficulty(
         effectiveRank,
         input.resistanceDifficultyBonus,
@@ -451,8 +495,8 @@ export function resolvePowerWeakenAfterHit(
       weakenedTrait: null,
       lostPoints: 0,
       status: "resisted",
-      session: temporary.state,
-      events: temporary.events,
+      session: resistanceModifiers.state,
+      events: resistanceModifiers.events,
     };
   }
 
@@ -461,14 +505,14 @@ export function resolvePowerWeakenAfterHit(
     attack.effectId,
     request.traitId,
   );
-  const current = temporary.state.participants[
+  const current = resistanceModifiers.state.participants[
     request.use.targetId
   ]?.weakenedTraits?.find(
     (weakenedTrait) => weakenedTrait.id === weakenedTraitId,
   );
   const alreadyLost = current?.points ?? 0;
   const loss = clampSessionWeakenLoss(
-    temporary.state,
+    resistanceModifiers.state,
     request.use.targetId,
     request.traitId,
     getWeakenLoss(
@@ -485,8 +529,8 @@ export function resolvePowerWeakenAfterHit(
       weakenedTrait: current ?? null,
       lostPoints: 0,
       status: "capped",
-      session: temporary.state,
-      events: temporary.events,
+      session: resistanceModifiers.state,
+      events: resistanceModifiers.events,
     };
   }
 
@@ -523,7 +567,7 @@ export function resolvePowerWeakenAfterHit(
     type: "apply-weakened-trait",
     weakenedTrait,
   };
-  const applied = applySessionEvent(temporary.state, event);
+  const applied = applySessionEvent(resistanceModifiers.state, event);
 
   return {
     resistance,
@@ -531,7 +575,45 @@ export function resolvePowerWeakenAfterHit(
     lostPoints: loss,
     status: "weakened",
     session: applied.state,
-    events: [...temporary.events, event],
+    events: [...resistanceModifiers.events, event],
+  };
+}
+
+function createWeakenResistanceModifiers(
+  session: SessionState,
+  request: PowerAttackWithWeakenRequest,
+  resistanceSave: ReturnType<typeof getWeakenResistance>,
+): {
+  modifiers: readonly CheckModifier[];
+  state: SessionState;
+  events: readonly SessionEvent[];
+} {
+  const temporary = consumeTemporaryModifiersForCheck(
+    session,
+    request.use.targetId,
+    "salvamento",
+    request.use.power.descriptors,
+  );
+  const characterModifiers =
+    request.targetCharacter === undefined
+      ? []
+      : [
+          createCharacterSavingThrowModifier({
+            character: request.targetCharacter,
+            save: resistanceSave,
+            session,
+            participantId: request.use.targetId,
+          }),
+        ];
+
+  return {
+    modifiers: [
+      ...characterModifiers,
+      ...request.resistanceModifiers,
+      ...temporary.modifiers,
+    ],
+    state: temporary.state,
+    events: temporary.events,
   };
 }
 
@@ -603,6 +685,99 @@ export function executePowerAttackWithWeaken(
     ...(progressiveWeakenSchedule === undefined
       ? {}
       : { progressiveWeakenSchedule }),
+  };
+}
+
+export function executePowerAttackWithWeakenOutcome(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerAttackWithWeakenRequest,
+  rollD20?: D20Roller,
+): PowerAttackWithWeakenOutcomeResult {
+  validatePowerAttackWithWeakenRequest(session, request);
+  if (request.targetCharacter === undefined) {
+    return {
+      kind: "resolved",
+      use: executePowerAttackWithWeaken(encounter, session, request, rollD20),
+    };
+  }
+
+  const effect = getPowerEffectProfile(
+    request.use.power,
+    request.use.rule.effectId,
+  );
+  const resistanceSave = getWeakenResistance(
+    request.use.power,
+    request.use.rule.effectId,
+  );
+  const effectRank = request.effectRank ?? effect.rank;
+  const effectiveRank = getWeakenEffectiveRank(
+    request.use.power,
+    WEAKEN_EFFECT_ID,
+    effectRank,
+    request.targetIsInsubstantial,
+  );
+  const preflightSavingThrow: SavingThrowRequest = {
+    attackerId: request.use.actorId,
+    targetId: request.use.targetId,
+    effectId: request.use.rule.effectId,
+    save: resistanceSave,
+    modifiers: request.resistanceModifiers,
+    difficulty: getWeakenDifficulty(effectiveRank),
+  };
+  const automaticFailure = getCharacterSavingThrowAutomaticFailureDetails({
+    ...preflightSavingThrow,
+    character: request.targetCharacter,
+    session,
+    participantId: request.use.targetId,
+  } satisfies CharacterSavingThrowRequest);
+
+  if (automaticFailure === undefined) {
+    return {
+      kind: "resolved",
+      use: executePowerAttackWithWeaken(encounter, session, request, rollD20),
+    };
+  }
+
+  const attack = executePowerAttack(encounter, request.use, rollD20, session);
+  if (attack.execution.resolution.outcome === "miss") {
+    const homing = createHomingWeakenRetry(request, attack);
+    return {
+      kind: "resolved",
+      use: {
+        request,
+        attack,
+        resistance: null,
+        weakenedTrait: null,
+        lostPoints: 0,
+        status: "miss",
+        session,
+        events: [],
+        ...(homing === undefined ? {} : { homing }),
+      },
+    };
+  }
+
+  const resistanceModifiers = createWeakenResistanceModifiers(
+    session,
+    request,
+    resistanceSave,
+  );
+  return {
+    kind: "automatic-failure",
+    request,
+    attack,
+    resistance: null,
+    weakenedTrait: null,
+    lostPoints: 0,
+    session: resistanceModifiers.state,
+    events: resistanceModifiers.events,
+    savingThrow: {
+      ...preflightSavingThrow,
+      modifiers: resistanceModifiers.modifiers,
+    },
+    ...automaticFailure,
+    consequence: "not-applied",
   };
 }
 

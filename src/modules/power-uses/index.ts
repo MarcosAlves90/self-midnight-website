@@ -336,14 +336,17 @@ export type { SecondaryPowerAttackWithDamageResistanceResult } from "./domain/ex
 export {
   executeHomingPowerAttackWithWeaken,
   executePowerAttackWithWeaken,
+  executePowerAttackWithWeakenOutcome,
   executeProgressivePowerWeaken,
 } from "./domain/execute-power-attack-weaken";
 export type {
+  PowerAttackWithWeakenAutomaticFailureResult,
   PowerHomingWeakenRequest,
   ProgressivePowerWeakenRequest,
   ProgressivePowerWeakenResult,
   ProgressivePowerWeakenStatus,
   PowerAttackWithWeakenRequest,
+  PowerAttackWithWeakenOutcomeResult,
   PowerAttackWithWeakenResult,
   PowerAttackWithWeakenStatus,
 } from "./domain/execute-power-attack-weaken";
