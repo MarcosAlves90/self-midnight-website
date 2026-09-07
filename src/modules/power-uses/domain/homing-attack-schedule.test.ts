@@ -63,7 +63,7 @@ describe("homing attack schedule", () => {
 
     expect(schedule).toMatchObject({
       id: "homing:homing-power:rajada:alice:bob",
-      occurrenceId: "homing:homing-power:rajada:alice:bob",
+      occurrenceId: "homing:homing-power:rajada:alice:bob@2:alice",
       dueTurnKey: "2:alice",
       request: request(),
     });
@@ -90,6 +90,17 @@ describe("homing attack schedule", () => {
     const consumption = consumeHomingAttackSchedules(replaced, "2:alice");
     expect(consumption.due).toEqual([replacement]);
     expect(consumption.state.pending).toEqual([later]);
+  });
+
+  it("keeps equal logical actions from different turns as separate occurrences", () => {
+    const first = createHomingAttackSchedule(request("2:alice"), "same-action");
+    const later = createHomingAttackSchedule(request("3:alice"), "same-action");
+
+    const state = enqueueHomingAttackSchedules({ pending: [] }, [first, later]);
+
+    expect(state.pending).toEqual([first, later]);
+    expect(first.occurrenceId).toBe("same-action@2:alice");
+    expect(later.occurrenceId).toBe("same-action@3:alice");
   });
 
   it("rejects a schedule whose due turn diverges from the request", () => {

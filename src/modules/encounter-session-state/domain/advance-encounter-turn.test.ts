@@ -2182,7 +2182,13 @@ describe("advanceEncounterTurn", () => {
       type: "break-homing-locks",
       observation: {
         reason: "different-target",
-        occurrences: [{ kind: "damage", scheduleId: schedule.id }],
+        occurrences: [
+          {
+            kind: "damage",
+            scheduleId: schedule.id,
+            occurrenceId: schedule.occurrenceId,
+          },
+        ],
       },
     }).state;
     const roller = vi.fn(() => 20);

@@ -465,7 +465,13 @@ describe("encounter event journal", () => {
         type: "break-homing-locks",
         observation: {
           reason: "countered",
-          occurrences: [{ kind: "single", scheduleId: homingSchedule.id }],
+          occurrences: [
+            {
+              kind: "single",
+              scheduleId: homingSchedule.id,
+              occurrenceId: homingSchedule.occurrenceId,
+            },
+          ],
         },
       },
     ];

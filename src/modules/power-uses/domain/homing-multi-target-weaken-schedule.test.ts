@@ -82,7 +82,7 @@ describe("homing multi-target weaken schedule", () => {
     expect(schedule).toMatchObject({
       id: "homing-multi-target-weaken:homing-weaken-power:enfraquecer:alice:bob",
       occurrenceId:
-        "homing-multi-target-weaken:homing-weaken-power:enfraquecer:alice:bob",
+        "homing-multi-target-weaken:homing-weaken-power:enfraquecer:alice:bob@2:alice",
       targetId: "bob",
       dueTurnKey: "2:alice",
       request: request(),

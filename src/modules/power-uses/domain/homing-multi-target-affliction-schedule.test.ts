@@ -91,7 +91,7 @@ describe("homing multi-target affliction schedule", () => {
     expect(schedule).toMatchObject({
       id: "homing-multi-target-affliction:homing-affliction-power:aflicao:alice:bob",
       occurrenceId:
-        "homing-multi-target-affliction:homing-affliction-power:aflicao:alice:bob",
+        "homing-multi-target-affliction:homing-affliction-power:aflicao:alice:bob@2:alice",
       targetId: "bob",
       dueTurnKey: "2:alice",
       request: request(),

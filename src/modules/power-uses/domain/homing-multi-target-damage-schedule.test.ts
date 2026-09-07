@@ -74,7 +74,7 @@ describe("homing multi-target damage schedule", () => {
     expect(schedule).toMatchObject({
       id: "homing-multi-target-damage:homing-damage-power:dano:alice:bob",
       occurrenceId:
-        "homing-multi-target-damage:homing-damage-power:dano:alice:bob",
+        "homing-multi-target-damage:homing-damage-power:dano:alice:bob@2:alice",
       targetId: "bob",
       dueTurnKey: "2:alice",
       request: request(),

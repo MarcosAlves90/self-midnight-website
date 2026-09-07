@@ -698,14 +698,20 @@ describe("encounter state", () => {
       observation: {
         reason: "concealment" as const,
         occurrences: [
-          { kind: "single" as const, scheduleId: homingSchedule.id },
+          {
+            kind: "single" as const,
+            scheduleId: homingSchedule.id,
+            occurrenceId: homingSchedule.occurrenceId,
+          },
           {
             kind: "damage" as const,
             scheduleId: homingMultiTargetDamageSchedule.id,
+            occurrenceId: homingMultiTargetDamageSchedule.occurrenceId,
           },
           {
             kind: "weaken" as const,
             scheduleId: homingMultiTargetWeakenSchedule.id,
+            occurrenceId: homingMultiTargetWeakenSchedule.occurrenceId,
           },
         ],
       },
@@ -730,6 +736,7 @@ describe("encounter state", () => {
           {
             kind: "affliction",
             scheduleId: homingMultiTargetAfflictionSchedule.id,
+            occurrenceId: homingMultiTargetAfflictionSchedule.occurrenceId,
           },
         ],
       },
@@ -843,7 +850,13 @@ describe("encounter state", () => {
     const observation = {
       observerId: "game-master",
       reason: "countered" as const,
-      occurrences: [{ kind: "single" as const, scheduleId: homingSchedule.id }],
+      occurrences: [
+        {
+          kind: "single" as const,
+          scheduleId: homingSchedule.id,
+          occurrenceId: homingSchedule.occurrenceId,
+        },
+      ],
     };
     const before = structuredClone(state);
 

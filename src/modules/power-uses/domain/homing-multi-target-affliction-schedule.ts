@@ -7,6 +7,7 @@ import {
   matchesHomingLockBreakOccurrence,
   type HomingLockBreakObservation,
 } from "./homing-lock";
+import { getHomingScheduleOccurrenceId } from "./homing-occurrence";
 
 export interface HomingMultiTargetAfflictionSchedule {
   id: string;
@@ -142,7 +143,9 @@ export function createHomingMultiTargetAfflictionSchedule(
   const scheduleId = id ?? getDefaultId(request, targetId);
   const schedule: HomingMultiTargetAfflictionSchedule = {
     id: scheduleId,
-    occurrenceId: occurrenceId ?? scheduleId,
+    occurrenceId:
+      occurrenceId ??
+      getHomingScheduleOccurrenceId(scheduleId, request.nextTurnKey),
     request,
     targetId,
     dueTurnKey: request.nextTurnKey,

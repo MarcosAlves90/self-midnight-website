@@ -8,6 +8,7 @@ import {
   matchesHomingLockBreakOccurrence,
   type HomingLockBreakObservation,
 } from "./homing-lock";
+import { getHomingScheduleOccurrenceId } from "./homing-occurrence";
 
 const HOMING_MODIFIER_ID = "teleguiado";
 
@@ -124,7 +125,9 @@ export function createHomingAttackSchedule(
   validateHomingRequest(request);
   const scheduleId = id ?? getDefaultId(request);
   assertNonEmpty(scheduleId, "homing schedule id must not be empty");
-  const durableOccurrenceId = occurrenceId ?? scheduleId;
+  const durableOccurrenceId =
+    occurrenceId ??
+    getHomingScheduleOccurrenceId(scheduleId, request.nextTurnKey);
   assertNonEmpty(
     durableOccurrenceId,
     "homing schedule occurrence id must not be empty",
