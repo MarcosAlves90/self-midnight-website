@@ -44,6 +44,7 @@ const providers: Record<
   status: StatusProviders,
   skills: SkillsProviders,
   inventory: InventoryProviders,
+  encounter: BaseProviders,
 };
 
 export function DashboardRuntimeProviders({

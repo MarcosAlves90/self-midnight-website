@@ -40,7 +40,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (isLocalMode) {
       setUser(LOCAL_USER);
-      setIsAdmin(false);
+      // O modo local representa um ambiente de desenvolvimento isolado; o
+      // usuário único recebe a capacidade de admin para exercitar fluxos que
+      // exigem publicação, como encontros, sem Firebase.
+      setIsAdmin(true);
       setEncounterRoles([]);
       setLoading(false);
       return;

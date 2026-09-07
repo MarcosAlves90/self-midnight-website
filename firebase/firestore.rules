@@ -54,6 +54,16 @@ service cloud.firestore {
       }
     }
 
+    // Encontros: leitura em tempo real para o admin ou usuários convidados;
+    // toda mutação passa pela API autenticada, que aplica o motor em transação.
+    match /encounters/{encounterId} {
+      allow read: if isAdmin()
+        || (request.auth != null
+          && (resource.data.adminId == request.auth.uid
+            || request.auth.uid in resource.data.participantUserIds));
+      allow create, update, delete: if isAdmin();
+    }
+
     // Bloquear tudo mais por padrão
     match /{document=**} {
       allow read, write: if isAdmin();

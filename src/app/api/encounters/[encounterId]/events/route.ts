@@ -1,0 +1,144 @@
+import { NextResponse } from "next/server";
+import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
+import {
+  applyEncounterEvent,
+  assertEncounterEventAuthorized,
+  type EncounterEvent,
+  type EncounterState,
+} from "@/modules/encounter-state";
+import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import { parseEncounterEvent } from "../../encounter-api";
+
+export const runtime = "nodejs";
+
+class EncounterHttpError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function verifyRequest(request: Request) {
+  const header = request.headers.get("Authorization");
+  if (!header?.startsWith("Bearer ")) return null;
+  try {
+    const decoded = await verifyIdToken(header.slice("Bearer ".length).trim());
+    return { uid: decoded.uid, isAdministrator: decoded.admin === true };
+  } catch {
+    return null;
+  }
+}
+
+function mapStoredEncounter(
+  id: string,
+  data: FirebaseFirestore.DocumentData,
+): EncounterDocument {
+  return {
+    id,
+    adminId: String(data.adminId ?? ""),
+    title: String(data.title ?? "Encontro"),
+    participantUserIds: Array.isArray(data.participantUserIds)
+      ? data.participantUserIds.filter(
+          (value: unknown): value is string => typeof value === "string",
+        )
+      : [],
+    state: data.state as EncounterState,
+    status: data.status === "ended" ? "ended" : "active",
+    version: Number(data.version ?? 1),
+    createdAt: data.createdAt?.toDate?.() ?? new Date(),
+    updatedAt: data.updatedAt?.toDate?.() ?? new Date(),
+  };
+}
+
+function serializeEncounter(document: EncounterDocument) {
+  return {
+    ...document,
+    createdAt: document.createdAt.toISOString(),
+    updatedAt: document.updatedAt.toISOString(),
+  };
+}
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ encounterId: string }> },
+) {
+  const user = await verifyRequest(request);
+  if (!user) {
+    return NextResponse.json(
+      { message: "Usuário não autenticado" },
+      { status: 401 },
+    );
+  }
+
+  let event: EncounterEvent;
+  try {
+    event = parseEncounterEvent(await request.json());
+  } catch (cause) {
+    return NextResponse.json(
+      { message: cause instanceof Error ? cause.message : "Entrada inválida" },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const reference = db.collection("encounters").doc(encounterId);
+    const updated = await db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(reference);
+      if (!snapshot.exists)
+        throw new EncounterHttpError(404, "Encontro não encontrado");
+
+      const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
+      if (current.status !== "active") {
+        throw new EncounterHttpError(409, "O encontro não está ativo");
+      }
+
+      try {
+        assertEncounterEventAuthorized({
+          actorId: user.uid,
+          isAdministrator: user.isAdministrator,
+          adminId: current.adminId,
+          participantUserIds: current.participantUserIds,
+          state: current.state,
+          event,
+        });
+      } catch (cause) {
+        throw new EncounterHttpError(
+          403,
+          cause instanceof Error ? cause.message : "Evento não autorizado",
+        );
+      }
+
+      const nextState = applyEncounterEvent(current.state, event).state;
+      const nextDocument: EncounterDocument = {
+        ...current,
+        state: nextState,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      transaction.update(reference, {
+        state: nextState,
+        version: nextDocument.version,
+        updatedAt: nextDocument.updatedAt,
+      });
+      return nextDocument;
+    });
+
+    return NextResponse.json({ encounter: serializeEncounter(updated) });
+  } catch (cause) {
+    if (cause instanceof EncounterHttpError) {
+      return NextResponse.json(
+        { message: cause.message },
+        { status: cause.status },
+      );
+    }
+    console.error("[EncounterAPI] event failed", cause);
+    return NextResponse.json(
+      { message: "Não foi possível aplicar o evento" },
+      { status: 500 },
+    );
+  }
+}

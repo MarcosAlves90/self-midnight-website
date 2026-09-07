@@ -21,6 +21,7 @@ const navMain = [
     items: [
       { title: "Individual", url: "/dashboard/personagem/individual" },
       { title: "Status", url: "/dashboard/personagem/status" },
+      { title: "Encontro", url: "/dashboard/personagem/encontro" },
       { title: "Anotações", url: "/dashboard/personagem/anotacoes" },
     ],
   },

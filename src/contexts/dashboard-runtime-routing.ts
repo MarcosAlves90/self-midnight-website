@@ -3,7 +3,8 @@ export type DashboardPageKind =
   | "individual"
   | "status"
   | "skills"
-  | "inventory";
+  | "inventory"
+  | "encounter";
 
 export function getDashboardPageKind(pathname: string): DashboardPageKind {
   if (/\/personagem\/individual(?:\/|$)/.test(pathname)) {
@@ -20,6 +21,10 @@ export function getDashboardPageKind(pathname: string): DashboardPageKind {
 
   if (/\/personagem\/inventario(?:\/|$)/.test(pathname)) {
     return "inventory";
+  }
+
+  if (/\/personagem\/encontro(?:\/|$)/.test(pathname)) {
+    return "encounter";
   }
 
   return "base";

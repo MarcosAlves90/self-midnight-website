@@ -109,3 +109,8 @@ export type {
   EncounterReactionTriggerDefinition,
   EncounterReactionTriggerKind,
 } from "./domain/reaction-trigger-catalog";
+export {
+  assertEncounterCreationAuthorized,
+  assertEncounterEventAuthorized,
+} from "./application/encounter-event-policy";
+export type { EncounterEventAuthorizationInput } from "./application/encounter-event-policy";

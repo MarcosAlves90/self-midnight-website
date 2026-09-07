@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import { createEncounterState } from "../domain/encounter-state";
+import type { EncounterEvent, EncounterState } from "../domain/types";
+import {
+  assertEncounterEventAuthorized,
+  assertEncounterCreationAuthorized,
+} from "./encounter-event-policy";
+
+function activeState(): EncounterState {
+  return {
+    ...createEncounterState("encounter-1"),
+    started: true,
+    round: 1,
+    participants: {
+      "user-1": { id: "user-1", label: "Um", initiative: 10 },
+      "user-2": { id: "user-2", label: "Dois", initiative: 5 },
+    },
+    initiativeOrder: ["user-1", "user-2"],
+    activeParticipantId: "user-1",
+    actionsByParticipant: {
+      "user-1": { standard: 1, move: 1, free: 1 },
+      "user-2": { standard: 1, move: 1, free: 1 },
+    },
+  };
+}
+
+describe("encounter event authorization policy", () => {
+  it("allows only administrators to create an encounter", () => {
+    expect(() => assertEncounterCreationAuthorized(false)).toThrow(
+      "administrador",
+    );
+    expect(() => assertEncounterCreationAuthorized(true)).not.toThrow();
+  });
+
+  it("allows a participant to spend only their active turn", () => {
+    const event: EncounterEvent = {
+      type: "spend-action",
+      participantId: "user-1",
+      actionType: "standard",
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-2",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("próprio turno");
+  });
+
+  it("does not let participants reconfigure the encounter or outsiders act", () => {
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event: {
+          type: "set-initiative",
+          participantId: "user-2",
+          initiative: 20,
+        },
+      }),
+    ).toThrow("configurar");
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "outsider",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event: { type: "advance-turn" },
+      }),
+    ).toThrow("participante");
+  });
+});

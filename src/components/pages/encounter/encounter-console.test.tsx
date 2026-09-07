@@ -1,0 +1,69 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { UserProfile } from "@/services/user-service";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "@/modules/encounter-state";
+import { EncounterConsole, EncounterTurnView } from "./encounter-console";
+
+function user(id: string, displayName: string): UserProfile {
+  return {
+    id,
+    email: `${id}@example.com`,
+    displayName,
+    photoURL: null,
+    updatedAt: new Date("2026-09-07T00:00:00.000Z"),
+  };
+}
+
+function startedState() {
+  let state = createEncounterState("encounter-1");
+  state = applyEncounterEvent(state, {
+    type: "add-participant",
+    participant: { id: "one", label: "Um", initiative: 10 },
+  }).state;
+  state = applyEncounterEvent(state, {
+    type: "add-participant",
+    participant: { id: "two", label: "Dois", initiative: 5 },
+  }).state;
+  return applyEncounterEvent(state, { type: "start-encounter" }).state;
+}
+
+describe("EncounterConsole", () => {
+  it("renders the administrative setup with users and participant selection", () => {
+    const markup = renderToStaticMarkup(
+      <EncounterConsole
+        users={[user("one", "Um"), user("two", "Dois")]}
+        currentUserId="admin-1"
+        onCreate={vi.fn(async () => {})}
+      />,
+    );
+
+    expect(markup).toContain("Configurar e publicar encontro");
+    expect(markup).toContain("Um");
+    expect(markup).toContain("Participantes");
+    expect(markup).toContain("Publicar encontro");
+  });
+
+  it("renders the active turn with the engine action budget", () => {
+    const markup = renderToStaticMarkup(
+      <EncounterTurnView
+        encounter={startedState()}
+        currentUserId="one"
+        isAdministrator={false}
+        onAdvance={vi.fn()}
+        onDelay={vi.fn()}
+        onReset={vi.fn()}
+        onSpendAction={vi.fn()}
+      />,
+    );
+
+    expect(markup).toContain("Rodada 1");
+    expect(markup).toContain("Turno de ");
+    expect(markup).toContain(">Um</span>");
+    expect(markup).toContain("Ação padrão");
+    expect(markup).toContain("Adiar turno");
+    expect(markup).toContain("Próximo turno");
+  });
+});
