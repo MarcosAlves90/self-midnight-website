@@ -20,3 +20,8 @@ export type {
   ApplyEquipmentRepairLifecycleDecisionInput,
   EquipmentRepairLifecycleApplication,
 } from "./application/apply-equipment-repair-lifecycle-decision";
+export { createAuthorizedEquipmentRepairLifecycleRecord } from "./application/create-authorized-equipment-repair-record";
+export type {
+  AuthorizedEquipmentRepairLifecycleRecordDecision,
+  CreateAuthorizedEquipmentRepairLifecycleRecordInput,
+} from "./application/create-authorized-equipment-repair-record";
