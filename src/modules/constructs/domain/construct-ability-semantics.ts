@@ -16,6 +16,8 @@ export interface ConstructAbilitySemantics {
   physicalActions: "available" | "unavailable";
 }
 
+const NONLIVING_ABSENT_ABILITY_IDS = ["VIG"] as const;
+
 export function getConstructAbilitySemantics(
   profile: unknown,
 ): ConstructAbilitySemantics | undefined {
@@ -26,7 +28,9 @@ export function getConstructAbilitySemantics(
   const absentAbilities = (profile as CharacterConstructProfile)
     .absentAbilities;
   const absentAbilityIds: readonly AbilityId[] =
-    absentAbilities === "intellect-presence" ? ["INT", "PRE"] : ["FOR", "AGI"];
+    absentAbilities === "intellect-presence"
+      ? [...NONLIVING_ABSENT_ABILITY_IDS, "INT", "PRE"]
+      : ["FOR", ...NONLIVING_ABSENT_ABILITY_IDS, "AGI"];
 
   return {
     mode:

@@ -56,7 +56,7 @@ function assertNonEmpty(
 function expectedAbsentAbilityIds(
   mode: ConstructOperationalMode,
 ): readonly AbilityId[] {
-  return mode === "automaton" ? ["INT", "PRE"] : ["FOR", "AGI"];
+  return mode === "automaton" ? ["VIG", "INT", "PRE"] : ["FOR", "VIG", "AGI"];
 }
 
 function sameAbilityIds(

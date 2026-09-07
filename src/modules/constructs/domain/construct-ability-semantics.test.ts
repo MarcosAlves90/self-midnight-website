@@ -21,8 +21,8 @@ describe("getConstructAbilitySemantics", () => {
   it("projects the automaton restrictions into canonical ability ids", () => {
     expect(getConstructAbilitySemantics(automaton)).toEqual({
       mode: "automaton",
-      absentAbilityIds: ["INT", "PRE"],
-      automaticFailureAbilityIds: ["INT", "PRE"],
+      absentAbilityIds: ["VIG", "INT", "PRE"],
+      automaticFailureAbilityIds: ["VIG", "INT", "PRE"],
       interactionSkills: "immune",
       movement: "available",
       physicalActions: "available",
@@ -32,8 +32,8 @@ describe("getConstructAbilitySemantics", () => {
   it("projects an immobile intellect without inventing a condition", () => {
     expect(getConstructAbilitySemantics(immobileIntellect)).toEqual({
       mode: "immobile-intellect",
-      absentAbilityIds: ["FOR", "AGI"],
-      automaticFailureAbilityIds: ["FOR", "AGI"],
+      absentAbilityIds: ["FOR", "VIG", "AGI"],
+      automaticFailureAbilityIds: ["FOR", "VIG", "AGI"],
       interactionSkills: "available",
       movement: "immobile",
       physicalActions: "unavailable",
@@ -47,6 +47,7 @@ describe("getConstructAbilitySemantics", () => {
     (semantics.absentAbilityIds as string[]).push("VIG");
 
     expect(getConstructAbilitySemantics(automaton)?.absentAbilityIds).toEqual([
+      "VIG",
       "INT",
       "PRE",
     ]);

@@ -13,6 +13,24 @@ function sessionWithHero(): SessionState {
   }).state;
 }
 
+function sessionWithAbsentStamina(): SessionState {
+  return applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+    absentAbilities: ["VIG"],
+  }).state;
+}
+
+function sessionWithAbsentStrength(): SessionState {
+  return applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+    absentAbilities: ["FOR"],
+  }).state;
+}
+
 const base = {
   participantId: "hero-1",
   turnKey: "round-1:hero-1",
@@ -21,23 +39,11 @@ const base = {
 
 describe("executeExtraEffortBonus", () => {
   it.each([
-    [
-      { ...base, mode: "circumstance" as const },
-      2,
-    ],
-    [
-      { ...base, mode: "increase-bonus" as const, currentValue: 2 },
-      3,
-    ],
-    [
-      { ...base, mode: "reduce-penalty" as const, currentValue: -2 },
-      2,
-    ],
-    [
-      { ...base, mode: "reduce-penalty" as const, currentValue: -5 },
-      3,
-    ],
-  ] satisfies ReadonlyArray<[ExtraEffortBonusRequest, number]>) (
+    [{ ...base, mode: "circumstance" as const }, 2],
+    [{ ...base, mode: "increase-bonus" as const, currentValue: 2 }, 3],
+    [{ ...base, mode: "reduce-penalty" as const, currentValue: -2 }, 2],
+    [{ ...base, mode: "reduce-penalty" as const, currentValue: -5 }, 3],
+  ] satisfies ReadonlyArray<[ExtraEffortBonusRequest, number]>)(
     "returns the normative modifier delta for %o",
     (request, value) => {
       const session = sessionWithHero();
@@ -104,6 +110,35 @@ describe("executeExtraEffortBonus", () => {
       }),
     ).toThrow("participant must exist");
     expect(session).toEqual(before);
+  });
+
+  it("rejects extra effort for a participant without Stamina before mutation", () => {
+    const session = sessionWithAbsentStamina();
+    const before = structuredClone(session);
+
+    expect(() =>
+      executeExtraEffortBonus(session, {
+        ...base,
+        mode: "circumstance",
+      }),
+    ).toThrow("absent Stamina cannot use extra effort");
+    expect(session).toEqual(before);
+  });
+
+  it("still allows extra effort when a different ability is absent", () => {
+    const result = executeExtraEffortBonus(sessionWithAbsentStrength(), {
+      ...base,
+      mode: "circumstance",
+    });
+
+    expect(result.modifier).toEqual({
+      label: "Esforço extra",
+      value: 2,
+    });
+    expect(result.session.participants["hero-1"].extraEffort).toEqual({
+      usedTurnKey: "round-1:hero-1",
+      pendingFatigue: 1,
+    });
   });
 
   it("rejects an unknown mode before consuming effort", () => {

@@ -45,10 +45,11 @@ describe("createConstructParticipantRegistrationEvent", () => {
       type: "register-participant",
       participantId: "construct-automaton",
       kind: "character",
-      absentAbilities: ["INT", "PRE"],
+      absentAbilities: ["VIG", "INT", "PRE"],
     });
     const state = applySessionEvent(createSessionState(), event).state;
     expect(getSessionAbsentAbilityIds(state, "construct-automaton")).toEqual([
+      "VIG",
       "INT",
       "PRE",
     ]);
@@ -64,7 +65,7 @@ describe("createConstructParticipantRegistrationEvent", () => {
     expect(event).toMatchObject({
       type: "register-participant",
       kind: "character",
-      absentAbilities: ["FOR", "AGI"],
+      absentAbilities: ["FOR", "VIG", "AGI"],
       baseAbilityRanks,
     });
     expect(baseAbilityRanks).toEqual({

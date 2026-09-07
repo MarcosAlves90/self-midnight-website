@@ -1,19 +1,12 @@
 import {
   applySessionEvent,
+  hasSessionAbsentAbility,
   type SessionEvent,
   type SessionState,
 } from "../../session-state";
-import type {
-  ExtraEffortBonusRequest,
-  ExtraEffortBonusResult,
-} from "./types";
+import type { ExtraEffortBonusRequest, ExtraEffortBonusResult } from "./types";
 
-const CHECK_KINDS = [
-  "pericia",
-  "ataque",
-  "salvamento",
-  "defesa",
-] as const;
+const CHECK_KINDS = ["pericia", "ataque", "salvamento", "defesa"] as const;
 
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
@@ -70,10 +63,7 @@ function validateRequest(request: ExtraEffortBonusRequest): void {
       "extra-effort bonus current value must be provided for this mode",
     );
   }
-  if (
-    request.mode === "increase-bonus" &&
-    request.currentValue !== 2
-  ) {
+  if (request.mode === "increase-bonus" && request.currentValue !== 2) {
     throw new Error("extra effort bonus current value is incompatible");
   }
   if (
@@ -96,6 +86,10 @@ export function executeExtraEffortBonus(
   request: ExtraEffortBonusRequest,
 ): ExtraEffortBonusResult {
   validateRequest(request);
+
+  if (hasSessionAbsentAbility(session, request.participantId, "VIG")) {
+    throw new Error("absent Stamina cannot use extra effort");
+  }
 
   const event: Extract<SessionEvent, { type: "use-extra-effort" }> = {
     type: "use-extra-effort",
