@@ -28,6 +28,7 @@ import { createHomingAttackSchedule } from "../../power-uses/domain/homing-attac
 import { createHomingMultiTargetDamageSchedule } from "../../power-uses/domain/homing-multi-target-damage-schedule";
 import { createHomingMultiTargetAfflictionSchedule } from "../../power-uses/domain/homing-multi-target-affliction-schedule";
 import { createHomingMultiTargetWeakenSchedule } from "../../power-uses/domain/homing-multi-target-weaken-schedule";
+import { createHomingMultiTargetScheduleState } from "../../power-uses/domain/homing-multi-target-schedule";
 import { createProgressiveAfflictionSchedule } from "../../power-uses/domain/progressive-affliction-schedule";
 import { createProgressivePowerWeakenSchedule } from "../../power-uses/domain/progressive-weaken-schedule";
 import { createProgressiveSimultaneousWeakenSchedule } from "../../power-uses/domain/progressive-simultaneous-weaken-schedule";
@@ -1963,6 +1964,59 @@ describe("advanceEncounterTurn", () => {
       points: 1,
     });
     expect(second.homingMultiTargetWeakenSchedule.pending).toEqual([]);
+  });
+
+  it("advances a versioned multi-target Homing union and returns its remaining entries", () => {
+    const damageRequest = homingMultiTargetDamageRequestWithTwoAttempts();
+    const weakenRequest = homingMultiTargetWeakenRequestWithTwoAttempts();
+    const schedule = createHomingMultiTargetScheduleState({
+      damage: {
+        pending: [
+          createHomingMultiTargetDamageSchedule(damageRequest, "alice"),
+        ],
+      },
+      weaken: {
+        pending: [
+          createHomingMultiTargetWeakenSchedule(weakenRequest, "alice"),
+        ],
+      },
+    });
+
+    const first = advanceEncounterTurn(
+      createStartedEncounter(),
+      createSessionWithParticipants(),
+      {
+        homingMultiTargetSchedule: schedule,
+        rollHomingMultiTargetDamageResistance: () => 1,
+        rollHomingMultiTargetWeaken: () => 1,
+      },
+    );
+
+    expect(first.homingMultiTargetDamageResistances).toHaveLength(1);
+    expect(first.homingMultiTargetWeakens).toHaveLength(1);
+    expect(first.homingMultiTargetSchedule.pending).toHaveLength(2);
+    expect(first.homingMultiTargetSchedule.pending).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "damage",
+          schedule: expect.objectContaining({ targetId: "alice" }),
+        }),
+        expect.objectContaining({
+          kind: "weaken",
+          schedule: expect.objectContaining({ targetId: "alice" }),
+        }),
+      ]),
+    );
+
+    const between = advanceEncounterTurn(first.encounter, first.session);
+    expect(between.homingMultiTargetSchedule.pending).toHaveLength(2);
+
+    const second = advanceEncounterTurn(between.encounter, between.session, {
+      rollHomingMultiTargetDamageResistance: () => 20,
+      rollHomingMultiTargetWeaken: () => 20,
+    });
+
+    expect(second.homingMultiTargetSchedule.pending).toEqual([]);
   });
 
   it("runs a scheduled multi-target Homing Weaken retry with its target rank", () => {
