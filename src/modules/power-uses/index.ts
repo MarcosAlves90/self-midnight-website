@@ -168,12 +168,25 @@ export type {
 export {
   createPowerHomingMultiTargetWeakenRequest,
   executeHomingMultiTargetPowerAttackWithWeaken,
+  validatePowerHomingMultiTargetWeakenRequest,
 } from "./domain/execute-power-attack-homing-multi-target-weaken";
 export type {
   PowerHomingMultiTargetWeakenRequest,
   PowerHomingMultiTargetWeakenResult,
   PowerHomingMultiTargetWeakenUse,
 } from "./domain/execute-power-attack-homing-multi-target-weaken";
+export {
+  consumeHomingMultiTargetWeakenSchedules,
+  createHomingMultiTargetWeakenSchedule,
+  enqueueHomingMultiTargetWeakenSchedules,
+  validateHomingMultiTargetWeakenSchedule,
+  validateHomingMultiTargetWeakenScheduleState,
+} from "./domain/homing-multi-target-weaken-schedule";
+export type {
+  HomingMultiTargetWeakenSchedule,
+  HomingMultiTargetWeakenScheduleConsumption,
+  HomingMultiTargetWeakenScheduleState,
+} from "./domain/homing-multi-target-weaken-schedule";
 export { executePowerMultiattackWithAffliction } from "./domain/execute-power-attack-multiattack-affliction";
 export type {
   PowerMultiattackAfflictionRequest,

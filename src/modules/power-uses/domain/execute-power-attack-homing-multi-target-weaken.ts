@@ -195,6 +195,12 @@ function validateRequest(
   }
 }
 
+export function validatePowerHomingMultiTargetWeakenRequest(
+  request: PowerHomingMultiTargetWeakenRequest,
+): void {
+  validateRequest(request);
+}
+
 function cloneUse(
   request: PowerAttackWithWeakenRequest,
 ): PowerAttackWithWeakenRequest {
