@@ -107,7 +107,7 @@ Executar foco/barrel, regressão de `skill-resolution` e `session-state`, suíte
 integral, typecheck, lint, Prettier, build e `git diff --check`. Registrar
 quantidades reais no plano e nas notas do Obsidian.
 
-- [ ] **Step 5: Atualizar documentação canônica**
+- [x] **Step 5: Atualizar documentação canônica**
 
 Registrar fonte PDF, contratos, invariantes, casos especiais, validação,
 limites e próximo caller nas notas relacionadas, sem duplicar a pesquisa de
@@ -132,5 +132,5 @@ Após a verificação independente e a apresentação da fatia, publicar em
 - Suíte integral: `206` arquivos e `2.065` testes aprovados.
 - Typecheck e build aprovados; lint com `0` erros e `4` avisos históricos;
   Prettier e `git diff --check` aprovados.
-- O código ainda está aguardando o fechamento documental no Obsidian e o
-  commit/push da fatia.
+- Implementação local: `f97271d`; Obsidian atualizado com a nota, índices,
+  mapa, gaps, backlog, tarefas e diário. O push ainda será confirmado.
