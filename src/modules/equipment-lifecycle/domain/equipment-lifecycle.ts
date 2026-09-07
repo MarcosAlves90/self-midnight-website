@@ -62,7 +62,9 @@ function cloneEntries(
   return entries.map((entry) => ({ ...entry }));
 }
 
-function validateEvent(event: EquipmentLifecycleEvent): void {
+export function validateEquipmentLifecycleEvent(
+  event: EquipmentLifecycleEvent,
+): void {
   if (typeof event !== "object" || event === null) {
     throw new Error("equipment lifecycle event must be an object");
   }
@@ -159,7 +161,7 @@ export function applyEquipmentLifecycleEvent(
   event: EquipmentLifecycleEvent,
 ): EquipmentLifecycleApplyResult {
   validateState(state);
-  validateEvent(event);
+  validateEquipmentLifecycleEvent(event);
   validateStateAssets(state, assets);
   validateEquipmentAsset(assets, event.assetId);
 

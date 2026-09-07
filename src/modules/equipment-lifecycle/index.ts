@@ -2,7 +2,12 @@ export {
   applyEquipmentLifecycleEvent,
   createEquipmentLifecycleState,
   getEquipmentCondition,
+  validateEquipmentLifecycleEvent,
 } from "./domain/equipment-lifecycle";
+export {
+  createAuthorizedEquipmentLifecycleEvent,
+  createAuthorizedEquipmentLifecycleEventRecord,
+} from "./application/equipment-lifecycle-authorization";
 export {
   appendEquipmentLifecycleEventRecord,
   classifyEquipmentLifecycleEventRecordWrite,
@@ -13,6 +18,10 @@ export {
   serializeEquipmentLifecycleJournal,
   EQUIPMENT_LIFECYCLE_JOURNAL_VERSION,
 } from "./domain/equipment-lifecycle-journal";
+export type {
+  EquipmentLifecycleAuthorization,
+  EquipmentLifecycleAdjudication,
+} from "./application/equipment-lifecycle-authorization";
 export type {
   EquipmentLifecycleApplyResult,
   EquipmentLifecycleCondition,
