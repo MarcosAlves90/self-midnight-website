@@ -5,6 +5,7 @@ import type { SessionState } from "../../session-state";
 import {
   executePowerAttackWithDamageResistance,
   validateDamageEffect,
+  validateDamageRank,
   type PowerAttackWithDamageResistanceRequest,
   type PowerAttackWithDamageResistanceResult,
 } from "./execute-power-attack-damage-resistance";
@@ -72,6 +73,14 @@ function validateQueueEntryShape(
     ["use", "resistanceModifiers"],
     "homing multi-target damage use fields must be own properties",
   );
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "damageRank") &&
+    "damageRank" in request
+  ) {
+    throw new Error(
+      "homing multi-target damage use fields must be own properties",
+    );
+  }
   validatePowerAttackUseRequest(request.use);
   if (request.use.rule.actionType !== "standard") {
     throw new Error(
@@ -84,6 +93,11 @@ function validateQueueEntryShape(
       "homing multi-target damage resistance modifiers must be a list",
     );
   }
+  const damageProfile = validateDamageEffect(
+    request.use.power,
+    request.use.rule.effectId,
+  );
+  validateDamageRank(request.damageRank, damageProfile.rank);
 }
 
 function cloneUse(

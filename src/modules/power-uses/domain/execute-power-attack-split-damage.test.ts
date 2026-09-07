@@ -10,6 +10,7 @@ import {
   executePowerSplitWithDamageResistance,
   type PowerSplitDamageRequest,
 } from "./execute-power-attack-split-damage";
+import { executeHomingMultiTargetPowerAttackWithDamageResistance } from "./execute-power-attack-homing-multi-target-damage";
 
 const splitModifier: ModifierInstance = {
   id: "split-1",
@@ -36,6 +37,24 @@ const secondaryEffectModifier: ModifierInstance = {
   },
 };
 
+const homingModifierOne: ModifierInstance = {
+  id: "homing-1",
+  modifierId: "teleguiado",
+  modifier: {
+    id: "teleguiado",
+    name: "Teleguiado",
+    type: "extra",
+    costPerRank: 1,
+    isFlat: true,
+    description: "Tenta novamente no próximo turno.",
+  },
+};
+
+const homingModifierTwo: ModifierInstance = {
+  ...homingModifierOne,
+  id: "homing-2",
+};
+
 const power: Power = {
   id: "split-damage-power-1",
   name: "Impacto dividido",
@@ -54,6 +73,24 @@ const power: Power = {
   rank: 5,
   descriptors: [],
   modifiers: [splitModifier],
+};
+
+const homingPower: Power = {
+  ...power,
+  id: "split-homing-damage-power-1",
+  effects: [{ ...power.effects[0], range: "distancia" }],
+  modifiers: [splitModifier, homingModifierOne, homingModifierTwo],
+};
+
+const homingSecondaryPower: Power = {
+  ...homingPower,
+  id: "split-homing-secondary-damage-power-1",
+  modifiers: [
+    splitModifier,
+    homingModifierOne,
+    homingModifierTwo,
+    secondaryEffectModifier,
+  ],
 };
 
 function createStartedEncounter() {
@@ -96,6 +133,16 @@ function target(targetId: string, rank: number) {
     rank,
     resistanceModifiers: [],
   };
+}
+
+function advanceToHeroTurn(
+  encounter: ReturnType<typeof createStartedEncounter>,
+) {
+  let current = encounter;
+  for (let index = 0; index < 3; index += 1) {
+    current = applyEncounterEvent(current, { type: "advance-turn" }).state;
+  }
+  return current;
 }
 
 function request(
@@ -205,6 +252,96 @@ describe("executePowerSplitWithDamageResistance", () => {
     expect(
       result.secondaryEffectSchedules.map((schedule) => schedule.dueTurnKey),
     ).toEqual(["2:hero-1", "2:hero-1"]);
+  });
+
+  it("queues each missed Split parcel with its reduced Damage rank", () => {
+    const result = executePowerSplitWithDamageResistance(
+      createStartedEncounter(),
+      createSession(),
+      request({
+        power: homingPower,
+        actionNature: "mental",
+        checkTrait: "fighting",
+      }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    expect(
+      result.attacks.map((attack) => attack.attack.resolution.outcome),
+    ).toEqual(["miss", "miss"]);
+    expect(result.homing).toMatchObject({
+      attemptsRemaining: 2,
+      nextTurnKey: "2:hero-1",
+    });
+    expect(result.homing?.uses.map(({ use }) => use.damageRank)).toEqual([
+      2, 3,
+    ]);
+    expect(result.homing?.uses.map(({ use }) => use.use)).toEqual([
+      expect.objectContaining({
+        actionNature: "mental",
+        checkTrait: "fighting",
+      }),
+      expect.objectContaining({
+        actionNature: "mental",
+        checkTrait: "fighting",
+      }),
+    ]);
+  });
+
+  it("retries one missed parcel as free Damage at its reduced rank", () => {
+    const initial = executePowerSplitWithDamageResistance(
+      createStartedEncounter(),
+      createSession(),
+      request({ power: homingSecondaryPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    const retry = executeHomingMultiTargetPowerAttackWithDamageResistance(
+      advanceToHeroTurn(initial.encounter),
+      initial.session,
+      initial.homing!,
+      "villain-1",
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9),
+    );
+
+    expect(retry.attack.attack.execution.action).toEqual({
+      type: "spend-action",
+      participantId: "hero-1",
+      actionType: "free",
+    });
+    expect(retry.attack.resistance?.request.difficulty).toEqual({
+      label: "CD de Resistência",
+      value: 17,
+      kind: "cd",
+    });
+    expect(retry.attack.consequence).not.toBeNull();
+    expect(retry.attack.secondaryEffect?.damageRank).toBe(2);
+    expect(retry.homing?.uses.map(({ use }) => use.damageRank)).toEqual([3]);
+  });
+
+  it("keeps a missed parcel pending while consuming one Homing attempt", () => {
+    const initial = executePowerSplitWithDamageResistance(
+      createStartedEncounter(),
+      createSession(),
+      request({ power: homingPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    const retry = executeHomingMultiTargetPowerAttackWithDamageResistance(
+      advanceToHeroTurn(initial.encounter),
+      initial.session,
+      initial.homing!,
+      "villain-1",
+      vi.fn().mockReturnValueOnce(1),
+    );
+
+    expect(retry.attack.resistance).toBeNull();
+    expect(retry.homing).toMatchObject({ attemptsRemaining: 1 });
+    expect(retry.homing?.uses.map(({ use }) => use.use.targetId)).toEqual([
+      "villain-1",
+      "villain-2",
+    ]);
+    expect(retry.homing?.uses.map(({ use }) => use.damageRank)).toEqual([2, 3]);
   });
 
   it.each([

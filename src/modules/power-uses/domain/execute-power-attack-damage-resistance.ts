@@ -53,6 +53,7 @@ export interface PowerAttackWithDamageResistanceRequest {
   resistanceModifiers: readonly CheckModifier[];
   damageReactionTriggerId?: string;
   criticalEffect?: "increased-effect";
+  damageRank?: number;
   targetCharacter?: CharacterSavingThrowModifierRequest["character"];
   moribundFortitudeModifiers?: readonly CheckModifier[];
 }
@@ -178,6 +179,22 @@ function validateRequest(
     );
   }
   if (
+    !Object.prototype.hasOwnProperty.call(request, "damageRank") &&
+    "damageRank" in request
+  ) {
+    throw new Error(
+      "power attack damage resistance request fields must be own properties",
+    );
+  }
+  if (
+    request.damageRank !== undefined &&
+    (!Number.isInteger(request.damageRank) || request.damageRank < 0)
+  ) {
+    throw new Error(
+      "damage resistance rank must be a non-negative integer within effect rank",
+    );
+  }
+  if (
     request.criticalEffect !== undefined &&
     request.criticalEffect !== "increased-effect"
   ) {
@@ -255,6 +272,22 @@ export function validateDamageEffect(
     throw new Error("damage penetrating rank cannot exceed effect rank");
   }
   return profile;
+}
+
+export function validateDamageRank(
+  damageRank: number | undefined,
+  maximumRank: number,
+): void {
+  if (damageRank === undefined) return;
+  if (
+    !Number.isInteger(damageRank) ||
+    damageRank < 0 ||
+    damageRank > maximumRank
+  ) {
+    throw new Error(
+      "damage resistance rank must be a non-negative integer within effect rank",
+    );
+  }
 }
 
 export function getDamageResistanceRank(
@@ -442,6 +475,7 @@ export function executePowerAttackWithDamageResistance(
     request.use.power,
     request.use.rule.effectId,
   );
+  validateDamageRank(request.damageRank, damageProfile.rank);
   const penetratingRank = countModifierApplications(
     request.use.power.modifiers,
     request.use.rule.effectId,
@@ -486,6 +520,9 @@ export function executePowerAttackWithDamageResistance(
             : {
                 moribundFortitudeModifiers: request.moribundFortitudeModifiers,
               }),
+          ...(request.damageRank === undefined
+            ? {}
+            : { damageRank: request.damageRank }),
           initialTurnKey: `${attack.execution.encounter.round}:${request.use.actorId}`,
         }
       : undefined;
@@ -499,7 +536,7 @@ export function executePowerAttackWithDamageResistance(
     request.use.targetId,
   );
   const resistanceRank = getDamageResistanceRank(
-    damageProfile.rank,
+    request.damageRank ?? damageProfile.rank,
     targetImpervious,
     penetratingRank,
   );

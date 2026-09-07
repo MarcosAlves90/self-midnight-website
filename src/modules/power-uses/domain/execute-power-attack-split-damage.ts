@@ -24,12 +24,16 @@ import {
   type PowerSplitTarget,
 } from "./execute-power-attack-split";
 import {
+  createPowerHomingMultiTargetDamageResistanceRequest,
+  type PowerHomingMultiTargetDamageResistanceRequest,
+  type PowerHomingMultiTargetDamageResistanceUse,
+} from "./execute-power-attack-homing-multi-target-damage";
+import {
   createSecondaryEffectSchedule,
   type SecondaryEffectSchedule,
 } from "./secondary-effect-schedule";
 
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
-const HOMING_MODIFIER_ID = "teleguiado";
 
 export interface PowerSplitDamageTarget extends PowerSplitTarget {
   resistanceModifiers: readonly CheckModifier[];
@@ -65,6 +69,7 @@ export interface PowerSplitDamageResult {
   secondaryEffectSchedules: readonly (SecondaryEffectSchedule & {
     kind: "damage";
   })[];
+  homing?: PowerHomingMultiTargetDamageResistanceRequest;
   action: PowerSplitAttackUseResult["action"];
 }
 
@@ -176,11 +181,6 @@ function validateRequest(
     request.power,
     request.rule.effectId,
   );
-  if (
-    hasPowerModifier(request.power, request.rule.effectId, HOMING_MODIFIER_ID)
-  ) {
-    throw new Error("split damage does not support homing composition");
-  }
   return damageProfile;
 }
 
@@ -232,6 +232,37 @@ function createSecondaryEffect(
   };
 }
 
+function toDamageRequest(
+  request: PowerSplitDamageRequest,
+  target: PowerSplitDamageTarget,
+  attack: PowerSplitAttackResult,
+): PowerAttackWithDamageResistanceRequest {
+  return {
+    use: {
+      power: request.power,
+      actorId: request.actorId,
+      targetId: target.targetId,
+      rule: request.rule,
+      modifiers: attack.resolution.request.modifiers,
+      targetDefense: target.targetDefense,
+      ...(request.actionNature === undefined
+        ? {}
+        : { actionNature: request.actionNature }),
+      ...(request.checkTrait === undefined
+        ? {}
+        : { checkTrait: request.checkTrait }),
+    },
+    resistanceModifiers: target.resistanceModifiers,
+    ...(request.criticalEffect === undefined
+      ? {}
+      : { criticalEffect: request.criticalEffect }),
+    ...(target.targetCharacter === undefined
+      ? {}
+      : { targetCharacter: target.targetCharacter }),
+    damageRank: attack.rank,
+  };
+}
+
 export function executePowerSplitWithDamageResistance(
   encounter: EncounterState,
   session: SessionState,
@@ -253,11 +284,15 @@ export function executePowerSplitWithDamageResistance(
   const secondaryEffectSchedules: (SecondaryEffectSchedule & {
     kind: "damage";
   })[] = [];
+  const homingUses: PowerHomingMultiTargetDamageResistanceUse[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of split.attacks.entries()) {
     const target = request.targets[index];
     if (attack.resolution.outcome === "miss") {
+      if (split.homing !== undefined) {
+        homingUses.push({ use: toDamageRequest(request, target, attack) });
+      }
       targetResults.push(createMissResult(attack));
       continue;
     }
@@ -299,20 +334,7 @@ export function executePowerSplitWithDamageResistance(
       continue;
     }
 
-    const resistanceRequest: PowerAttackWithDamageResistanceRequest = {
-      use: {
-        power: request.power,
-        actorId: request.actorId,
-        targetId: target.targetId,
-        rule: request.rule,
-        modifiers: attack.resolution.request.modifiers,
-        targetDefense: target.targetDefense,
-      },
-      resistanceModifiers: target.resistanceModifiers,
-      ...(target.targetCharacter === undefined
-        ? {}
-        : { targetCharacter: target.targetCharacter }),
-    };
+    const resistanceRequest = toDamageRequest(request, target, attack);
     const resolution = resolvePowerDamageResistance({
       encounter: currentEncounter,
       session: currentSession,
@@ -338,6 +360,15 @@ export function executePowerSplitWithDamageResistance(
     });
   }
 
+  const homing =
+    split.homing === undefined
+      ? undefined
+      : createPowerHomingMultiTargetDamageResistanceRequest(
+          split.encounter,
+          homingUses,
+          split.homing.attemptsRemaining,
+        );
+
   return {
     request,
     attacks: targetResults,
@@ -346,6 +377,7 @@ export function executePowerSplitWithDamageResistance(
     events,
     secondaryEffects,
     secondaryEffectSchedules,
+    ...(homing === undefined ? {} : { homing }),
     action: split.action,
   };
 }

@@ -961,6 +961,42 @@ describe("executePowerAttackWithDamageResistance", () => {
     expect(roller).not.toHaveBeenCalled();
   });
 
+  it("uses a reduced Damage rank for resistance and Secondary", () => {
+    const reducedRequest: PowerAttackWithDamageResistanceRequest = {
+      ...request(),
+      damageRank: 2,
+      use: {
+        ...request().use,
+        power: secondaryPower,
+      },
+    };
+
+    const result = executePowerAttackWithDamageResistance(
+      createStartedEncounter(),
+      createSessionState(),
+      reducedRequest,
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9),
+    );
+
+    expect(result.resistance?.request.difficulty).toEqual({
+      label: "CD de Resistência",
+      value: 17,
+      kind: "cd",
+    });
+    expect(result.secondaryEffect?.damageRank).toBe(2);
+
+    const roller = vi.fn(() => 15);
+    expect(() =>
+      executePowerAttackWithDamageResistance(
+        createStartedEncounter(),
+        createSessionState(),
+        { ...request(), damageRank: 6 },
+        roller,
+      ),
+    ).toThrow("damage resistance rank");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
   it("does not mutate the request or session", () => {
     const currentRequest = request();
     const session = createSessionState();
