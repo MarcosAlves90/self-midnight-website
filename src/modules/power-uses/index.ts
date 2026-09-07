@@ -147,12 +147,19 @@ export type {
   PowerSplitDamageTarget,
   PowerSplitDamageTargetResult,
 } from "./domain/execute-power-attack-split-damage";
-export { executePowerSplitWithWeaken } from "./domain/execute-power-attack-split-weaken";
+export {
+  executePowerSplitWithWeaken,
+  executePowerSplitWithWeakenOutcome,
+} from "./domain/execute-power-attack-split-weaken";
 export type {
   PowerSplitWeakenRequest,
   PowerSplitWeakenResult,
   PowerSplitWeakenTarget,
   PowerSplitWeakenTargetResult,
+  PowerSplitWeakenOutcomeResult,
+  PowerSplitWeakenOutcomeUse,
+  PowerSplitWeakenTargetAutomaticFailureResult,
+  PowerSplitWeakenTargetOutcomeResult,
 } from "./domain/execute-power-attack-split-weaken";
 export { executePowerMultiattackWithDamageResistance } from "./domain/execute-power-attack-multiattack-damage";
 export type {
@@ -184,12 +191,19 @@ export type {
   HomingMultiTargetDamageScheduleConsumption,
   HomingMultiTargetDamageScheduleState,
 } from "./domain/homing-multi-target-damage-schedule";
-export { executePowerMultiattackWithWeaken } from "./domain/execute-power-attack-multiattack-weaken";
+export {
+  executePowerMultiattackWithWeaken,
+  executePowerMultiattackWithWeakenOutcome,
+} from "./domain/execute-power-attack-multiattack-weaken";
 export type {
   PowerMultiattackWeakenRequest,
   PowerMultiattackWeakenResult,
   PowerMultiattackWeakenTarget,
   PowerMultiattackWeakenTargetResult,
+  PowerMultiattackWeakenOutcomeResult,
+  PowerMultiattackWeakenOutcomeUse,
+  PowerMultiattackWeakenTargetAutomaticFailureResult,
+  PowerMultiattackWeakenTargetOutcomeResult,
 } from "./domain/execute-power-attack-multiattack-weaken";
 export {
   createPowerHomingMultiTargetWeakenRequest,
@@ -339,6 +353,7 @@ export {
   executePowerAttackWithWeaken,
   executePowerAttackWithWeakenOutcome,
   executeProgressivePowerWeaken,
+  resolvePowerWeakenAfterHitOutcome,
 } from "./domain/execute-power-attack-weaken";
 export type {
   PowerAttackWithWeakenAutomaticFailureResult,
@@ -350,6 +365,8 @@ export type {
   PowerAttackWithWeakenOutcomeResult,
   PowerAttackWithWeakenResult,
   PowerAttackWithWeakenStatus,
+  PowerWeakenAfterHitOutcome,
+  PowerWeakenAutomaticFailureResolution,
 } from "./domain/execute-power-attack-weaken";
 export { executeSecondaryPowerAttackWithWeaken } from "./domain/execute-secondary-power-attack-weaken";
 export type {

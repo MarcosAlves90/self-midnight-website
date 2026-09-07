@@ -146,6 +146,22 @@ export interface PowerWeakenResolution {
   events: readonly SessionEvent[];
 }
 
+export interface PowerWeakenAutomaticFailureResolution {
+  kind: "automatic-failure";
+  resistance: null;
+  savingThrow: SavingThrowRequest;
+  absentAbilities: readonly AbsentAbilityId[];
+  outcome: "failed";
+  consequence: "not-applied";
+  explanation: string;
+  session: SessionState;
+  events: readonly SessionEvent[];
+}
+
+export type PowerWeakenAfterHitOutcome =
+  | { kind: "resolved"; resolution: PowerWeakenResolution }
+  | PowerWeakenAutomaticFailureResolution;
+
 export interface PowerWeakenAttackContext {
   powerId: string;
   effectId: string;
@@ -614,6 +630,76 @@ function createWeakenResistanceModifiers(
     ],
     state: temporary.state,
     events: temporary.events,
+  };
+}
+
+export function resolvePowerWeakenAfterHitOutcome(
+  input: PowerWeakenAfterHitRequest,
+): PowerWeakenAfterHitOutcome {
+  const targetCharacter = input.request.targetCharacter;
+  if (targetCharacter === undefined) {
+    return {
+      kind: "resolved",
+      resolution: resolvePowerWeakenAfterHit(input),
+    };
+  }
+
+  const { request, attack } = input;
+  const effectRank = input.attack.effectRank ?? attack.effect.rank;
+  if (!Number.isInteger(effectRank) || effectRank < 0) {
+    throw new Error("weaken effect rank must be a non-negative integer");
+  }
+  const resistanceSave = getWeakenResistance(
+    request.use.power,
+    request.use.rule.effectId,
+  );
+  const effectiveRank = getWeakenEffectiveRank(
+    request.use.power,
+    WEAKEN_EFFECT_ID,
+    effectRank,
+    request.targetIsInsubstantial,
+  );
+  const preflightSavingThrow: SavingThrowRequest = {
+    attackerId: request.use.actorId,
+    targetId: request.use.targetId,
+    effectId: request.use.rule.effectId,
+    save: resistanceSave,
+    modifiers: request.resistanceModifiers,
+    difficulty: getWeakenDifficulty(
+      effectiveRank,
+      input.resistanceDifficultyBonus,
+    ),
+  };
+  const automaticFailure = getCharacterSavingThrowAutomaticFailureDetails({
+    ...preflightSavingThrow,
+    character: targetCharacter,
+    session: input.session,
+    participantId: request.use.targetId,
+  } satisfies CharacterSavingThrowRequest);
+
+  if (automaticFailure === undefined) {
+    return {
+      kind: "resolved",
+      resolution: resolvePowerWeakenAfterHit(input),
+    };
+  }
+
+  const resistanceModifiers = createWeakenResistanceModifiers(
+    input.session,
+    request,
+    resistanceSave,
+  );
+  return {
+    kind: "automatic-failure",
+    resistance: null,
+    session: resistanceModifiers.state,
+    events: resistanceModifiers.events,
+    savingThrow: {
+      ...preflightSavingThrow,
+      modifiers: resistanceModifiers.modifiers,
+    },
+    ...automaticFailure,
+    consequence: "not-applied",
   };
 }
 

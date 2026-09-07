@@ -4,10 +4,15 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "../../encounter-state";
-import { createSessionState } from "../../session-state";
+import {
+  applySessionEvent,
+  createSessionState,
+  type AbilityId,
+} from "../../session-state";
 import type { Effect, ModifierInstance, Power } from "../../powers";
 import {
   executePowerSplitWithWeaken,
+  executePowerSplitWithWeakenOutcome,
   type PowerSplitWeakenRequest,
 } from "./execute-power-attack-split-weaken";
 import {
@@ -151,6 +156,37 @@ function target(targetId: string, rank: number) {
   };
 }
 
+const targetCharacter = {
+  attributes: [
+    { id: "VIG", value: 3 },
+    { id: "PRO", value: 2 },
+    { id: "INT", value: 1 },
+    { id: "PRE", value: 1 },
+  ],
+  defenses: {
+    aparar: 2,
+    esquiva: 1,
+    fortitude: 2,
+    resistencia: 3,
+    vontade: 2,
+  },
+};
+
+function sessionWithAbsentAbilities(
+  participants: Readonly<Record<string, readonly AbilityId[]>>,
+) {
+  let session = createSessionState();
+  for (const [participantId, absentAbilities] of Object.entries(participants)) {
+    session = applySessionEvent(session, {
+      type: "register-participant",
+      participantId,
+      kind: "character",
+      absentAbilities,
+    }).state;
+  }
+  return session;
+}
+
 function request(
   overrides: Partial<PowerSplitWeakenRequest> = {},
 ): PowerSplitWeakenRequest {
@@ -175,6 +211,48 @@ function advanceToNextHeroTurn(
 }
 
 describe("executePowerSplitWithWeaken", () => {
+  it("isolates Absent Ability automatic failure at the allocated rank", () => {
+    const rollD20 = vi
+      .fn<() => number>()
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(1);
+
+    const result = executePowerSplitWithWeakenOutcome(
+      createStartedEncounter(),
+      sessionWithAbsentAbilities({
+        "villain-1": ["VIG"],
+        "villain-2": [],
+      }),
+      request({
+        targets: [
+          { ...target("villain-1", 2), targetCharacter },
+          { ...target("villain-2", 3), targetCharacter },
+        ],
+      }),
+      rollD20,
+    );
+
+    expect(result.kind).toBe("resolved");
+    if (result.kind === "resolved") {
+      const [automatic, resolved] = result.use.attacks;
+      expect(automatic.kind).toBe("automatic-failure");
+      if (automatic.kind === "automatic-failure") {
+        expect(automatic.rank).toBe(2);
+        expect(automatic.absentAbilities).toEqual(["VIG"]);
+        expect(automatic.resistance).toBeNull();
+        expect(automatic.lostPoints).toBe(0);
+      }
+      expect(resolved.kind).toBe("resolved");
+      if (resolved.kind === "resolved") {
+        expect(resolved.rank).toBe(3);
+        expect(resolved.resistance?.request.difficulty.value).toBe(13);
+        expect(resolved.lostPoints).toBeGreaterThan(0);
+      }
+    }
+    expect(rollD20).toHaveBeenCalledTimes(3);
+  });
+
   it("uses each target rank for resistance and point loss", () => {
     const roller = vi
       .fn()

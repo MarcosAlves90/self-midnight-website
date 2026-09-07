@@ -7,11 +7,13 @@ import {
 import {
   applySessionEvent,
   createSessionState,
+  type AbilityId,
   type WeakenedTrait,
 } from "../../session-state";
 import type { ModifierInstance, Power } from "../../powers";
 import {
   executePowerMultiattackWithWeaken,
+  executePowerMultiattackWithWeakenOutcome,
   type PowerMultiattackWeakenRequest,
 } from "./execute-power-attack-multiattack-weaken";
 import {
@@ -136,6 +138,22 @@ const concentrationPower: Power = {
   modifiers: [...power.modifiers, concentrationModifier],
 };
 
+const targetCharacter = {
+  attributes: [
+    { id: "VIG", value: 3 },
+    { id: "PRO", value: 2 },
+    { id: "INT", value: 1 },
+    { id: "PRE", value: 1 },
+  ],
+  defenses: {
+    aparar: 2,
+    esquiva: 1,
+    fortitude: 2,
+    resistencia: 3,
+    vontade: 2,
+  },
+};
+
 const genericConcentrationPower: Power = {
   ...power,
   id: "multiattack-weaken-generic-concentration-power-1",
@@ -231,7 +249,69 @@ function sessionWithCappedConcentrationTrait() {
   }).state;
 }
 
+function sessionWithAbsentAbilities(
+  participants: Readonly<Record<string, readonly AbilityId[]>>,
+) {
+  let session = createSessionState();
+  for (const [participantId, absentAbilities] of Object.entries(participants)) {
+    session = applySessionEvent(session, {
+      type: "register-participant",
+      participantId,
+      kind: "character",
+      absentAbilities,
+    }).state;
+  }
+  return session;
+}
+
 describe("executePowerMultiattackWithWeaken", () => {
+  it("isolates Absent Ability automatic failure to one target", () => {
+    const rollD20 = vi
+      .fn<() => number>()
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(1);
+
+    const result = executePowerMultiattackWithWeakenOutcome(
+      createStartedEncounter(),
+      sessionWithAbsentAbilities({
+        "villain-1": ["VIG"],
+        "villain-2": [],
+      }),
+      request({
+        targets: [
+          { ...target("villain-1"), targetCharacter },
+          { ...target("villain-2"), targetCharacter },
+        ],
+      }),
+      rollD20,
+    );
+
+    expect(result.kind).toBe("resolved");
+    if (result.kind === "resolved") {
+      const [automatic, resolved] = result.use.attacks;
+      expect(automatic.kind).toBe("automatic-failure");
+      if (automatic.kind === "automatic-failure") {
+        expect(automatic.absentAbilities).toEqual(["VIG"]);
+        expect(automatic.resistance).toBeNull();
+        expect(automatic.lostPoints).toBe(0);
+        expect(automatic.consequence).toBe("not-applied");
+      }
+      expect(resolved.kind).toBe("resolved");
+      if (resolved.kind === "resolved") {
+        expect(resolved.resistance).not.toBeNull();
+        expect(resolved.lostPoints).toBeGreaterThan(0);
+      }
+      expect(result.use.session.participants["villain-1"].weakenedTraits).toBe(
+        undefined,
+      );
+      expect(
+        result.use.session.participants["villain-2"].weakenedTraits,
+      ).toHaveLength(1);
+    }
+    expect(rollD20).toHaveBeenCalledTimes(3);
+  });
+
   it("schedules Secondary Weaken only for successful targets", () => {
     const result = executePowerMultiattackWithWeaken(
       createStartedEncounter(),
