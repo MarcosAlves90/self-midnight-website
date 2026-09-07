@@ -144,6 +144,87 @@ export interface HomingMultiTargetWeakenSchedule {
   targetId: string;
 }
 
+interface HomingMultiTargetRetryRequestShape {
+  uses: readonly unknown[];
+  attemptsRemaining: number;
+  nextTurnKey: string;
+}
+
+interface HomingMultiTargetRetryEntry<
+  Request extends HomingMultiTargetRetryRequestShape,
+> {
+  request: Request;
+  targetId: string;
+  id?: string;
+}
+
+interface HomingMultiTargetUseDetails {
+  actorId: string;
+  powerId: string;
+  effectId: string;
+  targetId: string;
+}
+
+function groupHomingMultiTargetRetryEntries<
+  Request extends HomingMultiTargetRetryRequestShape,
+>(
+  entries: readonly HomingMultiTargetRetryEntry<Request>[],
+  getUseDetails: (entry: unknown) => HomingMultiTargetUseDetails,
+): HomingMultiTargetRetryEntry<Request>[][] {
+  const groups = new Map<string, HomingMultiTargetRetryEntry<Request>[]>();
+  for (const entry of entries) {
+    const details = entry.request.uses.map(getUseDetails);
+    const first = details[0];
+    if (first === undefined) {
+      throw new Error("homing multi-target retry request requires uses");
+    }
+    const groupKey = JSON.stringify({
+      actorId: first.actorId,
+      powerId: first.powerId,
+      effectId: first.effectId,
+      targetIds: details.map(({ targetId }) => targetId).sort(),
+      nextTurnKey: entry.request.nextTurnKey,
+    });
+    const group = groups.get(groupKey);
+    if (group === undefined) {
+      groups.set(groupKey, [entry]);
+    } else {
+      group.push(entry);
+    }
+  }
+  return [...groups.values()];
+}
+
+function processHomingMultiTargetRetryGroups<
+  Request extends HomingMultiTargetRetryRequestShape,
+  Result extends { homing?: Request },
+>(
+  entries: readonly HomingMultiTargetRetryEntry<Request>[],
+  getUseDetails: (entry: unknown) => HomingMultiTargetUseDetails,
+  execute: (entry: HomingMultiTargetRetryEntry<Request>) => Result,
+  enqueue: (
+    request: Request,
+    idsByTarget: ReadonlyMap<string, string | undefined>,
+  ) => void,
+  collect: (result: Result) => void,
+): void {
+  for (const group of groupHomingMultiTargetRetryEntries(
+    entries,
+    getUseDetails,
+  )) {
+    const scheduled = group[0];
+    if (scheduled === undefined) continue;
+    const result = execute(scheduled);
+    collect(result);
+    if (result.homing !== undefined) {
+      enqueue(
+        result.homing,
+        new Map(group.map(({ targetId, id }) => [targetId, id])),
+      );
+    }
+  }
+}
+
 export interface AdvanceEncounterTurnOptions {
   recoverPendingExtraEffortFatigue?: boolean;
   moribundFortitude?: Readonly<Record<string, readonly CheckModifier[]>>;
@@ -1762,22 +1843,21 @@ export function advanceEncounterTurn(
     [];
   const rollHomingMultiTargetDamageResistance =
     options?.rollHomingMultiTargetDamageResistance;
-  const enqueueHomingMultiTargetDamageRetry = (
+  const enqueueHomingMultiTargetDamageRetries = (
     request: PowerHomingMultiTargetDamageResistanceRequest,
-    targetId: string,
-    id?: string,
+    idsByTarget: ReadonlyMap<string, string | undefined>,
   ): void => {
-    if (!request.uses.some((entry) => entry.use.use.targetId === targetId)) {
-      return;
-    }
-    const schedule = createHomingMultiTargetDamageSchedule(
-      request,
-      targetId,
-      id,
-    );
+    const schedules = request.uses.map((entry) => {
+      const targetId = entry.use.use.targetId;
+      return createHomingMultiTargetDamageSchedule(
+        request,
+        targetId,
+        idsByTarget.get(targetId),
+      );
+    });
     nextEncounter = applyEncounterEvent(nextEncounter, {
       type: "enqueue-homing-multi-target-schedules",
-      schedules: [{ kind: "damage", schedule }],
+      schedules: schedules.map((schedule) => ({ kind: "damage", schedule })),
     }).state;
     homingMultiTargetDamageSchedule =
       nextEncounter.homingMultiTargetDamageSchedule ?? { pending: [] };
@@ -1798,48 +1878,58 @@ export function advanceEncounterTurn(
     );
     nextEncounter = result.encounter;
     nextSession = result.session;
-    if (result.homing !== undefined) {
-      enqueueHomingMultiTargetDamageRetry(result.homing, targetId, id);
-    }
     return result;
   };
-  for (const scheduled of dueHomingMultiTargetSchedules.damage.pending) {
-    homingMultiTargetDamageResistances.push(
-      executeHomingMultiTargetDamageRetry(
-        scheduled.request,
-        scheduled.targetId,
-        scheduled.id,
+  const damageRetryEntries: HomingMultiTargetRetryEntry<PowerHomingMultiTargetDamageResistanceRequest>[] =
+    [
+      ...dueHomingMultiTargetSchedules.damage.pending.map(
+        ({ request, targetId, id }) => ({ request, targetId, id }),
       ),
-    );
-  }
-  for (const schedule of options?.homingMultiTargetDamageResistances?.[
-    activeParticipantId
-  ] ?? []) {
-    homingMultiTargetDamageResistances.push(
-      executeHomingMultiTargetDamageRetry(schedule.request, schedule.targetId),
-    );
-  }
+      ...(
+        options?.homingMultiTargetDamageResistances?.[activeParticipantId] ?? []
+      ).map(({ request, targetId }) => ({ request, targetId })),
+    ];
+  processHomingMultiTargetRetryGroups(
+    damageRetryEntries,
+    (entry) => {
+      const use = (
+        entry as PowerHomingMultiTargetDamageResistanceRequest["uses"][number]
+      ).use.use;
+      return {
+        actorId: use.actorId,
+        powerId: use.power.id,
+        effectId: use.rule.effectId,
+        targetId: use.targetId,
+      };
+    },
+    (entry) =>
+      executeHomingMultiTargetDamageRetry(entry.request, entry.targetId),
+    enqueueHomingMultiTargetDamageRetries,
+    (result) => homingMultiTargetDamageResistances.push(result),
+  );
 
   const homingMultiTargetAfflictions: PowerHomingMultiTargetAfflictionResult[] =
     [];
   const rollHomingMultiTargetAffliction =
     options?.rollHomingMultiTargetAffliction;
-  const enqueueHomingMultiTargetAfflictionRetry = (
+  const enqueueHomingMultiTargetAfflictionRetries = (
     request: PowerHomingMultiTargetAfflictionRequest,
-    targetId: string,
-    id?: string,
+    idsByTarget: ReadonlyMap<string, string | undefined>,
   ): void => {
-    if (!request.uses.some((entry) => entry.use.use.targetId === targetId)) {
-      return;
-    }
-    const schedule = createHomingMultiTargetAfflictionSchedule(
-      request,
-      targetId,
-      id,
-    );
+    const schedules = request.uses.map((entry) => {
+      const targetId = entry.use.use.targetId;
+      return createHomingMultiTargetAfflictionSchedule(
+        request,
+        targetId,
+        idsByTarget.get(targetId),
+      );
+    });
     nextEncounter = applyEncounterEvent(nextEncounter, {
       type: "enqueue-homing-multi-target-schedules",
-      schedules: [{ kind: "affliction", schedule }],
+      schedules: schedules.map((schedule) => ({
+        kind: "affliction",
+        schedule,
+      })),
     }).state;
     homingMultiTargetAfflictionSchedule =
       nextEncounter.homingMultiTargetAfflictionSchedule ?? { pending: [] };
@@ -1860,49 +1950,53 @@ export function advanceEncounterTurn(
     );
     nextEncounter = result.encounter;
     nextSession = result.session;
-    if (result.homing !== undefined) {
-      enqueueHomingMultiTargetAfflictionRetry(result.homing, targetId, id);
-    }
     return result;
   };
-  for (const scheduled of dueHomingMultiTargetSchedules.affliction.pending) {
-    homingMultiTargetAfflictions.push(
-      executeHomingMultiTargetAfflictionRetry(
-        scheduled.request,
-        scheduled.targetId,
-        scheduled.id,
+  const afflictionRetryEntries: HomingMultiTargetRetryEntry<PowerHomingMultiTargetAfflictionRequest>[] =
+    [
+      ...dueHomingMultiTargetSchedules.affliction.pending.map(
+        ({ request, targetId, id }) => ({ request, targetId, id }),
       ),
-    );
-  }
-  for (const schedule of options?.homingMultiTargetAfflictions?.[
-    activeParticipantId
-  ] ?? []) {
-    homingMultiTargetAfflictions.push(
-      executeHomingMultiTargetAfflictionRetry(
-        schedule.request,
-        schedule.targetId,
-      ),
-    );
-  }
+      ...(
+        options?.homingMultiTargetAfflictions?.[activeParticipantId] ?? []
+      ).map(({ request, targetId }) => ({ request, targetId })),
+    ];
+  processHomingMultiTargetRetryGroups(
+    afflictionRetryEntries,
+    (entry) => {
+      const use = (
+        entry as PowerHomingMultiTargetAfflictionRequest["uses"][number]
+      ).use.use;
+      return {
+        actorId: use.actorId,
+        powerId: use.power.id,
+        effectId: use.rule.effectId,
+        targetId: use.targetId,
+      };
+    },
+    (entry) =>
+      executeHomingMultiTargetAfflictionRetry(entry.request, entry.targetId),
+    enqueueHomingMultiTargetAfflictionRetries,
+    (result) => homingMultiTargetAfflictions.push(result),
+  );
 
   const homingMultiTargetWeakens: PowerHomingMultiTargetWeakenResult[] = [];
   const rollHomingMultiTargetWeaken = options?.rollHomingMultiTargetWeaken;
-  const enqueueHomingMultiTargetWeakenRetry = (
+  const enqueueHomingMultiTargetWeakenRetries = (
     request: PowerHomingMultiTargetWeakenRequest,
-    targetId: string,
-    id?: string,
+    idsByTarget: ReadonlyMap<string, string | undefined>,
   ): void => {
-    if (!request.uses.some((entry) => entry.use.use.targetId === targetId)) {
-      return;
-    }
-    const schedule = createHomingMultiTargetWeakenSchedule(
-      request,
-      targetId,
-      id,
-    );
+    const schedules = request.uses.map((entry) => {
+      const targetId = entry.use.use.targetId;
+      return createHomingMultiTargetWeakenSchedule(
+        request,
+        targetId,
+        idsByTarget.get(targetId),
+      );
+    });
     nextEncounter = applyEncounterEvent(nextEncounter, {
       type: "enqueue-homing-multi-target-schedules",
-      schedules: [{ kind: "weaken", schedule }],
+      schedules: schedules.map((schedule) => ({ kind: "weaken", schedule })),
     }).state;
     homingMultiTargetWeakenSchedule =
       nextEncounter.homingMultiTargetWeakenSchedule ?? { pending: [] };
@@ -1923,27 +2017,34 @@ export function advanceEncounterTurn(
     );
     nextEncounter = result.encounter;
     nextSession = result.session;
-    if (result.homing !== undefined) {
-      enqueueHomingMultiTargetWeakenRetry(result.homing, targetId, id);
-    }
     return result;
   };
-  for (const scheduled of dueHomingMultiTargetSchedules.weaken.pending) {
-    homingMultiTargetWeakens.push(
-      executeHomingMultiTargetWeakenRetry(
-        scheduled.request,
-        scheduled.targetId,
-        scheduled.id,
+  const weakenRetryEntries: HomingMultiTargetRetryEntry<PowerHomingMultiTargetWeakenRequest>[] =
+    [
+      ...dueHomingMultiTargetSchedules.weaken.pending.map(
+        ({ request, targetId, id }) => ({ request, targetId, id }),
       ),
-    );
-  }
-  for (const schedule of options?.homingMultiTargetWeakens?.[
-    activeParticipantId
-  ] ?? []) {
-    homingMultiTargetWeakens.push(
-      executeHomingMultiTargetWeakenRetry(schedule.request, schedule.targetId),
-    );
-  }
+      ...(options?.homingMultiTargetWeakens?.[activeParticipantId] ?? []).map(
+        ({ request, targetId }) => ({ request, targetId }),
+      ),
+    ];
+  processHomingMultiTargetRetryGroups(
+    weakenRetryEntries,
+    (entry) => {
+      const use = (entry as PowerHomingMultiTargetWeakenRequest["uses"][number])
+        .use.use;
+      return {
+        actorId: use.actorId,
+        powerId: use.power.id,
+        effectId: use.rule.effectId,
+        targetId: use.targetId,
+      };
+    },
+    (entry) =>
+      executeHomingMultiTargetWeakenRetry(entry.request, entry.targetId),
+    enqueueHomingMultiTargetWeakenRetries,
+    (result) => homingMultiTargetWeakens.push(result),
+  );
 
   homingMultiTargetSchedule = createHomingMultiTargetScheduleState({
     damage: homingMultiTargetDamageSchedule,

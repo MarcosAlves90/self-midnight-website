@@ -368,6 +368,21 @@ function createStartedEncounter() {
   return applyEncounterEvent(encounter, { type: "start-encounter" }).state;
 }
 
+function createStartedEncounterWithSecondTarget() {
+  let encounter = createEncounterState("encounter-1");
+  for (const participant of [
+    { id: "alice", label: "Alice", initiative: 20 },
+    { id: "bob", label: "Bob", initiative: 10 },
+    { id: "cara", label: "Cara", initiative: 5 },
+  ]) {
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-participant",
+      participant,
+    }).state;
+  }
+  return applyEncounterEvent(encounter, { type: "start-encounter" }).state;
+}
+
 function createSessionWithExtraEffort() {
   const withParticipant = applySessionEvent(createSessionState(), {
     type: "apply-condition",
@@ -391,6 +406,18 @@ function createSessionWithExtraEffort() {
 function createSessionWithParticipants() {
   let session = createSessionState();
   for (const participantId of ["alice", "bob"]) {
+    session = applySessionEvent(session, {
+      type: "register-participant",
+      participantId,
+      kind: "character",
+    }).state;
+  }
+  return session;
+}
+
+function createSessionWithSecondTarget() {
+  let session = createSessionState();
+  for (const participantId of ["alice", "bob", "cara"]) {
     session = applySessionEvent(session, {
       type: "register-participant",
       participantId,
@@ -2017,6 +2044,277 @@ describe("advanceEncounterTurn", () => {
     });
 
     expect(second.homingMultiTargetSchedule.pending).toEqual([]);
+  });
+
+  it("consumes only one retry for two targets sharing a Homing budget", () => {
+    const baseRequest = homingMultiTargetDamageRequestWithTwoAttempts();
+    const request = {
+      ...baseRequest,
+      uses: [
+        ...baseRequest.uses,
+        {
+          use: {
+            ...baseRequest.uses[0].use,
+            use: {
+              ...baseRequest.uses[0].use.use,
+              targetId: "cara",
+            },
+          },
+        },
+      ],
+    };
+    const roller = vi.fn().mockReturnValue(1);
+
+    const result = advanceEncounterTurn(
+      createStartedEncounterWithSecondTarget(),
+      createSessionWithSecondTarget(),
+      {
+        homingMultiTargetDamageSchedules: [
+          createHomingMultiTargetDamageSchedule(request, "alice"),
+          createHomingMultiTargetDamageSchedule(request, "cara"),
+        ],
+        rollHomingMultiTargetDamageResistance: roller,
+      },
+    );
+
+    expect(result.homingMultiTargetDamageResistances).toHaveLength(1);
+    expect(
+      result.homingMultiTargetDamageResistances[0].target.use.use.targetId,
+    ).toBe("alice");
+    expect(roller).toHaveBeenCalledTimes(1);
+    expect(result.homingMultiTargetDamageSchedule.pending).toHaveLength(2);
+    expect(
+      result.homingMultiTargetDamageSchedule.pending.map(
+        ({ request: scheduledRequest, targetId, dueTurnKey }) => ({
+          attemptsRemaining: scheduledRequest.attemptsRemaining,
+          targetId,
+          dueTurnKey,
+        }),
+      ),
+    ).toEqual([
+      { attemptsRemaining: 1, targetId: "alice", dueTurnKey: "2:bob" },
+      { attemptsRemaining: 1, targetId: "cara", dueTurnKey: "2:bob" },
+    ]);
+
+    const afterCara = advanceEncounterTurn(result.encounter, result.session);
+    const afterAlice = advanceEncounterTurn(
+      afterCara.encounter,
+      afterCara.session,
+    );
+    const second = advanceEncounterTurn(
+      afterAlice.encounter,
+      afterAlice.session,
+      {
+        rollHomingMultiTargetDamageResistance: () => 20,
+      },
+    );
+
+    expect(second.homingMultiTargetDamageResistances).toHaveLength(1);
+    expect(second.homingMultiTargetDamageSchedule.pending).toEqual([]);
+  });
+
+  it("shares the Homing budget for two legacy option targets", () => {
+    const baseRequest = homingMultiTargetDamageRequestWithTwoAttempts();
+    const request = {
+      ...baseRequest,
+      uses: [
+        ...baseRequest.uses,
+        {
+          use: {
+            ...baseRequest.uses[0].use,
+            use: {
+              ...baseRequest.uses[0].use.use,
+              targetId: "cara",
+            },
+          },
+        },
+      ],
+    };
+    const roller = vi.fn().mockReturnValue(1);
+
+    const result = advanceEncounterTurn(
+      createStartedEncounterWithSecondTarget(),
+      createSessionWithSecondTarget(),
+      {
+        homingMultiTargetDamageResistances: {
+          bob: [
+            { request, targetId: "alice" },
+            { request, targetId: "cara" },
+          ],
+        },
+        rollHomingMultiTargetDamageResistance: roller,
+      },
+    );
+
+    expect(result.homingMultiTargetDamageResistances).toHaveLength(1);
+    expect(roller).toHaveBeenCalledTimes(1);
+    expect(result.homingMultiTargetDamageSchedule.pending).toHaveLength(2);
+    expect(
+      result.homingMultiTargetDamageSchedule.pending.map(
+        ({ request: scheduledRequest, targetId, dueTurnKey }) => ({
+          attemptsRemaining: scheduledRequest.attemptsRemaining,
+          targetId,
+          dueTurnKey,
+        }),
+      ),
+    ).toEqual([
+      { attemptsRemaining: 1, targetId: "alice", dueTurnKey: "2:bob" },
+      { attemptsRemaining: 1, targetId: "cara", dueTurnKey: "2:bob" },
+    ]);
+  });
+
+  it("shares the Homing budget for two persisted Affliction targets", () => {
+    const baseRequest = homingMultiTargetAfflictionRequestWithTwoAttempts();
+    const request = {
+      ...baseRequest,
+      uses: [
+        ...baseRequest.uses,
+        {
+          use: {
+            ...baseRequest.uses[0].use,
+            use: {
+              ...baseRequest.uses[0].use.use,
+              targetId: "cara",
+            },
+            conditionInstanceIdPrefix: "homing-affliction-cara",
+          },
+        },
+      ],
+    };
+
+    const result = advanceEncounterTurn(
+      createStartedEncounterWithSecondTarget(),
+      createSessionWithSecondTarget(),
+      {
+        homingMultiTargetAfflictionSchedules: [
+          createHomingMultiTargetAfflictionSchedule(request, "alice"),
+          createHomingMultiTargetAfflictionSchedule(request, "cara"),
+        ],
+        rollHomingMultiTargetAffliction: () => 1,
+      },
+    );
+
+    expect(result.homingMultiTargetAfflictions).toHaveLength(1);
+    expect(result.homingMultiTargetAfflictionSchedule.pending).toHaveLength(2);
+    expect(
+      result.homingMultiTargetAfflictionSchedule.pending.every(
+        ({ request: scheduledRequest, dueTurnKey }) =>
+          scheduledRequest.attemptsRemaining === 1 && dueTurnKey === "2:bob",
+      ),
+    ).toBe(true);
+  });
+
+  it("applies the shared budget to versioned union entries", () => {
+    const baseRequest = homingMultiTargetDamageRequestWithTwoAttempts();
+    const request = {
+      ...baseRequest,
+      uses: [
+        ...baseRequest.uses,
+        {
+          use: {
+            ...baseRequest.uses[0].use,
+            use: {
+              ...baseRequest.uses[0].use.use,
+              targetId: "cara",
+            },
+          },
+        },
+      ],
+    };
+    const schedule = createHomingMultiTargetScheduleState({
+      damage: {
+        pending: [
+          createHomingMultiTargetDamageSchedule(request, "alice"),
+          createHomingMultiTargetDamageSchedule(request, "cara"),
+        ],
+      },
+    });
+
+    const result = advanceEncounterTurn(
+      createStartedEncounterWithSecondTarget(),
+      createSessionWithSecondTarget(),
+      {
+        homingMultiTargetSchedule: schedule,
+        rollHomingMultiTargetDamageResistance: () => 1,
+      },
+    );
+
+    expect(result.homingMultiTargetDamageResistances).toHaveLength(1);
+    expect(result.homingMultiTargetSchedule.pending).toHaveLength(2);
+  });
+
+  it("keeps budgets independent for distinct Homing target groups", () => {
+    const aliceRequest = homingMultiTargetDamageRequestWithTwoAttempts();
+    const caraRequest = {
+      ...aliceRequest,
+      uses: [
+        {
+          use: {
+            ...aliceRequest.uses[0].use,
+            use: {
+              ...aliceRequest.uses[0].use.use,
+              targetId: "cara",
+            },
+          },
+        },
+      ],
+    };
+
+    const result = advanceEncounterTurn(
+      createStartedEncounterWithSecondTarget(),
+      createSessionWithSecondTarget(),
+      {
+        homingMultiTargetDamageSchedules: [
+          createHomingMultiTargetDamageSchedule(aliceRequest, "alice"),
+          createHomingMultiTargetDamageSchedule(caraRequest, "cara"),
+        ],
+        rollHomingMultiTargetDamageResistance: () => 1,
+      },
+    );
+
+    expect(result.homingMultiTargetDamageResistances).toHaveLength(2);
+    expect(result.homingMultiTargetDamageSchedule.pending).toHaveLength(2);
+  });
+
+  it("shares the Homing budget for two persisted Weaken targets", () => {
+    const baseRequest = homingMultiTargetWeakenRequestWithTwoAttempts();
+    const request = {
+      ...baseRequest,
+      uses: [
+        ...baseRequest.uses,
+        {
+          ...baseRequest.uses[0],
+          use: {
+            ...baseRequest.uses[0].use,
+            use: {
+              ...baseRequest.uses[0].use.use,
+              targetId: "cara",
+            },
+          },
+        },
+      ],
+    };
+
+    const result = advanceEncounterTurn(
+      createStartedEncounterWithSecondTarget(),
+      createSessionWithSecondTarget(),
+      {
+        homingMultiTargetWeakenSchedules: [
+          createHomingMultiTargetWeakenSchedule(request, "alice"),
+          createHomingMultiTargetWeakenSchedule(request, "cara"),
+        ],
+        rollHomingMultiTargetWeaken: () => 1,
+      },
+    );
+
+    expect(result.homingMultiTargetWeakens).toHaveLength(1);
+    expect(result.homingMultiTargetWeakenSchedule.pending).toHaveLength(2);
+    expect(
+      result.homingMultiTargetWeakenSchedule.pending.every(
+        ({ request: scheduledRequest, dueTurnKey }) =>
+          scheduledRequest.attemptsRemaining === 1 && dueTurnKey === "2:bob",
+      ),
+    ).toBe(true);
   });
 
   it("runs a scheduled multi-target Homing Weaken retry with its target rank", () => {
