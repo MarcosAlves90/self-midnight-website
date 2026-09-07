@@ -223,6 +223,28 @@ export interface CharacterTeamworkCheckResolution {
   totalHelperBonus: number;
 }
 
+export interface CharacterTeamworkAutomaticFailure {
+  role: "leader" | "helper";
+  helperIndex: number | undefined;
+  actorId: string;
+  skillId: string;
+  requiredAbilityId: AbilityId;
+  outcome: "failure";
+  explanation: string;
+}
+
+export type CharacterTeamworkCheckOutcome =
+  | {
+      kind: "resolved";
+      result: CharacterTeamworkCheckResolution;
+    }
+  | {
+      kind: "automatic-failure";
+      request: CharacterTeamworkCheckRequest;
+      failures: readonly CharacterTeamworkAutomaticFailure[];
+      explanation: string;
+    };
+
 export interface CharacterComparativeSkillSideRequest {
   actorId: string;
   label: string;

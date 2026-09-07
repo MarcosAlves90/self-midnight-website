@@ -16,6 +16,7 @@ import {
   resolveCharacterRoutineSkillCheck,
   resolveCharacterRoutineSkillCheckOutcome,
   resolveCharacterTeamworkCheck,
+  resolveCharacterTeamworkCheckOutcome,
   resolveOpposedCharacterSkillCheck,
   resolveOpposedCharacterSkillCheckOutcome,
   resolveRoutineSkillCheck,
@@ -256,6 +257,51 @@ describe("skill-resolution public API", () => {
     expect(resolveCharacterTeamworkCheck(request, () => 10)).toMatchObject({
       leader: { skillId: "FURTIVIDADE" },
       effectiveLeader: { skillId: "FURTIVIDADE" },
+    });
+  });
+
+  it("exports the character teamwork absent ability outcome adapter", () => {
+    const participant = {
+      actorId: "hero-1",
+      label: "Furtividade",
+      skill: {
+        id: "FURTIVIDADE",
+        name: "Furtividade",
+        attribute: "AGI",
+        value: 2,
+      },
+      attributes: [
+        {
+          id: "AGI",
+          name: "Agilidade",
+          abbreviation: "AGI",
+          color: "amber",
+          value: 3,
+          type: "attribute" as const,
+        },
+      ],
+    };
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+      absentAbilities: ["AGI"],
+    }).state;
+
+    expect(
+      resolveCharacterTeamworkCheckOutcome(
+        {
+          leader: { ...participant, session },
+          helpers: [],
+          target: { label: "CD", value: 15, kind: "cd" },
+        },
+        () => 10,
+      ),
+    ).toMatchObject({
+      kind: "automatic-failure",
+      failures: [
+        { role: "leader", actorId: "hero-1", requiredAbilityId: "AGI" },
+      ],
     });
   });
 

@@ -22,7 +22,10 @@ export {
   resolveCharacterSkillMasteryCheck,
   resolveCharacterSkillMasteryCheckOutcome,
 } from "./domain/resolve-character-skill-mastery";
-export { resolveCharacterTeamworkCheck } from "./domain/resolve-character-teamwork";
+export {
+  resolveCharacterTeamworkCheck,
+  resolveCharacterTeamworkCheckOutcome,
+} from "./domain/resolve-character-teamwork";
 export { resolveCharacterComparativeSkillCheck } from "./domain/resolve-character-comparative";
 export {
   resolveOpposedCharacterSkillCheck,
@@ -54,7 +57,9 @@ export type {
   CharacterSkillMasteryCheckResolution,
   CharacterSkillMasteryCheckOutcome,
   CharacterRoutineSkillCheckResolution,
+  CharacterTeamworkAutomaticFailure,
   CharacterTeamworkCheckRequest,
+  CharacterTeamworkCheckOutcome,
   CharacterTeamworkCheckResolution,
   CharacterTeamworkHelperResolution,
   CharacterTeamworkLeaderResolution,

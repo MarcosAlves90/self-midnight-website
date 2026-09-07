@@ -3,10 +3,15 @@ import {
   type CheckModifier,
   type D20Roller,
 } from "../../check-resolution";
-import { getCharacterSkillCheckModifiers } from "./resolve-character-skill";
+import {
+  getCharacterSkillAutomaticFailureDetails,
+  getCharacterSkillCheckModifiers,
+} from "./resolve-character-skill";
 import type {
   CharacterSkillParticipantRequest,
+  CharacterTeamworkAutomaticFailure,
   CharacterTeamworkCheckRequest,
+  CharacterTeamworkCheckOutcome,
   CharacterTeamworkCheckResolution,
 } from "./types";
 
@@ -80,6 +85,46 @@ function getParticipantModifiers(
   ];
 }
 
+function getAutomaticFailure(
+  participant: CharacterSkillParticipantRequest,
+  role: "leader" | "helper",
+  helperIndex: number | undefined,
+): CharacterTeamworkAutomaticFailure | undefined {
+  const failure = getCharacterSkillAutomaticFailureDetails(
+    participant.skill,
+    participant.session,
+    participant.actorId,
+  );
+
+  if (failure === undefined) return undefined;
+
+  return {
+    role,
+    helperIndex,
+    actorId: participant.actorId,
+    skillId: participant.skill.id,
+    ...failure,
+  };
+}
+
+function getAutomaticFailures(
+  request: CharacterTeamworkCheckRequest,
+): readonly CharacterTeamworkAutomaticFailure[] {
+  const leaderFailure = getAutomaticFailure(
+    request.leader,
+    "leader",
+    undefined,
+  );
+  const helperFailures = request.helpers.flatMap((helper, helperIndex) => {
+    const failure = getAutomaticFailure(helper, "helper", helperIndex);
+    return failure === undefined ? [] : [failure];
+  });
+
+  return leaderFailure === undefined
+    ? helperFailures
+    : [leaderFailure, ...helperFailures];
+}
+
 export function resolveCharacterTeamworkCheck(
   request: CharacterTeamworkCheckRequest,
   rollD20?: D20Roller,
@@ -127,5 +172,28 @@ export function resolveCharacterTeamworkCheck(
       bonus: helper.bonus,
     })),
     totalHelperBonus: teamwork.totalHelperBonus,
+  };
+}
+
+export function resolveCharacterTeamworkCheckOutcome(
+  request: CharacterTeamworkCheckRequest,
+  rollD20?: D20Roller,
+): CharacterTeamworkCheckOutcome {
+  validateRequest(request);
+
+  const failures = getAutomaticFailures(request);
+  if (failures.length > 0) {
+    return {
+      kind: "automatic-failure",
+      request,
+      failures,
+      explanation:
+        "um ou mais participantes falham automaticamente; o grau necessário para agregar o teamwork não é definido para uma falha sem resultado numérico",
+    };
+  }
+
+  return {
+    kind: "resolved",
+    result: resolveCharacterTeamworkCheck(request, rollD20),
   };
 }

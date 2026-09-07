@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { resolveCharacterTeamworkCheck } from "./resolve-character-teamwork";
+import {
+  resolveCharacterTeamworkCheck,
+  resolveCharacterTeamworkCheckOutcome,
+} from "./resolve-character-teamwork";
 import type { CharacterTeamworkCheckRequest } from "./types";
 import { applySessionEvent, createSessionState } from "../../session-state";
 
@@ -227,5 +230,137 @@ describe("resolveCharacterTeamworkCheck", () => {
     resolveCharacterTeamworkCheck(request, () => 10);
 
     expect(request).toEqual(before);
+  });
+});
+
+function sessionWithAbsentAbility(
+  participantId: string,
+  abilityId: "AGI" | "INT",
+) {
+  return applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId,
+    kind: "character",
+    absentAbilities: [abilityId],
+  }).state;
+}
+
+describe("resolveCharacterTeamworkCheckOutcome", () => {
+  it("reports an absent leader without rolling any participant", () => {
+    const roller = vi.fn(() => 10);
+    const result = resolveCharacterTeamworkCheckOutcome(
+      {
+        ...request,
+        leader: {
+          ...request.leader,
+          session: sessionWithAbsentAbility("hero-1", "AGI"),
+        },
+      },
+      roller,
+    );
+
+    expect(result.kind).toBe("automatic-failure");
+    if (result.kind !== "automatic-failure") return;
+
+    expect(result.failures).toEqual([
+      expect.objectContaining({
+        role: "leader",
+        helperIndex: undefined,
+        actorId: "hero-1",
+        skillId: "FURTIVIDADE",
+        requiredAbilityId: "AGI",
+        outcome: "failure",
+      }),
+    ]);
+    expect(result).not.toHaveProperty("result");
+    expect(result.explanation).toContain("grau");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("reports an absent helper with its stable index", () => {
+    const roller = vi.fn(() => 10);
+    const result = resolveCharacterTeamworkCheckOutcome(
+      {
+        ...request,
+        helpers: [
+          {
+            ...request.helpers[0],
+            session: sessionWithAbsentAbility("ally-1", "INT"),
+          },
+          request.helpers[1],
+        ],
+      },
+      roller,
+    );
+
+    expect(result.kind).toBe("automatic-failure");
+    if (result.kind !== "automatic-failure") return;
+
+    expect(result.failures).toEqual([
+      expect.objectContaining({
+        role: "helper",
+        helperIndex: 0,
+        actorId: "ally-1",
+        skillId: "INVESTIGACAO",
+        requiredAbilityId: "INT",
+        outcome: "failure",
+      }),
+    ]);
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("preserves leader-then-helper order for multiple automatic failures", () => {
+    const result = resolveCharacterTeamworkCheckOutcome(
+      {
+        ...request,
+        leader: {
+          ...request.leader,
+          session: sessionWithAbsentAbility("hero-1", "AGI"),
+        },
+        helpers: [
+          {
+            ...request.helpers[0],
+            session: sessionWithAbsentAbility("ally-1", "INT"),
+          },
+        ],
+      },
+      () => 10,
+    );
+
+    expect(result.kind).toBe("automatic-failure");
+    if (result.kind !== "automatic-failure") return;
+
+    expect(
+      result.failures.map(({ role, helperIndex }) => [role, helperIndex]),
+    ).toEqual([
+      ["leader", undefined],
+      ["helper", 0],
+    ]);
+  });
+
+  it("delegates to the legacy teamwork resolver when all participants are eligible", () => {
+    const roller = vi.fn(() => 10);
+    const result = resolveCharacterTeamworkCheckOutcome(request, roller);
+
+    expect(result.kind).toBe("resolved");
+    if (result.kind !== "resolved") return;
+
+    expect(result.result.effectiveLeader.check.total).toBe(25);
+    expect(roller).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not mutate the teamwork request or session while preflighting", () => {
+    const input = {
+      ...request,
+      leader: {
+        ...request.leader,
+        session: sessionWithAbsentAbility("hero-1", "AGI"),
+      },
+    };
+    const before = structuredClone(input);
+
+    resolveCharacterTeamworkCheckOutcome(input, () => 10);
+
+    expect(input).toEqual(before);
   });
 });
