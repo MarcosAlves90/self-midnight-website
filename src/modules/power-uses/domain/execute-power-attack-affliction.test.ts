@@ -4,11 +4,16 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "../../encounter-state";
-import { createSessionState } from "../../session-state";
+import {
+  applySessionEvent,
+  createSessionState,
+  type AbilityId,
+} from "../../session-state";
 import type { Effect, ModifierInstance, Power } from "../../powers";
 import { executePowerAttack } from "./execute-power-attack";
 import {
   executePowerAttackWithAffliction,
+  executePowerAttackWithAfflictionOutcome,
   executeHomingPowerAttackWithAffliction,
   resolvePowerAfflictionAfterHit,
   type PowerHomingAfflictionRequest,
@@ -165,6 +170,31 @@ function request(): PowerAttackWithAfflictionRequest {
   };
 }
 
+const targetCharacter = {
+  attributes: [
+    { id: "VIG", value: 3 },
+    { id: "PRO", value: 2 },
+    { id: "INT", value: 1 },
+    { id: "PRE", value: 1 },
+  ],
+  defenses: {
+    aparar: 2,
+    esquiva: 1,
+    fortitude: 2,
+    resistencia: 3,
+    vontade: 2,
+  },
+};
+
+function sessionWithAbsentAbilities(absentAbilities: readonly AbilityId[]) {
+  return applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "villain-1",
+    kind: "character",
+    absentAbilities,
+  }).state;
+}
+
 function homingRequest(): PowerAttackWithAfflictionRequest {
   return {
     ...request(),
@@ -217,6 +247,81 @@ function createEncounterAtNextHeroTurn() {
 }
 
 describe("executePowerAttackWithAffliction", () => {
+  it("does not roll resistance or apply a condition after a hit with absent ability", () => {
+    const roller = vi.fn(() => 15);
+
+    const result = executePowerAttackWithAfflictionOutcome(
+      createStartedEncounter(),
+      sessionWithAbsentAbilities(["PRO"]),
+      {
+        ...request(),
+        targetCharacter,
+      },
+      roller,
+    );
+
+    expect(result.kind).toBe("automatic-failure");
+    if (result.kind === "automatic-failure") {
+      expect(result.attack.execution.resolution.outcome).toBe("hit");
+      expect(result.absentAbilities).toEqual(["PRO"]);
+      expect(result.resistance).toBeNull();
+      expect(result.application).toBeNull();
+      expect(result.consequence).toBe("not-applied");
+      expect(result.session.participants["villain-1"].conditions).toEqual([]);
+      expect(
+        result.session.participants["villain-1"].temporaryModifiers,
+      ).toEqual([]);
+    }
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves a miss without attempting resistance", () => {
+    const roller = vi.fn(() => 1);
+
+    const result = executePowerAttackWithAfflictionOutcome(
+      createStartedEncounter(),
+      sessionWithAbsentAbilities(["PRO"]),
+      {
+        ...request(),
+        targetCharacter,
+      },
+      roller,
+    );
+
+    expect(result.kind).toBe("resolved");
+    if (result.kind === "resolved") {
+      expect(result.use.attack.execution.resolution.outcome).toBe("miss");
+      expect(result.use.resistance).toBeNull();
+      expect(result.use.application).toBeNull();
+    }
+    expect(roller).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the legacy resistance and application for an eligible character", () => {
+    const roller = vi
+      .fn<() => number>()
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(10);
+
+    const result = executePowerAttackWithAfflictionOutcome(
+      createStartedEncounter(),
+      createSessionState(),
+      {
+        ...request(),
+        targetCharacter,
+      },
+      roller,
+    );
+
+    expect(result.kind).toBe("resolved");
+    if (result.kind === "resolved") {
+      expect(result.use.attack.execution.resolution.outcome).toBe("hit");
+      expect(result.use.resistance).not.toBeNull();
+      expect(result.use.application).not.toBeNull();
+    }
+    expect(roller).toHaveBeenCalledTimes(2);
+  });
+
   it("exposes the post-hit pipeline for composed attack results", () => {
     const use = request();
     const attack = executePowerAttack(

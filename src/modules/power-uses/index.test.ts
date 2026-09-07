@@ -17,6 +17,7 @@ import {
   type PowerAttackWithConsequencesRequest,
   executePowerAttackWithDamageResistance,
   executePowerAttackWithAffliction,
+  executePowerAttackWithAfflictionOutcome,
   executeHomingPowerAttackWithAffliction,
   type PowerAttackWithDamageResistanceRequest,
   executeSecondaryPowerAttackWithDamageResistance,
@@ -127,6 +128,10 @@ describe("power-uses public API", () => {
 
   it("exposes the Affliction automatic-failure outcome boundary", () => {
     expect(executePowerSavingThrowWithAfflictionOutcome).toBeTypeOf("function");
+  });
+
+  it("exposes the attack Affliction automatic-failure outcome boundary", () => {
+    expect(executePowerAttackWithAfflictionOutcome).toBeTypeOf("function");
   });
 
   it("exposes the Nullify Area modifier id and execution", () => {

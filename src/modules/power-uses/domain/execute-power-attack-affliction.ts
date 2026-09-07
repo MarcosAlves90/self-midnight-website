@@ -6,14 +6,19 @@ import {
 } from "../../combat-consequences";
 import {
   createCharacterSavingThrowModifier,
+  getCharacterSavingThrowAutomaticFailureDetails,
   resolveSavingThrow,
   type CharacterSavingThrowModifierRequest,
+  type CharacterSavingThrowRequest,
+  type SavingThrowRequest,
   type SavingThrowResolution,
 } from "../../combat-resolution";
 import type { EncounterState } from "../../encounter-state";
+import { getPowerEffectProfile } from "../../powers";
 import { countModifierApplications } from "../../powers/domain/modifier-applications";
 import {
   consumeTemporaryModifiersForCheck,
+  type AbsentAbilityId,
   type SessionEvent,
   type SessionState,
 } from "../../session-state";
@@ -76,6 +81,24 @@ export interface PowerAttackWithAfflictionResult {
   concentration?: PowerConcentrationAffliction;
   homing?: PowerHomingAfflictionRequest;
 }
+
+export interface PowerAttackWithAfflictionAutomaticFailureResult extends Omit<
+  PowerAttackWithAfflictionResult,
+  "resistance" | "application"
+> {
+  kind: "automatic-failure";
+  resistance: null;
+  application: null;
+  savingThrow: SavingThrowRequest;
+  absentAbilities: readonly AbsentAbilityId[];
+  outcome: "failed";
+  consequence: "not-applied";
+  explanation: string;
+}
+
+export type PowerAttackWithAfflictionOutcomeResult =
+  | { kind: "resolved"; use: PowerAttackWithAfflictionResult }
+  | PowerAttackWithAfflictionAutomaticFailureResult;
 
 export interface PowerAfflictionAttackContext {
   powerId: string;
@@ -460,6 +483,102 @@ export function executePowerAttackWithAffliction(
       ? {}
       : { progressiveAfflictionSchedule }),
     ...(concentration === undefined ? {} : { concentration }),
+  };
+}
+
+export function executePowerAttackWithAfflictionOutcome(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerAttackWithAfflictionRequest,
+  rollD20?: D20Roller,
+): PowerAttackWithAfflictionOutcomeResult {
+  validateRequest(request);
+  if (request.targetCharacter === undefined) {
+    return {
+      kind: "resolved",
+      use: executePowerAttackWithAffliction(
+        encounter,
+        session,
+        request,
+        rollD20,
+      ),
+    };
+  }
+
+  const effect = getPowerEffectProfile(
+    request.use.power,
+    request.use.rule.effectId,
+  );
+  const effectRank = request.effectRank ?? effect.rank;
+  const { save, stages } = createAfflictionStages(
+    request.use.power,
+    request.use.rule.effectId,
+    request.use.targetId,
+    request.conditionInstanceIdPrefix,
+  );
+  const preflightSavingThrow: SavingThrowRequest = {
+    attackerId: request.use.actorId,
+    targetId: request.use.targetId,
+    effectId: request.use.rule.effectId,
+    save,
+    modifiers: request.resistanceModifiers,
+    difficulty: getPowerSavingThrowDifficulty(effectRank),
+  };
+  const automaticFailure = getCharacterSavingThrowAutomaticFailureDetails({
+    ...preflightSavingThrow,
+    character: request.targetCharacter,
+    session,
+    participantId: request.use.targetId,
+  } satisfies CharacterSavingThrowRequest);
+
+  if (automaticFailure === undefined) {
+    return {
+      kind: "resolved",
+      use: executePowerAttackWithAffliction(
+        encounter,
+        session,
+        request,
+        rollD20,
+      ),
+    };
+  }
+
+  const attack = executePowerAttack(encounter, request.use, rollD20, session);
+  if (attack.execution.resolution.outcome === "miss") {
+    const homing = createHomingAfflictionRetry(request, attack);
+    return {
+      kind: "resolved",
+      use: {
+        request,
+        attack,
+        resistance: null,
+        stages,
+        application: null,
+        encounter: attack.execution.encounter,
+        session,
+        events: [],
+        ...(homing === undefined ? {} : { homing }),
+      },
+    };
+  }
+
+  const resistanceModifiers = createResistanceModifiers(session, request, save);
+  return {
+    kind: "automatic-failure",
+    request,
+    attack,
+    resistance: null,
+    stages,
+    application: null,
+    encounter: attack.execution.encounter,
+    session: resistanceModifiers.state,
+    events: resistanceModifiers.events,
+    savingThrow: {
+      ...preflightSavingThrow,
+      modifiers: resistanceModifiers.modifiers,
+    },
+    ...automaticFailure,
+    consequence: "not-applied",
   };
 }
 

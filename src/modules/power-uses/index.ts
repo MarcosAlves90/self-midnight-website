@@ -258,6 +258,7 @@ export type {
 } from "./domain/execute-secondary-power-attack-affliction";
 export {
   executePowerAttackWithAffliction,
+  executePowerAttackWithAfflictionOutcome,
   executeHomingPowerAttackWithAffliction,
   resolvePowerAfflictionAfterHit,
 } from "./domain/execute-power-attack-affliction";
@@ -267,6 +268,8 @@ export type {
   PowerAfflictionResolution,
   PowerAttackWithAfflictionRequest,
   PowerAttackWithAfflictionResult,
+  PowerAttackWithAfflictionAutomaticFailureResult,
+  PowerAttackWithAfflictionOutcomeResult,
   PowerHomingAfflictionRequest,
 } from "./domain/execute-power-attack-affliction";
 export {
