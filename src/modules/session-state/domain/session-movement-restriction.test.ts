@@ -28,6 +28,18 @@ function sessionWithConditions(
   }, createSessionState());
 }
 
+function sessionWithAbsentAbilities(
+  absentAbilities: readonly ("FOR" | "AGI" | "DES")[],
+  participantId = "hero-1",
+): ReturnType<typeof createSessionState> {
+  return applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId,
+    kind: "character",
+    absentAbilities,
+  }).state;
+}
+
 describe("session movement restriction", () => {
   it.each(HINDERED_CONDITION_IDS)("recognizes Hindered source %s", (id) => {
     expect(isHinderedCondition(id)).toBe(true);
@@ -147,4 +159,25 @@ describe("session movement restriction", () => {
       ),
     ).toBe("normal");
   });
+
+  it("projects the complete absent Strength and Agility pair as Immobile", () => {
+    expect(
+      getSessionMovementRestriction(
+        sessionWithAbsentAbilities(["FOR", "AGI"]),
+        "hero-1",
+      ),
+    ).toBe("immobile");
+  });
+
+  it.each([["FOR"], ["AGI"]] as const)(
+    "does not infer Immobile from only absent %s",
+    (abilityId) => {
+      expect(
+        getSessionMovementRestriction(
+          sessionWithAbsentAbilities([abilityId]),
+          "hero-1",
+        ),
+      ).toBe("normal");
+    },
+  );
 });

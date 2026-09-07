@@ -76,6 +76,15 @@ function immobileSession(conditionId = "imovel") {
   }).state;
 }
 
+function immobileConstructSession() {
+  return applySessionEvent(createSessionState(), {
+    type: "register-participant",
+    participantId: "hero-1",
+    kind: "character",
+    absentAbilities: ["FOR", "AGI"],
+  }).state;
+}
+
 function recordReactionTrigger(
   encounter: EncounterState,
   trigger: { id: string; kind: string; participantId: string },
@@ -254,6 +263,21 @@ describe("encounter action consumption", () => {
       expect(encounter).toEqual(before);
     },
   );
+
+  it("rejects a move action for a Construct without Strength and Agility", () => {
+    const encounter = startedEncounter();
+    const before = structuredClone(encounter);
+
+    expect(() =>
+      consumeEncounterAction(
+        encounter,
+        "hero-1",
+        "move",
+        immobileConstructSession(),
+      ),
+    ).toThrow("immobile participant cannot take move action");
+    expect(encounter).toEqual(before);
+  });
 
   it.each(["paralisado", "paralyzed"] as const)(
     "rejects an explicitly physical action for a %s participant before changing the encounter",

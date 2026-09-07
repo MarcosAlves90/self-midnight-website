@@ -3,9 +3,11 @@ import {
   isHinderedCondition,
   isImmobileCondition,
 } from "./condition-implications";
+import { hasSessionAbsentAbility } from "./session-absent-ability";
 import { hasSessionDebilitatedAbility } from "./session-debilitated-ability";
 
 const IMMOBILE_DEBILITATED_ABILITY_IDS = ["FOR", "AGI", "DES"] as const;
+const IMMOBILE_ABSENT_ABILITY_IDS = ["FOR", "AGI"] as const;
 
 export type SessionMovementRestriction = "normal" | "hindered" | "immobile";
 
@@ -18,6 +20,9 @@ export function getSessionMovementRestriction(
   if (
     conditions?.some((condition) =>
       isImmobileCondition(condition.conditionId),
+    ) ||
+    IMMOBILE_ABSENT_ABILITY_IDS.every((abilityId) =>
+      hasSessionAbsentAbility(session, participantId, abilityId),
     ) ||
     IMMOBILE_DEBILITATED_ABILITY_IDS.some((abilityId) =>
       hasSessionDebilitatedAbility(session, participantId, abilityId),
