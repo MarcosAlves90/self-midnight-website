@@ -1,4 +1,9 @@
-import { getWeakenedTraitPoints, type SessionState } from "../../session-state";
+import {
+  getSessionAbsentAbilityIds,
+  getWeakenedTraitPoints,
+  type AbsentAbilityId,
+  type SessionState,
+} from "../../session-state";
 import {
   isBoundCondition,
   isDefenselessCondition,
@@ -33,6 +38,16 @@ const DEFENSE_ATTRIBUTE_IDS: Readonly<Record<CharacterDefenseId, string>> = {
 };
 
 const ACTIVE_DEFENSE_IDS = new Set<CharacterDefenseId>(["aparar", "esquiva"]);
+
+const ABSENT_ABILITY_BY_DEFENSE: Readonly<
+  Record<CharacterDefenseId, readonly AbsentAbilityId[]>
+> = {
+  aparar: [],
+  esquiva: ["AGI"],
+  fortitude: ["VIG"],
+  resistencia: [],
+  vontade: ["INT", "PRO", "PRE"],
+};
 
 type ActiveDefenseCondition = "normal" | "vulneravel" | "indefeso";
 
@@ -109,6 +124,20 @@ function getAttributeValue(
   return attribute?.value ?? 0;
 }
 
+function getAbsentAbilitiesForDefense(
+  session: SessionState | undefined,
+  participantId: string | undefined,
+  defenseId: CharacterDefenseId,
+): readonly AbsentAbilityId[] {
+  if (session === undefined || participantId === undefined) return [];
+  const absentAbilities = new Set(
+    getSessionAbsentAbilityIds(session, participantId),
+  );
+  return ABSENT_ABILITY_BY_DEFENSE[defenseId].filter((abilityId) =>
+    absentAbilities.has(abilityId),
+  );
+}
+
 export function projectCharacterDefenses(
   input: CharacterDefenseProjectionInput,
 ): CharacterDefenseProjection {
@@ -155,6 +184,11 @@ export function projectCharacterDefenses(
         input.participantId,
         attributeId,
       );
+      const absentAbilities = getAbsentAbilitiesForDefense(
+        input.session,
+        input.participantId,
+        id,
+      );
       const total = base - weakened + invested;
       return [
         id,
@@ -164,7 +198,11 @@ export function projectCharacterDefenses(
           base,
           invested,
           weakened,
-          total: applyActiveDefenseCondition(id, total, activeDefenseCondition),
+          ...(absentAbilities.length === 0 ? {} : { absentAbilities }),
+          total:
+            absentAbilities.length === 0
+              ? applyActiveDefenseCondition(id, total, activeDefenseCondition)
+              : 0,
         },
       ];
     }),

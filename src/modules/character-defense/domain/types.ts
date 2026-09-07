@@ -1,6 +1,6 @@
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
 import type { Power } from "@/modules/powers/domain/types";
-import type { SessionState } from "../../session-state";
+import type { AbsentAbilityId, SessionState } from "../../session-state";
 
 export const CHARACTER_DEFENSE_IDS = [
   "aparar",
@@ -27,6 +27,7 @@ export interface ProjectedCharacterDefense {
   base: number;
   invested: number;
   weakened: number;
+  absentAbilities?: readonly AbsentAbilityId[];
   total: number;
 }
 

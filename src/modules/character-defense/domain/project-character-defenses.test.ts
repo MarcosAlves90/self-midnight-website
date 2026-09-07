@@ -56,6 +56,78 @@ describe("projectCharacterDefenses", () => {
     });
   });
 
+  it("sets defenses without explicit abilities to zero and preserves their evidence", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "object-1",
+      kind: "object",
+      absentAbilities: ["AGI", "VIG", "PRO"],
+    }).state;
+
+    const result = projectCharacterDefenses({
+      attributes,
+      defenses,
+      session,
+      participantId: "object-1",
+    });
+
+    expect(result.esquiva).toMatchObject({
+      base: 5,
+      invested: 1,
+      weakened: 0,
+      absentAbilities: ["AGI"],
+      total: 0,
+    });
+    expect(result.fortitude).toMatchObject({
+      base: 3,
+      invested: 4,
+      absentAbilities: ["VIG"],
+      total: 0,
+    });
+    expect(result.vontade).toMatchObject({
+      base: 2,
+      invested: 3,
+      absentAbilities: ["PRO"],
+      total: 0,
+    });
+    expect(result.aparar.total).toBe(6);
+    expect(result.resistencia.total).toBe(8);
+  });
+
+  it("records every mental ability that removes Will and keeps participant scope", () => {
+    let session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+      absentAbilities: ["PRE", "INT"],
+    }).state;
+    session = applySessionEvent(session, {
+      type: "register-participant",
+      participantId: "villain-1",
+      kind: "character",
+    }).state;
+
+    const hero = projectCharacterDefenses({
+      attributes,
+      defenses,
+      session,
+      participantId: "hero-1",
+    });
+    const villain = projectCharacterDefenses({
+      attributes,
+      defenses,
+      session,
+      participantId: "villain-1",
+    });
+
+    expect(hero.vontade).toMatchObject({
+      absentAbilities: ["INT", "PRE"],
+      total: 0,
+    });
+    expect(villain.vontade).toMatchObject({ total: 5 });
+    expect(villain.vontade).not.toHaveProperty("absentAbilities");
+  });
+
   it("projects weakened losses into every defense based on the affected attribute", () => {
     const before = createSessionState();
     const session = applySessionEvent(before, {
