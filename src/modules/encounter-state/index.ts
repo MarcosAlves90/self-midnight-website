@@ -14,6 +14,11 @@ export {
 } from "./domain/encounter-state";
 export { applyAuthorizedHomingLockBreak } from "./domain/homing-lock-break";
 export {
+  createHomingLockBreakAuthorization,
+  HOMING_LOCK_BREAK_OBSERVER_ROLE,
+} from "./application/homing-lock-break-authorization";
+export type { EncounterAuthorizationPrincipal } from "./application/homing-lock-break-authorization";
+export {
   ENCOUNTER_EVENT_JOURNAL_VERSION,
   appendEncounterEventRecord,
   classifyEncounterEventRecordWrite,
