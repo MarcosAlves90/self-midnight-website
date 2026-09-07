@@ -21,22 +21,31 @@ scheduler de turnos existente.
 
 **File:** `src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts`
 
-- [ ] Criar request multi-alvo de Aflição com ator Bob e alvo Alice.
-- [ ] Cobrir retry em ação livre e callback `(request, targetId)`.
-- [ ] Cobrir resistência, estágio aplicado e encadeamento da sessão.
+- [x] Criar request multi-alvo de Aflição com ator Bob e alvo Alice.
+- [x] Cobrir retry em ação livre e callback `(request, targetId)`.
+- [x] Cobrir resistência, estágio aplicado e encadeamento da sessão.
 
 ## Task 2: Adapter
 
 **File:** `src/modules/encounter-session-state/domain/advance-encounter-turn.ts`
 
-- [ ] Adicionar tipo de entrada `{ request, targetId }`.
-- [ ] Validar participante, ator, alvo pendente, turno e callback.
-- [ ] Executar cada entrada em ordem, encadeando encounter/session.
-- [ ] Expor resultados sem persistir a fila.
+- [x] Adicionar tipo de entrada `{ request, targetId }`.
+- [x] Validar participante, ator, alvo pendente, turno e callback.
+- [x] Executar cada entrada em ordem, encadeando encounter/session.
+- [x] Expor resultados sem persistir a fila.
 
 ## Task 3: API e gates
 
-- [ ] Exportar o tipo pelo barrel de encounter-session-state.
-- [ ] Rodar foco, regressão, typecheck, lint, Prettier, build e diff check.
-- [ ] Atualizar Obsidian, fechar plano, commitar e publicar.
+- [x] Exportar o tipo pelo barrel de encounter-session-state.
+- [x] Rodar foco, regressão, typecheck, lint, Prettier, build e diff check.
+- [x] Atualizar Obsidian, fechar plano, commitar e publicar.
 - [ ] Reabrir a próxima família de scheduler.
+
+## Resultado
+
+- Implementação: `4493ced` (`feat: schedule multi-target homing affliction retries`).
+- Publicação: `origin/release/general`; `origin/main` não foi alterada.
+- Gates: foco 39/39, regressão 198/1.987, typecheck, lint, Prettier, build e
+  `git diff --check` aprovados.
+- Conhecimento: [[_Pesquisa - Homing Multi-target Affliction Scheduler]] registra
+  a evidência do PDF, o contrato, os limites e a próxima investigação.
