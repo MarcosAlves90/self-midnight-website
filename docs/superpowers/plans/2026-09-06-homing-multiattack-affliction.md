@@ -51,8 +51,15 @@ ou Enfraquecer enquanto os contratos carregam consequências diferentes.
 
 - [x] Rodar testes focados, regressão, typecheck, lint, Prettier, build e diff
       check.
-- [ ] Atualizar Obsidian: pesquisa, índice, mapa, gaps, backlog, tarefas,
+- [x] Atualizar Obsidian: pesquisa, índice, mapa, gaps, backlog, tarefas,
       README e diário.
-- [ ] Marcar o plano, commitar e publicar; conferir `origin/main` e árvore
+- [x] Marcar o plano, commitar e publicar; conferir `origin/main` e árvore
       limpa.
-- [ ] Reabrir o backlog para Split + Homing + Aflição ou scheduler local.
+- [x] Reabrir o backlog para Split + Homing + Aflição ou scheduler local.
+
+## Fechamento
+
+- Implementação publicada em `f544127`.
+- Obsidian atualizado com pesquisa, cobertura, gaps, backlog, tarefas, README,
+  diário e links das composições relacionadas.
+- Próxima fatia selecionada: `Split + Homing + Aflição`.
