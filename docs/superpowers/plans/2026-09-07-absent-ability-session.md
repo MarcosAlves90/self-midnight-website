@@ -30,33 +30,33 @@
 - Test: `src/modules/session-state/domain/session-absent-ability.test.ts`
 - Test: `src/modules/session-state/domain/session-state.test.ts`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
   Cover canonical catalog order, invalid/duplicate IDs, registration,
   idempotent retry, legacy backfill, conflicting metadata, participant-scoped
   queries, and non-mutation.
 
-- [ ] **Step 2: Run the focused tests and verify RED**
+- [x] **Step 2: Run the focused tests and verify RED**
 
   Run: `npx vitest run src/modules/session-state/domain/session-absent-ability.test.ts src/modules/session-state/domain/session-state.test.ts --no-file-parallelism`
 
   Expected: failure because the public query/module and event field do not yet
   exist.
 
-- [ ] **Step 3: Implement the smallest production contract**
+- [x] **Step 3: Implement the smallest production contract**
 
   Add validation/cloning/equality helpers, optional event/state metadata,
   immutable registration/backfill/conflict semantics, and public queries.
 
-- [ ] **Step 4: Run focused tests and verify GREEN**
+- [x] **Step 4: Run focused tests and verify GREEN**
 
   Re-run the focused command and confirm the new contract passes.
 
-- [ ] **Step 5: Run session-state regression and format changed files**
+- [x] **Step 5: Run session-state regression and format changed files**
 
   Run the session-state test set and Prettier only on changed files.
 
-- [ ] **Step 6: Commit implementation**
+- [x] **Step 6: Commit implementation**
 
   Commit: `feat: represent absent abilities in session state`.
 
@@ -68,20 +68,36 @@
 - Create/modify: Obsidian research note, README, index, coverage map, gaps,
   backlog, tasks, and diary.
 
-- [ ] **Step 1: Run all gates**
+- [x] **Step 1: Run all gates**
 
   Run `npm test`, `npm run type`, `npm run lint`, targeted Prettier,
   `npm run build`, and `git -c core.whitespace=cr-at-eol diff --check`.
 
-- [ ] **Step 2: Record evidence and limits in Obsidian**
+- [x] **Step 2: Record evidence and limits in Obsidian**
 
   Link the PDF rule, implementation, tests, and explicit downstream gaps.
 
-- [ ] **Step 3: Commit documentation**
+- [x] **Step 3: Commit documentation**
 
   Commit: `docs: close absent ability session slice`.
 
-- [ ] **Step 4: Push and verify branches**
+- [x] **Step 4: Push and verify branches**
 
   Push `release/general`, confirm a clean checkout, and confirm
   `origin/main` remains unchanged.
+
+## Result
+
+- RED exposed the missing catalog, state field, registration semantics, and
+  participant-scoped query.
+- GREEN passed with 101 focused tests; session-state regression passed with 424
+  tests.
+- Full suite passed with 205 files and 2,040 tests.
+- Typecheck, lint (0 errors/4 historical warnings), targeted Prettier, build,
+  and diff check passed.
+- Implementation published in `ed6994d`; documentation is being closed in the
+  following commit on `origin/release/general`.
+- `origin/main` remains at `3a1390c992f8b44f0ef260e345c28302bc596123`.
+- Limits preserved: no automatic check failure, defense/attack projection,
+  immunity, object damage, fatigue, UI, Firebase, or character-document
+  schema changes.
