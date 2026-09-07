@@ -140,18 +140,20 @@ describe("executeExtraEffortTeamwork", () => {
     expect(result.resolution.kind).toBe("resolved");
     if (result.resolution.kind !== "resolved") return;
 
-    expect(result.resolution.result.leader.check.request.modifiers).toContainEqual({
+    expect(
+      result.resolution.result.leader.check.request.modifiers,
+    ).toContainEqual({
       label: "Esforço extra",
       value: 2,
     });
-    expect(result.resolution.result.helpers[0].check.request.modifiers).not.toContainEqual(
-      { label: "Esforço extra", value: 2 },
-    );
+    expect(
+      result.resolution.result.helpers[0].check.request.modifiers,
+    ).not.toContainEqual({ label: "Esforço extra", value: 2 });
     expect(result.resolution.result.leader.check.total).toBe(20);
     expect(result.resolution.result.effectiveLeader.check.total).toBe(22);
-    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
-      1,
-    );
+    expect(
+      result.session.participants["hero-1"].extraEffort.pendingFatigue,
+    ).toBe(1);
     expect(session).toEqual(before);
     expect(request).toEqual(beforeRequest);
   });
@@ -170,16 +172,57 @@ describe("executeExtraEffortTeamwork", () => {
     expect(result.resolution.kind).toBe("resolved");
     if (result.resolution.kind !== "resolved") return;
 
-    expect(result.resolution.result.leader.check.request.modifiers).not.toContainEqual(
-      { label: "Esforço extra", value: 2 },
-    );
-    expect(result.resolution.result.helpers[0].check.request.modifiers).toContainEqual(
-      {
-        label: "Esforço extra",
-        value: 2,
-      },
-    );
+    expect(
+      result.resolution.result.leader.check.request.modifiers,
+    ).not.toContainEqual({ label: "Esforço extra", value: 2 });
+    expect(
+      result.resolution.result.helpers[0].check.request.modifiers,
+    ).toContainEqual({
+      label: "Esforço extra",
+      value: 2,
+    });
     expect(result.resolution.result.totalHelperBonus).toBe(2);
+  });
+
+  it("composes the Teamwork advantage with a selected helper's extra effort", () => {
+    const session = sessionWithHeroAndAlly();
+    const helperRequest: ExtraEffortTeamworkRequest = {
+      ...request,
+      participantId: "ally-1",
+      extraEffort: { ...request.extraEffort, participantId: "ally-1" },
+      participant: { role: "helper", index: 0 },
+      teamwork: {
+        ...request.teamwork,
+        helpers: [
+          {
+            ...request.teamwork.helpers[0],
+            advantages: [
+              {
+                id: "adv-teamwork",
+                advantageId: "trabalho_em_equipe",
+                ranks: 1,
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const result = executeExtraEffortTeamwork(session, helperRequest, () => 10);
+
+    expect(result.resolution.kind).toBe("resolved");
+    if (result.resolution.kind !== "resolved") return;
+
+    const modifiers =
+      result.resolution.result.helpers[0].check.request.modifiers;
+    expect(modifiers).toContainEqual({ label: "Esforço extra", value: 2 });
+    expect(modifiers).toContainEqual({
+      label: "Trabalho em equipe",
+      value: 5,
+    });
+    expect(
+      modifiers.filter(({ label }) => label === "Trabalho em equipe"),
+    ).toHaveLength(1);
   });
 
   it("reports an absent leader without rolling and preserves effort cost", () => {
@@ -202,9 +245,9 @@ describe("executeExtraEffortTeamwork", () => {
       }),
     ]);
     expect(roller).not.toHaveBeenCalled();
-    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
-      1,
-    );
+    expect(
+      result.session.participants["hero-1"].extraEffort.pendingFatigue,
+    ).toBe(1);
     expect(session).toEqual(before);
   });
 
@@ -228,9 +271,9 @@ describe("executeExtraEffortTeamwork", () => {
       }),
     ]);
     expect(roller).not.toHaveBeenCalled();
-    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
-      1,
-    );
+    expect(
+      result.session.participants["hero-1"].extraEffort.pendingFatigue,
+    ).toBe(1);
     expect(session).toEqual(before);
   });
 

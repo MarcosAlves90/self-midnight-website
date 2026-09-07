@@ -7,6 +7,7 @@ import type {
   ResolutionResult,
 } from "../../check-resolution";
 import type { Attribute, Skill } from "@/lib/types/character";
+import type { AdvantageInstance } from "../../advantages";
 import type { AbilityId, SessionState } from "../../session-state";
 
 export interface SkillCheckRequest {
@@ -148,6 +149,7 @@ export interface CharacterSkillParticipantRequest {
   label: string;
   skill: Skill;
   attributes: readonly Attribute[];
+  advantages?: readonly AdvantageInstance[];
   modifiers?: readonly CheckModifier[];
   session?: SessionState;
   checkTrait?: CheckTrait;

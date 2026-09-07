@@ -3,6 +3,7 @@ import {
   type CheckModifier,
   type D20Roller,
 } from "../../check-resolution";
+import { TEAMWORK_ADVANTAGE_ID } from "../../advantages";
 import {
   getCharacterSkillAutomaticFailureDetails,
   getCharacterSkillCheckModifiers,
@@ -47,6 +48,12 @@ function validateParticipant(
   ) {
     throw new Error("character teamwork modifiers must be a list");
   }
+  if (
+    participant.advantages !== undefined &&
+    !Array.isArray(participant.advantages)
+  ) {
+    throw new Error("character teamwork advantages must be a list");
+  }
 }
 
 function validateRequest(request: CharacterTeamworkCheckRequest): void {
@@ -71,7 +78,17 @@ function validateRequest(request: CharacterTeamworkCheckRequest): void {
 
 function getParticipantModifiers(
   participant: CharacterSkillParticipantRequest,
+  supportsTeamwork = false,
 ): readonly CheckModifier[] {
+  const teamworkModifier =
+    supportsTeamwork &&
+    participant.advantages?.some(
+      (advantage) =>
+        advantage.advantageId === TEAMWORK_ADVANTAGE_ID && advantage.ranks > 0,
+    )
+      ? [{ label: "Trabalho em equipe", value: 5 }]
+      : [];
+
   return [
     ...getCharacterSkillCheckModifiers({
       skill: participant.skill,
@@ -82,6 +99,7 @@ function getParticipantModifiers(
       checkTrait: participant.checkTrait,
     }),
     ...(participant.modifiers ?? []),
+    ...teamworkModifier,
   ];
 }
 
@@ -147,7 +165,7 @@ export function resolveCharacterTeamworkCheck(
         ...(helper.checkTrait === undefined
           ? {}
           : { checkTrait: helper.checkTrait }),
-        modifiers: getParticipantModifiers(helper),
+        modifiers: getParticipantModifiers(helper, true),
       })),
     },
     rollD20,

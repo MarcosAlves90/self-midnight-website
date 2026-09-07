@@ -134,6 +134,92 @@ describe("resolveCharacterTeamworkCheck", () => {
     expect(result.totalHelperBonus).toBe(5);
   });
 
+  it("adds the Teamwork advantage bonus to a supporting helper check", () => {
+    const result = resolveCharacterTeamworkCheck(
+      {
+        ...request,
+        helpers: [
+          {
+            ...request.helpers[0],
+            advantages: [
+              {
+                id: "adv-teamwork",
+                advantageId: "trabalho_em_equipe",
+                ranks: 1,
+              },
+            ],
+          },
+          request.helpers[1],
+        ],
+      },
+      () => 10,
+    );
+
+    expect(result.helpers[0].check.request.modifiers).toContainEqual({
+      label: "Trabalho em equipe",
+      value: 5,
+    });
+    expect(result.helpers[0].check.total).toBe(19);
+  });
+
+  it("does not apply the Teamwork advantage to the leader check", () => {
+    const result = resolveCharacterTeamworkCheck(
+      {
+        ...request,
+        leader: {
+          ...request.leader,
+          advantages: [
+            {
+              id: "adv-teamwork",
+              advantageId: "trabalho_em_equipe",
+              ranks: 1,
+            },
+          ],
+        },
+        helpers: [],
+      },
+      () => 10,
+    );
+
+    expect(result.leader.check.request.modifiers).not.toContainEqual({
+      label: "Trabalho em equipe",
+      value: 5,
+    });
+    expect(result.leader.check.total).toBe(20);
+  });
+
+  it("ignores unknown and zero-rank advantages for helper support", () => {
+    const result = resolveCharacterTeamworkCheck(
+      {
+        ...request,
+        helpers: [
+          {
+            ...request.helpers[0],
+            advantages: [
+              {
+                id: "adv-unknown",
+                advantageId: "vantagem_desconhecida",
+                ranks: 1,
+              },
+              {
+                id: "adv-zero",
+                advantageId: "trabalho_em_equipe",
+                ranks: 0,
+              },
+            ],
+          },
+        ],
+      },
+      () => 10,
+    );
+
+    expect(result.helpers[0].check.request.modifiers).not.toContainEqual({
+      label: "Trabalho em equipe",
+      value: 5,
+    });
+    expect(result.helpers[0].check.total).toBe(14);
+  });
+
   it("rejects an untrained participant before rolling", () => {
     const roller = vi.fn(() => 10);
 
