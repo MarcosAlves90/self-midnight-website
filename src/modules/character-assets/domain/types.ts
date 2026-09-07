@@ -27,9 +27,47 @@ export interface EquipmentArmorProfile {
   limitedTo?: string;
 }
 
+export type EquipmentVehicleSize =
+  | "medium"
+  | "large"
+  | "huge"
+  | "gargantuan"
+  | "colossal"
+  | "awesome";
+
+export type EquipmentVehicleMovementMode =
+  | "ground"
+  | "water"
+  | "air"
+  | "space"
+  | "special";
+
+export interface EquipmentVehicleMovementProfile {
+  mode: EquipmentVehicleMovementMode;
+  effectId: string;
+  rank: number;
+}
+
+export interface EquipmentVehicleSizeBaseline {
+  strength: number;
+  toughness: number;
+  defense: number;
+}
+
+export interface EquipmentVehicleProfile {
+  kind: "vehicle";
+  size: EquipmentVehicleSize;
+  strength: number;
+  speed: readonly EquipmentVehicleMovementProfile[];
+  defense: number;
+  toughness: number;
+  features?: readonly string[];
+}
+
 export type CharacterAssetOperationalProfile =
   | EquipmentWeaponProfile
-  | EquipmentArmorProfile;
+  | EquipmentArmorProfile
+  | EquipmentVehicleProfile;
 
 export interface CharacterAsset {
   id: string;

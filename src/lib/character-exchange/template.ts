@@ -200,6 +200,7 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
     "assets é opcional. Cada item precisa de id, name, kind (equipment ou device) e pointCost inteiro não negativo. equipment não pode usar linkedPowerIds; device precisa de linkedPowerIds não vazio e cada ID deve existir em powers.",
     "Para assets do tipo equipment, pointCost é gasto do orçamento de equipamento (ranks da vantagem equipamento × 5). Para device, pointCost documenta o custo do dispositivo e não substitui o custo dos poderes vinculados em powers.",
     "profile é opcional e só pode aparecer em equipment. Use kind weapon para registrar categoria melee/ranged, effect (effectId, rank, descritores opcionais e strengthBased opcional) e criticalRange de 1 a 20; use kind armor para registrar categoria archaic/modern/shield e Protection ou bônus de defesa ativa. O perfil documenta o item e não executa ataque, defesa, stacking ou PL.",
+    "Para um veículo, use profile.kind vehicle, size medium/large/huge/gargantuan/colossal/awesome, Strength, Defense e Toughness coerentes com as bases do tamanho, e ao menos um modo em speed com effectId e rank. Features são nomes informativos únicos; perseguições, controle, dano e custo continuam fora do perfil.",
     "Não acrescente perícias arbitrárias à lista principal: use os IDs oficiais descritos no guia. Perícias personalizadas devem ser especializações com parentId e specialization.",
     "Uma perícia ausente equivale a valor 0 na importação. Ainda assim, inclua as perícias relevantes para tornar o arquivo claro para uma pessoa.",
     "Em modifiers, modifierId deve ser igual a modifier.id. Use appliesTo somente com IDs presentes em effects; omita-o quando o modificador vale para o poder inteiro.",
@@ -355,12 +356,12 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
                       '{ "kind": "weapon", "category": "melee", "effect": { "effectId": "damage", "rank": 3, "strengthBased": true }, "criticalRange": 19 }',
                     fields: {
                       kind: guideEntry("Tipo do perfil operacional.", {
-                        type: '"weapon"|"armor"',
+                        type: '"weapon"|"armor"|"vehicle"',
                         required: true,
-                        allowedValues: ["weapon", "armor"],
+                        allowedValues: ["weapon", "armor", "vehicle"],
                       }),
                       category: guideEntry(
-                        "Categoria de weapon (melee/ranged) ou armor (archaic/modern/shield).",
+                        "Categoria de weapon (melee/ranged) ou armor (archaic/modern/shield). Veículos usam size, não category.",
                         {
                           type: "string",
                           required: true,
@@ -416,6 +417,62 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
                       limitedTo: guideEntry(
                         "Limitação textual explícita do efeito, como balístico.",
                         { type: "string" },
+                      ),
+                      size: guideEntry(
+                        "Categoria de tamanho do veículo; determina as bases de Strength, Defense e Toughness.",
+                        {
+                          type: "string",
+                          allowedValues: [
+                            "medium",
+                            "large",
+                            "huge",
+                            "gargantuan",
+                            "colossal",
+                            "awesome",
+                          ],
+                        },
+                      ),
+                      strength: guideEntry(
+                        "Strength explícita do veículo, nunca abaixo da base de size.",
+                        { type: "integer" },
+                      ),
+                      speed: guideEntry(
+                        "Modos de movimento do veículo; informe ao menos um e não repita mode.",
+                        {
+                          type: "array",
+                          fields: {
+                            mode: guideEntry("Ambiente ou modo de movimento.", {
+                              type: "string",
+                              allowedValues: [
+                                "ground",
+                                "water",
+                                "air",
+                                "space",
+                                "special",
+                              ],
+                            }),
+                            effectId: guideEntry(
+                              "ID textual do efeito de movimento.",
+                              { type: "string", required: true },
+                            ),
+                            rank: guideEntry("Grau do efeito de movimento.", {
+                              type: "integer",
+                              required: true,
+                            }),
+                          },
+                        },
+                      ),
+                      defense: guideEntry(
+                        "Defense explícita do veículo, nunca abaixo da base de size.",
+                        { type: "integer" },
+                      ),
+                      toughness: guideEntry(
+                        "Toughness explícita do veículo, nunca abaixo da base de size.",
+                        { type: "integer" },
+                      ),
+                      features: guideEntry(
+                        "Features opcionais do veículo, como sistema de navegação; use nomes únicos.",
+                        { type: "string[]" },
                       ),
                     },
                   },

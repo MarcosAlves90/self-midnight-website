@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AdvantageInstance } from "../../advantages/domain/types";
 import {
   calculateEquipmentPointBreakdown,
+  getVehicleSizeBaseline,
   getCharacterAssetValidationViolations,
   type CharacterAsset,
 } from "./asset-budget";
@@ -40,6 +41,19 @@ const armorProfile = {
   category: "modern",
   protectionRank: 4,
   limitedTo: "balístico",
+} as const;
+
+const vehicleProfile = {
+  kind: "vehicle",
+  size: "large",
+  strength: 5,
+  speed: [
+    { mode: "ground", effectId: "speed", rank: 6 },
+    { mode: "air", effectId: "flight", rank: 4 },
+  ],
+  defense: 0,
+  toughness: 8,
+  features: ["sistema de navegação"],
 } as const;
 
 function advantages(ranks: number): AdvantageInstance[] {
@@ -117,6 +131,30 @@ describe("character asset budget", () => {
     expect(violations).toEqual([]);
   });
 
+  it("exposes the book's vehicle baselines by size", () => {
+    expect(getVehicleSizeBaseline("medium")).toEqual({
+      strength: 0,
+      toughness: 5,
+      defense: 0,
+    });
+    expect(getVehicleSizeBaseline("awesome")).toEqual({
+      strength: 20,
+      toughness: 15,
+      defense: -12,
+    });
+  });
+
+  it("accepts a reduced vehicle profile with explicit movement modes", () => {
+    const violations = getCharacterAssetValidationViolations(
+      [
+        { ...equipment, profile: vehicleProfile },
+      ] as unknown as CharacterAsset[],
+      new Set(),
+    );
+
+    expect(violations).toEqual([]);
+  });
+
   it("rejects a device profile and malformed weapon/armor profiles", () => {
     const violations = getCharacterAssetValidationViolations(
       [
@@ -169,6 +207,49 @@ describe("character asset budget", () => {
         expect.objectContaining({
           code: "asset.armor-impervious-without-protection",
           path: "assets[2].profile.impervious",
+        }),
+      ]),
+    );
+  });
+
+  it("rejects vehicle values below size bases and duplicate movement modes", () => {
+    const violations = getCharacterAssetValidationViolations(
+      [
+        {
+          ...equipment,
+          profile: {
+            kind: "vehicle",
+            size: "large",
+            strength: 3,
+            speed: [
+              { mode: "ground", effectId: "speed", rank: 6 },
+              { mode: "ground", effectId: "speed", rank: 7 },
+            ],
+            defense: -2,
+            toughness: 6,
+          },
+        },
+      ] as unknown as CharacterAsset[],
+      new Set(),
+    );
+
+    expect(violations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: "asset.vehicle-strength-below-base",
+          path: "assets[0].profile.strength",
+        }),
+        expect.objectContaining({
+          code: "asset.vehicle-speed-invalid",
+          path: "assets[0].profile.speed",
+        }),
+        expect.objectContaining({
+          code: "asset.vehicle-defense-below-base",
+          path: "assets[0].profile.defense",
+        }),
+        expect.objectContaining({
+          code: "asset.vehicle-toughness-below-base",
+          path: "assets[0].profile.toughness",
         }),
       ]),
     );

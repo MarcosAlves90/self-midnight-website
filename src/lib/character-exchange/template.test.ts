@@ -49,6 +49,10 @@ describe("character pack template", () => {
       guide?.fieldReference.characters?.fields?.assets?.fields?.profile?.fields
         ?.effect?.description,
     ).toContain("arma");
+    expect(
+      guide?.fieldReference.characters?.fields?.assets?.fields?.profile?.fields
+        ?.speed?.description,
+    ).toContain("movimento");
     expect(guide?.examples.minimal).toContain("characters");
     expect(guide?.examples.foldered).toContain("folderKey");
     expect(guide?.examples.complete).toContain("advantages");

@@ -69,6 +69,20 @@ const character: CharacterDocument = {
         limitedTo: "balístico",
       },
     },
+    {
+      id: "vehicle-source",
+      name: "Motocicleta",
+      kind: "equipment",
+      pointCost: 4,
+      profile: {
+        kind: "vehicle",
+        size: "medium",
+        strength: 0,
+        speed: [{ mode: "ground", effectId: "speed", rank: 5 }],
+        defense: 0,
+        toughness: 5,
+      },
+    },
   ],
 };
 
@@ -76,13 +90,20 @@ describe("character asset exchange", () => {
   it("exports assets and remaps device power links to portable power ids", () => {
     const pack = exportCharacterPack({ characters: [character], folders: [] });
 
-    expect(pack.characters[0].assets).toEqual([
-      expect.objectContaining({
-        id: "device-source",
-        linkedPowerIds: ["power-1"],
-      }),
-      expect.objectContaining({ id: "equipment-source" }),
-    ]);
+    expect(pack.characters[0].assets).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "device-source",
+          linkedPowerIds: ["power-1"],
+        }),
+        expect.objectContaining({ id: "equipment-source" }),
+        expect.objectContaining({
+          id: "vehicle-source",
+          profile: expect.objectContaining({ kind: "vehicle" }),
+        }),
+      ]),
+    );
+    expect(pack.characters[0].assets).toHaveLength(3);
   });
 
   it("accepts a legacy pack without assets and preserves assets in a round trip", () => {
@@ -154,6 +175,34 @@ describe("character asset exchange", () => {
       expect.arrayContaining([
         expect.objectContaining({
           path: "characters[0].assets[1].profile",
+        }),
+      ]),
+    );
+  });
+
+  it("rejects a vehicle whose values contradict its size at the portable boundary", () => {
+    const pack = exportCharacterPack({ characters: [character], folders: [] });
+    const malformed = structuredClone(pack);
+    malformed.characters[0].assets![2].profile = {
+      kind: "vehicle",
+      size: "large",
+      strength: 3,
+      speed: [],
+      defense: -2,
+      toughness: 6,
+    };
+
+    const parsed = parseCharacterPack(JSON.stringify(malformed));
+
+    expect(parsed).toMatchObject({ ok: false });
+    if (parsed.ok) throw new Error("expected malformed vehicle to be rejected");
+    expect(parsed.errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: "characters[0].assets[2].profile.strength",
+        }),
+        expect.objectContaining({
+          path: "characters[0].assets[2].profile.speed",
         }),
       ]),
     );

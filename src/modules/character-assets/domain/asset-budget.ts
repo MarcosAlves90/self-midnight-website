@@ -2,6 +2,8 @@ import type { AdvantageInstance } from "../../advantages/domain/types";
 import type {
   CharacterAsset,
   CharacterAssetValidationViolation,
+  EquipmentVehicleSize,
+  EquipmentVehicleSizeBaseline,
   EquipmentPointBreakdown,
 } from "./types";
 
@@ -10,6 +12,32 @@ const EQUIPMENT_POINTS_PER_RANK = 5;
 const ASSET_KINDS = ["equipment", "device"] as const;
 const WEAPON_CATEGORIES = ["melee", "ranged"] as const;
 const ARMOR_CATEGORIES = ["archaic", "modern", "shield"] as const;
+const VEHICLE_SIZES = [
+  "medium",
+  "large",
+  "huge",
+  "gargantuan",
+  "colossal",
+  "awesome",
+] as const;
+const VEHICLE_MOVEMENT_MODES = [
+  "ground",
+  "water",
+  "air",
+  "space",
+  "special",
+] as const;
+
+const VEHICLE_SIZE_BASELINES: Readonly<
+  Record<EquipmentVehicleSize, EquipmentVehicleSizeBaseline>
+> = {
+  medium: { strength: 0, toughness: 5, defense: 0 },
+  large: { strength: 4, toughness: 7, defense: -1 },
+  huge: { strength: 8, toughness: 9, defense: -2 },
+  gargantuan: { strength: 12, toughness: 11, defense: -4 },
+  colossal: { strength: 16, toughness: 13, defense: -8 },
+  awesome: { strength: 20, toughness: 15, defense: -12 },
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -27,6 +55,12 @@ function addViolation(
   message: string,
 ): void {
   violations.push({ code, path, severity, message });
+}
+
+export function getVehicleSizeBaseline(
+  size: EquipmentVehicleSize,
+): EquipmentVehicleSizeBaseline {
+  return { ...VEHICLE_SIZE_BASELINES[size] };
 }
 
 function validateProfileDescriptors(
@@ -247,6 +281,170 @@ function validateOperationalProfile(
         "error",
         "limitedTo da armadura deve ser um texto não vazio.",
       );
+    }
+    return;
+  }
+
+  if (profile.kind === "vehicle") {
+    const size = profile.size;
+    const isKnownSize = VEHICLE_SIZES.includes(
+      size as (typeof VEHICLE_SIZES)[number],
+    );
+    const baseline = isKnownSize
+      ? getVehicleSizeBaseline(size as EquipmentVehicleSize)
+      : undefined;
+    if (baseline === undefined) {
+      addViolation(
+        violations,
+        "asset.vehicle-size-invalid",
+        `${path}.size`,
+        "error",
+        "Tamanho do veículo deve ser medium, large, huge, gargantuan, colossal ou awesome.",
+      );
+    }
+
+    if (!Number.isInteger(profile.strength)) {
+      addViolation(
+        violations,
+        "asset.vehicle-strength-invalid",
+        `${path}.strength`,
+        "error",
+        "Strength do veículo deve ser um inteiro.",
+      );
+    } else if (
+      baseline !== undefined &&
+      (profile.strength as number) < baseline.strength
+    ) {
+      addViolation(
+        violations,
+        "asset.vehicle-strength-below-base",
+        `${path}.strength`,
+        "error",
+        "Strength do veículo não pode ficar abaixo da base do tamanho.",
+      );
+    }
+
+    if (!Number.isInteger(profile.defense)) {
+      addViolation(
+        violations,
+        "asset.vehicle-defense-invalid",
+        `${path}.defense`,
+        "error",
+        "Defense do veículo deve ser um inteiro.",
+      );
+    } else if (
+      baseline !== undefined &&
+      (profile.defense as number) < baseline.defense
+    ) {
+      addViolation(
+        violations,
+        "asset.vehicle-defense-below-base",
+        `${path}.defense`,
+        "error",
+        "Defense do veículo não pode ficar abaixo da base do tamanho.",
+      );
+    }
+
+    if (!Number.isInteger(profile.toughness)) {
+      addViolation(
+        violations,
+        "asset.vehicle-toughness-invalid",
+        `${path}.toughness`,
+        "error",
+        "Toughness do veículo deve ser um inteiro.",
+      );
+    } else if (
+      baseline !== undefined &&
+      (profile.toughness as number) < baseline.toughness
+    ) {
+      addViolation(
+        violations,
+        "asset.vehicle-toughness-below-base",
+        `${path}.toughness`,
+        "error",
+        "Toughness do veículo não pode ficar abaixo da base do tamanho.",
+      );
+    }
+
+    if (!Array.isArray(profile.speed) || profile.speed.length === 0) {
+      addViolation(
+        violations,
+        "asset.vehicle-speed-invalid",
+        `${path}.speed`,
+        "error",
+        "Veículo deve declarar ao menos um modo de movimento.",
+      );
+    } else {
+      const modes = new Set<string>();
+      profile.speed.forEach((movement, movementIndex) => {
+        const movementPath = `${path}.speed[${movementIndex}]`;
+        if (!isRecord(movement)) {
+          addViolation(
+            violations,
+            "asset.vehicle-speed-invalid",
+            movementPath,
+            "error",
+            "Modo de movimento deve ser um objeto válido.",
+          );
+          return;
+        }
+        if (
+          !VEHICLE_MOVEMENT_MODES.includes(
+            movement.mode as (typeof VEHICLE_MOVEMENT_MODES)[number],
+          ) ||
+          modes.has(movement.mode as string)
+        ) {
+          addViolation(
+            violations,
+            "asset.vehicle-speed-invalid",
+            `${path}.speed`,
+            "error",
+            "Modos de movimento devem ser conhecidos e não podem se repetir.",
+          );
+        } else {
+          modes.add(movement.mode as string);
+        }
+        if (!isNonEmptyText(movement.effectId)) {
+          addViolation(
+            violations,
+            "asset.vehicle-speed-invalid",
+            `${movementPath}.effectId`,
+            "error",
+            "Efeito de movimento deve ter um ID não vazio.",
+          );
+        }
+        if (!Number.isInteger(movement.rank) || (movement.rank as number) < 0) {
+          addViolation(
+            violations,
+            "asset.vehicle-speed-invalid",
+            `${movementPath}.rank`,
+            "error",
+            "Grau de movimento deve ser um inteiro não negativo.",
+          );
+        }
+      });
+    }
+
+    if (profile.features !== undefined) {
+      if (
+        !Array.isArray(profile.features) ||
+        profile.features.some((feature) => !isNonEmptyText(feature)) ||
+        new Set(
+          profile.features.map((feature) =>
+            typeof feature === "string"
+              ? feature.trim().toLocaleLowerCase()
+              : feature,
+          ),
+        ).size !== profile.features.length
+      ) {
+        addViolation(
+          violations,
+          "asset.vehicle-features-invalid",
+          `${path}.features`,
+          "error",
+          "Features do veículo devem ser textos não vazios e únicos.",
+        );
+      }
     }
     return;
   }
