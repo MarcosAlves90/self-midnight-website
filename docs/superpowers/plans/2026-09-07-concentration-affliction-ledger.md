@@ -20,6 +20,7 @@
   aprovados; lint mantém quatro avisos históricos fora desta fatia.
 - O executor de manutenção não foi alterado para consumir automaticamente o
   ledger.
+- Implementação publicada em `a09f2b3` (`feat: persist concentration affliction tokens`).
 
 ## Gates
 
