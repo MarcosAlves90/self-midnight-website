@@ -17,7 +17,9 @@ describe("character pack template", () => {
     const first = createCharacterPackTemplate();
 
     expect(createCharacterPackTemplate()).toEqual(first);
-    expect(parseCharacterPack(JSON.stringify(first))).toMatchObject({ ok: true });
+    expect(parseCharacterPack(JSON.stringify(first))).toMatchObject({
+      ok: true,
+    });
     expect(first.meta?.description).toContain("Português");
     expect(first.characters[0].identity.name).not.toBe("");
     expect(first.characters[0].identity.heroName).not.toBe("");
@@ -32,18 +34,29 @@ describe("character pack template", () => {
 
     expect(guide?.workflow.length).toBeGreaterThanOrEqual(5);
     expect(guide?.rules.join(" ")).toContain("ID");
-    expect(guide?.fieldReference.identity.fields?.heroName?.description).toContain(
-      "codinome",
-    );
+    expect(
+      guide?.fieldReference.identity.fields?.heroName?.description,
+    ).toContain("codinome");
     expect(guide?.fieldReference.powers.example).toContain("effects");
-    expect(guide?.fieldReference.advantages?.description).toContain("vantagens");
+    expect(guide?.fieldReference.advantages?.description).toContain(
+      "vantagens",
+    );
+    expect(
+      guide?.fieldReference.characters?.fields?.assets?.fields?.profile
+        ?.description,
+    ).toContain("equipment");
+    expect(
+      guide?.fieldReference.characters?.fields?.assets?.fields?.profile?.fields
+        ?.effect?.description,
+    ).toContain("arma");
     expect(guide?.examples.minimal).toContain("characters");
     expect(guide?.examples.foldered).toContain("folderKey");
     expect(guide?.examples.complete).toContain("advantages");
   });
 
   it("ships valid examples for the main authoring scenarios", () => {
-    const examples = createCharacterPackTemplate().meta?.aiGuide?.examples ?? {};
+    const examples =
+      createCharacterPackTemplate().meta?.aiGuide?.examples ?? {};
 
     for (const source of Object.values(examples)) {
       expect(parseCharacterPack(source)).toMatchObject({ ok: true });
@@ -52,11 +65,21 @@ describe("character pack template", () => {
 
   it("embeds the complete deterministic advantage catalog for offline agents", () => {
     const guide = createCharacterPackTemplate().meta?.aiGuide;
-    expect(Object.keys(guide?.advantageCatalog ?? {}).sort()).toEqual(Object.keys(advantageCatalog).sort());
+    expect(Object.keys(guide?.advantageCatalog ?? {}).sort()).toEqual(
+      Object.keys(advantageCatalog).sort(),
+    );
     for (const [id, definition] of Object.entries(advantageCatalog)) {
       const entry = guide?.advantageCatalog[id];
-      expect(entry).toMatchObject({ id, name: definition?.name, category: definition?.category, ranked: definition?.ranked, costPerRank: 1, summary: definition?.summary });
-      if (definition?.maxRanks !== undefined) expect(entry?.maxRanks).toBe(definition.maxRanks);
+      expect(entry).toMatchObject({
+        id,
+        name: definition?.name,
+        category: definition?.category,
+        ranked: definition?.ranked,
+        costPerRank: 1,
+        summary: definition?.summary,
+      });
+      if (definition?.maxRanks !== undefined)
+        expect(entry?.maxRanks).toBe(definition.maxRanks);
     }
   });
 });

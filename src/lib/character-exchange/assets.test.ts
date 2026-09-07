@@ -62,6 +62,12 @@ const character: CharacterDocument = {
       name: "Kit médico",
       kind: "equipment",
       pointCost: 3,
+      profile: {
+        kind: "armor",
+        category: "modern",
+        protectionRank: 4,
+        limitedTo: "balístico",
+      },
     },
   ],
 };
@@ -113,5 +119,43 @@ describe("character asset exchange", () => {
     expect(importedAssets?.[0].linkedPowerIds).toEqual(["power-generated"]);
     expect(importedAssets?.[1].linkedPowerIds).toBeUndefined();
     expect(character.assets).toEqual(sourceAssets);
+  });
+
+  it("preserves a weapon or armor profile in an export/import round trip", () => {
+    const pack = exportCharacterPack({ characters: [character], folders: [] });
+    const parsed = parseCharacterPack(JSON.stringify(pack));
+
+    expect(parsed).toMatchObject({ ok: true });
+    if (!parsed.ok) throw new Error("expected profiled asset pack to parse");
+    expect(parsed.plan.characters[0].data.assets?.[1]).toMatchObject({
+      profile: {
+        kind: "armor",
+        category: "modern",
+        protectionRank: 4,
+        limitedTo: "balístico",
+      },
+    });
+  });
+
+  it("rejects a malformed operational profile at the portable pack boundary", () => {
+    const pack = exportCharacterPack({ characters: [character], folders: [] });
+    const malformed = structuredClone(pack);
+    malformed.characters[0].assets![1].profile = {
+      kind: "armor",
+      category: "shield",
+      impervious: true,
+    };
+
+    const parsed = parseCharacterPack(JSON.stringify(malformed));
+
+    expect(parsed).toMatchObject({ ok: false });
+    if (parsed.ok) throw new Error("expected malformed profile to be rejected");
+    expect(parsed.errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: "characters[0].assets[1].profile",
+        }),
+      ]),
+    );
   });
 });

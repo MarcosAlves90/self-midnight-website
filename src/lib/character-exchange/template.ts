@@ -146,6 +146,12 @@ const powerExample = {
           name: "Kit médico",
           kind: "equipment",
           pointCost: 3,
+          profile: {
+            kind: "armor",
+            category: "modern",
+            protectionRank: 2,
+            limitedTo: "balístico",
+          },
           notes:
             "Este custo é abatido do orçamento de Equipment: ranks da vantagem equipamento × 5.",
         },
@@ -193,6 +199,7 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
     "Não transforme números em strings. attributes, valores de skills, rank, baseCost, costPerRank e defenses devem ser números.",
     "assets é opcional. Cada item precisa de id, name, kind (equipment ou device) e pointCost inteiro não negativo. equipment não pode usar linkedPowerIds; device precisa de linkedPowerIds não vazio e cada ID deve existir em powers.",
     "Para assets do tipo equipment, pointCost é gasto do orçamento de equipamento (ranks da vantagem equipamento × 5). Para device, pointCost documenta o custo do dispositivo e não substitui o custo dos poderes vinculados em powers.",
+    "profile é opcional e só pode aparecer em equipment. Use kind weapon para registrar categoria melee/ranged, effect (effectId, rank, descritores opcionais e strengthBased opcional) e criticalRange de 1 a 20; use kind armor para registrar categoria archaic/modern/shield e Protection ou bônus de defesa ativa. O perfil documenta o item e não executa ataque, defesa, stacking ou PL.",
     "Não acrescente perícias arbitrárias à lista principal: use os IDs oficiais descritos no guia. Perícias personalizadas devem ser especializações com parentId e specialization.",
     "Uma perícia ausente equivale a valor 0 na importação. Ainda assim, inclua as perícias relevantes para tornar o arquivo claro para uma pessoa.",
     "Em modifiers, modifierId deve ser igual a modifier.id. Use appliesTo somente com IDs presentes em effects; omita-o quando o modificador vale para o poder inteiro.",
@@ -339,6 +346,79 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
                 linkedPowerIds: guideEntry(
                   "IDs locais dos poderes concedidos pelo device. É obrigatório e não vazio para device; deve ser omitido para equipment.",
                   { type: "string[]", example: '["power-1"]' },
+                ),
+                profile: guideEntry(
+                  "Perfil operacional opcional de equipment. Não use em device: os poderes vinculados são a fonte de verdade do dispositivo.",
+                  {
+                    type: "object",
+                    example:
+                      '{ "kind": "weapon", "category": "melee", "effect": { "effectId": "damage", "rank": 3, "strengthBased": true }, "criticalRange": 19 }',
+                    fields: {
+                      kind: guideEntry("Tipo do perfil operacional.", {
+                        type: '"weapon"|"armor"',
+                        required: true,
+                        allowedValues: ["weapon", "armor"],
+                      }),
+                      category: guideEntry(
+                        "Categoria de weapon (melee/ranged) ou armor (archaic/modern/shield).",
+                        {
+                          type: "string",
+                          required: true,
+                          allowedValues: [
+                            "melee",
+                            "ranged",
+                            "archaic",
+                            "modern",
+                            "shield",
+                          ],
+                        },
+                      ),
+                      effect: guideEntry(
+                        "Efeito referencial da arma; effectId é textual e rank é inteiro não negativo. Não é um comando de combate.",
+                        {
+                          type: "object",
+                          fields: {
+                            effectId: guideEntry(
+                              "ID textual do efeito, como damage ou affliction.",
+                              { type: "string", required: true },
+                            ),
+                            rank: guideEntry("Grau do efeito da arma.", {
+                              type: "integer",
+                              required: true,
+                            }),
+                            descriptors: guideEntry(
+                              "Descritores do efeito, sem duplicatas.",
+                              { type: "string[]" },
+                            ),
+                            strengthBased: guideEntry(
+                              "Indica explicitamente se o efeito soma Força; não é inferido pela categoria.",
+                              { type: "boolean" },
+                            ),
+                          },
+                        },
+                      ),
+                      criticalRange: guideEntry(
+                        "Menor resultado de d20 que ameaça crítico; use um inteiro entre 1 e 20.",
+                        { type: "integer", required: true, example: "19" },
+                      ),
+                      protectionRank: guideEntry(
+                        "Grau de Protection para armor archaic/modern.",
+                        { type: "integer" },
+                      ),
+                      activeDefenseBonus: guideEntry(
+                        "Bônus de defesas ativas de um shield.",
+                        { type: "integer" },
+                      ),
+                      impervious: guideEntry(
+                        "Marca documental de Impervious; exige protectionRank.",
+                        { type: "boolean" },
+                      ),
+                      limitedTo: guideEntry(
+                        "Limitação textual explícita do efeito, como balístico.",
+                        { type: "string" },
+                      ),
+                    },
+                  },
                 ),
               },
             },

@@ -3,6 +3,7 @@ import { INITIAL_SKILLS } from "@/lib/character/skills";
 import type { Attribute, Skill } from "@/lib/types/character";
 import type { Power } from "@/modules/powers/domain/types";
 import { getAdvantageDefinition } from "@/modules/advantages";
+import { getCharacterAssetOperationalProfileViolations } from "@/modules/character-assets";
 import type {
   CharacterImportFields,
   CharacterImportPlan,
@@ -227,6 +228,9 @@ function validateAssets(
         });
       }
     }
+    getCharacterAssetOperationalProfileViolations(item, itemPath).forEach(
+      (violation) => add(errors, violation.path, violation.message),
+    );
   });
 }
 

@@ -23,6 +23,25 @@ const device: CharacterAsset = {
   linkedPowerIds: ["power-1"],
 };
 
+const weaponProfile = {
+  kind: "weapon",
+  category: "melee",
+  effect: {
+    effectId: "damage",
+    rank: 3,
+    descriptors: ["cortante"],
+    strengthBased: true,
+  },
+  criticalRange: 19,
+} as const;
+
+const armorProfile = {
+  kind: "armor",
+  category: "modern",
+  protectionRank: 4,
+  limitedTo: "balístico",
+} as const;
+
 function advantages(ranks: number): AdvantageInstance[] {
   return [{ id: "equipment-advantage", advantageId: "equipamento", ranks }];
 }
@@ -84,5 +103,74 @@ describe("character asset budget", () => {
         severity: "error",
       }),
     ]);
+  });
+
+  it("accepts explicit weapon and armor profiles without applying combat rules", () => {
+    const violations = getCharacterAssetValidationViolations(
+      [
+        { ...equipment, profile: weaponProfile },
+        { ...equipment, id: "armor-1", name: "Colete", profile: armorProfile },
+      ] as unknown as CharacterAsset[],
+      new Set(),
+    );
+
+    expect(violations).toEqual([]);
+  });
+
+  it("rejects a device profile and malformed weapon/armor profiles", () => {
+    const violations = getCharacterAssetValidationViolations(
+      [
+        { ...device, profile: weaponProfile },
+        {
+          ...equipment,
+          id: "weapon-invalid",
+          profile: {
+            kind: "weapon",
+            category: "unknown",
+            effect: { effectId: "", rank: -1 },
+            criticalRange: 21,
+          },
+        },
+        {
+          ...equipment,
+          id: "armor-invalid",
+          profile: {
+            kind: "armor",
+            category: "shield",
+            impervious: true,
+          },
+        },
+      ] as unknown as CharacterAsset[],
+      new Set(),
+    );
+
+    expect(violations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: "asset.device-operational-profile",
+          path: "assets[0].profile",
+        }),
+        expect.objectContaining({
+          code: "asset.weapon-category-invalid",
+          path: "assets[1].profile.category",
+        }),
+        expect.objectContaining({
+          code: "asset.weapon-effect-invalid",
+          path: "assets[1].profile.effect.effectId",
+        }),
+        expect.objectContaining({
+          code: "asset.weapon-critical-invalid",
+          path: "assets[1].profile.criticalRange",
+        }),
+        expect.objectContaining({
+          code: "asset.armor-capability-missing",
+          path: "assets[2].profile",
+        }),
+        expect.objectContaining({
+          code: "asset.armor-impervious-without-protection",
+          path: "assets[2].profile.impervious",
+        }),
+      ]),
+    );
   });
 });

@@ -8,6 +8,8 @@ import type {
 const EQUIPMENT_ADVANTAGE_ID = "equipamento";
 const EQUIPMENT_POINTS_PER_RANK = 5;
 const ASSET_KINDS = ["equipment", "device"] as const;
+const WEAPON_CATEGORIES = ["melee", "ranged"] as const;
+const ARMOR_CATEGORIES = ["archaic", "modern", "shield"] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -25,6 +27,252 @@ function addViolation(
   message: string,
 ): void {
   violations.push({ code, path, severity, message });
+}
+
+function validateProfileDescriptors(
+  descriptors: unknown,
+  path: string,
+  violations: CharacterAssetValidationViolation[],
+): void {
+  if (
+    !Array.isArray(descriptors) ||
+    descriptors.some((descriptor) => !isNonEmptyText(descriptor)) ||
+    new Set(
+      descriptors.map((descriptor) =>
+        typeof descriptor === "string"
+          ? descriptor.trim().toLocaleLowerCase()
+          : descriptor,
+      ),
+    ).size !== descriptors.length
+  ) {
+    addViolation(
+      violations,
+      "asset.profile-descriptors-invalid",
+      path,
+      "error",
+      "Descritores do perfil devem ser textos não vazios e únicos.",
+    );
+  }
+}
+
+function validateOperationalProfile(
+  profile: unknown,
+  assetKind: unknown,
+  path: string,
+  violations: CharacterAssetValidationViolation[],
+): void {
+  if (assetKind === "device") {
+    addViolation(
+      violations,
+      "asset.device-operational-profile",
+      path,
+      "error",
+      "Dispositivo deve declarar seus efeitos por linkedPowerIds, não por perfil operacional.",
+    );
+    return;
+  }
+
+  if (!isRecord(profile)) {
+    addViolation(
+      violations,
+      "asset.operational-profile-invalid",
+      path,
+      "error",
+      "Perfil operacional deve ser um objeto válido.",
+    );
+    return;
+  }
+
+  if (profile.kind === "weapon") {
+    if (
+      !WEAPON_CATEGORIES.includes(
+        profile.category as (typeof WEAPON_CATEGORIES)[number],
+      )
+    ) {
+      addViolation(
+        violations,
+        "asset.weapon-category-invalid",
+        `${path}.category`,
+        "error",
+        "Categoria de arma deve ser melee ou ranged.",
+      );
+    }
+
+    const effect = profile.effect;
+    if (!isRecord(effect)) {
+      addViolation(
+        violations,
+        "asset.weapon-effect-invalid",
+        `${path}.effect`,
+        "error",
+        "Efeito de arma deve informar effectId e rank.",
+      );
+    } else {
+      if (!isNonEmptyText(effect.effectId)) {
+        addViolation(
+          violations,
+          "asset.weapon-effect-invalid",
+          `${path}.effect.effectId`,
+          "error",
+          "ID do efeito da arma deve ser um texto não vazio.",
+        );
+      }
+      if (!Number.isInteger(effect.rank) || (effect.rank as number) < 0) {
+        addViolation(
+          violations,
+          "asset.weapon-effect-invalid",
+          `${path}.effect.rank`,
+          "error",
+          "Grau do efeito da arma deve ser um inteiro não negativo.",
+        );
+      }
+      if (effect.descriptors !== undefined) {
+        validateProfileDescriptors(
+          effect.descriptors,
+          `${path}.effect.descriptors`,
+          violations,
+        );
+      }
+      if (
+        effect.strengthBased !== undefined &&
+        typeof effect.strengthBased !== "boolean"
+      ) {
+        addViolation(
+          violations,
+          "asset.weapon-effect-invalid",
+          `${path}.effect.strengthBased`,
+          "error",
+          "strengthBased do efeito da arma deve ser booleano.",
+        );
+      }
+    }
+
+    if (
+      !Number.isInteger(profile.criticalRange) ||
+      (profile.criticalRange as number) < 1 ||
+      (profile.criticalRange as number) > 20
+    ) {
+      addViolation(
+        violations,
+        "asset.weapon-critical-invalid",
+        `${path}.criticalRange`,
+        "error",
+        "Crítico da arma deve ser um inteiro entre 1 e 20.",
+      );
+    }
+    return;
+  }
+
+  if (profile.kind === "armor") {
+    const category = profile.category;
+    if (
+      !ARMOR_CATEGORIES.includes(category as (typeof ARMOR_CATEGORIES)[number])
+    ) {
+      addViolation(
+        violations,
+        "asset.armor-category-invalid",
+        `${path}.category`,
+        "error",
+        "Categoria de armadura deve ser archaic, modern ou shield.",
+      );
+    }
+
+    const hasProtection = profile.protectionRank !== undefined;
+    const hasActiveDefense = profile.activeDefenseBonus !== undefined;
+    if (
+      hasProtection &&
+      (!Number.isInteger(profile.protectionRank) ||
+        (profile.protectionRank as number) < 0)
+    ) {
+      addViolation(
+        violations,
+        "asset.armor-protection-invalid",
+        `${path}.protectionRank`,
+        "error",
+        "Protection da armadura deve ser um inteiro não negativo.",
+      );
+    }
+    if (
+      hasActiveDefense &&
+      (!Number.isInteger(profile.activeDefenseBonus) ||
+        (profile.activeDefenseBonus as number) < 0)
+    ) {
+      addViolation(
+        violations,
+        "asset.armor-defense-invalid",
+        `${path}.activeDefenseBonus`,
+        "error",
+        "Bônus de defesa da armadura deve ser um inteiro não negativo.",
+      );
+    }
+    if (
+      (category === "shield" && !hasActiveDefense) ||
+      (category !== "shield" && !hasProtection)
+    ) {
+      addViolation(
+        violations,
+        "asset.armor-capability-missing",
+        path,
+        "error",
+        category === "shield"
+          ? "Escudo deve informar activeDefenseBonus."
+          : "Armadura deve informar protectionRank.",
+      );
+    }
+    if (
+      profile.impervious !== undefined &&
+      typeof profile.impervious !== "boolean"
+    ) {
+      addViolation(
+        violations,
+        "asset.armor-impervious-invalid",
+        `${path}.impervious`,
+        "error",
+        "Impervious da armadura deve ser booleano.",
+      );
+    } else if (profile.impervious === true && !hasProtection) {
+      addViolation(
+        violations,
+        "asset.armor-impervious-without-protection",
+        `${path}.impervious`,
+        "error",
+        "Impervious exige protectionRank.",
+      );
+    }
+    if (profile.limitedTo !== undefined && !isNonEmptyText(profile.limitedTo)) {
+      addViolation(
+        violations,
+        "asset.armor-limited-to-invalid",
+        `${path}.limitedTo`,
+        "error",
+        "limitedTo da armadura deve ser um texto não vazio.",
+      );
+    }
+    return;
+  }
+
+  addViolation(
+    violations,
+    "asset.operational-profile-kind-invalid",
+    `${path}.kind`,
+    "error",
+    "Tipo de perfil operacional deve ser weapon ou armor.",
+  );
+}
+
+export function getCharacterAssetOperationalProfileViolations(
+  asset: unknown,
+  path: string,
+): CharacterAssetValidationViolation[] {
+  if (!isRecord(asset) || asset.profile === undefined) return [];
+  const violations: CharacterAssetValidationViolation[] = [];
+  validateOperationalProfile(
+    asset.profile,
+    asset.kind,
+    `${path}.profile`,
+    violations,
+  );
+  return violations;
 }
 
 function validateAsset(
@@ -175,6 +423,12 @@ function validateAsset(
         }
       });
     }
+  }
+
+  if (asset.profile !== undefined) {
+    violations.push(
+      ...getCharacterAssetOperationalProfileViolations(asset, path),
+    );
   }
 }
 
