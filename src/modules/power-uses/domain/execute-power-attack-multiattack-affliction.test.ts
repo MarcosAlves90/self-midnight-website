@@ -18,6 +18,7 @@ import {
 } from "./execute-power-attack-multiattack-affliction";
 import {
   executeHomingMultiTargetPowerAttackWithAffliction,
+  executeHomingMultiTargetPowerAttackWithAfflictionOutcome,
   type PowerHomingMultiTargetAfflictionRequest,
 } from "./execute-power-attack-homing-multi-target-affliction";
 
@@ -722,6 +723,77 @@ describe("executePowerMultiattackWithAffliction", () => {
       "villain-1",
       "villain-2",
     ]);
+  });
+
+  it("publishes automatic failure for a Homing retry and closes only that target lock", () => {
+    const initial = executePowerMultiattackWithAffliction(
+      createStartedEncounter(),
+      sessionWithAbsentAbilities({ "villain-2": ["PRO"] }),
+      request({
+        power: homingAfflictionPower,
+        targets: [
+          request().targets[0],
+          { ...request().targets[1], targetCharacter },
+        ],
+      }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+    const rollD20 = vi.fn(() => 20);
+
+    const retry = executeHomingMultiTargetPowerAttackWithAfflictionOutcome(
+      advanceToNextHeroTurn(initial.encounter),
+      initial.session,
+      initial.homing as PowerHomingMultiTargetAfflictionRequest,
+      "villain-2",
+      rollD20,
+    );
+
+    expect(retry.kind).toBe("automatic-failure");
+    if (retry.kind === "automatic-failure") {
+      expect(retry.attack.execution.resolution.outcome).toBe("hit");
+      expect(retry.attack.execution.action).toMatchObject({
+        type: "spend-action",
+        actionType: "free",
+      });
+      expect(retry.resistance).toBeNull();
+      expect(retry.application).toBeNull();
+      expect(retry.absentAbilities).toEqual(["PRO"]);
+      expect(retry.consequence).toBe("not-applied");
+      expect(retry.homing).toMatchObject({ attemptsRemaining: 1 });
+      expect(retry.homing?.uses.map(({ use }) => use.use.targetId)).toEqual([
+        "villain-1",
+      ]);
+      expect(retry.session.participants["villain-2"].conditions).toEqual([]);
+    }
+    expect(rollD20).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a miss pending in the outcome-aware Homing queue", () => {
+    const initial = executePowerMultiattackWithAffliction(
+      createStartedEncounter(),
+      sessionForTargets(),
+      request({ power: homingAfflictionPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    const retry = executeHomingMultiTargetPowerAttackWithAfflictionOutcome(
+      advanceToNextHeroTurn(initial.encounter),
+      initial.session,
+      initial.homing as PowerHomingMultiTargetAfflictionRequest,
+      "villain-1",
+      () => 1,
+    );
+
+    expect(retry.kind).toBe("resolved");
+    if (retry.kind === "resolved") {
+      expect(retry.use.attack.attack.execution.resolution.outcome).toBe("miss");
+      expect(retry.use.attack.resistance).toBeNull();
+      expect(retry.use.attack.application).toBeNull();
+      expect(retry.use.homing).toMatchObject({ attemptsRemaining: 1 });
+      expect(retry.use.homing?.uses.map(({ use }) => use.use.targetId)).toEqual(
+        ["villain-1", "villain-2"],
+      );
+    }
   });
 
   it("continues rejecting Concentration before rolling", () => {

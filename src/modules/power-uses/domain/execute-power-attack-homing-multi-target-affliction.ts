@@ -3,6 +3,9 @@ import { countModifierApplications } from "../../powers";
 import type { SessionState } from "../../session-state";
 import {
   executePowerAttackWithAffliction,
+  executePowerAttackWithAfflictionOutcome,
+  type PowerAttackWithAfflictionAutomaticFailureResult,
+  type PowerAttackWithAfflictionOutcomeResult,
   type PowerAttackWithAfflictionRequest,
   type PowerAttackWithAfflictionResult,
 } from "./execute-power-attack-affliction";
@@ -32,6 +35,18 @@ export interface PowerHomingMultiTargetAfflictionResult {
   session: SessionState;
   homing?: PowerHomingMultiTargetAfflictionRequest;
 }
+
+export interface PowerHomingMultiTargetAfflictionAutomaticFailureResult extends Omit<
+  PowerAttackWithAfflictionAutomaticFailureResult,
+  "homing"
+> {
+  target: PowerHomingMultiTargetAfflictionUse;
+  homing?: PowerHomingMultiTargetAfflictionRequest;
+}
+
+export type PowerHomingMultiTargetAfflictionOutcomeResult =
+  | { kind: "resolved"; use: PowerHomingMultiTargetAfflictionResult }
+  | PowerHomingMultiTargetAfflictionAutomaticFailureResult;
 
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
@@ -230,13 +245,14 @@ export function createPowerHomingMultiTargetAfflictionRequest(
   return request;
 }
 
-export function executeHomingMultiTargetPowerAttackWithAffliction(
+function prepareHomingMultiTargetAfflictionRetry(
   encounter: EncounterState,
-  session: SessionState,
   request: PowerHomingMultiTargetAfflictionRequest,
   targetId: string,
-  rollD20?: Parameters<typeof executePowerAttackWithAffliction>[3],
-): PowerHomingMultiTargetAfflictionResult {
+): {
+  target: PowerHomingMultiTargetAfflictionUse;
+  retryRequest: PowerAttackWithAfflictionRequest;
+} {
   validateRequest(request);
   assertNonEmpty(
     targetId,
@@ -261,32 +277,63 @@ export function executeHomingMultiTargetPowerAttackWithAffliction(
     throw new Error("homing retry turn key does not match encounter turn");
   }
 
-  const retryRequest: PowerAttackWithAfflictionRequest = {
-    ...cloneUse(target.use),
-    use: {
-      ...target.use.use,
-      rule: { ...target.use.use.rule, actionType: "free" },
+  return {
+    target,
+    retryRequest: {
+      ...cloneUse(target.use),
+      use: {
+        ...target.use.use,
+        rule: { ...target.use.use.rule, actionType: "free" },
+      },
     },
   };
+}
+
+function createNextHomingMultiTargetAfflictionRequest(
+  encounter: EncounterState,
+  request: PowerHomingMultiTargetAfflictionRequest,
+  target: PowerHomingMultiTargetAfflictionUse,
+  attack: PowerAttackWithAfflictionResult["attack"],
+): PowerHomingMultiTargetAfflictionRequest | undefined {
+  const attemptsRemaining = request.attemptsRemaining - 1;
+  const pendingUses =
+    attack.execution.resolution.outcome === "hit"
+      ? request.uses.filter(
+          (entry) => entry.use.use.targetId !== target.use.use.targetId,
+        )
+      : request.uses;
+
+  return createPowerHomingMultiTargetAfflictionRequest(
+    encounter,
+    pendingUses,
+    attemptsRemaining,
+  );
+}
+
+export function executeHomingMultiTargetPowerAttackWithAffliction(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerHomingMultiTargetAfflictionRequest,
+  targetId: string,
+  rollD20?: Parameters<typeof executePowerAttackWithAffliction>[3],
+): PowerHomingMultiTargetAfflictionResult {
+  const { target, retryRequest } = prepareHomingMultiTargetAfflictionRetry(
+    encounter,
+    request,
+    targetId,
+  );
   const result = executePowerAttackWithAffliction(
     encounter,
     session,
     retryRequest,
     rollD20,
   );
-  const attemptsRemaining = request.attemptsRemaining - 1;
-  const pendingUses =
-    result.attack.execution.resolution.outcome === "hit"
-      ? request.uses.filter((entry) => entry.use.use.targetId !== targetId)
-      : request.uses;
-  const homing =
-    attemptsRemaining === 0 || pendingUses.length === 0
-      ? undefined
-      : {
-          uses: cloneQueue(pendingUses),
-          attemptsRemaining,
-          nextTurnKey: getNextTurnKey(result.encounter, target.use.use.actorId),
-        };
+  const homing = createNextHomingMultiTargetAfflictionRequest(
+    result.encounter,
+    request,
+    target,
+    result.attack,
+  );
   const { homing: _ignored, ...attack } = result;
 
   return {
@@ -295,5 +342,54 @@ export function executeHomingMultiTargetPowerAttackWithAffliction(
     encounter: result.encounter,
     session: result.session,
     ...(homing === undefined ? {} : { homing }),
+  };
+}
+
+export function executeHomingMultiTargetPowerAttackWithAfflictionOutcome(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerHomingMultiTargetAfflictionRequest,
+  targetId: string,
+  rollD20?: Parameters<typeof executePowerAttackWithAfflictionOutcome>[3],
+): PowerHomingMultiTargetAfflictionOutcomeResult {
+  const { target, retryRequest } = prepareHomingMultiTargetAfflictionRetry(
+    encounter,
+    request,
+    targetId,
+  );
+  const result: PowerAttackWithAfflictionOutcomeResult =
+    executePowerAttackWithAfflictionOutcome(
+      encounter,
+      session,
+      retryRequest,
+      rollD20,
+    );
+  const attack = result.kind === "resolved" ? result.use.attack : result.attack;
+  const homing = createNextHomingMultiTargetAfflictionRequest(
+    attack.execution.encounter,
+    request,
+    target,
+    attack,
+  );
+
+  if (result.kind === "automatic-failure") {
+    const { homing: _ignored, ...automaticFailure } = result;
+    return {
+      ...automaticFailure,
+      target,
+      ...(homing === undefined ? {} : { homing }),
+    };
+  }
+
+  const { homing: _ignored, ...resolvedAttack } = result.use;
+  return {
+    kind: "resolved",
+    use: {
+      target,
+      attack: resolvedAttack,
+      encounter: resolvedAttack.encounter,
+      session: resolvedAttack.session,
+      ...(homing === undefined ? {} : { homing }),
+    },
   };
 }

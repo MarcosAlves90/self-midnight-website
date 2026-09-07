@@ -68,6 +68,7 @@ import {
   executePowerMultiattackWithAfflictionOutcome,
   createPowerHomingMultiTargetAfflictionRequest,
   executeHomingMultiTargetPowerAttackWithAffliction,
+  executeHomingMultiTargetPowerAttackWithAfflictionOutcome,
   executePowerNullify,
   executePowerNullifyArea,
   executePowerNullifyConcentrationMaintenance,
@@ -987,6 +988,9 @@ describe("power-uses public API", () => {
       "function",
     );
     expect(executeHomingMultiTargetPowerAttackWithAffliction).toBeTypeOf(
+      "function",
+    );
+    expect(executeHomingMultiTargetPowerAttackWithAfflictionOutcome).toBeTypeOf(
       "function",
     );
   });

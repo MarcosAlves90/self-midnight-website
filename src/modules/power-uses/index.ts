@@ -245,9 +245,12 @@ export type {
 export {
   createPowerHomingMultiTargetAfflictionRequest,
   executeHomingMultiTargetPowerAttackWithAffliction,
+  executeHomingMultiTargetPowerAttackWithAfflictionOutcome,
   validatePowerHomingMultiTargetAfflictionRequest,
 } from "./domain/execute-power-attack-homing-multi-target-affliction";
 export type {
+  PowerHomingMultiTargetAfflictionAutomaticFailureResult,
+  PowerHomingMultiTargetAfflictionOutcomeResult,
   PowerHomingMultiTargetAfflictionRequest,
   PowerHomingMultiTargetAfflictionResult,
   PowerHomingMultiTargetAfflictionUse,
