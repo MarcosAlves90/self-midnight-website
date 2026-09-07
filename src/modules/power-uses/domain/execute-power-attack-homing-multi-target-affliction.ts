@@ -200,6 +200,12 @@ function validateRequest(
   }
 }
 
+export function validatePowerHomingMultiTargetAfflictionRequest(
+  request: PowerHomingMultiTargetAfflictionRequest,
+): void {
+  validateRequest(request);
+}
+
 export function createPowerHomingMultiTargetAfflictionRequest(
   encounter: EncounterState,
   uses: readonly PowerHomingMultiTargetAfflictionUse[],

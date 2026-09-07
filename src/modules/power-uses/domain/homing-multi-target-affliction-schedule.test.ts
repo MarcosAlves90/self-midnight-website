@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+
+import type { Power } from "../../powers";
+import type {
+  PowerHomingMultiTargetAfflictionRequest,
+  PowerHomingMultiTargetAfflictionUse,
+} from "./execute-power-attack-homing-multi-target-affliction";
+import {
+  consumeHomingMultiTargetAfflictionSchedules,
+  createHomingMultiTargetAfflictionSchedule,
+  enqueueHomingMultiTargetAfflictionSchedules,
+  validateHomingMultiTargetAfflictionScheduleState,
+} from "./homing-multi-target-affliction-schedule";
+
+const power: Power = {
+  id: "homing-affliction-power",
+  name: "Laço mental teleguiado",
+  effects: [
+    {
+      id: "aflicao",
+      name: "Aflição",
+      baseCost: 1,
+      description: "Ataque à distância",
+      category: "ataque",
+      action: "padrao",
+      range: "distancia",
+      duration: "instantaneo",
+    },
+  ],
+  rank: 5,
+  descriptors: [],
+  modifiers: [
+    {
+      id: "homing-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no próximo turno",
+      },
+    },
+  ],
+  effectOptions: {
+    aflicao: {
+      aflicaoResistencia: "vontade",
+      aflicaoGrau1: "tonto",
+      aflicaoGrau2: "atordoado",
+      aflicaoGrau3: "incapacitado",
+    },
+  },
+};
+
+function use(targetId: string): PowerHomingMultiTargetAfflictionUse {
+  return {
+    use: {
+      use: {
+        power,
+        actorId: "alice",
+        targetId,
+        rule: { effectId: "aflicao", actionType: "standard" },
+        modifiers: [],
+        targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+      },
+      resistanceModifiers: [],
+      conditionInstanceIdPrefix: `homing-${targetId}`,
+    },
+  };
+}
+
+function request(
+  nextTurnKey = "2:alice",
+): PowerHomingMultiTargetAfflictionRequest {
+  return {
+    uses: [use("bob"), use("cara")],
+    attemptsRemaining: 1,
+    nextTurnKey,
+  };
+}
+
+describe("homing multi-target affliction schedule", () => {
+  it("creates a stable occurrence for the selected target and preserves stages", () => {
+    const schedule = createHomingMultiTargetAfflictionSchedule(
+      request(),
+      "bob",
+    );
+
+    expect(schedule).toMatchObject({
+      id: "homing-multi-target-affliction:homing-affliction-power:aflicao:alice:bob",
+      occurrenceId:
+        "homing-multi-target-affliction:homing-affliction-power:aflicao:alice:bob",
+      targetId: "bob",
+      dueTurnKey: "2:alice",
+      request: request(),
+    });
+    expect(schedule.request.uses[0].use.conditionInstanceIdPrefix).toBe(
+      "homing-bob",
+    );
+  });
+
+  it("replaces an occurrence and consumes only its exact due turn", () => {
+    const first = createHomingMultiTargetAfflictionSchedule(request(), "bob");
+    const replacement = createHomingMultiTargetAfflictionSchedule(
+      { ...request(), attemptsRemaining: 1 },
+      "bob",
+      first.id,
+    );
+    const later = createHomingMultiTargetAfflictionSchedule(
+      request("3:alice"),
+      "cara",
+      "later",
+    );
+    const state = enqueueHomingMultiTargetAfflictionSchedules({ pending: [] }, [
+      first,
+      later,
+    ]);
+
+    const replaced = enqueueHomingMultiTargetAfflictionSchedules(state, [
+      replacement,
+    ]);
+    expect(replaced.pending).toEqual([replacement, later]);
+
+    const consumption = consumeHomingMultiTargetAfflictionSchedules(
+      replaced,
+      "2:alice",
+    );
+    expect(consumption.due).toEqual([replacement]);
+    expect(consumption.state.pending).toEqual([later]);
+  });
+
+  it("rejects a selected target that is not pending or has a divergent due key", () => {
+    expect(() =>
+      createHomingMultiTargetAfflictionSchedule(request(), "dora"),
+    ).toThrow("target must be pending");
+
+    expect(() =>
+      validateHomingMultiTargetAfflictionScheduleState({
+        pending: [
+          {
+            ...createHomingMultiTargetAfflictionSchedule(request(), "bob"),
+            dueTurnKey: "3:alice",
+          },
+        ],
+      }),
+    ).toThrow("due turn key must match request");
+  });
+});

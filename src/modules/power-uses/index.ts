@@ -184,12 +184,25 @@ export type {
 export {
   createPowerHomingMultiTargetAfflictionRequest,
   executeHomingMultiTargetPowerAttackWithAffliction,
+  validatePowerHomingMultiTargetAfflictionRequest,
 } from "./domain/execute-power-attack-homing-multi-target-affliction";
 export type {
   PowerHomingMultiTargetAfflictionRequest,
   PowerHomingMultiTargetAfflictionResult,
   PowerHomingMultiTargetAfflictionUse,
 } from "./domain/execute-power-attack-homing-multi-target-affliction";
+export {
+  consumeHomingMultiTargetAfflictionSchedules,
+  createHomingMultiTargetAfflictionSchedule,
+  enqueueHomingMultiTargetAfflictionSchedules,
+  validateHomingMultiTargetAfflictionSchedule,
+  validateHomingMultiTargetAfflictionScheduleState,
+} from "./domain/homing-multi-target-affliction-schedule";
+export type {
+  HomingMultiTargetAfflictionSchedule,
+  HomingMultiTargetAfflictionScheduleConsumption,
+  HomingMultiTargetAfflictionScheduleState,
+} from "./domain/homing-multi-target-affliction-schedule";
 export { executeSecondaryPowerAttackWithAffliction } from "./domain/execute-secondary-power-attack-affliction";
 export type {
   SecondaryAfflictionRequest,
