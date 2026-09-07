@@ -11,6 +11,10 @@ import {
   type PowerSplitAfflictionRequest,
 } from "./execute-power-attack-split-affliction";
 import {
+  executeHomingSplitAffliction,
+  type PowerHomingSplitAfflictionRequest,
+} from "./execute-power-attack-homing-split-affliction";
+import {
   executePowerAfflictionConcentrationMaintenance,
   type PowerConcentrationAffliction,
 } from "./execute-concentration-power-affliction";
@@ -103,6 +107,40 @@ const power: Power = {
       aflicaoGrau3: "incapacitado",
     },
   },
+};
+
+const homingPower: Power = {
+  ...power,
+  id: "split-homing-affliction-power",
+  name: "Laço dividido teleguiado",
+  effects: [{ ...effect, range: "distancia" }],
+  modifiers: [
+    splitModifier,
+    {
+      id: "homing-1",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no próximo turno.",
+      },
+    } satisfies ModifierInstance,
+    {
+      id: "homing-2",
+      modifierId: "teleguiado",
+      modifier: {
+        id: "teleguiado",
+        name: "Teleguiado",
+        type: "extra",
+        costPerRank: 1,
+        isFlat: true,
+        description: "Tenta novamente no próximo turno.",
+      },
+    } satisfies ModifierInstance,
+  ],
 };
 
 function createStartedEncounter() {
@@ -396,6 +434,108 @@ describe("executePowerSplitWithAffliction", () => {
     expect(
       result.attacks.map((attack) => attack.progressiveAfflictionSchedule),
     ).toEqual([undefined, undefined]);
+  });
+
+  it("publishes a specialized Homing queue with the reduced Split ranks", () => {
+    const result = executePowerSplitWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      request({ power: homingPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    expect(
+      result.attacks.map((entry) => entry.attack.resolution.outcome),
+    ).toEqual(["miss", "miss"]);
+    expect(result.homing).toMatchObject({
+      attemptsRemaining: 2,
+      nextTurnKey: "2:hero-1",
+    });
+    expect(result.homing?.uses.map(({ use }) => use.use.targetId)).toEqual([
+      "villain-1",
+      "villain-2",
+    ]);
+    expect(result.homing?.uses.map(({ effectRank }) => effectRank)).toEqual([
+      2, 3,
+    ]);
+  });
+
+  it("preserves action context in the specialized Homing queue", () => {
+    const result = executePowerSplitWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      request({
+        power: homingPower,
+        actionNature: "mental",
+        checkTrait: "fighting",
+      }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    expect(result.homing?.uses[0].use.use).toMatchObject({
+      actionNature: "mental",
+      checkTrait: "fighting",
+    });
+  });
+
+  it("retries a selected target at its Split rank", () => {
+    const initial = executePowerSplitWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      request({ power: homingPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    const retry = executeHomingSplitAffliction(
+      advanceToNextHeroTurn(initial.encounter),
+      initial.session,
+      initial.homing as PowerHomingSplitAfflictionRequest,
+      "villain-2",
+      vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(10),
+    );
+
+    expect(retry.attack.attack.execution.action).toMatchObject({
+      type: "spend-action",
+      actionType: "free",
+    });
+    expect(retry.attack.resistance?.request.difficulty.value).toBe(13);
+    expect(retry.attack.application?.stage?.condition.conditionId).toBe(
+      "tonto",
+    );
+    expect(retry.homing).toMatchObject({
+      attemptsRemaining: 1,
+      nextTurnKey: "3:hero-1",
+    });
+    expect(retry.homing?.uses.map(({ use }) => use.use.targetId)).toEqual([
+      "villain-1",
+    ]);
+    expect(retry.homing?.uses.map(({ effectRank }) => effectRank)).toEqual([2]);
+  });
+
+  it("keeps a selected target after an ordinary miss and consumes one attempt", () => {
+    const initial = executePowerSplitWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      request({ power: homingPower }),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    const retry = executeHomingSplitAffliction(
+      advanceToNextHeroTurn(initial.encounter),
+      initial.session,
+      initial.homing as PowerHomingSplitAfflictionRequest,
+      "villain-1",
+      () => 1,
+    );
+
+    expect(retry.attack.attack.execution.resolution.outcome).toBe("miss");
+    expect(retry.attack.resistance).toBeNull();
+    expect(retry.attack.application).toBeNull();
+    expect(retry.homing).toMatchObject({ attemptsRemaining: 1 });
+    expect(retry.homing?.uses.map(({ use }) => use.use.targetId)).toEqual([
+      "villain-1",
+      "villain-2",
+    ]);
   });
 
   it.each([

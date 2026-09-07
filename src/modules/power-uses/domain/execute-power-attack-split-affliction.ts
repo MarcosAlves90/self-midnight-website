@@ -24,6 +24,11 @@ import {
   type PowerAttackWithAfflictionRequest,
 } from "./execute-power-attack-affliction";
 import {
+  createPowerHomingSplitAfflictionRequest,
+  type PowerHomingSplitAfflictionRequest,
+  type PowerHomingSplitAfflictionUse,
+} from "./execute-power-attack-homing-split-affliction";
+import {
   createPowerConcentrationAfflictionFromApplication,
   type PowerConcentrationAffliction,
 } from "./execute-concentration-power-affliction";
@@ -36,7 +41,6 @@ import {
 } from "./secondary-effect-schedule";
 
 const GENERIC_CONCENTRATION_MODIFIER_ID = "concentracao";
-const HOMING_MODIFIER_ID = "teleguiado";
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
 export interface PowerSplitAfflictionTarget extends PowerSplitTarget {
@@ -78,6 +82,7 @@ export interface PowerSplitAfflictionResult {
   progressiveAfflictionSchedules: readonly ProgressiveAfflictionSchedule[];
   concentrationAfflictions: readonly PowerConcentrationAffliction[];
   action: ReturnType<typeof executePowerSplitAttack>["action"];
+  homing?: PowerHomingSplitAfflictionRequest;
 }
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -196,11 +201,6 @@ function validateRequest(request: PowerSplitAfflictionRequest): void {
   ) {
     throw new Error("split affliction does not support concentration");
   }
-  if (
-    hasPowerModifier(request.power, request.rule.effectId, HOMING_MODIFIER_ID)
-  ) {
-    throw new Error("split affliction does not support homing composition");
-  }
 }
 
 function toAfflictionRequest(
@@ -216,6 +216,12 @@ function toAfflictionRequest(
       rule: request.rule,
       modifiers: attack.resolution.request.modifiers,
       targetDefense: target.targetDefense,
+      ...(request.actionNature === undefined
+        ? {}
+        : { actionNature: request.actionNature }),
+      ...(request.checkTrait === undefined
+        ? {}
+        : { checkTrait: request.checkTrait }),
     },
     resistanceModifiers: target.resistanceModifiers,
     conditionInstanceIdPrefix: target.conditionInstanceIdPrefix,
@@ -320,12 +326,19 @@ export function executePowerSplitWithAffliction(
   })[] = [];
   const progressiveAfflictionSchedules: ProgressiveAfflictionSchedule[] = [];
   const concentrationAfflictions: PowerConcentrationAffliction[] = [];
+  const homingUses: PowerHomingSplitAfflictionUse[] = [];
   const events: SessionEvent[] = [];
 
   for (const [index, attack] of split.attacks.entries()) {
     const target = request.targets[index];
     const stagePlan = stagePlans[index];
     if (attack.resolution.outcome === "miss") {
+      if (split.homing !== undefined) {
+        homingUses.push({
+          use: toAfflictionRequest(request, target, attack),
+          effectRank: attack.rank,
+        });
+      }
       targetResults.push(createMissResult(attack, stagePlan.stages));
       continue;
     }
@@ -405,6 +418,15 @@ export function executePowerSplitWithAffliction(
     });
   }
 
+  const homing =
+    split.homing === undefined
+      ? undefined
+      : createPowerHomingSplitAfflictionRequest(
+          split.encounter,
+          homingUses,
+          split.homing.attemptsRemaining,
+        );
+
   return {
     request,
     attacks: targetResults,
@@ -416,5 +438,9 @@ export function executePowerSplitWithAffliction(
     progressiveAfflictionSchedules,
     concentrationAfflictions,
     action: split.action,
+    ...(homing === undefined ? {} : { homing }),
   };
 }
+
+export { executeHomingSplitAffliction } from "./execute-power-attack-homing-split-affliction";
+export type { PowerHomingSplitAfflictionResult } from "./execute-power-attack-homing-split-affliction";

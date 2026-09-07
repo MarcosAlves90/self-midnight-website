@@ -51,6 +51,7 @@ export interface PowerAttackWithAfflictionRequest {
   use: PowerAttackUseRequest;
   resistanceModifiers: readonly CheckModifier[];
   conditionInstanceIdPrefix: string;
+  effectRank?: number;
   targetCharacter?: CharacterSavingThrowModifierRequest["character"];
 }
 
@@ -143,6 +144,24 @@ function validateRequest(request: PowerAttackWithAfflictionRequest): void {
     );
   }
   if (
+    !Object.prototype.hasOwnProperty.call(request, "effectRank") &&
+    "effectRank" in request
+  ) {
+    throw new Error(
+      "power attack affliction request fields must be own properties",
+    );
+  }
+  if (
+    request.effectRank !== undefined &&
+    (!Number.isInteger(request.effectRank) ||
+      request.effectRank < 0 ||
+      request.effectRank > request.use.power.rank)
+  ) {
+    throw new Error(
+      "power attack affliction effect rank must be a non-negative rank within power rank",
+    );
+  }
+  if (
     request.targetCharacter !== undefined &&
     (typeof request.targetCharacter !== "object" ||
       request.targetCharacter === null)
@@ -171,6 +190,9 @@ function createSecondaryEffect(
     use: request.use,
     resistanceModifiers: request.resistanceModifiers,
     conditionInstanceIdPrefix: request.conditionInstanceIdPrefix,
+    ...(request.effectRank === undefined
+      ? {}
+      : { effectRank: request.effectRank }),
     ...(request.targetCharacter === undefined
       ? {}
       : { targetCharacter: request.targetCharacter }),
@@ -367,8 +389,14 @@ export function executePowerAttackWithAffliction(
     };
   }
 
+  const attackContext: PowerAfflictionAttackContext = {
+    ...attack,
+    ...(request.effectRank === undefined
+      ? {}
+      : { effectRank: request.effectRank }),
+  };
   const resolution = resolvePowerAfflictionAfterHit({
-    attack,
+    attack: attackContext,
     request,
     save,
     stages,
@@ -377,8 +405,18 @@ export function executePowerAttackWithAffliction(
   });
   const secondaryEffect = createSecondaryEffect(request, save, stages, attack);
   const initialTurnKey = `${attack.execution.encounter.round}:${request.use.actorId}`;
+  const effectiveRequest =
+    request.effectRank === undefined
+      ? request
+      : {
+          ...request,
+          use: {
+            ...request.use,
+            power: { ...request.use.power, rank: request.effectRank },
+          },
+        };
   const progressiveAfflictionSchedule = createProgressiveAfflictionAgenda(
-    request,
+    effectiveRequest,
     initialTurnKey,
     resolution.application,
   );
@@ -388,9 +426,9 @@ export function executePowerAttackWithAffliction(
     {
       actorId: request.use.actorId,
       targetId: request.use.targetId,
-      power: request.use.power,
+      power: effectiveRequest.use.power,
       effectId: request.use.rule.effectId,
-      effectRank: attack.effect.rank,
+      effectRank: request.effectRank ?? attack.effect.rank,
       conditionInstanceIdPrefix: request.conditionInstanceIdPrefix,
       resistanceModifiers: request.resistanceModifiers,
       ...(request.targetCharacter === undefined

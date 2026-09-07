@@ -94,6 +94,15 @@ export type {
   PowerSplitAfflictionTarget,
   PowerSplitAfflictionTargetResult,
 } from "./domain/execute-power-attack-split-affliction";
+export {
+  createPowerHomingSplitAfflictionRequest,
+  executeHomingSplitAffliction,
+} from "./domain/execute-power-attack-homing-split-affliction";
+export type {
+  PowerHomingSplitAfflictionRequest,
+  PowerHomingSplitAfflictionResult,
+  PowerHomingSplitAfflictionUse,
+} from "./domain/execute-power-attack-homing-split-affliction";
 export { executePowerSplitWithDamageResistance } from "./domain/execute-power-attack-split-damage";
 export type {
   PowerSplitDamageRequest,

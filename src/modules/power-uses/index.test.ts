@@ -51,6 +51,8 @@ import {
   executePowerSplitAttack,
   executePowerSplitWithDamageResistance,
   executePowerSplitWithAffliction,
+  createPowerHomingSplitAfflictionRequest,
+  executeHomingSplitAffliction,
   executePowerSplitWithWeaken,
   executePowerMultiattackWithDamageResistance,
   createPowerHomingMultiTargetDamageResistanceRequest,
@@ -150,6 +152,11 @@ describe("power-uses public API", () => {
 
   it("exposes Split Affliction execution", () => {
     expect(executePowerSplitWithAffliction).toBeTypeOf("function");
+  });
+
+  it("exposes Split Homing Affliction composition", () => {
+    expect(createPowerHomingSplitAfflictionRequest).toBeTypeOf("function");
+    expect(executeHomingSplitAffliction).toBeTypeOf("function");
   });
 
   it("exposes Split Weaken execution", () => {
