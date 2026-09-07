@@ -134,6 +134,7 @@ export {
   assertSessionAttackAllowed,
   getSessionAttackRestriction,
 } from "./domain/session-attack-restriction";
+export { getSessionCheckRestriction } from "./domain/session-check-restriction";
 export {
   isAsleepCondition,
   wakeSessionParticipant,
@@ -169,6 +170,7 @@ export type {
   SessionAbilityRankProjection,
 } from "./domain/session-debilitated-ability";
 export type { SessionAttackRestriction } from "./domain/session-attack-restriction";
+export type { SessionCheckRestriction } from "./domain/session-check-restriction";
 export type { SessionMovementRestriction } from "./domain/session-movement-restriction";
 export type {
   SessionAttackModifierRequest,

@@ -12,6 +12,7 @@ import {
   collectSessionConditionModifiers,
   collectTemporaryModifiers,
   createSessionState,
+  getSessionCheckRestriction,
   endSessionScene,
   recoverSessionFatigue,
   recoverSessionState,
@@ -166,6 +167,7 @@ describe("session state public barrel", () => {
     expect(collectSessionConditionModifiers).toBeTypeOf("function");
     expect(collectSessionAttackAbilityModifiers).toBeTypeOf("function");
     expect(collectSessionAttackModifiers).toBeTypeOf("function");
+    expect(getSessionCheckRestriction).toBeTypeOf("function");
   });
 
   it("exposes the Fighting and Perception condition scopes", () => {
