@@ -43,6 +43,40 @@ export interface AttackResolution {
   outcome: "hit" | "miss";
 }
 
+export type TeamAttackMemberRole = "main" | "support";
+
+export interface TeamAttackMemberRequest {
+  attack: AttackRequest;
+  effectRank: number;
+  resistanceId: string;
+  role: TeamAttackMemberRole;
+  requiresAttackCheck?: boolean;
+  advantages?: readonly AdvantageInstance[];
+}
+
+export interface TeamAttackRequest {
+  targetId: string;
+  members: readonly TeamAttackMemberRequest[];
+}
+
+export interface TeamAttackMemberResolution {
+  request: TeamAttackMemberRequest;
+  attack: AttackResolution | null;
+  outcome: "hit" | "miss" | "automatic-hit";
+  degrees: number;
+}
+
+export interface TeamAttackResolution {
+  request: TeamAttackRequest;
+  members: readonly TeamAttackMemberResolution[];
+  outcome: "hit" | "miss";
+  effectRank: number | null;
+  resistanceId: string | null;
+  mainMemberId: string | null;
+  supportingDegrees: number;
+  bonus: 0 | 2 | 5;
+}
+
 export interface AidRequest {
   supporterId: string;
   allyId: string;

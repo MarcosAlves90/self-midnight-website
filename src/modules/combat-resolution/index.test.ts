@@ -6,6 +6,7 @@ import type {
   CharacterSavingThrowRequest,
   DefenselessAttackRequest,
   SavingThrowRequest,
+  TeamAttackRequest,
 } from ".";
 import {
   resolveAid,
@@ -13,6 +14,7 @@ import {
   resolveCharacterSavingThrowOutcome,
   resolveDefenselessAttack,
   resolveSavingThrow,
+  resolveTeamAttack,
 } from ".";
 
 const attack: AttackRequest = {
@@ -65,6 +67,24 @@ const defenselessAttack: DefenselessAttackRequest = {
   mode: "routine",
 };
 
+const teamAttack: TeamAttackRequest = {
+  targetId: "villain-1",
+  members: [
+    {
+      attack: { ...attack, attackerId: "hero-1" },
+      effectRank: 5,
+      resistanceId: "toughness",
+      role: "main",
+    },
+    {
+      attack: { ...attack, attackerId: "hero-2" },
+      effectRank: 4,
+      resistanceId: "toughness",
+      role: "support",
+    },
+  ],
+};
+
 describe("combat-resolution public API", () => {
   it("exports the Aid resolver", () => {
     expect(resolveAid(aid, () => 10).bonus).toBe(2);
@@ -79,6 +99,10 @@ describe("combat-resolution public API", () => {
     expect(resolveDefenselessAttack(defenselessAttack).attack.outcome).toBe(
       "hit",
     );
+  });
+
+  it("exports the Team Attack resolver", () => {
+    expect(resolveTeamAttack(teamAttack, () => 15).bonus).toBe(2);
   });
 
   it("exports the character saving throw outcome adapter", () => {
