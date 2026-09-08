@@ -337,7 +337,7 @@ describe("executePowerAttackWithAffliction", () => {
     );
 
     const result = resolvePowerAfflictionAfterHit({
-      attack,
+      attack: { ...attack, criticalHit: attack.execution.criticalHit },
       request: use,
       session: createSessionState(),
       save: stagePlan.save,
@@ -371,6 +371,18 @@ describe("executePowerAttackWithAffliction", () => {
       }),
     ]);
     expect(result.attack.execution.action.type).toBe("spend-action");
+  });
+
+  it("applies the increased-effect critical option to the Affliction resistance DC", () => {
+    const result = executePowerAttackWithAffliction(
+      createStartedEncounter(),
+      createSessionState(),
+      { ...request(), criticalEffect: "increased-effect" },
+      vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(15),
+    );
+
+    expect(result.attack.execution.criticalHit).toBe(true);
+    expect(result.resistance?.request.difficulty.value).toBe(20);
   });
 
   it("returns a Concentration continuation after a failed initial save", () => {

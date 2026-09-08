@@ -16,7 +16,8 @@ import { hasPowerModifier } from "./power-object-target";
 
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 
-export interface SecondaryAfflictionRequest extends PowerAttackWithAfflictionRequest {
+export interface SecondaryAfflictionRequest
+  extends Omit<PowerAttackWithAfflictionRequest, "criticalEffect"> {
   save: AfflictionResistance;
   stages: readonly AfflictionStage[];
   initialTurnKey: string;
@@ -143,6 +144,7 @@ function toAttackContext(
       ? {}
       : { effectRank: request.effectRank }),
     request: request.use,
+    criticalHit: false,
   };
 }
 

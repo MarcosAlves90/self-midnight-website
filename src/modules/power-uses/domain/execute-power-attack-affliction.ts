@@ -56,6 +56,7 @@ export interface PowerAttackWithAfflictionRequest {
   use: PowerAttackUseRequest;
   resistanceModifiers: readonly CheckModifier[];
   conditionInstanceIdPrefix: string;
+  criticalEffect?: "increased-effect";
   effectRank?: number;
   targetCharacter?: CharacterSavingThrowModifierRequest["character"];
 }
@@ -105,6 +106,7 @@ export interface PowerAfflictionAttackContext {
   effectId: string;
   effect: PowerAttackUseResult["effect"];
   request: PowerAttackUseRequest;
+  criticalHit: boolean;
   effectRank?: number;
 }
 
@@ -175,6 +177,20 @@ function validateRequest(request: PowerAttackWithAfflictionRequest): void {
     request.conditionInstanceIdPrefix,
     "condition instance id prefix must not be empty",
   );
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "criticalEffect") &&
+    "criticalEffect" in request
+  ) {
+    throw new Error(
+      "power attack affliction request fields must be own properties",
+    );
+  }
+  if (
+    request.criticalEffect !== undefined &&
+    request.criticalEffect !== "increased-effect"
+  ) {
+    throw new Error("affliction critical effect is invalid");
+  }
   if (
     !Object.prototype.hasOwnProperty.call(request, "targetCharacter") &&
     "targetCharacter" in request
@@ -354,6 +370,17 @@ function createResistanceModifiers(
   };
 }
 
+function getAfflictionDifficulty(
+  effectRank: number,
+  criticalHit: boolean,
+  criticalEffect: "increased-effect" | undefined,
+) {
+  const difficulty = getPowerSavingThrowDifficulty(effectRank);
+  return criticalHit && criticalEffect === "increased-effect"
+    ? { ...difficulty, value: difficulty.value + 5 }
+    : difficulty;
+}
+
 export function resolvePowerAfflictionAfterHit(
   input: PowerAfflictionAfterHitRequest,
 ): PowerAfflictionResolution {
@@ -374,7 +401,11 @@ export function resolvePowerAfflictionAfterHit(
       effectId: request.use.rule.effectId,
       save: input.save,
       modifiers: resistanceModifiers.modifiers,
-      difficulty: getPowerSavingThrowDifficulty(effectRank),
+      difficulty: getAfflictionDifficulty(
+        effectRank,
+        attack.criticalHit,
+        request.criticalEffect,
+      ),
     },
     input.rollD20,
   );
@@ -415,7 +446,11 @@ export function resolvePowerAfflictionAfterHitOutcome(
       effectId: request.use.rule.effectId,
       save: input.save,
       modifiers: request.resistanceModifiers,
-      difficulty: getPowerSavingThrowDifficulty(effectRank),
+      difficulty: getAfflictionDifficulty(
+        effectRank,
+        attack.criticalHit,
+        request.criticalEffect,
+      ),
     };
     const automaticFailure = getCharacterSavingThrowAutomaticFailureDetails({
       ...preflightSavingThrow,
@@ -483,7 +518,11 @@ export function executePowerAttackWithAffliction(
   }
 
   const attackContext: PowerAfflictionAttackContext = {
-    ...attack,
+    powerId: attack.powerId,
+    effectId: attack.effectId,
+    effect: attack.effect,
+    request: attack.request,
+    criticalHit: attack.execution.criticalHit,
     ...(request.effectRank === undefined
       ? {}
       : { effectRank: request.effectRank }),
@@ -646,6 +685,11 @@ export function executePowerAttackWithAfflictionOutcome(
     savingThrow: {
       ...preflightSavingThrow,
       modifiers: resistanceModifiers.modifiers,
+      difficulty: getAfflictionDifficulty(
+        effectRank,
+        attack.execution.criticalHit,
+        request.criticalEffect,
+      ),
     },
     ...automaticFailure,
     consequence: "not-applied",

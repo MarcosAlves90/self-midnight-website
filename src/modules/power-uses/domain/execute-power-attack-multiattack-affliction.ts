@@ -279,6 +279,7 @@ function toAfflictionRequest(
 
 function toAttackContext(
   request: PowerAttackWithAfflictionRequest,
+  criticalHit: boolean,
 ): PowerAfflictionAttackContext {
   const effect = getPowerEffectProfile(
     request.use.power,
@@ -289,6 +290,7 @@ function toAttackContext(
     effectId: request.use.rule.effectId,
     effect,
     request: request.use,
+    criticalHit,
   };
 }
 
@@ -404,7 +406,7 @@ export function executePowerMultiattackWithAffliction(
 
     const afflictionRequest = toAfflictionRequest(request, target, attack);
     const resolution = resolvePowerAfflictionAfterHit({
-      attack: toAttackContext(afflictionRequest),
+      attack: toAttackContext(afflictionRequest, attack.criticalHit),
       request: afflictionRequest,
       save: stagePlan.save,
       stages: stagePlan.stages,
@@ -533,7 +535,7 @@ export function executePowerMultiattackWithAfflictionOutcome(
     const afflictionRequest = toAfflictionRequest(request, target, attack);
     const resolution: PowerAfflictionAfterHitOutcome =
       resolvePowerAfflictionAfterHitOutcome({
-        attack: toAttackContext(afflictionRequest),
+        attack: toAttackContext(afflictionRequest, attack.criticalHit),
         request: afflictionRequest,
         save: stagePlan.save,
         stages: stagePlan.stages,
