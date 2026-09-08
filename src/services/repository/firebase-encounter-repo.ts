@@ -12,12 +12,15 @@ import { db } from "@/lib/firebase";
 import type { EncounterEvent } from "@/modules/encounter-state";
 import {
   type CreateEncounterInput,
+  type EncounterAfflictionAttackExecution,
+  type EncounterAfflictionAttackOptions,
   type EncounterCharacterOption,
   type EncounterDamageAttackExecution,
   type EncounterDamageAttackOptions,
   type EncounterDocument,
   type EncounterRepository,
   type EncounterUnsubscribe,
+  type ExecuteEncounterAfflictionAttackInput,
   type ExecuteEncounterDamageAttackInput,
 } from "./encounter-repo";
 
@@ -222,4 +225,45 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       summary: body.summary as EncounterDamageAttackExecution["summary"],
     };
   }
+  async listAfflictionAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterAfflictionAttackOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/affliction`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de ataques de Aflição inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.attacks) ||
+      !Array.isArray(options.targets)
+    ) {
+      throw new Error("Resposta de ataques de Aflição inválida");
+    }
+    return options as unknown as EncounterAfflictionAttackOptions;
+  }
+
+  async executeAfflictionAttack(
+    encounterId: string,
+    input: ExecuteEncounterAfflictionAttackInput,
+  ): Promise<EncounterAfflictionAttackExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/affliction`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado do ataque de Aflição inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterAfflictionAttackExecution["summary"],
+    };
+  }
+
 }

@@ -5,7 +5,9 @@ import {
 } from "@/modules/encounter-state";
 import {
   advanceEncounterTurn,
+  executeCharacterAfflictionAttack,
   executeCharacterDamageAttack,
+  listCharacterAfflictionAttackOptions,
   listCharacterDamageAttackOptions,
 } from "@/modules/encounter-session-state";
 import { buildFolderVisibility } from "@/lib/folder-visibility";
@@ -16,12 +18,15 @@ import {
   getEncounterCharacterLabel,
   resolveEncounterParticipantDrafts,
   type CreateEncounterInput,
+  type EncounterAfflictionAttackExecution,
+  type EncounterAfflictionAttackOptions,
   type EncounterCharacterOption,
   type EncounterDamageAttackExecution,
   type EncounterDamageAttackOptions,
   type EncounterDocument,
   type EncounterRepository,
   type EncounterUnsubscribe,
+  type ExecuteEncounterAfflictionAttackInput,
   type ExecuteEncounterDamageAttackInput,
 } from "./encounter-repo";
 
@@ -192,7 +197,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     return !buildFolderVisibility([...folders]).isHidden(character.folderId);
   }
 
-  private getDamageActor(document: EncounterDocument) {
+  private getCombatActor(document: EncounterDocument) {
     if (document.status !== "active") {
       throw new Error("o encontro não está ativo");
     }
@@ -201,7 +206,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
     const actorId = document.state.activeParticipantId;
     if (!actorId || actorId !== this.userId) {
-      throw new Error("somente o participante ativo pode executar ataques de Dano");
+      throw new Error("somente o participante ativo pode executar ações de combate");
     }
     const participant = document.state.participants[actorId];
     if (!participant?.characterId) {
@@ -231,30 +236,38 @@ export class LocalEncounterRepository implements EncounterRepository {
     return character;
   }
 
+
+  private listCombatTargets(
+    current: EncounterDocument,
+    actorId: string,
+  ): Array<{ participantId: string; label: string }> {
+    return current.state.initiativeOrder
+      .filter((participantId) => participantId !== actorId)
+      .map((participantId) => current.state.participants[participantId])
+      .filter(
+        (participant): participant is NonNullable<typeof participant> =>
+          participant !== undefined &&
+          participant.characterId !== undefined &&
+          current.session?.participants[participant.id] !== undefined,
+      )
+      .map((participant) => ({
+        participantId: participant.id,
+        label: participant.label,
+      }));
+  }
+
   async listDamageAttackOptions(
     encounterId: string,
   ): Promise<EncounterDamageAttackOptions> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
-    const { actorId } = this.getDamageActor(current);
+    const { actorId } = this.getCombatActor(current);
     const actorCharacter = await this.loadEncounterCharacter(current, actorId);
 
     return {
       actorId,
       attacks: listCharacterDamageAttackOptions(actorCharacter),
-      targets: current.state.initiativeOrder
-        .filter((participantId) => participantId !== actorId)
-        .map((participantId) => current.state.participants[participantId])
-        .filter(
-          (participant): participant is NonNullable<typeof participant> =>
-            participant !== undefined &&
-            participant.characterId !== undefined &&
-            current.session?.participants[participant.id] !== undefined,
-        )
-        .map((participant) => ({
-          participantId: participant.id,
-          label: participant.label,
-        })),
+      targets: this.listCombatTargets(current, actorId),
     };
   }
 
@@ -264,7 +277,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterDamageAttackExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
-    const { actorId, session } = this.getDamageActor(current);
+    const { actorId, session } = this.getCombatActor(current);
     const targetId = input.targetId.trim();
     if (!targetId || targetId === actorId) {
       throw new Error("o alvo do ataque é inválido");
@@ -282,6 +295,64 @@ export class LocalEncounterRepository implements EncounterRepository {
         targetId,
         powerId: input.powerId,
         effectId: input.effectId,
+        actorCharacter,
+        targetCharacter,
+      },
+    );
+
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(result.summary) };
+  }
+
+  async listAfflictionAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterAfflictionAttackOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId } = this.getCombatActor(current);
+    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+
+    return {
+      actorId,
+      attacks: listCharacterAfflictionAttackOptions(actorCharacter),
+      targets: this.listCombatTargets(current, actorId),
+    };
+  }
+
+  async executeAfflictionAttack(
+    encounterId: string,
+    input: ExecuteEncounterAfflictionAttackInput,
+  ): Promise<EncounterAfflictionAttackExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+    const targetId = input.targetId.trim();
+    if (!targetId || targetId === actorId) {
+      throw new Error("o alvo da Aflição é inválido");
+    }
+
+    const [actorCharacter, targetCharacter] = await Promise.all([
+      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, targetId),
+    ]);
+    const result = executeCharacterAfflictionAttack(
+      current.state,
+      session,
+      {
+        actorId,
+        targetId,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:affliction:${actorId}:${targetId}`,
         actorCharacter,
         targetCharacter,
       },

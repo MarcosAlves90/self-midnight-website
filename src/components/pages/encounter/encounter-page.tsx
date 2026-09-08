@@ -7,11 +7,15 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useAdmin } from "@/contexts/AdminContext";
 import { isLocalMode } from "@/lib/runtime-mode";
 import type { EncounterEvent } from "@/modules/encounter-state";
-import type { EncounterDamageAttackSummary } from "@/modules/encounter-session-state";
+import type {
+  EncounterAfflictionAttackSummary,
+  EncounterDamageAttackSummary,
+} from "@/modules/encounter-session-state";
 import { LazyEncounterRepository } from "@/services/repository/lazy-encounter-repo";
 import type {
   CreateEncounterInput,
   EncounterDocument,
+  ExecuteEncounterAfflictionAttackInput,
   ExecuteEncounterDamageAttackInput,
 } from "@/services/repository/encounter-repo";
 import { Card, CardContent } from "@/components/ui/card";
@@ -202,6 +206,48 @@ export function EncounterPage() {
     [activeEncounter, repository],
   );
 
+  const loadAfflictionAttackOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error("Encontro indisponível para executar Aflição.");
+    }
+    return repository.listAfflictionAttackOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeAfflictionAttack = useCallback(
+    async (
+      input: ExecuteEncounterAfflictionAttackInput,
+    ): Promise<EncounterAfflictionAttackSummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error("Encontro indisponível para executar Aflição.");
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeAfflictionAttack(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar a Aflição.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+
   if (isLoading) return <EncounterSkeleton />;
 
   if (!user) return <EncounterSkeleton />;
@@ -245,6 +291,8 @@ export function EncounterPage() {
       onApplyEvent={applyEvent}
       onLoadDamageAttackOptions={loadDamageAttackOptions}
       onExecuteDamageAttack={executeDamageAttack}
+      onLoadAfflictionAttackOptions={loadAfflictionAttackOptions}
+      onExecuteAfflictionAttack={executeAfflictionAttack}
       onConfigureAnother={isAdmin ? () => setIsConfiguring(true) : undefined}
     />
   );

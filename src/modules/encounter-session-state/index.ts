@@ -1,4 +1,15 @@
 export {
+  executeCharacterAfflictionAttack,
+  listCharacterAfflictionAttackOptions,
+} from "./application/execute-character-affliction-attack";
+export type {
+  EncounterAfflictionAttackOption,
+  EncounterAfflictionAttackRange,
+  EncounterAfflictionAttackSummary,
+  ExecuteCharacterAfflictionAttackRequest,
+  ExecuteCharacterAfflictionAttackResult,
+} from "./application/execute-character-affliction-attack";
+export {
   executeCharacterDamageAttack,
   getDamageResistancePenalty,
   listCharacterDamageAttackOptions,

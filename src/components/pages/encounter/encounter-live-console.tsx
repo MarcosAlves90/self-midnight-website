@@ -1,14 +1,20 @@
 "use client";
 
 import type { EncounterEvent } from "@/modules/encounter-state";
-import type { EncounterDamageAttackSummary } from "@/modules/encounter-session-state";
 import type {
+  EncounterAfflictionAttackSummary,
+  EncounterDamageAttackSummary,
+} from "@/modules/encounter-session-state";
+import type {
+  EncounterAfflictionAttackOptions,
   EncounterDamageAttackOptions,
   EncounterDocument,
+  ExecuteEncounterAfflictionAttackInput,
   ExecuteEncounterDamageAttackInput,
 } from "@/services/repository/encounter-repo";
 import { EncounterTurnView, type SpendableAction } from "./encounter-console";
 import { EncounterDamageAction } from "./encounter-damage-action";
+import { EncounterAfflictionAction } from "./encounter-affliction-action";
 
 export interface EncounterLiveConsoleProps {
   currentUserId: string;
@@ -21,6 +27,10 @@ export interface EncounterLiveConsoleProps {
   onExecuteDamageAttack: (
     input: ExecuteEncounterDamageAttackInput,
   ) => Promise<EncounterDamageAttackSummary>;
+  onLoadAfflictionAttackOptions: () => Promise<EncounterAfflictionAttackOptions>;
+  onExecuteAfflictionAttack: (
+    input: ExecuteEncounterAfflictionAttackInput,
+  ) => Promise<EncounterAfflictionAttackSummary>;
   onConfigureAnother?: () => void;
 }
 
@@ -33,6 +43,8 @@ export function EncounterLiveConsole({
   onApplyEvent,
   onLoadDamageAttackOptions,
   onExecuteDamageAttack,
+  onLoadAfflictionAttackOptions,
+  onExecuteAfflictionAttack,
   onConfigureAnother,
 }: EncounterLiveConsoleProps) {
   const apply = (event: EncounterEvent) => {
@@ -91,6 +103,13 @@ export function EncounterLiveConsole({
         isExecuting={isApplying}
         onLoadOptions={onLoadDamageAttackOptions}
         onExecute={onExecuteDamageAttack}
+      />
+      <EncounterAfflictionAction
+        encounter={encounter}
+        currentUserId={currentUserId}
+        isExecuting={isApplying}
+        onLoadOptions={onLoadAfflictionAttackOptions}
+        onExecute={onExecuteAfflictionAttack}
       />
     </div>
   );

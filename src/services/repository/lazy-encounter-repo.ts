@@ -2,12 +2,15 @@ import { isLocalMode } from "@/lib/runtime-mode";
 import type { EncounterEvent } from "@/modules/encounter-state";
 import {
   type CreateEncounterInput,
+  type EncounterAfflictionAttackExecution,
+  type EncounterAfflictionAttackOptions,
   type EncounterCharacterOption,
   type EncounterDamageAttackExecution,
   type EncounterDamageAttackOptions,
   type EncounterDocument,
   type EncounterRepository,
   type EncounterUnsubscribe,
+  type ExecuteEncounterAfflictionAttackInput,
   type ExecuteEncounterDamageAttackInput,
 } from "./encounter-repo";
 import { LocalEncounterRepository } from "./local-encounter-repo";
@@ -93,4 +96,20 @@ export class LazyEncounterRepository implements EncounterRepository {
   ): Promise<EncounterDamageAttackExecution> {
     return (await this.getRepository()).executeDamageAttack(encounterId, input);
   }
+  async listAfflictionAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterAfflictionAttackOptions> {
+    return (await this.getRepository()).listAfflictionAttackOptions(encounterId);
+  }
+
+  async executeAfflictionAttack(
+    encounterId: string,
+    input: ExecuteEncounterAfflictionAttackInput,
+  ): Promise<EncounterAfflictionAttackExecution> {
+    return (await this.getRepository()).executeAfflictionAttack(
+      encounterId,
+      input,
+    );
+  }
+
 }

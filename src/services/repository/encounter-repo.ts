@@ -3,6 +3,8 @@ import { projectCharacterDefenses } from "@/modules/character-defense";
 import {
   createCharacterEncounterSessionRegistration,
   createEncounterSession,
+  type EncounterAfflictionAttackOption,
+  type EncounterAfflictionAttackSummary,
   type EncounterDamageAttackOption,
   type EncounterDamageAttackSummary,
   type EncounterSessionRegistration,
@@ -107,6 +109,28 @@ export interface EncounterDamageAttackExecution {
   summary: EncounterDamageAttackSummary;
 }
 
+export interface EncounterAfflictionTargetOption {
+  participantId: string;
+  label: string;
+}
+
+export interface EncounterAfflictionAttackOptions {
+  actorId: string;
+  attacks: readonly EncounterAfflictionAttackOption[];
+  targets: readonly EncounterAfflictionTargetOption[];
+}
+
+export interface ExecuteEncounterAfflictionAttackInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+}
+
+export interface EncounterAfflictionAttackExecution {
+  encounter: EncounterDocument;
+  summary: EncounterAfflictionAttackSummary;
+}
+
 export type EncounterUnsubscribe = () => void;
 
 export interface EncounterRepository {
@@ -127,6 +151,13 @@ export interface EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterDamageAttackInput,
   ): Promise<EncounterDamageAttackExecution>;
+  listAfflictionAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterAfflictionAttackOptions>;
+  executeAfflictionAttack(
+    encounterId: string,
+    input: ExecuteEncounterAfflictionAttackInput,
+  ): Promise<EncounterAfflictionAttackExecution>;
 }
 
 function assertNonEmptyString(value: unknown, message: string): string {
