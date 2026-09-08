@@ -4,11 +4,25 @@ import {
   type EncounterEvent,
 } from "@/modules/encounter-state";
 import {
+  advanceEncounterTurn,
+  executeCharacterDamageAttack,
+  listCharacterDamageAttackOptions,
+} from "@/modules/encounter-session-state";
+import { buildFolderVisibility } from "@/lib/folder-visibility";
+import type { CharacterDocument, Folder } from "@/lib/types/character";
+import { LocalCharacterRepository } from "./local-character-repo";
+import {
   createEncounterDocument,
+  getEncounterCharacterLabel,
+  resolveEncounterParticipantDrafts,
   type CreateEncounterInput,
+  type EncounterCharacterOption,
+  type EncounterDamageAttackExecution,
+  type EncounterDamageAttackOptions,
   type EncounterDocument,
   type EncounterRepository,
   type EncounterUnsubscribe,
+  type ExecuteEncounterDamageAttackInput,
 } from "./encounter-repo";
 
 const STORAGE_KEY = "midnight-local-encounters";
@@ -129,11 +143,188 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("somente um administrador pode criar um encontro");
     }
 
-    const document = createEncounterDocument(input, createId(), this.userId);
+    const characterRepositories = new Map<string, LocalCharacterRepository>();
+    const folderCache = new Map<string, Promise<Folder[]>>();
+    const repositoryFor = (userId: string) => {
+      const existing = characterRepositories.get(userId);
+      if (existing) return existing;
+      const repository = new LocalCharacterRepository(userId);
+      characterRepositories.set(userId, repository);
+      return repository;
+    };
+    const foldersFor = (userId: string) => {
+      const existing = folderCache.get(userId);
+      if (existing) return existing;
+      const pending = repositoryFor(userId).listFolders();
+      folderCache.set(userId, pending);
+      return pending;
+    };
+    const participants = await resolveEncounterParticipantDrafts(
+      input.participants,
+      async (userId, characterId) => {
+        const character = await repositoryFor(userId).getCharacter(characterId);
+        if (!character || character.userId !== userId) return null;
+        const folders = await foldersFor(userId);
+        return this.canUseCharacter(userId, character, folders)
+          ? character
+          : null;
+      },
+    );
+
+    const document = createEncounterDocument(
+      { title: input.title, participants },
+      createId(),
+      this.userId,
+    );
     encountersById.set(document.id, document);
     persist();
     emit();
     return clone(document);
+  }
+
+  private canUseCharacter(
+    ownerId: string,
+    character: CharacterDocument,
+    folders: readonly Folder[],
+  ): boolean {
+    if (ownerId === this.userId) return true;
+    if (character.adminHidden) return false;
+    return !buildFolderVisibility([...folders]).isHidden(character.folderId);
+  }
+
+  private getDamageActor(document: EncounterDocument) {
+    if (document.status !== "active") {
+      throw new Error("o encontro não está ativo");
+    }
+    if (document.session === undefined) {
+      throw new Error("o encontro ainda não possui estado de combate");
+    }
+    const actorId = document.state.activeParticipantId;
+    if (!actorId || actorId !== this.userId) {
+      throw new Error("somente o participante ativo pode executar ataques de Dano");
+    }
+    const participant = document.state.participants[actorId];
+    if (!participant?.characterId) {
+      throw new Error("o participante ativo não possui uma ficha vinculada");
+    }
+    return { actorId, participant, session: document.session };
+  }
+
+  private async loadEncounterCharacter(
+    document: EncounterDocument,
+    participantId: string,
+  ): Promise<CharacterDocument> {
+    const participant = document.state.participants[participantId];
+    if (!participant?.characterId) {
+      throw new Error("o alvo não possui uma ficha vinculada");
+    }
+    const character = await new LocalCharacterRepository(participantId).getCharacter(
+      participant.characterId,
+    );
+    if (
+      !character ||
+      character.id !== participant.characterId ||
+      character.userId !== participantId
+    ) {
+      throw new Error("a ficha vinculada ao encontro não pôde ser carregada");
+    }
+    return character;
+  }
+
+  async listDamageAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterDamageAttackOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId } = this.getDamageActor(current);
+    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+
+    return {
+      actorId,
+      attacks: listCharacterDamageAttackOptions(actorCharacter),
+      targets: current.state.initiativeOrder
+        .filter((participantId) => participantId !== actorId)
+        .map((participantId) => current.state.participants[participantId])
+        .filter(
+          (participant): participant is NonNullable<typeof participant> =>
+            participant !== undefined &&
+            participant.characterId !== undefined &&
+            current.session?.participants[participant.id] !== undefined,
+        )
+        .map((participant) => ({
+          participantId: participant.id,
+          label: participant.label,
+        })),
+    };
+  }
+
+  async executeDamageAttack(
+    encounterId: string,
+    input: ExecuteEncounterDamageAttackInput,
+  ): Promise<EncounterDamageAttackExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getDamageActor(current);
+    const targetId = input.targetId.trim();
+    if (!targetId || targetId === actorId) {
+      throw new Error("o alvo do ataque é inválido");
+    }
+
+    const [actorCharacter, targetCharacter] = await Promise.all([
+      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, targetId),
+    ]);
+    const result = executeCharacterDamageAttack(
+      current.state,
+      session,
+      {
+        actorId,
+        targetId,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        actorCharacter,
+        targetCharacter,
+      },
+    );
+
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(result.summary) };
+  }
+
+  async listAvailableCharacters(
+    userId: string,
+  ): Promise<EncounterCharacterOption[]> {
+    if (!this.isAdministrator) {
+      throw new Error("somente um administrador pode consultar fichas do encontro");
+    }
+    if (!userId.trim()) {
+      throw new Error("usuário do participante é obrigatório");
+    }
+
+    const repository = new LocalCharacterRepository(userId);
+    const [characters, folders] = await Promise.all([
+      repository.listCharacters(),
+      repository.listFolders(),
+    ]);
+    return characters
+      .filter((character) =>
+        this.canUseCharacter(userId, character, folders),
+      )
+      .map((character) => ({
+        id: character.id,
+        userId,
+        label: getEncounterCharacterLabel(character),
+      }))
+      .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
   }
 
   onAvailableEncounters(
@@ -168,10 +359,16 @@ export class LocalEncounterRepository implements EncounterRepository {
       event,
     });
 
-    const nextState = applyEncounterEvent(current.state, event).state;
+    const advanced =
+      event.type === "advance-turn" && current.session !== undefined
+        ? advanceEncounterTurn(current.state, current.session)
+        : undefined;
+    const nextState =
+      advanced?.encounter ?? applyEncounterEvent(current.state, event).state;
     const updated: EncounterDocument = {
       ...current,
       state: nextState,
+      ...(advanced === undefined ? {} : { session: advanced.session }),
       version: current.version + 1,
       updatedAt: new Date(),
     };

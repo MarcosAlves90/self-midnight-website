@@ -49,8 +49,24 @@ export function parseCreateEncounterInput(body: unknown): {
 
   const participants = body.participants.map((value) => {
     if (!isRecord(value)) throw new Error("participante inválido");
+    const userId = requiredString(value.userId, "usuário do participante");
+
+    if (value.characterId !== undefined) {
+      const characterId = requiredString(value.characterId, "ficha do participante");
+      if (
+        value.initiative !== undefined ||
+        value.tiebreaker !== undefined ||
+        value.label !== undefined
+      ) {
+        throw new Error(
+          "participante com ficha não pode definir nome, iniciativa ou desempate",
+        );
+      }
+      return { userId, characterId } satisfies EncounterParticipantDraft;
+    }
+
     const participant: EncounterParticipantDraft = {
-      userId: requiredString(value.userId, "usuário do participante"),
+      userId,
       label: requiredString(value.label, "nome do participante"),
       initiative: integer(value.initiative, "iniciativa"),
     };

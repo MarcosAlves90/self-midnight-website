@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import type { UserProfile } from "@/services/user-service";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdmin } from "@/contexts/AdminContext";
 import { isLocalMode } from "@/lib/runtime-mode";
 import type { EncounterEvent } from "@/modules/encounter-state";
+import type { EncounterDamageAttackSummary } from "@/modules/encounter-session-state";
 import { LazyEncounterRepository } from "@/services/repository/lazy-encounter-repo";
 import type {
   CreateEncounterInput,
   EncounterDocument,
+  ExecuteEncounterDamageAttackInput,
 } from "@/services/repository/encounter-repo";
 import { Card, CardContent } from "@/components/ui/card";
 import { EncounterConsole } from "./encounter-console";
@@ -132,6 +134,13 @@ export function EncounterPage() {
     }
   };
 
+  const loadEncounterCharacters = async (participantUserId: string) => {
+    if (!repository) {
+      throw new Error("Repositório de encontros indisponível.");
+    }
+    return repository.listAvailableCharacters(participantUserId);
+  };
+
   const applyEvent = async (event: EncounterEvent) => {
     if (!repository || !activeEncounter) return;
     setIsApplying(true);
@@ -151,6 +160,47 @@ export function EncounterPage() {
       setIsApplying(false);
     }
   };
+
+  const loadDamageAttackOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error("Encontro indisponível para executar Dano.");
+    }
+    return repository.listDamageAttackOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeDamageAttack = useCallback(
+    async (
+      input: ExecuteEncounterDamageAttackInput,
+    ): Promise<EncounterDamageAttackSummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error("Encontro indisponível para executar Dano.");
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeDamageAttack(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar o ataque de Dano.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
 
   if (isLoading) return <EncounterSkeleton />;
 
@@ -178,6 +228,7 @@ export function EncounterPage() {
         error={error}
         isCreating={isCreating}
         onCreate={createEncounter}
+        onLoadCharacters={loadEncounterCharacters}
       />
     );
   }
@@ -192,6 +243,8 @@ export function EncounterPage() {
       isAdministrator={isAdmin}
       isApplying={isApplying}
       onApplyEvent={applyEvent}
+      onLoadDamageAttackOptions={loadDamageAttackOptions}
+      onExecuteDamageAttack={executeDamageAttack}
       onConfigureAnother={isAdmin ? () => setIsConfiguring(true) : undefined}
     />
   );

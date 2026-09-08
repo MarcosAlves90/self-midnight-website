@@ -1,4 +1,19 @@
 export {
+  calculateInitiativeModifier,
+  compareInitiativeParticipants,
+  resolveInitiativeCheck,
+  resolveInitiativeTies,
+  validateInitiativeTieBreak,
+} from "./domain/initiative";
+export type {
+  InitiativeModifierInput,
+  InitiativeOrderedParticipant,
+  InitiativeProfile,
+  InitiativeResolvedParticipant,
+  InitiativeRoller,
+  InitiativeTieBreak,
+} from "./domain/initiative";
+export {
   assertEncounterReactionTriggerRecorded,
   assertEncounterTeamAttackAllowed,
   applyEncounterEvent,

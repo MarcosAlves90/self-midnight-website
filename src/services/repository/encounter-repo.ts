@@ -1,17 +1,69 @@
+import type { CharacterDocument } from "@/lib/types/character";
+import { projectCharacterDefenses } from "@/modules/character-defense";
+import {
+  createCharacterEncounterSessionRegistration,
+  createEncounterSession,
+  type EncounterDamageAttackOption,
+  type EncounterDamageAttackSummary,
+  type EncounterSessionRegistration,
+} from "@/modules/encounter-session-state";
+import type { SessionState } from "@/modules/session-state";
 import {
   applyEncounterEvent,
   assertEncounterCreationAuthorized,
+  resolveInitiativeCheck,
+  resolveInitiativeTies,
   type EncounterEvent,
   type EncounterState,
+  type InitiativeRoller,
   createEncounterState,
 } from "@/modules/encounter-state";
 
-export interface EncounterParticipantDraft {
+export interface LegacyEncounterParticipantDraft {
   userId: string;
   label: string;
   initiative: number;
   tiebreaker?: number;
+  characterId?: never;
 }
+
+export interface CharacterEncounterParticipantDraft {
+  userId: string;
+  characterId: string;
+  label?: never;
+  initiative?: never;
+  tiebreaker?: never;
+}
+
+export type EncounterParticipantDraft =
+  | LegacyEncounterParticipantDraft
+  | CharacterEncounterParticipantDraft;
+
+export interface ResolvedEncounterParticipant {
+  userId: string;
+  label: string;
+  initiative: number;
+  characterId?: string;
+  sessionRegistration?: EncounterSessionRegistration;
+  initiativeTieBreak?: {
+    dodge: number;
+    agility: number;
+    awareness: number;
+    rolls: readonly number[];
+  };
+  tiebreaker?: number;
+}
+
+export interface EncounterCharacterOption {
+  id: string;
+  userId: string;
+  label: string;
+}
+
+export type EncounterCharacterResolver = (
+  userId: string,
+  characterId: string,
+) => Promise<CharacterDocument | null>;
 
 export type EncounterStatus = "active" | "ended";
 
@@ -21,6 +73,7 @@ export interface EncounterDocument {
   title: string;
   participantUserIds: readonly string[];
   state: EncounterState;
+  session?: SessionState;
   status: EncounterStatus;
   version: number;
   createdAt: Date;
@@ -32,10 +85,33 @@ export interface CreateEncounterInput {
   participants: readonly EncounterParticipantDraft[];
 }
 
+export interface EncounterDamageTargetOption {
+  participantId: string;
+  label: string;
+}
+
+export interface EncounterDamageAttackOptions {
+  actorId: string;
+  attacks: readonly EncounterDamageAttackOption[];
+  targets: readonly EncounterDamageTargetOption[];
+}
+
+export interface ExecuteEncounterDamageAttackInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+}
+
+export interface EncounterDamageAttackExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageAttackSummary;
+}
+
 export type EncounterUnsubscribe = () => void;
 
 export interface EncounterRepository {
   createEncounter(input: CreateEncounterInput): Promise<EncounterDocument>;
+  listAvailableCharacters(userId: string): Promise<EncounterCharacterOption[]>;
   onAvailableEncounters(
     callback: (encounters: EncounterDocument[]) => void,
     onError?: (error: Error) => void,
@@ -44,11 +120,221 @@ export interface EncounterRepository {
     encounterId: string,
     event: EncounterEvent,
   ): Promise<EncounterDocument>;
+  listDamageAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterDamageAttackOptions>;
+  executeDamageAttack(
+    encounterId: string,
+    input: ExecuteEncounterDamageAttackInput,
+  ): Promise<EncounterDamageAttackExecution>;
+}
+
+function assertNonEmptyString(value: unknown, message: string): string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+  return value.trim();
+}
+
+function assertFiniteInteger(value: unknown, message: string): number {
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    !Number.isInteger(value)
+  ) {
+    throw new Error(message);
+  }
+  return value;
+}
+
+export function isCharacterEncounterParticipantDraft(
+  participant: EncounterParticipantDraft,
+): participant is CharacterEncounterParticipantDraft {
+  return "characterId" in participant && participant.characterId !== undefined;
+}
+
+export function getEncounterCharacterLabel(character: CharacterDocument): string {
+  const heroName = character.identity.heroName.trim();
+  if (heroName) return heroName;
+  const name = character.identity.name.trim();
+  if (name) return name;
+  return "Personagem";
+}
+
+function getCharacterAttributeValue(
+  character: CharacterDocument,
+  attributeId: "AGI" | "PRO",
+): number {
+  const attribute = character.attributes.find(
+    (candidate) => candidate.id === attributeId,
+  );
+  if (!attribute) {
+    throw new Error(`a ficha não possui o atributo ${attributeId}`);
+  }
+  return assertFiniteInteger(
+    attribute.value,
+    `o atributo ${attributeId} da ficha deve ser um número inteiro`,
+  );
+}
+
+function getImprovedInitiativeRanks(character: CharacterDocument): number {
+  let total = 0;
+  for (const advantage of character.advantages) {
+    if (advantage.advantageId !== "iniciativa_aprimorada") continue;
+    const ranks = assertFiniteInteger(
+      advantage.ranks,
+      "as graduações de Iniciativa Aprimorada devem ser inteiras",
+    );
+    if (ranks < 0) {
+      throw new Error(
+        "as graduações de Iniciativa Aprimorada não podem ser negativas",
+      );
+    }
+    total += ranks;
+  }
+  return total;
+}
+
+function defaultInitiativeRoller(): number {
+  return Math.floor(Math.random() * 20) + 1;
+}
+
+export async function resolveEncounterParticipantDrafts(
+  participants: readonly EncounterParticipantDraft[],
+  characterResolver?: EncounterCharacterResolver,
+  roller: InitiativeRoller = defaultInitiativeRoller,
+): Promise<ResolvedEncounterParticipant[]> {
+  const resolvedByIndex: Array<ResolvedEncounterParticipant | undefined> =
+    new Array(participants.length);
+  const participantUserIds = new Set<string>();
+  const characterEntries: Array<{
+    index: number;
+    userId: string;
+    characterId: string;
+    label: string;
+    initiative: ReturnType<typeof resolveInitiativeCheck>;
+    sessionRegistration: EncounterSessionRegistration;
+  }> = [];
+
+  for (let index = 0; index < participants.length; index += 1) {
+    const participant = participants[index];
+    const userId = assertNonEmptyString(
+      participant.userId,
+      "o participante exige um usuário",
+    );
+    if (participantUserIds.has(userId)) {
+      throw new Error("os participantes devem ser únicos");
+    }
+    participantUserIds.add(userId);
+
+    if (!isCharacterEncounterParticipantDraft(participant)) {
+      resolvedByIndex[index] = {
+        userId,
+        label: assertNonEmptyString(
+          participant.label,
+          "o participante exige um nome",
+        ),
+        initiative: assertFiniteInteger(
+          participant.initiative,
+          "a iniciativa do participante deve ser um número inteiro",
+        ),
+        ...(participant.tiebreaker === undefined
+          ? {}
+          : {
+              tiebreaker: assertFiniteInteger(
+                participant.tiebreaker,
+                "o desempate do participante deve ser um número inteiro",
+              ),
+            }),
+      };
+      continue;
+    }
+
+    if (!characterResolver) {
+      throw new Error(
+        "a criação com ficha exige um resolvedor de personagem confiável",
+      );
+    }
+
+    const characterId = assertNonEmptyString(
+      participant.characterId,
+      "o participante exige uma ficha",
+    );
+    const character = await characterResolver(userId, characterId);
+    if (!character || character.id !== characterId || character.userId !== userId) {
+      throw new Error("a ficha selecionada não pôde ser resolvida para o usuário");
+    }
+
+    const agility = getCharacterAttributeValue(character, "AGI");
+    const awareness = getCharacterAttributeValue(character, "PRO");
+    const defenses = projectCharacterDefenses({
+      attributes: character.attributes,
+      defenses: character.defenses,
+    });
+    const dodge = assertFiniteInteger(
+      defenses.esquiva.total,
+      "a Esquiva da ficha deve resultar em um número inteiro",
+    );
+    const initiative = resolveInitiativeCheck(
+      {
+        id: userId,
+        agility,
+        dodge,
+        awareness,
+        improvedInitiativeRanks: getImprovedInitiativeRanks(character),
+        // Persisted powers do not yet expose an unambiguous initiative modifier
+        // contract. Do not infer one from names or incidental power structure.
+        powerModifier: 0,
+      },
+      roller,
+    );
+
+    characterEntries.push({
+      index,
+      userId,
+      characterId,
+      label: getEncounterCharacterLabel(character),
+      initiative,
+      sessionRegistration: createCharacterEncounterSessionRegistration(
+        userId,
+        character,
+      ),
+    });
+  }
+
+  const initiativeById = new Map(
+    resolveInitiativeTies(
+      characterEntries.map((entry) => entry.initiative),
+      roller,
+    ).map((entry) => [entry.id, entry] as const),
+  );
+
+  for (const entry of characterEntries) {
+    const initiative = initiativeById.get(entry.userId);
+    if (!initiative) {
+      throw new Error("não foi possível resolver a iniciativa do participante");
+    }
+    resolvedByIndex[entry.index] = {
+      userId: entry.userId,
+      characterId: entry.characterId,
+      label: entry.label,
+      initiative: initiative.initiative,
+      initiativeTieBreak: initiative.initiativeTieBreak,
+      sessionRegistration: entry.sessionRegistration,
+    };
+  }
+
+  return resolvedByIndex.map((participant) => {
+    if (!participant) {
+      throw new Error("não foi possível resolver o participante do encontro");
+    }
+    return participant;
+  });
 }
 
 export function createPublishedEncounterState(
   encounterId: string,
-  participants: readonly EncounterParticipantDraft[],
+  participants: readonly ResolvedEncounterParticipant[],
 ): EncounterState {
   if (participants.length === 0) {
     throw new Error("o encontro exige ao menos um participante");
@@ -75,6 +361,12 @@ export function createPublishedEncounterState(
         id: participant.userId,
         label: participant.label.trim(),
         initiative: participant.initiative,
+        ...(participant.characterId === undefined
+          ? {}
+          : { characterId: participant.characterId }),
+        ...(participant.initiativeTieBreak === undefined
+          ? {}
+          : { initiativeTieBreak: participant.initiativeTieBreak }),
         ...(participant.tiebreaker === undefined
           ? {}
           : { tiebreaker: participant.tiebreaker }),
@@ -92,7 +384,7 @@ export function assertEncounterTitle(title: string): string {
 }
 
 export function createEncounterDocument(
-  input: CreateEncounterInput,
+  input: { title: string; participants: readonly ResolvedEncounterParticipant[] },
   id: string,
   adminId: string,
   now = new Date(),
@@ -102,6 +394,14 @@ export function createEncounterDocument(
   const participantUserIds = input.participants.map(
     (participant) => participant.userId,
   );
+  const session = createEncounterSession(
+    input.participants.map((participant) => ({
+      participantId: participant.userId,
+      ...(participant.sessionRegistration === undefined
+        ? {}
+        : { registration: participant.sessionRegistration }),
+    })),
+  );
 
   return {
     id,
@@ -109,6 +409,7 @@ export function createEncounterDocument(
     title,
     participantUserIds,
     state,
+    session,
     status: "active",
     version: 1,
     createdAt: now,

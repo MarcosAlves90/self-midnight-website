@@ -1,0 +1,25 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const source = readFileSync(
+  new URL("./encounter-damage-action.tsx", import.meta.url),
+  "utf8",
+);
+
+describe("EncounterDamageAction", () => {
+  it("keeps explicit loading, empty, retry and execution states", () => {
+    expect(source).toContain("Carregando ataques");
+    expect(source).toContain("Nenhum ataque de Dano compatível");
+    expect(source).toContain("Tentar novamente");
+    expect(source).toContain("Resolvendo ataque…");
+  });
+
+  it("shows persisted Damage resistance penalties and conditions without recomputing rules in UI", () => {
+    expect(source).toContain("getDamageResistancePenalty(sessionParticipant)");
+    expect(source).toContain("lastSummary.target.damageResistancePenalty");
+    expect(source).toContain("sessionParticipant.conditions");
+    expect(source).not.toContain("Dano acumulado");
+    expect(source).not.toContain("Toughness");
+    expect(source).not.toContain("Math.random");
+  });
+});

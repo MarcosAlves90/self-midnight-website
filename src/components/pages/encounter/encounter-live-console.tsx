@@ -1,8 +1,14 @@
 "use client";
 
 import type { EncounterEvent } from "@/modules/encounter-state";
-import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import type { EncounterDamageAttackSummary } from "@/modules/encounter-session-state";
+import type {
+  EncounterDamageAttackOptions,
+  EncounterDocument,
+  ExecuteEncounterDamageAttackInput,
+} from "@/services/repository/encounter-repo";
 import { EncounterTurnView, type SpendableAction } from "./encounter-console";
+import { EncounterDamageAction } from "./encounter-damage-action";
 
 export interface EncounterLiveConsoleProps {
   currentUserId: string;
@@ -11,6 +17,10 @@ export interface EncounterLiveConsoleProps {
   isAdministrator: boolean;
   isApplying?: boolean;
   onApplyEvent: (event: EncounterEvent) => Promise<void>;
+  onLoadDamageAttackOptions: () => Promise<EncounterDamageAttackOptions>;
+  onExecuteDamageAttack: (
+    input: ExecuteEncounterDamageAttackInput,
+  ) => Promise<EncounterDamageAttackSummary>;
   onConfigureAnother?: () => void;
 }
 
@@ -21,6 +31,8 @@ export function EncounterLiveConsole({
   isAdministrator,
   isApplying = false,
   onApplyEvent,
+  onLoadDamageAttackOptions,
+  onExecuteDamageAttack,
   onConfigureAnother,
 }: EncounterLiveConsoleProps) {
   const apply = (event: EncounterEvent) => {
@@ -72,6 +84,13 @@ export function EncounterLiveConsole({
             });
           }
         }}
+      />
+      <EncounterDamageAction
+        encounter={encounter}
+        currentUserId={currentUserId}
+        isExecuting={isApplying}
+        onLoadOptions={onLoadDamageAttackOptions}
+        onExecute={onExecuteDamageAttack}
       />
     </div>
   );

@@ -1,0 +1,380 @@
+import { NextResponse } from "next/server";
+import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
+import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import type { EncounterState } from "@/modules/encounter-state";
+import {
+  executeCharacterDamageAttack,
+  listCharacterDamageAttackOptions,
+} from "@/modules/encounter-session-state";
+import type { SessionState } from "@/modules/session-state";
+import type {
+  EncounterDamageAttackOptions,
+  EncounterDocument,
+  ExecuteEncounterDamageAttackInput,
+} from "@/services/repository/encounter-repo";
+
+export const runtime = "nodejs";
+
+class EncounterDamageHttpError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function verifyRequest(request: Request) {
+  const header = request.headers.get("Authorization");
+  if (!header?.startsWith("Bearer ")) return null;
+  const token = header.slice("Bearer ".length).trim();
+  if (!token) return null;
+
+  try {
+    const decoded = await verifyIdToken(token);
+    return { uid: decoded.uid };
+  } catch {
+    return null;
+  }
+}
+
+function mapStoredEncounter(
+  id: string,
+  data: FirebaseFirestore.DocumentData,
+): EncounterDocument {
+  return {
+    id,
+    adminId: String(data.adminId ?? ""),
+    title: String(data.title ?? "Encontro"),
+    participantUserIds: Array.isArray(data.participantUserIds)
+      ? data.participantUserIds.filter(
+          (value: unknown): value is string => typeof value === "string",
+        )
+      : [],
+    state: data.state as EncounterState,
+    ...(data.session === undefined
+      ? {}
+      : { session: data.session as SessionState }),
+    status: data.status === "ended" ? "ended" : "active",
+    version: Number(data.version ?? 1),
+    createdAt: data.createdAt?.toDate?.() ?? new Date(),
+    updatedAt: data.updatedAt?.toDate?.() ?? new Date(),
+  };
+}
+
+function serializeEncounter(document: EncounterDocument) {
+  return {
+    ...document,
+    createdAt: document.createdAt.toISOString(),
+    updatedAt: document.updatedAt.toISOString(),
+  };
+}
+
+function requiredText(value: unknown, message: string): string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+  return value.trim();
+}
+
+function parseDamageInput(value: unknown): ExecuteEncounterDamageAttackInput {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Entrada do ataque de Dano inválida");
+  }
+  const input = value as Record<string, unknown>;
+  const allowedFields = new Set(["powerId", "effectId", "targetId"]);
+  if (Object.keys(input).some((field) => !allowedFields.has(field))) {
+    throw new Error("O ataque de Dano contém campos não permitidos");
+  }
+  if (Object.keys(input).length !== allowedFields.size) {
+    throw new Error("O ataque de Dano exige poder, efeito e alvo");
+  }
+  return {
+    powerId: requiredText(input.powerId, "O poder do ataque é obrigatório"),
+    effectId: requiredText(input.effectId, "O efeito do ataque é obrigatório"),
+    targetId: requiredText(input.targetId, "O alvo do ataque é obrigatório"),
+  };
+}
+
+function assertActionContext(
+  current: EncounterDocument,
+  userId: string,
+): asserts current is EncounterDocument & { session: SessionState } {
+  if (current.status !== "active") {
+    throw new EncounterDamageHttpError(409, "O encontro não está ativo");
+  }
+  if (!current.session) {
+    throw new EncounterDamageHttpError(
+      409,
+      "Este encontro legado não possui estado de combate persistido",
+    );
+  }
+  if (current.state.activeParticipantId !== userId) {
+    throw new EncounterDamageHttpError(
+      403,
+      "Somente o participante do turno atual pode executar o ataque",
+    );
+  }
+  if (!current.participantUserIds.includes(userId)) {
+    throw new EncounterDamageHttpError(403, "Participante fora do encontro");
+  }
+  const actor = current.state.participants[userId];
+  if (!actor?.characterId) {
+    throw new EncounterDamageHttpError(
+      409,
+      "O participante ativo não possui uma ficha vinculada",
+    );
+  }
+  if (!current.session.participants[userId]) {
+    throw new EncounterDamageHttpError(
+      409,
+      "O participante ativo não possui estado de sessão",
+    );
+  }
+}
+
+function getTargetOptions(
+  current: EncounterDocument & { session: SessionState },
+  actorId: string,
+): EncounterDamageAttackOptions["targets"] {
+  return current.state.initiativeOrder.flatMap((participantId) => {
+    if (participantId === actorId) return [];
+    const participant = current.state.participants[participantId];
+    if (!participant?.characterId) return [];
+    if (!current.session.participants[participantId]) return [];
+    return [{ participantId, label: participant.label }];
+  });
+}
+
+function randomD20(): number {
+  return Math.floor(Math.random() * 20) + 1;
+}
+
+function fixedRoller(values: readonly number[]) {
+  let index = 0;
+  return () => {
+    const value = values[index];
+    index += 1;
+    if (value === undefined) {
+      throw new Error("A resolução consumiu mais rolagens do que o fluxo suporta");
+    }
+    return value;
+  };
+}
+
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ encounterId: string }> },
+) {
+  const user = await verifyRequest(request);
+  if (!user) {
+    return NextResponse.json(
+      { message: "Usuário não autenticado" },
+      { status: 401 },
+    );
+  }
+
+  try {
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const encounterSnapshot = await db.collection("encounters").doc(encounterId).get();
+    if (!encounterSnapshot.exists) {
+      throw new EncounterDamageHttpError(404, "Encontro não encontrado");
+    }
+
+    const current = mapStoredEncounter(
+      encounterSnapshot.id,
+      encounterSnapshot.data() ?? {},
+    );
+    assertActionContext(current, user.uid);
+    const actor = current.state.participants[user.uid];
+    const characterId = actor.characterId!;
+    const characterSnapshot = await db
+      .collection("users")
+      .doc(user.uid)
+      .collection("characters")
+      .doc(characterId)
+      .get();
+    if (!characterSnapshot.exists) {
+      throw new EncounterDamageHttpError(404, "Ficha do participante não encontrada");
+    }
+    const character = mapFirestoreToCharacter(
+      characterSnapshot.id,
+      characterSnapshot.data()!,
+    );
+    if (character.id !== characterId || character.userId !== user.uid) {
+      throw new EncounterDamageHttpError(409, "A ficha vinculada ao encontro é inválida");
+    }
+
+    const options: EncounterDamageAttackOptions = {
+      actorId: user.uid,
+      attacks: listCharacterDamageAttackOptions(character),
+      targets: getTargetOptions(current, user.uid),
+    };
+    return NextResponse.json({ options });
+  } catch (cause) {
+    if (cause instanceof EncounterDamageHttpError) {
+      return NextResponse.json(
+        { message: cause.message },
+        { status: cause.status },
+      );
+    }
+    console.error("[EncounterAPI] Damage options failed", cause);
+    return NextResponse.json(
+      { message: "Não foi possível consultar os ataques de Dano" },
+      { status: 500 },
+    );
+  }
+}
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ encounterId: string }> },
+) {
+  const user = await verifyRequest(request);
+  if (!user) {
+    return NextResponse.json(
+      { message: "Usuário não autenticado" },
+      { status: 401 },
+    );
+  }
+
+  let input: ExecuteEncounterDamageAttackInput;
+  try {
+    input = parseDamageInput(await request.json());
+  } catch (cause) {
+    return NextResponse.json(
+      { message: cause instanceof Error ? cause.message : "Entrada inválida" },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const encounterReference = db.collection("encounters").doc(encounterId);
+
+    // Firestore pode repetir a função de uma transação em contenção. Sorteamos os
+    // dados uma vez fora dela para que um retry não mude o resultado da ação.
+    const checkRolls = Array.from({ length: 2 }, randomD20);
+
+    const execution = await db.runTransaction(async (transaction) => {
+      const encounterSnapshot = await transaction.get(encounterReference);
+      if (!encounterSnapshot.exists) {
+        throw new EncounterDamageHttpError(404, "Encontro não encontrado");
+      }
+      const current = mapStoredEncounter(
+        encounterSnapshot.id,
+        encounterSnapshot.data() ?? {},
+      );
+      assertActionContext(current, user.uid);
+
+      const actor = current.state.participants[user.uid];
+      const target = current.state.participants[input.targetId];
+      if (input.targetId === user.uid || !target?.characterId) {
+        throw new EncounterDamageHttpError(400, "Alvo do ataque inválido");
+      }
+      if (!current.session.participants[input.targetId]) {
+        throw new EncounterDamageHttpError(
+          409,
+          "O alvo não possui estado de sessão",
+        );
+      }
+
+      const actorCharacterReference = db
+        .collection("users")
+        .doc(user.uid)
+        .collection("characters")
+        .doc(actor.characterId!);
+      const targetCharacterReference = db
+        .collection("users")
+        .doc(input.targetId)
+        .collection("characters")
+        .doc(target.characterId);
+      const [actorCharacterSnapshot, targetCharacterSnapshot] = await Promise.all([
+        transaction.get(actorCharacterReference),
+        transaction.get(targetCharacterReference),
+      ]);
+      if (!actorCharacterSnapshot.exists || !targetCharacterSnapshot.exists) {
+        throw new EncounterDamageHttpError(
+          404,
+          "Uma das fichas vinculadas ao ataque não foi encontrada",
+        );
+      }
+
+      const actorCharacter = mapFirestoreToCharacter(
+        actorCharacterSnapshot.id,
+        actorCharacterSnapshot.data()!,
+      );
+      const targetCharacter = mapFirestoreToCharacter(
+        targetCharacterSnapshot.id,
+        targetCharacterSnapshot.data()!,
+      );
+      if (
+        actorCharacter.id !== actor.characterId ||
+        actorCharacter.userId !== user.uid ||
+        targetCharacter.id !== target.characterId ||
+        targetCharacter.userId !== input.targetId
+      ) {
+        throw new EncounterDamageHttpError(
+          409,
+          "Uma das fichas vinculadas ao ataque é inválida",
+        );
+      }
+
+      let result;
+      try {
+        result = executeCharacterDamageAttack(
+          current.state,
+          current.session,
+          {
+            actorId: user.uid,
+            targetId: input.targetId,
+            powerId: input.powerId,
+            effectId: input.effectId,
+            actorCharacter,
+            targetCharacter,
+          },
+          fixedRoller(checkRolls),
+        );
+      } catch (cause) {
+        throw new EncounterDamageHttpError(
+          400,
+          cause instanceof Error ? cause.message : "Ataque de Dano inválido",
+        );
+      }
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      transaction.update(encounterReference, {
+        state: updated.state,
+        session: updated.session,
+        version: updated.version,
+        updatedAt: updated.updatedAt,
+      });
+      return { encounter: updated, summary: result.summary };
+    });
+
+    return NextResponse.json({
+      encounter: serializeEncounter(execution.encounter),
+      summary: execution.summary,
+    });
+  } catch (cause) {
+    if (cause instanceof EncounterDamageHttpError) {
+      return NextResponse.json(
+        { message: cause.message },
+        { status: cause.status },
+      );
+    }
+    console.error("[EncounterAPI] Damage execution failed", cause);
+    return NextResponse.json(
+      { message: "Não foi possível executar o ataque de Dano" },
+      { status: 500 },
+    );
+  }
+}

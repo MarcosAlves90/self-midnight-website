@@ -1,0 +1,144 @@
+import { describe, expect, it, vi } from "vitest";
+import type { CharacterDocument } from "@/lib/types/character";
+import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
+import type { Power } from "@/modules/powers";
+import {
+  executeCharacterDamageAttack,
+  listCharacterDamageAttackOptions,
+} from "./execute-character-damage-attack";
+
+const attributes = [
+  ["FOR", 1], ["VIG", 2], ["AGI", 3], ["DES", 4],
+  ["LUT", 5], ["INT", 0], ["PRO", 1], ["PRE", 0],
+].map(([id, value]) => ({
+  id: String(id), name: String(id), abbreviation: String(id), color: "",
+  value: Number(value), type: "attribute" as const,
+}));
+
+function damagePower(overrides: Partial<Power> = {}): Power {
+  return {
+    id: "blast",
+    name: "Rajada",
+    rank: 5,
+    descriptors: [],
+    modifiers: [],
+    effects: [{
+      id: "dano", name: "Dano", baseCost: 1, description: "",
+      category: "ataque", action: "padrao", range: "distancia",
+      duration: "instantaneo",
+    }],
+    ...overrides,
+  };
+}
+
+function character(id: string, power = damagePower()): CharacterDocument {
+  return {
+    id: `char-${id}`, userId: id, createdAt: new Date(0), updatedAt: new Date(0),
+    version: 1, identity: { name: id, heroName: id } as CharacterDocument["identity"],
+    attributes: structuredClone(attributes), skills: [], powers: [power], advantages: [],
+    status: { powerLevel: 10, extraPoints: 0 },
+    defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
+    customDescriptors: [],
+  };
+}
+
+function startedEncounter() {
+  let state = createEncounterState("encounter");
+  for (const [id, initiative] of [["actor", 20], ["target", 10]] as const) {
+    state = applyEncounterEvent(state, {
+      type: "add-participant",
+      participant: { id, label: id, initiative, characterId: `char-${id}` },
+    }).state;
+  }
+  return applyEncounterEvent(state, { type: "start-encounter" }).state;
+}
+
+function session() {
+  let state = createSessionState();
+  for (const id of ["actor", "target"]) {
+    state = applySessionEvent(state, {
+      type: "register-participant",
+      participantId: id,
+      kind: "character",
+    }).state;
+  }
+  return state;
+}
+
+describe("character Damage encounter integration", () => {
+  it("lists only supported ordinary Damage variants", () => {
+    const supported = damagePower();
+    const area = damagePower({
+      id: "area",
+      modifiers: [{
+        id: "area-1", modifierId: "area",
+        modifier: { id: "area", name: "Área", type: "extra", costPerRank: 1, description: "" },
+      }],
+    });
+    const actor = character("actor", supported);
+    actor.powers.push(area);
+    expect(listCharacterDamageAttackOptions(actor)).toEqual([
+      { powerId: "blast", effectId: "dano", label: "Rajada", rank: 5, range: "ranged" },
+    ]);
+  });
+
+  it("derives Dexterity, Accurate, Dodge DC and persists engine Damage consequences", () => {
+    const power = damagePower({
+      modifiers: [{
+        id: "accurate-1", modifierId: "acurado",
+        modifier: { id: "acurado", name: "Acurado", type: "extra", costPerRank: 1, isFlat: true, description: "" },
+        options: { rank: 2 },
+      }],
+    });
+    const roll = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(1);
+    const result = executeCharacterDamageAttack(
+      startedEncounter(),
+      session(),
+      {
+        actorId: "actor", targetId: "target", powerId: "blast", effectId: "dano",
+        actorCharacter: character("actor", power), targetCharacter: character("target"),
+      },
+      roll,
+    );
+
+    expect(result.summary.outcome).toBe("hit");
+    expect(result.summary.attackTotal).toBe(20); // d20 12 + DES 4 + Accurate 4
+    expect(result.summary.defenseClass).toBe(13); // base Dodge 3 + 10
+    expect(result.summary.resistance?.difficultyClass).toBe(20);
+    expect(result.summary.resistance).toMatchObject({
+      outcome: "failed",
+      total: 3,
+      difficultyClass: 20,
+    });
+    expect(result.summary.target.damageResistancePenalty).toBe(-1);
+    expect(result.session.participants.target.damage).toBe(0);
+    expect(result.session.participants.target.temporaryModifiers).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          source: "damage-resistance",
+          value: -1,
+          appliesTo: ["salvamento"],
+        }),
+      ]),
+    );
+    expect(result.session.participants.target.conditions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          conditionId: "incapacitado",
+          source: "damage-resistance",
+        }),
+      ]),
+    );
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+  });
+
+  it("rejects attacks from a participant outside the active turn", () => {
+    expect(() =>
+      executeCharacterDamageAttack(startedEncounter(), session(), {
+        actorId: "target", targetId: "actor", powerId: "blast", effectId: "dano",
+        actorCharacter: character("target"), targetCharacter: character("actor"),
+      }),
+    ).toThrow(/active participant/i);
+  });
+});

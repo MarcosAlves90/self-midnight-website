@@ -1,0 +1,89 @@
+import type { CharacterDocument } from "@/lib/types/character";
+import { createConstructParticipantRegistrationEvent } from "@/modules/constructs";
+import {
+  applySessionEvent,
+  createBaseAbilityRankSnapshot,
+  createSessionState,
+  type SessionEvent,
+  type SessionState,
+} from "@/modules/session-state";
+
+export type EncounterSessionRegistration = Extract<
+  SessionEvent,
+  { type: "register-participant" }
+>;
+
+export interface EncounterSessionParticipantInput {
+  participantId: string;
+  registration?: EncounterSessionRegistration;
+}
+
+function assertParticipantId(value: string): string {
+  const normalized = value.trim();
+  if (!normalized) {
+    throw new Error("encounter session participant id must not be empty");
+  }
+  return normalized;
+}
+
+export function createCharacterEncounterSessionRegistration(
+  participantId: string,
+  character: Pick<CharacterDocument, "attributes" | "constructProfile">,
+): EncounterSessionRegistration {
+  const normalizedParticipantId = assertParticipantId(participantId);
+  const baseAbilityRanks = createBaseAbilityRankSnapshot(
+    character.attributes.map((attribute) => ({
+      id: attribute.id,
+      value: attribute.value,
+    })),
+  );
+
+  if (character.constructProfile !== undefined) {
+    return createConstructParticipantRegistrationEvent({
+      participantId: normalizedParticipantId,
+      profile: character.constructProfile,
+      baseAbilityRanks,
+    });
+  }
+
+  return {
+    type: "register-participant",
+    participantId: normalizedParticipantId,
+    kind: "character",
+    baseAbilityRanks,
+  };
+}
+
+export function createEncounterSession(
+  participants: readonly EncounterSessionParticipantInput[],
+): SessionState {
+  if (!Array.isArray(participants) || participants.length === 0) {
+    throw new Error("encounter session requires at least one participant");
+  }
+
+  const participantIds = new Set<string>();
+  let session = createSessionState();
+
+  for (const participant of participants) {
+    const participantId = assertParticipantId(participant.participantId);
+    if (participantIds.has(participantId)) {
+      throw new Error("encounter session participants must be unique");
+    }
+    participantIds.add(participantId);
+
+    const registration = participant.registration ?? {
+      type: "register-participant" as const,
+      participantId,
+      kind: "character" as const,
+    };
+    if (registration.participantId !== participantId) {
+      throw new Error(
+        "encounter session registration participant does not match",
+      );
+    }
+
+    session = applySessionEvent(session, registration).state;
+  }
+
+  return session;
+}

@@ -1,0 +1,294 @@
+import type { CharacterDocument } from "@/lib/types/character";
+import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
+import { DAMAGE_RESISTANCE_SOURCE } from "@/modules/combat-consequences";
+import type { EncounterState } from "@/modules/encounter-state";
+import {
+  countModifierApplications,
+  getPowerEffectProfile,
+  type Power,
+  type PowerEffectProfile,
+} from "@/modules/powers";
+import {
+  executePowerAttackWithDamageResistance,
+  type PowerAttackWithDamageResistanceResult,
+} from "@/modules/power-uses";
+import type {
+  ParticipantSessionState,
+  SessionState,
+} from "@/modules/session-state";
+import type { D20Roller } from "@/modules/check-resolution";
+
+const ACCURATE_MODIFIER_ID = "acurado";
+const UNSUPPORTED_DAMAGE_MODIFIER_IDS = [
+  "area",
+  "teleguiado",
+  "efeito-secundario",
+] as const;
+
+export type EncounterDamageAttackRange = "close" | "ranged";
+
+export interface EncounterDamageAttackOption {
+  powerId: string;
+  effectId: string;
+  label: string;
+  rank: number;
+  range: EncounterDamageAttackRange;
+}
+
+export interface ExecuteCharacterDamageAttackRequest {
+  actorId: string;
+  targetId: string;
+  powerId: string;
+  effectId: string;
+  actorCharacter: CharacterDocument;
+  targetCharacter: CharacterDocument;
+}
+
+export interface EncounterDamageAttackSummary {
+  actorId: string;
+  targetId: string;
+  powerId: string;
+  effectId: string;
+  outcome: "hit" | "miss";
+  attackTotal: number;
+  defenseClass: number;
+  criticalHit: boolean;
+  resistance?: {
+    outcome: "resisted" | "failed";
+    total: number;
+    difficultyClass: number;
+    degree: number;
+  };
+  target: {
+    damage: number;
+    damageResistancePenalty: number;
+    conditions: readonly string[];
+  };
+}
+
+export interface ExecuteCharacterDamageAttackResult {
+  encounter: EncounterState;
+  session: SessionState;
+  summary: EncounterDamageAttackSummary;
+  engine: PowerAttackWithDamageResistanceResult;
+}
+
+export function getDamageResistancePenalty(
+  participant: Pick<ParticipantSessionState, "temporaryModifiers">,
+): number {
+  return participant.temporaryModifiers
+    .filter((modifier) => modifier.source === DAMAGE_RESISTANCE_SOURCE)
+    .reduce((total, modifier) => total + modifier.value, 0);
+}
+
+function normalizeRequiredString(value: string, message: string): string {
+  const normalized = value.trim();
+  if (!normalized) throw new Error(message);
+  return normalized;
+}
+
+function getAttributeRank(
+  character: CharacterDocument,
+  attributeId: "LUT" | "DES",
+): number {
+  const attribute = character.attributes.find(
+    (candidate) => candidate.id === attributeId,
+  );
+  if (!attribute || !Number.isInteger(attribute.value)) {
+    throw new Error(`character ${attributeId} rank must be an integer`);
+  }
+  return attribute.value;
+}
+
+function modifierAppliesToEffect(
+  power: Power,
+  effectId: string,
+  modifierId: string,
+): boolean {
+  return countModifierApplications(power.modifiers, effectId, modifierId) > 0;
+}
+
+function getSupportedDamageProfile(
+  power: Power,
+  effectId: string,
+): PowerEffectProfile & { range: "perto" | "distancia" } {
+  const profile = getPowerEffectProfile(power, effectId);
+  if (profile.effectId !== "dano") {
+    throw new Error("selected power effect is not Damage");
+  }
+  if (profile.action !== "padrao") {
+    throw new Error("Damage attack action is not supported by this flow");
+  }
+  if (profile.duration !== "instantaneo") {
+    throw new Error("Damage attack duration is not supported by this flow");
+  }
+  if (profile.range !== "perto" && profile.range !== "distancia") {
+    throw new Error("Damage attack range is not supported by this flow");
+  }
+  const unsupportedModifier = UNSUPPORTED_DAMAGE_MODIFIER_IDS.find((modifierId) =>
+    modifierAppliesToEffect(power, effectId, modifierId),
+  );
+  if (unsupportedModifier !== undefined) {
+    throw new Error(
+      `Damage attack modifier ${unsupportedModifier} is not supported by this flow`,
+    );
+  }
+  return profile as PowerEffectProfile & { range: "perto" | "distancia" };
+}
+
+function getPowerLabel(power: Power, profile: PowerEffectProfile): string {
+  return power.name.trim() || profile.effect.name.trim() || "Dano";
+}
+
+export function listCharacterDamageAttackOptions(
+  character: Pick<CharacterDocument, "powers">,
+): EncounterDamageAttackOption[] {
+  const options: EncounterDamageAttackOption[] = [];
+
+  for (const power of character.powers) {
+    for (const effect of power.effects) {
+      if (effect.id !== "dano") continue;
+      try {
+        const profile = getSupportedDamageProfile(power, effect.id);
+        options.push({
+          powerId: power.id,
+          effectId: profile.effectId,
+          label: getPowerLabel(power, profile),
+          rank: profile.rank,
+          range: profile.range === "perto" ? "close" : "ranged",
+        });
+      } catch {
+        // Unsupported Damage variants stay unavailable until their complete
+        // targeting/action semantics are exposed by a dedicated UI flow.
+      }
+    }
+  }
+
+  return options.sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
+}
+
+export function executeCharacterDamageAttack(
+  encounter: EncounterState,
+  session: SessionState,
+  request: ExecuteCharacterDamageAttackRequest,
+  rollD20?: D20Roller,
+): ExecuteCharacterDamageAttackResult {
+  const actorId = normalizeRequiredString(
+    request.actorId,
+    "Damage attack actor is required",
+  );
+  const targetId = normalizeRequiredString(
+    request.targetId,
+    "Damage attack target is required",
+  );
+  const powerId = normalizeRequiredString(
+    request.powerId,
+    "Damage attack power is required",
+  );
+  const effectId = normalizeRequiredString(
+    request.effectId,
+    "Damage attack effect is required",
+  );
+
+  if (encounter.activeParticipantId !== actorId) {
+    throw new Error("Damage attack actor must be the active participant");
+  }
+  if (actorId === targetId) {
+    throw new Error("Damage attack target must be another participant");
+  }
+  if (!encounter.participants[actorId] || !encounter.participants[targetId]) {
+    throw new Error("Damage attack participants must belong to the encounter");
+  }
+  if (!session.participants[actorId] || !session.participants[targetId]) {
+    throw new Error("Damage attack participants must belong to the session");
+  }
+
+  const power = request.actorCharacter.powers.find(
+    (candidate) => candidate.id === powerId,
+  );
+  if (!power) throw new Error("Damage attack power was not found on the actor sheet");
+  const profile = getSupportedDamageProfile(power, effectId);
+  const isClose = profile.range === "perto";
+  const attackAbility = isClose ? "LUT" : "DES";
+  const attackAbilityLabel = isClose ? "Luta" : "Destreza";
+  const attackModifiers = [
+    {
+      label: attackAbilityLabel,
+      value: getAttributeRank(request.actorCharacter, attackAbility),
+    },
+  ];
+  const accurateRanks = countModifierApplications(
+    power.modifiers,
+    effectId,
+    ACCURATE_MODIFIER_ID,
+  );
+  if (accurateRanks > 0) {
+    attackModifiers.push({
+      label: "Acurado",
+      value: accurateRanks * 2,
+    });
+  }
+
+  const targetDefense = createCharacterDefenseTarget({
+    character: request.targetCharacter,
+    defense: isClose ? "aparar" : "esquiva",
+    session,
+    participantId: targetId,
+  });
+
+  const engine = executePowerAttackWithDamageResistance(
+    encounter,
+    session,
+    {
+      use: {
+        power,
+        actorId,
+        targetId,
+        rule: { effectId, actionType: "standard" },
+        modifiers: attackModifiers,
+        targetDefense,
+        ...(isClose ? { checkTrait: "fighting" as const } : {}),
+      },
+      resistanceModifiers: [],
+      criticalEffect: "increased-effect",
+      targetCharacter: request.targetCharacter,
+    },
+    rollD20,
+  );
+
+  const targetState = engine.session.participants[targetId];
+  if (!targetState) {
+    throw new Error("Damage attack target session state was lost");
+  }
+
+  return {
+    encounter: engine.encounter,
+    session: engine.session,
+    summary: {
+      actorId,
+      targetId,
+      powerId,
+      effectId,
+      outcome: engine.attack.execution.resolution.outcome,
+      attackTotal: engine.attack.execution.resolution.check.total,
+      defenseClass: targetDefense.value,
+      criticalHit: engine.attack.execution.criticalHit,
+      ...(engine.resistance === null
+        ? {}
+        : {
+            resistance: {
+              outcome: engine.resistance.outcome,
+              total: engine.resistance.check.total,
+              difficultyClass: engine.resistance.request.difficulty.value,
+              degree: engine.resistance.check.degree,
+            },
+          }),
+      target: {
+        damage: targetState.damage,
+        damageResistancePenalty: getDamageResistancePenalty(targetState),
+        conditions: targetState.conditions.map((condition) => condition.label),
+      },
+    },
+    engine,
+  };
+}

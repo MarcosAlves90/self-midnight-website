@@ -6,6 +6,8 @@ import {
   type EncounterEvent,
   type EncounterState,
 } from "@/modules/encounter-state";
+import { advanceEncounterTurn } from "@/modules/encounter-session-state";
+import type { SessionState } from "@/modules/session-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { parseEncounterEvent } from "../../encounter-api";
 
@@ -45,6 +47,9 @@ function mapStoredEncounter(
         )
       : [],
     state: data.state as EncounterState,
+    ...(data.session === undefined
+      ? {}
+      : { session: data.session as SessionState }),
     status: data.status === "ended" ? "ended" : "active",
     version: Number(data.version ?? 1),
     createdAt: data.createdAt?.toDate?.() ?? new Date(),
@@ -112,15 +117,22 @@ export async function POST(
         );
       }
 
-      const nextState = applyEncounterEvent(current.state, event).state;
+      const advanced =
+        event.type === "advance-turn" && current.session !== undefined
+          ? advanceEncounterTurn(current.state, current.session)
+          : undefined;
+      const nextState =
+        advanced?.encounter ?? applyEncounterEvent(current.state, event).state;
       const nextDocument: EncounterDocument = {
         ...current,
         state: nextState,
+        ...(advanced === undefined ? {} : { session: advanced.session }),
         version: current.version + 1,
         updatedAt: new Date(),
       };
       transaction.update(reference, {
         state: nextState,
+        ...(advanced === undefined ? {} : { session: advanced.session }),
         version: nextDocument.version,
         updatedAt: nextDocument.updatedAt,
       });

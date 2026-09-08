@@ -1,3 +1,23 @@
+export {
+  executeCharacterDamageAttack,
+  getDamageResistancePenalty,
+  listCharacterDamageAttackOptions,
+} from "./application/execute-character-damage-attack";
+export type {
+  EncounterDamageAttackOption,
+  EncounterDamageAttackRange,
+  EncounterDamageAttackSummary,
+  ExecuteCharacterDamageAttackRequest,
+  ExecuteCharacterDamageAttackResult,
+} from "./application/execute-character-damage-attack";
+export {
+  createCharacterEncounterSessionRegistration,
+  createEncounterSession,
+} from "./application/create-encounter-session";
+export type {
+  EncounterSessionParticipantInput,
+  EncounterSessionRegistration,
+} from "./application/create-encounter-session";
 export { advanceEncounterTurn } from "./domain/advance-encounter-turn";
 export type {
   AdvanceEncounterTurnOptions,

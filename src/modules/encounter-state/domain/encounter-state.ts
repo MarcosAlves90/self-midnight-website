@@ -1,3 +1,7 @@
+import {
+  compareInitiativeParticipants,
+  validateInitiativeTieBreak,
+} from "./initiative";
 import type {
   ActionBudget,
   EncounterGrantableActionType,
@@ -490,6 +494,17 @@ function validateParticipant(participant: EncounterParticipant): void {
     "participant initiative must be a finite integer",
   );
 
+  if (participant.characterId !== undefined) {
+    assertNonEmpty(
+      participant.characterId,
+      "participant character id must be a non-empty string",
+    );
+  }
+
+  if (participant.initiativeTieBreak !== undefined) {
+    validateInitiativeTieBreak(participant.initiativeTieBreak);
+  }
+
   if (participant.tiebreaker !== undefined) {
     assertInteger(
       participant.tiebreaker,
@@ -501,7 +516,17 @@ function validateParticipant(participant: EncounterParticipant): void {
 function cloneParticipant(
   participant: EncounterParticipant,
 ): EncounterParticipant {
-  return { ...participant };
+  return {
+    ...participant,
+    ...(participant.initiativeTieBreak === undefined
+      ? {}
+      : {
+          initiativeTieBreak: {
+            ...participant.initiativeTieBreak,
+            rolls: [...participant.initiativeTieBreak.rolls],
+          },
+        }),
+  };
 }
 
 function cloneParticipants(
@@ -1046,21 +1071,7 @@ function sortParticipantIds(
   participants: Readonly<Record<string, EncounterParticipant>>,
 ): string[] {
   return Object.values(participants)
-    .sort((left, right) => {
-      if (left.initiative !== right.initiative) {
-        return right.initiative - left.initiative;
-      }
-
-      const leftTiebreaker = left.tiebreaker ?? 0;
-      const rightTiebreaker = right.tiebreaker ?? 0;
-      if (leftTiebreaker !== rightTiebreaker) {
-        return rightTiebreaker - leftTiebreaker;
-      }
-
-      if (left.id < right.id) return -1;
-      if (left.id > right.id) return 1;
-      return 0;
-    })
+    .sort(compareInitiativeParticipants)
     .map((participant) => participant.id);
 }
 

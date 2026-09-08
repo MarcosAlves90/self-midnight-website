@@ -1,0 +1,342 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type {
+  EncounterDamageAttackOptions,
+  EncounterDocument,
+  ExecuteEncounterDamageAttackInput,
+} from "@/services/repository/encounter-repo";
+import {
+  getDamageResistancePenalty,
+  type EncounterDamageAttackSummary,
+} from "@/modules/encounter-session-state";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+
+export interface EncounterDamageActionProps {
+  encounter: EncounterDocument;
+  currentUserId: string;
+  isExecuting?: boolean;
+  onLoadOptions: () => Promise<EncounterDamageAttackOptions>;
+  onExecute: (
+    input: ExecuteEncounterDamageAttackInput,
+  ) => Promise<EncounterDamageAttackSummary>;
+}
+
+type LoadState = "idle" | "loading" | "ready" | "error";
+
+function errorMessage(cause: unknown): string {
+  return cause instanceof Error && cause.message
+    ? cause.message
+    : "Não foi possível carregar os ataques de Dano.";
+}
+
+function attackRangeLabel(range: "close" | "ranged"): string {
+  return range === "close" ? "Corpo a corpo" : "À distância";
+}
+
+function outcomeLabel(summary: EncounterDamageAttackSummary): string {
+  if (summary.outcome === "miss") return "O ataque errou o alvo.";
+  if (!summary.resistance) return "O ataque acertou sem exigir resistência.";
+  return summary.resistance.outcome === "resisted"
+    ? "O alvo resistiu ao Dano."
+    : "O alvo sofreu as consequências do Dano.";
+}
+
+export function EncounterDamageAction({
+  encounter,
+  currentUserId,
+  isExecuting = false,
+  onLoadOptions,
+  onExecute,
+}: EncounterDamageActionProps) {
+  const [loadState, setLoadState] = useState<LoadState>("idle");
+  const [options, setOptions] = useState<EncounterDamageAttackOptions | null>(
+    null,
+  );
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [selectedAttackKey, setSelectedAttackKey] = useState("");
+  const [selectedTargetId, setSelectedTargetId] = useState("");
+  const [lastSummary, setLastSummary] =
+    useState<EncounterDamageAttackSummary | null>(null);
+
+  const isActiveUser =
+    encounter.state.activeParticipantId === currentUserId &&
+    encounter.status === "active";
+  const standardActions =
+    encounter.state.actionsByParticipant[currentUserId]?.standard ?? 0;
+  const canAttack =
+    encounter.session !== undefined && isActiveUser && standardActions > 0;
+
+  const load = async () => {
+    setLoadState("loading");
+    setLoadError(null);
+    setActionError(null);
+    try {
+      const next = await onLoadOptions();
+      setOptions(next);
+      setSelectedAttackKey((current) => {
+        if (
+          current &&
+          next.attacks.some(
+            (attack) => `${attack.powerId}:${attack.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.attacks.length === 1
+          ? `${next.attacks[0].powerId}:${next.attacks[0].effectId}`
+          : "";
+      });
+      setSelectedTargetId((current) => {
+        if (
+          current &&
+          next.targets.some((target) => target.participantId === current)
+        ) {
+          return current;
+        }
+        return next.targets.length === 1 ? next.targets[0].participantId : "";
+      });
+      setLoadState("ready");
+    } catch (cause) {
+      setOptions(null);
+      setLoadError(errorMessage(cause));
+      setLoadState("error");
+    }
+  };
+
+  useEffect(() => {
+    if (!canAttack) {
+      setLoadState("idle");
+      setOptions(null);
+      setSelectedAttackKey("");
+      setSelectedTargetId("");
+      return;
+    }
+    void load();
+    // `onLoadOptions` is a repository boundary supplied by the page. Encounter
+    // identity/version is the observable invalidation contract for this view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canAttack, encounter.id, encounter.version, currentUserId]);
+
+  const selectedAttack = options?.attacks.find(
+    (attack) => `${attack.powerId}:${attack.effectId}` === selectedAttackKey,
+  );
+  const canSubmit =
+    canAttack &&
+    loadState === "ready" &&
+    selectedAttack !== undefined &&
+    selectedTargetId !== "" &&
+    !isExecuting;
+
+  const execute = async () => {
+    if (!canSubmit || !selectedAttack) return;
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        powerId: selectedAttack.powerId,
+        effectId: selectedAttack.effectId,
+        targetId: selectedTargetId,
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar o ataque de Dano.",
+      );
+    }
+  };
+
+  return (
+    <Card aria-labelledby="encounter-damage-title">
+      <CardHeader className="space-y-1">
+        <CardTitle id="encounter-damage-title" className="text-base">
+          Dano e condições
+        </CardTitle>
+        <p className="text-sm text-muted-foreground">
+          O ataque, a defesa e a resistência são resolvidos a partir das fichas
+          vinculadas e do estado persistido do encontro.
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        {encounter.session ? (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {encounter.state.initiativeOrder.map((participantId) => {
+              const participant = encounter.state.participants[participantId];
+              const sessionParticipant =
+                encounter.session?.participants[participantId];
+              if (!participant || !sessionParticipant) return null;
+              return (
+                <div
+                  key={participantId}
+                  className="rounded-lg border bg-muted/20 px-3 py-2"
+                >
+                  <p className="font-medium">{participant.label}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Penalidade em Resistência a Dano: {getDamageResistancePenalty(sessionParticipant)}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {sessionParticipant.conditions.length > 0
+                      ? `Condições: ${sessionParticipant.conditions
+                          .map((condition) => condition.label)
+                          .join(", ")}`
+                      : "Sem condições"}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Este encontro legado não possui estado de combate persistido.
+          </p>
+        )}
+
+        {encounter.session && !isActiveUser && (
+          <p className="text-sm text-muted-foreground">
+            Aguardando seu turno para atacar.
+          </p>
+        )}
+
+        {encounter.session && isActiveUser && standardActions <= 0 && (
+          <p className="text-sm text-muted-foreground">
+            Ação padrão já utilizada neste turno.
+          </p>
+        )}
+
+        {canAttack && loadState === "loading" && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Carregando ataques
+          </p>
+        )}
+
+        {canAttack && loadState === "error" && (
+          <div className="space-y-2">
+            <p role="alert" className="text-sm text-destructive">
+              {loadError}
+            </p>
+            <Button type="button" variant="outline" size="sm" onClick={load}>
+              Tentar novamente
+            </Button>
+          </div>
+        )}
+
+        {canAttack &&
+          loadState === "ready" &&
+          options?.attacks.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              Nenhum ataque de Dano compatível
+            </p>
+          )}
+
+        {canAttack &&
+          loadState === "ready" &&
+          options &&
+          options.attacks.length > 0 &&
+          options.targets.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              Nenhum alvo com ficha disponível.
+            </p>
+          )}
+
+        {canAttack &&
+          loadState === "ready" &&
+          options &&
+          options.attacks.length > 0 &&
+          options.targets.length > 0 && (
+            <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-damage-attack">Ataque</Label>
+                  <select
+                    id="encounter-damage-attack"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedAttackKey}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedAttackKey(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione um ataque</option>
+                    {options.attacks.map((attack) => (
+                      <option
+                        key={`${attack.powerId}:${attack.effectId}`}
+                        value={`${attack.powerId}:${attack.effectId}`}
+                      >
+                        {attack.label} · Dano {attack.rank} · {attackRangeLabel(attack.range)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-damage-target">Alvo</Label>
+                  <select
+                    id="encounter-damage-target"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedTargetId}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedTargetId(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione um alvo</option>
+                    {options.targets.map((target) => (
+                      <option
+                        key={target.participantId}
+                        value={target.participantId}
+                      >
+                        {target.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <Button type="button" disabled={!canSubmit} onClick={execute}>
+                {isExecuting ? "Resolvendo ataque…" : "Atacar"}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Esta primeira integração aceita Dano padrão instantâneo, corpo a
+                corpo ou à distância. Variantes que exigem outro fluxo de alvo
+                permanecem indisponíveis.
+              </p>
+            </div>
+          )}
+
+        {actionError && (
+          <p role="alert" className="text-sm text-destructive">
+            {actionError}
+          </p>
+        )}
+
+        {lastSummary && (
+          <div
+            role="status"
+            className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
+          >
+            <p className="font-medium">{outcomeLabel(lastSummary)}</p>
+            <p className="text-muted-foreground">
+              Ataque {lastSummary.attackTotal} contra defesa {lastSummary.defenseClass}
+              {lastSummary.criticalHit ? " · crítico" : ""}.
+            </p>
+            {lastSummary.resistance && (
+              <p className="text-muted-foreground">
+                Resistência {lastSummary.resistance.total} contra CD {lastSummary.resistance.difficultyClass}.
+              </p>
+            )}
+            <p className="text-muted-foreground">
+              Penalidade em Resistência a Dano do alvo: {lastSummary.target.damageResistancePenalty}. {lastSummary.target.conditions.length > 0
+                ? `Condições: ${lastSummary.target.conditions.join(", ")}.`
+                : "Sem condições."}
+            </p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

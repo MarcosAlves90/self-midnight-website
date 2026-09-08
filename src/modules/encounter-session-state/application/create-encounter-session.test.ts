@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import type { CharacterDocument } from "@/lib/types/character";
+import {
+  createCharacterEncounterSessionRegistration,
+  createEncounterSession,
+} from "./create-encounter-session";
+
+function character(
+  overrides: Partial<
+    Pick<CharacterDocument, "attributes" | "constructProfile">
+  > = {},
+): Pick<CharacterDocument, "attributes" | "constructProfile"> {
+  return {
+    attributes: [
+      { id: "FOR", name: "Força", abbreviation: "FOR", color: "", value: 1, type: "attribute" },
+      { id: "VIG", name: "Vigor", abbreviation: "VIG", color: "", value: 2, type: "attribute" },
+      { id: "AGI", name: "Agilidade", abbreviation: "AGI", color: "", value: 3, type: "attribute" },
+      { id: "DES", name: "Destreza", abbreviation: "DES", color: "", value: 4, type: "attribute" },
+      { id: "LUT", name: "Luta", abbreviation: "LUT", color: "", value: 5, type: "attribute" },
+      { id: "INT", name: "Intelecto", abbreviation: "INT", color: "", value: 6, type: "attribute" },
+      { id: "PRO", name: "Prontidão", abbreviation: "PRO", color: "", value: 7, type: "attribute" },
+      { id: "PRE", name: "Presença", abbreviation: "PRE", color: "", value: 8, type: "attribute" },
+    ],
+    ...overrides,
+  };
+}
+
+describe("createEncounterSession", () => {
+  it("registers persisted base ability ranks for a character-backed participant", () => {
+    const registration = createCharacterEncounterSessionRegistration(
+      "hero",
+      character(),
+    );
+    const session = createEncounterSession([
+      { participantId: "hero", registration },
+      { participantId: "legacy" },
+    ]);
+
+    expect(session.participants.hero.baseAbilityRanks).toEqual({
+      FOR: 1,
+      VIG: 2,
+      AGI: 3,
+      DES: 4,
+      LUT: 5,
+      INT: 6,
+      PRO: 7,
+      PRE: 8,
+    });
+    expect(session.participants.legacy.baseAbilityRanks).toBeUndefined();
+  });
+
+  it("fails when the character snapshot is not exactly eight abilities", () => {
+    expect(() =>
+      createCharacterEncounterSessionRegistration("hero", {
+        attributes: character().attributes.slice(0, 7),
+      }),
+    ).toThrow(/exactly eight abilities/i);
+  });
+
+  it("rejects a registration bound to a different participant", () => {
+    const registration = createCharacterEncounterSessionRegistration(
+      "other",
+      character(),
+    );
+    expect(() =>
+      createEncounterSession([{ participantId: "hero", registration }]),
+    ).toThrow(/does not match/i);
+  });
+});

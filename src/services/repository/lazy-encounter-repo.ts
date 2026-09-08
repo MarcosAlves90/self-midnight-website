@@ -2,9 +2,13 @@ import { isLocalMode } from "@/lib/runtime-mode";
 import type { EncounterEvent } from "@/modules/encounter-state";
 import {
   type CreateEncounterInput,
+  type EncounterCharacterOption,
+  type EncounterDamageAttackExecution,
+  type EncounterDamageAttackOptions,
   type EncounterDocument,
   type EncounterRepository,
   type EncounterUnsubscribe,
+  type ExecuteEncounterDamageAttackInput,
 } from "./encounter-repo";
 import { LocalEncounterRepository } from "./local-encounter-repo";
 
@@ -39,6 +43,12 @@ export class LazyEncounterRepository implements EncounterRepository {
     return (await this.getRepository()).createEncounter(input);
   }
 
+  async listAvailableCharacters(
+    userId: string,
+  ): Promise<EncounterCharacterOption[]> {
+    return (await this.getRepository()).listAvailableCharacters(userId);
+  }
+
   onAvailableEncounters(
     callback: (encounters: EncounterDocument[]) => void,
     onError?: (error: Error) => void,
@@ -69,5 +79,18 @@ export class LazyEncounterRepository implements EncounterRepository {
     event: EncounterEvent,
   ): Promise<EncounterDocument> {
     return (await this.getRepository()).applyEvent(encounterId, event);
+  }
+
+  async listDamageAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterDamageAttackOptions> {
+    return (await this.getRepository()).listDamageAttackOptions(encounterId);
+  }
+
+  async executeDamageAttack(
+    encounterId: string,
+    input: ExecuteEncounterDamageAttackInput,
+  ): Promise<EncounterDamageAttackExecution> {
+    return (await this.getRepository()).executeDamageAttack(encounterId, input);
   }
 }

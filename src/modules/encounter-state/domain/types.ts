@@ -1,3 +1,4 @@
+import type { InitiativeTieBreak } from "./initiative";
 import type {
   SecondaryEffectSchedule,
   SecondaryEffectScheduleState,
@@ -41,6 +42,11 @@ export interface EncounterParticipant {
   id: string;
   label: string;
   initiative: number;
+  /** Character backing this participant. Absent on legacy encounters. */
+  characterId?: string;
+  /** Rule-faithful M&M tie-break profile. Absent on legacy encounters. */
+  initiativeTieBreak?: InitiativeTieBreak;
+  /** Legacy generic tie-breaker retained for persisted encounter compatibility. */
   tiebreaker?: number;
 }
 

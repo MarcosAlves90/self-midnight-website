@@ -9,6 +9,7 @@ import type {
 } from "@/modules/encounter-state";
 import type {
   CreateEncounterInput,
+  EncounterCharacterOption,
   EncounterDocument,
 } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ export interface EncounterConsoleProps {
   error?: string | null;
   isCreating?: boolean;
   onCreate: (input: CreateEncounterInput) => Promise<void>;
+  onLoadCharacters?: (userId: string) => Promise<EncounterCharacterOption[]>;
 }
 
 export interface EncounterTurnViewProps {
@@ -52,20 +54,87 @@ export function EncounterConsole({
   error,
   isCreating = false,
   onCreate,
+  onLoadCharacters,
 }: EncounterConsoleProps) {
   const [title, setTitle] = useState("");
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [initiativeInputs, setInitiativeInputs] = useState<
     Record<string, string>
   >({});
+  const [characterOptionsByUser, setCharacterOptionsByUser] = useState<
+    Record<string, EncounterCharacterOption[]>
+  >({});
+  const [characterStatusByUser, setCharacterStatusByUser] = useState<
+    Record<string, "loading" | "ready" | "error">
+  >({});
+  const [characterErrorByUser, setCharacterErrorByUser] = useState<
+    Record<string, string>
+  >({});
+  const [selectedCharacterIds, setSelectedCharacterIds] = useState<
+    Record<string, string>
+  >({});
   const [formError, setFormError] = useState<string | null>(null);
+  const characterMode = onLoadCharacters !== undefined;
+
+  const loadCharacters = async (userId: string) => {
+    if (!onLoadCharacters) return;
+    setCharacterStatusByUser((current) => ({
+      ...current,
+      [userId]: "loading",
+    }));
+    setCharacterErrorByUser((current) => {
+      const next = { ...current };
+      delete next[userId];
+      return next;
+    });
+
+    try {
+      const options = await onLoadCharacters(userId);
+      setCharacterOptionsByUser((current) => ({
+        ...current,
+        [userId]: options,
+      }));
+      setCharacterStatusByUser((current) => ({
+        ...current,
+        [userId]: "ready",
+      }));
+      setSelectedCharacterIds((current) => {
+        const selected = current[userId];
+        if (selected && options.some((option) => option.id === selected)) {
+          return current;
+        }
+
+        const next = { ...current };
+        if (options.length === 1) next[userId] = options[0].id;
+        else delete next[userId];
+        return next;
+      });
+    } catch (cause) {
+      setCharacterStatusByUser((current) => ({
+        ...current,
+        [userId]: "error",
+      }));
+      setCharacterErrorByUser((current) => ({
+        ...current,
+        [userId]: displayError(cause),
+      }));
+    }
+  };
 
   const toggleUser = (userId: string) => {
+    const selecting = !selectedUserIds.includes(userId);
     setSelectedUserIds((current) =>
       current.includes(userId)
         ? current.filter((id) => id !== userId)
         : [...current, userId],
     );
+    if (
+      selecting &&
+      characterMode &&
+      characterStatusByUser[userId] === undefined
+    ) {
+      void loadCharacters(userId);
+    }
     setFormError(null);
   };
 
@@ -77,29 +146,43 @@ export function EncounterConsole({
       }
 
       const userById = new Map(users.map((user) => [user.id, user]));
-      const participants = selectedUserIds.map((userId) => {
-        const user = userById.get(userId);
-        if (!user)
-          throw new Error("Um participante selecionado não existe mais.");
-        const initiative = parseEncounterInitiative(
-          initiativeInputs[userId] ?? "0",
-        );
-        if (initiative === null) {
-          throw new Error(
-            `Informe uma iniciativa inteira para ${getUserDisplayName(user)}.`,
+      const participants: CreateEncounterInput["participants"] =
+        selectedUserIds.map((userId) => {
+          const user = userById.get(userId);
+          if (!user) {
+            throw new Error("Um participante selecionado não existe mais.");
+          }
+
+          if (characterMode) {
+            const characterId = selectedCharacterIds[userId];
+            if (!characterId) {
+              throw new Error(
+                `Selecione uma ficha para ${getUserDisplayName(user)}.`,
+              );
+            }
+            return { userId, characterId };
+          }
+
+          const initiative = parseEncounterInitiative(
+            initiativeInputs[userId] ?? "0",
           );
-        }
-        return {
-          userId,
-          label: getUserDisplayName(user),
-          initiative,
-        };
-      });
+          if (initiative === null) {
+            throw new Error(
+              `Informe uma iniciativa inteira para ${getUserDisplayName(user)}.`,
+            );
+          }
+          return {
+            userId,
+            label: getUserDisplayName(user),
+            initiative,
+          };
+        });
 
       await onCreate({ title, participants });
       setTitle("");
       setSelectedUserIds([]);
       setInitiativeInputs({});
+      setSelectedCharacterIds({});
       setFormError(null);
     } catch (cause) {
       setFormError(displayError(cause));
@@ -137,8 +220,9 @@ export function EncounterConsole({
         <CardHeader>
           <CardTitle className="text-base">Dados do encontro</CardTitle>
           <p className="text-sm text-muted-foreground">
-            A iniciativa é informada pelo administrador nesta etapa; a rolagem
-            automática será ligada ao motor em uma fatia posterior.
+            {characterMode
+              ? "Selecione uma ficha real para cada participante. A iniciativa e os critérios de desempate são derivados e rolados pelo motor ao publicar."
+              : "A iniciativa é informada pelo administrador nesta configuração legada."}
           </p>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -159,14 +243,19 @@ export function EncounterConsole({
             <div>
               <h2 className="font-medium">Participantes</h2>
               <p className="text-sm text-muted-foreground">
-                Selecione as contas que receberão este encontro.
+                {characterMode
+                  ? "Selecione as contas e a ficha que cada uma usará no encontro."
+                  : "Selecione as contas que receberão este encontro."}
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               {users.map((user) => {
                 const selected = selectedUserIds.includes(user.id);
                 const initiativeId = `encounter-initiative-${user.id}`;
+                const characterId = `encounter-character-${user.id}`;
                 const isCurrentAdmin = user.id === currentUserId;
+                const characterStatus = characterStatusByUser[user.id];
+                const characterOptions = characterOptionsByUser[user.id] ?? [];
 
                 return (
                   <div
@@ -195,7 +284,65 @@ export function EncounterConsole({
                       </span>
                     </label>
 
-                    {selected && (
+                    {selected && characterMode && (
+                      <div className="mt-4 space-y-2">
+                        <Label htmlFor={characterId}>Ficha do personagem</Label>
+                        {characterStatus === "loading" && (
+                          <p
+                            className="text-sm text-muted-foreground"
+                            role="status"
+                          >
+                            Carregando fichas…
+                          </p>
+                        )}
+                        {characterStatus === "error" && (
+                          <div className="space-y-2">
+                            <p className="text-sm text-destructive" role="alert">
+                              {characterErrorByUser[user.id] ??
+                                "Não foi possível carregar as fichas."}
+                            </p>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              onClick={() => void loadCharacters(user.id)}
+                            >
+                              Tentar novamente
+                            </Button>
+                          </div>
+                        )}
+                        {characterStatus === "ready" &&
+                          characterOptions.length === 0 && (
+                            <p className="text-sm text-muted-foreground">
+                              Nenhuma ficha disponível para este encontro.
+                            </p>
+                          )}
+                        {characterStatus === "ready" &&
+                          characterOptions.length > 0 && (
+                            <select
+                              id={characterId}
+                              value={selectedCharacterIds[user.id] ?? ""}
+                              onChange={(event) => {
+                                setSelectedCharacterIds((current) => ({
+                                  ...current,
+                                  [user.id]: event.target.value,
+                                }));
+                                setFormError(null);
+                              }}
+                              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                              aria-label={`Ficha de ${getUserDisplayName(user)}`}
+                            >
+                              <option value="">Selecione uma ficha</option>
+                              {characterOptions.map((option) => (
+                                <option key={option.id} value={option.id}>
+                                  {option.label}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                      </div>
+                    )}
+
+                    {selected && !characterMode && (
                       <div className="mt-4 space-y-2">
                         <Label htmlFor={initiativeId}>Iniciativa</Label>
                         <Input
@@ -227,7 +374,15 @@ export function EncounterConsole({
           <Button
             type="button"
             onClick={() => void submit()}
-            disabled={isCreating}
+            disabled={
+              isCreating ||
+              (characterMode &&
+                selectedUserIds.some(
+                  (userId) =>
+                    characterStatusByUser[userId] !== "ready" ||
+                    !selectedCharacterIds[userId],
+                ))
+            }
           >
             <Play className="size-4" aria-hidden="true" />
             {isCreating ? "Publicando…" : "Publicar encontro"}

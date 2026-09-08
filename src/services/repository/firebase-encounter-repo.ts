@@ -12,9 +12,13 @@ import { db } from "@/lib/firebase";
 import type { EncounterEvent } from "@/modules/encounter-state";
 import {
   type CreateEncounterInput,
+  type EncounterCharacterOption,
+  type EncounterDamageAttackExecution,
+  type EncounterDamageAttackOptions,
   type EncounterDocument,
   type EncounterRepository,
   type EncounterUnsubscribe,
+  type ExecuteEncounterDamageAttackInput,
 } from "./encounter-repo";
 
 const ENCOUNTERS_COLLECTION = "encounters";
@@ -35,6 +39,9 @@ function mapDocument(
         )
       : [],
     state: data.state as EncounterDocument["state"],
+    ...(data.session === undefined
+      ? {}
+      : { session: data.session as EncounterDocument["session"] }),
     status: data.status === "ended" ? "ended" : "active",
     version: Number(data.version ?? 1),
     createdAt:
@@ -74,8 +81,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
         ...(init.headers ?? {}),
       },
     });
-    const body = (await response.json()) as {
-      encounter?: unknown;
+    const body = (await response.json()) as Record<string, unknown> & {
       message?: string;
     };
     if (!response.ok) {
@@ -92,6 +98,47 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       body: JSON.stringify(input),
     });
     return mapResponse(body.encounter);
+  }
+
+  async listAvailableCharacters(
+    userId: string,
+  ): Promise<EncounterCharacterOption[]> {
+    if (!this.isAdministrator) {
+      throw new Error("Somente administradores podem consultar fichas do encontro");
+    }
+    if (!userId.trim()) {
+      throw new Error("Usuário do participante é obrigatório");
+    }
+
+    const body = await this.request<{ characters: unknown }>(
+      `/api/encounters?userId=${encodeURIComponent(userId)}`,
+      { method: "GET" },
+    );
+    if (!Array.isArray(body.characters)) {
+      throw new Error("Resposta de fichas do encontro inválida");
+    }
+
+    return body.characters.map((value) => {
+      if (!value || typeof value !== "object") {
+        throw new Error("Ficha disponível inválida");
+      }
+      const candidate = value as Record<string, unknown>;
+      if (
+        typeof candidate.id !== "string" ||
+        candidate.id.trim() === "" ||
+        typeof candidate.userId !== "string" ||
+        candidate.userId !== userId ||
+        typeof candidate.label !== "string" ||
+        candidate.label.trim() === ""
+      ) {
+        throw new Error("Ficha disponível inválida");
+      }
+      return {
+        id: candidate.id,
+        userId: candidate.userId,
+        label: candidate.label,
+      };
+    });
   }
 
   onAvailableEncounters(
@@ -133,5 +180,46 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       },
     );
     return mapResponse(body.encounter);
+  }
+
+  async listDamageAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterDamageAttackOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/damage`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de ataques de Dano inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.attacks) ||
+      !Array.isArray(options.targets)
+    ) {
+      throw new Error("Resposta de ataques de Dano inválida");
+    }
+    return options as unknown as EncounterDamageAttackOptions;
+  }
+
+  async executeDamageAttack(
+    encounterId: string,
+    input: ExecuteEncounterDamageAttackInput,
+  ): Promise<EncounterDamageAttackExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/damage`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado do ataque de Dano inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterDamageAttackExecution["summary"],
+    };
   }
 }
