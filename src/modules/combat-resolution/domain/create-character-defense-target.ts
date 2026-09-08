@@ -7,6 +7,7 @@ import {
 } from "../../character-defense";
 import type { SessionState } from "../../session-state";
 import type { AttackTarget } from "./types";
+import { getDefenseClass } from "./defense-class";
 
 const DEFENSE_LABELS: Readonly<Record<CharacterDefenseId, string>> = {
   aparar: "Aparar",
@@ -60,7 +61,7 @@ export function createCharacterDefenseTarget(
       "indefeso";
   return {
     label: DEFENSE_LABELS[request.defense],
-    value: projection[request.defense].total,
+    value: getDefenseClass(projection[request.defense].total),
     kind: "defesa",
     ...(defenseless ? { defenseless: true } : {}),
   };

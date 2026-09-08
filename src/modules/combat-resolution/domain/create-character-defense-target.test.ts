@@ -33,11 +33,11 @@ const request = (
 
 describe("createCharacterDefenseTarget", () => {
   it.each([
-    ["aparar", "Aparar", 6],
-    ["esquiva", "Esquiva", 6],
-    ["fortitude", "Fortitude", 7],
-    ["resistencia", "Resistência", 8],
-    ["vontade", "Vontade", 5],
+    ["aparar", "Aparar", 16],
+    ["esquiva", "Esquiva", 16],
+    ["fortitude", "Fortitude", 17],
+    ["resistencia", "Resistência", 18],
+    ["vontade", "Vontade", 15],
   ] as const)(
     "creates a canonical %s defense target",
     (defense, label, value) => {
@@ -65,7 +65,7 @@ describe("createCharacterDefenseTarget", () => {
 
     expect(result.check.request.target).toBe(targetDefense);
     expect(result.check.total).toBe(12);
-    expect(result.check.margin).toBe(6);
+    expect(result.check.margin).toBe(-4);
   });
 
   it("projects weakened VIG into Fortitude and Resistência targets", () => {
@@ -86,21 +86,21 @@ describe("createCharacterDefenseTarget", () => {
         session,
         participantId: "villain-1",
       }),
-    ).toMatchObject({ label: "Fortitude", value: 5, kind: "defesa" });
+    ).toMatchObject({ label: "Fortitude", value: 15, kind: "defesa" });
     expect(
       createCharacterDefenseTarget({
         ...request("resistencia"),
         session,
         participantId: "villain-1",
       }),
-    ).toMatchObject({ label: "Resistência", value: 6, kind: "defesa" });
+    ).toMatchObject({ label: "Resistência", value: 16, kind: "defesa" });
     expect(
       createCharacterDefenseTarget({
         ...request("esquiva"),
         session,
         participantId: "villain-1",
       }),
-    ).toMatchObject({ label: "Esquiva", value: 6, kind: "defesa" });
+    ).toMatchObject({ label: "Esquiva", value: 16, kind: "defesa" });
   });
 
   it.each(["indefeso", "defenseless"] as const)(
@@ -125,7 +125,7 @@ describe("createCharacterDefenseTarget", () => {
         }),
       ).toEqual({
         label: "Esquiva",
-        value: 0,
+        value: 10,
         kind: "defesa",
         defenseless: true,
       });
@@ -152,7 +152,7 @@ describe("createCharacterDefenseTarget", () => {
       }),
     ).toEqual({
       label: "Esquiva",
-      value: 0,
+      value: 10,
       kind: "defesa",
       defenseless: true,
     });
@@ -180,7 +180,7 @@ describe("createCharacterDefenseTarget", () => {
         }),
       ).toEqual({
         label: "Esquiva",
-        value: 0,
+        value: 10,
         kind: "defesa",
         defenseless: true,
       });
