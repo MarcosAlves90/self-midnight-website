@@ -29,7 +29,7 @@ export default function AdvantagesSection({
   );
 
   return (
-    <section aria-labelledby="advantages-heading" className="space-y-4">
+    <section aria-labelledby="advantages-heading" className="min-w-0 space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h2 id="advantages-heading" className="text-lg font-semibold">
           Vantagens

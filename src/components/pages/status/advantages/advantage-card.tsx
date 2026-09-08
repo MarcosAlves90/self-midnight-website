@@ -55,12 +55,12 @@ export default function AdvantageCard({
   return (
     <article
       aria-label={`Vantagem ${displayName}`}
-      className="border border-white/5 bg-background/35 p-3 space-y-3"
+      className="min-w-0 border border-white/5 bg-background/35 p-3 space-y-3"
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold text-foreground">
+            <h3 className="min-w-0 break-words text-sm font-semibold text-foreground">
               {definition?.name ??
                 `Vantagem desconhecida: ${advantage.advantageId}`}
             </h3>
@@ -68,12 +68,12 @@ export default function AdvantageCard({
               {category}
             </span>
           </div>
-          <p className="text-xs leading-relaxed text-muted-foreground">
+          <p className="break-words text-xs leading-relaxed text-muted-foreground">
             {definition?.summary ??
               "Vantagem não encontrada no catálogo; a instância foi preservada para revisão."}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2 text-xs font-mono">
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 text-xs font-mono">
           <span className="text-muted-foreground">{ranksText}</span>
           <span className="border border-blue-500/30 bg-blue-500/10 px-2 py-1 font-bold text-blue-300">
             {costText}
@@ -96,14 +96,14 @@ export default function AdvantageCard({
       )}
 
       {advantage.notes && !isEditMode && (
-        <p className="border-l border-white/10 pl-3 text-xs text-muted-foreground">
+        <p className="break-words border-l border-white/10 pl-3 text-xs text-muted-foreground">
           {advantage.notes}
         </p>
       )}
 
       {isEditMode && (
-        <div className="grid gap-3 sm:grid-cols-[8rem_1fr_auto] sm:items-end">
-          <div className="space-y-1.5">
+        <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,8rem)_minmax(0,1fr)_auto] sm:items-end">
+          <div className="min-w-0 space-y-1.5">
             <label
               htmlFor={`${advantage.id}-ranks`}
               className="text-[10px] font-black uppercase tracking-widest text-muted-foreground"
@@ -122,7 +122,7 @@ export default function AdvantageCard({
               className="h-9 w-full border border-white/5 bg-zinc-900/50 px-3 text-sm font-mono text-foreground outline-none transition-colors focus:border-blue-500/50 disabled:opacity-50"
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <label
               htmlFor={`${advantage.id}-notes`}
               className="text-[10px] font-black uppercase tracking-widest text-muted-foreground"
@@ -135,7 +135,7 @@ export default function AdvantageCard({
               onChange={(event) => onNotesChange(event.target.value)}
               aria-label={`Notas de ${displayName}`}
               rows={2}
-              className="min-h-9 w-full resize-y border border-white/5 bg-zinc-900/50 px-3 py-2 text-xs text-foreground outline-none transition-colors focus:border-blue-500/50"
+              className="min-h-9 min-w-0 max-w-full w-full resize-y border border-white/5 bg-zinc-900/50 px-3 py-2 text-xs text-foreground outline-none transition-colors focus:border-blue-500/50"
             />
           </div>
           <Button

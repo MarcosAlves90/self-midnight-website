@@ -271,9 +271,9 @@ export default function AdvantageList({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-2 md:grid-cols-[1fr_10rem]">
-        <div className="relative">
+    <div className="min-w-0 space-y-4">
+      <div className="grid min-w-0 gap-2 md:grid-cols-[minmax(0,1fr)_10rem]">
+        <div className="relative min-w-0">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 text-zinc-600" />
           <input
             id="advantage-search"
@@ -301,7 +301,7 @@ export default function AdvantageList({
             handleCategoryChange(event.target.value as CategoryFilter)
           }
           aria-label="Filtrar categoria"
-          className="h-9 border border-white/5 bg-zinc-900/50 px-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 outline-none transition-colors focus:border-blue-500/50 focus:text-blue-400"
+          className="h-9 min-w-0 max-w-full w-full border border-white/5 bg-zinc-900/50 px-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 outline-none transition-colors focus:border-blue-500/50 focus:text-blue-400"
         >
           {categoryOptions.map((option) => (
             <option
@@ -316,7 +316,7 @@ export default function AdvantageList({
       </div>
 
       {isEditMode && (
-        <div className="grid gap-2 md:grid-cols-[1fr_auto]">
+        <div className="grid min-w-0 gap-2 md:grid-cols-[minmax(0,1fr)_auto]">
           <label className="sr-only" htmlFor="advantage-definition">
             Selecionar vantagem
           </label>
@@ -325,7 +325,7 @@ export default function AdvantageList({
             value={visibleSelectedDefinitionId}
             onChange={(event) => setSelectedDefinitionId(event.target.value)}
             aria-label="Selecionar vantagem"
-            className="h-9 border border-white/5 bg-zinc-900/50 px-3 text-xs text-zinc-300 outline-none transition-colors focus:border-blue-500/50"
+            className="h-9 min-w-0 max-w-full w-full border border-white/5 bg-zinc-900/50 px-3 text-xs text-zinc-300 outline-none transition-colors focus:border-blue-500/50"
           >
             {filteredDefinitions.map((definition) => (
               <option
@@ -350,7 +350,7 @@ export default function AdvantageList({
         </div>
       )}
 
-      <div className="flex items-center justify-between border border-white/5 bg-background/30 px-3 py-2 text-xs">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border border-white/5 bg-background/30 px-3 py-2 text-xs">
         <span className="text-muted-foreground">Total em vantagens</span>
         <span className="font-mono font-bold text-foreground">
           {advantagePointCost} PP
@@ -362,7 +362,7 @@ export default function AdvantageList({
           Nenhuma vantagem adicionada
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           {advantages.map((advantage, index) => {
             const definition = getAdvantageDefinition(advantage.advantageId);
             const instanceViolations = violations.filter((violation) =>

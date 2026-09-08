@@ -283,19 +283,46 @@ describe("advantage editor helpers", () => {
 });
 
 describe("status integration with the character build report", () => {
-  it("places advantages on the status page beside the existing status sections", () => {
+  it("stacks advantages below powers in the status secondary column", () => {
     setSheetContext({
       advantages,
       report: buildReport({ advantages }),
     });
 
     const markup = renderToStaticMarkup(<StatusPageContent />);
+    const powersIndex = markup.indexOf('aria-label="Poderes"');
+    const advantagesIndex = markup.indexOf(
+      'aria-labelledby="advantages-heading"',
+    );
 
     expect(markup).toContain("Atributos");
     expect(markup).toContain("Progressão");
-    expect(markup).toContain("Vantagens");
     expect(markup).toContain("Perícias");
-    expect(markup).toContain("Poderes");
+    expect(powersIndex).toBeGreaterThan(-1);
+    expect(advantagesIndex).toBeGreaterThan(-1);
+    expect(powersIndex).toBeLessThan(advantagesIndex);
+    expect(markup).toContain("xl:grid-cols-2");
+  });
+
+  it("keeps advantage controls constrained to their card width", () => {
+    setSheetContext({
+      advantages,
+      report: buildReport({ advantages }),
+    });
+
+    const markup = renderToStaticMarkup(
+      <AdvantagesSection initialIsEditMode />,
+    );
+
+    expect(markup).toMatch(
+      /aria-label="Vantagem Ataque Poderoso"[^>]*class="[^"]*min-w-0/,
+    );
+    expect(markup).toMatch(
+      /id="advantage-category"[^>]*class="[^"]*min-w-0[^"]*max-w-full[^"]*w-full/,
+    );
+    expect(markup).toMatch(
+      /id="advantage-definition"[^>]*class="[^"]*min-w-0[^"]*max-w-full[^"]*w-full/,
+    );
   });
 
   it("renders budget balance and violations from the shared domain report", () => {

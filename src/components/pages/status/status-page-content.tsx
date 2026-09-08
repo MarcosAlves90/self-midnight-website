@@ -60,15 +60,17 @@ export default function StatusPageContent() {
           <AttributesGrid />
           <AdvancedStatus />
         </div>
-        <div className="grid flex-1 gap-4 xl:grid-cols-3">
-          <div className="bg-muted/50 rounded-none p-6 h-fit border border-white/5">
-            <AdvantagesSection />
-          </div>
-          <div className="bg-muted/50 flex-1 rounded-none p-6 h-fit border border-white/5">
+        <div className="grid min-w-0 flex-1 gap-4 xl:grid-cols-2">
+          <div className="bg-muted/50 min-w-0 rounded-none p-6 h-fit border border-white/5">
             <SkillsList />
           </div>
-          <div className="bg-muted/50 flex-1 rounded-none p-6 h-fit border border-white/5">
-            <DeferredPowersSection />
+          <div className="min-w-0 space-y-4">
+            <div className="bg-muted/50 min-w-0 rounded-none p-6 h-fit border border-white/5">
+              <DeferredPowersSection />
+            </div>
+            <div className="bg-muted/50 min-w-0 rounded-none p-6 h-fit border border-white/5">
+              <AdvantagesSection />
+            </div>
           </div>
         </div>
       </div>
