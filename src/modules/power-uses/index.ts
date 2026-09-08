@@ -390,6 +390,18 @@ export type {
   SecondaryEffectScheduleState,
 } from "./domain/secondary-effect-schedule";
 export {
+  createAfflictionRecoverySchedule,
+  enqueueAfflictionRecoverySchedules,
+  getAfflictionRecoverySchedulesForTarget,
+  removeAfflictionRecoverySchedules,
+  validateAfflictionRecoverySchedule,
+  validateAfflictionRecoveryScheduleState,
+} from "./domain/affliction-recovery-schedule";
+export type {
+  AfflictionRecoverySchedule,
+  AfflictionRecoveryScheduleState,
+} from "./domain/affliction-recovery-schedule";
+export {
   consumeProgressiveAfflictionSchedules,
   createProgressiveAfflictionSchedule,
   enqueueProgressiveAfflictionSchedules,

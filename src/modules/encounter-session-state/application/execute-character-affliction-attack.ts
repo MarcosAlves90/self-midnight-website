@@ -3,7 +3,10 @@ import {
   createCharacterDefenseTarget,
   getCharacterSavingThrowAutomaticFailureDetails,
 } from "@/modules/combat-resolution";
-import type { EncounterState } from "@/modules/encounter-state";
+import {
+  applyEncounterEvent,
+  type EncounterState,
+} from "@/modules/encounter-state";
 import {
   countModifierApplications,
   getPowerEffectProfile,
@@ -11,6 +14,7 @@ import {
   type PowerEffectProfile,
 } from "@/modules/powers";
 import {
+  createAfflictionRecoverySchedule,
   createAfflictionStages,
   executePowerAttackWithAffliction,
   getPowerSavingThrowDifficulty,
@@ -21,6 +25,7 @@ import type { SessionState } from "@/modules/session-state";
 import type { D20Roller } from "@/modules/check-resolution";
 
 const ACCURATE_MODIFIER_ID = "acurado";
+const INSTANT_RECOVERY_MODIFIER_ID = "recuperacao-instantanea";
 const UNSUPPORTED_AFFLICTION_MODIFIER_IDS = [
   "area",
   "teleguiado",
@@ -299,8 +304,47 @@ export function executeCharacterAfflictionAttack(
     throw new Error("Affliction attack target session state was lost");
   }
 
+  let encounterWithRecovery = engine.encounter;
+  const appliedStage = engine.application?.stage?.failureDegree ?? null;
+  if (appliedStage !== null) {
+    const recoveryDifficulty = engine.resistance?.request.difficulty;
+    if (recoveryDifficulty === undefined) {
+      throw new Error("Affliction recovery difficulty was not resolved");
+    }
+    const recoverySchedule = createAfflictionRecoverySchedule({
+      power,
+      actorId,
+      targetId,
+      effectId,
+      modifiers: [],
+      difficulty: recoveryDifficulty,
+    });
+    const instantRecovery = modifierAppliesToEffect(
+      power,
+      effectId,
+      INSTANT_RECOVERY_MODIFIER_ID,
+    );
+    if (appliedStage < 3 && !instantRecovery) {
+      const alreadyScheduled =
+        encounterWithRecovery.afflictionRecoverySchedule?.pending.some(
+          (schedule) => schedule.id === recoverySchedule.id,
+        ) ?? false;
+      if (engine.application?.changed === true || !alreadyScheduled) {
+        encounterWithRecovery = applyEncounterEvent(encounterWithRecovery, {
+          type: "enqueue-affliction-recovery-schedules",
+          schedules: [recoverySchedule],
+        }).state;
+      }
+    } else if (appliedStage >= 3 || instantRecovery) {
+      encounterWithRecovery = applyEncounterEvent(encounterWithRecovery, {
+        type: "remove-affliction-recovery-schedules",
+        scheduleIds: [recoverySchedule.id],
+      }).state;
+    }
+  }
+
   return {
-    encounter: engine.encounter,
+    encounter: encounterWithRecovery,
     session: engine.session,
     summary: {
       actorId,
@@ -322,7 +366,7 @@ export function executeCharacterAfflictionAttack(
               degree: engine.resistance.check.degree,
             },
           }),
-      appliedStage: engine.application?.stage?.failureDegree ?? null,
+      appliedStage,
       target: {
         conditions: targetState.conditions.map((condition) => condition.label),
       },

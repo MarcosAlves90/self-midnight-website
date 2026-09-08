@@ -17,6 +17,8 @@ test("character Affliction orchestration delegates attack, defense, resistance a
   assert.match(integration, /createCharacterDefenseTarget/);
   assert.match(integration, /executePowerAttackWithAffliction/);
   assert.match(integration, /countModifierApplications/);
+  assert.match(integration, /createAfflictionRecoverySchedule/);
+  assert.match(integration, /enqueue-affliction-recovery-schedules/);
   assert.match(integration, /acurado/);
 });
 
@@ -26,6 +28,7 @@ test("repository and UI expose stable-id Affliction execution without numeric co
   const firebase = await source("services/repository/firebase-encounter-repo.ts");
   const lazy = await source("services/repository/lazy-encounter-repo.ts");
   const route = await source("app/api/encounters/[encounterId]/affliction/route.ts");
+  const eventsRoute = await source("app/api/encounters/[encounterId]/events/route.ts");
   const live = await source("components/pages/encounter/encounter-live-console.tsx");
   const action = await source("components/pages/encounter/encounter-affliction-action.tsx");
 
@@ -39,6 +42,12 @@ test("repository and UI expose stable-id Affliction execution without numeric co
   assert.match(route, /targetId/);
   assert.doesNotMatch(route, /attackBonus\s*:/);
   assert.doesNotMatch(route, /resistanceBonus\s*:/);
+  assert.match(eventsRoute, /createEncounterRecoveryRoller/);
+  assert.match(eventsRoute, /rollAfflictionRecovery/);
+  assert.ok(
+    eventsRoute.indexOf("const recoveryRollSeed") <
+      eventsRoute.indexOf("runTransaction"),
+  );
   assert.match(live, /EncounterAfflictionAction/);
   assert.match(action, /Carregando Aflições/);
   assert.match(action, /Nenhuma Aflição compatível/);

@@ -16,6 +16,11 @@ import {
   type ProgressiveAfflictionSaveResult,
 } from "../../power-uses/domain/execute-power-saving-affliction";
 import {
+  getAfflictionRecoverySchedulesForTarget,
+  type AfflictionRecoverySchedule,
+  type AfflictionRecoveryScheduleState,
+} from "../../power-uses/domain/affliction-recovery-schedule";
+import {
   executeProgressivePowerWeaken,
   type ProgressivePowerWeakenRequest,
   type ProgressivePowerWeakenResult,
@@ -349,6 +354,7 @@ export interface AdvanceEncounterTurnResult {
   progressiveWeakenSaves: readonly ProgressivePowerWeakenResult[];
   progressiveSimultaneousWeakenSaves: readonly ProgressiveSimultaneousPowerWeakenResult[];
   afflictionRecoverySaves: readonly AfflictionRecoverySaveResult[];
+  afflictionRecoverySchedule: AfflictionRecoveryScheduleState;
   secondaryDamageResistances: readonly SecondaryPowerAttackWithDamageResistanceResult[];
   secondaryAfflictionResistances: readonly SecondaryPowerAttackWithAfflictionResult[];
   secondaryWeakenResistances: readonly SecondaryPowerAttackWithWeakenResult[];
@@ -1466,6 +1472,19 @@ function validateOptions(
   }
 }
 
+function hasRecoverableAfflictionCondition(
+  session: SessionState,
+  schedule: AfflictionRecoverySchedule,
+): boolean {
+  const source = `power:${schedule.request.power.id}:effect:${schedule.request.effectId}`;
+  const conditions =
+    session.participants[schedule.request.targetId]?.conditions.filter(
+      (condition) => condition.source === source,
+    ) ?? [];
+  if (conditions.length === 0) return false;
+  return conditions.every((condition) => (condition.stage ?? 1) < 3);
+}
+
 export function advanceEncounterTurn(
   encounter: EncounterState,
   session: SessionState,
@@ -1642,6 +1661,8 @@ export function advanceEncounterTurn(
     encounterWithSchedule.homingMultiTargetWeakenSchedule ?? {
       pending: [],
     };
+  const queuedAfflictionRecoverySchedule =
+    encounterWithSchedule.afflictionRecoverySchedule ?? { pending: [] };
   const queuedProgressiveAfflictionSchedule =
     encounterWithSchedule.progressiveAfflictionSchedule ?? { pending: [] };
   const queuedProgressiveWeakenSchedule =
@@ -2162,8 +2183,41 @@ export function advanceEncounterTurn(
   }
 
   const afflictionRecoverySaves: AfflictionRecoverySaveResult[] = [];
+  let afflictionRecoverySchedule = queuedAfflictionRecoverySchedule;
   if (endingParticipantId !== null) {
     const rollAfflictionRecovery = options?.rollAfflictionRecovery;
+    const completedScheduleIds: string[] = [];
+    const persistedRecoveries = getAfflictionRecoverySchedulesForTarget(
+      afflictionRecoverySchedule,
+      endingParticipantId,
+    );
+    for (const schedule of persistedRecoveries) {
+      if (!hasRecoverableAfflictionCondition(nextSession, schedule)) {
+        completedScheduleIds.push(schedule.id);
+        continue;
+      }
+      const result = executeAfflictionRecoverySave(
+        nextSession,
+        schedule.request,
+        rollAfflictionRecovery === undefined
+          ? undefined
+          : () => rollAfflictionRecovery(schedule.request),
+      );
+      nextSession = result.session;
+      afflictionRecoverySaves.push(result);
+      if (result.status === "ended") {
+        completedScheduleIds.push(schedule.id);
+      }
+    }
+    if (completedScheduleIds.length > 0) {
+      nextEncounter = applyEncounterEvent(nextEncounter, {
+        type: "remove-affliction-recovery-schedules",
+        scheduleIds: completedScheduleIds,
+      }).state;
+      afflictionRecoverySchedule =
+        nextEncounter.afflictionRecoverySchedule ?? { pending: [] };
+    }
+
     for (const request of options?.afflictionRecoverySaves?.[
       endingParticipantId
     ] ?? []) {
@@ -2461,6 +2515,7 @@ export function advanceEncounterTurn(
     progressiveWeakenSaves,
     progressiveSimultaneousWeakenSaves,
     afflictionRecoverySaves,
+    afflictionRecoverySchedule,
     secondaryDamageResistances,
     secondaryAfflictionResistances,
     secondaryWeakenResistances,

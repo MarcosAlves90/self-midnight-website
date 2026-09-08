@@ -8,6 +8,10 @@ import type {
   ProgressiveAfflictionScheduleState,
 } from "../../power-uses/domain/progressive-affliction-schedule";
 import type {
+  AfflictionRecoverySchedule,
+  AfflictionRecoveryScheduleState,
+} from "../../power-uses/domain/affliction-recovery-schedule";
+import type {
   ProgressivePowerWeakenSchedule,
   ProgressivePowerWeakenScheduleState,
 } from "../../power-uses/domain/progressive-weaken-schedule";
@@ -157,6 +161,7 @@ export interface EncounterState {
   homingMultiTargetAfflictionSchedule?: HomingMultiTargetAfflictionScheduleState;
   homingMultiTargetWeakenSchedule?: HomingMultiTargetWeakenScheduleState;
   secondaryEffectSchedule?: SecondaryEffectScheduleState;
+  afflictionRecoverySchedule?: AfflictionRecoveryScheduleState;
   progressiveAfflictionSchedule?: ProgressiveAfflictionScheduleState;
   progressiveWeakenSchedule?: ProgressivePowerWeakenScheduleState;
   progressiveSimultaneousWeakenSchedule?: ProgressiveSimultaneousWeakenScheduleState;
@@ -288,6 +293,14 @@ export type EncounterEvent =
   | {
       type: "break-homing-locks";
       observation: HomingLockBreakObservation;
+    }
+  | {
+      type: "enqueue-affliction-recovery-schedules";
+      schedules: readonly AfflictionRecoverySchedule[];
+    }
+  | {
+      type: "remove-affliction-recovery-schedules";
+      scheduleIds: readonly string[];
     }
   | {
       type: "replace-progressive-affliction-schedule";

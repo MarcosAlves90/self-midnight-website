@@ -293,9 +293,10 @@ export function EncounterAfflictionAction({
                 {isExecuting ? "Resolvendo Aflição…" : "Usar Aflição"}
               </Button>
               <p className="text-xs text-muted-foreground">
-                Esta fatia cobre a aplicação inicial de Aflição standard, corpo
-                a corpo ou à distância. Recuperação no fim do turno e variantes
-                com Área, Homing, Secondary Effect, Multiattack, Progressiva ou
+                Esta fatia cobre Aflição standard, corpo a corpo ou à distância.
+                Condições de primeiro e segundo grau tentam recuperação
+                automaticamente ao fim do turno do alvo. Variantes com Área,
+                Homing, Secondary Effect, Multiattack, Progressiva ou
                 Concentração permanecem indisponíveis até seus fluxos completos.
               </p>
             </div>

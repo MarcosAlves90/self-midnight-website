@@ -7,6 +7,7 @@ import {
   type EncounterState,
 } from "@/modules/encounter-state";
 import { advanceEncounterTurn } from "@/modules/encounter-session-state";
+import type { AfflictionRecoverySaveRequest } from "@/modules/power-uses";
 import type { SessionState } from "@/modules/session-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { parseEncounterEvent } from "../../encounter-api";
@@ -65,6 +66,28 @@ function serializeEncounter(document: EncounterDocument) {
   };
 }
 
+function hashText(value: string): number {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function createEncounterRecoveryRoller(seed: number) {
+  return (recovery: AfflictionRecoverySaveRequest): number => {
+    const key = [
+      seed,
+      recovery.actorId,
+      recovery.targetId,
+      recovery.power.id,
+      recovery.effectId,
+    ].join(":");
+    return (hashText(key) % 20) + 1;
+  };
+}
+
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ encounterId: string }> },
@@ -91,6 +114,12 @@ export async function POST(
     const { encounterId } = await params;
     const db = getAdminDb();
     const reference = db.collection("encounters").doc(encounterId);
+    // Firestore may retry a transaction callback. Seed recovery rolls once per
+    // HTTP event so retrying the same turn advance cannot reroll Affliction.
+    const recoveryRollSeed =
+      event.type === "advance-turn"
+        ? Math.floor(Math.random() * 0x1_0000_0000)
+        : 0;
     const updated = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(reference);
       if (!snapshot.exists)
@@ -119,7 +148,10 @@ export async function POST(
 
       const advanced =
         event.type === "advance-turn" && current.session !== undefined
-          ? advanceEncounterTurn(current.state, current.session)
+          ? advanceEncounterTurn(current.state, current.session, {
+              rollAfflictionRecovery:
+                createEncounterRecoveryRoller(recoveryRollSeed),
+            })
           : undefined;
       const nextState =
         advanced?.encounter ?? applyEncounterEvent(current.state, event).state;

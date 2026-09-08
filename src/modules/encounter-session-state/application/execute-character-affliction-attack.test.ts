@@ -7,6 +7,7 @@ import {
   type AbilityId,
 } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
+import { createAfflictionRecoverySchedule } from "@/modules/power-uses";
 import {
   executeCharacterAfflictionAttack,
   listCharacterAfflictionAttackOptions,
@@ -180,6 +181,180 @@ describe("character Affliction encounter integration", () => {
       ]),
     );
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(result.encounter.afflictionRecoverySchedule?.pending).toHaveLength(1);
+    expect(result.encounter.afflictionRecoverySchedule?.pending[0]).toMatchObject({
+      id: "affliction-recovery:stun:aflicao:actor:target",
+      request: {
+        actorId: "actor",
+        targetId: "target",
+        effectId: "aflicao",
+        modifiers: [],
+        difficulty: { label: "CD", value: 15, kind: "cd" },
+      },
+    });
+  });
+
+  it("keeps the existing recovery context when a weaker reapplication does not replace the active stage", () => {
+    const power = afflictionPower();
+    const existingSchedule = createAfflictionRecoverySchedule({
+      power,
+      actorId: "actor",
+      targetId: "target",
+      effectId: "aflicao",
+      modifiers: [],
+      difficulty: { label: "CD", value: 20, kind: "cd" },
+    });
+    const encounter = applyEncounterEvent(startedEncounter(), {
+      type: "enqueue-affliction-recovery-schedules",
+      schedules: [existingSchedule],
+    }).state;
+    const withStageTwo = applySessionEvent(session(), {
+      type: "apply-condition",
+      condition: {
+        id: "existing-stage-two",
+        participantId: "target",
+        conditionId: "atordoado",
+        label: "Atordoado",
+        components: ["condition"],
+        source: "power:stun:effect:aflicao",
+        stage: 2,
+      },
+    }).state;
+
+    const result = executeCharacterAfflictionAttack(
+      encounter,
+      withStageTwo,
+      {
+        actorId: "actor",
+        targetId: "target",
+        powerId: "stun",
+        effectId: "aflicao",
+        conditionInstanceIdPrefix: "encounter:weaker-reapplication",
+        actorCharacter: character("actor", power),
+        targetCharacter: character("target"),
+      },
+      vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(10),
+    );
+
+    expect(result.summary.appliedStage).toBe(1);
+    expect(result.session.participants.target.conditions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "existing-stage-two", stage: 2 }),
+      ]),
+    );
+    expect(result.encounter.afflictionRecoverySchedule?.pending).toEqual([
+      existingSchedule,
+    ]);
+  });
+
+  it("does not schedule a resistance save for Instant Recovery Affliction", () => {
+    const power = afflictionPower({
+      modifiers: [
+        {
+          id: "instant-recovery-1",
+          modifierId: "recuperacao-instantanea",
+          modifier: {
+            id: "recuperacao-instantanea",
+            name: "Recuperação Instantânea",
+            type: "falha",
+            costPerRank: -1,
+            description: "A condição termina automaticamente após uma rodada.",
+          },
+        },
+      ],
+    });
+    const result = executeCharacterAfflictionAttack(
+      startedEncounter(),
+      session(),
+      {
+        actorId: "actor",
+        targetId: "target",
+        powerId: "stun",
+        effectId: "aflicao",
+        conditionInstanceIdPrefix: "encounter:instant-recovery:affliction",
+        actorCharacter: character("actor", power),
+        targetCharacter: character("target"),
+      },
+      vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(13),
+    );
+
+    expect(result.summary.appliedStage).toBe(1);
+    expect(result.encounter.afflictionRecoverySchedule?.pending ?? []).toEqual(
+      [],
+    );
+  });
+
+  it("removes an older normal recovery schedule when the same Affliction is reapplied with Instant Recovery", () => {
+    const normalPower = afflictionPower();
+    const existingSchedule = createAfflictionRecoverySchedule({
+      power: normalPower,
+      actorId: "actor",
+      targetId: "target",
+      effectId: "aflicao",
+      modifiers: [],
+      difficulty: { label: "CD", value: 15, kind: "cd" },
+    });
+    const encounter = applyEncounterEvent(startedEncounter(), {
+      type: "enqueue-affliction-recovery-schedules",
+      schedules: [existingSchedule],
+    }).state;
+    const instantPower = afflictionPower({
+      modifiers: [
+        {
+          id: "instant-recovery-1",
+          modifierId: "recuperacao-instantanea",
+          modifier: {
+            id: "recuperacao-instantanea",
+            name: "Recuperação Instantânea",
+            type: "falha",
+            costPerRank: -1,
+            description: "A condição termina automaticamente após uma rodada.",
+          },
+        },
+      ],
+    });
+
+    const result = executeCharacterAfflictionAttack(
+      encounter,
+      session(),
+      {
+        actorId: "actor",
+        targetId: "target",
+        powerId: "stun",
+        effectId: "aflicao",
+        conditionInstanceIdPrefix: "encounter:instant-recovery:reapplication",
+        actorCharacter: character("actor", instantPower),
+        targetCharacter: character("target"),
+      },
+      vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(13),
+    );
+
+    expect(result.summary.appliedStage).toBe(1);
+    expect(result.encounter.afflictionRecoverySchedule?.pending ?? []).toEqual(
+      [],
+    );
+  });
+
+  it("does not schedule end-of-turn recovery for third-degree Affliction", () => {
+    const result = executeCharacterAfflictionAttack(
+      startedEncounter(),
+      session(),
+      {
+        actorId: "actor",
+        targetId: "target",
+        powerId: "stun",
+        effectId: "aflicao",
+        conditionInstanceIdPrefix: "encounter:third-degree:affliction",
+        actorCharacter: character("actor"),
+        targetCharacter: character("target"),
+      },
+      vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(1),
+    );
+
+    expect(result.summary.appliedStage).toBe(3);
+    expect(result.encounter.afflictionRecoverySchedule?.pending ?? []).toEqual(
+      [],
+    );
   });
 
   it("uses the increased-effect critical option already adopted by encounter Damage", () => {
@@ -201,6 +376,10 @@ describe("character Affliction encounter integration", () => {
 
     expect(result.summary.criticalHit).toBe(true);
     expect(result.summary.resistance?.difficultyClass).toBe(20);
+    expect(
+      result.encounter.afflictionRecoverySchedule?.pending[0]?.request
+        .difficulty?.value,
+    ).toBe(20);
   });
 
   it("rejects absent-ability resistance until the engine can apply a degree without inventing one", () => {

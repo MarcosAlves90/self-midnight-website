@@ -12,6 +12,8 @@ describe("EncounterAfflictionAction", () => {
     expect(source).toContain("Nenhuma Aflição compatível");
     expect(source).toContain("Tentar novamente");
     expect(source).toContain("Resolvendo Aflição…");
+    expect(source).toContain("tentam recuperação");
+    expect(source).not.toContain("Recuperação no fim do turno");
   });
 
   it("renders persisted conditions and does not recompute resistance rules in the UI", () => {

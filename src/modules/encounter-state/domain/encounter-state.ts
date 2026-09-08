@@ -30,6 +30,11 @@ import {
   validateProgressiveAfflictionScheduleState,
 } from "../../power-uses/domain/progressive-affliction-schedule";
 import {
+  enqueueAfflictionRecoverySchedules,
+  removeAfflictionRecoverySchedules,
+  validateAfflictionRecoveryScheduleState,
+} from "../../power-uses/domain/affliction-recovery-schedule";
+import {
   consumeProgressivePowerWeakenSchedules,
   enqueueProgressivePowerWeakenSchedules,
   validateProgressivePowerWeakenScheduleState,
@@ -853,6 +858,30 @@ function validateSecondaryEffectScheduleParticipants(
   }
 }
 
+function cloneAfflictionRecoveryScheduleState(
+  schedule: EncounterState["afflictionRecoverySchedule"],
+): NonNullable<EncounterState["afflictionRecoverySchedule"]> | undefined {
+  if (schedule === undefined) {
+    return undefined;
+  }
+  validateAfflictionRecoveryScheduleState(schedule);
+  return { pending: [...schedule.pending] };
+}
+
+function validateAfflictionRecoveryScheduleParticipants(
+  state: EncounterState,
+  schedule: NonNullable<EncounterState["afflictionRecoverySchedule"]>,
+): void {
+  for (const item of schedule.pending) {
+    if (!hasOwnParticipant(state.participants, item.request.actorId)) {
+      throw new Error("affliction recovery schedule actor was not found");
+    }
+    if (!hasOwnParticipant(state.participants, item.request.targetId)) {
+      throw new Error("affliction recovery schedule target was not found");
+    }
+  }
+}
+
 function cloneProgressiveAfflictionScheduleState(
   schedule: EncounterState["progressiveAfflictionSchedule"],
 ): NonNullable<EncounterState["progressiveAfflictionSchedule"]> | undefined {
@@ -1039,6 +1068,13 @@ function cloneState(state: EncounterState): EncounterState {
       : {
           concentrationAfflictions: cloneConcentrationAfflictions(
             state.concentrationAfflictions,
+          ),
+        }),
+    ...(state.afflictionRecoverySchedule === undefined
+      ? {}
+      : {
+          afflictionRecoverySchedule: cloneAfflictionRecoveryScheduleState(
+            state.afflictionRecoverySchedule,
           ),
         }),
     ...(state.progressiveAfflictionSchedule === undefined
@@ -2334,6 +2370,60 @@ export function applyEncounterEvent(
         state: {
           ...state,
           concentrationAfflictions: cloneConcentrationAfflictions(next),
+        },
+        changed: true,
+      };
+    }
+
+    case "enqueue-affliction-recovery-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before enqueueing affliction recovery schedules",
+        );
+      }
+      if (!Array.isArray(event.schedules)) {
+        throw new Error("affliction recovery schedules must be a list");
+      }
+      const incoming = { pending: event.schedules };
+      validateAfflictionRecoveryScheduleState(incoming);
+      validateAfflictionRecoveryScheduleParticipants(state, incoming);
+      if (event.schedules.length === 0) {
+        return { state, changed: false };
+      }
+      const current = state.afflictionRecoverySchedule ?? { pending: [] };
+      const next = enqueueAfflictionRecoverySchedules(current, event.schedules);
+      return {
+        state: {
+          ...state,
+          afflictionRecoverySchedule:
+            cloneAfflictionRecoveryScheduleState(next),
+        },
+        changed: true,
+      };
+    }
+
+    case "remove-affliction-recovery-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before removing affliction recovery schedules",
+        );
+      }
+      if (!Array.isArray(event.scheduleIds)) {
+        throw new Error("affliction recovery schedule ids must be a list");
+      }
+      const current = state.afflictionRecoverySchedule ?? { pending: [] };
+      const next = removeAfflictionRecoverySchedules(
+        current,
+        event.scheduleIds,
+      );
+      if (next === current || next.pending.length === current.pending.length) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          afflictionRecoverySchedule:
+            cloneAfflictionRecoveryScheduleState(next),
         },
         changed: true,
       };

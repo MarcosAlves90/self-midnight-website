@@ -30,6 +30,7 @@ import { createHomingMultiTargetAfflictionSchedule } from "../../power-uses/doma
 import { createHomingMultiTargetWeakenSchedule } from "../../power-uses/domain/homing-multi-target-weaken-schedule";
 import { createHomingMultiTargetScheduleState } from "../../power-uses/domain/homing-multi-target-schedule";
 import { createProgressiveAfflictionSchedule } from "../../power-uses/domain/progressive-affliction-schedule";
+import { createAfflictionRecoverySchedule } from "../../power-uses/domain/affliction-recovery-schedule";
 import { createProgressivePowerWeakenSchedule } from "../../power-uses/domain/progressive-weaken-schedule";
 import { createProgressiveSimultaneousWeakenSchedule } from "../../power-uses/domain/progressive-simultaneous-weaken-schedule";
 import { applySessionEvent, createSessionState } from "../../session-state";
@@ -1601,6 +1602,66 @@ describe("advanceEncounterTurn", () => {
     expect(
       result.progressiveSimultaneousWeakenSchedule.pending[0].dueTurnKey,
     ).toBe("2:alice");
+  });
+
+  it("runs persisted normal Affliction recovery at the end of the target turn and removes the schedule on success", () => {
+    const schedule = createAfflictionRecoverySchedule(afflictionRecoveryRequest());
+    const encounter = applyEncounterEvent(createStartedEncounter(), {
+      type: "enqueue-affliction-recovery-schedules",
+      schedules: [schedule],
+    }).state;
+    const session = createSessionWithRecoveryAffliction();
+    const recoveryRoller = vi.fn(() => 15);
+
+    const result = advanceEncounterTurn(encounter, session, {
+      rollAfflictionRecovery: recoveryRoller,
+    });
+
+    expect(result.activeParticipantId).toBe("bob");
+    expect(result.afflictionRecoverySaves).toHaveLength(1);
+    expect(result.afflictionRecoverySaves[0].status).toBe("ended");
+    expect(result.session.participants.alice.conditions).toEqual([]);
+    expect(result.afflictionRecoverySchedule.pending).toEqual([]);
+    expect(result.encounter.afflictionRecoverySchedule?.pending).toEqual([]);
+    expect(recoveryRoller).toHaveBeenCalledWith(schedule.request);
+  });
+
+  it("keeps persisted normal Affliction recovery scheduled after a failed end-of-turn save", () => {
+    const schedule = createAfflictionRecoverySchedule(afflictionRecoveryRequest());
+    const encounter = applyEncounterEvent(createStartedEncounter(), {
+      type: "enqueue-affliction-recovery-schedules",
+      schedules: [schedule],
+    }).state;
+    const session = createSessionWithRecoveryAffliction();
+
+    const result = advanceEncounterTurn(encounter, session, {
+      rollAfflictionRecovery: () => 1,
+    });
+
+    expect(result.afflictionRecoverySaves).toHaveLength(1);
+    expect(result.afflictionRecoverySaves[0].status).toBe("maintained");
+    expect(result.session.participants.alice.conditions).toHaveLength(1);
+    expect(result.afflictionRecoverySchedule.pending).toEqual([schedule]);
+    expect(result.encounter.afflictionRecoverySchedule?.pending).toEqual([
+      schedule,
+    ]);
+  });
+
+  it("drops a stale persisted Affliction recovery without rolling when its condition is already gone", () => {
+    const schedule = createAfflictionRecoverySchedule(afflictionRecoveryRequest());
+    const encounter = applyEncounterEvent(createStartedEncounter(), {
+      type: "enqueue-affliction-recovery-schedules",
+      schedules: [schedule],
+    }).state;
+    const recoveryRoller = vi.fn(() => 15);
+
+    const result = advanceEncounterTurn(encounter, createSessionState(), {
+      rollAfflictionRecovery: recoveryRoller,
+    });
+
+    expect(result.afflictionRecoverySaves).toEqual([]);
+    expect(result.afflictionRecoverySchedule.pending).toEqual([]);
+    expect(recoveryRoller).not.toHaveBeenCalled();
   });
 
   it("runs normal Affliction recovery when the scheduled target ends its turn", () => {
