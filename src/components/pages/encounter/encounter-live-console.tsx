@@ -4,6 +4,7 @@ import type { EncounterEvent } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterDamageAttackSummary,
+  EncounterNullifySummary,
   EncounterTeamAfflictionSummary,
   EncounterTeamDamageSummary,
   EncounterTeamWeakenSummary,
@@ -13,8 +14,10 @@ import type {
   EncounterAfflictionAttackOptions,
   EncounterDamageAttackOptions,
   EncounterDocument,
+  EncounterNullifyAttackOptions,
   ExecuteEncounterAfflictionAttackInput,
   ExecuteEncounterDamageAttackInput,
+  ExecuteEncounterNullifyInput,
   EncounterTeamAfflictionAttackOptions,
   ExecuteEncounterTeamAfflictionInput,
   ExecuteEncounterTeamDamageInput,
@@ -26,6 +29,7 @@ import type {
 } from "@/services/repository/encounter-repo";
 import { EncounterTurnView, type SpendableAction } from "./encounter-console";
 import { EncounterDamageAction } from "./encounter-damage-action";
+import { EncounterNullifyAction } from "./encounter-nullify-action";
 import { EncounterAfflictionAction } from "./encounter-affliction-action";
 import { EncounterTeamDamageAction } from "./encounter-team-damage-action";
 import { EncounterTeamAfflictionAction } from "./encounter-team-affliction-action";
@@ -43,6 +47,10 @@ export interface EncounterLiveConsoleProps {
   onExecuteDamageAttack: (
     input: ExecuteEncounterDamageAttackInput,
   ) => Promise<EncounterDamageAttackSummary>;
+  onLoadNullifyAttackOptions: () => Promise<EncounterNullifyAttackOptions>;
+  onExecuteNullifyAttack: (
+    input: ExecuteEncounterNullifyInput,
+  ) => Promise<EncounterNullifySummary>;
   onLoadAfflictionAttackOptions: () => Promise<EncounterAfflictionAttackOptions>;
   onExecuteAfflictionAttack: (
     input: ExecuteEncounterAfflictionAttackInput,
@@ -75,6 +83,8 @@ export function EncounterLiveConsole({
   onApplyEvent,
   onLoadDamageAttackOptions,
   onExecuteDamageAttack,
+  onLoadNullifyAttackOptions,
+  onExecuteNullifyAttack,
   onLoadAfflictionAttackOptions,
   onExecuteAfflictionAttack,
   onLoadWeakenAttackOptions,
@@ -143,6 +153,13 @@ export function EncounterLiveConsole({
         isExecuting={isApplying}
         onLoadOptions={onLoadDamageAttackOptions}
         onExecute={onExecuteDamageAttack}
+      />
+      <EncounterNullifyAction
+        encounter={encounter}
+        currentUserId={currentUserId}
+        isExecuting={isApplying}
+        onLoadOptions={onLoadNullifyAttackOptions}
+        onExecute={onExecuteNullifyAttack}
       />
       <EncounterTeamDamageAction
         encounter={encounter}

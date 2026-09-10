@@ -19,9 +19,12 @@ import {
   type EncounterDamageAttackOptions,
   type EncounterDocument,
   type EncounterRepository,
+  type EncounterNullifyAttackExecution,
+  type EncounterNullifyAttackOptions,
   type EncounterUnsubscribe,
   type ExecuteEncounterAfflictionAttackInput,
   type ExecuteEncounterDamageAttackInput,
+  type ExecuteEncounterNullifyInput,
   type EncounterTeamAfflictionAttackExecution,
   type EncounterTeamAfflictionAttackOptions,
   type ExecuteEncounterTeamAfflictionInput,
@@ -239,6 +242,48 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       summary: body.summary as EncounterDamageAttackExecution["summary"],
     };
   }
+
+  async listNullifyAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifyAttackOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/nullify`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de ataques de Nulificar inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.attacks) ||
+      !Array.isArray(options.targets)
+    ) {
+      throw new Error("Resposta de ataques de Nulificar inválida");
+    }
+    return options as unknown as EncounterNullifyAttackOptions;
+  }
+
+  async executeNullifyAttack(
+    encounterId: string,
+    input: ExecuteEncounterNullifyInput,
+  ): Promise<EncounterNullifyAttackExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/nullify`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado do ataque de Nulificar inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterNullifyAttackExecution["summary"],
+    };
+  }
+
   async listAfflictionAttackOptions(
     encounterId: string,
   ): Promise<EncounterAfflictionAttackOptions> {
@@ -399,7 +444,8 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     }
     return {
       encounter: mapResponse(body.encounter),
-      summary: body.summary as EncounterTeamAfflictionAttackExecution["summary"],
+      summary:
+        body.summary as EncounterTeamAfflictionAttackExecution["summary"],
     };
   }
 

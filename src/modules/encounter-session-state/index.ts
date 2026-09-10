@@ -22,6 +22,21 @@ export type {
   ExecuteCharacterDamageAttackResult,
 } from "./application/execute-character-damage-attack";
 export {
+  executeCharacterNullify,
+  listCharacterNullifyOptions,
+} from "./application/execute-character-nullify";
+export type {
+  EncounterNullifyAttackOption,
+  EncounterNullifyAttackRange,
+  EncounterNullifyOptions,
+  EncounterNullifySummary,
+  EncounterNullifyTargetCharacterInput,
+  EncounterNullifyTargetEffectOption,
+  EncounterNullifyTargetOption,
+  ExecuteCharacterNullifyRequest,
+  ExecuteCharacterNullifyResult,
+} from "./application/execute-character-nullify";
+export {
   executeCharacterTeamDamageAttack,
   listCharacterTeamDamageAttackOptions,
   listCharacterTeamDamageOptions,

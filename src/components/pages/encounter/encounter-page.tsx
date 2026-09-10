@@ -10,6 +10,7 @@ import type { EncounterEvent } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterDamageAttackSummary,
+  EncounterNullifySummary,
   EncounterTeamAfflictionSummary,
   EncounterTeamDamageSummary,
   EncounterTeamWeakenSummary,
@@ -21,6 +22,7 @@ import type {
   EncounterDocument,
   ExecuteEncounterAfflictionAttackInput,
   ExecuteEncounterDamageAttackInput,
+  ExecuteEncounterNullifyInput,
   ExecuteEncounterTeamAfflictionInput,
   ExecuteEncounterTeamDamageInput,
   ExecuteEncounterTeamWeakenInput,
@@ -205,6 +207,47 @@ export function EncounterPage() {
           cause instanceof Error
             ? cause.message
             : "Não foi possível executar o ataque de Dano.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const loadNullifyAttackOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error("Encontro indisponível para executar Nulificar.");
+    }
+    return repository.listNullifyAttackOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeNullifyAttack = useCallback(
+    async (
+      input: ExecuteEncounterNullifyInput,
+    ): Promise<EncounterNullifySummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error("Encontro indisponível para executar Nulificar.");
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeNullifyAttack(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar Nulificar.";
         setError(message);
         throw cause instanceof Error ? cause : new Error(message);
       } finally {
@@ -474,6 +517,8 @@ export function EncounterPage() {
       onApplyEvent={applyEvent}
       onLoadDamageAttackOptions={loadDamageAttackOptions}
       onExecuteDamageAttack={executeDamageAttack}
+      onLoadNullifyAttackOptions={loadNullifyAttackOptions}
+      onExecuteNullifyAttack={executeNullifyAttack}
       onLoadAfflictionAttackOptions={loadAfflictionAttackOptions}
       onExecuteAfflictionAttack={executeAfflictionAttack}
       onLoadWeakenAttackOptions={loadWeakenAttackOptions}

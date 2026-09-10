@@ -7,6 +7,9 @@ import {
   type EncounterAfflictionAttackSummary,
   type EncounterDamageAttackOption,
   type EncounterDamageAttackSummary,
+  type EncounterNullifyAttackOption,
+  type EncounterNullifySummary,
+  type EncounterNullifyTargetOption,
   type EncounterSessionRegistration,
   type EncounterTeamDamageParticipantOption,
   type EncounterTeamDamageSummary,
@@ -119,6 +122,25 @@ export interface ExecuteEncounterDamageAttackInput {
 export interface EncounterDamageAttackExecution {
   encounter: EncounterDocument;
   summary: EncounterDamageAttackSummary;
+}
+
+export interface EncounterNullifyAttackOptions {
+  actorId: string;
+  attacks: readonly EncounterNullifyAttackOption[];
+  targets: readonly EncounterNullifyTargetOption[];
+}
+
+export interface ExecuteEncounterNullifyInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+  targetPowerId: string;
+  targetEffectId: string;
+}
+
+export interface EncounterNullifyAttackExecution {
+  encounter: EncounterDocument;
+  summary: EncounterNullifySummary;
 }
 
 export interface EncounterAfflictionTargetOption {
@@ -254,6 +276,13 @@ export interface EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterDamageAttackInput,
   ): Promise<EncounterDamageAttackExecution>;
+  listNullifyAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifyAttackOptions>;
+  executeNullifyAttack(
+    encounterId: string,
+    input: ExecuteEncounterNullifyInput,
+  ): Promise<EncounterNullifyAttackExecution>;
   listAfflictionAttackOptions(
     encounterId: string,
   ): Promise<EncounterAfflictionAttackOptions>;

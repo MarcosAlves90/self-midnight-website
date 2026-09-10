@@ -1,0 +1,504 @@
+import type { CharacterDocument } from "@/lib/types/character";
+import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
+import type { EncounterState } from "@/modules/encounter-state";
+import {
+  countModifierApplications,
+  getPowerEffectProfile,
+  matchesPowerDescriptors,
+  type Power,
+  type PowerEffectProfile,
+} from "@/modules/powers";
+import {
+  executePowerNullify,
+  type PowerNullifyOutcome,
+  type PowerNullifyResistance,
+  type PowerNullifyUseResult,
+} from "@/modules/power-uses";
+import type { D20Roller } from "@/modules/check-resolution";
+import type { SessionState } from "@/modules/session-state";
+
+const ACCURATE_MODIFIER_ID = "acurado";
+const INNATE_MODIFIER_ID = "inato";
+const ALTERNATE_RESISTANCE_MODIFIER_ID = "resistencia-alternativa";
+const UNSUPPORTED_NULLIFY_MODIFIER_IDS = [
+  "area",
+  "seletivo",
+  "amplo",
+  "simultaneo",
+  "preciso-nulificar",
+  "concentracao-nulificar",
+  "sustentado-nulificar",
+  "randomizar-nulificar",
+  "efeito-colateral",
+  "incontrolavel",
+  "teleguiado",
+  "efeito-secundario",
+  "multiataque",
+] as const;
+
+export type EncounterNullifyAttackRange = "ranged";
+
+export interface EncounterNullifyAttackOption {
+  powerId: string;
+  effectId: string;
+  label: string;
+  rank: number;
+  range: EncounterNullifyAttackRange;
+  resistance: PowerNullifyResistance;
+  descriptors: readonly string[];
+}
+
+export interface EncounterNullifyTargetEffectOption {
+  powerId: string;
+  effectId: string;
+  label: string;
+  rank: number;
+  descriptors: readonly string[];
+  innate: false;
+  compatiblePowerIds: readonly string[];
+}
+
+export interface EncounterNullifyTargetOption {
+  participantId: string;
+  label: string;
+  effects: readonly EncounterNullifyTargetEffectOption[];
+}
+
+export interface EncounterNullifyOptions {
+  actorId: string;
+  attacks: readonly EncounterNullifyAttackOption[];
+  targets: readonly EncounterNullifyTargetOption[];
+}
+
+export interface EncounterNullifyTargetCharacterInput {
+  participantId: string;
+  label: string;
+  character: CharacterDocument;
+}
+
+export interface ExecuteCharacterNullifyRequest {
+  actorId: string;
+  targetId: string;
+  powerId: string;
+  effectId: string;
+  targetPowerId: string;
+  targetEffectId: string;
+  actorCharacter: CharacterDocument;
+  targetCharacter: CharacterDocument;
+}
+
+export interface EncounterNullifySummary {
+  actorId: string;
+  targetId: string;
+  powerId: string;
+  effectId: string;
+  targetPowerId: string;
+  targetEffectId: string;
+  outcome: PowerNullifyOutcome;
+  attackTotal: number;
+  defenseClass: number;
+  criticalHit: boolean;
+  targetResistance: number;
+  targetResistanceKind: PowerNullifyUseResult["targetResistanceKind"];
+  targetEffect: {
+    powerId: string;
+    effectId: string;
+    label: string;
+    rank: number;
+    descriptors: readonly string[];
+  };
+  counter: {
+    winner: "first" | "second";
+    firstTotal: number;
+    secondTotal: number;
+  } | null;
+}
+
+export interface ExecuteCharacterNullifyResult {
+  encounter: EncounterState;
+  session: SessionState;
+  summary: EncounterNullifySummary;
+  engine: PowerNullifyUseResult;
+}
+
+function normalizeRequiredString(value: string, message: string): string {
+  const normalized = value.trim();
+  if (!normalized) throw new Error(message);
+  return normalized;
+}
+
+function getAttributeRank(
+  character: CharacterDocument,
+  attributeId: "DES",
+): number {
+  const attribute = character.attributes.find(
+    (candidate) => candidate.id === attributeId,
+  );
+  if (!attribute || !Number.isInteger(attribute.value)) {
+    throw new Error(`character ${attributeId} rank must be an integer`);
+  }
+  return attribute.value;
+}
+
+function modifierAppliesToEffect(
+  power: Power,
+  effectId: string,
+  modifierId: string,
+): boolean {
+  return countModifierApplications(power.modifiers, effectId, modifierId) > 0;
+}
+
+function getNullifyResistance(
+  power: Power,
+  effectId: string,
+): PowerNullifyResistance {
+  const configured = power.effectOptions?.[effectId]?.nulificarResistencia;
+  if (configured === undefined) return "vontade";
+  if (configured !== "fortitude" && configured !== "vontade") {
+    throw new Error("power nullify resistance must be fortitude or vontade");
+  }
+  if (
+    configured === "fortitude" &&
+    !modifierAppliesToEffect(power, effectId, ALTERNATE_RESISTANCE_MODIFIER_ID)
+  ) {
+    throw new Error(
+      "power nullify alternate resistance requires resistencia-alternativa",
+    );
+  }
+  return configured;
+}
+
+function getSupportedNullifyProfile(
+  power: Power,
+  effectId: string,
+): PowerEffectProfile {
+  const profile = getPowerEffectProfile(power, effectId);
+  if (profile.effectId !== "nulificar") {
+    throw new Error("selected power effect is not Nullify");
+  }
+  if (profile.action !== "padrao") {
+    throw new Error("Nullify attack action is not supported by this flow");
+  }
+  if (profile.range !== "distancia") {
+    throw new Error("Nullify attack requires distance range");
+  }
+  if (profile.duration !== "instantaneo") {
+    throw new Error("Nullify attack duration is not supported by this flow");
+  }
+  if (power.descriptors.length === 0) {
+    throw new Error("Nullify attack requires a descriptor");
+  }
+  getNullifyResistance(power, effectId);
+  const unsupportedModifier = UNSUPPORTED_NULLIFY_MODIFIER_IDS.find(
+    (modifierId) => modifierAppliesToEffect(power, effectId, modifierId),
+  );
+  if (unsupportedModifier !== undefined) {
+    throw new Error(
+      `Nullify attack modifier ${unsupportedModifier} is not supported by this flow`,
+    );
+  }
+  return profile;
+}
+
+function getPowerLabel(power: Power, profile: PowerEffectProfile): string {
+  return power.name.trim() || profile.effect.name.trim() || "Nulificar";
+}
+
+function listOrdinaryNullifyPowers(
+  character: Pick<CharacterDocument, "powers">,
+): Array<{ power: Power; profile: PowerEffectProfile }> {
+  const powers: Array<{ power: Power; profile: PowerEffectProfile }> = [];
+  for (const power of character.powers) {
+    for (const effect of power.effects) {
+      if (effect.id !== "nulificar") continue;
+      try {
+        powers.push({
+          power,
+          profile: getSupportedNullifyProfile(power, effect.id),
+        });
+      } catch {
+        // Advanced Nullify variants stay unavailable until their complete
+        // targeting and duration semantics are exposed by a dedicated flow.
+      }
+    }
+  }
+  return powers;
+}
+
+function getTargetEffectOption(
+  targetPower: Power,
+  targetEffectId: string,
+  compatiblePowerIds: readonly string[],
+): EncounterNullifyTargetEffectOption | null {
+  const targetEffect = targetPower.effects.find(
+    (candidate) => candidate.id === targetEffectId,
+  );
+  if (!targetEffect || compatiblePowerIds.length === 0) return null;
+  const profile = getPowerEffectProfile(targetPower, targetEffect.id);
+  return {
+    powerId: targetPower.id,
+    effectId: targetEffect.id,
+    label:
+      targetPower.name.trim() || profile.effect.name.trim() || targetEffect.id,
+    rank: profile.rank,
+    descriptors: [...targetPower.descriptors],
+    innate: false,
+    compatiblePowerIds: [...compatiblePowerIds],
+  };
+}
+
+function listCompatibleTargetEffects(
+  nullifyPowers: ReadonlyArray<{
+    power: Power;
+    profile: PowerEffectProfile;
+  }>,
+  targetCharacter: CharacterDocument,
+): EncounterNullifyTargetEffectOption[] {
+  const effects: EncounterNullifyTargetEffectOption[] = [];
+  for (const targetPower of targetCharacter.powers) {
+    for (const targetEffect of targetPower.effects) {
+      if (
+        modifierAppliesToEffect(
+          targetPower,
+          targetEffect.id,
+          INNATE_MODIFIER_ID,
+        )
+      ) {
+        continue;
+      }
+      const compatiblePowerIds = nullifyPowers
+        .filter(({ power }) =>
+          matchesPowerDescriptors(power.descriptors, targetPower.descriptors),
+        )
+        .map(({ power }) => power.id);
+      const option = getTargetEffectOption(
+        targetPower,
+        targetEffect.id,
+        compatiblePowerIds,
+      );
+      if (option) effects.push(option);
+    }
+  }
+  return effects.sort((left, right) =>
+    left.label.localeCompare(right.label, "pt-BR"),
+  );
+}
+
+export function listCharacterNullifyOptions(
+  character: Pick<CharacterDocument, "powers">,
+  targets: readonly EncounterNullifyTargetCharacterInput[] = [],
+): EncounterNullifyOptions {
+  const ordinaryPowers = listOrdinaryNullifyPowers(character);
+  const attacks = ordinaryPowers
+    .map(({ power, profile }) => ({
+      powerId: power.id,
+      effectId: profile.effectId,
+      label: getPowerLabel(power, profile),
+      rank: profile.rank,
+      range: "ranged" as const,
+      resistance: getNullifyResistance(power, profile.effectId),
+      descriptors: [...power.descriptors],
+    }))
+    .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
+
+  return {
+    actorId: "",
+    attacks,
+    targets: targets
+      .map((target) => ({
+        participantId: target.participantId,
+        label: target.label,
+        effects: listCompatibleTargetEffects(ordinaryPowers, target.character),
+      }))
+      .filter((target) => target.effects.length > 0),
+  };
+}
+
+function findPower(
+  character: CharacterDocument,
+  powerId: string,
+  message: string,
+): Power {
+  const power = character.powers.find((candidate) => candidate.id === powerId);
+  if (!power) throw new Error(message);
+  return power;
+}
+
+function assertTargetEffectCompatibility(
+  nullifyPower: Power,
+  targetPower: Power,
+  targetEffectId: string,
+): PowerEffectProfile {
+  const targetEffect = targetPower.effects.find(
+    (candidate) => candidate.id === targetEffectId,
+  );
+  if (!targetEffect) {
+    throw new Error("selected target effect was not found on the target sheet");
+  }
+  if (
+    modifierAppliesToEffect(targetPower, targetEffectId, INNATE_MODIFIER_ID)
+  ) {
+    throw new Error("Nullify cannot target an innate effect");
+  }
+  if (
+    !matchesPowerDescriptors(nullifyPower.descriptors, targetPower.descriptors)
+  ) {
+    throw new Error("Nullify descriptors do not match the target effect");
+  }
+  return getPowerEffectProfile(targetPower, targetEffectId);
+}
+
+export function executeCharacterNullify(
+  encounter: EncounterState,
+  session: SessionState,
+  request: ExecuteCharacterNullifyRequest,
+  rollD20?: D20Roller,
+): ExecuteCharacterNullifyResult {
+  const actorId = normalizeRequiredString(
+    request.actorId,
+    "Nullify attack actor is required",
+  );
+  const targetId = normalizeRequiredString(
+    request.targetId,
+    "Nullify attack target is required",
+  );
+  const powerId = normalizeRequiredString(
+    request.powerId,
+    "Nullify attack power is required",
+  );
+  const effectId = normalizeRequiredString(
+    request.effectId,
+    "Nullify attack effect is required",
+  );
+  const targetPowerId = normalizeRequiredString(
+    request.targetPowerId,
+    "Nullify target power is required",
+  );
+  const targetEffectId = normalizeRequiredString(
+    request.targetEffectId,
+    "Nullify target effect is required",
+  );
+
+  if (encounter.activeParticipantId !== actorId) {
+    throw new Error("Nullify attack actor must be the active participant");
+  }
+  if (actorId === targetId) {
+    throw new Error("Nullify attack target must be another participant");
+  }
+  if (!encounter.participants[actorId] || !encounter.participants[targetId]) {
+    throw new Error("Nullify attack participants must belong to the encounter");
+  }
+  if (!session.participants[actorId] || !session.participants[targetId]) {
+    throw new Error("Nullify attack participants must belong to the session");
+  }
+
+  const power = findPower(
+    request.actorCharacter,
+    powerId,
+    "Nullify attack power was not found on the actor sheet",
+  );
+  const profile = getSupportedNullifyProfile(power, effectId);
+  const targetPower = findPower(
+    request.targetCharacter,
+    targetPowerId,
+    "selected target power was not found on the target sheet",
+  );
+  const targetProfile = assertTargetEffectCompatibility(
+    power,
+    targetPower,
+    targetEffectId,
+  );
+  const targetEffect = targetPower.effects.find(
+    (candidate) => candidate.id === targetEffectId,
+  );
+  if (!targetEffect) {
+    throw new Error("selected target effect was not found on the target sheet");
+  }
+
+  const attackModifiers = [
+    {
+      label: "Destreza",
+      value: getAttributeRank(request.actorCharacter, "DES"),
+    },
+  ];
+  const accurateRanks = countModifierApplications(
+    power.modifiers,
+    effectId,
+    ACCURATE_MODIFIER_ID,
+  );
+  if (accurateRanks > 0) {
+    attackModifiers.push({ label: "Acurado", value: accurateRanks * 2 });
+  }
+
+  const targetDefense = createCharacterDefenseTarget({
+    character: request.targetCharacter,
+    defense: "esquiva",
+    session,
+    participantId: targetId,
+  });
+  const engine = executePowerNullify(
+    encounter,
+    {
+      use: {
+        power,
+        actorId,
+        targetId,
+        rule: { effectId, actionType: "standard" },
+        modifiers: attackModifiers,
+        targetDefense,
+      },
+      targetEffect: {
+        effectId: targetEffectId,
+        effectRank: targetProfile.rank,
+        descriptors: targetPower.descriptors,
+        innate: false,
+        targetRole: "user",
+        targetCharacter: {
+          character: request.targetCharacter,
+          session,
+          participantId: targetId,
+        },
+      },
+    },
+    rollD20,
+    session,
+  );
+
+  return {
+    encounter: engine.attack.execution.encounter,
+    session,
+    summary: {
+      actorId,
+      targetId,
+      powerId,
+      effectId,
+      targetPowerId,
+      targetEffectId,
+      outcome: engine.outcome,
+      attackTotal: engine.attack.execution.resolution.check.total,
+      defenseClass: targetDefense.value,
+      criticalHit: engine.attack.execution.criticalHit,
+      targetResistance: engine.targetResistance,
+      targetResistanceKind: engine.targetResistanceKind,
+      targetEffect: {
+        powerId: targetPower.id,
+        effectId: targetEffect.id,
+        label:
+          targetPower.name.trim() ||
+          targetProfile.effect.name.trim() ||
+          targetEffect.id,
+        rank: targetProfile.rank,
+        descriptors: [...targetPower.descriptors],
+      },
+      counter:
+        engine.counter === null
+          ? null
+          : {
+              winner: engine.counter.winner,
+              firstTotal: engine.counter.first.total,
+              secondTotal: engine.counter.second.total,
+            },
+    },
+    engine,
+  };
+}
