@@ -4,6 +4,7 @@ import {
   createCharacterEncounterSessionRegistration,
   createEncounterSession,
   type EncounterCureOption,
+  type EncounterCureStabilizeOption,
   type EncounterCureSummary,
   type EncounterCureTargetOption,
   type EncounterAfflictionAttackOption,
@@ -119,13 +120,16 @@ export interface EncounterDamageAttackOptions {
 export interface EncounterCureOptions {
   actorId: string;
   cures: readonly EncounterCureOption[];
+  stabilizations: readonly EncounterCureStabilizeOption[];
   targets: readonly EncounterCureTargetOption[];
+  stabilizationTargets: readonly EncounterCureTargetOption[];
 }
 
 export interface ExecuteEncounterCureInput {
   powerId: string;
   effectId: string;
   targetId: string;
+  mode?: "stabilize";
 }
 
 export interface EncounterCureExecution {

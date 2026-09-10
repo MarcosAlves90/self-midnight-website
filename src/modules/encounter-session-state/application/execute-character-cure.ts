@@ -14,6 +14,10 @@ import {
 import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
 import { getCharacterSkillAutomaticFailureDetails } from "@/modules/skill-resolution/domain/resolve-character-skill";
 import type { SessionState } from "@/modules/session-state";
+import type {
+  EncounterCureStabilizeOption,
+  EncounterCureStabilizeSummary,
+} from "./execute-character-cure-stabilize";
 
 const CURE_EFFECT_ID = "cura";
 const TREATMENT_SKILL_ID = "TRATAMENTO";
@@ -36,7 +40,9 @@ export interface EncounterCureTargetOption {
 export interface EncounterCureOptions {
   actorId: string;
   cures: readonly EncounterCureOption[];
+  stabilizations: readonly EncounterCureStabilizeOption[];
   targets: readonly EncounterCureTargetOption[];
+  stabilizationTargets: readonly EncounterCureTargetOption[];
 }
 
 export interface EncounterCureTargetCharacterInput {
@@ -52,7 +58,7 @@ export interface ExecuteCharacterCureRequest {
   actorCharacter: CharacterDocument;
 }
 
-export interface EncounterCureSummary {
+export interface EncounterCureRollSummary {
   actorId: string;
   targetId: string;
   powerId: string;
@@ -67,10 +73,14 @@ export interface EncounterCureSummary {
   };
 }
 
+export type EncounterCureSummary =
+  | EncounterCureRollSummary
+  | EncounterCureStabilizeSummary;
+
 export interface ExecuteCharacterCureResult {
   encounter: EncounterState;
   session: SessionState;
-  summary: EncounterCureSummary;
+  summary: EncounterCureRollSummary;
   engine: PowerCureUseResult;
 }
 
@@ -171,10 +181,12 @@ export function listCharacterCureOptions(
   return {
     actorId: "",
     cures,
+    stabilizations: [],
     targets: targets.map(({ participantId, label }) => ({
       participantId,
       label,
     })),
+    stabilizationTargets: [],
   };
 }
 

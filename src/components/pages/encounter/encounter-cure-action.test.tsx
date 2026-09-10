@@ -17,8 +17,11 @@ describe("EncounterCureAction", () => {
   it("submits repository-provided Cure options and displays the canonical summary", () => {
     expect(source).toContain("selectedCure.powerId");
     expect(source).toContain("selectedTarget.participantId");
+    expect(source).toContain("selectedStabilization.powerId");
+    expect(source).toContain('mode: "stabilize"');
     expect(source).toContain("lastSummary.checkTotal");
     expect(source).toContain("lastSummary.target.conditions");
+    expect(source).toContain("Nenhuma rolagem foi necessária");
     expect(source).not.toContain("Math.random");
     expect(source).not.toContain("difficultyClass =");
   });

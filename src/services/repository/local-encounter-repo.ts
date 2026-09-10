@@ -6,6 +6,7 @@ import {
 import {
   advanceEncounterTurn,
   executeCharacterCure,
+  executeCharacterCureStabilize,
   executeCharacterAfflictionAttack,
   executeCharacterDamageAttack,
   executeCharacterNullify,
@@ -15,6 +16,7 @@ import {
   executeCharacterWeakenAttack,
   listCharacterAfflictionAttackOptions,
   listCharacterCureOptions,
+  listCharacterCureStabilizeOptions,
   listCharacterDamageAttackOptions,
   listCharacterNullifyOptions,
   listCharacterTeamAfflictionOptions,
@@ -304,6 +306,19 @@ export class LocalEncounterRepository implements EncounterRepository {
       }));
   }
 
+  private listCureStabilizeTargets(
+    current: EncounterDocument,
+  ): Array<{ participantId: string; label: string }> {
+    return this.listCureTargets(current).filter(
+      (target) =>
+        current.session?.participants[target.participantId]?.kind !==
+          "object" &&
+        current.session?.participants[target.participantId]?.conditions.some(
+          (condition) => condition.conditionId === "moribundo",
+        ),
+    );
+  }
+
   async listDamageAttackOptions(
     encounterId: string,
   ): Promise<EncounterDamageAttackOptions> {
@@ -370,7 +385,12 @@ export class LocalEncounterRepository implements EncounterRepository {
     return {
       actorId,
       cures: options.cures,
+      stabilizations: listCharacterCureStabilizeOptions(
+        actorCharacter,
+        this.listCureStabilizeTargets(current),
+      ).stabilizations,
       targets: options.targets,
+      stabilizationTargets: this.listCureStabilizeTargets(current),
     };
   }
 
@@ -390,13 +410,22 @@ export class LocalEncounterRepository implements EncounterRepository {
       this.loadEncounterCharacter(current, actorId),
       this.loadEncounterCharacter(current, targetId),
     ]);
-    const result = executeCharacterCure(current.state, session, {
-      actorId,
-      targetId,
-      powerId: input.powerId,
-      effectId: input.effectId,
-      actorCharacter,
-    });
+    const result =
+      input.mode === "stabilize"
+        ? executeCharacterCureStabilize(current.state, session, {
+            actorId,
+            targetId,
+            powerId: input.powerId,
+            effectId: input.effectId,
+            actorCharacter,
+          })
+        : executeCharacterCure(current.state, session, {
+            actorId,
+            targetId,
+            powerId: input.powerId,
+            effectId: input.effectId,
+            actorCharacter,
+          });
 
     const updated: EncounterDocument = {
       ...current,

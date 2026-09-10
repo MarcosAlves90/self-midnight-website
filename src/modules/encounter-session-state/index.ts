@@ -5,6 +5,7 @@ export {
 export type {
   EncounterCureOption,
   EncounterCureOptions,
+  EncounterCureRollSummary,
   EncounterCureRange,
   EncounterCureSummary,
   EncounterCureTargetCharacterInput,
@@ -12,6 +13,17 @@ export type {
   ExecuteCharacterCureRequest,
   ExecuteCharacterCureResult,
 } from "./application/execute-character-cure";
+export {
+  executeCharacterCureStabilize,
+  listCharacterCureStabilizeOptions,
+} from "./application/execute-character-cure-stabilize";
+export type {
+  EncounterCureStabilizeOption,
+  EncounterCureStabilizeOptions,
+  EncounterCureStabilizeSummary,
+  ExecuteCharacterCureStabilizeRequest,
+  ExecuteCharacterCureStabilizeResult,
+} from "./application/execute-character-cure-stabilize";
 export {
   executeCharacterAfflictionAttack,
   listCharacterAfflictionAttackOptions,

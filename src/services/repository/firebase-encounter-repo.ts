@@ -258,7 +258,9 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     if (
       typeof options.actorId !== "string" ||
       !Array.isArray(options.cures) ||
-      !Array.isArray(options.targets)
+      !Array.isArray(options.stabilizations) ||
+      !Array.isArray(options.targets) ||
+      !Array.isArray(options.stabilizationTargets)
     ) {
       throw new Error("Resposta de ações de Cura inválida");
     }

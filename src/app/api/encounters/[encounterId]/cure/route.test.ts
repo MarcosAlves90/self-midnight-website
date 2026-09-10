@@ -7,7 +7,7 @@ describe("character Cure route", () => {
   it("keeps authentication, strict payload parsing and transactional writes", () => {
     expect(source).toContain('request.headers.get("Authorization")');
     expect(source).toContain('header?.startsWith("Bearer ")');
-    expect(source).toContain('new Set(["powerId", "effectId", "targetId"])');
+    expect(source).toContain('"mode"');
     expect(source).toContain("db.runTransaction");
     expect(source).toContain("transaction.update(encounterReference");
   });
@@ -18,5 +18,12 @@ describe("character Cure route", () => {
     expect(source).toContain("fixedRoller(checkRolls)");
     expect(source).toContain("actor.characterId");
     expect(source).toContain('message: "Não foi possível executar Cura"');
+  });
+
+  it("keeps Stabilize explicit and separate from the rolled Cure path", () => {
+    expect(source).toContain("executeCharacterCureStabilize");
+    expect(source).toContain('input.mode === "stabilize"');
+    expect(source).toContain("getStabilizationTargetParticipants");
+    expect(source).toContain("const checkRolls =");
   });
 });

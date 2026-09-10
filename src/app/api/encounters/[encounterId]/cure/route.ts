@@ -5,7 +5,9 @@ import type { CharacterDocument } from "@/lib/types/character";
 import type { EncounterState } from "@/modules/encounter-state";
 import {
   executeCharacterCure,
+  executeCharacterCureStabilize,
   listCharacterCureOptions,
+  listCharacterCureStabilizeOptions,
 } from "@/modules/encounter-session-state";
 import type { SessionState } from "@/modules/session-state";
 import type {
@@ -83,17 +85,25 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     throw new Error("Entrada de Cura inválida");
   }
   const input = value as Record<string, unknown>;
-  const allowedFields = new Set(["powerId", "effectId", "targetId"]);
+  const allowedFields = new Set(["powerId", "effectId", "targetId", "mode"]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("A ação de Cura contém campos não permitidos");
   }
-  if (Object.keys(input).length !== allowedFields.size) {
+  if (
+    !Object.prototype.hasOwnProperty.call(input, "powerId") ||
+    !Object.prototype.hasOwnProperty.call(input, "effectId") ||
+    !Object.prototype.hasOwnProperty.call(input, "targetId")
+  ) {
     throw new Error("A ação de Cura exige poder, efeito e alvo");
+  }
+  if (input.mode !== undefined && input.mode !== "stabilize") {
+    throw new Error("O modo da ação de Cura é inválido");
   }
   return {
     powerId: requiredText(input.powerId, "O poder de Cura é obrigatório"),
     effectId: requiredText(input.effectId, "O efeito de Cura é obrigatório"),
     targetId: requiredText(input.targetId, "O alvo de Cura é obrigatório"),
+    ...(input.mode === undefined ? {} : { mode: input.mode }),
   };
 }
 
@@ -144,6 +154,18 @@ function getTargetParticipants(
     if (!current.session.participants[participantId]) return [];
     return [{ participantId, label: participant.label }];
   });
+}
+
+function getStabilizationTargetParticipants(
+  current: EncounterDocument & { session: SessionState },
+): Array<{ participantId: string; label: string }> {
+  return getTargetParticipants(current).filter(
+    ({ participantId }) =>
+      current.session.participants[participantId]?.kind !== "object" &&
+      current.session.participants[participantId]?.conditions.some(
+        (condition) => condition.conditionId === "moribundo",
+      ),
+  );
 }
 
 function mapCharacterSnapshot(
@@ -236,10 +258,16 @@ export async function GET(
       actorCharacter,
       getTargetParticipants(current),
     );
+    const stabilization = listCharacterCureStabilizeOptions(
+      actorCharacter,
+      getStabilizationTargetParticipants(current),
+    );
     const options: EncounterCureOptions = {
       actorId: user.uid,
       cures: derived.cures,
       targets: derived.targets,
+      stabilizations: stabilization.stabilizations,
+      stabilizationTargets: stabilization.targets,
     };
     return NextResponse.json({ options });
   } catch (cause) {
@@ -283,7 +311,8 @@ export async function POST(
     const { encounterId } = await params;
     const db = getAdminDb();
     const encounterReference = db.collection("encounters").doc(encounterId);
-    const checkRolls = Array.from({ length: 1 }, randomD20);
+    const checkRolls =
+      input.mode === "stabilize" ? [] : Array.from({ length: 1 }, randomD20);
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -366,18 +395,27 @@ export async function POST(
 
       let result;
       try {
-        result = executeCharacterCure(
-          current.state,
-          current.session,
-          {
-            actorId: user.uid,
-            targetId: input.targetId,
-            powerId: input.powerId,
-            effectId: input.effectId,
-            actorCharacter,
-          },
-          fixedRoller(checkRolls),
-        );
+        result =
+          input.mode === "stabilize"
+            ? executeCharacterCureStabilize(current.state, current.session, {
+                actorId: user.uid,
+                targetId: input.targetId,
+                powerId: input.powerId,
+                effectId: input.effectId,
+                actorCharacter,
+              })
+            : executeCharacterCure(
+                current.state,
+                current.session,
+                {
+                  actorId: user.uid,
+                  targetId: input.targetId,
+                  powerId: input.powerId,
+                  effectId: input.effectId,
+                  actorCharacter,
+                },
+                fixedRoller(checkRolls),
+              );
       } catch (cause) {
         throw new EncounterCureHttpError(
           400,
