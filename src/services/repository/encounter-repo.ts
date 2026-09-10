@@ -11,6 +11,9 @@ import {
   type EncounterTeamDamageParticipantOption,
   type EncounterTeamDamageSummary,
   type EncounterTeamDamageTargetOption,
+  type EncounterTeamWeakenParticipantOption,
+  type EncounterTeamWeakenSummary,
+  type EncounterTeamWeakenTargetOption,
   type EncounterWeakenAttackOption,
   type EncounterWeakenAttackSummary,
 } from "@/modules/encounter-session-state";
@@ -160,6 +163,29 @@ export interface EncounterTeamDamageAttackExecution {
   summary: EncounterTeamDamageSummary;
 }
 
+export interface EncounterTeamWeakenAttackOptions {
+  actorId: string;
+  participants: readonly EncounterTeamWeakenParticipantOption[];
+  targets: readonly EncounterTeamWeakenTargetOption[];
+}
+
+export interface ExecuteEncounterTeamWeakenMemberInput {
+  participantId: string;
+  powerId: string;
+  effectId: string;
+  role: TeamAttackMemberRole;
+}
+
+export interface ExecuteEncounterTeamWeakenInput {
+  targetId: string;
+  members: readonly ExecuteEncounterTeamWeakenMemberInput[];
+}
+
+export interface EncounterTeamWeakenAttackExecution {
+  encounter: EncounterDocument;
+  summary: EncounterTeamWeakenSummary;
+}
+
 export interface EncounterWeakenTargetOption {
   participantId: string;
   label: string;
@@ -216,6 +242,13 @@ export interface EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterTeamDamageInput,
   ): Promise<EncounterTeamDamageAttackExecution>;
+  listTeamWeakenAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamWeakenAttackOptions>;
+  executeTeamWeakenAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamWeakenInput,
+  ): Promise<EncounterTeamWeakenAttackExecution>;
   listWeakenAttackOptions(
     encounterId: string,
   ): Promise<EncounterWeakenAttackOptions>;

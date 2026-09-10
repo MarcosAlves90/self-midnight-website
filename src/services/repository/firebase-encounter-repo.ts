@@ -25,6 +25,9 @@ import {
   type EncounterTeamDamageAttackExecution,
   type EncounterTeamDamageAttackOptions,
   type ExecuteEncounterTeamDamageInput,
+  type EncounterTeamWeakenAttackExecution,
+  type EncounterTeamWeakenAttackOptions,
+  type ExecuteEncounterTeamWeakenInput,
   type EncounterWeakenAttackExecution,
   type EncounterWeakenAttackOptions,
   type ExecuteEncounterWeakenAttackInput,
@@ -312,6 +315,47 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     return {
       encounter: mapResponse(body.encounter),
       summary: body.summary as EncounterTeamDamageAttackExecution["summary"],
+    };
+  }
+
+  async listTeamWeakenAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamWeakenAttackOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/team-weaken`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de Team Attack com Enfraquecer inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.participants) ||
+      !Array.isArray(options.targets)
+    ) {
+      throw new Error("Resposta de Team Attack com Enfraquecer inválida");
+    }
+    return options as unknown as EncounterTeamWeakenAttackOptions;
+  }
+
+  async executeTeamWeakenAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamWeakenInput,
+  ): Promise<EncounterTeamWeakenAttackExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/team-weaken`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado de Team Attack com Enfraquecer inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterTeamWeakenAttackExecution["summary"],
     };
   }
 

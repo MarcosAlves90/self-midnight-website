@@ -37,6 +37,21 @@ export type {
   ExecuteCharacterTeamDamageMemberRequest,
 } from "./application/execute-character-team-damage-attack";
 export {
+  executeCharacterTeamWeakenAttack,
+  listCharacterTeamWeakenAttackOptions,
+  listCharacterTeamWeakenOptions,
+} from "./application/execute-character-team-weaken-attack";
+export type {
+  EncounterTeamWeakenAttackOption,
+  EncounterTeamWeakenMemberSummary,
+  EncounterTeamWeakenParticipantOption,
+  EncounterTeamWeakenSummary,
+  EncounterTeamWeakenTargetOption,
+  ExecuteCharacterTeamWeakenAttackRequest,
+  ExecuteCharacterTeamWeakenAttackResult,
+  ExecuteCharacterTeamWeakenMemberRequest,
+} from "./application/execute-character-team-weaken-attack";
+export {
   executeCharacterWeakenAttack,
   listCharacterWeakenAttackOptions,
 } from "./application/execute-character-weaken-attack";

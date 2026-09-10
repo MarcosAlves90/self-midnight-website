@@ -1,0 +1,483 @@
+import { NextResponse } from "next/server";
+import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
+import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import type { CharacterDocument } from "@/lib/types/character";
+import type { EncounterState } from "@/modules/encounter-state";
+import {
+  executeCharacterTeamWeakenAttack,
+  listCharacterTeamWeakenOptions,
+} from "@/modules/encounter-session-state";
+import type { SessionState } from "@/modules/session-state";
+import type {
+  EncounterDocument,
+  EncounterTeamWeakenAttackOptions,
+  ExecuteEncounterTeamWeakenInput,
+} from "@/services/repository/encounter-repo";
+
+export const runtime = "nodejs";
+
+class EncounterTeamWeakenHttpError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function verifyRequest(request: Request) {
+  const header = request.headers.get("Authorization");
+  if (!header?.startsWith("Bearer ")) return null;
+  const token = header.slice("Bearer ".length).trim();
+  if (!token) return null;
+
+  try {
+    const decoded = await verifyIdToken(token);
+    return { uid: decoded.uid };
+  } catch {
+    return null;
+  }
+}
+
+function mapStoredEncounter(
+  id: string,
+  data: FirebaseFirestore.DocumentData,
+): EncounterDocument {
+  return {
+    id,
+    adminId: String(data.adminId ?? ""),
+    title: String(data.title ?? "Encontro"),
+    participantUserIds: Array.isArray(data.participantUserIds)
+      ? data.participantUserIds.filter(
+          (value: unknown): value is string => typeof value === "string",
+        )
+      : [],
+    state: data.state as EncounterState,
+    ...(data.session === undefined
+      ? {}
+      : { session: data.session as SessionState }),
+    status: data.status === "ended" ? "ended" : "active",
+    version: Number(data.version ?? 1),
+    createdAt: data.createdAt?.toDate?.() ?? new Date(),
+    updatedAt: data.updatedAt?.toDate?.() ?? new Date(),
+  };
+}
+
+function serializeEncounter(document: EncounterDocument) {
+  return {
+    ...document,
+    createdAt: document.createdAt.toISOString(),
+    updatedAt: document.updatedAt.toISOString(),
+  };
+}
+
+function requiredText(value: unknown, message: string): string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+  return value.trim();
+}
+
+function parseTeamWeakenInput(value: unknown): ExecuteEncounterTeamWeakenInput {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Entrada do Team Attack com Enfraquecer inválida");
+  }
+  const input = value as Record<string, unknown>;
+  const allowedFields = new Set(["targetId", "members"]);
+  if (Object.keys(input).some((field) => !allowedFields.has(field))) {
+    throw new Error(
+      "O Team Attack com Enfraquecer contém campos não permitidos",
+    );
+  }
+  if (Object.keys(input).length !== allowedFields.size) {
+    throw new Error("O Team Attack com Enfraquecer exige alvo e membros");
+  }
+  if (!Array.isArray(input.members)) {
+    throw new Error(
+      "Os membros do Team Attack com Enfraquecer devem ser uma lista",
+    );
+  }
+  const members = input.members.map((value, index) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new Error(`O membro ${index + 1} do Team Attack é inválido`);
+    }
+    const member = value as Record<string, unknown>;
+    const memberFields = new Set([
+      "participantId",
+      "powerId",
+      "effectId",
+      "role",
+    ]);
+    if (
+      Object.keys(member).some((field) => !memberFields.has(field)) ||
+      Object.keys(member).length !== memberFields.size
+    ) {
+      throw new Error("O membro do Team Attack contém campos inválidos");
+    }
+    const role = member.role;
+    if (role !== "main" && role !== "support") {
+      throw new Error("O papel do membro do Team Attack é inválido");
+    }
+    return {
+      participantId: requiredText(
+        member.participantId,
+        "O participante do Team Attack é obrigatório",
+      ),
+      powerId: requiredText(
+        member.powerId,
+        "O poder do Team Attack é obrigatório",
+      ),
+      effectId: requiredText(
+        member.effectId,
+        "O efeito do Team Attack é obrigatório",
+      ),
+      role,
+    } as const;
+  });
+  return {
+    targetId: requiredText(
+      input.targetId,
+      "O alvo do Team Attack é obrigatório",
+    ),
+    members,
+  };
+}
+
+function assertActionContext(
+  current: EncounterDocument,
+  userId: string,
+): asserts current is EncounterDocument & { session: SessionState } {
+  if (current.status !== "active") {
+    throw new EncounterTeamWeakenHttpError(409, "O encontro não está ativo");
+  }
+  if (!current.session) {
+    throw new EncounterTeamWeakenHttpError(
+      409,
+      "Este encontro legado não possui estado de combate persistido",
+    );
+  }
+  if (current.state.activeParticipantId !== userId) {
+    throw new EncounterTeamWeakenHttpError(
+      403,
+      "Somente o participante do turno atual pode executar o Team Attack",
+    );
+  }
+  if (!current.participantUserIds.includes(userId)) {
+    throw new EncounterTeamWeakenHttpError(
+      403,
+      "Participante fora do encontro",
+    );
+  }
+  const actor = current.state.participants[userId];
+  if (!actor?.characterId) {
+    throw new EncounterTeamWeakenHttpError(
+      409,
+      "O participante ativo não possui uma ficha vinculada",
+    );
+  }
+  if (!current.session.participants[userId]) {
+    throw new EncounterTeamWeakenHttpError(
+      409,
+      "O participante ativo não possui estado de sessão",
+    );
+  }
+}
+
+function characterReference(
+  db: FirebaseFirestore.Firestore,
+  participantId: string,
+  participant: EncounterState["participants"][string],
+) {
+  if (!participant?.characterId) {
+    throw new EncounterTeamWeakenHttpError(
+      409,
+      "Um participante do Team Attack não possui uma ficha vinculada",
+    );
+  }
+  return db
+    .collection("users")
+    .doc(participantId)
+    .collection("characters")
+    .doc(participant.characterId);
+}
+
+function mapCharacterSnapshot(
+  snapshot: FirebaseFirestore.DocumentSnapshot,
+  participantId: string,
+  characterId: string,
+): CharacterDocument {
+  if (!snapshot.exists) {
+    throw new EncounterTeamWeakenHttpError(
+      404,
+      "Uma das fichas vinculadas ao Team Attack não foi encontrada",
+    );
+  }
+  const character = mapFirestoreToCharacter(snapshot.id, snapshot.data()!);
+  if (character.id !== characterId || character.userId !== participantId) {
+    throw new EncounterTeamWeakenHttpError(
+      409,
+      "Uma das fichas vinculadas ao Team Attack é inválida",
+    );
+  }
+  return character;
+}
+
+function randomD20(): number {
+  return Math.floor(Math.random() * 20) + 1;
+}
+
+function fixedRoller(values: readonly number[]) {
+  let index = 0;
+  return () => {
+    const value = values[index];
+    index += 1;
+    if (value === undefined) {
+      throw new Error(
+        "A resolução consumiu mais rolagens do que o fluxo suporta",
+      );
+    }
+    return value;
+  };
+}
+
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ encounterId: string }> },
+) {
+  const user = await verifyRequest(request);
+  if (!user) {
+    return NextResponse.json(
+      { message: "Usuário não autenticado" },
+      { status: 401 },
+    );
+  }
+
+  try {
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const encounterSnapshot = await db
+      .collection("encounters")
+      .doc(encounterId)
+      .get();
+    if (!encounterSnapshot.exists) {
+      throw new EncounterTeamWeakenHttpError(404, "Encontro não encontrado");
+    }
+    const current = mapStoredEncounter(
+      encounterSnapshot.id,
+      encounterSnapshot.data() ?? {},
+    );
+    assertActionContext(current, user.uid);
+
+    const participantIds = current.state.initiativeOrder.filter(
+      (participantId) => {
+        const participant = current.state.participants[participantId];
+        return Boolean(
+          participant?.characterId &&
+          current.session.participants[participantId],
+        );
+      },
+    );
+    const snapshots = await Promise.all(
+      participantIds.map((participantId) => {
+        const participant = current.state.participants[participantId]!;
+        return characterReference(db, participantId, participant).get();
+      }),
+    );
+    const characters = Object.fromEntries(
+      participantIds.map((participantId, index) => {
+        const participant = current.state.participants[participantId]!;
+        const character = mapCharacterSnapshot(
+          snapshots[index],
+          participantId,
+          participant.characterId!,
+        );
+        return [participantId, character] as const;
+      }),
+    );
+    const options = listCharacterTeamWeakenOptions(current.state, characters);
+    const response: EncounterTeamWeakenAttackOptions = {
+      actorId: user.uid,
+      ...options,
+    };
+    return NextResponse.json({ options: response });
+  } catch (cause) {
+    if (cause instanceof EncounterTeamWeakenHttpError) {
+      return NextResponse.json(
+        { message: cause.message },
+        { status: cause.status },
+      );
+    }
+    console.error("[EncounterAPI] Team Attack Weaken options failed", cause);
+    return NextResponse.json(
+      { message: "Não foi possível consultar o Team Attack com Enfraquecer" },
+      { status: 500 },
+    );
+  }
+}
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ encounterId: string }> },
+) {
+  const user = await verifyRequest(request);
+  if (!user) {
+    return NextResponse.json(
+      { message: "Usuário não autenticado" },
+      { status: 401 },
+    );
+  }
+
+  let input: ExecuteEncounterTeamWeakenInput;
+  try {
+    input = parseTeamWeakenInput(await request.json());
+  } catch (cause) {
+    return NextResponse.json(
+      { message: cause instanceof Error ? cause.message : "Entrada inválida" },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const encounterReference = db.collection("encounters").doc(encounterId);
+    const checkRolls = Array.from(
+      { length: Math.max(3, input.members.length + 1) },
+      randomD20,
+    );
+
+    const execution = await db.runTransaction(async (transaction) => {
+      const encounterSnapshot = await transaction.get(encounterReference);
+      if (!encounterSnapshot.exists) {
+        throw new EncounterTeamWeakenHttpError(404, "Encontro não encontrado");
+      }
+      const current = mapStoredEncounter(
+        encounterSnapshot.id,
+        encounterSnapshot.data() ?? {},
+      );
+      assertActionContext(current, user.uid);
+
+      const target = current.state.participants[input.targetId];
+      if (
+        input.targetId === user.uid ||
+        !target?.characterId ||
+        !current.session.participants[input.targetId]
+      ) {
+        throw new EncounterTeamWeakenHttpError(
+          400,
+          "Alvo do Team Attack inválido",
+        );
+      }
+      const memberIds = new Set<string>();
+      for (const member of input.members) {
+        if (member.participantId === input.targetId) {
+          throw new EncounterTeamWeakenHttpError(
+            400,
+            "O alvo do Team Attack não pode ser um membro",
+          );
+        }
+        if (memberIds.has(member.participantId)) {
+          throw new EncounterTeamWeakenHttpError(
+            400,
+            "Os participantes do Team Attack devem ser únicos",
+          );
+        }
+        memberIds.add(member.participantId);
+        if (!current.participantUserIds.includes(member.participantId)) {
+          throw new EncounterTeamWeakenHttpError(
+            403,
+            "Participante do Team Attack está fora do encontro",
+          );
+        }
+        const participant = current.state.participants[member.participantId];
+        if (
+          !participant?.characterId ||
+          !current.session.participants[member.participantId]
+        ) {
+          throw new EncounterTeamWeakenHttpError(
+            409,
+            "Participante do Team Attack sem estado de combate",
+          );
+        }
+      }
+
+      const targetReference = characterReference(db, input.targetId, target);
+      const memberReferences = input.members.map((member) =>
+        characterReference(
+          db,
+          member.participantId,
+          current.state.participants[member.participantId],
+        ),
+      );
+      const [targetSnapshot, ...memberSnapshots] = await Promise.all([
+        transaction.get(targetReference),
+        ...memberReferences.map((reference) => transaction.get(reference)),
+      ]);
+      const targetCharacter = mapCharacterSnapshot(
+        targetSnapshot,
+        input.targetId,
+        target.characterId,
+      );
+      const members = input.members.map((member, index) => {
+        const participant = current.state.participants[member.participantId]!;
+        return {
+          ...member,
+          character: mapCharacterSnapshot(
+            memberSnapshots[index],
+            member.participantId,
+            participant.characterId!,
+          ),
+        };
+      });
+
+      let result;
+      try {
+        result = executeCharacterTeamWeakenAttack(
+          current.state,
+          current.session,
+          { targetId: input.targetId, members, targetCharacter },
+          fixedRoller(checkRolls),
+        );
+      } catch (cause) {
+        throw new EncounterTeamWeakenHttpError(
+          400,
+          cause instanceof Error
+            ? cause.message
+            : "Team Attack com Enfraquecer inválido",
+        );
+      }
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      transaction.update(encounterReference, {
+        state: updated.state,
+        session: updated.session,
+        version: updated.version,
+        updatedAt: updated.updatedAt,
+      });
+      return { encounter: updated, summary: result.summary };
+    });
+
+    return NextResponse.json({
+      encounter: serializeEncounter(execution.encounter),
+      summary: execution.summary,
+    });
+  } catch (cause) {
+    if (cause instanceof EncounterTeamWeakenHttpError) {
+      return NextResponse.json(
+        { message: cause.message },
+        { status: cause.status },
+      );
+    }
+    console.error("[EncounterAPI] Team Attack Weaken execution failed", cause);
+    return NextResponse.json(
+      { message: "Não foi possível executar o Team Attack com Enfraquecer" },
+      { status: 500 },
+    );
+  }
+}
