@@ -7,6 +7,7 @@ import {
   advanceEncounterTurn,
   executeCharacterCure,
   executeCharacterCureRestorative,
+  executeCharacterCureRestorativePersistent,
   executeCharacterCureStabilize,
   executeCharacterAfflictionAttack,
   executeCharacterDamageAttack,
@@ -18,6 +19,7 @@ import {
   listCharacterAfflictionAttackOptions,
   listCharacterCureOptions,
   listCharacterCureRestorativeOptions,
+  listCharacterCureRestorativePersistentOptions,
   listCharacterCureStabilizeOptions,
   listCharacterDamageAttackOptions,
   listCharacterNullifyOptions,
@@ -412,6 +414,11 @@ export class LocalEncounterRepository implements EncounterRepository {
       actorCharacter,
       this.listCureRestorativeTargets(current),
     );
+    const persistentRestorative =
+      listCharacterCureRestorativePersistentOptions(
+        actorCharacter,
+        this.listCureRestorativeTargets(current),
+      );
 
     return {
       actorId,
@@ -421,6 +428,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         this.listCureStabilizeTargets(current),
       ).stabilizations,
       restorations: restorative.restorations,
+      persistentRestorations: persistentRestorative.restorations,
       targets: options.targets,
       stabilizationTargets: this.listCureStabilizeTargets(current),
     };
@@ -460,6 +468,19 @@ export class LocalEncounterRepository implements EncounterRepository {
               traitId: input.traitId ?? "",
               actorCharacter,
             })
+          : input.mode === "restorative-persistent"
+            ? executeCharacterCureRestorativePersistent(
+                current.state,
+                session,
+                {
+                  actorId,
+                  targetId,
+                  powerId: input.powerId,
+                  effectId: input.effectId,
+                  traitId: input.traitId ?? "",
+                  actorCharacter,
+                },
+              )
           : executeCharacterCure(current.state, session, {
               actorId,
               targetId,

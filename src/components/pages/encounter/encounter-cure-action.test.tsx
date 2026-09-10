@@ -22,6 +22,9 @@ describe("EncounterCureAction", () => {
     expect(source).toContain("selectedRestoration.powerId");
     expect(source).toContain('mode: "restorative"');
     expect(source).toContain("selectedRestorationTrait.traitId");
+    expect(source).toContain("selectedPersistentRestoration.powerId");
+    expect(source).toContain('mode: "restorative-persistent"');
+    expect(source).toContain("selectedPersistentRestorationTrait.traitId");
     expect(source).toContain("lastSummary.checkTotal");
     expect(source).toContain("lastSummary.target.conditions");
     expect(source).toContain("lastSummary.remainingPoints");

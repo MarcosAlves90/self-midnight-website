@@ -44,6 +44,7 @@ export interface EncounterCureOptions {
   cures: readonly EncounterCureOption[];
   stabilizations: readonly EncounterCureStabilizeOption[];
   restorations: readonly EncounterCureRestorativeOption[];
+  persistentRestorations: readonly EncounterCureRestorativeOption[];
   targets: readonly EncounterCureTargetOption[];
   stabilizationTargets: readonly EncounterCureTargetOption[];
 }
@@ -187,6 +188,7 @@ export function listCharacterCureOptions(
     cures,
     stabilizations: [],
     restorations: [],
+    persistentRestorations: [],
     targets: targets.map(({ participantId, label }) => ({
       participantId,
       label,

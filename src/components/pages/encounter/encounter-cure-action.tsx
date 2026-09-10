@@ -62,6 +62,12 @@ export function EncounterCureAction({
     useState("");
   const [selectedRestorationTraitId, setSelectedRestorationTraitId] =
     useState("");
+  const [selectedPersistentRestorationKey, setSelectedPersistentRestorationKey] =
+    useState("");
+  const [selectedPersistentRestorationTargetId, setSelectedPersistentRestorationTargetId] =
+    useState("");
+  const [selectedPersistentRestorationTraitId, setSelectedPersistentRestorationTraitId] =
+    useState("");
   const [lastSummary, setLastSummary] = useState<EncounterCureSummary | null>(
     null,
   );
@@ -195,6 +201,72 @@ export function EncounterCureAction({
         }
         return traits.length === 1 ? traits[0].traitId : "";
       });
+      setSelectedPersistentRestorationKey((current) => {
+        if (
+          current &&
+          next.persistentRestorations.some(
+            (restoration) =>
+              `${restoration.powerId}:${restoration.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.persistentRestorations.length === 1
+          ? `${next.persistentRestorations[0].powerId}:${next.persistentRestorations[0].effectId}`
+          : "";
+      });
+      setSelectedPersistentRestorationTargetId((current) => {
+        const restoration = next.persistentRestorations.find(
+          (candidate) =>
+            `${candidate.powerId}:${candidate.effectId}` ===
+            (next.persistentRestorations.some(
+              (candidate) =>
+                `${candidate.powerId}:${candidate.effectId}` ===
+                selectedPersistentRestorationKey,
+            )
+              ? selectedPersistentRestorationKey
+              : next.persistentRestorations.length === 1
+                ? `${next.persistentRestorations[0].powerId}:${next.persistentRestorations[0].effectId}`
+                : ""),
+        );
+        const targets = restoration?.targets ?? [];
+        if (
+          current &&
+          targets.some((target) => target.participantId === current)
+        ) {
+          return current;
+        }
+        return targets.length === 1 ? targets[0].participantId : "";
+      });
+      setSelectedPersistentRestorationTraitId((current) => {
+        const restorationKey = next.persistentRestorations.some(
+          (candidate) =>
+            `${candidate.powerId}:${candidate.effectId}` ===
+            selectedPersistentRestorationKey,
+        )
+          ? selectedPersistentRestorationKey
+          : next.persistentRestorations.length === 1
+            ? `${next.persistentRestorations[0].powerId}:${next.persistentRestorations[0].effectId}`
+            : "";
+        const restoration = next.persistentRestorations.find(
+          (candidate) =>
+            `${candidate.powerId}:${candidate.effectId}` === restorationKey,
+        );
+        const target =
+          restoration?.targets.find(
+            (candidate) =>
+              candidate.participantId ===
+              selectedPersistentRestorationTargetId,
+          ) ??
+          (restoration?.targets.length === 1
+            ? restoration.targets[0]
+            : undefined);
+        const traits = target?.traits ?? [];
+        if (current && traits.some((trait) => trait.traitId === current)) {
+          return current;
+        }
+        return traits.length === 1 ? traits[0].traitId : "";
+      });
       setLoadState("ready");
     } catch (cause) {
       setOptions(null);
@@ -214,6 +286,9 @@ export function EncounterCureAction({
       setSelectedRestorationKey("");
       setSelectedRestorationTargetId("");
       setSelectedRestorationTraitId("");
+      setSelectedPersistentRestorationKey("");
+      setSelectedPersistentRestorationTargetId("");
+      setSelectedPersistentRestorationTraitId("");
       return;
     }
     void load();
@@ -247,6 +322,20 @@ export function EncounterCureAction({
   const selectedRestorationTrait = selectedRestorationTarget?.traits.find(
     (trait) => trait.traitId === selectedRestorationTraitId,
   );
+  const selectedPersistentRestoration = options?.persistentRestorations.find(
+    (restoration) =>
+      `${restoration.powerId}:${restoration.effectId}` ===
+      selectedPersistentRestorationKey,
+  );
+  const selectedPersistentRestorationTarget =
+    selectedPersistentRestoration?.targets.find(
+      (target) =>
+        target.participantId === selectedPersistentRestorationTargetId,
+    );
+  const selectedPersistentRestorationTrait =
+    selectedPersistentRestorationTarget?.traits.find(
+      (trait) => trait.traitId === selectedPersistentRestorationTraitId,
+    );
   const canSubmit =
     canCure &&
     loadState === "ready" &&
@@ -265,6 +354,13 @@ export function EncounterCureAction({
     selectedRestoration !== undefined &&
     selectedRestorationTarget !== undefined &&
     selectedRestorationTrait !== undefined &&
+    !isExecuting;
+  const canSubmitPersistentRestoration =
+    canCure &&
+    loadState === "ready" &&
+    selectedPersistentRestoration !== undefined &&
+    selectedPersistentRestorationTarget !== undefined &&
+    selectedPersistentRestorationTrait !== undefined &&
     !isExecuting;
 
   const execute = async () => {
@@ -340,6 +436,34 @@ export function EncounterCureAction({
     }
   };
 
+  const executePersistentRestoration = async () => {
+    if (
+      !canSubmitPersistentRestoration ||
+      !selectedPersistentRestoration ||
+      !selectedPersistentRestorationTarget ||
+      !selectedPersistentRestorationTrait
+    ) {
+      return;
+    }
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        mode: "restorative-persistent",
+        powerId: selectedPersistentRestoration.powerId,
+        effectId: selectedPersistentRestoration.effectId,
+        targetId: selectedPersistentRestorationTarget.participantId,
+        traitId: selectedPersistentRestorationTrait.traitId,
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível restaurar a trait incurável.",
+      );
+    }
+  };
+
   return (
     <Card aria-labelledby="encounter-cure-title">
       <CardHeader className="space-y-1">
@@ -347,8 +471,9 @@ export function EncounterCureAction({
           Cura
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          Escolha uma Cura ordinária, Restaurativa ou com Estabilizar. A
-          perícia, a ação e as condições são resolvidas no encontro.
+          Escolha uma Cura ordinária, Restaurativa, Restaurativa Persistente ou
+          com Estabilizar. A perícia, a ação e as condições são resolvidas no
+          encontro.
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -386,7 +511,8 @@ export function EncounterCureAction({
           options &&
           options?.cures.length === 0 &&
           options.stabilizations.length === 0 &&
-          options.restorations.length === 0 && (
+          options.restorations.length === 0 &&
+          options.persistentRestorations.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhuma ação de Cura compatível
             </p>
@@ -494,6 +620,124 @@ export function EncounterCureAction({
               <p className="text-xs text-muted-foreground">
                 Esta integração aceita apenas Cura padrão, de perto e
                 instantânea com Restaurativo como único modificador.
+              </p>
+            </div>
+          )}
+
+        {canCure &&
+          loadState === "ready" &&
+          options &&
+          options.persistentRestorations.length > 0 && (
+            <div className="space-y-4 border-t pt-4">
+              <div>
+                <h3 className="text-sm font-medium">
+                  Restaurativo Persistente
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Recupera pontos de Enfraquecer, inclusive perdas Incuráveis,
+                  até o rank da Cura, sem rolagem.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-restorative-persistent-power">
+                    Poder
+                  </Label>
+                  <select
+                    id="encounter-cure-restorative-persistent-power"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedPersistentRestorationKey}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedPersistentRestorationKey(event.target.value);
+                      setSelectedPersistentRestorationTargetId("");
+                      setSelectedPersistentRestorationTraitId("");
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione uma Cura</option>
+                    {options.persistentRestorations.map((restoration) => (
+                      <option
+                        key={`${restoration.powerId}:${restoration.effectId}`}
+                        value={`${restoration.powerId}:${restoration.effectId}`}
+                      >
+                        {restoration.label} · Cura {restoration.rank} · perto
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-restorative-persistent-target">
+                    Alvo
+                  </Label>
+                  <select
+                    id="encounter-cure-restorative-persistent-target"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedPersistentRestorationTargetId}
+                    disabled={
+                      isExecuting ||
+                      selectedPersistentRestoration === undefined
+                    }
+                    onChange={(event) => {
+                      setSelectedPersistentRestorationTargetId(
+                        event.target.value,
+                      );
+                      setSelectedPersistentRestorationTraitId("");
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione um alvo</option>
+                    {selectedPersistentRestoration?.targets.map((target) => (
+                      <option
+                        key={target.participantId}
+                        value={target.participantId}
+                      >
+                        {target.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-restorative-persistent-trait">
+                    Trait
+                  </Label>
+                  <select
+                    id="encounter-cure-restorative-persistent-trait"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedPersistentRestorationTraitId}
+                    disabled={
+                      isExecuting ||
+                      selectedPersistentRestorationTarget === undefined
+                    }
+                    onChange={(event) => {
+                      setSelectedPersistentRestorationTraitId(
+                        event.target.value,
+                      );
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione uma trait</option>
+                    {selectedPersistentRestorationTarget?.traits.map(
+                      (trait) => (
+                        <option key={trait.traitId} value={trait.traitId}>
+                          {trait.label} · {trait.points} ponto(s)
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!canSubmitPersistentRestoration}
+                onClick={executePersistentRestoration}
+              >
+                {isExecuting ? "Restaurando…" : "Restaurar Incurável"}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Esta integração exige Cura padrão, de perto e instantânea com
+                Restaurativo e Persistente aplicados ao mesmo efeito.
               </p>
             </div>
           )}
@@ -678,7 +922,9 @@ export function EncounterCureAction({
                 Total {lastSummary.checkTotal} contra CD{" "}
                 {lastSummary.difficultyClass} · grau {lastSummary.degree}.
               </p>
-            ) : lastSummary.mode === "restorative" ? (
+            ) :
+              lastSummary.mode === "restorative" ||
+              lastSummary.mode === "restorative-persistent" ? (
               <p className="text-muted-foreground">
                 {lastSummary.restoredPoints} ponto(s) restaurado(s);{" "}
                 {lastSummary.remainingPoints} restante(s) na trait.

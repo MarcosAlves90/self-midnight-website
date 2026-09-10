@@ -260,6 +260,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       !Array.isArray(options.cures) ||
       !Array.isArray(options.stabilizations) ||
       !Array.isArray(options.restorations) ||
+      !Array.isArray(options.persistentRestorations) ||
       !Array.isArray(options.targets) ||
       !Array.isArray(options.stabilizationTargets)
     ) {

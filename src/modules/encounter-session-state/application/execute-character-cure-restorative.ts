@@ -20,6 +20,13 @@ import type { EncounterCureTargetOption } from "./execute-character-cure";
 
 const CURE_EFFECT_ID = "cura";
 const RESTORATIVE_MODIFIER_ID = "restaurativo";
+const PERSISTENT_MODIFIER_ID = "persistente";
+
+type EncounterCureRestorativeMode = "restorative" | "restorative-persistent";
+
+interface EncounterCureRestorativeExecutionOptions {
+  mode: EncounterCureRestorativeMode;
+}
 
 export interface EncounterCureRestorativeTraitOption {
   traitId: string;
@@ -46,6 +53,9 @@ export interface EncounterCureRestorativeOptions {
   restorations: readonly EncounterCureRestorativeOption[];
 }
 
+export type EncounterCureRestorativePersistentOptions =
+  EncounterCureRestorativeOptions;
+
 export interface EncounterCureRestorativeTargetInput extends EncounterCureTargetOption {
   weakenedTraits: readonly WeakenedTrait[];
 }
@@ -59,8 +69,11 @@ export interface ExecuteCharacterCureRestorativeRequest {
   actorCharacter: CharacterDocument;
 }
 
+export type ExecuteCharacterCureRestorativePersistentRequest =
+  ExecuteCharacterCureRestorativeRequest;
+
 export interface EncounterCureRestorativeSummary {
-  mode: "restorative";
+  mode: EncounterCureRestorativeMode;
   actorId: string;
   targetId: string;
   powerId: string;
@@ -87,6 +100,9 @@ export interface ExecuteCharacterCureRestorativeResult {
   engine: PowerCureRestorativeUseResult;
 }
 
+export type ExecuteCharacterCureRestorativePersistentResult =
+  ExecuteCharacterCureRestorativeResult;
+
 function normalizeRequiredString(value: string, message: string): string {
   const normalized = value.trim();
   if (!normalized) throw new Error(message);
@@ -104,6 +120,7 @@ function modifierAppliesToEffect(
 function getSupportedRestorativeProfile(
   power: Power,
   effectId: string,
+  mode: EncounterCureRestorativeMode,
 ): PowerEffectProfile {
   const profile = getPowerEffectProfile(power, effectId);
   if (profile.effectId !== CURE_EFFECT_ID) {
@@ -122,9 +139,24 @@ function getSupportedRestorativeProfile(
     throw new Error("Cure Restorative requires Restaurativo modifier");
   }
 
+  if (
+    mode === "restorative-persistent" &&
+    !modifierAppliesToEffect(power, effectId, PERSISTENT_MODIFIER_ID)
+  ) {
+    throw new Error(
+      "Cure Restorative Persistent requires Persistente modifier",
+    );
+  }
+
+  const allowedModifierIds = new Set(
+    mode === "restorative-persistent"
+      ? [RESTORATIVE_MODIFIER_ID, PERSISTENT_MODIFIER_ID]
+      : [RESTORATIVE_MODIFIER_ID],
+  );
+
   const unsupportedModifier = power.modifiers.find(
     (modifier) =>
-      modifier.modifierId !== RESTORATIVE_MODIFIER_ID &&
+      !allowedModifierIds.has(modifier.modifierId) &&
       modifierAppliesToEffect(power, effectId, modifier.modifierId),
   );
   if (unsupportedModifier) {
@@ -163,6 +195,7 @@ function getTraitLabel(traitId: string): string {
 function listRestorableTraits(
   power: Power,
   target: EncounterCureRestorativeTargetInput,
+  allowIncurable: boolean,
 ): EncounterCureRestorativeTraitOption[] {
   return target.weakenedTraits
     .filter(
@@ -170,7 +203,7 @@ function listRestorableTraits(
         trait.participantId === target.participantId &&
         Number.isInteger(trait.points) &&
         trait.points > 0 &&
-        trait.incurable !== true &&
+        (allowIncurable || trait.incurable !== true) &&
         matchesPowerDescriptors(power.descriptors, trait.descriptors),
     )
     .map((trait) => ({
@@ -186,6 +219,7 @@ function listRestorableTraits(
 function listRestorativePowers(
   character: Pick<CharacterDocument, "powers">,
   targets: readonly EncounterCureRestorativeTargetInput[],
+  mode: EncounterCureRestorativeMode,
 ): Array<{
   power: Power;
   profile: PowerEffectProfile;
@@ -201,10 +235,14 @@ function listRestorativePowers(
     for (const effect of power.effects) {
       if (effect.id !== CURE_EFFECT_ID) continue;
       try {
-        const profile = getSupportedRestorativeProfile(power, effect.id);
+        const profile = getSupportedRestorativeProfile(power, effect.id, mode);
         const eligibleTargets = targets.flatMap((target) => {
           if (target.participantId.trim() === "") return [];
-          const traits = listRestorableTraits(power, target);
+          const traits = listRestorableTraits(
+            power,
+            target,
+            mode === "restorative-persistent",
+          );
           return traits.length > 0
             ? [
                 {
@@ -232,7 +270,33 @@ export function listCharacterCureRestorativeOptions(
   character: Pick<CharacterDocument, "powers">,
   targets: readonly EncounterCureRestorativeTargetInput[] = [],
 ): EncounterCureRestorativeOptions {
-  const restorations = listRestorativePowers(character, targets)
+  const restorations = listRestorativePowers(
+    character,
+    targets,
+    "restorative",
+  )
+    .map(({ power, profile, targets: eligibleTargets }) => ({
+      powerId: power.id,
+      effectId: profile.effectId,
+      label: getPowerLabel(power, profile),
+      rank: profile.rank,
+      range: "close" as const,
+      targets: eligibleTargets,
+    }))
+    .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
+
+  return { restorations };
+}
+
+export function listCharacterCureRestorativePersistentOptions(
+  character: Pick<CharacterDocument, "powers">,
+  targets: readonly EncounterCureRestorativeTargetInput[] = [],
+): EncounterCureRestorativePersistentOptions {
+  const restorations = listRestorativePowers(
+    character,
+    targets,
+    "restorative-persistent",
+  )
     .map(({ power, profile, targets: eligibleTargets }) => ({
       powerId: power.id,
       effectId: profile.effectId,
@@ -259,6 +323,7 @@ function assertEligibleTrait(
   targetId: string,
   traitId: string,
   session: SessionState,
+  allowIncurable: boolean,
 ): void {
   const trait = session.participants[targetId]?.weakenedTraits?.find(
     (candidate) => candidate.traitId === traitId,
@@ -269,7 +334,7 @@ function assertEligibleTrait(
   if (trait.participantId !== targetId || trait.points <= 0) {
     throw new Error("Cure Restorative target weakened trait is not restorable");
   }
-  if (trait.incurable === true) {
+  if (trait.incurable === true && !allowIncurable) {
     throw new Error(
       "Cure Restorative requires Persistente for incurable trait",
     );
@@ -279,11 +344,13 @@ function assertEligibleTrait(
   }
 }
 
-export function executeCharacterCureRestorative(
+function executeCharacterCureRestorativeInternal(
   encounter: EncounterState,
   session: SessionState,
   request: ExecuteCharacterCureRestorativeRequest,
+  options: EncounterCureRestorativeExecutionOptions,
 ): ExecuteCharacterCureRestorativeResult {
+  const { mode } = options;
   const actorId = normalizeRequiredString(
     request.actorId,
     "Cure Restorative actor is required",
@@ -332,8 +399,14 @@ export function executeCharacterCureRestorative(
   }
 
   const power = findPower(request.actorCharacter, powerId);
-  const profile = getSupportedRestorativeProfile(power, effectId);
-  assertEligibleTrait(power, targetId, traitId, session);
+  const profile = getSupportedRestorativeProfile(power, effectId, mode);
+  assertEligibleTrait(
+    power,
+    targetId,
+    traitId,
+    session,
+    mode === "restorative-persistent",
+  );
   const engine = executePowerCureRestorative(encounter, session, {
     power,
     actorId,
@@ -350,7 +423,7 @@ export function executeCharacterCureRestorative(
     encounter: engine.encounter,
     session: engine.session,
     summary: {
-      mode: "restorative",
+      mode,
       actorId,
       targetId,
       powerId,
@@ -373,4 +446,30 @@ export function executeCharacterCureRestorative(
     },
     engine,
   };
+}
+
+export function executeCharacterCureRestorative(
+  encounter: EncounterState,
+  session: SessionState,
+  request: ExecuteCharacterCureRestorativeRequest,
+): ExecuteCharacterCureRestorativeResult {
+  return executeCharacterCureRestorativeInternal(
+    encounter,
+    session,
+    request,
+    { mode: "restorative" },
+  );
+}
+
+export function executeCharacterCureRestorativePersistent(
+  encounter: EncounterState,
+  session: SessionState,
+  request: ExecuteCharacterCureRestorativePersistentRequest,
+): ExecuteCharacterCureRestorativePersistentResult {
+  return executeCharacterCureRestorativeInternal(
+    encounter,
+    session,
+    request,
+    { mode: "restorative-persistent" },
+  );
 }

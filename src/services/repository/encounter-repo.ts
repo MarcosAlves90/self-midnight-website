@@ -123,6 +123,7 @@ export interface EncounterCureOptions {
   cures: readonly EncounterCureOption[];
   stabilizations: readonly EncounterCureStabilizeOption[];
   restorations: readonly EncounterCureRestorativeOption[];
+  persistentRestorations: readonly EncounterCureRestorativeOption[];
   targets: readonly EncounterCureTargetOption[];
   stabilizationTargets: readonly EncounterCureTargetOption[];
 }
@@ -132,7 +133,7 @@ export interface ExecuteEncounterCureInput {
   effectId: string;
   targetId: string;
   traitId?: string;
-  mode?: "stabilize" | "restorative";
+  mode?: "stabilize" | "restorative" | "restorative-persistent";
 }
 
 export interface EncounterCureExecution {

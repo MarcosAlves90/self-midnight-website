@@ -34,4 +34,13 @@ describe("character Cure route", () => {
     expect(source).toContain('"traitId"');
     expect(source).toContain("listCharacterCureRestorativeOptions");
   });
+
+  it("keeps Persistent Restorative explicit and separate from ordinary Restorative", () => {
+    expect(source).toContain("executeCharacterCureRestorativePersistent");
+    expect(source).toContain('input.mode === "restorative-persistent"');
+    expect(source).toContain(
+      "listCharacterCureRestorativePersistentOptions",
+    );
+    expect(source).toContain("persistentRestorations");
+  });
 });

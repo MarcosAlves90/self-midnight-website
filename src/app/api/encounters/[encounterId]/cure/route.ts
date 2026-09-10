@@ -6,9 +6,11 @@ import type { EncounterState } from "@/modules/encounter-state";
 import {
   executeCharacterCure,
   executeCharacterCureRestorative,
+  executeCharacterCureRestorativePersistent,
   executeCharacterCureStabilize,
   listCharacterCureOptions,
   listCharacterCureRestorativeOptions,
+  listCharacterCureRestorativePersistentOptions,
   listCharacterCureStabilizeOptions,
   type EncounterCureRestorativeTargetInput,
 } from "@/modules/encounter-session-state";
@@ -108,15 +110,21 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
   if (
     input.mode !== undefined &&
     input.mode !== "stabilize" &&
-    input.mode !== "restorative"
+    input.mode !== "restorative" &&
+    input.mode !== "restorative-persistent"
   ) {
     throw new Error("O modo da ação de Cura é inválido");
   }
-  if (input.traitId !== undefined && input.mode !== "restorative") {
+  if (
+    input.traitId !== undefined &&
+    input.mode !== "restorative" &&
+    input.mode !== "restorative-persistent"
+  ) {
     throw new Error("A trait só pode ser informada no modo Restaurativo");
   }
   if (
-    input.mode === "restorative" &&
+    (input.mode === "restorative" ||
+      input.mode === "restorative-persistent") &&
     !Object.prototype.hasOwnProperty.call(input, "traitId")
   ) {
     throw new Error("A ação Restaurativa exige a trait enfraquecida");
@@ -125,7 +133,8 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     powerId: requiredText(input.powerId, "O poder de Cura é obrigatório"),
     effectId: requiredText(input.effectId, "O efeito de Cura é obrigatório"),
     targetId: requiredText(input.targetId, "O alvo de Cura é obrigatório"),
-    ...(input.mode === "restorative"
+    ...(input.mode === "restorative" ||
+    input.mode === "restorative-persistent"
       ? {
           traitId: requiredText(
             input.traitId,
@@ -312,6 +321,10 @@ export async function GET(
       actorCharacter,
       getRestorativeTargetParticipants(current),
     );
+    const persistentRestorative = listCharacterCureRestorativePersistentOptions(
+      actorCharacter,
+      getRestorativeTargetParticipants(current),
+    );
     const options: EncounterCureOptions = {
       actorId: user.uid,
       cures: derived.cures,
@@ -319,6 +332,7 @@ export async function GET(
       stabilizations: stabilization.stabilizations,
       stabilizationTargets: stabilization.targets,
       restorations: restorative.restorations,
+      persistentRestorations: persistentRestorative.restorations,
     };
     return NextResponse.json({ options });
   } catch (cause) {
@@ -468,6 +482,19 @@ export async function POST(
                     actorCharacter,
                   },
                 )
+              : input.mode === "restorative-persistent"
+                ? executeCharacterCureRestorativePersistent(
+                    current.state,
+                    current.session,
+                    {
+                      actorId: user.uid,
+                      targetId: input.targetId,
+                      powerId: input.powerId,
+                      effectId: input.effectId,
+                      traitId: input.traitId ?? "",
+                      actorCharacter,
+                    },
+                  )
               : executeCharacterCure(
                   current.state,
                   current.session,

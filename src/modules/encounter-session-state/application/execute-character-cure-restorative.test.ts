@@ -8,7 +8,9 @@ import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { Effect, ModifierInstance, Power } from "@/modules/powers";
 import {
   executeCharacterCureRestorative,
+  executeCharacterCureRestorativePersistent,
   listCharacterCureRestorativeOptions,
+  listCharacterCureRestorativePersistentOptions,
 } from "./execute-character-cure-restorative";
 
 const cureEffect: Effect = {
@@ -141,6 +143,22 @@ function sessionWithLoss(): ReturnType<typeof createSessionState> {
       points: 2,
       maximum: 6,
       descriptors: ["magia"],
+      source: "power:weaken:effect:enfraquecer",
+    },
+  }).state;
+}
+
+function sessionWithIncurableLoss(): ReturnType<typeof createSessionState> {
+  return applySessionEvent(sessionWithLoss(), {
+    type: "apply-weakened-trait",
+    weakenedTrait: {
+      id: "target-vigor-loss",
+      participantId: "target",
+      traitId: "vigor",
+      points: 2,
+      maximum: 4,
+      incurable: true,
+      descriptors: ["biológico"],
       source: "power:weaken:effect:enfraquecer",
     },
   }).state;
@@ -316,5 +334,121 @@ describe("character Cure Restorative encounter integration", () => {
 
     expect(encounter.actionsByParticipant.actor.standard).toBe(1);
     expect(session.participants.target?.weakenedTraits).toHaveLength(2);
+  });
+
+  it("lists incurable loss only for the explicit Persistent restorative mode", () => {
+    const targets = [
+      {
+        participantId: "target",
+        label: "target",
+        weakenedTraits: [
+          {
+            id: "target-vigor-loss",
+            participantId: "target",
+            traitId: "vigor",
+            points: 2,
+            maximum: 4,
+            incurable: true,
+            descriptors: ["biológico"],
+          },
+        ],
+      },
+    ];
+    const persistentPower = curePower("persistent", [
+      modifierInstance("restaurativo"),
+      modifierInstance("persistente"),
+    ]);
+
+    expect(
+      listCharacterCureRestorativeOptions(
+        character("actor", [persistentPower]),
+        targets,
+      ).restorations,
+    ).toEqual([]);
+    expect(
+      listCharacterCureRestorativePersistentOptions(
+        character("actor", [persistentPower]),
+        targets,
+      ).restorations,
+    ).toEqual([
+      {
+        powerId: "persistent",
+        effectId: "cura",
+        label: "persistent",
+        rank: 3,
+        range: "close",
+        targets: [
+          {
+            participantId: "target",
+            label: "target",
+            traits: [
+              {
+                traitId: "vigor",
+                label: "Vigor",
+                points: 2,
+                maximum: 4,
+                descriptors: ["biológico"],
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("restores incurable loss through Persistent without rolling or mutating the sheet", () => {
+    const result = executeCharacterCureRestorativePersistent(
+      startedEncounter(),
+      sessionWithIncurableLoss(),
+      request({
+        powerId: "persistent",
+        traitId: "vigor",
+        actorCharacter: character("actor", [
+          curePower("persistent", [
+            modifierInstance("restaurativo"),
+            modifierInstance("persistente"),
+          ]),
+        ]),
+      }),
+    );
+
+    expect(result.summary).toEqual({
+      mode: "restorative-persistent",
+      actorId: "actor",
+      targetId: "target",
+      powerId: "persistent",
+      effectId: "cura",
+      traitId: "vigor",
+      status: "restored",
+      automatic: true,
+      restoredPoints: 2,
+      remainingPoints: 0,
+      target: {
+        conditions: ["tonto"],
+        weakenedTraits: [
+          { traitId: "forca", points: 5, maximum: 8 },
+          { traitId: "agilidade", points: 2, maximum: 6 },
+        ],
+      },
+    });
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(result.engine.events).toEqual([
+      {
+        type: "remove-weakened-trait",
+        participantId: "target",
+        weakenedTraitId: "target-vigor-loss",
+      },
+    ]);
+    expect("checkTotal" in result.summary).toBe(false);
+  });
+
+  it("requires Persistent on the selected power for the persistent mode", () => {
+    expect(() =>
+      executeCharacterCureRestorativePersistent(
+        startedEncounter(),
+        sessionWithIncurableLoss(),
+        request({ powerId: "restorative", traitId: "vigor" }),
+      ),
+    ).toThrow(/Persistente/);
   });
 });

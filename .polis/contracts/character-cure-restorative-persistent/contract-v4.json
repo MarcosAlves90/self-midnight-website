@@ -1,0 +1,249 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-restorative-persistent/",
+      "src/modules/encounter-session-state/application/execute-character-cure.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-restorative.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-restorative.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-restorative-persistent-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/cure/",
+      "src/components/pages/encounter/encounter-cure-action.tsx",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-restorative-persistent/",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-restorative.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-restorative-persistent-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose canonical Cure Restorative with Persistent through the character-backed encounter boundary, allowing recovery of eligible transient Incurable Weaken loss without rolling or mutating character sheets.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-CURE-RESTORATIVE-PERSISTENT-OPTIONS",
+        "statement": "The encounter boundary lists only the active participant's Standard/Close/Instant Cure powers with Restorative and Persistent applied to the same effect, and exposes linked character-backed session targets with one compatible weakened trait each, including Incurable loss."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-RESTORATIVE-PERSISTENT-RESOLUTION",
+        "statement": "The application validates the active actor, linked target, Cure profile, both required modifiers, compatible descriptor, and selected weakened trait, then delegates automatic restoration to executePowerCureRestorative."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-RESTORATIVE-PERSISTENT-ACTION",
+        "statement": "A valid character-backed persistent restoration consumes exactly one standard action atomically, restores points up to the Cure rank, and reduces or removes only the selected weakened trait while preserving unrelated session state."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-RESTORATIVE-PERSISTENT-BOUNDARY",
+        "statement": "The repository, authenticated API, and live encounter UI accept only powerId, effectId, targetId, traitId, and the explicit restorative-persistent mode for this flow; identifiers, ownership, membership, profile, modifiers, and trait eligibility are resolved server-side."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-RESTORATIVE-PERSISTENT-COMPATIBILITY",
+        "statement": "Existing ordinary Cure, Cure Stabilize, Cure Restorative without Persistent, Weaken, all other encounter behavior, and the canonical restorative domain engine remain compatible outside the new persistent mode."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-CURE-RESTORATIVE-PERSISTENT-RESOLUTION",
+        "statement": "The live encounter flow exposes a compatible Restorative plus Persistent Cure, target, and weakened trait, restores points automatically through the canonical engine, consumes the standard action, and displays the remaining loss.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-RESTORATIVE-PERSISTENT-OPTIONS",
+          "REQ-CHARACTER-CURE-RESTORATIVE-PERSISTENT-RESOLUTION",
+          "REQ-CHARACTER-CURE-RESTORATIVE-PERSISTENT-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-RESTORATIVE-PERSISTENT-BOUNDARY",
+        "statement": "Unknown or unlinked participants, non-character targets, missing or incompatible weakened traits, forged or modified powers, missing Persistent, invalid mode, and malformed API input are rejected before persistence or action consumption.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-RESTORATIVE-PERSISTENT-BOUNDARY",
+          "REQ-CHARACTER-CURE-RESTORATIVE-PERSISTENT-OPTIONS",
+          "REQ-CHARACTER-CURE-RESTORATIVE-PERSISTENT-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-RESTORATIVE-PERSISTENT-COMPATIBILITY",
+        "statement": "Focused and full project validations remain green for ordinary Cure, Stabilize, and Restorative while the persistent mode performs no Treatment or d20 check and unsupported Cure variants remain unavailable.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-RESTORATIVE-PERSISTENT-COMPATIBILITY",
+          "REQ-CHARACTER-CURE-RESTORATIVE-PERSISTENT-RESOLUTION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-CURE-RESTORATIVE-PERSISTENT-AUTHORIZED-SHEETS",
+        "statement": "The actor and target are current encounter/session participants with linked character sheets; the actor sheet is loaded from the active participant's authorized owner and the target linkage is revalidated server-side."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-RESTORATIVE-PERSISTENT-PROFILE",
+        "statement": "Only effect cura with Standard action, Close range, Instant duration, and exactly Restorative plus Persistent as the applied modifiers is exposed by this mode."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-RESTORATIVE-PERSISTENT-TRAIT",
+        "statement": "The selected target trait has positive transient weakened points and is descriptor-compatible with the Cure power; Incurable is allowed only through the explicit Persistent mode."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-RESTORATIVE-PERSISTENT-ATOMIC-ACTION",
+        "statement": "Validation failures do not persist an encounter update; a valid restoration consumes one standard action through executePowerCureRestorative and persists only the resulting transient session projection."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-RESTORATIVE-PERSISTENT-SHEET-IMMUTABILITY",
+        "statement": "Character documents are read-only inputs; no character document or new persistent recovery ledger is written."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-CURE-RESTORATIVE-PERSISTENT-ADVANCED",
+        "statement": "The new boundary must not expose Area, Ranged, Perception, Energizing, Stabilize, Resurrection, Empathic, Affects Objects, object-only, multiple-trait, retry, or other modified Cure variants."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-RESTORATIVE-PERSISTENT-FORGED-DATA",
+        "statement": "A client must not choose or override the actor's power profile, rank, descriptors, modifiers, target weakened points, trait descriptors, character ownership, or session membership."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-RESTORATIVE-PERSISTENT-DOWNGRADE",
+        "statement": "The persistent mode must not make an Incurable trait available to the ordinary restorative mode or weaken the existing rejection of unsupported modifier combinations."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-CURE-RESTORATIVE-PERSISTENT-SESSION",
+        "statement": "The encounter and session are active and consistent, include the active character-backed actor and a linked character-backed target with a positive weakened trait."
+      },
+      {
+        "id": "IN-CHARACTER-CURE-RESTORATIVE-PERSISTENT-SELECTION",
+        "statement": "The action selection identifies one Cure power/effect, one target participant, one target weakened trait, and the explicit restorative-persistent mode."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-CURE-RESTORATIVE-PERSISTENT-SUMMARY",
+        "statement": "The result reports the selected Cure, target, trait, persistent restoration status, restored and remaining points, and final target session state without fabricating a check result."
+      },
+      {
+        "id": "OUT-CHARACTER-CURE-RESTORATIVE-PERSISTENT-HTTP",
+        "statement": "The repository, authenticated API, and live encounter console expose validated persistent restorative options and execution through the Cure boundary."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-CURE-RESTORATIVE-PERSISTENT-VALIDATION",
+        "statement": "Malformed, unauthorized, incompatible, unsupported, unlinked, non-character, empty, non-persistent, or inconsistent requests fail before persistence and before consuming the standard action."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-RESTORATIVE-PERSISTENT-ACTION",
+        "statement": "A valid persistent restoration consumes exactly one standard action through the canonical restorative engine and changes only the selected weakened trait."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-RESTORATIVE-PERSISTENT-NO-ROLL",
+        "statement": "The persistent restorative path performs no Treatment or Healing check and does not expose fabricated check total, difficulty, or degree fields."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "ceba29695cd595e195bc9291302b511340e25550",
+    "base_tree": "e318c1a68d850d97172342411940ede93f2e771c",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "751e917c96de24da51951278e49717553f01e640cf62036d7badd9a52cf55d95"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-restorative.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-restorative-persistent-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-cure-restorative.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('executeCharacterCureRestorativePersistent')) process.exit(0); console.error('CHARACTER_CURE_RESTORATIVE_PERSISTENT_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_CURE_RESTORATIVE_PERSISTENT_IMPLEMENTATION_MISSING"
+    ]
+  }
+}
