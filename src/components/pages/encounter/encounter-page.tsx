@@ -9,6 +9,7 @@ import { isLocalMode } from "@/lib/runtime-mode";
 import type { EncounterEvent } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
+  EncounterCureSummary,
   EncounterDamageAttackSummary,
   EncounterNullifySummary,
   EncounterTeamAfflictionSummary,
@@ -21,6 +22,7 @@ import type {
   CreateEncounterInput,
   EncounterDocument,
   ExecuteEncounterAfflictionAttackInput,
+  ExecuteEncounterCureInput,
   ExecuteEncounterDamageAttackInput,
   ExecuteEncounterNullifyInput,
   ExecuteEncounterTeamAfflictionInput,
@@ -207,6 +209,45 @@ export function EncounterPage() {
           cause instanceof Error
             ? cause.message
             : "Não foi possível executar o ataque de Dano.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const loadCureOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error("Encontro indisponível para executar Cura.");
+    }
+    return repository.listCureOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeCure = useCallback(
+    async (input: ExecuteEncounterCureInput): Promise<EncounterCureSummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error("Encontro indisponível para executar Cura.");
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeCure(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar Cura.";
         setError(message);
         throw cause instanceof Error ? cause : new Error(message);
       } finally {
@@ -517,6 +558,8 @@ export function EncounterPage() {
       onApplyEvent={applyEvent}
       onLoadDamageAttackOptions={loadDamageAttackOptions}
       onExecuteDamageAttack={executeDamageAttack}
+      onLoadCureOptions={loadCureOptions}
+      onExecuteCure={executeCure}
       onLoadNullifyAttackOptions={loadNullifyAttackOptions}
       onExecuteNullifyAttack={executeNullifyAttack}
       onLoadAfflictionAttackOptions={loadAfflictionAttackOptions}

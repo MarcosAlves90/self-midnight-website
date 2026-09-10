@@ -3,6 +3,7 @@
 import type { EncounterEvent } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
+  EncounterCureSummary,
   EncounterDamageAttackSummary,
   EncounterNullifySummary,
   EncounterTeamAfflictionSummary,
@@ -12,10 +13,12 @@ import type {
 } from "@/modules/encounter-session-state";
 import type {
   EncounterAfflictionAttackOptions,
+  EncounterCureOptions,
   EncounterDamageAttackOptions,
   EncounterDocument,
   EncounterNullifyAttackOptions,
   ExecuteEncounterAfflictionAttackInput,
+  ExecuteEncounterCureInput,
   ExecuteEncounterDamageAttackInput,
   ExecuteEncounterNullifyInput,
   EncounterTeamAfflictionAttackOptions,
@@ -29,6 +32,7 @@ import type {
 } from "@/services/repository/encounter-repo";
 import { EncounterTurnView, type SpendableAction } from "./encounter-console";
 import { EncounterDamageAction } from "./encounter-damage-action";
+import { EncounterCureAction } from "./encounter-cure-action";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
 import { EncounterAfflictionAction } from "./encounter-affliction-action";
 import { EncounterTeamDamageAction } from "./encounter-team-damage-action";
@@ -47,6 +51,10 @@ export interface EncounterLiveConsoleProps {
   onExecuteDamageAttack: (
     input: ExecuteEncounterDamageAttackInput,
   ) => Promise<EncounterDamageAttackSummary>;
+  onLoadCureOptions: () => Promise<EncounterCureOptions>;
+  onExecuteCure: (
+    input: ExecuteEncounterCureInput,
+  ) => Promise<EncounterCureSummary>;
   onLoadNullifyAttackOptions: () => Promise<EncounterNullifyAttackOptions>;
   onExecuteNullifyAttack: (
     input: ExecuteEncounterNullifyInput,
@@ -83,6 +91,8 @@ export function EncounterLiveConsole({
   onApplyEvent,
   onLoadDamageAttackOptions,
   onExecuteDamageAttack,
+  onLoadCureOptions,
+  onExecuteCure,
   onLoadNullifyAttackOptions,
   onExecuteNullifyAttack,
   onLoadAfflictionAttackOptions,
@@ -153,6 +163,13 @@ export function EncounterLiveConsole({
         isExecuting={isApplying}
         onLoadOptions={onLoadDamageAttackOptions}
         onExecute={onExecuteDamageAttack}
+      />
+      <EncounterCureAction
+        encounter={encounter}
+        currentUserId={currentUserId}
+        isExecuting={isApplying}
+        onLoadOptions={onLoadCureOptions}
+        onExecute={onExecuteCure}
       />
       <EncounterNullifyAction
         encounter={encounter}

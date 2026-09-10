@@ -3,6 +3,9 @@ import { projectCharacterDefenses } from "@/modules/character-defense";
 import {
   createCharacterEncounterSessionRegistration,
   createEncounterSession,
+  type EncounterCureOption,
+  type EncounterCureSummary,
+  type EncounterCureTargetOption,
   type EncounterAfflictionAttackOption,
   type EncounterAfflictionAttackSummary,
   type EncounterDamageAttackOption,
@@ -111,6 +114,23 @@ export interface EncounterDamageAttackOptions {
   actorId: string;
   attacks: readonly EncounterDamageAttackOption[];
   targets: readonly EncounterDamageTargetOption[];
+}
+
+export interface EncounterCureOptions {
+  actorId: string;
+  cures: readonly EncounterCureOption[];
+  targets: readonly EncounterCureTargetOption[];
+}
+
+export interface ExecuteEncounterCureInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+}
+
+export interface EncounterCureExecution {
+  encounter: EncounterDocument;
+  summary: EncounterCureSummary;
 }
 
 export interface ExecuteEncounterDamageAttackInput {
@@ -276,6 +296,11 @@ export interface EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterDamageAttackInput,
   ): Promise<EncounterDamageAttackExecution>;
+  listCureOptions(encounterId: string): Promise<EncounterCureOptions>;
+  executeCure(
+    encounterId: string,
+    input: ExecuteEncounterCureInput,
+  ): Promise<EncounterCureExecution>;
   listNullifyAttackOptions(
     encounterId: string,
   ): Promise<EncounterNullifyAttackOptions>;

@@ -1,0 +1,25 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const source = readFileSync(
+  new URL("./encounter-cure-action.tsx", import.meta.url),
+  "utf8",
+);
+
+describe("EncounterCureAction", () => {
+  it("keeps explicit loading, empty, retry and execution states", () => {
+    expect(source).toContain("Carregando ações de Cura");
+    expect(source).toContain("Nenhuma ação de Cura compatível");
+    expect(source).toContain("Tentar novamente");
+    expect(source).toContain("Resolvendo Cura…");
+  });
+
+  it("submits repository-provided Cure options and displays the canonical summary", () => {
+    expect(source).toContain("selectedCure.powerId");
+    expect(source).toContain("selectedTarget.participantId");
+    expect(source).toContain("lastSummary.checkTotal");
+    expect(source).toContain("lastSummary.target.conditions");
+    expect(source).not.toContain("Math.random");
+    expect(source).not.toContain("difficultyClass =");
+  });
+});

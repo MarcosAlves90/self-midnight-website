@@ -1,4 +1,18 @@
 export {
+  executeCharacterCure,
+  listCharacterCureOptions,
+} from "./application/execute-character-cure";
+export type {
+  EncounterCureOption,
+  EncounterCureOptions,
+  EncounterCureRange,
+  EncounterCureSummary,
+  EncounterCureTargetCharacterInput,
+  EncounterCureTargetOption,
+  ExecuteCharacterCureRequest,
+  ExecuteCharacterCureResult,
+} from "./application/execute-character-cure";
+export {
   executeCharacterAfflictionAttack,
   listCharacterAfflictionAttackOptions,
 } from "./application/execute-character-affliction-attack";

@@ -5,6 +5,7 @@ import {
 } from "@/modules/encounter-state";
 import {
   advanceEncounterTurn,
+  executeCharacterCure,
   executeCharacterAfflictionAttack,
   executeCharacterDamageAttack,
   executeCharacterNullify,
@@ -13,6 +14,7 @@ import {
   executeCharacterTeamWeakenAttack,
   executeCharacterWeakenAttack,
   listCharacterAfflictionAttackOptions,
+  listCharacterCureOptions,
   listCharacterDamageAttackOptions,
   listCharacterNullifyOptions,
   listCharacterTeamAfflictionOptions,
@@ -28,6 +30,8 @@ import {
   getEncounterCharacterLabel,
   resolveEncounterParticipantDrafts,
   type CreateEncounterInput,
+  type EncounterCureExecution,
+  type EncounterCureOptions,
   type EncounterAfflictionAttackExecution,
   type EncounterAfflictionAttackOptions,
   type EncounterTeamAfflictionAttackExecution,
@@ -41,6 +45,7 @@ import {
   type EncounterRepository,
   type EncounterUnsubscribe,
   type ExecuteEncounterAfflictionAttackInput,
+  type ExecuteEncounterCureInput,
   type ExecuteEncounterTeamAfflictionInput,
   type ExecuteEncounterDamageAttackInput,
   type ExecuteEncounterNullifyInput,
@@ -282,6 +287,23 @@ export class LocalEncounterRepository implements EncounterRepository {
       }));
   }
 
+  private listCureTargets(
+    current: EncounterDocument,
+  ): Array<{ participantId: string; label: string }> {
+    return current.state.initiativeOrder
+      .map((participantId) => current.state.participants[participantId])
+      .filter(
+        (participant): participant is NonNullable<typeof participant> =>
+          participant !== undefined &&
+          participant.characterId !== undefined &&
+          current.session?.participants[participant.id] !== undefined,
+      )
+      .map((participant) => ({
+        participantId: participant.id,
+        label: participant.label,
+      }));
+  }
+
   async listDamageAttackOptions(
     encounterId: string,
   ): Promise<EncounterDamageAttackOptions> {
@@ -320,6 +342,60 @@ export class LocalEncounterRepository implements EncounterRepository {
       effectId: input.effectId,
       actorCharacter,
       targetCharacter,
+    });
+
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(result.summary) };
+  }
+
+  async listCureOptions(encounterId: string): Promise<EncounterCureOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId } = this.getCombatActor(current);
+    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+    const options = listCharacterCureOptions(
+      actorCharacter,
+      this.listCureTargets(current),
+    );
+
+    return {
+      actorId,
+      cures: options.cures,
+      targets: options.targets,
+    };
+  }
+
+  async executeCure(
+    encounterId: string,
+    input: ExecuteEncounterCureInput,
+  ): Promise<EncounterCureExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+    const targetId = input.targetId.trim();
+    if (!targetId) {
+      throw new Error("o alvo de Cura é inválido");
+    }
+
+    const [actorCharacter] = await Promise.all([
+      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, targetId),
+    ]);
+    const result = executeCharacterCure(current.state, session, {
+      actorId,
+      targetId,
+      powerId: input.powerId,
+      effectId: input.effectId,
+      actorCharacter,
     });
 
     const updated: EncounterDocument = {

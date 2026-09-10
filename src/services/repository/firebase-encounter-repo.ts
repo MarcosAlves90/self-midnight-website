@@ -12,6 +12,8 @@ import { db } from "@/lib/firebase";
 import type { EncounterEvent } from "@/modules/encounter-state";
 import {
   type CreateEncounterInput,
+  type EncounterCureExecution,
+  type EncounterCureOptions,
   type EncounterAfflictionAttackExecution,
   type EncounterAfflictionAttackOptions,
   type EncounterCharacterOption,
@@ -23,6 +25,7 @@ import {
   type EncounterNullifyAttackOptions,
   type EncounterUnsubscribe,
   type ExecuteEncounterAfflictionAttackInput,
+  type ExecuteEncounterCureInput,
   type ExecuteEncounterDamageAttackInput,
   type ExecuteEncounterNullifyInput,
   type EncounterTeamAfflictionAttackExecution,
@@ -240,6 +243,45 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     return {
       encounter: mapResponse(body.encounter),
       summary: body.summary as EncounterDamageAttackExecution["summary"],
+    };
+  }
+
+  async listCureOptions(encounterId: string): Promise<EncounterCureOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/cure`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de ações de Cura inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.cures) ||
+      !Array.isArray(options.targets)
+    ) {
+      throw new Error("Resposta de ações de Cura inválida");
+    }
+    return options as unknown as EncounterCureOptions;
+  }
+
+  async executeCure(
+    encounterId: string,
+    input: ExecuteEncounterCureInput,
+  ): Promise<EncounterCureExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/cure`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado de Cura inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterCureExecution["summary"],
     };
   }
 
