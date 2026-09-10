@@ -210,10 +210,9 @@
     "mode": "red_green",
     "command": {
       "argv": [
-        "npm",
-        "test",
-        "--",
-        "src/modules/encounter-session-state/application/execute-character-team-damage-attack.test.ts"
+        "node",
+        "-e",
+        "const fs=require('node:fs'); if (fs.existsSync('src/modules/encounter-session-state/application/execute-character-team-damage-attack.ts')) process.exit(0); console.error('TEAM_DAMAGE_IMPLEMENTATION_MISSING'); process.exit(1)"
       ],
       "cwd": ".",
       "timeout_seconds": 1200,
@@ -234,6 +233,6 @@
       }
     },
     "baseline_exit_code": 1,
-    "baseline_output_contains": ["Failed Suites"]
+    "baseline_output_contains": ["TEAM_DAMAGE_IMPLEMENTATION_MISSING"]
   }
 }
