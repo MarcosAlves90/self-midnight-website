@@ -234,6 +234,6 @@
       }
     },
     "baseline_exit_code": 1,
-    "baseline_output_contains": ["No test files found"]
+    "baseline_output_contains": ["Failed Suites"]
   }
 }
