@@ -10,6 +10,7 @@ import type { EncounterEvent } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterDamageAttackSummary,
+  EncounterWeakenAttackSummary,
 } from "@/modules/encounter-session-state";
 import { LazyEncounterRepository } from "@/services/repository/lazy-encounter-repo";
 import type {
@@ -17,6 +18,7 @@ import type {
   EncounterDocument,
   ExecuteEncounterAfflictionAttackInput,
   ExecuteEncounterDamageAttackInput,
+  ExecuteEncounterWeakenAttackInput,
 } from "@/services/repository/encounter-repo";
 import { Card, CardContent } from "@/components/ui/card";
 import { EncounterConsole } from "./encounter-console";
@@ -247,6 +249,46 @@ export function EncounterPage() {
     [activeEncounter, repository],
   );
 
+  const loadWeakenAttackOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error("Encontro indisponível para executar Enfraquecer.");
+    }
+    return repository.listWeakenAttackOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeWeakenAttack = useCallback(
+    async (
+      input: ExecuteEncounterWeakenAttackInput,
+    ): Promise<EncounterWeakenAttackSummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error("Encontro indisponível para executar Enfraquecer.");
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeWeakenAttack(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar o ataque de Enfraquecer.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
 
   if (isLoading) return <EncounterSkeleton />;
 
@@ -293,6 +335,8 @@ export function EncounterPage() {
       onExecuteDamageAttack={executeDamageAttack}
       onLoadAfflictionAttackOptions={loadAfflictionAttackOptions}
       onExecuteAfflictionAttack={executeAfflictionAttack}
+      onLoadWeakenAttackOptions={loadWeakenAttackOptions}
+      onExecuteWeakenAttack={executeWeakenAttack}
       onConfigureAnother={isAdmin ? () => setIsConfiguring(true) : undefined}
     />
   );

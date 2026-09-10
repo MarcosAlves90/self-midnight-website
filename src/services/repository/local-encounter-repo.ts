@@ -7,8 +7,10 @@ import {
   advanceEncounterTurn,
   executeCharacterAfflictionAttack,
   executeCharacterDamageAttack,
+  executeCharacterWeakenAttack,
   listCharacterAfflictionAttackOptions,
   listCharacterDamageAttackOptions,
+  listCharacterWeakenAttackOptions,
 } from "@/modules/encounter-session-state";
 import { buildFolderVisibility } from "@/lib/folder-visibility";
 import type { CharacterDocument, Folder } from "@/lib/types/character";
@@ -28,6 +30,9 @@ import {
   type EncounterUnsubscribe,
   type ExecuteEncounterAfflictionAttackInput,
   type ExecuteEncounterDamageAttackInput,
+  type EncounterWeakenAttackExecution,
+  type EncounterWeakenAttackOptions,
+  type ExecuteEncounterWeakenAttackInput,
 } from "./encounter-repo";
 
 const STORAGE_KEY = "midnight-local-encounters";
@@ -206,7 +211,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
     const actorId = document.state.activeParticipantId;
     if (!actorId || actorId !== this.userId) {
-      throw new Error("somente o participante ativo pode executar ações de combate");
+      throw new Error(
+        "somente o participante ativo pode executar ações de combate",
+      );
     }
     const participant = document.state.participants[actorId];
     if (!participant?.characterId) {
@@ -223,9 +230,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (!participant?.characterId) {
       throw new Error("o alvo não possui uma ficha vinculada");
     }
-    const character = await new LocalCharacterRepository(participantId).getCharacter(
-      participant.characterId,
-    );
+    const character = await new LocalCharacterRepository(
+      participantId,
+    ).getCharacter(participant.characterId);
     if (
       !character ||
       character.id !== participant.characterId ||
@@ -235,7 +242,6 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
     return character;
   }
-
 
   private listCombatTargets(
     current: EncounterDocument,
@@ -287,18 +293,14 @@ export class LocalEncounterRepository implements EncounterRepository {
       this.loadEncounterCharacter(current, actorId),
       this.loadEncounterCharacter(current, targetId),
     ]);
-    const result = executeCharacterDamageAttack(
-      current.state,
-      session,
-      {
-        actorId,
-        targetId,
-        powerId: input.powerId,
-        effectId: input.effectId,
-        actorCharacter,
-        targetCharacter,
-      },
-    );
+    const result = executeCharacterDamageAttack(current.state, session, {
+      actorId,
+      targetId,
+      powerId: input.powerId,
+      effectId: input.effectId,
+      actorCharacter,
+      targetCharacter,
+    });
 
     const updated: EncounterDocument = {
       ...current,
@@ -344,19 +346,68 @@ export class LocalEncounterRepository implements EncounterRepository {
       this.loadEncounterCharacter(current, actorId),
       this.loadEncounterCharacter(current, targetId),
     ]);
-    const result = executeCharacterAfflictionAttack(
-      current.state,
-      session,
-      {
-        actorId,
-        targetId,
-        powerId: input.powerId,
-        effectId: input.effectId,
-        conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:affliction:${actorId}:${targetId}`,
-        actorCharacter,
-        targetCharacter,
-      },
-    );
+    const result = executeCharacterAfflictionAttack(current.state, session, {
+      actorId,
+      targetId,
+      powerId: input.powerId,
+      effectId: input.effectId,
+      conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:affliction:${actorId}:${targetId}`,
+      actorCharacter,
+      targetCharacter,
+    });
+
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(result.summary) };
+  }
+
+  async listWeakenAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterWeakenAttackOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId } = this.getCombatActor(current);
+    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+
+    return {
+      actorId,
+      attacks: listCharacterWeakenAttackOptions(actorCharacter),
+      targets: this.listCombatTargets(current, actorId),
+    };
+  }
+
+  async executeWeakenAttack(
+    encounterId: string,
+    input: ExecuteEncounterWeakenAttackInput,
+  ): Promise<EncounterWeakenAttackExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+    const targetId = input.targetId.trim();
+    if (!targetId || targetId === actorId) {
+      throw new Error("o alvo do Enfraquecer é inválido");
+    }
+
+    const [actorCharacter, targetCharacter] = await Promise.all([
+      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, targetId),
+    ]);
+    const result = executeCharacterWeakenAttack(current.state, session, {
+      actorId,
+      targetId,
+      powerId: input.powerId,
+      effectId: input.effectId,
+      actorCharacter,
+      targetCharacter,
+    });
 
     const updated: EncounterDocument = {
       ...current,
@@ -375,7 +426,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     userId: string,
   ): Promise<EncounterCharacterOption[]> {
     if (!this.isAdministrator) {
-      throw new Error("somente um administrador pode consultar fichas do encontro");
+      throw new Error(
+        "somente um administrador pode consultar fichas do encontro",
+      );
     }
     if (!userId.trim()) {
       throw new Error("usuário do participante é obrigatório");
@@ -387,9 +440,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       repository.listFolders(),
     ]);
     return characters
-      .filter((character) =>
-        this.canUseCharacter(userId, character, folders),
-      )
+      .filter((character) => this.canUseCharacter(userId, character, folders))
       .map((character) => ({
         id: character.id,
         userId,

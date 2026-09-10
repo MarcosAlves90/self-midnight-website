@@ -8,6 +8,8 @@ import {
   type EncounterDamageAttackOption,
   type EncounterDamageAttackSummary,
   type EncounterSessionRegistration,
+  type EncounterWeakenAttackOption,
+  type EncounterWeakenAttackSummary,
 } from "@/modules/encounter-session-state";
 import type { SessionState } from "@/modules/session-state";
 import {
@@ -131,6 +133,28 @@ export interface EncounterAfflictionAttackExecution {
   summary: EncounterAfflictionAttackSummary;
 }
 
+export interface EncounterWeakenTargetOption {
+  participantId: string;
+  label: string;
+}
+
+export interface EncounterWeakenAttackOptions {
+  actorId: string;
+  attacks: readonly EncounterWeakenAttackOption[];
+  targets: readonly EncounterWeakenTargetOption[];
+}
+
+export interface ExecuteEncounterWeakenAttackInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+}
+
+export interface EncounterWeakenAttackExecution {
+  encounter: EncounterDocument;
+  summary: EncounterWeakenAttackSummary;
+}
+
 export type EncounterUnsubscribe = () => void;
 
 export interface EncounterRepository {
@@ -158,6 +182,13 @@ export interface EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterAfflictionAttackInput,
   ): Promise<EncounterAfflictionAttackExecution>;
+  listWeakenAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterWeakenAttackOptions>;
+  executeWeakenAttack(
+    encounterId: string,
+    input: ExecuteEncounterWeakenAttackInput,
+  ): Promise<EncounterWeakenAttackExecution>;
 }
 
 function assertNonEmptyString(value: unknown, message: string): string {
@@ -184,7 +215,9 @@ export function isCharacterEncounterParticipantDraft(
   return "characterId" in participant && participant.characterId !== undefined;
 }
 
-export function getEncounterCharacterLabel(character: CharacterDocument): string {
+export function getEncounterCharacterLabel(
+  character: CharacterDocument,
+): string {
   const heroName = character.identity.heroName.trim();
   if (heroName) return heroName;
   const name = character.identity.name.trim();
@@ -292,8 +325,14 @@ export async function resolveEncounterParticipantDrafts(
       "o participante exige uma ficha",
     );
     const character = await characterResolver(userId, characterId);
-    if (!character || character.id !== characterId || character.userId !== userId) {
-      throw new Error("a ficha selecionada não pôde ser resolvida para o usuário");
+    if (
+      !character ||
+      character.id !== characterId ||
+      character.userId !== userId
+    ) {
+      throw new Error(
+        "a ficha selecionada não pôde ser resolvida para o usuário",
+      );
     }
 
     const agility = getCharacterAttributeValue(character, "AGI");
@@ -415,7 +454,10 @@ export function assertEncounterTitle(title: string): string {
 }
 
 export function createEncounterDocument(
-  input: { title: string; participants: readonly ResolvedEncounterParticipant[] },
+  input: {
+    title: string;
+    participants: readonly ResolvedEncounterParticipant[];
+  },
   id: string,
   adminId: string,
   now = new Date(),

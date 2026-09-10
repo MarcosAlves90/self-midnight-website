@@ -22,6 +22,9 @@ import {
   type EncounterUnsubscribe,
   type ExecuteEncounterAfflictionAttackInput,
   type ExecuteEncounterDamageAttackInput,
+  type EncounterWeakenAttackExecution,
+  type EncounterWeakenAttackOptions,
+  type ExecuteEncounterWeakenAttackInput,
 } from "./encounter-repo";
 
 const ENCOUNTERS_COLLECTION = "encounters";
@@ -107,7 +110,9 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     userId: string,
   ): Promise<EncounterCharacterOption[]> {
     if (!this.isAdministrator) {
-      throw new Error("Somente administradores podem consultar fichas do encontro");
+      throw new Error(
+        "Somente administradores podem consultar fichas do encontro",
+      );
     }
     if (!userId.trim()) {
       throw new Error("Usuário do participante é obrigatório");
@@ -266,4 +271,44 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     };
   }
 
+  async listWeakenAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterWeakenAttackOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/weaken`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de ataques de Enfraquecer inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.attacks) ||
+      !Array.isArray(options.targets)
+    ) {
+      throw new Error("Resposta de ataques de Enfraquecer inválida");
+    }
+    return options as unknown as EncounterWeakenAttackOptions;
+  }
+
+  async executeWeakenAttack(
+    encounterId: string,
+    input: ExecuteEncounterWeakenAttackInput,
+  ): Promise<EncounterWeakenAttackExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/weaken`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado do ataque de Enfraquecer inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterWeakenAttackExecution["summary"],
+    };
+  }
 }

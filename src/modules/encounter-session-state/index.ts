@@ -22,6 +22,17 @@ export type {
   ExecuteCharacterDamageAttackResult,
 } from "./application/execute-character-damage-attack";
 export {
+  executeCharacterWeakenAttack,
+  listCharacterWeakenAttackOptions,
+} from "./application/execute-character-weaken-attack";
+export type {
+  EncounterWeakenAttackOption,
+  EncounterWeakenAttackRange,
+  EncounterWeakenAttackSummary,
+  ExecuteCharacterWeakenAttackRequest,
+  ExecuteCharacterWeakenAttackResult,
+} from "./application/execute-character-weaken-attack";
+export {
   createCharacterEncounterSessionRegistration,
   createEncounterSession,
 } from "./application/create-encounter-session";

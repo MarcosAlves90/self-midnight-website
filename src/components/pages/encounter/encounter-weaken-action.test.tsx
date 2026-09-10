@@ -1,0 +1,23 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const source = readFileSync(
+  new URL("./encounter-weaken-action.tsx", import.meta.url),
+  "utf8",
+);
+
+describe("EncounterWeakenAction", () => {
+  it("keeps explicit loading, empty, retry and execution states", () => {
+    expect(source).toContain("Carregando ataques de Enfraquecer");
+    expect(source).toContain("Nenhum ataque de Enfraquecer compatível");
+    expect(source).toContain("Tentar novamente");
+    expect(source).toContain("Resolvendo Enfraquecer…");
+  });
+
+  it("shows persisted Weaken outcomes without recomputing rules in UI", () => {
+    expect(source).toContain("lastSummary.target.weakenedPoints");
+    expect(source).toContain("lastSummary.lostPoints");
+    expect(source).toContain("lastSummary.automaticFailure");
+    expect(source).not.toContain("Math.random");
+  });
+});

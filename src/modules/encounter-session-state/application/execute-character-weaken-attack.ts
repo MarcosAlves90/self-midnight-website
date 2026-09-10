@@ -1,0 +1,337 @@
+import type { CharacterDocument } from "@/lib/types/character";
+import {
+  createCharacterDefenseTarget,
+  type SavingThrowKind,
+} from "@/modules/combat-resolution";
+import type { EncounterState } from "@/modules/encounter-state";
+import {
+  countModifierApplications,
+  getPowerEffectProfile,
+  type Power,
+  type PowerEffectProfile,
+} from "@/modules/powers";
+import {
+  executePowerAttackWithWeakenOutcome,
+  type PowerAttackWithWeakenOutcomeResult,
+} from "@/modules/power-uses";
+import { getWeakenResistance } from "@/modules/power-uses/domain/weaken-resolution";
+import type { D20Roller } from "@/modules/check-resolution";
+import type { SessionState } from "@/modules/session-state";
+
+const ACCURATE_MODIFIER_ID = "acurado";
+const UNSUPPORTED_WEAKEN_MODIFIER_IDS = [
+  "area",
+  "teleguiado",
+  "efeito-secundario",
+  "multiataque",
+  "progressiva",
+  "concentracao-enfraquecer",
+  "dividido",
+] as const;
+
+export type EncounterWeakenAttackRange = "close" | "ranged";
+
+export interface EncounterWeakenAttackOption {
+  powerId: string;
+  effectId: string;
+  label: string;
+  rank: number;
+  range: EncounterWeakenAttackRange;
+  targetTrait: string;
+  resistance: SavingThrowKind;
+}
+
+export interface ExecuteCharacterWeakenAttackRequest {
+  actorId: string;
+  targetId: string;
+  powerId: string;
+  effectId: string;
+  actorCharacter: CharacterDocument;
+  targetCharacter: CharacterDocument;
+}
+
+export interface EncounterWeakenAttackSummary {
+  actorId: string;
+  targetId: string;
+  powerId: string;
+  effectId: string;
+  outcome: "hit" | "miss";
+  attackTotal: number;
+  defenseClass: number;
+  criticalHit: boolean;
+  resistance?: {
+    save: SavingThrowKind;
+    outcome: "resisted" | "failed";
+    total: number;
+    difficultyClass: number;
+    degree: number;
+  };
+  automaticFailure?: {
+    save: SavingThrowKind;
+    absentAbilities: readonly string[];
+  };
+  lostPoints: number;
+  target: {
+    traitId: string;
+    weakenedPoints: number;
+    weakenedMaximum: number;
+  };
+}
+
+export interface ExecuteCharacterWeakenAttackResult {
+  encounter: EncounterState;
+  session: SessionState;
+  summary: EncounterWeakenAttackSummary;
+  engine: PowerAttackWithWeakenOutcomeResult;
+}
+
+function normalizeRequiredString(value: string, message: string): string {
+  const normalized = value.trim();
+  if (!normalized) throw new Error(message);
+  return normalized;
+}
+
+function getAttributeRank(
+  character: CharacterDocument,
+  attributeId: "LUT" | "DES",
+): number {
+  const attribute = character.attributes.find(
+    (candidate) => candidate.id === attributeId,
+  );
+  if (!attribute || !Number.isInteger(attribute.value)) {
+    throw new Error(`character ${attributeId} rank must be an integer`);
+  }
+  return attribute.value;
+}
+
+function modifierAppliesToEffect(
+  power: Power,
+  effectId: string,
+  modifierId: string,
+): boolean {
+  return countModifierApplications(power.modifiers, effectId, modifierId) > 0;
+}
+
+function getSupportedWeakenProfile(
+  power: Power,
+  effectId: string,
+): PowerEffectProfile & { range: "perto" | "distancia" } {
+  const profile = getPowerEffectProfile(power, effectId);
+  if (profile.effectId !== "enfraquecer") {
+    throw new Error("selected power effect is not Weaken");
+  }
+  if (profile.action !== "padrao") {
+    throw new Error("Weaken attack action is not supported by this flow");
+  }
+  if (profile.duration !== "instantaneo") {
+    throw new Error("Weaken attack duration is not supported by this flow");
+  }
+  if (profile.range !== "perto" && profile.range !== "distancia") {
+    throw new Error("Weaken attack range is not supported by this flow");
+  }
+
+  const unsupportedModifier = UNSUPPORTED_WEAKEN_MODIFIER_IDS.find(
+    (modifierId) => modifierAppliesToEffect(power, effectId, modifierId),
+  );
+  if (unsupportedModifier !== undefined) {
+    throw new Error(
+      `Weaken attack modifier ${unsupportedModifier} is not supported by this flow`,
+    );
+  }
+
+  return profile as PowerEffectProfile & { range: "perto" | "distancia" };
+}
+
+function getTargetTrait(power: Power, effectId: string): string {
+  const configured = power.effectOptions?.[effectId]?.enfraquecerAlvo;
+  if (typeof configured !== "string" || configured.trim() === "") {
+    throw new Error("Weaken target trait is required");
+  }
+  return configured.trim();
+}
+
+function getPowerLabel(power: Power, profile: PowerEffectProfile): string {
+  return power.name.trim() || profile.effect.name.trim() || "Enfraquecer";
+}
+
+export function listCharacterWeakenAttackOptions(
+  character: Pick<CharacterDocument, "powers">,
+): EncounterWeakenAttackOption[] {
+  const options: EncounterWeakenAttackOption[] = [];
+
+  for (const power of character.powers) {
+    for (const effect of power.effects) {
+      if (effect.id !== "enfraquecer") continue;
+      try {
+        const profile = getSupportedWeakenProfile(power, effect.id);
+        const targetTrait = getTargetTrait(power, effect.id);
+        const resistance = getWeakenResistance(power, effect.id);
+        options.push({
+          powerId: power.id,
+          effectId: profile.effectId,
+          label: getPowerLabel(power, profile),
+          rank: profile.rank,
+          range: profile.range === "perto" ? "close" : "ranged",
+          targetTrait,
+          resistance,
+        });
+      } catch {
+        // Advanced or incomplete variants stay unavailable until their
+        // dedicated targeting and scheduling flows are integrated.
+      }
+    }
+  }
+
+  return options.sort((left, right) =>
+    left.label.localeCompare(right.label, "pt-BR"),
+  );
+}
+
+export function executeCharacterWeakenAttack(
+  encounter: EncounterState,
+  session: SessionState,
+  request: ExecuteCharacterWeakenAttackRequest,
+  rollD20?: D20Roller,
+): ExecuteCharacterWeakenAttackResult {
+  const actorId = normalizeRequiredString(
+    request.actorId,
+    "Weaken attack actor is required",
+  );
+  const targetId = normalizeRequiredString(
+    request.targetId,
+    "Weaken attack target is required",
+  );
+  const powerId = normalizeRequiredString(
+    request.powerId,
+    "Weaken attack power is required",
+  );
+  const effectId = normalizeRequiredString(
+    request.effectId,
+    "Weaken attack effect is required",
+  );
+
+  if (encounter.activeParticipantId !== actorId) {
+    throw new Error("Weaken attack actor must be the active participant");
+  }
+  if (actorId === targetId) {
+    throw new Error("Weaken attack target must be another participant");
+  }
+  if (!encounter.participants[actorId] || !encounter.participants[targetId]) {
+    throw new Error("Weaken attack participants must belong to the encounter");
+  }
+  if (!session.participants[actorId] || !session.participants[targetId]) {
+    throw new Error("Weaken attack participants must belong to the session");
+  }
+
+  const power = request.actorCharacter.powers.find(
+    (candidate) => candidate.id === powerId,
+  );
+  if (!power) {
+    throw new Error("Weaken attack power was not found on the actor sheet");
+  }
+  const profile = getSupportedWeakenProfile(power, effectId);
+  const targetTrait = getTargetTrait(power, effectId);
+  const resistance = getWeakenResistance(power, effectId);
+  const isClose = profile.range === "perto";
+  const attackAbility = isClose ? "LUT" : "DES";
+  const attackAbilityLabel = isClose ? "Luta" : "Destreza";
+  const attackModifiers = [
+    {
+      label: attackAbilityLabel,
+      value: getAttributeRank(request.actorCharacter, attackAbility),
+    },
+  ];
+  const accurateRanks = countModifierApplications(
+    power.modifiers,
+    effectId,
+    ACCURATE_MODIFIER_ID,
+  );
+  if (accurateRanks > 0) {
+    attackModifiers.push({
+      label: "Acurado",
+      value: accurateRanks * 2,
+    });
+  }
+
+  const targetDefense = createCharacterDefenseTarget({
+    character: request.targetCharacter,
+    defense: isClose ? "aparar" : "esquiva",
+    session,
+    participantId: targetId,
+  });
+
+  const engine = executePowerAttackWithWeakenOutcome(
+    encounter,
+    session,
+    {
+      use: {
+        power,
+        actorId,
+        targetId,
+        rule: { effectId, actionType: "standard" },
+        modifiers: attackModifiers,
+        targetDefense,
+        ...(isClose ? { checkTrait: "fighting" as const } : {}),
+      },
+      traitId: targetTrait,
+      resistanceModifiers: [],
+      targetCharacter: request.targetCharacter,
+    },
+    rollD20,
+  );
+
+  const attack = engine.kind === "resolved" ? engine.use.attack : engine.attack;
+  const resolvedSession =
+    engine.kind === "resolved" ? engine.use.session : engine.session;
+  const targetState = resolvedSession.participants[targetId];
+  if (!targetState) {
+    throw new Error("Weaken attack target session state was lost");
+  }
+
+  const weakenedTrait =
+    engine.kind === "resolved" ? engine.use.weakenedTrait : null;
+  const resistanceResult =
+    engine.kind === "resolved" ? engine.use.resistance : null;
+  const lostPoints = engine.kind === "resolved" ? engine.use.lostPoints : 0;
+
+  return {
+    encounter: attack.execution.encounter,
+    session: resolvedSession,
+    summary: {
+      actorId,
+      targetId,
+      powerId,
+      effectId,
+      outcome: attack.execution.resolution.outcome,
+      attackTotal: attack.execution.resolution.check.total,
+      defenseClass: targetDefense.value,
+      criticalHit: attack.execution.criticalHit,
+      ...(resistanceResult === null
+        ? {}
+        : {
+            resistance: {
+              save: resistanceResult.request.save,
+              outcome: resistanceResult.outcome,
+              total: resistanceResult.check.total,
+              difficultyClass: resistanceResult.request.difficulty.value,
+              degree: resistanceResult.check.degree,
+            },
+          }),
+      ...(engine.kind === "automatic-failure"
+        ? {
+            automaticFailure: {
+              save: engine.savingThrow.save,
+              absentAbilities: engine.absentAbilities,
+            },
+          }
+        : {}),
+      lostPoints,
+      target: {
+        traitId: targetTrait,
+        weakenedPoints: weakenedTrait?.points ?? 0,
+        weakenedMaximum: weakenedTrait?.maximum ?? profile.rank,
+      },
+    },
+    engine,
+  };
+}

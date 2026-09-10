@@ -12,6 +12,9 @@ import {
   type EncounterUnsubscribe,
   type ExecuteEncounterAfflictionAttackInput,
   type ExecuteEncounterDamageAttackInput,
+  type EncounterWeakenAttackExecution,
+  type EncounterWeakenAttackOptions,
+  type ExecuteEncounterWeakenAttackInput,
 } from "./encounter-repo";
 import { LocalEncounterRepository } from "./local-encounter-repo";
 
@@ -99,7 +102,9 @@ export class LazyEncounterRepository implements EncounterRepository {
   async listAfflictionAttackOptions(
     encounterId: string,
   ): Promise<EncounterAfflictionAttackOptions> {
-    return (await this.getRepository()).listAfflictionAttackOptions(encounterId);
+    return (await this.getRepository()).listAfflictionAttackOptions(
+      encounterId,
+    );
   }
 
   async executeAfflictionAttack(
@@ -112,4 +117,16 @@ export class LazyEncounterRepository implements EncounterRepository {
     );
   }
 
+  async listWeakenAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterWeakenAttackOptions> {
+    return (await this.getRepository()).listWeakenAttackOptions(encounterId);
+  }
+
+  async executeWeakenAttack(
+    encounterId: string,
+    input: ExecuteEncounterWeakenAttackInput,
+  ): Promise<EncounterWeakenAttackExecution> {
+    return (await this.getRepository()).executeWeakenAttack(encounterId, input);
+  }
 }

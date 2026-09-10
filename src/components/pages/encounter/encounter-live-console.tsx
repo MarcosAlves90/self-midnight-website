@@ -4,6 +4,7 @@ import type { EncounterEvent } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterDamageAttackSummary,
+  EncounterWeakenAttackSummary,
 } from "@/modules/encounter-session-state";
 import type {
   EncounterAfflictionAttackOptions,
@@ -11,10 +12,13 @@ import type {
   EncounterDocument,
   ExecuteEncounterAfflictionAttackInput,
   ExecuteEncounterDamageAttackInput,
+  EncounterWeakenAttackOptions,
+  ExecuteEncounterWeakenAttackInput,
 } from "@/services/repository/encounter-repo";
 import { EncounterTurnView, type SpendableAction } from "./encounter-console";
 import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterAfflictionAction } from "./encounter-affliction-action";
+import { EncounterWeakenAction } from "./encounter-weaken-action";
 
 export interface EncounterLiveConsoleProps {
   currentUserId: string;
@@ -31,6 +35,10 @@ export interface EncounterLiveConsoleProps {
   onExecuteAfflictionAttack: (
     input: ExecuteEncounterAfflictionAttackInput,
   ) => Promise<EncounterAfflictionAttackSummary>;
+  onLoadWeakenAttackOptions: () => Promise<EncounterWeakenAttackOptions>;
+  onExecuteWeakenAttack: (
+    input: ExecuteEncounterWeakenAttackInput,
+  ) => Promise<EncounterWeakenAttackSummary>;
   onConfigureAnother?: () => void;
 }
 
@@ -45,6 +53,8 @@ export function EncounterLiveConsole({
   onExecuteDamageAttack,
   onLoadAfflictionAttackOptions,
   onExecuteAfflictionAttack,
+  onLoadWeakenAttackOptions,
+  onExecuteWeakenAttack,
   onConfigureAnother,
 }: EncounterLiveConsoleProps) {
   const apply = (event: EncounterEvent) => {
@@ -110,6 +120,13 @@ export function EncounterLiveConsole({
         isExecuting={isApplying}
         onLoadOptions={onLoadAfflictionAttackOptions}
         onExecute={onExecuteAfflictionAttack}
+      />
+      <EncounterWeakenAction
+        encounter={encounter}
+        currentUserId={currentUserId}
+        isExecuting={isApplying}
+        onLoadOptions={onLoadWeakenAttackOptions}
+        onExecute={onExecuteWeakenAttack}
       />
     </div>
   );
