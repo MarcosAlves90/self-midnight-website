@@ -6,6 +6,7 @@ import {
 import {
   advanceEncounterTurn,
   executeCharacterCure,
+  executeCharacterCureRestorative,
   executeCharacterCureStabilize,
   executeCharacterAfflictionAttack,
   executeCharacterDamageAttack,
@@ -16,6 +17,7 @@ import {
   executeCharacterWeakenAttack,
   listCharacterAfflictionAttackOptions,
   listCharacterCureOptions,
+  listCharacterCureRestorativeOptions,
   listCharacterCureStabilizeOptions,
   listCharacterDamageAttackOptions,
   listCharacterNullifyOptions,
@@ -23,6 +25,7 @@ import {
   listCharacterTeamDamageOptions,
   listCharacterTeamWeakenOptions,
   listCharacterWeakenAttackOptions,
+  type EncounterCureRestorativeTargetInput,
 } from "@/modules/encounter-session-state";
 import { buildFolderVisibility } from "@/lib/folder-visibility";
 import type { CharacterDocument, Folder } from "@/lib/types/character";
@@ -319,6 +322,30 @@ export class LocalEncounterRepository implements EncounterRepository {
     );
   }
 
+  private listCureRestorativeTargets(
+    current: EncounterDocument,
+  ): EncounterCureRestorativeTargetInput[] {
+    return current.state.initiativeOrder.flatMap((participantId) => {
+      const participant = current.state.participants[participantId];
+      const sessionParticipant = current.session?.participants[participantId];
+      if (
+        !participant?.characterId ||
+        !current.participantUserIds.includes(participantId) ||
+        !sessionParticipant ||
+        sessionParticipant.kind === "object"
+      ) {
+        return [];
+      }
+      return [
+        {
+          participantId,
+          label: participant.label,
+          weakenedTraits: sessionParticipant.weakenedTraits ?? [],
+        },
+      ];
+    });
+  }
+
   async listDamageAttackOptions(
     encounterId: string,
   ): Promise<EncounterDamageAttackOptions> {
@@ -381,6 +408,10 @@ export class LocalEncounterRepository implements EncounterRepository {
       actorCharacter,
       this.listCureTargets(current),
     );
+    const restorative = listCharacterCureRestorativeOptions(
+      actorCharacter,
+      this.listCureRestorativeTargets(current),
+    );
 
     return {
       actorId,
@@ -389,6 +420,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         actorCharacter,
         this.listCureStabilizeTargets(current),
       ).stabilizations,
+      restorations: restorative.restorations,
       targets: options.targets,
       stabilizationTargets: this.listCureStabilizeTargets(current),
     };
@@ -419,13 +451,22 @@ export class LocalEncounterRepository implements EncounterRepository {
             effectId: input.effectId,
             actorCharacter,
           })
-        : executeCharacterCure(current.state, session, {
-            actorId,
-            targetId,
-            powerId: input.powerId,
-            effectId: input.effectId,
-            actorCharacter,
-          });
+        : input.mode === "restorative"
+          ? executeCharacterCureRestorative(current.state, session, {
+              actorId,
+              targetId,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              traitId: input.traitId ?? "",
+              actorCharacter,
+            })
+          : executeCharacterCure(current.state, session, {
+              actorId,
+              targetId,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              actorCharacter,
+            });
 
     const updated: EncounterDocument = {
       ...current,

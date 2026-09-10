@@ -25,6 +25,20 @@ export type {
   ExecuteCharacterCureStabilizeResult,
 } from "./application/execute-character-cure-stabilize";
 export {
+  executeCharacterCureRestorative,
+  listCharacterCureRestorativeOptions,
+} from "./application/execute-character-cure-restorative";
+export type {
+  EncounterCureRestorativeOption,
+  EncounterCureRestorativeOptions,
+  EncounterCureRestorativeSummary,
+  EncounterCureRestorativeTargetInput,
+  EncounterCureRestorativeTargetOption,
+  EncounterCureRestorativeTraitOption,
+  ExecuteCharacterCureRestorativeRequest,
+  ExecuteCharacterCureRestorativeResult,
+} from "./application/execute-character-cure-restorative";
+export {
   executeCharacterAfflictionAttack,
   listCharacterAfflictionAttackOptions,
 } from "./application/execute-character-affliction-attack";

@@ -26,4 +26,12 @@ describe("character Cure route", () => {
     expect(source).toContain("getStabilizationTargetParticipants");
     expect(source).toContain("const checkRolls =");
   });
+
+  it("keeps Restorative explicit, trait-bound and roll-free", () => {
+    expect(source).toContain("executeCharacterCureRestorative");
+    expect(source).toContain('input.mode === "restorative"');
+    expect(source).toContain("getRestorativeTargetParticipants");
+    expect(source).toContain('"traitId"');
+    expect(source).toContain("listCharacterCureRestorativeOptions");
+  });
 });

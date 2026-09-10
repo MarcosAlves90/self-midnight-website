@@ -5,9 +5,12 @@ import type { CharacterDocument } from "@/lib/types/character";
 import type { EncounterState } from "@/modules/encounter-state";
 import {
   executeCharacterCure,
+  executeCharacterCureRestorative,
   executeCharacterCureStabilize,
   listCharacterCureOptions,
+  listCharacterCureRestorativeOptions,
   listCharacterCureStabilizeOptions,
+  type EncounterCureRestorativeTargetInput,
 } from "@/modules/encounter-session-state";
 import type { SessionState } from "@/modules/session-state";
 import type {
@@ -85,7 +88,13 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     throw new Error("Entrada de Cura inválida");
   }
   const input = value as Record<string, unknown>;
-  const allowedFields = new Set(["powerId", "effectId", "targetId", "mode"]);
+  const allowedFields = new Set([
+    "powerId",
+    "effectId",
+    "targetId",
+    "traitId",
+    "mode",
+  ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("A ação de Cura contém campos não permitidos");
   }
@@ -96,13 +105,34 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
   ) {
     throw new Error("A ação de Cura exige poder, efeito e alvo");
   }
-  if (input.mode !== undefined && input.mode !== "stabilize") {
+  if (
+    input.mode !== undefined &&
+    input.mode !== "stabilize" &&
+    input.mode !== "restorative"
+  ) {
     throw new Error("O modo da ação de Cura é inválido");
+  }
+  if (input.traitId !== undefined && input.mode !== "restorative") {
+    throw new Error("A trait só pode ser informada no modo Restaurativo");
+  }
+  if (
+    input.mode === "restorative" &&
+    !Object.prototype.hasOwnProperty.call(input, "traitId")
+  ) {
+    throw new Error("A ação Restaurativa exige a trait enfraquecida");
   }
   return {
     powerId: requiredText(input.powerId, "O poder de Cura é obrigatório"),
     effectId: requiredText(input.effectId, "O efeito de Cura é obrigatório"),
     targetId: requiredText(input.targetId, "O alvo de Cura é obrigatório"),
+    ...(input.mode === "restorative"
+      ? {
+          traitId: requiredText(
+            input.traitId,
+            "A trait enfraquecida é obrigatória",
+          ),
+        }
+      : {}),
     ...(input.mode === undefined ? {} : { mode: input.mode }),
   };
 }
@@ -166,6 +196,22 @@ function getStabilizationTargetParticipants(
         (condition) => condition.conditionId === "moribundo",
       ),
   );
+}
+
+function getRestorativeTargetParticipants(
+  current: EncounterDocument & { session: SessionState },
+): EncounterCureRestorativeTargetInput[] {
+  return getTargetParticipants(current).flatMap(({ participantId, label }) => {
+    const sessionParticipant = current.session.participants[participantId];
+    if (sessionParticipant?.kind === "object") return [];
+    return [
+      {
+        participantId,
+        label,
+        weakenedTraits: sessionParticipant?.weakenedTraits ?? [],
+      },
+    ];
+  });
 }
 
 function mapCharacterSnapshot(
@@ -262,12 +308,17 @@ export async function GET(
       actorCharacter,
       getStabilizationTargetParticipants(current),
     );
+    const restorative = listCharacterCureRestorativeOptions(
+      actorCharacter,
+      getRestorativeTargetParticipants(current),
+    );
     const options: EncounterCureOptions = {
       actorId: user.uid,
       cures: derived.cures,
       targets: derived.targets,
       stabilizations: stabilization.stabilizations,
       stabilizationTargets: stabilization.targets,
+      restorations: restorative.restorations,
     };
     return NextResponse.json({ options });
   } catch (cause) {
@@ -312,7 +363,7 @@ export async function POST(
     const db = getAdminDb();
     const encounterReference = db.collection("encounters").doc(encounterId);
     const checkRolls =
-      input.mode === "stabilize" ? [] : Array.from({ length: 1 }, randomD20);
+      input.mode === undefined ? Array.from({ length: 1 }, randomD20) : [];
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -404,18 +455,31 @@ export async function POST(
                 effectId: input.effectId,
                 actorCharacter,
               })
-            : executeCharacterCure(
-                current.state,
-                current.session,
-                {
-                  actorId: user.uid,
-                  targetId: input.targetId,
-                  powerId: input.powerId,
-                  effectId: input.effectId,
-                  actorCharacter,
-                },
-                fixedRoller(checkRolls),
-              );
+            : input.mode === "restorative"
+              ? executeCharacterCureRestorative(
+                  current.state,
+                  current.session,
+                  {
+                    actorId: user.uid,
+                    targetId: input.targetId,
+                    powerId: input.powerId,
+                    effectId: input.effectId,
+                    traitId: input.traitId ?? "",
+                    actorCharacter,
+                  },
+                )
+              : executeCharacterCure(
+                  current.state,
+                  current.session,
+                  {
+                    actorId: user.uid,
+                    targetId: input.targetId,
+                    powerId: input.powerId,
+                    effectId: input.effectId,
+                    actorCharacter,
+                  },
+                  fixedRoller(checkRolls),
+                );
       } catch (cause) {
         throw new EncounterCureHttpError(
           400,

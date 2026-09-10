@@ -18,6 +18,8 @@ import type {
   EncounterCureStabilizeOption,
   EncounterCureStabilizeSummary,
 } from "./execute-character-cure-stabilize";
+import type { EncounterCureRestorativeOption } from "./execute-character-cure-restorative";
+import type { EncounterCureRestorativeSummary } from "./execute-character-cure-restorative";
 
 const CURE_EFFECT_ID = "cura";
 const TREATMENT_SKILL_ID = "TRATAMENTO";
@@ -41,6 +43,7 @@ export interface EncounterCureOptions {
   actorId: string;
   cures: readonly EncounterCureOption[];
   stabilizations: readonly EncounterCureStabilizeOption[];
+  restorations: readonly EncounterCureRestorativeOption[];
   targets: readonly EncounterCureTargetOption[];
   stabilizationTargets: readonly EncounterCureTargetOption[];
 }
@@ -75,7 +78,8 @@ export interface EncounterCureRollSummary {
 
 export type EncounterCureSummary =
   | EncounterCureRollSummary
-  | EncounterCureStabilizeSummary;
+  | EncounterCureStabilizeSummary
+  | EncounterCureRestorativeSummary;
 
 export interface ExecuteCharacterCureResult {
   encounter: EncounterState;
@@ -182,6 +186,7 @@ export function listCharacterCureOptions(
     actorId: "",
     cures,
     stabilizations: [],
+    restorations: [],
     targets: targets.map(({ participantId, label }) => ({
       participantId,
       label,

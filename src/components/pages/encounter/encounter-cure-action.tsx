@@ -30,12 +30,15 @@ function errorMessage(cause: unknown): string {
 }
 
 function outcomeLabel(summary: EncounterCureSummary): string {
-  if (!("outcome" in summary)) {
+  if ("outcome" in summary) {
+    return summary.outcome === "success"
+      ? `Cura bem-sucedida: ${summary.healed} condição(ões) recuperada(s).`
+      : "A checagem de Cura falhou; nenhuma condição foi recuperada.";
+  }
+  if (summary.mode === "stabilize") {
     return "Cura estabilizou Moribundo automaticamente.";
   }
-  return summary.outcome === "success"
-    ? `Cura bem-sucedida: ${summary.healed} condição(ões) recuperada(s).`
-    : "A checagem de Cura falhou; nenhuma condição foi recuperada.";
+  return `Cura restaurou ${summary.restoredPoints} ponto(s) de Enfraquecer.`;
 }
 
 export function EncounterCureAction({
@@ -53,6 +56,11 @@ export function EncounterCureAction({
   const [selectedTargetId, setSelectedTargetId] = useState("");
   const [selectedStabilizationKey, setSelectedStabilizationKey] = useState("");
   const [selectedStabilizationTargetId, setSelectedStabilizationTargetId] =
+    useState("");
+  const [selectedRestorationKey, setSelectedRestorationKey] = useState("");
+  const [selectedRestorationTargetId, setSelectedRestorationTargetId] =
+    useState("");
+  const [selectedRestorationTraitId, setSelectedRestorationTraitId] =
     useState("");
   const [lastSummary, setLastSummary] = useState<EncounterCureSummary | null>(
     null,
@@ -122,6 +130,71 @@ export function EncounterCureAction({
           ? next.stabilizationTargets[0].participantId
           : "";
       });
+      setSelectedRestorationKey((current) => {
+        if (
+          current &&
+          next.restorations.some(
+            (restoration) =>
+              `${restoration.powerId}:${restoration.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.restorations.length === 1
+          ? `${next.restorations[0].powerId}:${next.restorations[0].effectId}`
+          : "";
+      });
+      setSelectedRestorationTargetId((current) => {
+        const restoration = next.restorations.find(
+          (candidate) =>
+            `${candidate.powerId}:${candidate.effectId}` ===
+            (next.restorations.some(
+              (candidate) =>
+                `${candidate.powerId}:${candidate.effectId}` ===
+                selectedRestorationKey,
+            )
+              ? selectedRestorationKey
+              : next.restorations.length === 1
+                ? `${next.restorations[0].powerId}:${next.restorations[0].effectId}`
+                : ""),
+        );
+        const targets = restoration?.targets ?? [];
+        if (
+          current &&
+          targets.some((target) => target.participantId === current)
+        ) {
+          return current;
+        }
+        return targets.length === 1 ? targets[0].participantId : "";
+      });
+      setSelectedRestorationTraitId((current) => {
+        const restorationKey = next.restorations.some(
+          (candidate) =>
+            `${candidate.powerId}:${candidate.effectId}` ===
+            selectedRestorationKey,
+        )
+          ? selectedRestorationKey
+          : next.restorations.length === 1
+            ? `${next.restorations[0].powerId}:${next.restorations[0].effectId}`
+            : "";
+        const restoration = next.restorations.find(
+          (candidate) =>
+            `${candidate.powerId}:${candidate.effectId}` === restorationKey,
+        );
+        const target =
+          restoration?.targets.find(
+            (candidate) =>
+              candidate.participantId === selectedRestorationTargetId,
+          ) ??
+          (restoration?.targets.length === 1
+            ? restoration.targets[0]
+            : undefined);
+        const traits = target?.traits ?? [];
+        if (current && traits.some((trait) => trait.traitId === current)) {
+          return current;
+        }
+        return traits.length === 1 ? traits[0].traitId : "";
+      });
       setLoadState("ready");
     } catch (cause) {
       setOptions(null);
@@ -138,6 +211,9 @@ export function EncounterCureAction({
       setSelectedTargetId("");
       setSelectedStabilizationKey("");
       setSelectedStabilizationTargetId("");
+      setSelectedRestorationKey("");
+      setSelectedRestorationTargetId("");
+      setSelectedRestorationTraitId("");
       return;
     }
     void load();
@@ -160,6 +236,17 @@ export function EncounterCureAction({
   const selectedStabilizationTarget = options?.stabilizationTargets.find(
     (target) => target.participantId === selectedStabilizationTargetId,
   );
+  const selectedRestoration = options?.restorations.find(
+    (restoration) =>
+      `${restoration.powerId}:${restoration.effectId}` ===
+      selectedRestorationKey,
+  );
+  const selectedRestorationTarget = selectedRestoration?.targets.find(
+    (target) => target.participantId === selectedRestorationTargetId,
+  );
+  const selectedRestorationTrait = selectedRestorationTarget?.traits.find(
+    (trait) => trait.traitId === selectedRestorationTraitId,
+  );
   const canSubmit =
     canCure &&
     loadState === "ready" &&
@@ -171,6 +258,13 @@ export function EncounterCureAction({
     loadState === "ready" &&
     selectedStabilization !== undefined &&
     selectedStabilizationTarget !== undefined &&
+    !isExecuting;
+  const canSubmitRestoration =
+    canCure &&
+    loadState === "ready" &&
+    selectedRestoration !== undefined &&
+    selectedRestorationTarget !== undefined &&
+    selectedRestorationTrait !== undefined &&
     !isExecuting;
 
   const execute = async () => {
@@ -218,6 +312,34 @@ export function EncounterCureAction({
     }
   };
 
+  const executeRestoration = async () => {
+    if (
+      !canSubmitRestoration ||
+      !selectedRestoration ||
+      !selectedRestorationTarget ||
+      !selectedRestorationTrait
+    ) {
+      return;
+    }
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        mode: "restorative",
+        powerId: selectedRestoration.powerId,
+        effectId: selectedRestoration.effectId,
+        targetId: selectedRestorationTarget.participantId,
+        traitId: selectedRestorationTrait.traitId,
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível restaurar a trait.",
+      );
+    }
+  };
+
   return (
     <Card aria-labelledby="encounter-cure-title">
       <CardHeader className="space-y-1">
@@ -225,8 +347,8 @@ export function EncounterCureAction({
           Cura
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          Escolha uma Cura ordinária ou uma Cura com Estabilizar. A perícia, a
-          CD, a ação e as condições são resolvidas no encontro.
+          Escolha uma Cura ordinária, Restaurativa ou com Estabilizar. A
+          perícia, a ação e as condições são resolvidas no encontro.
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -263,10 +385,117 @@ export function EncounterCureAction({
           loadState === "ready" &&
           options &&
           options?.cures.length === 0 &&
-          options.stabilizations.length === 0 && (
+          options.stabilizations.length === 0 &&
+          options.restorations.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhuma ação de Cura compatível
             </p>
+          )}
+
+        {canCure &&
+          loadState === "ready" &&
+          options &&
+          options.restorations.length > 0 && (
+            <div className="space-y-4 border-t pt-4">
+              <div>
+                <h3 className="text-sm font-medium">Restaurativo</h3>
+                <p className="text-xs text-muted-foreground">
+                  Recupera pontos de Enfraquecer compatíveis, até o rank da
+                  Cura, sem rolagem.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-restorative-power">
+                    Poder
+                  </Label>
+                  <select
+                    id="encounter-cure-restorative-power"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedRestorationKey}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedRestorationKey(event.target.value);
+                      setSelectedRestorationTargetId("");
+                      setSelectedRestorationTraitId("");
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione uma Cura</option>
+                    {options.restorations.map((restoration) => (
+                      <option
+                        key={`${restoration.powerId}:${restoration.effectId}`}
+                        value={`${restoration.powerId}:${restoration.effectId}`}
+                      >
+                        {restoration.label} · Cura {restoration.rank} · perto
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-restorative-target">
+                    Alvo
+                  </Label>
+                  <select
+                    id="encounter-cure-restorative-target"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedRestorationTargetId}
+                    disabled={isExecuting || selectedRestoration === undefined}
+                    onChange={(event) => {
+                      setSelectedRestorationTargetId(event.target.value);
+                      setSelectedRestorationTraitId("");
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione um alvo</option>
+                    {selectedRestoration?.targets.map((target) => (
+                      <option
+                        key={target.participantId}
+                        value={target.participantId}
+                      >
+                        {target.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-restorative-trait">
+                    Trait
+                  </Label>
+                  <select
+                    id="encounter-cure-restorative-trait"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedRestorationTraitId}
+                    disabled={
+                      isExecuting || selectedRestorationTarget === undefined
+                    }
+                    onChange={(event) => {
+                      setSelectedRestorationTraitId(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione uma trait</option>
+                    {selectedRestorationTarget?.traits.map((trait) => (
+                      <option key={trait.traitId} value={trait.traitId}>
+                        {trait.label} · {trait.points} ponto(s)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!canSubmitRestoration}
+                onClick={executeRestoration}
+              >
+                {isExecuting ? "Restaurando…" : "Restaurar"}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Esta integração aceita apenas Cura padrão, de perto e
+                instantânea com Restaurativo como único modificador.
+              </p>
+            </div>
           )}
 
         {canCure &&
@@ -448,6 +677,11 @@ export function EncounterCureAction({
               <p className="text-muted-foreground">
                 Total {lastSummary.checkTotal} contra CD{" "}
                 {lastSummary.difficultyClass} · grau {lastSummary.degree}.
+              </p>
+            ) : lastSummary.mode === "restorative" ? (
+              <p className="text-muted-foreground">
+                {lastSummary.restoredPoints} ponto(s) restaurado(s);{" "}
+                {lastSummary.remainingPoints} restante(s) na trait.
               </p>
             ) : (
               <p className="text-muted-foreground">
