@@ -22,6 +22,9 @@ import {
   type EncounterUnsubscribe,
   type ExecuteEncounterAfflictionAttackInput,
   type ExecuteEncounterDamageAttackInput,
+  type EncounterTeamAfflictionAttackExecution,
+  type EncounterTeamAfflictionAttackOptions,
+  type ExecuteEncounterTeamAfflictionInput,
   type EncounterTeamDamageAttackExecution,
   type EncounterTeamDamageAttackOptions,
   type ExecuteEncounterTeamDamageInput,
@@ -356,6 +359,47 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     return {
       encounter: mapResponse(body.encounter),
       summary: body.summary as EncounterTeamWeakenAttackExecution["summary"],
+    };
+  }
+
+  async listTeamAfflictionAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamAfflictionAttackOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/team-affliction`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de Team Attack com Aflição inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.participants) ||
+      !Array.isArray(options.targets)
+    ) {
+      throw new Error("Resposta de Team Attack com Aflição inválida");
+    }
+    return options as unknown as EncounterTeamAfflictionAttackOptions;
+  }
+
+  async executeTeamAfflictionAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamAfflictionInput,
+  ): Promise<EncounterTeamAfflictionAttackExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/team-affliction`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado de Team Attack com Aflição inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterTeamAfflictionAttackExecution["summary"],
     };
   }
 

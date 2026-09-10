@@ -52,6 +52,21 @@ export type {
   ExecuteCharacterTeamWeakenMemberRequest,
 } from "./application/execute-character-team-weaken-attack";
 export {
+  executeCharacterTeamAfflictionAttack,
+  listCharacterTeamAfflictionAttackOptions,
+  listCharacterTeamAfflictionOptions,
+} from "./application/execute-character-team-affliction-attack";
+export type {
+  EncounterTeamAfflictionAttackOption,
+  EncounterTeamAfflictionMemberSummary,
+  EncounterTeamAfflictionParticipantOption,
+  EncounterTeamAfflictionSummary,
+  EncounterTeamAfflictionTargetOption,
+  ExecuteCharacterTeamAfflictionAttackRequest,
+  ExecuteCharacterTeamAfflictionAttackResult,
+  ExecuteCharacterTeamAfflictionMemberRequest,
+} from "./application/execute-character-team-affliction-attack";
+export {
   executeCharacterWeakenAttack,
   listCharacterWeakenAttackOptions,
 } from "./application/execute-character-weaken-attack";

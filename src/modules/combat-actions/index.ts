@@ -25,6 +25,12 @@ export type {
   TeamAttackWeakenExecutionRequest,
   TeamAttackWeakenExecutionResult,
 } from "./domain/execute-team-attack-weaken";
+export { executeTeamAttackWithAffliction } from "./domain/execute-team-attack-affliction";
+export type {
+  TeamAttackAfflictionMemberRequest,
+  TeamAttackAfflictionExecutionRequest,
+  TeamAttackAfflictionExecutionResult,
+} from "./domain/execute-team-attack-affliction";
 export type { EncounterActionNature } from "../encounter-state";
 export { recordContactOccurrence } from "./domain/record-contact";
 export type {

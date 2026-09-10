@@ -116,6 +116,7 @@ export interface PowerAfflictionAfterHitRequest {
   save: AfflictionResistance;
   stages: readonly AfflictionStage[];
   session: SessionState;
+  resistanceDifficultyBonus?: number;
   rollD20?: D20Roller;
 }
 
@@ -374,11 +375,21 @@ function getAfflictionDifficulty(
   effectRank: number,
   criticalHit: boolean,
   criticalEffect: "increased-effect" | undefined,
+  resistanceDifficultyBonus = 0,
 ) {
+  if (
+    !Number.isFinite(resistanceDifficultyBonus) ||
+    resistanceDifficultyBonus < 0
+  ) {
+    throw new Error("affliction resistance difficulty bonus is invalid");
+  }
   const difficulty = getPowerSavingThrowDifficulty(effectRank);
-  return criticalHit && criticalEffect === "increased-effect"
-    ? { ...difficulty, value: difficulty.value + 5 }
-    : difficulty;
+  const criticalBonus =
+    criticalHit && criticalEffect === "increased-effect" ? 5 : 0;
+  return {
+    ...difficulty,
+    value: difficulty.value + criticalBonus + resistanceDifficultyBonus,
+  };
 }
 
 export function resolvePowerAfflictionAfterHit(
@@ -405,6 +416,7 @@ export function resolvePowerAfflictionAfterHit(
         effectRank,
         attack.criticalHit,
         request.criticalEffect,
+        input.resistanceDifficultyBonus,
       ),
     },
     input.rollD20,
@@ -450,6 +462,7 @@ export function resolvePowerAfflictionAfterHitOutcome(
         effectRank,
         attack.criticalHit,
         request.criticalEffect,
+        input.resistanceDifficultyBonus,
       ),
     };
     const automaticFailure = getCharacterSavingThrowAutomaticFailureDetails({

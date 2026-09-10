@@ -10,6 +10,7 @@ import type { EncounterEvent } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterDamageAttackSummary,
+  EncounterTeamAfflictionSummary,
   EncounterTeamDamageSummary,
   EncounterTeamWeakenSummary,
   EncounterWeakenAttackSummary,
@@ -20,6 +21,7 @@ import type {
   EncounterDocument,
   ExecuteEncounterAfflictionAttackInput,
   ExecuteEncounterDamageAttackInput,
+  ExecuteEncounterTeamAfflictionInput,
   ExecuteEncounterTeamDamageInput,
   ExecuteEncounterTeamWeakenInput,
   ExecuteEncounterWeakenAttackInput,
@@ -339,6 +341,51 @@ export function EncounterPage() {
     [activeEncounter, repository],
   );
 
+  const loadTeamAfflictionAttackOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error(
+        "Encontro indisponível para executar Team Attack com Aflição.",
+      );
+    }
+    return repository.listTeamAfflictionAttackOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeTeamAfflictionAttack = useCallback(
+    async (
+      input: ExecuteEncounterTeamAfflictionInput,
+    ): Promise<EncounterTeamAfflictionSummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error(
+          "Encontro indisponível para executar Team Attack com Aflição.",
+        );
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeTeamAfflictionAttack(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar o Team Attack com Aflição.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
   const loadTeamWeakenAttackOptions = useCallback(async () => {
     if (!repository || !activeEncounter) {
       throw new Error(
@@ -433,6 +480,8 @@ export function EncounterPage() {
       onExecuteWeakenAttack={executeWeakenAttack}
       onLoadTeamDamageAttackOptions={loadTeamDamageAttackOptions}
       onExecuteTeamDamageAttack={executeTeamDamageAttack}
+      onLoadTeamAfflictionAttackOptions={loadTeamAfflictionAttackOptions}
+      onExecuteTeamAfflictionAttack={executeTeamAfflictionAttack}
       onLoadTeamWeakenAttackOptions={loadTeamWeakenAttackOptions}
       onExecuteTeamWeakenAttack={executeTeamWeakenAttack}
       onConfigureAnother={isAdmin ? () => setIsConfiguring(true) : undefined}

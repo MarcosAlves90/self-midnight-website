@@ -12,6 +12,9 @@ import {
   type EncounterUnsubscribe,
   type ExecuteEncounterAfflictionAttackInput,
   type ExecuteEncounterDamageAttackInput,
+  type EncounterTeamAfflictionAttackExecution,
+  type EncounterTeamAfflictionAttackOptions,
+  type ExecuteEncounterTeamAfflictionInput,
   type EncounterTeamDamageAttackExecution,
   type EncounterTeamDamageAttackOptions,
   type ExecuteEncounterTeamDamageInput,
@@ -154,6 +157,24 @@ export class LazyEncounterRepository implements EncounterRepository {
     input: ExecuteEncounterTeamWeakenInput,
   ): Promise<EncounterTeamWeakenAttackExecution> {
     return (await this.getRepository()).executeTeamWeakenAttack(
+      encounterId,
+      input,
+    );
+  }
+
+  async listTeamAfflictionAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamAfflictionAttackOptions> {
+    return (await this.getRepository()).listTeamAfflictionAttackOptions(
+      encounterId,
+    );
+  }
+
+  async executeTeamAfflictionAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamAfflictionInput,
+  ): Promise<EncounterTeamAfflictionAttackExecution> {
+    return (await this.getRepository()).executeTeamAfflictionAttack(
       encounterId,
       input,
     );

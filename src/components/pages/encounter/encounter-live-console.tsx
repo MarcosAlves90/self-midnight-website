@@ -4,6 +4,7 @@ import type { EncounterEvent } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterDamageAttackSummary,
+  EncounterTeamAfflictionSummary,
   EncounterTeamDamageSummary,
   EncounterTeamWeakenSummary,
   EncounterWeakenAttackSummary,
@@ -14,6 +15,8 @@ import type {
   EncounterDocument,
   ExecuteEncounterAfflictionAttackInput,
   ExecuteEncounterDamageAttackInput,
+  EncounterTeamAfflictionAttackOptions,
+  ExecuteEncounterTeamAfflictionInput,
   ExecuteEncounterTeamDamageInput,
   EncounterWeakenAttackOptions,
   ExecuteEncounterWeakenAttackInput,
@@ -25,6 +28,7 @@ import { EncounterTurnView, type SpendableAction } from "./encounter-console";
 import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterAfflictionAction } from "./encounter-affliction-action";
 import { EncounterTeamDamageAction } from "./encounter-team-damage-action";
+import { EncounterTeamAfflictionAction } from "./encounter-team-affliction-action";
 import { EncounterTeamWeakenAction } from "./encounter-team-weaken-action";
 import { EncounterWeakenAction } from "./encounter-weaken-action";
 
@@ -51,6 +55,10 @@ export interface EncounterLiveConsoleProps {
   onExecuteTeamDamageAttack: (
     input: ExecuteEncounterTeamDamageInput,
   ) => Promise<EncounterTeamDamageSummary>;
+  onLoadTeamAfflictionAttackOptions: () => Promise<EncounterTeamAfflictionAttackOptions>;
+  onExecuteTeamAfflictionAttack: (
+    input: ExecuteEncounterTeamAfflictionInput,
+  ) => Promise<EncounterTeamAfflictionSummary>;
   onLoadTeamWeakenAttackOptions: () => Promise<EncounterTeamWeakenAttackOptions>;
   onExecuteTeamWeakenAttack: (
     input: ExecuteEncounterTeamWeakenInput,
@@ -73,6 +81,8 @@ export function EncounterLiveConsole({
   onExecuteWeakenAttack,
   onLoadTeamDamageAttackOptions,
   onExecuteTeamDamageAttack,
+  onLoadTeamAfflictionAttackOptions,
+  onExecuteTeamAfflictionAttack,
   onLoadTeamWeakenAttackOptions,
   onExecuteTeamWeakenAttack,
   onConfigureAnother,
@@ -140,6 +150,13 @@ export function EncounterLiveConsole({
         isExecuting={isApplying}
         onLoadOptions={onLoadTeamDamageAttackOptions}
         onExecute={onExecuteTeamDamageAttack}
+      />
+      <EncounterTeamAfflictionAction
+        encounter={encounter}
+        currentUserId={currentUserId}
+        isExecuting={isApplying}
+        onLoadOptions={onLoadTeamAfflictionAttackOptions}
+        onExecute={onExecuteTeamAfflictionAttack}
       />
       <EncounterTeamWeakenAction
         encounter={encounter}
