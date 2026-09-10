@@ -17,6 +17,9 @@ describe("EncounterCureAction", () => {
   it("submits repository-provided Cure options and displays the canonical summary", () => {
     expect(source).toContain("selectedCure.powerId");
     expect(source).toContain("selectedTarget.participantId");
+    expect(source).toContain("selectedDistanceCure.powerId");
+    expect(source).toContain('mode: "at-distance"');
+    expect(source).toContain("selectedDistanceTarget.participantId");
     expect(source).toContain("selectedStabilization.powerId");
     expect(source).toContain('mode: "stabilize"');
     expect(source).toContain("selectedRestoration.powerId");

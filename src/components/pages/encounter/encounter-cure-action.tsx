@@ -30,6 +30,14 @@ function errorMessage(cause: unknown): string {
 }
 
 function outcomeLabel(summary: EncounterCureSummary): string {
+  if ("mode" in summary && summary.mode === "at-distance") {
+    if (summary.touch.outcome === "miss") {
+      return "Cura à distância falhou ao tocar o alvo.";
+    }
+    return summary.cure?.outcome === "success"
+      ? `Cura à distância bem-sucedida: ${summary.cure.healed} condição(ões) recuperada(s).`
+      : "O toque acertou, mas a checagem de Cura falhou.";
+  }
   if ("outcome" in summary) {
     return summary.outcome === "success"
       ? `Cura bem-sucedida: ${summary.healed} condição(ões) recuperada(s).`
@@ -37,6 +45,9 @@ function outcomeLabel(summary: EncounterCureSummary): string {
   }
   if (summary.mode === "stabilize") {
     return "Cura estabilizou Moribundo automaticamente.";
+  }
+  if (!("restoredPoints" in summary)) {
+    return "Cura à distância não produziu uma recuperação.";
   }
   return `Cura restaurou ${summary.restoredPoints} ponto(s) de Enfraquecer.`;
 }
@@ -54,6 +65,8 @@ export function EncounterCureAction({
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedCureKey, setSelectedCureKey] = useState("");
   const [selectedTargetId, setSelectedTargetId] = useState("");
+  const [selectedDistanceCureKey, setSelectedDistanceCureKey] = useState("");
+  const [selectedDistanceTargetId, setSelectedDistanceTargetId] = useState("");
   const [selectedStabilizationKey, setSelectedStabilizationKey] = useState("");
   const [selectedStabilizationTargetId, setSelectedStabilizationTargetId] =
     useState("");
@@ -62,12 +75,18 @@ export function EncounterCureAction({
     useState("");
   const [selectedRestorationTraitId, setSelectedRestorationTraitId] =
     useState("");
-  const [selectedPersistentRestorationKey, setSelectedPersistentRestorationKey] =
-    useState("");
-  const [selectedPersistentRestorationTargetId, setSelectedPersistentRestorationTargetId] =
-    useState("");
-  const [selectedPersistentRestorationTraitId, setSelectedPersistentRestorationTraitId] =
-    useState("");
+  const [
+    selectedPersistentRestorationKey,
+    setSelectedPersistentRestorationKey,
+  ] = useState("");
+  const [
+    selectedPersistentRestorationTargetId,
+    setSelectedPersistentRestorationTargetId,
+  ] = useState("");
+  const [
+    selectedPersistentRestorationTraitId,
+    setSelectedPersistentRestorationTraitId,
+  ] = useState("");
   const [lastSummary, setLastSummary] = useState<EncounterCureSummary | null>(
     null,
   );
@@ -108,6 +127,32 @@ export function EncounterCureAction({
           return current;
         }
         return next.targets.length === 1 ? next.targets[0].participantId : "";
+      });
+      setSelectedDistanceCureKey((current) => {
+        if (
+          current &&
+          next.distanceCures.some(
+            (cure) => `${cure.powerId}:${cure.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.distanceCures.length === 1
+          ? `${next.distanceCures[0].powerId}:${next.distanceCures[0].effectId}`
+          : "";
+      });
+      setSelectedDistanceTargetId((current) => {
+        if (
+          current &&
+          next.distanceTargets.some(
+            (target) => target.participantId === current,
+          )
+        ) {
+          return current;
+        }
+        return next.distanceTargets.length === 1
+          ? next.distanceTargets[0].participantId
+          : "";
       });
       setSelectedStabilizationKey((current) => {
         if (
@@ -255,8 +300,7 @@ export function EncounterCureAction({
         const target =
           restoration?.targets.find(
             (candidate) =>
-              candidate.participantId ===
-              selectedPersistentRestorationTargetId,
+              candidate.participantId === selectedPersistentRestorationTargetId,
           ) ??
           (restoration?.targets.length === 1
             ? restoration.targets[0]
@@ -281,6 +325,8 @@ export function EncounterCureAction({
       setOptions(null);
       setSelectedCureKey("");
       setSelectedTargetId("");
+      setSelectedDistanceCureKey("");
+      setSelectedDistanceTargetId("");
       setSelectedStabilizationKey("");
       setSelectedStabilizationTargetId("");
       setSelectedRestorationKey("");
@@ -302,6 +348,12 @@ export function EncounterCureAction({
   );
   const selectedTarget = options?.targets.find(
     (target) => target.participantId === selectedTargetId,
+  );
+  const selectedDistanceCure = options?.distanceCures.find(
+    (cure) => `${cure.powerId}:${cure.effectId}` === selectedDistanceCureKey,
+  );
+  const selectedDistanceTarget = options?.distanceTargets.find(
+    (target) => target.participantId === selectedDistanceTargetId,
   );
   const selectedStabilization = options?.stabilizations.find(
     (stabilization) =>
@@ -342,6 +394,12 @@ export function EncounterCureAction({
     selectedCure !== undefined &&
     selectedTarget !== undefined &&
     !isExecuting;
+  const canSubmitDistance =
+    canCure &&
+    loadState === "ready" &&
+    selectedDistanceCure !== undefined &&
+    selectedDistanceTarget !== undefined &&
+    !isExecuting;
   const canSubmitStabilization =
     canCure &&
     loadState === "ready" &&
@@ -378,6 +436,32 @@ export function EncounterCureAction({
         cause instanceof Error && cause.message
           ? cause.message
           : "Não foi possível executar Cura.",
+      );
+    }
+  };
+
+  const executeDistance = async () => {
+    if (
+      !canSubmitDistance ||
+      !selectedDistanceCure ||
+      !selectedDistanceTarget
+    ) {
+      return;
+    }
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        mode: "at-distance",
+        powerId: selectedDistanceCure.powerId,
+        effectId: selectedDistanceCure.effectId,
+        targetId: selectedDistanceTarget.participantId,
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar Cura à distância.",
       );
     }
   };
@@ -471,9 +555,9 @@ export function EncounterCureAction({
           Cura
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          Escolha uma Cura ordinária, Restaurativa, Restaurativa Persistente ou
-          com Estabilizar. A perícia, a ação e as condições são resolvidas no
-          encontro.
+          Escolha uma Cura ordinária, à distância, Restaurativa, Restaurativa
+          Persistente ou com Estabilizar. A perícia, o toque, a ação e as
+          condições são resolvidos no encontro.
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -510,12 +594,93 @@ export function EncounterCureAction({
           loadState === "ready" &&
           options &&
           options?.cures.length === 0 &&
+          options.distanceCures.length === 0 &&
           options.stabilizations.length === 0 &&
           options.restorations.length === 0 &&
           options.persistentRestorations.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhuma ação de Cura compatível
             </p>
+          )}
+
+        {canCure &&
+          loadState === "ready" &&
+          options &&
+          options.distanceCures.length > 0 &&
+          options.distanceTargets.length > 0 && (
+            <div className="space-y-4 border-t pt-4">
+              <div>
+                <h3 className="text-sm font-medium">Cura à distância</h3>
+                <p className="text-xs text-muted-foreground">
+                  Faz um ataque de toque com Destreza contra Esquiva antes de
+                  rolar Tratamento. A tentativa consome uma ação padrão.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-at-distance-power">
+                    Poder
+                  </Label>
+                  <select
+                    id="encounter-cure-at-distance-power"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedDistanceCureKey}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedDistanceCureKey(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione uma Cura</option>
+                    {options.distanceCures.map((cure) => (
+                      <option
+                        key={`${cure.powerId}:${cure.effectId}`}
+                        value={`${cure.powerId}:${cure.effectId}`}
+                      >
+                        {cure.label} · Cura {cure.rank} · à distância
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-at-distance-target">
+                    Alvo
+                  </Label>
+                  <select
+                    id="encounter-cure-at-distance-target"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedDistanceTargetId}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedDistanceTargetId(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione um alvo</option>
+                    {options.distanceTargets.map((target) => (
+                      <option
+                        key={target.participantId}
+                        value={target.participantId}
+                      >
+                        {target.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!canSubmitDistance}
+                onClick={executeDistance}
+              >
+                {isExecuting ? "Resolvendo toque…" : "Usar Cura à distância"}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Esta integração aceita apenas Cura padrão, à distância e
+                instantânea, sem modificadores aplicados ao efeito.
+              </p>
+            </div>
           )}
 
         {canCure &&
@@ -675,8 +840,7 @@ export function EncounterCureAction({
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedPersistentRestorationTargetId}
                     disabled={
-                      isExecuting ||
-                      selectedPersistentRestoration === undefined
+                      isExecuting || selectedPersistentRestoration === undefined
                     }
                     onChange={(event) => {
                       setSelectedPersistentRestorationTargetId(
@@ -745,8 +909,11 @@ export function EncounterCureAction({
         {canCure &&
           loadState === "ready" &&
           options &&
-          (options.cures.length > 0 || options.stabilizations.length > 0) &&
-          options.targets.length === 0 && (
+          (options.cures.length > 0 ||
+            options.distanceCures.length > 0 ||
+            options.stabilizations.length > 0) &&
+          options.targets.length === 0 &&
+          options.distanceTargets.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum alvo com ficha disponível.
             </p>
@@ -922,9 +1089,15 @@ export function EncounterCureAction({
                 Total {lastSummary.checkTotal} contra CD{" "}
                 {lastSummary.difficultyClass} · grau {lastSummary.degree}.
               </p>
-            ) :
-              lastSummary.mode === "restorative" ||
-              lastSummary.mode === "restorative-persistent" ? (
+            ) : lastSummary.mode === "at-distance" ? (
+              <p className="text-muted-foreground">
+                Toque: total {lastSummary.touch.attackTotal} contra Esquiva{" "}
+                {lastSummary.touch.defenseClass};{" "}
+                {lastSummary.cure === null
+                  ? "o toque falhou e Tratamento não foi rolado."
+                  : `Cura: total ${lastSummary.cure.checkTotal} contra CD ${lastSummary.cure.difficultyClass} · grau ${lastSummary.cure.degree}.`}
+              </p>
+            ) : "restoredPoints" in lastSummary ? (
               <p className="text-muted-foreground">
                 {lastSummary.restoredPoints} ponto(s) restaurado(s);{" "}
                 {lastSummary.remainingPoints} restante(s) na trait.

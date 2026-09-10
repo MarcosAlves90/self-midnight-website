@@ -258,10 +258,12 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     if (
       typeof options.actorId !== "string" ||
       !Array.isArray(options.cures) ||
+      !Array.isArray(options.distanceCures) ||
       !Array.isArray(options.stabilizations) ||
       !Array.isArray(options.restorations) ||
       !Array.isArray(options.persistentRestorations) ||
       !Array.isArray(options.targets) ||
+      !Array.isArray(options.distanceTargets) ||
       !Array.isArray(options.stabilizationTargets)
     ) {
       throw new Error("Resposta de ações de Cura inválida");

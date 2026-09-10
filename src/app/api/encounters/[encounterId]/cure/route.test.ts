@@ -20,6 +20,14 @@ describe("character Cure route", () => {
     expect(source).toContain('message: "Não foi possível executar Cura"');
   });
 
+  it("keeps distance Cure explicit and server-derived", () => {
+    expect(source).toContain("executeCharacterCureAtDistance");
+    expect(source).toContain('input.mode === "at-distance"');
+    expect(source).toContain("listCharacterCureAtDistanceOptions");
+    expect(source).toContain("Array.from({ length: 2 }, randomD20)");
+    expect(source).toContain("targetCharacter");
+  });
+
   it("keeps Stabilize explicit and separate from the rolled Cure path", () => {
     expect(source).toContain("executeCharacterCureStabilize");
     expect(source).toContain('input.mode === "stabilize"');
@@ -38,9 +46,7 @@ describe("character Cure route", () => {
   it("keeps Persistent Restorative explicit and separate from ordinary Restorative", () => {
     expect(source).toContain("executeCharacterCureRestorativePersistent");
     expect(source).toContain('input.mode === "restorative-persistent"');
-    expect(source).toContain(
-      "listCharacterCureRestorativePersistentOptions",
-    );
+    expect(source).toContain("listCharacterCureRestorativePersistentOptions");
     expect(source).toContain("persistentRestorations");
   });
 });

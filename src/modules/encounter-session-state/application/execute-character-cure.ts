@@ -18,6 +18,10 @@ import type {
   EncounterCureStabilizeOption,
   EncounterCureStabilizeSummary,
 } from "./execute-character-cure-stabilize";
+import type {
+  EncounterCureAtDistanceOption,
+  EncounterCureAtDistanceSummary,
+} from "./execute-character-cure-at-distance";
 import type { EncounterCureRestorativeOption } from "./execute-character-cure-restorative";
 import type { EncounterCureRestorativeSummary } from "./execute-character-cure-restorative";
 
@@ -42,10 +46,12 @@ export interface EncounterCureTargetOption {
 export interface EncounterCureOptions {
   actorId: string;
   cures: readonly EncounterCureOption[];
+  distanceCures: readonly EncounterCureAtDistanceOption[];
   stabilizations: readonly EncounterCureStabilizeOption[];
   restorations: readonly EncounterCureRestorativeOption[];
   persistentRestorations: readonly EncounterCureRestorativeOption[];
   targets: readonly EncounterCureTargetOption[];
+  distanceTargets: readonly EncounterCureTargetOption[];
   stabilizationTargets: readonly EncounterCureTargetOption[];
 }
 
@@ -79,6 +85,7 @@ export interface EncounterCureRollSummary {
 
 export type EncounterCureSummary =
   | EncounterCureRollSummary
+  | EncounterCureAtDistanceSummary
   | EncounterCureStabilizeSummary
   | EncounterCureRestorativeSummary;
 
@@ -158,7 +165,7 @@ function listOrdinaryCurePowers(
   return powers;
 }
 
-function hasUsableTreatmentSkill(
+export function hasUsableTreatmentSkill(
   character: Pick<CharacterDocument, "skills">,
 ): boolean {
   const skill = character.skills.find(
@@ -186,6 +193,7 @@ export function listCharacterCureOptions(
   return {
     actorId: "",
     cures,
+    distanceCures: [],
     stabilizations: [],
     restorations: [],
     persistentRestorations: [],
@@ -193,6 +201,7 @@ export function listCharacterCureOptions(
       participantId,
       label,
     })),
+    distanceTargets: [],
     stabilizationTargets: [],
   };
 }
@@ -205,7 +214,7 @@ function findPower(character: CharacterDocument, powerId: string): Power {
   return power;
 }
 
-function getTreatmentModifiers(
+export function getTreatmentModifiers(
   character: CharacterDocument,
   session: SessionState,
   actorId: string,
