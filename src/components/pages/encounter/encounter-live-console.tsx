@@ -4,6 +4,7 @@ import type { EncounterEvent } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterDamageAttackSummary,
+  EncounterTeamDamageSummary,
   EncounterWeakenAttackSummary,
 } from "@/modules/encounter-session-state";
 import type {
@@ -12,12 +13,15 @@ import type {
   EncounterDocument,
   ExecuteEncounterAfflictionAttackInput,
   ExecuteEncounterDamageAttackInput,
+  ExecuteEncounterTeamDamageInput,
   EncounterWeakenAttackOptions,
   ExecuteEncounterWeakenAttackInput,
+  EncounterTeamDamageAttackOptions,
 } from "@/services/repository/encounter-repo";
 import { EncounterTurnView, type SpendableAction } from "./encounter-console";
 import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterAfflictionAction } from "./encounter-affliction-action";
+import { EncounterTeamDamageAction } from "./encounter-team-damage-action";
 import { EncounterWeakenAction } from "./encounter-weaken-action";
 
 export interface EncounterLiveConsoleProps {
@@ -39,6 +43,10 @@ export interface EncounterLiveConsoleProps {
   onExecuteWeakenAttack: (
     input: ExecuteEncounterWeakenAttackInput,
   ) => Promise<EncounterWeakenAttackSummary>;
+  onLoadTeamDamageAttackOptions: () => Promise<EncounterTeamDamageAttackOptions>;
+  onExecuteTeamDamageAttack: (
+    input: ExecuteEncounterTeamDamageInput,
+  ) => Promise<EncounterTeamDamageSummary>;
   onConfigureAnother?: () => void;
 }
 
@@ -55,6 +63,8 @@ export function EncounterLiveConsole({
   onExecuteAfflictionAttack,
   onLoadWeakenAttackOptions,
   onExecuteWeakenAttack,
+  onLoadTeamDamageAttackOptions,
+  onExecuteTeamDamageAttack,
   onConfigureAnother,
 }: EncounterLiveConsoleProps) {
   const apply = (event: EncounterEvent) => {
@@ -113,6 +123,13 @@ export function EncounterLiveConsole({
         isExecuting={isApplying}
         onLoadOptions={onLoadDamageAttackOptions}
         onExecute={onExecuteDamageAttack}
+      />
+      <EncounterTeamDamageAction
+        encounter={encounter}
+        currentUserId={currentUserId}
+        isExecuting={isApplying}
+        onLoadOptions={onLoadTeamDamageAttackOptions}
+        onExecute={onExecuteTeamDamageAttack}
       />
       <EncounterAfflictionAction
         encounter={encounter}

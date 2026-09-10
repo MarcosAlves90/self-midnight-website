@@ -7,9 +7,11 @@ import {
   advanceEncounterTurn,
   executeCharacterAfflictionAttack,
   executeCharacterDamageAttack,
+  executeCharacterTeamDamageAttack,
   executeCharacterWeakenAttack,
   listCharacterAfflictionAttackOptions,
   listCharacterDamageAttackOptions,
+  listCharacterTeamDamageOptions,
   listCharacterWeakenAttackOptions,
 } from "@/modules/encounter-session-state";
 import { buildFolderVisibility } from "@/lib/folder-visibility";
@@ -30,6 +32,9 @@ import {
   type EncounterUnsubscribe,
   type ExecuteEncounterAfflictionAttackInput,
   type ExecuteEncounterDamageAttackInput,
+  type EncounterTeamDamageAttackExecution,
+  type EncounterTeamDamageAttackOptions,
+  type ExecuteEncounterTeamDamageInput,
   type EncounterWeakenAttackExecution,
   type EncounterWeakenAttackOptions,
   type ExecuteEncounterWeakenAttackInput,
@@ -354,6 +359,81 @@ export class LocalEncounterRepository implements EncounterRepository {
       conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:affliction:${actorId}:${targetId}`,
       actorCharacter,
       targetCharacter,
+    });
+
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(result.summary) };
+  }
+
+  async listTeamDamageAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamDamageAttackOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId } = this.getCombatActor(current);
+    const entries = await Promise.all(
+      current.state.initiativeOrder.map(async (participantId) => {
+        const participant = current.state.participants[participantId];
+        if (
+          !participant?.characterId ||
+          !current.session?.participants[participantId]
+        ) {
+          return null;
+        }
+        return [
+          participantId,
+          await this.loadEncounterCharacter(current, participantId),
+        ] as const;
+      }),
+    );
+    const characters = Object.fromEntries(
+      entries.filter(
+        (entry): entry is readonly [string, CharacterDocument] =>
+          entry !== null,
+      ),
+    );
+    const options = listCharacterTeamDamageOptions(current.state, characters);
+    return { actorId, ...options };
+  }
+
+  async executeTeamDamageAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamDamageInput,
+  ): Promise<EncounterTeamDamageAttackExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+    const targetId = input.targetId.trim();
+    if (!targetId || targetId === actorId) {
+      throw new Error("o alvo do Team Attack é inválido");
+    }
+
+    const targetCharacter = await this.loadEncounterCharacter(
+      current,
+      targetId,
+    );
+    const members = await Promise.all(
+      input.members.map(async (member) => ({
+        ...member,
+        character: await this.loadEncounterCharacter(
+          current,
+          member.participantId,
+        ),
+      })),
+    );
+    const result = executeCharacterTeamDamageAttack(current.state, session, {
+      targetId,
+      targetCharacter,
+      members,
     });
 
     const updated: EncounterDocument = {

@@ -8,9 +8,13 @@ import {
   type EncounterDamageAttackOption,
   type EncounterDamageAttackSummary,
   type EncounterSessionRegistration,
+  type EncounterTeamDamageParticipantOption,
+  type EncounterTeamDamageSummary,
+  type EncounterTeamDamageTargetOption,
   type EncounterWeakenAttackOption,
   type EncounterWeakenAttackSummary,
 } from "@/modules/encounter-session-state";
+import type { TeamAttackMemberRole } from "@/modules/combat-resolution";
 import type { SessionState } from "@/modules/session-state";
 import {
   applyEncounterEvent,
@@ -133,6 +137,29 @@ export interface EncounterAfflictionAttackExecution {
   summary: EncounterAfflictionAttackSummary;
 }
 
+export interface EncounterTeamDamageAttackOptions {
+  actorId: string;
+  participants: readonly EncounterTeamDamageParticipantOption[];
+  targets: readonly EncounterTeamDamageTargetOption[];
+}
+
+export interface ExecuteEncounterTeamDamageMemberInput {
+  participantId: string;
+  powerId: string;
+  effectId: string;
+  role: TeamAttackMemberRole;
+}
+
+export interface ExecuteEncounterTeamDamageInput {
+  targetId: string;
+  members: readonly ExecuteEncounterTeamDamageMemberInput[];
+}
+
+export interface EncounterTeamDamageAttackExecution {
+  encounter: EncounterDocument;
+  summary: EncounterTeamDamageSummary;
+}
+
 export interface EncounterWeakenTargetOption {
   participantId: string;
   label: string;
@@ -182,6 +209,13 @@ export interface EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterAfflictionAttackInput,
   ): Promise<EncounterAfflictionAttackExecution>;
+  listTeamDamageAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamDamageAttackOptions>;
+  executeTeamDamageAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamDamageInput,
+  ): Promise<EncounterTeamDamageAttackExecution>;
   listWeakenAttackOptions(
     encounterId: string,
   ): Promise<EncounterWeakenAttackOptions>;

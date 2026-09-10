@@ -13,6 +13,12 @@ export type {
   TeamAttackExecutionRequest,
   TeamAttackExecutionResult,
 } from "./domain/execute-team-attack";
+export { executeTeamAttackWithDamage } from "./domain/execute-team-attack-damage";
+export type {
+  TeamAttackDamageMemberRequest,
+  TeamAttackDamageExecutionRequest,
+  TeamAttackDamageExecutionResult,
+} from "./domain/execute-team-attack-damage";
 export type { EncounterActionNature } from "../encounter-state";
 export { recordContactOccurrence } from "./domain/record-contact";
 export type {

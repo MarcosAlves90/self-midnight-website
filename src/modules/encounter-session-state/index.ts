@@ -22,6 +22,21 @@ export type {
   ExecuteCharacterDamageAttackResult,
 } from "./application/execute-character-damage-attack";
 export {
+  executeCharacterTeamDamageAttack,
+  listCharacterTeamDamageAttackOptions,
+  listCharacterTeamDamageOptions,
+} from "./application/execute-character-team-damage-attack";
+export type {
+  EncounterTeamDamageAttackOption,
+  EncounterTeamDamageMemberSummary,
+  EncounterTeamDamageParticipantOption,
+  EncounterTeamDamageSummary,
+  EncounterTeamDamageTargetOption,
+  ExecuteCharacterTeamDamageAttackRequest,
+  ExecuteCharacterTeamDamageAttackResult,
+  ExecuteCharacterTeamDamageMemberRequest,
+} from "./application/execute-character-team-damage-attack";
+export {
   executeCharacterWeakenAttack,
   listCharacterWeakenAttackOptions,
 } from "./application/execute-character-weaken-attack";

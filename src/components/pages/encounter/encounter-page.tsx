@@ -10,6 +10,7 @@ import type { EncounterEvent } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterDamageAttackSummary,
+  EncounterTeamDamageSummary,
   EncounterWeakenAttackSummary,
 } from "@/modules/encounter-session-state";
 import { LazyEncounterRepository } from "@/services/repository/lazy-encounter-repo";
@@ -18,6 +19,7 @@ import type {
   EncounterDocument,
   ExecuteEncounterAfflictionAttackInput,
   ExecuteEncounterDamageAttackInput,
+  ExecuteEncounterTeamDamageInput,
   ExecuteEncounterWeakenAttackInput,
 } from "@/services/repository/encounter-repo";
 import { Card, CardContent } from "@/components/ui/card";
@@ -290,6 +292,51 @@ export function EncounterPage() {
     [activeEncounter, repository],
   );
 
+  const loadTeamDamageAttackOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error(
+        "Encontro indisponível para executar Team Attack com Dano.",
+      );
+    }
+    return repository.listTeamDamageAttackOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeTeamDamageAttack = useCallback(
+    async (
+      input: ExecuteEncounterTeamDamageInput,
+    ): Promise<EncounterTeamDamageSummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error(
+          "Encontro indisponível para executar Team Attack com Dano.",
+        );
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeTeamDamageAttack(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar o Team Attack com Dano.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
   if (isLoading) return <EncounterSkeleton />;
 
   if (!user) return <EncounterSkeleton />;
@@ -337,6 +384,8 @@ export function EncounterPage() {
       onExecuteAfflictionAttack={executeAfflictionAttack}
       onLoadWeakenAttackOptions={loadWeakenAttackOptions}
       onExecuteWeakenAttack={executeWeakenAttack}
+      onLoadTeamDamageAttackOptions={loadTeamDamageAttackOptions}
+      onExecuteTeamDamageAttack={executeTeamDamageAttack}
       onConfigureAnother={isAdmin ? () => setIsConfiguring(true) : undefined}
     />
   );
