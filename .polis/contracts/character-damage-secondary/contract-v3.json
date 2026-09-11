@@ -7,6 +7,8 @@
       "src/modules/encounter-session-state/application/execute-character-damage-secondary.ts",
       "src/modules/encounter-session-state/application/execute-character-damage-secondary.test.ts",
       "src/modules/encounter-session-state/application/character-damage-secondary-integration.node.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+      "src/modules/encounter-session-state/application/advance-encounter-turn.test.ts",
       "src/modules/encounter-session-state/index.ts",
       "src/modules/power-uses/domain/secondary-effect-schedule.ts",
       "src/modules/power-uses/domain/secondary-effect-schedule.test.ts",
