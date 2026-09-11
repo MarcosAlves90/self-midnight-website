@@ -36,6 +36,17 @@ export type {
   ExecuteCharacterCureEmpatheticResult,
 } from "./application/execute-character-cure-empathetic";
 export {
+  executeCharacterCureEnergizing,
+  listCharacterCureEnergizingOptions,
+} from "./application/execute-character-cure-energizing";
+export type {
+  EncounterCureEnergizingOption,
+  EncounterCureEnergizingOptions,
+  EncounterCureEnergizingSummary,
+  ExecuteCharacterCureEnergizingRequest,
+  ExecuteCharacterCureEnergizingResult,
+} from "./application/execute-character-cure-energizing";
+export {
   executeCharacterCureStabilize,
   listCharacterCureStabilizeOptions,
 } from "./application/execute-character-cure-stabilize";

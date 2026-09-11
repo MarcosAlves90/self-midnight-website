@@ -28,6 +28,10 @@ import type {
   EncounterCureEmpatheticOption,
   EncounterCureEmpatheticSummary,
 } from "./execute-character-cure-empathetic";
+import type {
+  EncounterCureEnergizingOption,
+  EncounterCureEnergizingSummary,
+} from "./execute-character-cure-energizing";
 
 const CURE_EFFECT_ID = "cura";
 const TREATMENT_SKILL_ID = "TRATAMENTO";
@@ -51,12 +55,14 @@ export interface EncounterCureOptions {
   actorId: string;
   cures: readonly EncounterCureOption[];
   empatheticCures: readonly EncounterCureEmpatheticOption[];
+  energizingCures: readonly EncounterCureEnergizingOption[];
   distanceCures: readonly EncounterCureAtDistanceOption[];
   stabilizations: readonly EncounterCureStabilizeOption[];
   restorations: readonly EncounterCureRestorativeOption[];
   persistentRestorations: readonly EncounterCureRestorativeOption[];
   targets: readonly EncounterCureTargetOption[];
   empatheticTargets: readonly EncounterCureTargetOption[];
+  energizingTargets: readonly EncounterCureTargetOption[];
   distanceTargets: readonly EncounterCureTargetOption[];
   stabilizationTargets: readonly EncounterCureTargetOption[];
 }
@@ -92,6 +98,7 @@ export interface EncounterCureRollSummary {
 export type EncounterCureSummary =
   | EncounterCureRollSummary
   | EncounterCureEmpatheticSummary
+  | EncounterCureEnergizingSummary
   | EncounterCureAtDistanceSummary
   | EncounterCureStabilizeSummary
   | EncounterCureRestorativeSummary;
@@ -201,6 +208,7 @@ export function listCharacterCureOptions(
     actorId: "",
     cures,
     empatheticCures: [],
+    energizingCures: [],
     distanceCures: [],
     stabilizations: [],
     restorations: [],
@@ -210,6 +218,7 @@ export function listCharacterCureOptions(
       label,
     })),
     empatheticTargets: [],
+    energizingTargets: [],
     distanceTargets: [],
     stabilizationTargets: [],
   };

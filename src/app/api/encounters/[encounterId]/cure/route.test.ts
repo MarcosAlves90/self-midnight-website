@@ -38,6 +38,16 @@ describe("character Cure route", () => {
     expect(source).toContain("targetCharacter");
   });
 
+  it("keeps Energizing Cure explicit, character-backed and single-roll", () => {
+    expect(source).toContain("executeCharacterCureEnergizing");
+    expect(source).toContain('input.mode === "energizing"');
+    expect(source).toContain("listCharacterCureEnergizingOptions");
+    expect(source).toContain("energizingCures");
+    expect(source).toContain("energizingTargets");
+    expect(source).toContain("Array.from({ length: 1 }, randomD20)");
+    expect(source).toContain("targetCharacter");
+  });
+
   it("keeps Stabilize explicit and separate from the rolled Cure path", () => {
     expect(source).toContain("executeCharacterCureStabilize");
     expect(source).toContain('input.mode === "stabilize"');

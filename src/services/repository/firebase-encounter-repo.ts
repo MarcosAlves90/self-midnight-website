@@ -259,12 +259,14 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       typeof options.actorId !== "string" ||
       !Array.isArray(options.cures) ||
       !Array.isArray(options.empatheticCures) ||
+      !Array.isArray(options.energizingCures) ||
       !Array.isArray(options.distanceCures) ||
       !Array.isArray(options.stabilizations) ||
       !Array.isArray(options.restorations) ||
       !Array.isArray(options.persistentRestorations) ||
       !Array.isArray(options.targets) ||
       !Array.isArray(options.empatheticTargets) ||
+      !Array.isArray(options.energizingTargets) ||
       !Array.isArray(options.distanceTargets) ||
       !Array.isArray(options.stabilizationTargets)
     ) {

@@ -30,6 +30,11 @@ function errorMessage(cause: unknown): string {
 }
 
 function outcomeLabel(summary: EncounterCureSummary): string {
+  if ("mode" in summary && summary.mode === "energizing") {
+    return summary.outcome === "success"
+      ? `Cura Energizante bem-sucedida: ${summary.healed} condição(ões) recuperada(s).`
+      : "A Cura Energizante falhou; nenhuma condição foi recuperada.";
+  }
   if ("mode" in summary && summary.mode === "empathetic") {
     return summary.outcome === "success"
       ? `Cura Empática bem-sucedida: ${summary.healed} condição(ões) recuperada(s).`
@@ -73,6 +78,10 @@ export function EncounterCureAction({
   const [selectedEmpatheticCureKey, setSelectedEmpatheticCureKey] =
     useState("");
   const [selectedEmpatheticTargetId, setSelectedEmpatheticTargetId] =
+    useState("");
+  const [selectedEnergizingCureKey, setSelectedEnergizingCureKey] =
+    useState("");
+  const [selectedEnergizingTargetId, setSelectedEnergizingTargetId] =
     useState("");
   const [selectedDistanceCureKey, setSelectedDistanceCureKey] = useState("");
   const [selectedDistanceTargetId, setSelectedDistanceTargetId] = useState("");
@@ -161,6 +170,32 @@ export function EncounterCureAction({
         }
         return next.empatheticTargets.length === 1
           ? next.empatheticTargets[0].participantId
+          : "";
+      });
+      setSelectedEnergizingCureKey((current) => {
+        if (
+          current &&
+          next.energizingCures.some(
+            (cure) => `${cure.powerId}:${cure.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.energizingCures.length === 1
+          ? `${next.energizingCures[0].powerId}:${next.energizingCures[0].effectId}`
+          : "";
+      });
+      setSelectedEnergizingTargetId((current) => {
+        if (
+          current &&
+          next.energizingTargets.some(
+            (target) => target.participantId === current,
+          )
+        ) {
+          return current;
+        }
+        return next.energizingTargets.length === 1
+          ? next.energizingTargets[0].participantId
           : "";
       });
       setSelectedDistanceCureKey((current) => {
@@ -362,6 +397,8 @@ export function EncounterCureAction({
       setSelectedTargetId("");
       setSelectedEmpatheticCureKey("");
       setSelectedEmpatheticTargetId("");
+      setSelectedEnergizingCureKey("");
+      setSelectedEnergizingTargetId("");
       setSelectedDistanceCureKey("");
       setSelectedDistanceTargetId("");
       setSelectedStabilizationKey("");
@@ -391,6 +428,12 @@ export function EncounterCureAction({
   );
   const selectedEmpatheticTarget = options?.empatheticTargets.find(
     (target) => target.participantId === selectedEmpatheticTargetId,
+  );
+  const selectedEnergizingCure = options?.energizingCures.find(
+    (cure) => `${cure.powerId}:${cure.effectId}` === selectedEnergizingCureKey,
+  );
+  const selectedEnergizingTarget = options?.energizingTargets.find(
+    (target) => target.participantId === selectedEnergizingTargetId,
   );
   const selectedDistanceCure = options?.distanceCures.find(
     (cure) => `${cure.powerId}:${cure.effectId}` === selectedDistanceCureKey,
@@ -442,6 +485,12 @@ export function EncounterCureAction({
     loadState === "ready" &&
     selectedEmpatheticCure !== undefined &&
     selectedEmpatheticTarget !== undefined &&
+    !isExecuting;
+  const canSubmitEnergizing =
+    canCure &&
+    loadState === "ready" &&
+    selectedEnergizingCure !== undefined &&
+    selectedEnergizingTarget !== undefined &&
     !isExecuting;
   const canSubmitDistance =
     canCure &&
@@ -511,6 +560,32 @@ export function EncounterCureAction({
         cause instanceof Error && cause.message
           ? cause.message
           : "Não foi possível executar Cura Empática.",
+      );
+    }
+  };
+
+  const executeEnergizing = async () => {
+    if (
+      !canSubmitEnergizing ||
+      !selectedEnergizingCure ||
+      !selectedEnergizingTarget
+    ) {
+      return;
+    }
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        mode: "energizing",
+        powerId: selectedEnergizingCure.powerId,
+        effectId: selectedEnergizingCure.effectId,
+        targetId: selectedEnergizingTarget.participantId,
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar Cura Energizante.",
       );
     }
   };
@@ -630,9 +705,9 @@ export function EncounterCureAction({
           Cura
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          Escolha uma Cura ordinária, Empática, à distância, Restaurativa,
-          Restaurativa Persistente ou com Estabilizar. A perícia, o toque, a
-          ação e as condições são resolvidos no encontro.
+          Escolha uma Cura ordinária, Empática, Energizante, à distância,
+          Restaurativa, Restaurativa Persistente ou com Estabilizar. A perícia,
+          o toque, a ação e as condições são resolvidos no encontro.
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -670,6 +745,7 @@ export function EncounterCureAction({
           options &&
           options?.cures.length === 0 &&
           options.empatheticCures.length === 0 &&
+          options.energizingCures.length === 0 &&
           options.distanceCures.length === 0 &&
           options.stabilizations.length === 0 &&
           options.restorations.length === 0 &&
@@ -677,6 +753,87 @@ export function EncounterCureAction({
             <p className="text-sm text-muted-foreground">
               Nenhuma ação de Cura compatível
             </p>
+          )}
+
+        {canCure &&
+          loadState === "ready" &&
+          options &&
+          options.energizingCures.length > 0 &&
+          options.energizingTargets.length > 0 && (
+            <div className="space-y-4 border-t pt-4">
+              <div>
+                <h3 className="text-sm font-medium">Cura Energizante</h3>
+                <p className="text-xs text-muted-foreground">
+                  Também recupera Fatigado e Exausto; as condições removidas
+                  passam ao curador, mas a própria Fadiga não pode ser removida.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-energizing-power">Poder</Label>
+                  <select
+                    id="encounter-cure-energizing-power"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedEnergizingCureKey}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedEnergizingCureKey(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione uma Cura</option>
+                    {options.energizingCures.map((cure) => (
+                      <option
+                        key={`${cure.powerId}:${cure.effectId}`}
+                        value={`${cure.powerId}:${cure.effectId}`}
+                      >
+                        {cure.label} · Cura {cure.rank} · Energizante
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-energizing-target">Alvo</Label>
+                  <select
+                    id="encounter-cure-energizing-target"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedEnergizingTargetId}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedEnergizingTargetId(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione um alvo</option>
+                    {options.energizingTargets.map((target) => (
+                      <option
+                        key={target.participantId}
+                        value={target.participantId}
+                      >
+                        {target.label}
+                        {target.participantId === currentUserId
+                          ? " (você)"
+                          : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!canSubmitEnergizing}
+                onClick={executeEnergizing}
+              >
+                {isExecuting
+                  ? "Resolvendo Cura Energizante…"
+                  : "Usar Cura Energizante"}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Esta integração aceita apenas Cura padrão, de perto e
+                instantânea com Energizante como único modificador.
+              </p>
+            </div>
           )}
 
         {canCure &&
@@ -1068,10 +1225,12 @@ export function EncounterCureAction({
           options &&
           (options.cures.length > 0 ||
             options.empatheticCures.length > 0 ||
+            options.energizingCures.length > 0 ||
             options.distanceCures.length > 0 ||
             options.stabilizations.length > 0) &&
           options.targets.length === 0 &&
           options.empatheticTargets.length === 0 &&
+          options.energizingTargets.length === 0 &&
           options.distanceTargets.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum alvo com ficha disponível.
@@ -1243,7 +1402,9 @@ export function EncounterCureAction({
             className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
           >
             <p className="font-medium">{outcomeLabel(lastSummary)}</p>
-            {"mode" in lastSummary && lastSummary.mode === "empathetic" ? (
+            {"mode" in lastSummary &&
+            (lastSummary.mode === "empathetic" ||
+              lastSummary.mode === "energizing") ? (
               <p className="text-muted-foreground">
                 Total {lastSummary.checkTotal} contra CD{" "}
                 {lastSummary.difficultyClass} · grau {lastSummary.degree}.<br />

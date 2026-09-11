@@ -1,0 +1,241 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-energizing/",
+      "src/modules/encounter-session-state/application/execute-character-cure.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-energizing.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-energizing.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-energizing-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/cure/",
+      "src/components/pages/encounter/encounter-cure-action.tsx",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-energizing/",
+      "src/modules/encounter-session-state/application/execute-character-cure-energizing.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-energizing-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Expose canonical Energizing Cure through the character-backed encounter boundary for one linked character target, preserving fatigue recovery and transfer without mutating character sheets.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-CURE-ENERGIZING-OPTIONS",
+        "statement": "The encounter boundary lists only the active participant's Standard/Close/Instant Cure powers with exactly the Energizing extra and no other applied Cure modifier, and exposes linked character-backed targets including the actor."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-ENERGIZING-RESOLUTION",
+        "statement": "The application validates the active actor, linked character target, Cure profile, recoverable target state, and Treatment skill, then delegates one standard Cure check to the canonical Cure engine."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-ENERGIZING-FATIGUE",
+        "statement": "The canonical engine recovers damage before fatigue, recovers Fatigado with one successful degree and Exausto with two, transfers removed fatigue conditions to another actor, and never uses Energizante to remove the active actor's own fatigue."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-ENERGIZING-BOUNDARY",
+        "statement": "The repository, authenticated API, and live encounter UI accept only powerId, effectId, targetId, and the explicit energizing mode; power profile, rank, descriptors, modifier identity, Treatment modifiers, ownership, membership, and condition outcomes are resolved server-side."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-ENERGIZING-COMPATIBILITY",
+        "statement": "Existing ordinary Cure, distance Cure, Cure Stabilize, both Restorative modes, Empathic Cure, and canonical Energizing domain behavior remain compatible outside this new mode."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-CURE-ENERGIZING-RESOLUTION",
+        "statement": "The live encounter flow exposes a compatible Energizing Cure and linked character target, reports the canonical Treatment outcome, consumes one standard action, and reports final target and actor conditions including transferred fatigue when applicable.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-ENERGIZING-OPTIONS",
+          "REQ-CHARACTER-CURE-ENERGIZING-RESOLUTION",
+          "REQ-CHARACTER-CURE-ENERGIZING-FATIGUE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-ENERGIZING-BOUNDARY",
+        "statement": "Unknown, unlinked, non-character, malformed, incompatible, modified, non-close, non-standard, or client-forged selections are rejected before persistence; a failed Cure consumes the canonical action but leaves target fatigue and actor transfer unchanged.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-ENERGIZING-BOUNDARY",
+          "REQ-CHARACTER-CURE-ENERGIZING-FATIGUE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-ENERGIZING-COMPATIBILITY",
+        "statement": "Focused and full project validations remain green for existing Cure modes and encounter behavior; the new path adds no area, distance, perception, empathic, object, retry, or character-sheet semantics.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-ENERGIZING-COMPATIBILITY",
+          "REQ-CHARACTER-CURE-ENERGIZING-RESOLUTION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-CURE-ENERGIZING-AUTHORIZED-SHEETS",
+        "statement": "The actor and target are current encounter/session participants with linked character sheets; both character documents are revalidated against participant linkage and owning user before resolution."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-ENERGIZING-PROFILE",
+        "statement": "Only effect cura with Standard action, Close range, Instant duration, exactly one Energizing modifier, and no other applied Cure modifier is exposed by this mode."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-ENERGIZING-SKILL",
+        "statement": "Treatment modifiers are derived from the actor's linked character and current session; the client cannot provide or override the skill result inputs."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-ENERGIZING-FATIGUE",
+        "statement": "Energizing recovery and transfer are produced only by the canonical engine after a successful Cure, obey successful degrees and damage-first ordering, and never recover the active actor's own fatigue."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-ENERGIZING-SHEET-IMMUTABILITY",
+        "statement": "Character documents are read-only inputs; only the transient encounter/session projection may change."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-CURE-ENERGIZING-ADVANCED",
+        "statement": "The new boundary must not expose Area, Perception, Distance, Empathic, Restorative, Persistent, Stabilize, Resurrection, Affects Objects, object-only, multiple-target, retry, or other modified Cure variants."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-ENERGIZING-CLIENT-OUTCOME",
+        "statement": "The client must not provide the power profile, modifier identity, Treatment modifiers, roll, defense, degree, healed amount, or actor/target condition outcomes."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-ENERGIZING-PERSISTENCE",
+        "statement": "The feature must not write a character sheet, invent a new condition ledger, add authorization or journal persistence, or infer a different target policy."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-CURE-ENERGIZING-REQUEST",
+        "statement": "The caller supplies only actorId, targetId, powerId, effectId, and the explicit energizing mode; repository and API identity/session context is authoritative."
+      },
+      {
+        "id": "IN-CHARACTER-CURE-ENERGIZING-CHARACTERS",
+        "statement": "The boundary loads the actor and target character documents from their verified encounter participant links and derives the Treatment check modifiers."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-CURE-ENERGIZING-SUMMARY",
+        "statement": "The result reports the selected Cure, target, canonical outcome, check total, difficulty, degree, healed count, final target conditions, and final actor conditions so fatigue transfer is observable."
+      },
+      {
+        "id": "OUT-CHARACTER-CURE-ENERGIZING-HTTP",
+        "statement": "The repository, authenticated API, and live encounter console expose validated Energizing Cure options and execution through the existing Cure boundary."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-CURE-ENERGIZING-VALIDATION",
+        "statement": "Invalid, unauthorized, unlinked, non-character, incompatible, or forged selections fail before the d20 roll and before any session persistence."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-ENERGIZING-ROLL",
+        "statement": "A valid failed Cure consumes the canonical standard action, leaves target and actor conditions unchanged, and does not transfer fatigue."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-ENERGIZING-COMPATIBILITY",
+        "statement": "Existing encounter/Cure flows retain their prior behavior and summaries; only the explicit energizing mode can select this path."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-cure-energizing.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-energizing-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); if (fs.existsSync('src/modules/encounter-session-state/application/execute-character-cure-energizing.ts')) process.exit(0); console.error('CHARACTER_CURE_ENERGIZING_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_CURE_ENERGIZING_IMPLEMENTATION_MISSING"
+    ]
+  }
+}
