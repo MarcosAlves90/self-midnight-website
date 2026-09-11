@@ -1,0 +1,262 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-resurrection/",
+      "src/modules/encounter-session-state/application/execute-character-cure.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-resurrection.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-resurrection.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-resurrection-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/cure/",
+      "src/components/pages/encounter/encounter-cure-action.tsx",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-resurrection/",
+      "src/modules/encounter-session-state/application/execute-character-cure-resurrection.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-resurrection-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose the canonical Cure Resurrection rule as an authenticated character-backed encounter action without mutating character sheets or inventing death timing state.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-CURE-RESURRECTION-OPTIONS",
+        "statement": "The encounter boundary lists only the active participant's Standard/Close/Instant Cure powers with exactly the Resurrection modifier and explicit character targets currently carrying Morto."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-RESURRECTION-RESOLUTION",
+        "statement": "The application validates the active actor, distinct linked character target, Cure profile, isolated Resurrection modifier, current Morto condition, and explicit minutesSinceDeath before delegating to executePowerCure."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-RESURRECTION-CHECK",
+        "statement": "A valid attempt performs exactly one server-controlled Healing check at CD 20 with the authorized Cure rank and Treatment modifiers, and accepts only minutesSinceDeath \u003c Cure rank."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-RESURRECTION-OUTCOME",
+        "statement": "A successful attempt changes only the target's Morto condition to Incapacitado; a failed check preserves Morto and returns the canonical failure resolution without removal events."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-RESURRECTION-ACTION",
+        "statement": "A valid attempt consumes exactly one Standard action on success or failure and creates no retry, Extra Effort authorization, or permanent character-sheet mutation."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-RESURRECTION-BOUNDARY",
+        "statement": "The repository, authenticated API, and live encounter UI accept only powerId, effectId, targetId, minutesSinceDeath, and the explicit resurrection mode; rank, modifiers, conditions, ownership, membership, roll, difficulty, and outcome are resolved server-side."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-RESURRECTION-COMPATIBILITY",
+        "statement": "Existing ordinary Cure, recovery modes, attack, repository, API, and UI behavior remains compatible outside this explicit resurrection mode."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-CURE-RESURRECTION-RESOLUTION",
+        "statement": "The live encounter flow exposes an eligible Resurrection Cure and Morto target, validates the explicit time window, performs one CD 20 check with Cure rank and Treatment modifiers, consumes one Standard action, and reports the canonical outcome.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-RESURRECTION-OPTIONS",
+          "REQ-CHARACTER-CURE-RESURRECTION-RESOLUTION",
+          "REQ-CHARACTER-CURE-RESURRECTION-CHECK",
+          "REQ-CHARACTER-CURE-RESURRECTION-OUTCOME",
+          "REQ-CHARACTER-CURE-RESURRECTION-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-RESURRECTION-BOUNDARY",
+        "statement": "Unknown, unlinked, self-targeted, non-Cure, modified, non-Resurrection, non-Morto, malformed, non-integer, negative, rank-or-greater, missing-mode, or client-forged selections are rejected before rolling, action consumption, persistence, or condition mutation.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-RESURRECTION-BOUNDARY",
+          "REQ-CHARACTER-CURE-RESURRECTION-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-RESURRECTION-COMPATIBILITY",
+        "statement": "Focused and full project validations remain green for existing Cure and encounter behavior; the new path does not expose Persistent, Empathic, Area, objects, automatic timing, retry, Extra Effort, or character-sheet mutation.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-RESURRECTION-COMPATIBILITY",
+          "REQ-CHARACTER-CURE-RESURRECTION-RESOLUTION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-CURE-RESURRECTION-AUTHORIZED-CHARACTERS",
+        "statement": "The actor and target are current encounter/session participants with linked character sheets, and every sheet is revalidated against participant linkage and owning user before execution."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-RESURRECTION-CURE-PROFILE",
+        "statement": "Only effect cura with Standard action, Close range, Instant duration, and exactly the Resurrection modifier is exposed; Cure rank and Treatment modifiers are derived from the authorized actor sheet."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-RESURRECTION-TARGET",
+        "statement": "The target is distinct from the actor, is a character participant, and currently has a Morto condition in the server-side session projection."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-RESURRECTION-TIME",
+        "statement": "minutesSinceDeath is a finite non-negative integer supplied as an explicit rule input and is accepted only when it is strictly less than the authorized Cure rank; no timestamp is inferred from ConditionInstance or an uncoupled event journal."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-RESURRECTION-ACTION",
+        "statement": "Each valid attempt consumes exactly one Standard action and rolls at most once; success emits only the canonical Morto-to-Incapacitado transition and failure emits no condition transition."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-RESURRECTION-SHEET-IMMUTABILITY",
+        "statement": "Character documents are read-only inputs; only the transient encounter/session projection may change."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-CURE-RESURRECTION-UNSUPPORTED",
+        "statement": "The new boundary must not expose ordinary Cure recovery, Persistent, Empathic, Area, disease-poison, Stabilize, Restorative, Distance, Perception, Affects Objects, object-only, automatic timing, retry, Extra Effort, or modified Cure profiles."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-RESURRECTION-FORGED-DATA",
+        "statement": "A client must not choose or override Cure rank, Cure modifiers, condition source, character ownership, target kind, roll, difficulty, action cost, or final conditions."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-RESURRECTION-SHEET-MUTATION",
+        "statement": "The operation must not write recovery, condition, or other state back to a character sheet; only the encounter session projection may change."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-CURE-RESURRECTION-SESSION",
+        "statement": "The encounter and session are active and consistent, the current actor is character-backed, and the target is a distinct linked character-backed participant."
+      },
+      {
+        "id": "IN-CHARACTER-CURE-RESURRECTION-SELECTION",
+        "statement": "The action selection identifies one Cure power/effect, one distinct target, the explicit resurrection mode, and a non-negative integer minutesSinceDeath; no rank, modifier, condition, roll, or ownership is accepted from the client."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-CURE-RESURRECTION-SUMMARY",
+        "statement": "The result reports resurrection mode, actor/Cure/target identity, minutesSinceDeath, check total, CD 20, degree, success or failure, action consumption, and target conditions without fabricated fields."
+      },
+      {
+        "id": "OUT-CHARACTER-CURE-RESURRECTION-HTTP",
+        "statement": "The repository, authenticated API, and live encounter console expose validated Resurrection options and execution through the existing Cure boundary."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-CURE-RESURRECTION-VALIDATION",
+        "statement": "Malformed, unauthorized, unlinked, self-targeted, incompatible, unsupported, rank-or-greater, or inconsistent requests fail before rolling, action consumption, persistence, or condition mutation."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-RESURRECTION-CHECK",
+        "statement": "If the canonical Resurrection check fails, the attempt still consumes one Standard action, keeps Morto unchanged, emits no condition transition, and returns retryRequiresExtraEffort true from the canonical engine without exposing a retry action in this boundary."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-RESURRECTION-COMPATIBILITY",
+        "statement": "Existing encounter and Cure flows retain their prior behavior and summaries; only the explicit resurrection mode can select this path."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "f079a6f80fe4674f22bdde1ed8d5420c7625ae01",
+    "base_tree": "a479348dba3df145fdeecc176d14682063efda41",
+    "policy_sha256": "7b37f9523aa5dc76d28d0d9d372d44336a89f63180910dcebded1f9f9fc36236",
+    "specification_sha256": "29dcd98d98a051e1cff098692515dd38467bcb220fe369f954375df3512df765"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-cure-resurrection.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-resurrection-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-cure-resurrection.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('executeCharacterCureResurrection')) process.exit(0); console.error('CHARACTER_CURE_RESURRECTION_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_CURE_RESURRECTION_IMPLEMENTATION_MISSING"
+    ]
+  }
+}
