@@ -96,41 +96,22 @@
     ],
     "inputs": [
       {
-        "name": "client_action",
-        "shape": "{ mode: 'multiattack', powerId: string, effectId: string, targetIds: string[] }",
-        "authority": "untrusted"
+        "id": "IN-CHARACTER-WEAKEN-MULTIATTACK-SESSION",
+        "statement": "The encounter and session are active and consistent, the current actor is character-backed, and every selected target is a distinct linked character-backed participant in the encounter and session."
       },
       {
-        "name": "actor_character",
-        "shape": "server-loaded character document linked to the active participant",
-        "authority": "server"
-      },
-      {
-        "name": "target_characters",
-        "shape": "server-loaded character documents linked to distinct session participants in explicit target order",
-        "authority": "server"
-      },
-      {
-        "name": "encounter_session",
-        "shape": "active EncounterState and SessionState",
-        "authority": "server"
+        "id": "IN-CHARACTER-WEAKEN-MULTIATTACK-SELECTION",
+        "statement": "The action selection identifies one Weaken power/effect, an ordered list of at least two distinct target IDs, and the explicit multiattack mode; no rank, modifier, target trait, defense, save, resistance policy, roll, difficulty, or ownership is accepted from the client."
       }
     ],
     "outputs": [
       {
-        "name": "options",
-        "shape": "ordinary and multiattack Weaken options with derived rank, range, target trait, and resistance",
-        "persistence": "none"
+        "id": "OUT-CHARACTER-WEAKEN-MULTIATTACK-SUMMARY",
+        "statement": "The result reports multiattack mode, actor/power/effect identity, ordered per-target attack outcomes, attack totals, defense classes, resistance results when applicable, automatic-failure absent abilities when applicable, lost points, and one Standard action consumption without fabricated fields."
       },
       {
-        "name": "summary",
-        "shape": "ordered per-target attack, resistance, loss, automatic-failure, and projection outcomes",
-        "persistence": "encounter transaction"
-      },
-      {
-        "name": "projection",
-        "shape": "updated encounter/session state and authorized transient Weaken recovery state",
-        "persistence": "encounter/session only"
+        "id": "OUT-CHARACTER-WEAKEN-MULTIATTACK-HTTP",
+        "statement": "The repository, authenticated API, and live encounter console expose validated ordinary and Multiattack Weaken options and execution through the existing Weaken boundary."
       }
     ],
     "failure_semantics": [
@@ -152,13 +133,22 @@
       }
     ],
     "forbidden_states": [
-      "The client supplies or overrides rank, target trait, defense, resistance modifiers, resistance policy, rolls, events, or weakened points.",
-      "A Multiattack Weaken is executed through the ordinary single-target bridge.",
-      "An earlier miss prevents a later target check.",
-      "Resistance is rolled after a miss or a canonical automatic failure.",
-      "A target loses more than the effect rank through this attempt.",
-      "A character document is permanently mutated by the encounter action.",
-      "An unsupported modifier, object, geometry rule, retry, or remote replay is silently approximated."
+      {
+        "id": "FORBID-CHARACTER-WEAKEN-MULTIATTACK-FORGED-DATA",
+        "statement": "A client must not choose or override Weaken rank, target trait, target ownership, target kind, defense, save, resistance modifiers, rolls, difficulty, action cost, recovery policy, or lost points."
+      },
+      {
+        "id": "FORBID-CHARACTER-WEAKEN-MULTIATTACK-ORDINARY-BYPASS",
+        "statement": "A Multiattack Weaken must not be executed through the ordinary single-target bridge, and an earlier miss must not prevent a later target check."
+      },
+      {
+        "id": "FORBID-CHARACTER-WEAKEN-MULTIATTACK-INVALID-RESISTANCE",
+        "statement": "Resistance must not be rolled after a miss or canonical automatic failure, and no target may lose more than the effect rank through this attempt."
+      },
+      {
+        "id": "FORBID-CHARACTER-WEAKEN-MULTIATTACK-SHEET-MUTATION",
+        "statement": "A character document must not be permanently mutated by the encounter action; unsupported modifier, object, geometry, retry, or remote replay semantics must not be silently approximated."
+      }
     ],
     "invariants": [
       {
