@@ -74,7 +74,7 @@
           "REQ-CHARACTER-WEAKEN-MULTIATTACK-CHECKS",
           "REQ-CHARACTER-WEAKEN-MULTIATTACK-OUTCOME"
         ],
-        "proof": "focused"
+        "proof": "regression"
       },
       {
         "id": "AC-CHARACTER-WEAKEN-MULTIATTACK-BOUNDARY",
@@ -83,7 +83,7 @@
           "REQ-CHARACTER-WEAKEN-MULTIATTACK-ISOLATION",
           "REQ-CHARACTER-WEAKEN-MULTIATTACK-BOUNDARY"
         ],
-        "proof": "integration"
+        "proof": "regression"
       },
       {
         "id": "AC-CHARACTER-WEAKEN-MULTIATTACK-COMPATIBILITY",
