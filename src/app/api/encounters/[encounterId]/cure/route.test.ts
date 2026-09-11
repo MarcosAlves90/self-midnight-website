@@ -67,6 +67,15 @@ describe("character Cure route", () => {
     expect(source).toContain("targetCharacter");
   });
 
+  it("keeps Area disease-and-poison Cure explicit, character-backed and roll-free", () => {
+    expect(source).toContain("executeCharacterCureDiseasePoisonArea");
+    expect(source).toContain('input.mode === "disease-poison-area"');
+    expect(source).toContain("listCharacterCureDiseasePoisonAreaOptions");
+    expect(source).toContain("diseasePoisonAreaCures");
+    expect(source).toContain("targetIds");
+    expect(source).toContain("checkRolls");
+  });
+
   it("keeps Stabilize explicit and separate from the rolled Cure path", () => {
     expect(source).toContain("executeCharacterCureStabilize");
     expect(source).toContain('input.mode === "stabilize"');

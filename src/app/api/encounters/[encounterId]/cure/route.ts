@@ -10,6 +10,7 @@ import {
   executeCharacterCureAtDistance,
   executeCharacterCureAtPerception,
   executeCharacterCureDiseasePoison,
+  executeCharacterCureDiseasePoisonArea,
   executeCharacterCureRestorative,
   executeCharacterCureRestorativePersistent,
   executeCharacterCureStabilize,
@@ -19,6 +20,7 @@ import {
   listCharacterCureAtDistanceOptions,
   listCharacterCureAtPerceptionOptions,
   listCharacterCureDiseasePoisonOptions,
+  listCharacterCureDiseasePoisonAreaOptions,
   listCharacterCureRestorativeOptions,
   listCharacterCureRestorativePersistentOptions,
   listCharacterCureStabilizeOptions,
@@ -104,18 +106,12 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     "powerId",
     "effectId",
     "targetId",
+    "targetIds",
     "traitId",
     "mode",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("A ação de Cura contém campos não permitidos");
-  }
-  if (
-    !Object.prototype.hasOwnProperty.call(input, "powerId") ||
-    !Object.prototype.hasOwnProperty.call(input, "effectId") ||
-    !Object.prototype.hasOwnProperty.call(input, "targetId")
-  ) {
-    throw new Error("A ação de Cura exige poder, efeito e alvo");
   }
   if (
     input.mode !== undefined &&
@@ -126,9 +122,41 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     input.mode !== "at-perception" &&
     input.mode !== "empathetic" &&
     input.mode !== "energizing" &&
-    input.mode !== "disease-poison"
+    input.mode !== "disease-poison" &&
+    input.mode !== "disease-poison-area"
   ) {
     throw new Error("O modo da ação de Cura é inválido");
+  }
+  const powerId = requiredText(input.powerId, "O poder de Cura é obrigatório");
+  const effectId = requiredText(
+    input.effectId,
+    "O efeito de Cura é obrigatório",
+  );
+  if (input.mode === "disease-poison-area") {
+    if (
+      !Object.prototype.hasOwnProperty.call(input, "targetIds") ||
+      Object.prototype.hasOwnProperty.call(input, "targetId")
+    ) {
+      throw new Error(
+        "A Cura em Área exige apenas o conjunto explícito de alvos",
+      );
+    }
+    if (!Array.isArray(input.targetIds) || input.targetIds.length === 0) {
+      throw new Error("A Cura em Área exige ao menos um alvo");
+    }
+    const targetIds = input.targetIds.map((targetId) =>
+      requiredText(targetId, "O alvo de Cura em Área é obrigatório"),
+    );
+    if (new Set(targetIds).size !== targetIds.length) {
+      throw new Error("Os alvos de Cura em Área devem ser únicos");
+    }
+    return { powerId, effectId, targetIds, mode: input.mode };
+  }
+  if (Object.prototype.hasOwnProperty.call(input, "targetIds")) {
+    throw new Error("targetIds só pode ser informado no modo Cura em Área");
+  }
+  if (!Object.prototype.hasOwnProperty.call(input, "targetId")) {
+    throw new Error("A ação de Cura exige poder, efeito e alvo");
   }
   if (
     input.traitId !== undefined &&
@@ -144,8 +172,8 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     throw new Error("A ação Restaurativa exige a trait enfraquecida");
   }
   return {
-    powerId: requiredText(input.powerId, "O poder de Cura é obrigatório"),
-    effectId: requiredText(input.effectId, "O efeito de Cura é obrigatório"),
+    powerId,
+    effectId,
     targetId: requiredText(input.targetId, "O alvo de Cura é obrigatório"),
     ...(input.mode === "restorative" || input.mode === "restorative-persistent"
       ? {
@@ -347,6 +375,13 @@ export async function GET(
           current.session.participants[participantId]?.kind === "character",
       ),
     );
+    const diseasePoisonArea = listCharacterCureDiseasePoisonAreaOptions(
+      actorCharacter,
+      getTargetParticipants(current).filter(
+        ({ participantId }) =>
+          current.session.participants[participantId]?.kind === "character",
+      ),
+    );
     const distance = listCharacterCureAtDistanceOptions(
       actorCharacter,
       getTargetParticipants(current).filter(
@@ -381,12 +416,14 @@ export async function GET(
       empatheticCures: empathetic.empatheticCures,
       energizingCures: energizing.energizingCures,
       diseasePoisonCures: diseasePoison.diseasePoisonCures,
+      diseasePoisonAreaCures: diseasePoisonArea.diseasePoisonAreaCures,
       distanceCures: distance.distanceCures,
       perceptionCures: perception.perceptionCures,
       targets: derived.targets,
       empatheticTargets: empathetic.targets,
       energizingTargets: energizing.targets,
       diseasePoisonTargets: diseasePoison.targets,
+      diseasePoisonAreaTargets: diseasePoisonArea.targets,
       stabilizations: stabilization.stabilizations,
       stabilizationTargets: stabilization.targets,
       restorations: restorative.restorations,
@@ -449,7 +486,9 @@ export async function POST(
                 ? Array.from({ length: 1 }, randomD20)
                 : input.mode === "disease-poison"
                   ? []
-                  : [];
+                  : input.mode === "disease-poison-area"
+                    ? []
+                    : [];
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -461,6 +500,141 @@ export async function POST(
         encounterSnapshot.data() ?? {},
       );
       assertActionContext(current, user.uid);
+
+      if (input.mode === "disease-poison-area") {
+        const targetParticipants = input.targetIds.map((targetId) => {
+          const participant = current.state.participants[targetId];
+          const sessionParticipant = current.session.participants[targetId];
+          if (
+            !current.participantUserIds.includes(targetId) ||
+            !participant?.characterId
+          ) {
+            throw new EncounterCureHttpError(
+              400,
+              "Alvo de Cura em Área inválido",
+            );
+          }
+          if (!sessionParticipant) {
+            throw new EncounterCureHttpError(
+              409,
+              "Um dos alvos não possui estado de sessão",
+            );
+          }
+          if (sessionParticipant.kind !== "character") {
+            throw new EncounterCureHttpError(
+              400,
+              "A Cura em Área exige alvos personagens",
+            );
+          }
+          return [targetId, participant] as const;
+        });
+        const participantIds = [...new Set([user.uid, ...input.targetIds])];
+        const references = new Map(
+          participantIds.map((participantId) => {
+            const participant = current.state.participants[participantId];
+            if (!participant?.characterId) {
+              throw new EncounterCureHttpError(
+                400,
+                "Uma ficha de Cura em Área é inválida",
+              );
+            }
+            return [
+              participantId,
+              db
+                .collection("users")
+                .doc(participantId)
+                .collection("characters")
+                .doc(participant.characterId),
+            ] as const;
+          }),
+        );
+        const snapshots = await Promise.all(
+          [...references.entries()].map(async ([participantId, reference]) => ({
+            participantId,
+            snapshot: await transaction.get(reference),
+          })),
+        );
+        if (snapshots.some(({ snapshot }) => !snapshot.exists)) {
+          throw new EncounterCureHttpError(
+            404,
+            "Uma das fichas vinculadas à Cura em Área não foi encontrada",
+          );
+        }
+        const characters = new Map(
+          snapshots.map(({ participantId, snapshot }) => {
+            const character = mapCharacterSnapshot(
+              snapshot.id,
+              snapshot.data()!,
+            );
+            const participant = current.state.participants[participantId];
+            if (
+              !participant?.characterId ||
+              character.userId !== participantId ||
+              character.id !== participant.characterId
+            ) {
+              throw new EncounterCureHttpError(
+                409,
+                "Uma das fichas vinculadas à Cura em Área é inválida",
+              );
+            }
+            return [participantId, character] as const;
+          }),
+        );
+        const actorCharacter = characters.get(user.uid);
+        if (!actorCharacter) {
+          throw new EncounterCureHttpError(
+            409,
+            "A ficha do participante ativo não foi resolvida",
+          );
+        }
+        const targetCharacters: Record<string, CharacterDocument> = {};
+        for (const [targetId] of targetParticipants) {
+          const targetCharacter = characters.get(targetId);
+          if (!targetCharacter) {
+            throw new EncounterCureHttpError(
+              409,
+              "A ficha de um alvo de Cura em Área não foi resolvida",
+            );
+          }
+          targetCharacters[targetId] = targetCharacter;
+        }
+
+        let result;
+        try {
+          result = executeCharacterCureDiseasePoisonArea(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              targetIds: input.targetIds,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              actorCharacter,
+              targetCharacters,
+            },
+          );
+        } catch (cause) {
+          throw new EncounterCureHttpError(
+            400,
+            cause instanceof Error ? cause.message : "Ação de Cura inválida",
+          );
+        }
+
+        const updated: EncounterDocument = {
+          ...current,
+          state: result.encounter,
+          session: result.session,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        transaction.update(encounterReference, {
+          state: updated.state,
+          session: updated.session,
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+        });
+        return { encounter: updated, summary: result.summary };
+      }
 
       const actor = current.state.participants[user.uid];
       const target = current.state.participants[input.targetId];

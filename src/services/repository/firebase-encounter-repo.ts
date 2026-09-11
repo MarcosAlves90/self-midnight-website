@@ -261,6 +261,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       !Array.isArray(options.empatheticCures) ||
       !Array.isArray(options.energizingCures) ||
       !Array.isArray(options.diseasePoisonCures) ||
+      !Array.isArray(options.diseasePoisonAreaCures) ||
       !Array.isArray(options.distanceCures) ||
       !Array.isArray(options.perceptionCures) ||
       !Array.isArray(options.stabilizations) ||
@@ -270,6 +271,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       !Array.isArray(options.empatheticTargets) ||
       !Array.isArray(options.energizingTargets) ||
       !Array.isArray(options.diseasePoisonTargets) ||
+      !Array.isArray(options.diseasePoisonAreaTargets) ||
       !Array.isArray(options.distanceTargets) ||
       !Array.isArray(options.perceptionTargets) ||
       !Array.isArray(options.stabilizationTargets)

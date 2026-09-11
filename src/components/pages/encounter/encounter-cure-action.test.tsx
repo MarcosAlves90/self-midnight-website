@@ -34,6 +34,10 @@ describe("EncounterCureAction", () => {
     expect(source).toContain('mode: "disease-poison"');
     expect(source).toContain("selectedDiseasePoisonTarget.participantId");
     expect(source).toContain("Cura contra doença/veneno");
+    expect(source).toContain("selectedDiseasePoisonAreaCure.powerId");
+    expect(source).toContain('mode: "disease-poison-area"');
+    expect(source).toContain("selectedDiseasePoisonAreaTargetIds");
+    expect(source).toContain("Cura em Área contra doença/veneno");
     expect(source).toContain("lastSummary.bonus");
     expect(source).toContain("lastSummary.actor.conditions");
     expect(source).toContain("selectedStabilization.powerId");

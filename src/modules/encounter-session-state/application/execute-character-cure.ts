@@ -40,6 +40,8 @@ import type {
   EncounterCureDiseasePoisonOption,
   EncounterCureDiseasePoisonSummary,
 } from "./execute-character-cure-disease-poison";
+import type { EncounterCureDiseasePoisonAreaSummary } from "./execute-character-cure-disease-poison-area";
+import type { EncounterCureDiseasePoisonAreaOption } from "./execute-character-cure-disease-poison-area";
 
 const CURE_EFFECT_ID = "cura";
 const TREATMENT_SKILL_ID = "TRATAMENTO";
@@ -65,6 +67,7 @@ export interface EncounterCureOptions {
   empatheticCures: readonly EncounterCureEmpatheticOption[];
   energizingCures: readonly EncounterCureEnergizingOption[];
   diseasePoisonCures: readonly EncounterCureDiseasePoisonOption[];
+  diseasePoisonAreaCures: readonly EncounterCureDiseasePoisonAreaOption[];
   distanceCures: readonly EncounterCureAtDistanceOption[];
   perceptionCures: readonly EncounterCureAtPerceptionOption[];
   stabilizations: readonly EncounterCureStabilizeOption[];
@@ -74,6 +77,7 @@ export interface EncounterCureOptions {
   empatheticTargets: readonly EncounterCureTargetOption[];
   energizingTargets: readonly EncounterCureTargetOption[];
   diseasePoisonTargets: readonly EncounterCureTargetOption[];
+  diseasePoisonAreaTargets: readonly EncounterCureTargetOption[];
   distanceTargets: readonly EncounterCureTargetOption[];
   perceptionTargets: readonly EncounterCureTargetOption[];
   stabilizationTargets: readonly EncounterCureTargetOption[];
@@ -114,6 +118,7 @@ export type EncounterCureSummary =
   | EncounterCureAtDistanceSummary
   | EncounterCureAtPerceptionSummary
   | EncounterCureDiseasePoisonSummary
+  | EncounterCureDiseasePoisonAreaSummary
   | EncounterCureStabilizeSummary
   | EncounterCureRestorativeSummary;
 
@@ -224,6 +229,7 @@ export function listCharacterCureOptions(
     empatheticCures: [],
     energizingCures: [],
     diseasePoisonCures: [],
+    diseasePoisonAreaCures: [],
     distanceCures: [],
     perceptionCures: [],
     stabilizations: [],
@@ -236,6 +242,7 @@ export function listCharacterCureOptions(
     empatheticTargets: [],
     energizingTargets: [],
     diseasePoisonTargets: [],
+    diseasePoisonAreaTargets: [],
     distanceTargets: [],
     perceptionTargets: [],
     stabilizationTargets: [],

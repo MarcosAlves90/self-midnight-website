@@ -69,6 +69,17 @@ export type {
   ExecuteCharacterCureDiseasePoisonResult,
 } from "./application/execute-character-cure-disease-poison";
 export {
+  executeCharacterCureDiseasePoisonArea,
+  listCharacterCureDiseasePoisonAreaOptions,
+} from "./application/execute-character-cure-disease-poison-area";
+export type {
+  EncounterCureDiseasePoisonAreaOption,
+  EncounterCureDiseasePoisonAreaOptions,
+  EncounterCureDiseasePoisonAreaSummary,
+  ExecuteCharacterCureDiseasePoisonAreaRequest,
+  ExecuteCharacterCureDiseasePoisonAreaResult,
+} from "./application/execute-character-cure-disease-poison-area";
+export {
   executeCharacterCureStabilize,
   listCharacterCureStabilizeOptions,
 } from "./application/execute-character-cure-stabilize";
