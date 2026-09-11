@@ -217,7 +217,7 @@
       "argv": [
         "node",
         "-e",
-        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-damage-multiattack.ts'; if(fs.existsSync(p)){ console.error('CHARACTER_DAMAGE_MULTIATTACK_IMPLEMENTATION_PRESENT'); process.exit(1); } console.log('CHARACTER_DAMAGE_MULTIATTACK_IMPLEMENTATION_MISSING');"
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-damage-multiattack.ts'; if(!fs.existsSync(p)){ console.error('CHARACTER_DAMAGE_MULTIATTACK_IMPLEMENTATION_MISSING'); process.exit(1); } console.log('CHARACTER_DAMAGE_MULTIATTACK_IMPLEMENTATION_PRESENT');"
       ],
       "cwd": ".",
       "timeout_seconds": 120,
@@ -237,7 +237,7 @@
         ]
       }
     },
-    "baseline_exit_code": 0,
+    "baseline_exit_code": 1,
     "baseline_output_contains": [
       "CHARACTER_DAMAGE_MULTIATTACK_IMPLEMENTATION_MISSING"
     ]
