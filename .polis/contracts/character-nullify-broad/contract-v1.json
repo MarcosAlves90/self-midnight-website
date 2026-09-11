@@ -1,0 +1,254 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-nullify-broad/",
+      "src/modules/encounter-session-state/application/execute-character-nullify.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify.test.ts",
+      "src/modules/encounter-session-state/application/character-nullify-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/nullify/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-nullify-broad/",
+      "src/modules/encounter-session-state/application/execute-character-nullify.test.ts",
+      "src/modules/encounter-session-state/application/character-nullify-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose the canonical Broad Nullify rule as an authenticated character-backed encounter action while keeping the GM authorization server-derived, the target scope explicit, and the existing exact-descriptor action compatible.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-NULLIFY-BROAD-OPTIONS",
+        "statement": "The character-backed encounter boundary lists ordinary Standard, ranged, Instant Nullify powers, including powers with the amplo modifier, and exposes each non-Innate target effect with exact compatible power ids and separately marked Broad-compatible power ids derived from linked sheets."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-BROAD-CANONICAL",
+        "statement": "The implementation applies the Manual Deluxe Nullify Broad rule: a power may counter effects of a particularly broad descriptor, Broad is available only with the Gamemaster's permission, and the modifier costs +1 per rank; no automatic descriptor hierarchy is inferred."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-BROAD-AUTHORITY",
+        "statement": "The server treats the persisted encounter adminId, created by the administrative encounter boundary, as the scene's GM authority; it derives a short-lived authorization from the selected actor power, the declared descriptor, and the selected non-Innate target effect loaded from the target sheet."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-BROAD-EXECUTION",
+        "statement": "An exact descriptor match continues without additional authorization; an incompatible target is accepted only when the selected power has amplo, the server-derived scene authorization is present, the power declares exactly one Broad descriptor in this slice, and the selected effect id is in that authorization."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-BROAD-BOUNDARY",
+        "statement": "The repository, authenticated API, and live console exchange only the existing five identifier fields for ordinary Nullify execution; broadAuthorization, ranks, descriptors, target metadata, defenses, resistance, modifiers, rolls, outcomes, and action overrides are never accepted from the client."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-BROAD-COMPATIBILITY",
+        "statement": "Existing exact-descriptor ordinary Nullify, Precise and Simultaneous Nullify, other encounter actions, adapters, action consumption, session state, and permanent character documents remain compatible; Broad is not enabled for Simultaneous or any other unsupported variant by this slice."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-NULLIFY-BROAD-APPLICATION",
+        "statement": "Application tests prove Broad option derivation only with scene authorization, exact compatibility preservation, incompatible target acceptance with a server-derived authorization, missing authorization rejection before rolling, multiple-descriptor restriction, Innate rejection, action consumption, outcomes, and character-sheet immutability.",
+        "requirements": [
+          "REQ-CHARACTER-NULLIFY-BROAD-OPTIONS",
+          "REQ-CHARACTER-NULLIFY-BROAD-CANONICAL",
+          "REQ-CHARACTER-NULLIFY-BROAD-AUTHORITY",
+          "REQ-CHARACTER-NULLIFY-BROAD-EXECUTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-NULLIFY-BROAD-BOUNDARY",
+        "statement": "Integration and route tests prove authenticated actor/target membership, the unchanged five-field allowlist, server-side loading of both character sheets and encounter adminId, server construction of Broad authorization, no client authorization field, and transactional persistence of only the encounter/session projection.",
+        "requirements": [
+          "REQ-CHARACTER-NULLIFY-BROAD-AUTHORITY",
+          "REQ-CHARACTER-NULLIFY-BROAD-BOUNDARY",
+          "REQ-CHARACTER-NULLIFY-BROAD-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-NULLIFY-BROAD-UI",
+        "statement": "UI tests prove that exact and Broad-compatible effects are selectable, Broad is visibly identified when the selected power requires it, the existing loading/error/retry/execution states remain intact, and execution sends only powerId, effectId, targetId, targetPowerId, and targetEffectId.",
+        "requirements": [
+          "REQ-CHARACTER-NULLIFY-BROAD-OPTIONS",
+          "REQ-CHARACTER-NULLIFY-BROAD-BOUNDARY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-NULLIFY-BROAD-EXACT",
+        "statement": "Exact descriptor compatibility retains the existing ordinary Nullify behavior and does not depend on Broad authorization."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-BROAD-SERVER-SCOPE",
+        "statement": "Every Broad authorization contains one declared power descriptor and exactly the selected target effect id derived from the linked server-loaded target sheet."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-BROAD-ACTION",
+        "statement": "Every accepted ordinary Nullify use consumes exactly one Standard action, including a miss; authorization and selection failures consume none."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-BROAD-IMMUTABILITY",
+        "statement": "Encounter actions may update only the encounter/session projection; actor and target character documents remain unchanged."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-BROAD-ISOLATION",
+        "statement": "Broad compatibility is exposed only through the ordinary single-target character-backed Nullify flow; Simultaneous and all other unsupported modifiers remain rejected."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-BROAD-CLIENT-AUTH",
+        "statement": "A browser request must not choose, widen, forge, or replace Broad authorization, its descriptor, its effect scope, or the encounter GM identity."
+      },
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-BROAD-HIERARCHY",
+        "statement": "The implementation must not infer that a narrow descriptor belongs to a broad descriptor, or accept an incompatible target solely because both are narratively related."
+      },
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-BROAD-UNSCOPED",
+        "statement": "Broad must not authorize empty descriptors, Innate effects, effects absent from the linked target sheet, arbitrary effect ids, or target metadata supplied by the client."
+      },
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-BROAD-SCOPE",
+        "statement": "Simultaneous/Broad composition, Area/geometric targeting, Selective, Randomize, Side Effect, Concentration, Sustained, Homing, Secondary Effect, Multiattack, retry, maintenance, replay, combos, and permanent character mutation are not introduced."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-NULLIFY-BROAD-SESSION",
+        "statement": "An active encounter with persisted session state, a current linked character-backed actor, a distinct linked character-backed target, and a non-empty server-persisted adminId."
+      },
+      {
+        "id": "IN-CHARACTER-NULLIFY-BROAD-EXECUTION",
+        "statement": "Execution receives only the existing powerId, effectId, targetId, targetPowerId, and targetEffectId identifiers; Broad authorization is created inside the trusted repository or authenticated route from server-loaded data."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-NULLIFY-BROAD-OPTIONS",
+        "statement": "Options identify exact and Broad-compatible target effects with stable power/effect identities and server-derived display metadata, excluding Innate effects and unsupported combinations."
+      },
+      {
+        "id": "OUT-CHARACTER-NULLIFY-BROAD-SUMMARY",
+        "statement": "The result reports the existing ordinary Nullify summary and canonical attack/opposition outcome for the selected target effect without returning a client-supplied authorization or mutating the permanent character sheets."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-NULLIFY-BROAD-VALIDATION",
+        "statement": "Malformed, unauthenticated, non-member, self-targeted, unlinked, missing, stale, unsupported, forged, Innate, descriptor-empty, or incompatible input fails with a controlled error before a d20 roll, action consumption, or persistence."
+      },
+      {
+        "id": "FAIL-CHARACTER-NULLIFY-BROAD-AUTHORIZATION",
+        "statement": "An incompatible target fails before rolling when the encounter adminId is unavailable, the power lacks amplo, the declared Broad descriptor is ambiguous for this slice, the server cannot derive the selected effect, or the derived effect id is outside the authorization."
+      },
+      {
+        "id": "FAIL-CHARACTER-NULLIFY-BROAD-EXACT",
+        "statement": "An exact descriptor match remains executable without Broad authorization, while an authorization object supplied by a client is rejected as an unknown field."
+      },
+      {
+        "id": "FAIL-CHARACTER-NULLIFY-BROAD-INNATE",
+        "statement": "Broad never bypasses the canonical prohibition on targeting an Innate effect."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "e47c1a64ffa7f295dfa447eadcd4596001ecdfd3",
+    "base_tree": "92478d1beada274c2890ac6955c5e1dc84fe48cd",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "afa0e621e4c96ac60e2207bad6229db5829c3671b085e7a16d115b33bdabd280"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/encounter-session-state/application/execute-character-nullify.test.ts src/modules/encounter-session-state/application/character-nullify-integration.node.test.ts 'src/app/api/encounters/[encounterId]/nullify/route.test.ts' src/components/pages/encounter/encounter-nullify-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-nullify.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('broadCompatiblePowerIds') \u0026\u0026 s.includes('createCharacterNullifyBroadAuthorization')) process.exit(0); console.error('CHARACTER_NULLIFY_BROAD_BRIDGE_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_NULLIFY_BROAD_BRIDGE_MISSING"
+    ]
+  }
+}
