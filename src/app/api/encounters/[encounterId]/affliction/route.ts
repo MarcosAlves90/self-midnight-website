@@ -5,9 +5,11 @@ import type { EncounterState } from "@/modules/encounter-state";
 import {
   executeCharacterAfflictionAttack,
   executeCharacterAfflictionMultiattack,
+  executeCharacterAfflictionSecondary,
   executeCharacterAfflictionSplit,
   listCharacterAfflictionAttackOptions,
   listCharacterAfflictionMultiattackOptions,
+  listCharacterAfflictionSecondaryOptions,
   listCharacterAfflictionSplitOptions,
 } from "@/modules/encounter-session-state";
 import type { SessionState } from "@/modules/session-state";
@@ -16,6 +18,7 @@ import type {
   EncounterDocument,
   ExecuteEncounterAfflictionInput,
   ExecuteEncounterAfflictionMultiattackInput,
+  ExecuteEncounterAfflictionSecondaryInput,
   ExecuteEncounterAfflictionSplitInput,
 } from "@/services/repository/encounter-repo";
 
@@ -139,6 +142,35 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
       targetRanks: input.targetRanks,
     };
     return splitInput;
+  }
+  if (input.mode === "secondary") {
+    const allowedFields = new Set(["mode", "powerId", "effectId", "targetId"]);
+    if (Object.keys(input).some((field) => !allowedFields.has(field))) {
+      throw new Error(
+        "A Aflição com Efeito Secundário contém campos não permitidos",
+      );
+    }
+    if (Object.keys(input).length !== allowedFields.size) {
+      throw new Error(
+        "A Aflição com Efeito Secundário exige modo, poder, efeito e alvo",
+      );
+    }
+    const secondaryInput: ExecuteEncounterAfflictionSecondaryInput = {
+      mode: "secondary",
+      powerId: requiredText(
+        input.powerId,
+        "O poder da Aflição com Efeito Secundário é obrigatório",
+      ),
+      effectId: requiredText(
+        input.effectId,
+        "O efeito da Aflição com Efeito Secundário é obrigatório",
+      ),
+      targetId: requiredText(
+        input.targetId,
+        "O alvo da Aflição com Efeito Secundário é obrigatório",
+      ),
+    };
+    return secondaryInput;
   }
   if (input.mode === "multiattack") {
     const allowedFields = new Set(["mode", "powerId", "effectId", "targetIds"]);
@@ -317,6 +349,7 @@ export async function GET(
     const options: EncounterAfflictionAttackOptions = {
       actorId: user.uid,
       attacks: listCharacterAfflictionAttackOptions(character),
+      secondaries: listCharacterAfflictionSecondaryOptions(character),
       multiattacks: listCharacterAfflictionMultiattackOptions(character),
       splits: listCharacterAfflictionSplitOptions(character),
       targets: getTargetOptions(current, user.uid),
@@ -479,9 +512,25 @@ export async function POST(
       let result:
         | ReturnType<typeof executeCharacterAfflictionAttack>
         | ReturnType<typeof executeCharacterAfflictionMultiattack>
+        | ReturnType<typeof executeCharacterAfflictionSecondary>
         | ReturnType<typeof executeCharacterAfflictionSplit>;
       try {
-        if (input.mode === "split") {
+        if (input.mode === "secondary") {
+          result = executeCharacterAfflictionSecondary(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              targetId: targetIds[0],
+              powerId: input.powerId,
+              effectId: input.effectId,
+              conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:secondary-affliction:${user.uid}:${targetIds[0]}`,
+              actorCharacter,
+              targetCharacter: targetCharacters[0],
+            },
+            fixedRoller(checkRolls),
+          );
+        } else if (input.mode === "split") {
           result = executeCharacterAfflictionSplit(
             current.state,
             current.session,

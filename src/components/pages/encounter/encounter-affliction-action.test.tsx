@@ -31,4 +31,12 @@ describe("EncounterAfflictionAction", () => {
     expect(source).toContain("Usar Aflição Dividida");
     expect(source).not.toContain("Math.random");
   });
+
+  it("renders Secondary Effect as a server-resolved Affliction mode", () => {
+    expect(source).toContain("options.secondaries");
+    expect(source).toContain('mode: "secondary"');
+    expect(source).toContain("secondaryEffect.dueTurnKey");
+    expect(source).toContain("Usar Aflição com Efeito Secundário");
+    expect(source).not.toContain("Math.random");
+  });
 });

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterAfflictionMultiattackSummary,
+  EncounterAfflictionSecondarySummary,
   EncounterAfflictionSplitSummary,
 } from "@/modules/encounter-session-state";
 import type {
@@ -25,6 +26,7 @@ export interface EncounterAfflictionActionProps {
   ) => Promise<
     | EncounterAfflictionAttackSummary
     | EncounterAfflictionMultiattackSummary
+    | EncounterAfflictionSecondarySummary
     | EncounterAfflictionSplitSummary
   >;
 }
@@ -32,6 +34,7 @@ export interface EncounterAfflictionActionProps {
 type EncounterAfflictionSummary =
   | EncounterAfflictionAttackSummary
   | EncounterAfflictionMultiattackSummary
+  | EncounterAfflictionSecondarySummary
   | EncounterAfflictionSplitSummary;
 
 function isMultiattackSummary(
@@ -44,6 +47,12 @@ function isSplitSummary(
   summary: EncounterAfflictionSummary,
 ): summary is EncounterAfflictionSplitSummary {
   return "mode" in summary && summary.mode === "split";
+}
+
+function isSecondarySummary(
+  summary: EncounterAfflictionSummary,
+): summary is EncounterAfflictionSecondarySummary {
+  return "mode" in summary && summary.mode === "secondary";
 }
 
 function splitRankForTarget(
@@ -143,6 +152,9 @@ export function EncounterAfflictionAction({
           ...next.splits.map(
             (attack) => `split:${attack.powerId}:${attack.effectId}`,
           ),
+          ...next.secondaries.map(
+            (attack) => `secondary:${attack.powerId}:${attack.effectId}`,
+          ),
         ];
         if (current && availableKeys.includes(current)) {
           return current;
@@ -203,6 +215,10 @@ export function EncounterAfflictionAction({
     (attack) =>
       `split:${attack.powerId}:${attack.effectId}` === selectedAttackKey,
   );
+  const selectedSecondary = options?.secondaries.find(
+    (attack) =>
+      `secondary:${attack.powerId}:${attack.effectId}` === selectedAttackKey,
+  );
   const selectedSplitRanks = selectedSplit
     ? selectedTargetIds.map(
         (_, index) =>
@@ -220,6 +236,7 @@ export function EncounterAfflictionAction({
     canAfflict &&
     loadState === "ready" &&
     ((selectedAttack !== undefined && selectedTargetId !== "") ||
+      (selectedSecondary !== undefined && selectedTargetId !== "") ||
       (selectedMultiattack !== undefined && selectedTargetIds.length >= 2) ||
       (selectedSplit !== undefined && selectedSplitRanksValid)) &&
     !isExecuting;
@@ -227,12 +244,22 @@ export function EncounterAfflictionAction({
   const execute = async () => {
     if (
       !canSubmit ||
-      (!selectedAttack && !selectedMultiattack && !selectedSplit)
+      (!selectedAttack &&
+        !selectedSecondary &&
+        !selectedMultiattack &&
+        !selectedSplit)
     )
       return;
     setActionError(null);
     try {
-      const summary = selectedMultiattack
+      const summary = selectedSecondary
+        ? await onExecute({
+            mode: "secondary",
+            powerId: selectedSecondary.powerId,
+            effectId: selectedSecondary.effectId,
+            targetId: selectedTargetId,
+          })
+        : selectedMultiattack
         ? await onExecute({
             mode: "multiattack",
             powerId: selectedMultiattack.powerId,
@@ -333,6 +360,7 @@ export function EncounterAfflictionAction({
           loadState === "ready" &&
           options &&
           options.attacks.length === 0 &&
+          options.secondaries.length === 0 &&
           options.multiattacks.length === 0 &&
           options.splits.length === 0 && (
             <p className="text-sm text-muted-foreground">
@@ -344,6 +372,7 @@ export function EncounterAfflictionAction({
           loadState === "ready" &&
           options &&
           (options.attacks.length > 0 ||
+            options.secondaries.length > 0 ||
             options.multiattacks.length > 0 ||
             options.splits.length > 0) &&
           options.targets.length === 0 && (
@@ -356,6 +385,7 @@ export function EncounterAfflictionAction({
           loadState === "ready" &&
           options &&
           (options.attacks.length > 0 ||
+            options.secondaries.length > 0 ||
             options.multiattacks.length > 0 ||
             options.splits.length > 0) &&
           options.targets.length > 0 && (
@@ -404,6 +434,16 @@ export function EncounterAfflictionAction({
                         value={`single:${attack.powerId}:${attack.effectId}`}
                       >
                         {attack.label} · rank {attack.rank} ·{" "}
+                        {attackRangeLabel(attack.range)} ·{" "}
+                        {resistanceLabel(attack.resistance)}
+                      </option>
+                    ))}
+                    {options.secondaries.map((attack) => (
+                      <option
+                        key={`secondary:${attack.powerId}:${attack.effectId}`}
+                        value={`secondary:${attack.powerId}:${attack.effectId}`}
+                      >
+                        {attack.label} · rank {attack.rank} · Efeito Secundário ·{" "}
                         {attackRangeLabel(attack.range)} ·{" "}
                         {resistanceLabel(attack.resistance)}
                       </option>
@@ -567,6 +607,8 @@ export function EncounterAfflictionAction({
               <Button type="button" disabled={!canSubmit} onClick={execute}>
                 {isExecuting
                   ? "Resolvendo Aflição…"
+                  : selectedSecondary
+                    ? "Usar Aflição com Efeito Secundário"
                   : selectedMultiattack
                     ? "Usar Aflição Multiataque"
                     : selectedSplit
@@ -574,12 +616,13 @@ export function EncounterAfflictionAction({
                       : "Usar Aflição"}
               </Button>
               <p className="text-xs text-muted-foreground">
-                Esta fatia cobre Aflição standard, corpo a corpo ou à distância.
+                Esta fatia cobre Aflição standard, corpo a corpo ou à distância,
+                incluindo Efeito Secundário quando o poder atende ao contrato.
                 Condições de primeiro e segundo grau tentam recuperação
                 automaticamente ao fim do turno do alvo. Variantes com Área,
-                Homing, Secondary Effect, Progressiva ou Concentração permanecem
-                indisponíveis nesta fatia; Multiataque e Dividido usam seleção
-                explícita de múltiplos alvos.
+                Homing, Progressiva ou Concentração permanecem indisponíveis
+                nesta fatia; Multiataque e Dividido usam seleção explícita de
+                múltiplos alvos.
               </p>
             </div>
           )}
@@ -596,7 +639,35 @@ export function EncounterAfflictionAction({
             className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
           >
             <p className="font-medium">{outcomeLabel(lastSummary)}</p>
-            {isMultiattackSummary(lastSummary) ||
+            {isSecondarySummary(lastSummary) ? (
+              <>
+                <p className="text-muted-foreground">
+                  Ataque {lastSummary.attackTotal} contra defesa{" "}
+                  {lastSummary.defenseClass}
+                  {lastSummary.criticalHit ? " · crítico" : ""}.
+                </p>
+                {lastSummary.resistance && (
+                  <p className="text-muted-foreground">
+                    {resistanceLabel(lastSummary.resistance.save)}{" "}
+                    {lastSummary.resistance.total} contra CD{" "}
+                    {lastSummary.resistance.difficultyClass}.
+                  </p>
+                )}
+                <p className="text-muted-foreground">
+                  {lastSummary.appliedStage === null
+                    ? "Nenhum grau de Aflição foi aplicado."
+                    : `Grau aplicado: ${lastSummary.appliedStage}.`}{" "}
+                  {lastSummary.target.conditions.length > 0
+                    ? `Condições persistidas: ${lastSummary.target.conditions.join(", ")}.`
+                    : "Sem condições persistidas."}
+                </p>
+                <p className="text-muted-foreground">
+                  {lastSummary.secondaryEffect
+                    ? `Efeito Secundário agendado para ${lastSummary.secondaryEffect.dueTurnKey}.`
+                    : "Nenhum Efeito Secundário agendado."}
+                </p>
+              </>
+            ) : isMultiattackSummary(lastSummary) ||
             isSplitSummary(lastSummary) ? (
               <div className="space-y-2">
                 {lastSummary.attacks.map((attack) => (

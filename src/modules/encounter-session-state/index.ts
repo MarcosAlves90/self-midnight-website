@@ -166,6 +166,16 @@ export type {
   ExecuteCharacterAfflictionAttackResult,
 } from "./application/execute-character-affliction-attack";
 export {
+  executeCharacterAfflictionSecondary,
+  listCharacterAfflictionSecondaryOptions,
+} from "./application/execute-character-affliction-secondary";
+export type {
+  EncounterAfflictionSecondaryOption,
+  EncounterAfflictionSecondarySummary,
+  ExecuteCharacterAfflictionSecondaryRequest,
+  ExecuteCharacterAfflictionSecondaryResult,
+} from "./application/execute-character-affliction-secondary";
+export {
   executeCharacterAfflictionMultiattack,
   listCharacterAfflictionMultiattackOptions,
 } from "./application/execute-character-affliction-multiattack";

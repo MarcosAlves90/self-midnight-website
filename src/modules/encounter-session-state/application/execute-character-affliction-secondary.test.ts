@@ -171,7 +171,7 @@ describe("character Secondary Affliction encounter integration", () => {
     const target = character("target");
     const actorBefore = structuredClone(actor);
     const targetBefore = structuredClone(target);
-    const roll = vi.fn().mockReturnValueOnce(19).mockReturnValueOnce(1);
+    const roll = vi.fn().mockReturnValueOnce(19).mockReturnValueOnce(10);
 
     const result = executeCharacterAfflictionSecondary(
       startedEncounter(),
@@ -202,9 +202,9 @@ describe("character Secondary Affliction encounter integration", () => {
       startedEncounter(),
       session(),
       request(),
-      vi.fn().mockReturnValueOnce(19).mockReturnValueOnce(1),
+      vi.fn().mockReturnValueOnce(19).mockReturnValueOnce(10),
     );
-    const secondaryRoll = vi.fn().mockReturnValue(1);
+    const secondaryRoll = vi.fn().mockReturnValue(5);
 
     const firstAdvance = advanceEncounterTurn(
       initial.encounter,

@@ -34,4 +34,18 @@ describe("character Multiattack Affliction route", () => {
     expect(source).not.toMatch(/attackBonus\s*:/);
     expect(source).not.toMatch(/difficultyClass\s*:/);
   });
+
+  it("exposes the authenticated Secondary Effect bridge without client mechanics", () => {
+    expect(source).toContain(
+      'new Set(["mode", "powerId", "effectId", "targetId"])',
+    );
+    expect(source).toContain('input.mode === "secondary"');
+    expect(source).toContain('mode: "secondary"');
+    expect(source).toContain("listCharacterAfflictionSecondaryOptions");
+    expect(source).toContain("executeCharacterAfflictionSecondary(");
+    expect(source).toContain("secondary-affliction");
+    expect(source).toContain("fixedRoller(checkRolls)");
+    expect(source).not.toMatch(/attackBonus\s*:/);
+    expect(source).not.toMatch(/difficultyClass\s*:/);
+  });
 });

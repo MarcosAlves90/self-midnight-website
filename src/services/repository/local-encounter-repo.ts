@@ -20,6 +20,7 @@ import {
   executeCharacterCureRestorativePersistent,
   executeCharacterCureStabilize,
   executeCharacterAfflictionAttack,
+  executeCharacterAfflictionSecondary,
   executeCharacterAfflictionMultiattack,
   executeCharacterAfflictionSplit,
   executeCharacterDamageAttack,
@@ -34,6 +35,7 @@ import {
   executeCharacterWeakenMultiattack,
   executeCharacterWeakenSplit,
   listCharacterAfflictionAttackOptions,
+  listCharacterAfflictionSecondaryOptions,
   listCharacterAfflictionMultiattackOptions,
   listCharacterAfflictionSplitOptions,
   listCharacterCureOptions,
@@ -1124,6 +1126,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     return {
       actorId,
       attacks: listCharacterAfflictionAttackOptions(actorCharacter),
+      secondaries: listCharacterAfflictionSecondaryOptions(actorCharacter),
       multiattacks: listCharacterAfflictionMultiattackOptions(actorCharacter),
       splits: listCharacterAfflictionSplitOptions(actorCharacter),
       targets: this.listCombatTargets(current, actorId),
@@ -1137,6 +1140,42 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
+
+    if ("mode" in input && input.mode === "secondary") {
+      const targetId = input.targetId.trim();
+      if (!targetId || targetId === actorId) {
+        throw new Error("o alvo da Aflição com Efeito Secundário é inválido");
+      }
+      const [actorCharacter, targetCharacter] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, targetId),
+      ]);
+      const result = executeCharacterAfflictionSecondary(
+        current.state,
+        session,
+        {
+          actorId,
+          targetId,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:secondary-affliction:${actorId}:${targetId}`,
+          actorCharacter,
+          targetCharacter,
+        },
+      );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
 
     if ("mode" in input && input.mode === "split") {
       const targetIds = input.targetIds.map((targetId) => targetId.trim());
