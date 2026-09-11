@@ -45,3 +45,22 @@ describe("character Split Damage route", () => {
     expect(source).not.toMatch(/toughness\s*:/i);
   });
 });
+
+describe("character Secondary Damage route", () => {
+  it("allowlists Secondary mode and a single target", () => {
+    expect(source).toContain(
+      'new Set(["powerId", "effectId", "targetId", "mode"])',
+    );
+    expect(source).toContain('mode: "secondary"');
+    expect(source).toContain("executeCharacterDamageSecondary(");
+    expect(source).toContain("listCharacterDamageSecondaryOptions(");
+    expect(source).toContain("fixedRoller(checkRolls)");
+  });
+
+  it("persists the queued occurrence from the character-backed server flow", () => {
+    expect(source).toContain("targetCharacterReferences");
+    expect(source).toContain("transaction.update(encounterReference");
+    expect(source).not.toMatch(/attackBonus\s*:/);
+    expect(source).not.toMatch(/toughness\s*:/i);
+  });
+});

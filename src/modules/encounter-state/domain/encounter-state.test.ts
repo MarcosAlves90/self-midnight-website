@@ -451,7 +451,6 @@ describe("encounter state", () => {
     });
 
     expect(replaced.state.secondaryEffectSchedule?.pending).toEqual([
-      secondarySchedule,
       replacement,
     ]);
   });

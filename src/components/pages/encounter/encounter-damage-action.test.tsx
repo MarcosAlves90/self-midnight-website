@@ -30,4 +30,13 @@ describe("EncounterDamageAction", () => {
     expect(source).toContain("Usar Dano Dividido");
     expect(source).not.toContain("Math.random");
   });
+
+  it("exposes Secondary Damage scheduling and canonical non-stacking feedback", () => {
+    expect(source).toContain("Dano com Efeito Secundário");
+    expect(source).toContain('mode: "secondary"');
+    expect(source).toContain("secondaryEffect.dueTurnKey");
+    expect(source).toContain("Efeitos Secundários do mesmo poder não");
+    expect(source).toContain("se acumulam");
+    expect(source).toContain("encounter-damage-secondary");
+  });
 });

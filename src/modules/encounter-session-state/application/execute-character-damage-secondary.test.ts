@@ -1,4 +1,5 @@
 import type { CharacterDocument } from "@/lib/types/character";
+import { describe, expect, it, vi } from "vitest";
 import {
   applyEncounterEvent,
   createEncounterState,
@@ -195,7 +196,10 @@ describe("character Secondary Damage encounter integration", () => {
       },
       vi.fn().mockReturnValueOnce(19).mockReturnValueOnce(1),
     );
-    const beforeDue = initial.session.participants.target?.damage ?? 0;
+    const beforeDue =
+      initial.session.participants.target?.temporaryModifiers.filter(
+        (modifier) => modifier.source === "damage-resistance",
+      ).length ?? 0;
     const secondaryRoll = vi.fn().mockReturnValue(1);
 
     const firstAdvance = advanceEncounterTurn(
@@ -214,8 +218,12 @@ describe("character Secondary Damage encounter integration", () => {
 
     expect(due.secondaryDamageResistances).toHaveLength(1);
     expect(due.secondaryEffectSchedule.pending).toEqual([]);
-    expect(due.session.participants.target?.damage).toBeGreaterThan(beforeDue);
-    expect(due.encounter.actionsByParticipant.actor.standard).toBe(0);
+    const afterDue =
+      due.session.participants.target?.temporaryModifiers.filter(
+        (modifier) => modifier.source === "damage-resistance",
+      ).length ?? 0;
+    expect(afterDue).toBeGreaterThan(beforeDue);
+    expect(due.encounter.actionsByParticipant.actor.standard).toBe(1);
     expect(secondaryRoll).toHaveBeenCalledTimes(1);
   });
 });
