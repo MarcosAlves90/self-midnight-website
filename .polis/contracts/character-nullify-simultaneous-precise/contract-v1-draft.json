@@ -1,0 +1,247 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-nullify-simultaneous-precise/",
+      "src/modules/encounter-session-state/application/execute-character-nullify-simultaneous.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-simultaneous.test.ts",
+      "src/modules/encounter-session-state/application/character-nullify-simultaneous-integration.node.test.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/nullify-simultaneous/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify-simultaneous/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-simultaneous-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-simultaneous-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-nullify-simultaneous-precise/",
+      "src/modules/encounter-session-state/application/execute-character-nullify-simultaneous.test.ts",
+      "src/modules/encounter-session-state/application/character-nullify-simultaneous-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-simultaneous/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-simultaneous-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Expose the canonical Precise modifier for character-backed Simultaneous Nullify without accepting client-controlled mechanics, allowing only a server-derived subset of compatible target effects.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-OPTIONS",
+        "statement": "The encounter boundary marks each supported Simultaneous Nullify attack as Precise only when the linked actor power has the precise-nulificar modifier and exposes every compatible non-Innate target effect with a stable server-derived targetEffectId."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-SELECTION",
+        "statement": "When Precise is present, execution accepts a non-empty unique list of targetEffectIds and resolves only the selected members of the complete server-derived compatible set; when Precise is absent, the existing complete-set behavior remains mandatory."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-CANONICAL",
+        "statement": "The implementation applies the Manual Deluxe Nullify Precise rule: when Nullify can affect multiple effects, the user chooses which effects are nullified, for a flat +1 power point; one Simultaneous attack and one independent opposition remain canonical for each selected effect."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-AUTHORITY",
+        "statement": "The server derives modifier membership, descriptors, targetEffectIds, target effect ranks, target defenses, resistance, attack modifiers, rolls, outcomes, action availability, participant ownership, and persistence from linked character and session state."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-BOUNDARY",
+        "statement": "The repository, authenticated API, and live console may exchange only powerId, effectId, targetId, and optional targetEffectIds for execution; they must not accept target effect objects, ranks, descriptors, defenses, resistance values, roll values, outcomes, or action overrides."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-COMPATIBILITY",
+        "statement": "Existing non-Precise Simultaneous Nullify, ordinary Nullify, other encounter actions, adapters, turn consumption, session state, and permanent character documents remain compatible and unchanged outside the selected extension."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-APPLICATION",
+        "statement": "Application tests prove Precise option marking, stable targetEffectId derivation, non-empty subset selection, complete available-effect validation, duplicate and forged ID rejection before rolling, non-Precise rejection of a client-provided selection, one attack, independent selected oppositions, action consumption, and miss behavior.",
+        "requirements": [
+          "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-OPTIONS",
+          "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-SELECTION",
+          "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-CANONICAL"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-BOUNDARY",
+        "statement": "Integration and route tests prove the optional identifier-only targetEffectIds field is carried through repository adapters and strict authenticated parsing without exposing a client-controlled mechanics payload.",
+        "requirements": [
+          "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-AUTHORITY",
+          "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-BOUNDARY",
+          "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-UI",
+        "statement": "UI tests prove that Precise renders selectable target effects, defaults to the complete derived set, requires at least one selected effect, sends only targetEffectIds, and preserves loading, error, retry, execution lock, miss, and per-effect result states.",
+        "requirements": [
+          "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-SELECTION",
+          "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-BOUNDARY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-AVAILABLE",
+        "statement": "The available effect set is derived from the selected actor power, target character, descriptor compatibility, and Innate exclusion on the server; every targetEffectId is stable, unique, and resolved at most once."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-AUTHORIZED-SUBSET",
+        "statement": "Precise may reduce the server-derived set but cannot add an effect, select an unknown identity, submit duplicates, or submit an empty set."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-NONPRECISE",
+        "statement": "A Simultaneous Nullify power without Precise resolves the complete compatible non-Innate set and rejects any client-provided targetEffectIds field."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-ACTION",
+        "statement": "Every accepted use consumes exactly one Standard action, including a miss; selection or authorization failures consume none."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-PERSISTENCE",
+        "statement": "Only the resulting encounter/session projection is persisted; actor and target character documents and persistent Nullify suppression state remain unchanged."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-FORGED-DATA",
+        "statement": "Client input cannot set or replace targetEffect metadata, ranks, descriptors, defenses, resistance, modifiers, difficulty, rolls, outcomes, action availability, or the server-derived available set."
+      },
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-PARTIAL-WITHOUT-PRECISE",
+        "statement": "A non-Precise Simultaneous Nullify request cannot provide a targetEffectIds list to bypass the complete compatible effect set."
+      },
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-INVALID-SELECTION",
+        "statement": "Missing, empty, duplicate, unknown, stale, or cross-target targetEffectIds cannot reach the canonical resolver or persist a partial action."
+      },
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-SCOPE",
+        "statement": "Area/geometric targeting, Broad, Selective, Randomize, Side Effect, Concentration, Sustained, Homing, Secondary Effect, Multiattack, retry, maintenance, replay, combos, and traits or effects outside the linked character catalogue are not introduced by this slice."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-SESSION",
+        "statement": "An active encounter with persisted session state, an active participant, linked actor and target character documents, and session membership for both participants."
+      },
+      {
+        "id": "IN-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-EXECUTION",
+        "statement": "Execution receives powerId, effectId, targetId, and optional targetEffectIds; targetEffectIds is required and non-empty only for a Precise power and contains stable server-issued target-effect identities."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-OPTIONS",
+        "statement": "Options identify whether each supported Simultaneous Nullify attack is Precise and expose server-derived compatible target effects with stable targetEffectIds and display metadata."
+      },
+      {
+        "id": "OUT-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-SUMMARY",
+        "statement": "The result reports one attack and only the selected target effects after a hit, including each effect identity, resistance, opposition, and canonical outcome; a miss reports no target oppositions."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-VALIDATION",
+        "statement": "Malformed, unauthorized, missing, self-targeted, unlinked, non-member, forged, duplicate, stale, cross-target, incompatible, empty, or unsupported input fails with a controlled domain or HTTP error before a d20 roll or state persistence."
+      },
+      {
+        "id": "FAIL-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-NO-EFFECT",
+        "statement": "A target with no server-derived compatible non-Innate effect is not executable; Precise cannot turn an empty set into an accepted action."
+      },
+      {
+        "id": "FAIL-CHARACTER-NULLIFY-SIMULTANEOUS-PRECISE-MISS",
+        "statement": "An accepted attack miss consumes the Standard action, returns the canonical miss, performs no selected target opposition, and claims no nullification."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-nullify-simultaneous.test.ts",
+      "src/modules/encounter-session-state/application/character-nullify-simultaneous-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-simultaneous/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-simultaneous-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-nullify-simultaneous.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('targetEffectIds') && s.includes('availableEffectIds') && s.includes('preciso-nulificar')) process.exit(0); console.error('CHARACTER_NULLIFY_SIMULTANEOUS_PRECISE_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_NULLIFY_SIMULTANEOUS_PRECISE_MISSING"
+    ]
+  }
+}
