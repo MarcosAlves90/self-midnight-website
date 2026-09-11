@@ -76,7 +76,7 @@ function weakenRequest(
 }
 
 describe("secondary effect schedule", () => {
-  it("derives an occurrence and keeps consecutive rounds for the same source", () => {
+  it("derives an occurrence and replaces a pending occurrence for the same source", () => {
     const first = createSecondaryEffectSchedule("damage", damageRequest());
     const replacement = createSecondaryEffectSchedule(
       "damage",
@@ -102,11 +102,11 @@ describe("secondary effect schedule", () => {
       replacement,
       otherTarget,
     ]);
-    expect(queued.pending).toHaveLength(3);
-    expect(queued.pending).toEqual([first, replacement, otherTarget]);
+    expect(queued.pending).toHaveLength(2);
+    expect(queued.pending).toEqual([replacement, otherTarget]);
   });
 
-  it("consumes the earlier occurrence and leaves the postponed occurrence pending", () => {
+  it("consumes only the postponed occurrence after a repeated hit", () => {
     const first = createSecondaryEffectSchedule(
       "damage",
       damageRequest({ initialTurnKey: "1:alice" }),
@@ -121,7 +121,7 @@ describe("secondary effect schedule", () => {
     ]);
 
     const roundTwo = consumeSecondaryEffectSchedules(queued, "2:alice");
-    expect(roundTwo.due).toEqual([first]);
+    expect(roundTwo.due).toEqual([]);
     expect(roundTwo.state.pending).toEqual([postponed]);
 
     const roundThree = consumeSecondaryEffectSchedules(
