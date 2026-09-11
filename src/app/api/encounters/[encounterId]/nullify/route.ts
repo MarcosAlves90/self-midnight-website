@@ -4,6 +4,7 @@ import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { EncounterState } from "@/modules/encounter-state";
 import {
+  createCharacterNullifyBroadAuthorization,
   executeCharacterNullify,
   listCharacterNullifyOptions,
 } from "@/modules/encounter-session-state";
@@ -260,7 +261,9 @@ export async function GET(
         };
       }),
     );
-    const derived = listCharacterNullifyOptions(actorCharacter, targets);
+    const derived = listCharacterNullifyOptions(actorCharacter, targets, {
+      allowBroad: current.adminId.trim() !== "",
+    });
     const options: EncounterNullifyAttackOptions = {
       actorId: user.uid,
       attacks: derived.attacks,
@@ -375,6 +378,21 @@ export async function POST(
         );
       }
 
+      const actorPower = actorCharacter.powers.find(
+        (power) => power.id === input.powerId,
+      );
+      const broadAuthorization =
+        actorPower === undefined
+          ? undefined
+          : createCharacterNullifyBroadAuthorization(
+              current.adminId,
+              actorPower,
+              input.effectId,
+              targetCharacter,
+              input.targetPowerId,
+              input.targetEffectId,
+            );
+
       let result;
       try {
         result = executeCharacterNullify(
@@ -389,6 +407,7 @@ export async function POST(
             targetEffectId: input.targetEffectId,
             actorCharacter,
             targetCharacter,
+            ...(broadAuthorization === undefined ? {} : { broadAuthorization }),
           },
           fixedRoller(checkRolls),
         );

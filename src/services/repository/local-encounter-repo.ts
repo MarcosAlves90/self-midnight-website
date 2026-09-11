@@ -27,6 +27,7 @@ import {
   executeCharacterDamageMultiattack,
   executeCharacterDamageSecondary,
   executeCharacterDamageSplit,
+  createCharacterNullifyBroadAuthorization,
   executeCharacterNullify,
   executeCharacterNullifySimultaneous,
   executeCharacterTeamAfflictionAttack,
@@ -1071,7 +1072,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         ),
       })),
     );
-    const options = listCharacterNullifyOptions(actorCharacter, targets);
+    const options = listCharacterNullifyOptions(actorCharacter, targets, {
+      allowBroad: current.adminId.trim() !== "",
+    });
 
     return {
       actorId,
@@ -1096,6 +1099,20 @@ export class LocalEncounterRepository implements EncounterRepository {
       this.loadEncounterCharacter(current, actorId),
       this.loadEncounterCharacter(current, targetId),
     ]);
+    const actorPower = actorCharacter.powers.find(
+      (power) => power.id === input.powerId,
+    );
+    const broadAuthorization =
+      actorPower === undefined
+        ? undefined
+        : createCharacterNullifyBroadAuthorization(
+            current.adminId,
+            actorPower,
+            input.effectId,
+            targetCharacter,
+            input.targetPowerId,
+            input.targetEffectId,
+          );
     const result = executeCharacterNullify(current.state, session, {
       actorId,
       targetId,
@@ -1105,6 +1122,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       targetEffectId: input.targetEffectId,
       actorCharacter,
       targetCharacter,
+      ...(broadAuthorization === undefined ? {} : { broadAuthorization }),
     });
 
     const updated: EncounterDocument = {

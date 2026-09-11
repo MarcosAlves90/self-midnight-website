@@ -12,6 +12,11 @@ describe("character Nullify route", () => {
     );
     expect(source).toContain("db.runTransaction");
     expect(source).toContain("transaction.update(encounterReference");
+    expect(source).toContain("createCharacterNullifyBroadAuthorization(");
+    expect(source).toContain('allowBroad: current.adminId.trim() !== ""');
+    expect(source).not.toContain(
+      'new Set(["powerId", "effectId", "targetId", "targetPowerId", "targetEffectId", "broadAuthorization"])',
+    );
   });
 
   it("resolves linked sheets before invoking the canonical Nullify boundary", () => {

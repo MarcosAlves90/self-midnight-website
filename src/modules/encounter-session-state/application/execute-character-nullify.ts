@@ -10,6 +10,7 @@ import {
 } from "@/modules/powers";
 import {
   executePowerNullify,
+  type PowerNullifyBroadAuthorization,
   type PowerNullifyOutcome,
   type PowerNullifyResistance,
   type PowerNullifyUseResult,
@@ -20,10 +21,10 @@ import type { SessionState } from "@/modules/session-state";
 const ACCURATE_MODIFIER_ID = "acurado";
 const INNATE_MODIFIER_ID = "inato";
 const ALTERNATE_RESISTANCE_MODIFIER_ID = "resistencia-alternativa";
+const BROAD_NULLIFY_MODIFIER_ID = "amplo";
 const UNSUPPORTED_NULLIFY_MODIFIER_IDS = [
   "area",
   "seletivo",
-  "amplo",
   "simultaneo",
   "preciso-nulificar",
   "concentracao-nulificar",
@@ -56,6 +57,7 @@ export interface EncounterNullifyTargetEffectOption {
   descriptors: readonly string[];
   innate: false;
   compatiblePowerIds: readonly string[];
+  broadCompatiblePowerIds: readonly string[];
 }
 
 export interface EncounterNullifyTargetOption {
@@ -68,6 +70,10 @@ export interface EncounterNullifyOptions {
   actorId: string;
   attacks: readonly EncounterNullifyAttackOption[];
   targets: readonly EncounterNullifyTargetOption[];
+}
+
+export interface EncounterNullifyOptionsContext {
+  allowBroad?: boolean;
 }
 
 export interface EncounterNullifyTargetCharacterInput {
@@ -85,6 +91,7 @@ export interface ExecuteCharacterNullifyRequest {
   targetEffectId: string;
   actorCharacter: CharacterDocument;
   targetCharacter: CharacterDocument;
+  broadAuthorization?: PowerNullifyBroadAuthorization;
 }
 
 export interface EncounterNullifySummary {
@@ -146,6 +153,44 @@ function modifierAppliesToEffect(
   modifierId: string,
 ): boolean {
   return countModifierApplications(power.modifiers, effectId, modifierId) > 0;
+}
+
+export function createCharacterNullifyBroadAuthorization(
+  encounterAdminId: string,
+  power: Power,
+  effectId: string,
+  targetCharacter: Pick<CharacterDocument, "powers">,
+  targetPowerId: string,
+  targetEffectId: string,
+): PowerNullifyBroadAuthorization | undefined {
+  if (!encounterAdminId.trim()) return undefined;
+  if (
+    !modifierAppliesToEffect(power, effectId, BROAD_NULLIFY_MODIFIER_ID) ||
+    power.descriptors.length !== 1
+  ) {
+    return undefined;
+  }
+
+  const targetPower = targetCharacter.powers.find(
+    (candidate) => candidate.id === targetPowerId,
+  );
+  const targetEffect = targetPower?.effects.find(
+    (candidate) => candidate.id === targetEffectId,
+  );
+  if (
+    !targetPower ||
+    !targetEffect ||
+    targetPower.descriptors.length === 0 ||
+    modifierAppliesToEffect(targetPower, targetEffectId, INNATE_MODIFIER_ID) ||
+    matchesPowerDescriptors(power.descriptors, targetPower.descriptors)
+  ) {
+    return undefined;
+  }
+
+  return {
+    descriptor: power.descriptors[0],
+    effectIds: [targetEffect.id],
+  };
 }
 
 function getNullifyResistance(
@@ -229,11 +274,17 @@ function getTargetEffectOption(
   targetPower: Power,
   targetEffectId: string,
   compatiblePowerIds: readonly string[],
+  broadCompatiblePowerIds: readonly string[],
 ): EncounterNullifyTargetEffectOption | null {
   const targetEffect = targetPower.effects.find(
     (candidate) => candidate.id === targetEffectId,
   );
-  if (!targetEffect || compatiblePowerIds.length === 0) return null;
+  if (
+    !targetEffect ||
+    (compatiblePowerIds.length === 0 && broadCompatiblePowerIds.length === 0)
+  ) {
+    return null;
+  }
   const profile = getPowerEffectProfile(targetPower, targetEffect.id);
   return {
     powerId: targetPower.id,
@@ -244,6 +295,7 @@ function getTargetEffectOption(
     descriptors: [...targetPower.descriptors],
     innate: false,
     compatiblePowerIds: [...compatiblePowerIds],
+    broadCompatiblePowerIds: [...broadCompatiblePowerIds],
   };
 }
 
@@ -253,6 +305,7 @@ function listCompatibleTargetEffects(
     profile: PowerEffectProfile;
   }>,
   targetCharacter: CharacterDocument,
+  allowBroad: boolean,
 ): EncounterNullifyTargetEffectOption[] {
   const effects: EncounterNullifyTargetEffectOption[] = [];
   for (const targetPower of targetCharacter.powers) {
@@ -271,10 +324,29 @@ function listCompatibleTargetEffects(
           matchesPowerDescriptors(power.descriptors, targetPower.descriptors),
         )
         .map(({ power }) => power.id);
+      const broadCompatiblePowerIds = allowBroad
+        ? nullifyPowers
+            .filter(
+              ({ power, profile }) =>
+                power.descriptors.length === 1 &&
+                targetPower.descriptors.length > 0 &&
+                modifierAppliesToEffect(
+                  power,
+                  profile.effectId,
+                  BROAD_NULLIFY_MODIFIER_ID,
+                ) &&
+                !matchesPowerDescriptors(
+                  power.descriptors,
+                  targetPower.descriptors,
+                ),
+            )
+            .map(({ power }) => power.id)
+        : [];
       const option = getTargetEffectOption(
         targetPower,
         targetEffect.id,
         compatiblePowerIds,
+        broadCompatiblePowerIds,
       );
       if (option) effects.push(option);
     }
@@ -287,6 +359,7 @@ function listCompatibleTargetEffects(
 export function listCharacterNullifyOptions(
   character: Pick<CharacterDocument, "powers">,
   targets: readonly EncounterNullifyTargetCharacterInput[] = [],
+  context: EncounterNullifyOptionsContext = {},
 ): EncounterNullifyOptions {
   const ordinaryPowers = listOrdinaryNullifyPowers(character);
   const attacks = ordinaryPowers
@@ -308,7 +381,11 @@ export function listCharacterNullifyOptions(
       .map((target) => ({
         participantId: target.participantId,
         label: target.label,
-        effects: listCompatibleTargetEffects(ordinaryPowers, target.character),
+        effects: listCompatibleTargetEffects(
+          ordinaryPowers,
+          target.character,
+          context.allowBroad === true,
+        ),
       }))
       .filter((target) => target.effects.length > 0),
   };
@@ -328,6 +405,7 @@ function assertTargetEffectCompatibility(
   nullifyPower: Power,
   targetPower: Power,
   targetEffectId: string,
+  broadAuthorization?: PowerNullifyBroadAuthorization,
 ): PowerEffectProfile {
   const targetEffect = targetPower.effects.find(
     (candidate) => candidate.id === targetEffectId,
@@ -341,7 +419,11 @@ function assertTargetEffectCompatibility(
     throw new Error("Nullify cannot target an innate effect");
   }
   if (
-    !matchesPowerDescriptors(nullifyPower.descriptors, targetPower.descriptors)
+    !matchesPowerDescriptors(
+      nullifyPower.descriptors,
+      targetPower.descriptors,
+    ) &&
+    broadAuthorization === undefined
   ) {
     throw new Error("Nullify descriptors do not match the target effect");
   }
@@ -407,7 +489,17 @@ export function executeCharacterNullify(
     power,
     targetPower,
     targetEffectId,
+    request.broadAuthorization,
   );
+  if (
+    request.broadAuthorization !== undefined &&
+    (!modifierAppliesToEffect(power, effectId, BROAD_NULLIFY_MODIFIER_ID) ||
+      power.descriptors.length !== 1)
+  ) {
+    throw new Error(
+      "Nullify Broad authorization requires one declared descriptor and amplo",
+    );
+  }
   const targetEffect = targetPower.effects.find(
     (candidate) => candidate.id === targetEffectId,
   );
@@ -459,6 +551,9 @@ export function executeCharacterNullify(
           participantId: targetId,
         },
       },
+      ...(request.broadAuthorization === undefined
+        ? {}
+        : { broadAuthorization: request.broadAuthorization }),
     },
     rollD20,
     session,

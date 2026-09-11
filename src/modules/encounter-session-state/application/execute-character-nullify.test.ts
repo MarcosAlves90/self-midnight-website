@@ -7,6 +7,7 @@ import {
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { Effect, ModifierInstance, Power } from "@/modules/powers";
 import {
+  createCharacterNullifyBroadAuthorization,
   executeCharacterNullify,
   listCharacterNullifyOptions,
 } from "./execute-character-nullify";
@@ -278,5 +279,146 @@ describe("character Nullify encounter integration", () => {
         targetId: "actor",
       }),
     ).toThrow(/active participant/i);
+  });
+
+  it("lists incompatible descriptor effects only when the scene authorizes Broad", () => {
+    const broadPower = nullifyPower({
+      id: "broad-nullify",
+      descriptors: ["magia"],
+      modifiers: [modifierInstance("amplo", ["nulificar"])],
+    });
+    const target = character("target", [
+      targetPower({ id: "technology", descriptors: ["tecnologia"] }),
+    ]);
+    const targetInput = [
+      { participantId: "target", label: "target", character: target },
+    ];
+
+    expect(
+      listCharacterNullifyOptions(character("actor", [broadPower]), targetInput)
+        .targets,
+    ).toEqual([]);
+    expect(
+      listCharacterNullifyOptions(
+        character("actor", [broadPower]),
+        targetInput,
+        { allowBroad: true },
+      ).targets,
+    ).toEqual([
+      expect.objectContaining({
+        effects: [
+          expect.objectContaining({
+            powerId: "technology",
+            effectId: "protecao",
+            compatiblePowerIds: [],
+            broadCompatiblePowerIds: ["broad-nullify"],
+          }),
+        ],
+      }),
+    ]);
+  });
+
+  it("derives a server-scoped Broad authorization and resolves an incompatible target", () => {
+    const broadPower = nullifyPower({
+      id: "broad-nullify",
+      descriptors: ["magia"],
+      modifiers: [modifierInstance("amplo", ["nulificar"])],
+    });
+    const target = character("target", [
+      targetPower({ id: "technology", descriptors: ["tecnologia"] }),
+    ]);
+    const broadAuthorization = createCharacterNullifyBroadAuthorization(
+      "admin-1",
+      broadPower,
+      "nulificar",
+      target,
+      "technology",
+      "protecao",
+    );
+    expect(broadAuthorization).toEqual({
+      descriptor: "magia",
+      effectIds: ["protecao"],
+    });
+
+    const roll = vi
+      .fn()
+      .mockReturnValueOnce(12)
+      .mockReturnValueOnce(10)
+      .mockReturnValueOnce(1);
+    const result = executeCharacterNullify(
+      startedEncounter(),
+      session(),
+      {
+        ...request(),
+        powerId: "broad-nullify",
+        actorCharacter: character("actor", [broadPower]),
+        targetCharacter: target,
+        targetPowerId: "technology",
+        broadAuthorization,
+      },
+      roll,
+    );
+
+    expect(result.summary.outcome).toBe("nullified");
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+  });
+
+  it("rejects an incompatible Broad target without a server authorization before rolling", () => {
+    const broadPower = nullifyPower({
+      id: "broad-nullify",
+      descriptors: ["magia"],
+      modifiers: [modifierInstance("amplo", ["nulificar"])],
+    });
+    const roll = vi.fn();
+
+    expect(() =>
+      executeCharacterNullify(
+        startedEncounter(),
+        session(),
+        {
+          ...request(),
+          powerId: "broad-nullify",
+          actorCharacter: character("actor", [broadPower]),
+          targetCharacter: character("target", [
+            targetPower({ id: "technology", descriptors: ["tecnologia"] }),
+          ]),
+          targetPowerId: "technology",
+        },
+        roll,
+      ),
+    ).toThrow(/descriptor|authorization/i);
+    expect(roll).not.toHaveBeenCalled();
+  });
+
+  it("does not derive Broad authorization without scene authority or with an ambiguous descriptor", () => {
+    const broadPower = nullifyPower({
+      id: "broad-nullify",
+      descriptors: ["magia", "arcana"],
+      modifiers: [modifierInstance("amplo", ["nulificar"])],
+    });
+    const target = character("target", [
+      targetPower({ id: "technology", descriptors: ["tecnologia"] }),
+    ]);
+
+    expect(
+      createCharacterNullifyBroadAuthorization(
+        "",
+        broadPower,
+        "nulificar",
+        target,
+        "technology",
+        "protecao",
+      ),
+    ).toBeUndefined();
+    expect(
+      createCharacterNullifyBroadAuthorization(
+        "admin-1",
+        broadPower,
+        "nulificar",
+        target,
+        "technology",
+        "protecao",
+      ),
+    ).toBeUndefined();
   });
 });

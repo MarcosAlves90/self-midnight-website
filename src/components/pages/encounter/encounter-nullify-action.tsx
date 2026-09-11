@@ -56,8 +56,20 @@ function compatibleEffects(
     (candidate) => candidate.participantId === targetId,
   );
   if (!target || !powerId) return [];
-  return target.effects.filter((effect) =>
-    effect.compatiblePowerIds.includes(powerId),
+  return target.effects.filter(
+    (effect) =>
+      effect.compatiblePowerIds.includes(powerId) ||
+      effect.broadCompatiblePowerIds.includes(powerId),
+  );
+}
+
+function requiresBroad(
+  effect: EncounterNullifyTargetEffectOption,
+  powerId: string,
+): boolean {
+  return (
+    !effect.compatiblePowerIds.includes(powerId) &&
+    effect.broadCompatiblePowerIds.includes(powerId)
   );
 }
 
@@ -359,6 +371,9 @@ export function EncounterNullifyAction({
                     {targetEffects.map((effect) => (
                       <option key={effectKey(effect)} value={effectKey(effect)}>
                         {effect.label} · graduação {effect.rank}
+                        {requiresBroad(effect, selectedAttack?.powerId ?? "")
+                          ? " · Amplo"
+                          : ""}
                       </option>
                     ))}
                   </select>
@@ -371,7 +386,8 @@ export function EncounterNullifyAction({
               <p className="text-xs text-muted-foreground">
                 Esta integração aceita apenas Nulificar padrão, à distância e
                 instantânea, com descritor declarado e um efeito não Inato da
-                ficha do alvo.
+                ficha do alvo. Amplo depende da autorização do mestre do
+                encontro.
               </p>
             </div>
           )}

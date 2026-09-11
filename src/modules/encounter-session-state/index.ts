@@ -249,6 +249,7 @@ export type EncounterDamageSummary =
   | import("./application/execute-character-damage-split").EncounterDamageSplitSummary
   | import("./application/execute-character-damage-secondary").EncounterDamageSecondarySummary;
 export {
+  createCharacterNullifyBroadAuthorization,
   executeCharacterNullify,
   listCharacterNullifyOptions,
 } from "./application/execute-character-nullify";
@@ -256,6 +257,7 @@ export type {
   EncounterNullifyAttackOption,
   EncounterNullifyAttackRange,
   EncounterNullifyOptions,
+  EncounterNullifyOptionsContext,
   EncounterNullifySummary,
   EncounterNullifyTargetCharacterInput,
   EncounterNullifyTargetEffectOption,
