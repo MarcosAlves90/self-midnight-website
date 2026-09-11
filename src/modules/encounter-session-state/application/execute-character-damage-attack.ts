@@ -21,6 +21,7 @@ import type { D20Roller } from "@/modules/check-resolution";
 const ACCURATE_MODIFIER_ID = "acurado";
 const UNSUPPORTED_DAMAGE_MODIFIER_IDS = [
   "area",
+  "multiataque",
   "teleguiado",
   "efeito-secundario",
 ] as const;
