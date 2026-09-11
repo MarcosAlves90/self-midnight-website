@@ -21,6 +21,7 @@ import {
   executeCharacterCureStabilize,
   executeCharacterAfflictionAttack,
   executeCharacterAfflictionMultiattack,
+  executeCharacterAfflictionSplit,
   executeCharacterDamageAttack,
   executeCharacterDamageMultiattack,
   executeCharacterNullify,
@@ -32,6 +33,7 @@ import {
   executeCharacterWeakenSplit,
   listCharacterAfflictionAttackOptions,
   listCharacterAfflictionMultiattackOptions,
+  listCharacterAfflictionSplitOptions,
   listCharacterCureOptions,
   listCharacterCureEmpatheticOptions,
   listCharacterCureEnergizingOptions,
@@ -1037,6 +1039,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       actorId,
       attacks: listCharacterAfflictionAttackOptions(actorCharacter),
       multiattacks: listCharacterAfflictionMultiattackOptions(actorCharacter),
+      splits: listCharacterAfflictionSplitOptions(actorCharacter),
       targets: this.listCombatTargets(current, actorId),
     };
   }
@@ -1048,6 +1051,51 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
+
+    if ("mode" in input && input.mode === "split") {
+      const targetIds = input.targetIds.map((targetId) => targetId.trim());
+      if (
+        targetIds.length < 2 ||
+        targetIds.some((targetId) => !targetId || targetId === actorId) ||
+        new Set(targetIds).size !== targetIds.length
+      ) {
+        throw new Error("os alvos da Aflição Dividida são inválidos");
+      }
+      const [actorCharacter, targetEntries] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetIds.map(
+            async (targetId) =>
+              [
+                targetId,
+                await this.loadEncounterCharacter(current, targetId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterAfflictionSplit(current.state, session, {
+        actorId,
+        targetIds,
+        targetRanks: input.targetRanks,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:split-affliction:${actorId}`,
+        actorCharacter,
+        targetCharacters: Object.fromEntries(targetEntries),
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
 
     if ("mode" in input && input.mode === "multiattack") {
       const targetIds = input.targetIds.map((targetId) => targetId.trim());

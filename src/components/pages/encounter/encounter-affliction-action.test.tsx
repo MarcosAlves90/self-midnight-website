@@ -22,4 +22,13 @@ describe("EncounterAfflictionAction", () => {
     expect(source).not.toContain("Math.random");
     expect(source).not.toContain("+ 10");
   });
+
+  it("keeps Split target ranks explicit without recomputing combat outcomes", () => {
+    expect(source).toContain("options.splits");
+    expect(source).toContain('mode: "split"');
+    expect(source).toContain("targetRanks");
+    expect(source).toContain("Graduações aplicadas");
+    expect(source).toContain("Usar Aflição Dividida");
+    expect(source).not.toContain("Math.random");
+  });
 });

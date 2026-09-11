@@ -24,4 +24,14 @@ describe("character Multiattack Affliction route", () => {
     expect(source).not.toMatch(/attackBonus\s*:/);
     expect(source).not.toMatch(/toughness\s*:/i);
   });
+
+  it("keeps Split allocation explicit while deriving combat data server-side", () => {
+    expect(source).toContain('input.mode === "split"');
+    expect(source).toContain('"targetRanks"');
+    expect(source).toContain("targetRanks: input.targetRanks");
+    expect(source).toContain("executeCharacterAfflictionSplit(");
+    expect(source).toContain("listCharacterAfflictionSplitOptions");
+    expect(source).not.toMatch(/attackBonus\s*:/);
+    expect(source).not.toMatch(/difficultyClass\s*:/);
+  });
 });

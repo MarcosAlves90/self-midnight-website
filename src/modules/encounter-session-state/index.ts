@@ -178,6 +178,18 @@ export type {
   ExecuteCharacterAfflictionMultiattackResult,
 } from "./application/execute-character-affliction-multiattack";
 export {
+  executeCharacterAfflictionSplit,
+  listCharacterAfflictionSplitOptions,
+} from "./application/execute-character-affliction-split";
+export type {
+  EncounterAfflictionSplitOption,
+  EncounterAfflictionSplitRange,
+  EncounterAfflictionSplitSummary,
+  EncounterAfflictionSplitTargetSummary,
+  ExecuteCharacterAfflictionSplitRequest,
+  ExecuteCharacterAfflictionSplitResult,
+} from "./application/execute-character-affliction-split";
+export {
   executeCharacterDamageAttack,
   getDamageResistancePenalty,
   listCharacterDamageAttackOptions,

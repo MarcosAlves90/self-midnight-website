@@ -10,6 +10,7 @@ import type { EncounterEvent } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterAfflictionMultiattackSummary,
+  EncounterAfflictionSplitSummary,
   EncounterCureSummary,
   EncounterDamageSummary,
   EncounterNullifySummary,
@@ -312,7 +313,9 @@ export function EncounterPage() {
     async (
       input: ExecuteEncounterAfflictionInput,
     ): Promise<
-      EncounterAfflictionAttackSummary | EncounterAfflictionMultiattackSummary
+      | EncounterAfflictionAttackSummary
+      | EncounterAfflictionMultiattackSummary
+      | EncounterAfflictionSplitSummary
     > => {
       if (!repository || !activeEncounter) {
         throw new Error("Encontro indisponível para executar Aflição.");

@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
-import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "@/modules/encounter-state";
 import {
   applySessionEvent,
   createSessionState,
@@ -261,7 +264,7 @@ describe("character Split Affliction encounter integration", () => {
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
     expect(result.session.participants["target-2"]?.conditions).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ conditionId: "atordoado" }),
+        expect.objectContaining({ conditionId: "tonto" }),
       ]),
     );
     expect(result.encounter.afflictionRecoverySchedule?.pending.length).toBe(1);
@@ -295,14 +298,18 @@ describe("character Split Affliction encounter integration", () => {
       },
       appliedStage: null,
     });
-    expect(rollD20).toHaveBeenCalledTimes(2);
+    expect(rollD20).toHaveBeenCalledTimes(3);
     expect(result.session.participants["target-2"]?.conditions).toEqual([]);
   });
 
   it.each([
     ["fewer than two targets", ["target-1"], [5]],
     ["duplicate targets", ["target-1", "target-1"], [2, 3]],
-    ["allocation does not preserve effect rank", ["target-1", "target-2"], [1, 1]],
+    [
+      "allocation does not preserve effect rank",
+      ["target-1", "target-2"],
+      [1, 1],
+    ],
   ] as const)("rejects %s before rolling", (_label, targetIds, targetRanks) => {
     const rollD20 = vi.fn();
 

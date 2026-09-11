@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterAfflictionMultiattackSummary,
+  EncounterAfflictionSplitSummary,
 } from "@/modules/encounter-session-state";
 import type {
   EncounterAfflictionAttackOptions,
@@ -21,17 +22,46 @@ export interface EncounterAfflictionActionProps {
   onLoadOptions: () => Promise<EncounterAfflictionAttackOptions>;
   onExecute: (
     input: ExecuteEncounterAfflictionInput,
-  ) => Promise<EncounterAfflictionAttackSummary | EncounterAfflictionMultiattackSummary>;
+  ) => Promise<
+    | EncounterAfflictionAttackSummary
+    | EncounterAfflictionMultiattackSummary
+    | EncounterAfflictionSplitSummary
+  >;
 }
 
 type EncounterAfflictionSummary =
   | EncounterAfflictionAttackSummary
-  | EncounterAfflictionMultiattackSummary;
+  | EncounterAfflictionMultiattackSummary
+  | EncounterAfflictionSplitSummary;
 
 function isMultiattackSummary(
   summary: EncounterAfflictionSummary,
 ): summary is EncounterAfflictionMultiattackSummary {
   return "mode" in summary && summary.mode === "multiattack";
+}
+
+function isSplitSummary(
+  summary: EncounterAfflictionSummary,
+): summary is EncounterAfflictionSplitSummary {
+  return "mode" in summary && summary.mode === "split";
+}
+
+function splitRankForTarget(
+  summary: EncounterAfflictionSummary,
+  targetId: string,
+): number | undefined {
+  if (!isSplitSummary(summary)) return undefined;
+  return summary.attacks.find((attack) => attack.targetId === targetId)?.rank;
+}
+
+function splitRanksFor(rank: number, targetCount: number): number[] {
+  if (targetCount < 1) return [];
+  const base = Math.floor(rank / targetCount);
+  const remainder = rank % targetCount;
+  return Array.from(
+    { length: targetCount },
+    (_, index) => base + (index < remainder ? 1 : 0),
+  );
 }
 
 type LoadState = "idle" | "loading" | "ready" | "error";
@@ -51,7 +81,7 @@ function resistanceLabel(resistance: "fortitude" | "vontade"): string {
 }
 
 function outcomeLabel(summary: EncounterAfflictionSummary): string {
-  if (isMultiattackSummary(summary)) {
+  if (isMultiattackSummary(summary) || isSplitSummary(summary)) {
     const hits = summary.attacks.filter(
       (attack) => attack.outcome === "hit",
     ).length;
@@ -61,7 +91,8 @@ function outcomeLabel(summary: EncounterAfflictionSummary): string {
     return `${summary.attacks.length} alvos resolvidos: ${hits} acerto(s), ${automaticFailures} falha(s) automática(s).`;
   }
   if (summary.outcome === "miss") return "A Aflição errou o alvo.";
-  if (!summary.resistance) return "A Aflição acertou sem resistência registrada.";
+  if (!summary.resistance)
+    return "A Aflição acertou sem resistência registrada.";
   return summary.resistance.outcome === "resisted"
     ? "O alvo resistiu à Aflição."
     : "A Aflição impôs uma condição ao alvo.";
@@ -75,14 +106,14 @@ export function EncounterAfflictionAction({
   onExecute,
 }: EncounterAfflictionActionProps) {
   const [loadState, setLoadState] = useState<LoadState>("idle");
-  const [options, setOptions] = useState<EncounterAfflictionAttackOptions | null>(
-    null,
-  );
+  const [options, setOptions] =
+    useState<EncounterAfflictionAttackOptions | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
   const [selectedTargetId, setSelectedTargetId] = useState("");
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
+  const [selectedTargetRanks, setSelectedTargetRanks] = useState<number[]>([]);
   const [lastSummary, setLastSummary] =
     useState<EncounterAfflictionSummary | null>(null);
 
@@ -102,23 +133,21 @@ export function EncounterAfflictionAction({
       const next = await onLoadOptions();
       setOptions(next);
       setSelectedAttackKey((current) => {
-        if (
-          current &&
-          [...next.attacks, ...next.multiattacks].some(
-            (attack) =>
-              `${current.startsWith("multi:") ? "multi" : "single"}:${attack.powerId}:${attack.effectId}` ===
-              current,
-          )
-        ) {
+        const availableKeys = [
+          ...next.attacks.map(
+            (attack) => `single:${attack.powerId}:${attack.effectId}`,
+          ),
+          ...next.multiattacks.map(
+            (attack) => `multi:${attack.powerId}:${attack.effectId}`,
+          ),
+          ...next.splits.map(
+            (attack) => `split:${attack.powerId}:${attack.effectId}`,
+          ),
+        ];
+        if (current && availableKeys.includes(current)) {
           return current;
         }
-        if (next.attacks.length === 1 && next.multiattacks.length === 0) {
-          return `single:${next.attacks[0].powerId}:${next.attacks[0].effectId}`;
-        }
-        if (next.attacks.length === 0 && next.multiattacks.length === 1) {
-          return `multi:${next.multiattacks[0].powerId}:${next.multiattacks[0].effectId}`;
-        }
-        return "";
+        return availableKeys.length === 1 ? availableKeys[0] : "";
       });
       setSelectedTargetId((current) => {
         if (
@@ -137,6 +166,7 @@ export function EncounterAfflictionAction({
         if (preserved.length >= 2) return preserved;
         return next.targets.slice(0, 2).map((target) => target.participantId);
       });
+      setSelectedTargetRanks([]);
       setLoadState("ready");
     } catch (cause) {
       setOptions(null);
@@ -152,6 +182,7 @@ export function EncounterAfflictionAction({
       setSelectedAttackKey("");
       setSelectedTargetId("");
       setSelectedTargetIds([]);
+      setSelectedTargetRanks([]);
       return;
     }
     void load();
@@ -168,15 +199,37 @@ export function EncounterAfflictionAction({
     (attack) =>
       `multi:${attack.powerId}:${attack.effectId}` === selectedAttackKey,
   );
+  const selectedSplit = options?.splits.find(
+    (attack) =>
+      `split:${attack.powerId}:${attack.effectId}` === selectedAttackKey,
+  );
+  const selectedSplitRanks = selectedSplit
+    ? selectedTargetIds.map(
+        (_, index) =>
+          selectedTargetRanks[index] ??
+          splitRanksFor(selectedSplit.rank, selectedTargetIds.length)[index],
+      )
+    : [];
+  const selectedSplitRanksValid =
+    selectedSplit !== undefined &&
+    selectedSplitRanks.length >= 2 &&
+    selectedSplitRanks.every((rank) => Number.isInteger(rank) && rank >= 1) &&
+    selectedSplitRanks.reduce((total, rank) => total + rank, 0) ===
+      selectedSplit.rank;
   const canSubmit =
     canAfflict &&
     loadState === "ready" &&
     ((selectedAttack !== undefined && selectedTargetId !== "") ||
-      (selectedMultiattack !== undefined && selectedTargetIds.length >= 2)) &&
+      (selectedMultiattack !== undefined && selectedTargetIds.length >= 2) ||
+      (selectedSplit !== undefined && selectedSplitRanksValid)) &&
     !isExecuting;
 
   const execute = async () => {
-    if (!canSubmit || (!selectedAttack && !selectedMultiattack)) return;
+    if (
+      !canSubmit ||
+      (!selectedAttack && !selectedMultiattack && !selectedSplit)
+    )
+      return;
     setActionError(null);
     try {
       const summary = selectedMultiattack
@@ -186,11 +239,19 @@ export function EncounterAfflictionAction({
             effectId: selectedMultiattack.effectId,
             targetIds: selectedTargetIds,
           })
-        : await onExecute({
-            powerId: selectedAttack!.powerId,
-            effectId: selectedAttack!.effectId,
-            targetId: selectedTargetId,
-          });
+        : selectedSplit
+          ? await onExecute({
+              mode: "split",
+              powerId: selectedSplit.powerId,
+              effectId: selectedSplit.effectId,
+              targetIds: selectedTargetIds,
+              targetRanks: selectedSplitRanks,
+            })
+          : await onExecute({
+              powerId: selectedAttack!.powerId,
+              effectId: selectedAttack!.effectId,
+              targetId: selectedTargetId,
+            });
       setLastSummary(summary);
     } catch (cause) {
       setActionError(
@@ -272,16 +333,19 @@ export function EncounterAfflictionAction({
           loadState === "ready" &&
           options &&
           options.attacks.length === 0 &&
-          options.multiattacks.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            Nenhuma Aflição compatível
-          </p>
-        )}
+          options.multiattacks.length === 0 &&
+          options.splits.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma Aflição compatível
+            </p>
+          )}
 
         {canAfflict &&
           loadState === "ready" &&
           options &&
-          (options.attacks.length > 0 || options.multiattacks.length > 0) &&
+          (options.attacks.length > 0 ||
+            options.multiattacks.length > 0 ||
+            options.splits.length > 0) &&
           options.targets.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum alvo com ficha disponível.
@@ -291,7 +355,9 @@ export function EncounterAfflictionAction({
         {canAfflict &&
           loadState === "ready" &&
           options &&
-          (options.attacks.length > 0 || options.multiattacks.length > 0) &&
+          (options.attacks.length > 0 ||
+            options.multiattacks.length > 0 ||
+            options.splits.length > 0) &&
           options.targets.length > 0 && (
             <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
@@ -303,7 +369,31 @@ export function EncounterAfflictionAction({
                     value={selectedAttackKey}
                     disabled={isExecuting}
                     onChange={(event) => {
-                      setSelectedAttackKey(event.target.value);
+                      const nextKey = event.target.value;
+                      setSelectedAttackKey(nextKey);
+                      const nextSplit = options.splits.find(
+                        (attack) =>
+                          `split:${attack.powerId}:${attack.effectId}` ===
+                          nextKey,
+                      );
+                      if (nextSplit) {
+                        const maxTargets = Math.min(
+                          nextSplit.maxTargets,
+                          nextSplit.rank,
+                        );
+                        const nextTargetIds =
+                          selectedTargetIds.length >= 2
+                            ? selectedTargetIds.slice(0, maxTargets)
+                            : options.targets
+                                .slice(0, maxTargets)
+                                .map((target) => target.participantId);
+                        setSelectedTargetIds(nextTargetIds);
+                        setSelectedTargetRanks(
+                          splitRanksFor(nextSplit.rank, nextTargetIds.length),
+                        );
+                      } else {
+                        setSelectedTargetRanks([]);
+                      }
                       setActionError(null);
                     }}
                   >
@@ -313,7 +403,9 @@ export function EncounterAfflictionAction({
                         key={`single:${attack.powerId}:${attack.effectId}`}
                         value={`single:${attack.powerId}:${attack.effectId}`}
                       >
-                        {attack.label} · rank {attack.rank} · {attackRangeLabel(attack.range)} · {resistanceLabel(attack.resistance)}
+                        {attack.label} · rank {attack.rank} ·{" "}
+                        {attackRangeLabel(attack.range)} ·{" "}
+                        {resistanceLabel(attack.resistance)}
                       </option>
                     ))}
                     {options.multiattacks.map((attack) => (
@@ -321,12 +413,24 @@ export function EncounterAfflictionAction({
                         key={`multi:${attack.powerId}:${attack.effectId}`}
                         value={`multi:${attack.powerId}:${attack.effectId}`}
                       >
-                        {attack.label} · rank {attack.rank} · Multiataque · {attackRangeLabel(attack.range)} · {resistanceLabel(attack.resistance)}
+                        {attack.label} · rank {attack.rank} · Multiataque ·{" "}
+                        {attackRangeLabel(attack.range)} ·{" "}
+                        {resistanceLabel(attack.resistance)}
+                      </option>
+                    ))}
+                    {options.splits.map((attack) => (
+                      <option
+                        key={`split:${attack.powerId}:${attack.effectId}`}
+                        value={`split:${attack.powerId}:${attack.effectId}`}
+                      >
+                        {attack.label} · rank {attack.rank} · Dividido (
+                        {attack.splitRank}) · {attackRangeLabel(attack.range)} ·{" "}
+                        {resistanceLabel(attack.resistance)}
                       </option>
                     ))}
                   </select>
                 </div>
-                {selectedMultiattack ? (
+                {selectedMultiattack || selectedSplit ? (
                   <div className="space-y-2">
                     <Label htmlFor="encounter-affliction-multi-target">
                       Alvos (selecione 2 ou mais)
@@ -334,18 +438,48 @@ export function EncounterAfflictionAction({
                     <select
                       id="encounter-affliction-multi-target"
                       multiple
-                      size={Math.min(Math.max(options.targets.length, 2), 6)}
+                      size={Math.min(
+                        Math.max(
+                          selectedSplit
+                            ? Math.min(
+                                selectedSplit.maxTargets,
+                                selectedSplit.rank,
+                              )
+                            : options.targets.length,
+                          2,
+                        ),
+                        6,
+                      )}
                       className="flex min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                       value={selectedTargetIds}
                       disabled={isExecuting}
                       onChange={(event) => {
-                        setSelectedTargetIds(
-                          Array.from(
-                            event.target.selectedOptions,
-                            (option) => option.value,
-                          ),
+                        const selectedIds = Array.from(
+                          event.target.selectedOptions,
+                          (option) => option.value,
                         );
-                        setActionError(null);
+                        const maxTargets = selectedSplit
+                          ? Math.min(
+                              selectedSplit.maxTargets,
+                              selectedSplit.rank,
+                            )
+                          : selectedIds.length;
+                        setSelectedTargetIds(selectedIds.slice(0, maxTargets));
+                        setSelectedTargetRanks(
+                          selectedSplit
+                            ? splitRanksFor(
+                                selectedSplit.rank,
+                                Math.min(selectedIds.length, maxTargets),
+                              )
+                            : [],
+                        );
+                        if (selectedIds.length > maxTargets) {
+                          setActionError(
+                            `Este poder pode atingir no máximo ${maxTargets} alvos com Dividido.`,
+                          );
+                        } else {
+                          setActionError(null);
+                        }
                       }}
                     >
                       {options.targets.map((target) => (
@@ -357,6 +491,51 @@ export function EncounterAfflictionAction({
                         </option>
                       ))}
                     </select>
+                    {selectedSplit && (
+                      <div className="space-y-2 rounded-md border border-dashed p-3">
+                        <p className="text-xs text-muted-foreground">
+                          Distribua as {selectedSplit.rank} graduações entre os
+                          alvos. Cada alvo precisa receber pelo menos 1.
+                        </p>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {selectedTargetIds.map((targetId, index) => (
+                            <div key={targetId} className="space-y-1">
+                              <Label
+                                htmlFor={`encounter-affliction-split-rank-${targetId}`}
+                              >
+                                {options.targets.find(
+                                  (target) => target.participantId === targetId,
+                                )?.label ?? targetId}
+                              </Label>
+                              <input
+                                id={`encounter-affliction-split-rank-${targetId}`}
+                                type="number"
+                                min={1}
+                                max={selectedSplit.rank}
+                                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                                value={selectedSplitRanks[index] ?? ""}
+                                disabled={isExecuting}
+                                onChange={(event) => {
+                                  const nextRanks = [...selectedSplitRanks];
+                                  nextRanks[index] = Number(event.target.value);
+                                  setSelectedTargetRanks(nextRanks);
+                                  setActionError(null);
+                                }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          Total distribuído:{" "}
+                          {selectedSplitRanks.reduce(
+                            (total, rank) =>
+                              total + (Number.isFinite(rank) ? rank : 0),
+                            0,
+                          )}{" "}
+                          / {selectedSplit.rank}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -390,15 +569,17 @@ export function EncounterAfflictionAction({
                   ? "Resolvendo Aflição…"
                   : selectedMultiattack
                     ? "Usar Aflição Multiataque"
-                    : "Usar Aflição"}
+                    : selectedSplit
+                      ? "Usar Aflição Dividida"
+                      : "Usar Aflição"}
               </Button>
               <p className="text-xs text-muted-foreground">
                 Esta fatia cobre Aflição standard, corpo a corpo ou à distância.
                 Condições de primeiro e segundo grau tentam recuperação
                 automaticamente ao fim do turno do alvo. Variantes com Área,
-                Homing, Secondary Effect, Área, Progressiva ou Concentração
-                permanecem indisponíveis nesta fatia; Multiataque com Aflição
-                usa seleção explícita de múltiplos alvos.
+                Homing, Secondary Effect, Progressiva ou Concentração permanecem
+                indisponíveis nesta fatia; Multiataque e Dividido usam seleção
+                explícita de múltiplos alvos.
               </p>
             </div>
           )}
@@ -415,11 +596,19 @@ export function EncounterAfflictionAction({
             className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
           >
             <p className="font-medium">{outcomeLabel(lastSummary)}</p>
-            {isMultiattackSummary(lastSummary) ? (
+            {isMultiattackSummary(lastSummary) ||
+            isSplitSummary(lastSummary) ? (
               <div className="space-y-2">
                 {lastSummary.attacks.map((attack) => (
                   <div key={attack.targetId} className="border-t pt-2">
                     <p className="font-medium">Alvo: {attack.targetId}</p>
+                    {splitRankForTarget(lastSummary, attack.targetId) !==
+                      undefined && (
+                      <p className="text-muted-foreground">
+                        Graduações aplicadas:{" "}
+                        {splitRankForTarget(lastSummary, attack.targetId)}
+                      </p>
+                    )}
                     <p className="text-muted-foreground">
                       {attack.outcome === "automatic-failure"
                         ? `Falha automática (${attack.automaticFailure?.absentAbilities.join(", ") ?? "habilidade ausente"}).`
@@ -427,7 +616,9 @@ export function EncounterAfflictionAction({
                     </p>
                     {attack.resistance && (
                       <p className="text-muted-foreground">
-                        {resistanceLabel(attack.resistance.save)} {attack.resistance.total} contra CD {attack.resistance.difficultyClass}.
+                        {resistanceLabel(attack.resistance.save)}{" "}
+                        {attack.resistance.total} contra CD{" "}
+                        {attack.resistance.difficultyClass}.
                       </p>
                     )}
                     <p className="text-muted-foreground">
@@ -447,12 +638,15 @@ export function EncounterAfflictionAction({
             ) : (
               <>
                 <p className="text-muted-foreground">
-                  Ataque {lastSummary.attackTotal} contra defesa {lastSummary.defenseClass}
+                  Ataque {lastSummary.attackTotal} contra defesa{" "}
+                  {lastSummary.defenseClass}
                   {lastSummary.criticalHit ? " · crítico" : ""}.
                 </p>
                 {lastSummary.resistance && (
                   <p className="text-muted-foreground">
-                    {resistanceLabel(lastSummary.resistance.save)} {lastSummary.resistance.total} contra CD {lastSummary.resistance.difficultyClass}.
+                    {resistanceLabel(lastSummary.resistance.save)}{" "}
+                    {lastSummary.resistance.total} contra CD{" "}
+                    {lastSummary.resistance.difficultyClass}.
                   </p>
                 )}
                 <p className="text-muted-foreground">

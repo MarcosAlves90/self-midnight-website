@@ -22,6 +22,8 @@ import {
   type EncounterAfflictionAttackSummary,
   type EncounterAfflictionMultiattackOption,
   type EncounterAfflictionMultiattackSummary,
+  type EncounterAfflictionSplitOption,
+  type EncounterAfflictionSplitSummary,
   type EncounterDamageAttackOption,
   type EncounterDamageAttackSummary,
   type EncounterDamageMultiattackOption,
@@ -294,6 +296,7 @@ export interface EncounterAfflictionAttackOptions {
   actorId: string;
   attacks: readonly EncounterAfflictionAttackOption[];
   multiattacks: readonly EncounterAfflictionMultiattackOption[];
+  splits: readonly EncounterAfflictionSplitOption[];
   targets: readonly EncounterAfflictionTargetOption[];
 }
 
@@ -311,15 +314,25 @@ export interface ExecuteEncounterAfflictionMultiattackInput {
   targetIds: readonly string[];
 }
 
+export interface ExecuteEncounterAfflictionSplitInput {
+  mode: "split";
+  powerId: string;
+  effectId: string;
+  targetIds: readonly string[];
+  targetRanks: readonly number[];
+}
+
 export type ExecuteEncounterAfflictionInput =
   | ExecuteEncounterAfflictionAttackInput
-  | ExecuteEncounterAfflictionMultiattackInput;
+  | ExecuteEncounterAfflictionMultiattackInput
+  | ExecuteEncounterAfflictionSplitInput;
 
 export interface EncounterAfflictionAttackExecution {
   encounter: EncounterDocument;
   summary:
     | EncounterAfflictionAttackSummary
-    | EncounterAfflictionMultiattackSummary;
+    | EncounterAfflictionMultiattackSummary
+    | EncounterAfflictionSplitSummary;
 }
 
 export interface EncounterTeamDamageAttackOptions {

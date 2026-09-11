@@ -5,8 +5,10 @@ import type { EncounterState } from "@/modules/encounter-state";
 import {
   executeCharacterAfflictionAttack,
   executeCharacterAfflictionMultiattack,
+  executeCharacterAfflictionSplit,
   listCharacterAfflictionAttackOptions,
   listCharacterAfflictionMultiattackOptions,
+  listCharacterAfflictionSplitOptions,
 } from "@/modules/encounter-session-state";
 import type { SessionState } from "@/modules/session-state";
 import type {
@@ -14,6 +16,7 @@ import type {
   EncounterDocument,
   ExecuteEncounterAfflictionInput,
   ExecuteEncounterAfflictionMultiattackInput,
+  ExecuteEncounterAfflictionSplitInput,
 } from "@/services/repository/encounter-repo";
 
 export const runtime = "nodejs";
@@ -80,13 +83,63 @@ function requiredText(value: unknown, message: string): string {
   return value.trim();
 }
 
-function parseAfflictionInput(
-  value: unknown,
-): ExecuteEncounterAfflictionInput {
+function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Entrada da Aflição inválida");
   }
   const input = value as Record<string, unknown>;
+  if (input.mode === "split") {
+    const allowedFields = new Set([
+      "mode",
+      "powerId",
+      "effectId",
+      "targetIds",
+      "targetRanks",
+    ]);
+    if (Object.keys(input).some((field) => !allowedFields.has(field))) {
+      throw new Error("A Aflição Dividida contém campos não permitidos");
+    }
+    if (Object.keys(input).length !== allowedFields.size) {
+      throw new Error(
+        "A Aflição Dividida exige modo, poder, efeito, alvos e graduações",
+      );
+    }
+    if (!Array.isArray(input.targetIds) || input.targetIds.length < 2) {
+      throw new Error("A Aflição Dividida exige pelo menos dois alvos");
+    }
+    const targetIds = input.targetIds.map((targetId) =>
+      requiredText(targetId, "Os alvos da Aflição Dividida são obrigatórios"),
+    );
+    if (new Set(targetIds).size !== targetIds.length) {
+      throw new Error("A Aflição Dividida não aceita alvos duplicados");
+    }
+    if (
+      !Array.isArray(input.targetRanks) ||
+      input.targetRanks.length !== targetIds.length ||
+      input.targetRanks.some(
+        (rank) =>
+          typeof rank !== "number" || !Number.isInteger(rank) || rank < 1,
+      )
+    ) {
+      throw new Error(
+        "A Aflição Dividida exige uma graduação positiva para cada alvo",
+      );
+    }
+    const splitInput: ExecuteEncounterAfflictionSplitInput = {
+      mode: "split",
+      powerId: requiredText(
+        input.powerId,
+        "O poder da Aflição Dividida é obrigatório",
+      ),
+      effectId: requiredText(
+        input.effectId,
+        "O efeito da Aflição Dividida é obrigatório",
+      ),
+      targetIds,
+      targetRanks: input.targetRanks,
+    };
+    return splitInput;
+  }
   if (input.mode === "multiattack") {
     const allowedFields = new Set(["mode", "powerId", "effectId", "targetIds"]);
     if (Object.keys(input).some((field) => !allowedFields.has(field))) {
@@ -101,7 +154,10 @@ function parseAfflictionInput(
       throw new Error("A Aflição Multiataque exige pelo menos dois alvos");
     }
     const targetIds = input.targetIds.map((targetId) =>
-      requiredText(targetId, "Os alvos da Aflição Multiataque são obrigatórios"),
+      requiredText(
+        targetId,
+        "Os alvos da Aflição Multiataque são obrigatórios",
+      ),
     );
     if (new Set(targetIds).size !== targetIds.length) {
       throw new Error("A Aflição Multiataque não aceita alvos duplicados");
@@ -154,7 +210,10 @@ function assertActionContext(
     );
   }
   if (!current.participantUserIds.includes(userId)) {
-    throw new EncounterAfflictionHttpError(403, "Participante fora do encontro");
+    throw new EncounterAfflictionHttpError(
+      403,
+      "Participante fora do encontro",
+    );
   }
   const actor = current.state.participants[userId];
   if (!actor?.characterId) {
@@ -194,7 +253,9 @@ function fixedRoller(values: readonly number[]) {
     const value = values[index];
     index += 1;
     if (value === undefined) {
-      throw new Error("A resolução consumiu mais rolagens do que o fluxo suporta");
+      throw new Error(
+        "A resolução consumiu mais rolagens do que o fluxo suporta",
+      );
     }
     return value;
   };
@@ -215,7 +276,10 @@ export async function GET(
   try {
     const { encounterId } = await params;
     const db = getAdminDb();
-    const encounterSnapshot = await db.collection("encounters").doc(encounterId).get();
+    const encounterSnapshot = await db
+      .collection("encounters")
+      .doc(encounterId)
+      .get();
     if (!encounterSnapshot.exists) {
       throw new EncounterAfflictionHttpError(404, "Encontro não encontrado");
     }
@@ -234,7 +298,10 @@ export async function GET(
       .doc(characterId)
       .get();
     if (!characterSnapshot.exists) {
-      throw new EncounterAfflictionHttpError(404, "Ficha do participante não encontrada");
+      throw new EncounterAfflictionHttpError(
+        404,
+        "Ficha do participante não encontrada",
+      );
     }
     const character = mapFirestoreToCharacter(
       characterSnapshot.id,
@@ -251,6 +318,7 @@ export async function GET(
       actorId: user.uid,
       attacks: listCharacterAfflictionAttackOptions(character),
       multiattacks: listCharacterAfflictionMultiattackOptions(character),
+      splits: listCharacterAfflictionSplitOptions(character),
       targets: getTargetOptions(current, user.uid),
     };
     return NextResponse.json({ options });
@@ -299,7 +367,12 @@ export async function POST(
     // Firestore pode repetir a callback da transação. Sorteamos o ataque e a
     // resistência uma única vez para que a contenção não altere o resultado.
     const checkRolls = Array.from(
-      { length: input.mode === "multiattack" ? input.targetIds.length * 2 : 2 },
+      {
+        length:
+          input.mode === "multiattack" || input.mode === "split"
+            ? input.targetIds.length * 2
+            : 2,
+      },
       randomD20,
     );
 
@@ -316,12 +389,18 @@ export async function POST(
 
       const actor = current.state.participants[user.uid];
       const targetIds =
-        input.mode === "multiattack" ? input.targetIds : [input.targetId];
+        input.mode === "multiattack" || input.mode === "split"
+          ? input.targetIds
+          : [input.targetId];
       if (
-        targetIds.length < (input.mode === "multiattack" ? 2 : 1) ||
+        targetIds.length <
+          (input.mode === "multiattack" || input.mode === "split" ? 2 : 1) ||
         new Set(targetIds).size !== targetIds.length
       ) {
-        throw new EncounterAfflictionHttpError(400, "Alvos da Aflição inválidos");
+        throw new EncounterAfflictionHttpError(
+          400,
+          "Alvos da Aflição inválidos",
+        );
       }
       const targetParticipants = targetIds.map((targetId) => {
         const target = current.state.participants[targetId];
@@ -375,7 +454,10 @@ export async function POST(
       const targetCharacters = targetCharacterSnapshots.map((snapshot, index) =>
         mapFirestoreToCharacter(snapshot.id, snapshot.data()!),
       );
-      if (actorCharacter.id !== actor.characterId || actorCharacter.userId !== user.uid) {
+      if (
+        actorCharacter.id !== actor.characterId ||
+        actorCharacter.userId !== user.uid
+      ) {
         throw new EncounterAfflictionHttpError(
           409,
           "A ficha do participante ativo vinculada à Aflição é inválida",
@@ -396,9 +478,31 @@ export async function POST(
 
       let result:
         | ReturnType<typeof executeCharacterAfflictionAttack>
-        | ReturnType<typeof executeCharacterAfflictionMultiattack>;
+        | ReturnType<typeof executeCharacterAfflictionMultiattack>
+        | ReturnType<typeof executeCharacterAfflictionSplit>;
       try {
-        if (input.mode === "multiattack") {
+        if (input.mode === "split") {
+          result = executeCharacterAfflictionSplit(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              targetIds,
+              targetRanks: input.targetRanks,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:split-affliction:${user.uid}`,
+              actorCharacter,
+              targetCharacters: Object.fromEntries(
+                targetCharacters.map((character, index) => [
+                  targetIds[index],
+                  character,
+                ]),
+              ),
+            },
+            fixedRoller(checkRolls),
+          );
+        } else if (input.mode === "multiattack") {
           result = executeCharacterAfflictionMultiattack(
             current.state,
             current.session,
