@@ -5,6 +5,7 @@
     "allowed_paths": [
       ".polis/contracts/character-cure-disease-poison/",
       "src/modules/encounter-session-state/application/execute-character-cure.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
       "src/modules/encounter-session-state/application/execute-character-cure-disease-poison.ts",
       "src/modules/encounter-session-state/application/execute-character-cure-disease-poison.test.ts",
       "src/modules/encounter-session-state/application/character-cure-disease-poison-integration.node.test.ts",
