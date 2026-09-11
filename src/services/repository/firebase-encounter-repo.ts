@@ -264,6 +264,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       !Array.isArray(options.diseasePoisonAreaCures) ||
       !Array.isArray(options.areaCures) ||
       !Array.isArray(options.stabilizeAreaCures) ||
+      !Array.isArray(options.afflictionRecoveryCures) ||
       !Array.isArray(options.distanceCures) ||
       !Array.isArray(options.perceptionCures) ||
       !Array.isArray(options.stabilizations) ||

@@ -11,6 +11,7 @@ import {
   type EncounterCureDiseasePoisonAreaOption,
   type EncounterCureAreaOption,
   type EncounterCureStabilizeAreaOption,
+  type EncounterCureAfflictionRecoveryOption,
   type EncounterCureOption,
   type EncounterCureRestorativeOption,
   type EncounterCureStabilizeOption,
@@ -135,6 +136,7 @@ export interface EncounterCureOptions {
   diseasePoisonAreaCures: readonly EncounterCureDiseasePoisonAreaOption[];
   areaCures: readonly EncounterCureAreaOption[];
   stabilizeAreaCures: readonly EncounterCureStabilizeAreaOption[];
+  afflictionRecoveryCures: readonly EncounterCureAfflictionRecoveryOption[];
   distanceCures: readonly EncounterCureAtDistanceOption[];
   perceptionCures: readonly EncounterCureAtPerceptionOption[];
   stabilizations: readonly EncounterCureStabilizeOption[];
@@ -189,11 +191,22 @@ export interface ExecuteEncounterCureStabilizeAreaInput {
   mode: "stabilize-area";
 }
 
+export interface ExecuteEncounterCureAfflictionRecoveryInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+  afflictionSourceParticipantId: string;
+  afflictionPowerId: string;
+  afflictionEffectId: string;
+  mode: "affliction-recovery";
+}
+
 export type ExecuteEncounterCureInput =
   | ExecuteEncounterCureSingleInput
   | ExecuteEncounterCureDiseasePoisonAreaInput
   | ExecuteEncounterCureAreaInput
-  | ExecuteEncounterCureStabilizeAreaInput;
+  | ExecuteEncounterCureStabilizeAreaInput
+  | ExecuteEncounterCureAfflictionRecoveryInput;
 
 export interface EncounterCureExecution {
   encounter: EncounterDocument;

@@ -102,6 +102,18 @@ export type {
   ExecuteCharacterCureStabilizeAreaResult,
 } from "./application/execute-character-cure-stabilize-area";
 export {
+  executeCharacterCureAfflictionRecovery,
+  listCharacterCureAfflictionRecoveryOptions,
+} from "./application/execute-character-cure-affliction-recovery";
+export type {
+  EncounterCureAfflictionRecoveryOption,
+  EncounterCureAfflictionRecoverySourceOption,
+  EncounterCureAfflictionRecoverySummary,
+  EncounterCureAfflictionRecoveryTargetOption,
+  ExecuteCharacterCureAfflictionRecoveryRequest,
+  ExecuteCharacterCureAfflictionRecoveryResult,
+} from "./application/execute-character-cure-affliction-recovery";
+export {
   executeCharacterCureStabilize,
   listCharacterCureStabilizeOptions,
 } from "./application/execute-character-cure-stabilize";

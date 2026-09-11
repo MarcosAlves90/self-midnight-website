@@ -48,6 +48,10 @@ import type {
   EncounterCureStabilizeAreaOption,
   EncounterCureStabilizeAreaSummary,
 } from "./execute-character-cure-stabilize-area";
+import type {
+  EncounterCureAfflictionRecoveryOption,
+  EncounterCureAfflictionRecoverySummary,
+} from "./execute-character-cure-affliction-recovery";
 
 const CURE_EFFECT_ID = "cura";
 const TREATMENT_SKILL_ID = "TRATAMENTO";
@@ -76,6 +80,7 @@ export interface EncounterCureOptions {
   diseasePoisonAreaCures: readonly EncounterCureDiseasePoisonAreaOption[];
   areaCures: readonly EncounterCureAreaOption[];
   stabilizeAreaCures: readonly EncounterCureStabilizeAreaOption[];
+  afflictionRecoveryCures: readonly EncounterCureAfflictionRecoveryOption[];
   distanceCures: readonly EncounterCureAtDistanceOption[];
   perceptionCures: readonly EncounterCureAtPerceptionOption[];
   stabilizations: readonly EncounterCureStabilizeOption[];
@@ -131,6 +136,7 @@ export type EncounterCureSummary =
   | EncounterCureDiseasePoisonAreaSummary
   | EncounterCureAreaSummary
   | EncounterCureStabilizeAreaSummary
+  | EncounterCureAfflictionRecoverySummary
   | EncounterCureStabilizeSummary
   | EncounterCureRestorativeSummary;
 
@@ -244,6 +250,7 @@ export function listCharacterCureOptions(
     diseasePoisonAreaCures: [],
     areaCures: [],
     stabilizeAreaCures: [],
+    afflictionRecoveryCures: [],
     distanceCures: [],
     perceptionCures: [],
     stabilizations: [],

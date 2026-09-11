@@ -67,6 +67,11 @@ function outcomeLabel(summary: EncounterCureSummary): string {
   if ("mode" in summary && summary.mode === "stabilize-area") {
     return `Estabilizar em Área concluiu automaticamente para ${summary.stabilized} alvo(s).`;
   }
+  if ("mode" in summary && summary.mode === "affliction-recovery") {
+    return summary.outcome === "success"
+      ? "Recuperação de Aflição bem-sucedida; a fonte de terceiro grau foi encerrada."
+      : "A recuperação de Aflição falhou; a condição da fonte foi mantida.";
+  }
   if ("outcome" in summary) {
     return summary.outcome === "success"
       ? `Cura bem-sucedida: ${summary.healed} condição(ões) recuperada(s).`
@@ -118,6 +123,18 @@ export function EncounterCureAction({
   const [selectedAreaTargetIds, setSelectedAreaTargetIds] = useState<string[]>(
     [],
   );
+  const [
+    selectedAfflictionRecoveryCureKey,
+    setSelectedAfflictionRecoveryCureKey,
+  ] = useState("");
+  const [
+    selectedAfflictionRecoveryTargetId,
+    setSelectedAfflictionRecoveryTargetId,
+  ] = useState("");
+  const [
+    selectedAfflictionRecoverySourceKey,
+    setSelectedAfflictionRecoverySourceKey,
+  ] = useState("");
   const [selectedStabilizeAreaCureKey, setSelectedStabilizeAreaCureKey] =
     useState("");
   const [selectedStabilizeAreaTargetIds, setSelectedStabilizeAreaTargetIds] =
@@ -312,6 +329,75 @@ export function EncounterCureAction({
         return next.areaTargets.length === 1
           ? [next.areaTargets[0].participantId]
           : [];
+      });
+      setSelectedAfflictionRecoveryCureKey((current) => {
+        if (
+          current &&
+          next.afflictionRecoveryCures.some(
+            (cure) => `${cure.powerId}:${cure.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.afflictionRecoveryCures.length === 1
+          ? `${next.afflictionRecoveryCures[0].powerId}:${next.afflictionRecoveryCures[0].effectId}`
+          : "";
+      });
+      setSelectedAfflictionRecoveryTargetId((current) => {
+        const cure = next.afflictionRecoveryCures.find(
+          (candidate) =>
+            `${candidate.powerId}:${candidate.effectId}` ===
+            (next.afflictionRecoveryCures.some(
+              (candidate) =>
+                `${candidate.powerId}:${candidate.effectId}` ===
+                selectedAfflictionRecoveryCureKey,
+            )
+              ? selectedAfflictionRecoveryCureKey
+              : next.afflictionRecoveryCures.length === 1
+                ? `${next.afflictionRecoveryCures[0].powerId}:${next.afflictionRecoveryCures[0].effectId}`
+                : ""),
+        );
+        const targets = cure?.targets ?? [];
+        if (
+          current &&
+          targets.some((target) => target.participantId === current)
+        ) {
+          return current;
+        }
+        return targets.length === 1 ? targets[0].participantId : "";
+      });
+      setSelectedAfflictionRecoverySourceKey((current) => {
+        const cureKey = next.afflictionRecoveryCures.some(
+          (candidate) =>
+            `${candidate.powerId}:${candidate.effectId}` ===
+            selectedAfflictionRecoveryCureKey,
+        )
+          ? selectedAfflictionRecoveryCureKey
+          : next.afflictionRecoveryCures.length === 1
+            ? `${next.afflictionRecoveryCures[0].powerId}:${next.afflictionRecoveryCures[0].effectId}`
+            : "";
+        const cure = next.afflictionRecoveryCures.find(
+          (candidate) => `${candidate.powerId}:${candidate.effectId}` === cureKey,
+        );
+        const target =
+          cure?.targets.find(
+            (candidate) =>
+              candidate.participantId === selectedAfflictionRecoveryTargetId,
+          ) ?? (cure?.targets.length === 1 ? cure.targets[0] : undefined);
+        const sources = target?.sources ?? [];
+        if (
+          current &&
+          sources.some(
+            (source) =>
+              `${source.sourceParticipantId}:${source.afflictionPowerId}:${source.afflictionEffectId}` ===
+              current,
+          )
+        ) {
+          return current;
+        }
+        return sources.length === 1
+          ? `${sources[0].sourceParticipantId}:${sources[0].afflictionPowerId}:${sources[0].afflictionEffectId}`
+          : "";
       });
       setSelectedStabilizeAreaCureKey((current) => {
         if (
@@ -569,6 +655,9 @@ export function EncounterCureAction({
       setSelectedDiseasePoisonAreaTargetIds([]);
       setSelectedAreaCureKey("");
       setSelectedAreaTargetIds([]);
+      setSelectedAfflictionRecoveryCureKey("");
+      setSelectedAfflictionRecoveryTargetId("");
+      setSelectedAfflictionRecoverySourceKey("");
       setSelectedStabilizeAreaCureKey("");
       setSelectedStabilizeAreaTargetIds([]);
       setSelectedDistanceCureKey("");
@@ -631,6 +720,20 @@ export function EncounterCureAction({
     options?.areaTargets.filter((target) =>
       selectedAreaTargetIds.includes(target.participantId),
     ) ?? [];
+  const selectedAfflictionRecoveryCure =
+    options?.afflictionRecoveryCures.find(
+      (cure) => `${cure.powerId}:${cure.effectId}` === selectedAfflictionRecoveryCureKey,
+    );
+  const selectedAfflictionRecoveryTarget =
+    selectedAfflictionRecoveryCure?.targets.find(
+      (target) => target.participantId === selectedAfflictionRecoveryTargetId,
+    );
+  const selectedAfflictionRecoverySource =
+    selectedAfflictionRecoveryTarget?.sources.find(
+      (source) =>
+        `${source.sourceParticipantId}:${source.afflictionPowerId}:${source.afflictionEffectId}` ===
+        selectedAfflictionRecoverySourceKey,
+    );
   const selectedStabilizeAreaCure = options?.stabilizeAreaCures.find(
     (cure) =>
       `${cure.powerId}:${cure.effectId}` === selectedStabilizeAreaCureKey,
@@ -722,6 +825,13 @@ export function EncounterCureAction({
     selectedAreaCure !== undefined &&
     selectedAreaTargetIds.length > 0 &&
     selectedAreaTargets.length === selectedAreaTargetIds.length &&
+    !isExecuting;
+  const canSubmitAfflictionRecovery =
+    canCure &&
+    loadState === "ready" &&
+    selectedAfflictionRecoveryCure !== undefined &&
+    selectedAfflictionRecoveryTarget !== undefined &&
+    selectedAfflictionRecoverySource !== undefined &&
     !isExecuting;
   const canSubmitStabilizeArea =
     canCure &&
@@ -913,6 +1023,39 @@ export function EncounterCureAction({
     }
   };
 
+  const executeAfflictionRecovery = async () => {
+    if (
+      !canSubmitAfflictionRecovery ||
+      !selectedAfflictionRecoveryCure ||
+      !selectedAfflictionRecoveryTarget ||
+      !selectedAfflictionRecoverySource
+    ) {
+      return;
+    }
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        mode: "affliction-recovery",
+        powerId: selectedAfflictionRecoveryCure.powerId,
+        effectId: selectedAfflictionRecoveryCure.effectId,
+        targetId: selectedAfflictionRecoveryTarget.participantId,
+        afflictionSourceParticipantId:
+          selectedAfflictionRecoverySource.sourceParticipantId,
+        afflictionPowerId:
+          selectedAfflictionRecoverySource.afflictionPowerId,
+        afflictionEffectId:
+          selectedAfflictionRecoverySource.afflictionEffectId,
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível recuperar a Aflição.",
+      );
+    }
+  };
+
   const executeStabilizeArea = async () => {
     if (
       !canSubmitStabilizeArea ||
@@ -1080,11 +1223,11 @@ export function EncounterCureAction({
           Cura
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          Escolha uma Cura ordinária, Empática, Energizante, contra doença e
-          veneno, em Área contra doença e veneno, em Área para estabilizar, à
-          distância, por Percepção, Restaurativa, Restaurativa Persistente ou
-          com Estabilizar. A perícia, o toque, a ação e as condições são
-          resolvidos no encontro.
+          Escolha uma Cura ordinária, para recuperar Aflição, Empática,
+          Energizante, contra doença e veneno, em Área contra doença e veneno,
+          em Área para estabilizar, à distância, por Percepção, Restaurativa,
+          Restaurativa Persistente ou com Estabilizar. A perícia, o toque, a
+          ação e as condições são resolvidos no encontro.
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -1296,6 +1439,125 @@ export function EncounterCureAction({
         {canCure &&
           loadState === "ready" &&
           options &&
+          options.afflictionRecoveryCures.length > 0 && (
+            <div className="space-y-4 border-t pt-4">
+              <div>
+                <h3 className="text-sm font-medium">
+                  Cura para recuperar Aflição
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Faz uma checagem de Cura contra CD 10 mais o rank da Aflição
+                  e remove somente a fonte de terceiro grau selecionada.
+                  Consome uma ação padrão mesmo quando falha.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-affliction-recovery-power">
+                    Poder
+                  </Label>
+                  <select
+                    id="encounter-cure-affliction-recovery-power"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedAfflictionRecoveryCureKey}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedAfflictionRecoveryCureKey(event.target.value);
+                      setSelectedAfflictionRecoveryTargetId("");
+                      setSelectedAfflictionRecoverySourceKey("");
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione uma Cura</option>
+                    {options.afflictionRecoveryCures.map((cure) => (
+                      <option
+                        key={`${cure.powerId}:${cure.effectId}`}
+                        value={`${cure.powerId}:${cure.effectId}`}
+                      >
+                        {cure.label} · Cura {cure.rank} · Recuperação de Aflição
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-affliction-recovery-target">
+                    Alvo
+                  </Label>
+                  <select
+                    id="encounter-cure-affliction-recovery-target"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedAfflictionRecoveryTargetId}
+                    disabled={
+                      isExecuting ||
+                      selectedAfflictionRecoveryCure === undefined
+                    }
+                    onChange={(event) => {
+                      setSelectedAfflictionRecoveryTargetId(event.target.value);
+                      setSelectedAfflictionRecoverySourceKey("");
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione um alvo</option>
+                    {selectedAfflictionRecoveryCure?.targets.map((target) => (
+                      <option
+                        key={target.participantId}
+                        value={target.participantId}
+                      >
+                        {target.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-affliction-recovery-source">
+                    Fonte da Aflição
+                  </Label>
+                  <select
+                    id="encounter-cure-affliction-recovery-source"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedAfflictionRecoverySourceKey}
+                    disabled={
+                      isExecuting ||
+                      selectedAfflictionRecoveryTarget === undefined
+                    }
+                    onChange={(event) => {
+                      setSelectedAfflictionRecoverySourceKey(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione a fonte</option>
+                    {selectedAfflictionRecoveryTarget?.sources.map((source) => (
+                      <option
+                        key={`${source.sourceParticipantId}:${source.afflictionPowerId}:${source.afflictionEffectId}`}
+                        value={`${source.sourceParticipantId}:${source.afflictionPowerId}:${source.afflictionEffectId}`}
+                      >
+                        {source.label} · rank {source.rank} ·{" "}
+                        {source.conditions.join(", ")}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!canSubmitAfflictionRecovery}
+                onClick={executeAfflictionRecovery}
+              >
+                {isExecuting
+                  ? "Recuperando Aflição…"
+                  : "Recuperar Aflição"}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Apenas Cura padrão, de perto e instantânea sem modificadores;
+                escolha um alvo personagem e a fonte vinculada de terceiro grau.
+              </p>
+            </div>
+          )}
+
+        {canCure &&
+          loadState === "ready" &&
+          options &&
           options.diseasePoisonAreaCures.length > 0 &&
           options.diseasePoisonAreaTargets.length > 0 && (
             <div className="space-y-4 border-t pt-4">
@@ -1397,6 +1659,7 @@ export function EncounterCureAction({
           options.diseasePoisonAreaCures.length === 0 &&
           options.areaCures.length === 0 &&
           options.stabilizeAreaCures.length === 0 &&
+          options.afflictionRecoveryCures.length === 0 &&
           options.distanceCures.length === 0 &&
           options.perceptionCures.length === 0 &&
           options.stabilizations.length === 0 &&
@@ -2271,6 +2534,14 @@ export function EncounterCureAction({
               <p className="text-muted-foreground">
                 {lastSummary.stabilized} alvo(s) estabilizado(s) sem rolagem;
                 uma ação padrão foi consumida.
+              </p>
+            ) : "mode" in lastSummary &&
+              lastSummary.mode === "affliction-recovery" ? (
+              <p className="text-muted-foreground">
+                Total {lastSummary.checkTotal} contra CD{" "}
+                {lastSummary.difficultyClass} · grau {lastSummary.degree};
+                fonte {lastSummary.afflictionPowerId}/
+                {lastSummary.afflictionEffectId} · {lastSummary.status}.
               </p>
             ) : "mode" in lastSummary && lastSummary.mode === "area" ? (
               <p className="text-muted-foreground">

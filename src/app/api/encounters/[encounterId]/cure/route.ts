@@ -13,6 +13,7 @@ import {
   executeCharacterCureDiseasePoisonArea,
   executeCharacterCureArea,
   executeCharacterCureStabilizeArea,
+  executeCharacterCureAfflictionRecovery,
   executeCharacterCureRestorative,
   executeCharacterCureRestorativePersistent,
   executeCharacterCureStabilize,
@@ -25,6 +26,7 @@ import {
   listCharacterCureDiseasePoisonAreaOptions,
   listCharacterCureAreaOptions,
   listCharacterCureStabilizeAreaOptions,
+  listCharacterCureAfflictionRecoveryOptions,
   listCharacterCureRestorativeOptions,
   listCharacterCureRestorativePersistentOptions,
   listCharacterCureStabilizeOptions,
@@ -112,6 +114,9 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     "targetId",
     "targetIds",
     "traitId",
+    "afflictionSourceParticipantId",
+    "afflictionPowerId",
+    "afflictionEffectId",
     "mode",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
@@ -129,7 +134,8 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     input.mode !== "disease-poison" &&
     input.mode !== "disease-poison-area" &&
     input.mode !== "area" &&
-    input.mode !== "stabilize-area"
+    input.mode !== "stabilize-area" &&
+    input.mode !== "affliction-recovery"
   ) {
     throw new Error("O modo da ação de Cura é inválido");
   }
@@ -138,6 +144,56 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     input.effectId,
     "O efeito de Cura é obrigatório",
   );
+  if (input.mode === "affliction-recovery") {
+    if (
+      Object.prototype.hasOwnProperty.call(input, "targetIds") ||
+      Object.prototype.hasOwnProperty.call(input, "traitId")
+    ) {
+      throw new Error(
+        "A recuperação de Aflição exige apenas um alvo e uma fonte explícitos",
+      );
+    }
+    for (const field of [
+      "targetId",
+      "afflictionSourceParticipantId",
+      "afflictionPowerId",
+      "afflictionEffectId",
+    ]) {
+      if (!Object.prototype.hasOwnProperty.call(input, field)) {
+        throw new Error("A recuperação de Aflição exige sua seleção explícita");
+      }
+    }
+    return {
+      powerId,
+      effectId,
+      targetId: requiredText(
+        input.targetId,
+        "O alvo da recuperação de Aflição é obrigatório",
+      ),
+      afflictionSourceParticipantId: requiredText(
+        input.afflictionSourceParticipantId,
+        "A fonte da Aflição é obrigatória",
+      ),
+      afflictionPowerId: requiredText(
+        input.afflictionPowerId,
+        "O poder da Aflição é obrigatório",
+      ),
+      afflictionEffectId: requiredText(
+        input.afflictionEffectId,
+        "O efeito da Aflição é obrigatório",
+      ),
+      mode: "affliction-recovery",
+    };
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(input, "afflictionSourceParticipantId") ||
+    Object.prototype.hasOwnProperty.call(input, "afflictionPowerId") ||
+    Object.prototype.hasOwnProperty.call(input, "afflictionEffectId")
+  ) {
+    throw new Error(
+      "A fonte da Aflição só pode ser informada no modo de recuperação de Aflição",
+    );
+  }
   if (
     input.mode === "area" ||
     input.mode === "disease-poison-area" ||
@@ -309,6 +365,36 @@ async function loadCharacter(
   return character;
 }
 
+async function loadAfflictionSourceCharacters(
+  db: FirebaseFirestore.Firestore,
+  current: EncounterDocument & { session: SessionState },
+): Promise<Readonly<Record<string, CharacterDocument>>> {
+  const participants = getTargetParticipants(current).filter(
+    ({ participantId }) =>
+      current.session.participants[participantId]?.kind === "character",
+  );
+  const entries = await Promise.all(
+    participants.map(async ({ participantId }) => {
+      const participant = current.state.participants[participantId];
+      if (!participant?.characterId) return null;
+      try {
+        return [
+          participantId,
+          await loadCharacter(db, participantId, participant.characterId),
+        ] as const;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return Object.fromEntries(
+    entries.filter(
+      (entry): entry is readonly [string, CharacterDocument] =>
+        entry !== null,
+    ),
+  );
+}
+
 function randomD20(): number {
   return Math.floor(Math.random() * 20) + 1;
 }
@@ -397,9 +483,20 @@ export async function GET(
       actorCharacter,
       getTargetParticipants(current).filter(
         ({ participantId }) =>
-          current.session.participants[participantId]?.kind === "character",
+        current.session.participants[participantId]?.kind === "character",
       ),
     );
+    const afflictionRecoveryCures =
+      listCharacterCureAfflictionRecoveryOptions(
+        actorCharacter,
+        current.session,
+        getTargetParticipants(current).filter(
+          ({ participantId }) =>
+            participantId !== user.uid &&
+            current.session.participants[participantId]?.kind === "character",
+        ),
+        await loadAfflictionSourceCharacters(db, current),
+      );
     const stabilizeArea = listCharacterCureStabilizeAreaOptions(
       actorCharacter,
       getStabilizationTargetParticipants(current),
@@ -441,6 +538,7 @@ export async function GET(
       diseasePoisonAreaCures: diseasePoisonArea.diseasePoisonAreaCures,
       areaCures: area.areaCures,
       stabilizeAreaCures: stabilizeArea.stabilizeAreaCures,
+      afflictionRecoveryCures,
       distanceCures: distance.distanceCures,
       perceptionCures: perception.perceptionCures,
       targets: derived.targets,
@@ -510,7 +608,9 @@ export async function POST(
               ? Array.from({ length: 2 }, randomD20)
               : input.mode === "at-perception"
                 ? Array.from({ length: 1 }, randomD20)
-                : input.mode === "disease-poison"
+                : input.mode === "affliction-recovery"
+                  ? Array.from({ length: 1 }, randomD20)
+                  : input.mode === "disease-poison"
                   ? []
                   : input.mode === "area"
                     ? Array.from({ length: 1 }, randomD20)
@@ -530,6 +630,156 @@ export async function POST(
         encounterSnapshot.data() ?? {},
       );
       assertActionContext(current, user.uid);
+
+      if (input.mode === "affliction-recovery") {
+        const targetId = input.targetId;
+        const sourceParticipantId = input.afflictionSourceParticipantId;
+        if (targetId === user.uid) {
+          throw new EncounterCureHttpError(
+            400,
+            "A recuperação de Aflição exige ajuda externa",
+          );
+        }
+
+        const targetParticipant = current.state.participants[targetId];
+        const sourceParticipant =
+          current.state.participants[sourceParticipantId];
+        const targetSessionParticipant = current.session.participants[targetId];
+        const sourceSessionParticipant =
+          current.session.participants[sourceParticipantId];
+        if (
+          !current.participantUserIds.includes(targetId) ||
+          !targetParticipant?.characterId ||
+          !current.participantUserIds.includes(sourceParticipantId) ||
+          !sourceParticipant?.characterId
+        ) {
+          throw new EncounterCureHttpError(
+            400,
+            "O alvo ou a fonte da Aflição não pertence ao encontro",
+          );
+        }
+        if (!targetSessionParticipant || !sourceSessionParticipant) {
+          throw new EncounterCureHttpError(
+            409,
+            "O alvo ou a fonte da Aflição não possui estado de sessão",
+          );
+        }
+        if (
+          targetSessionParticipant.kind !== "character" ||
+          sourceSessionParticipant.kind !== "character"
+        ) {
+          throw new EncounterCureHttpError(
+            400,
+            "A recuperação de Aflição exige alvo e fonte personagens",
+          );
+        }
+
+        const participantIds = [
+          ...new Set([user.uid, targetId, sourceParticipantId]),
+        ];
+        const references = new Map(
+          participantIds.map((participantId) => {
+            const participant = current.state.participants[participantId];
+            if (!participant?.characterId) {
+              throw new EncounterCureHttpError(
+                400,
+                "Uma ficha da recuperação de Aflição é inválida",
+              );
+            }
+            return [
+              participantId,
+              db
+                .collection("users")
+                .doc(participantId)
+                .collection("characters")
+                .doc(participant.characterId),
+            ] as const;
+          }),
+        );
+        const snapshots = await Promise.all(
+          [...references.entries()].map(async ([participantId, reference]) => ({
+            participantId,
+            snapshot: await transaction.get(reference),
+          })),
+        );
+        if (snapshots.some(({ snapshot }) => !snapshot.exists)) {
+          throw new EncounterCureHttpError(
+            404,
+            "Uma ficha da recuperação de Aflição não foi encontrada",
+          );
+        }
+
+        const characters = new Map(
+          snapshots.map(({ participantId, snapshot }) => {
+            const character = mapCharacterSnapshot(
+              snapshot.id,
+              snapshot.data()!,
+            );
+            const participant = current.state.participants[participantId];
+            if (
+              !participant?.characterId ||
+              character.userId !== participantId ||
+              character.id !== participant.characterId
+            ) {
+              throw new EncounterCureHttpError(
+                409,
+                "Uma ficha da recuperação de Aflição é inválida",
+              );
+            }
+            return [participantId, character] as const;
+          }),
+        );
+        const actorCharacter = characters.get(user.uid);
+        const targetCharacter = characters.get(targetId);
+        const afflictionSourceCharacter = characters.get(sourceParticipantId);
+        if (!actorCharacter || !targetCharacter || !afflictionSourceCharacter) {
+          throw new EncounterCureHttpError(
+            409,
+            "As fichas da recuperação de Aflição não foram resolvidas",
+          );
+        }
+
+        let result;
+        try {
+          result = executeCharacterCureAfflictionRecovery(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              targetId,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              afflictionSourceParticipantId: sourceParticipantId,
+              afflictionPowerId: input.afflictionPowerId,
+              afflictionEffectId: input.afflictionEffectId,
+              actorCharacter,
+              targetCharacter,
+              afflictionSourceCharacter,
+            },
+            fixedRoller(checkRolls),
+          );
+        } catch (cause) {
+          throw new EncounterCureHttpError(
+            400,
+            cause instanceof Error ? cause.message : "Ação de Cura inválida",
+          );
+        }
+
+        const updated: EncounterDocument = {
+          ...current,
+          state: result.encounter,
+          session: result.session,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        transaction.update(encounterReference, {
+          state: updated.state,
+          session: updated.session,
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+        });
+        return { encounter: updated, summary: result.summary };
+      }
 
       if (input.mode === "area") {
         const targetParticipants = input.targetIds.map((targetId) => {

@@ -14,6 +14,7 @@ import {
   executeCharacterCureDiseasePoisonArea,
   executeCharacterCureArea,
   executeCharacterCureStabilizeArea,
+  executeCharacterCureAfflictionRecovery,
   executeCharacterCureRestorative,
   executeCharacterCureRestorativePersistent,
   executeCharacterCureStabilize,
@@ -34,6 +35,7 @@ import {
   listCharacterCureDiseasePoisonAreaOptions,
   listCharacterCureAreaOptions,
   listCharacterCureStabilizeAreaOptions,
+  listCharacterCureAfflictionRecoveryOptions,
   listCharacterCureRestorativeOptions,
   listCharacterCureRestorativePersistentOptions,
   listCharacterCureStabilizeOptions,
@@ -426,7 +428,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   async listCureOptions(encounterId: string): Promise<EncounterCureOptions> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
-    const { actorId } = this.getCombatActor(current);
+    const { actorId, session } = this.getCombatActor(current);
     const actorCharacter = await this.loadEncounterCharacter(current, actorId);
     const options = listCharacterCureOptions(
       actorCharacter,
@@ -471,6 +473,39 @@ export class LocalEncounterRepository implements EncounterRepository {
       actorCharacter,
       this.listCureStabilizeAreaTargets(current),
     );
+    const characterTargets = this.listCureTargets(current).filter(
+      ({ participantId }) =>
+        participantId !== actorId &&
+        current.session?.participants[participantId]?.kind === "character",
+    );
+    const sourceEntries = await Promise.all(
+      this.listCureTargets(current)
+        .filter(
+          ({ participantId }) =>
+            current.session?.participants[participantId]?.kind === "character",
+        )
+        .map(async ({ participantId }) => {
+          try {
+            return [
+              participantId,
+              await this.loadEncounterCharacter(current, participantId),
+            ] as const;
+          } catch {
+            return null;
+          }
+        }),
+    );
+    const afflictionRecovery = listCharacterCureAfflictionRecoveryOptions(
+      actorCharacter,
+      session,
+      characterTargets,
+      Object.fromEntries(
+        sourceEntries.filter(
+          (entry): entry is readonly [string, CharacterDocument] =>
+            entry !== null,
+        ),
+      ),
+    );
     const distance = listCharacterCureAtDistanceOptions(
       actorCharacter,
       this.listCombatTargets(current, actorId).filter(
@@ -503,6 +538,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       diseasePoisonAreaCures: diseasePoisonArea.diseasePoisonAreaCures,
       areaCures: area.areaCures,
       stabilizeAreaCures: stabilizeArea.stabilizeAreaCures,
+      afflictionRecoveryCures: afflictionRecovery,
       distanceCures: distance.distanceCures,
       perceptionCures: perception.perceptionCures,
       stabilizations: listCharacterCureStabilizeOptions(
@@ -531,6 +567,55 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
+
+    if (input.mode === "affliction-recovery") {
+      const targetId = input.targetId.trim();
+      const sourceParticipantId = input.afflictionSourceParticipantId.trim();
+      const afflictionPowerId = input.afflictionPowerId.trim();
+      const afflictionEffectId = input.afflictionEffectId.trim();
+      if (
+        !targetId ||
+        !sourceParticipantId ||
+        !afflictionPowerId ||
+        !afflictionEffectId
+      ) {
+        throw new Error("a recuperação de Aflição é inválida");
+      }
+      const [actorCharacter, targetCharacter, afflictionSourceCharacter] =
+        await Promise.all([
+          this.loadEncounterCharacter(current, actorId),
+          this.loadEncounterCharacter(current, targetId),
+          this.loadEncounterCharacter(current, sourceParticipantId),
+        ]);
+      const result = executeCharacterCureAfflictionRecovery(
+        current.state,
+        session,
+        {
+          actorId,
+          targetId,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          afflictionSourceParticipantId: sourceParticipantId,
+          afflictionPowerId,
+          afflictionEffectId,
+          actorCharacter,
+          targetCharacter,
+          afflictionSourceCharacter,
+        },
+      );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
 
     if (input.mode === "area") {
       if (
