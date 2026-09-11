@@ -44,6 +44,10 @@ import type { EncounterCureDiseasePoisonAreaSummary } from "./execute-character-
 import type { EncounterCureDiseasePoisonAreaOption } from "./execute-character-cure-disease-poison-area";
 import type { EncounterCureAreaSummary } from "./execute-character-cure-area";
 import type { EncounterCureAreaOption } from "./execute-character-cure-area";
+import type {
+  EncounterCureStabilizeAreaOption,
+  EncounterCureStabilizeAreaSummary,
+} from "./execute-character-cure-stabilize-area";
 
 const CURE_EFFECT_ID = "cura";
 const TREATMENT_SKILL_ID = "TRATAMENTO";
@@ -71,6 +75,7 @@ export interface EncounterCureOptions {
   diseasePoisonCures: readonly EncounterCureDiseasePoisonOption[];
   diseasePoisonAreaCures: readonly EncounterCureDiseasePoisonAreaOption[];
   areaCures: readonly EncounterCureAreaOption[];
+  stabilizeAreaCures: readonly EncounterCureStabilizeAreaOption[];
   distanceCures: readonly EncounterCureAtDistanceOption[];
   perceptionCures: readonly EncounterCureAtPerceptionOption[];
   stabilizations: readonly EncounterCureStabilizeOption[];
@@ -82,6 +87,7 @@ export interface EncounterCureOptions {
   diseasePoisonTargets: readonly EncounterCureTargetOption[];
   diseasePoisonAreaTargets: readonly EncounterCureTargetOption[];
   areaTargets: readonly EncounterCureTargetOption[];
+  stabilizeAreaTargets: readonly EncounterCureTargetOption[];
   distanceTargets: readonly EncounterCureTargetOption[];
   perceptionTargets: readonly EncounterCureTargetOption[];
   stabilizationTargets: readonly EncounterCureTargetOption[];
@@ -124,6 +130,7 @@ export type EncounterCureSummary =
   | EncounterCureDiseasePoisonSummary
   | EncounterCureDiseasePoisonAreaSummary
   | EncounterCureAreaSummary
+  | EncounterCureStabilizeAreaSummary
   | EncounterCureStabilizeSummary
   | EncounterCureRestorativeSummary;
 
@@ -236,6 +243,7 @@ export function listCharacterCureOptions(
     diseasePoisonCures: [],
     diseasePoisonAreaCures: [],
     areaCures: [],
+    stabilizeAreaCures: [],
     distanceCures: [],
     perceptionCures: [],
     stabilizations: [],
@@ -250,6 +258,7 @@ export function listCharacterCureOptions(
     diseasePoisonTargets: [],
     diseasePoisonAreaTargets: [],
     areaTargets: [],
+    stabilizeAreaTargets: [],
     distanceTargets: [],
     perceptionTargets: [],
     stabilizationTargets: [],

@@ -13,6 +13,7 @@ import {
   executeCharacterCureDiseasePoison,
   executeCharacterCureDiseasePoisonArea,
   executeCharacterCureArea,
+  executeCharacterCureStabilizeArea,
   executeCharacterCureRestorative,
   executeCharacterCureRestorativePersistent,
   executeCharacterCureStabilize,
@@ -32,6 +33,7 @@ import {
   listCharacterCureDiseasePoisonOptions,
   listCharacterCureDiseasePoisonAreaOptions,
   listCharacterCureAreaOptions,
+  listCharacterCureStabilizeAreaOptions,
   listCharacterCureRestorativeOptions,
   listCharacterCureRestorativePersistentOptions,
   listCharacterCureStabilizeOptions,
@@ -338,6 +340,12 @@ export class LocalEncounterRepository implements EncounterRepository {
     );
   }
 
+  private listCureStabilizeAreaTargets(
+    current: EncounterDocument,
+  ): Array<{ participantId: string; label: string }> {
+    return this.listCureStabilizeTargets(current);
+  }
+
   private listCureRestorativeTargets(
     current: EncounterDocument,
   ): EncounterCureRestorativeTargetInput[] {
@@ -459,6 +467,10 @@ export class LocalEncounterRepository implements EncounterRepository {
           current.session?.participants[participantId]?.kind === "character",
       ),
     );
+    const stabilizeArea = listCharacterCureStabilizeAreaOptions(
+      actorCharacter,
+      this.listCureStabilizeAreaTargets(current),
+    );
     const distance = listCharacterCureAtDistanceOptions(
       actorCharacter,
       this.listCombatTargets(current, actorId).filter(
@@ -490,6 +502,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       diseasePoisonCures: diseasePoison.diseasePoisonCures,
       diseasePoisonAreaCures: diseasePoisonArea.diseasePoisonAreaCures,
       areaCures: area.areaCures,
+      stabilizeAreaCures: stabilizeArea.stabilizeAreaCures,
       distanceCures: distance.distanceCures,
       perceptionCures: perception.perceptionCures,
       stabilizations: listCharacterCureStabilizeOptions(
@@ -504,6 +517,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       diseasePoisonTargets: diseasePoison.targets,
       diseasePoisonAreaTargets: diseasePoisonArea.targets,
       areaTargets: area.targets,
+      stabilizeAreaTargets: stabilizeArea.stabilizeAreaTargets,
       distanceTargets: distance.targets,
       perceptionTargets: perception.targets,
       stabilizationTargets: this.listCureStabilizeTargets(current),
@@ -598,6 +612,51 @@ export class LocalEncounterRepository implements EncounterRepository {
           targetCharacters: Object.fromEntries(targetEntries),
         },
       );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if (input.mode === "stabilize-area") {
+      if (
+        !Array.isArray(input.targetIds) ||
+        input.targetIds.length === 0 ||
+        input.targetIds.some(
+          (targetId) => typeof targetId !== "string" || !targetId.trim(),
+        )
+      ) {
+        throw new Error("os alvos de Estabilizar em Área são inválidos");
+      }
+      const targetIds = input.targetIds.map((targetId) => targetId.trim());
+      const [actorCharacter, targetEntries] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetIds.map(
+            async (targetId) =>
+              [
+                targetId,
+                await this.loadEncounterCharacter(current, targetId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterCureStabilizeArea(current.state, session, {
+        actorId,
+        targetIds,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        actorCharacter,
+        targetCharacters: Object.fromEntries(targetEntries),
+      });
 
       const updated: EncounterDocument = {
         ...current,

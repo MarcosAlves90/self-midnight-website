@@ -64,6 +64,9 @@ function outcomeLabel(summary: EncounterCureSummary): string {
       ? `Cura em Área bem-sucedida: ${summary.healed} condição(ões) recuperada(s) em ${summary.targetIds.length} alvo(s).`
       : "A checagem de Cura em Área falhou; nenhuma condição foi recuperada.";
   }
+  if ("mode" in summary && summary.mode === "stabilize-area") {
+    return `Estabilizar em Área concluiu automaticamente para ${summary.stabilized} alvo(s).`;
+  }
   if ("outcome" in summary) {
     return summary.outcome === "success"
       ? `Cura bem-sucedida: ${summary.healed} condição(ões) recuperada(s).`
@@ -115,6 +118,10 @@ export function EncounterCureAction({
   const [selectedAreaTargetIds, setSelectedAreaTargetIds] = useState<string[]>(
     [],
   );
+  const [selectedStabilizeAreaCureKey, setSelectedStabilizeAreaCureKey] =
+    useState("");
+  const [selectedStabilizeAreaTargetIds, setSelectedStabilizeAreaTargetIds] =
+    useState<string[]>([]);
   const [selectedDistanceCureKey, setSelectedDistanceCureKey] = useState("");
   const [selectedDistanceTargetId, setSelectedDistanceTargetId] = useState("");
   const [selectedPerceptionCureKey, setSelectedPerceptionCureKey] =
@@ -304,6 +311,29 @@ export function EncounterCureAction({
         if (preserved.length > 0) return preserved;
         return next.areaTargets.length === 1
           ? [next.areaTargets[0].participantId]
+          : [];
+      });
+      setSelectedStabilizeAreaCureKey((current) => {
+        if (
+          current &&
+          next.stabilizeAreaCures.some(
+            (cure) => `${cure.powerId}:${cure.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.stabilizeAreaCures.length === 1
+          ? `${next.stabilizeAreaCures[0].powerId}:${next.stabilizeAreaCures[0].effectId}`
+          : "";
+      });
+      setSelectedStabilizeAreaTargetIds((current) => {
+        const available = new Set(
+          next.stabilizeAreaTargets.map((target) => target.participantId),
+        );
+        const preserved = current.filter((targetId) => available.has(targetId));
+        if (preserved.length > 0) return preserved;
+        return next.stabilizeAreaTargets.length === 1
+          ? [next.stabilizeAreaTargets[0].participantId]
           : [];
       });
       setSelectedDistanceCureKey((current) => {
@@ -539,6 +569,8 @@ export function EncounterCureAction({
       setSelectedDiseasePoisonAreaTargetIds([]);
       setSelectedAreaCureKey("");
       setSelectedAreaTargetIds([]);
+      setSelectedStabilizeAreaCureKey("");
+      setSelectedStabilizeAreaTargetIds([]);
       setSelectedDistanceCureKey("");
       setSelectedDistanceTargetId("");
       setSelectedPerceptionCureKey("");
@@ -598,6 +630,14 @@ export function EncounterCureAction({
   const selectedAreaTargets =
     options?.areaTargets.filter((target) =>
       selectedAreaTargetIds.includes(target.participantId),
+    ) ?? [];
+  const selectedStabilizeAreaCure = options?.stabilizeAreaCures.find(
+    (cure) =>
+      `${cure.powerId}:${cure.effectId}` === selectedStabilizeAreaCureKey,
+  );
+  const selectedStabilizeAreaTargets =
+    options?.stabilizeAreaTargets.filter((target) =>
+      selectedStabilizeAreaTargetIds.includes(target.participantId),
     ) ?? [];
   const selectedDistanceCure = options?.distanceCures.find(
     (cure) => `${cure.powerId}:${cure.effectId}` === selectedDistanceCureKey,
@@ -682,6 +722,14 @@ export function EncounterCureAction({
     selectedAreaCure !== undefined &&
     selectedAreaTargetIds.length > 0 &&
     selectedAreaTargets.length === selectedAreaTargetIds.length &&
+    !isExecuting;
+  const canSubmitStabilizeArea =
+    canCure &&
+    loadState === "ready" &&
+    selectedStabilizeAreaCure !== undefined &&
+    selectedStabilizeAreaTargetIds.length > 0 &&
+    selectedStabilizeAreaTargets.length ===
+      selectedStabilizeAreaTargetIds.length &&
     !isExecuting;
   const canSubmitDistance =
     canCure &&
@@ -865,6 +913,32 @@ export function EncounterCureAction({
     }
   };
 
+  const executeStabilizeArea = async () => {
+    if (
+      !canSubmitStabilizeArea ||
+      !selectedStabilizeAreaCure ||
+      selectedStabilizeAreaTargetIds.length === 0
+    ) {
+      return;
+    }
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        mode: "stabilize-area",
+        powerId: selectedStabilizeAreaCure.powerId,
+        effectId: selectedStabilizeAreaCure.effectId,
+        targetIds: selectedStabilizeAreaTargetIds,
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível estabilizar os alvos.",
+      );
+    }
+  };
+
   const executeDistance = async () => {
     if (
       !canSubmitDistance ||
@@ -1007,9 +1081,10 @@ export function EncounterCureAction({
         </CardTitle>
         <p className="text-sm text-muted-foreground">
           Escolha uma Cura ordinária, Empática, Energizante, contra doença e
-          veneno, em Área contra doença e veneno, à distância, por Percepção,
-          Restaurativa, Restaurativa Persistente ou com Estabilizar. A perícia,
-          o toque, a ação e as condições são resolvidos no encontro.
+          veneno, em Área contra doença e veneno, em Área para estabilizar, à
+          distância, por Percepção, Restaurativa, Restaurativa Persistente ou
+          com Estabilizar. A perícia, o toque, a ação e as condições são
+          resolvidos no encontro.
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -1129,6 +1204,98 @@ export function EncounterCureAction({
         {canCure &&
           loadState === "ready" &&
           options &&
+          options.stabilizeAreaCures.length > 0 &&
+          options.stabilizeAreaTargets.length > 0 && (
+            <div className="space-y-4 border-t pt-4">
+              <div>
+                <h3 className="text-sm font-medium">
+                  Cura em Área para estabilizar
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Remove Moribundo automaticamente de todos os personagens
+                  selecionados e consome uma ação padrão; nenhuma rolagem é
+                  necessária.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-stabilize-area-power">
+                    Poder
+                  </Label>
+                  <select
+                    id="encounter-cure-stabilize-area-power"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedStabilizeAreaCureKey}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedStabilizeAreaCureKey(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione uma Cura</option>
+                    {options.stabilizeAreaCures.map((cure) => (
+                      <option
+                        key={`${cure.powerId}:${cure.effectId}`}
+                        value={`${cure.powerId}:${cure.effectId}`}
+                      >
+                        {cure.label} · Cura {cure.rank} · Área · Estabilizar
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-stabilize-area-targets">
+                    Moribundos
+                  </Label>
+                  <select
+                    id="encounter-cure-stabilize-area-targets"
+                    className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    multiple
+                    value={selectedStabilizeAreaTargetIds}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedStabilizeAreaTargetIds(
+                        Array.from(
+                          event.target.selectedOptions,
+                          (option) => option.value,
+                        ),
+                      );
+                      setActionError(null);
+                    }}
+                  >
+                    {options.stabilizeAreaTargets.map((target) => (
+                      <option
+                        key={target.participantId}
+                        value={target.participantId}
+                      >
+                        {target.label}
+                        {target.participantId === currentUserId
+                          ? " (você)"
+                          : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!canSubmitStabilizeArea}
+                onClick={executeStabilizeArea}
+              >
+                {isExecuting ? "Estabilizando em Área…" : "Estabilizar em Área"}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Esta integração aceita apenas Cura padrão, de perto e
+                instantânea com Área e Estabilizar como únicos modificadores;
+                escolha um ou mais personagens Moribundos vinculados.
+              </p>
+            </div>
+          )}
+
+        {canCure &&
+          loadState === "ready" &&
+          options &&
           options.diseasePoisonAreaCures.length > 0 &&
           options.diseasePoisonAreaTargets.length > 0 && (
             <div className="space-y-4 border-t pt-4">
@@ -1229,6 +1396,7 @@ export function EncounterCureAction({
           options.diseasePoisonCures.length === 0 &&
           options.diseasePoisonAreaCures.length === 0 &&
           options.areaCures.length === 0 &&
+          options.stabilizeAreaCures.length === 0 &&
           options.distanceCures.length === 0 &&
           options.perceptionCures.length === 0 &&
           options.stabilizations.length === 0 &&
@@ -1882,6 +2050,7 @@ export function EncounterCureAction({
             options.empatheticCures.length > 0 ||
             options.energizingCures.length > 0 ||
             options.areaCures.length > 0 ||
+            options.stabilizeAreaCures.length > 0 ||
             options.distanceCures.length > 0 ||
             options.perceptionCures.length > 0 ||
             options.stabilizations.length > 0) &&
@@ -1889,6 +2058,7 @@ export function EncounterCureAction({
           options.empatheticTargets.length === 0 &&
           options.energizingTargets.length === 0 &&
           options.areaTargets.length === 0 &&
+          options.stabilizeAreaTargets.length === 0 &&
           options.distanceTargets.length === 0 &&
           options.perceptionTargets.length === 0 && (
             <p className="text-sm text-muted-foreground">
@@ -2049,6 +2219,17 @@ export function EncounterCureAction({
             </p>
           )}
 
+        {canCure &&
+          loadState === "ready" &&
+          options &&
+          options.stabilizeAreaCures.length > 0 &&
+          options.stabilizeAreaTargets.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              Nenhum participante Moribundo com ficha disponível para
+              Estabilizar em Área.
+            </p>
+          )}
+
         {actionError && (
           <p role="alert" className="text-sm text-destructive">
             {actionError}
@@ -2085,6 +2266,12 @@ export function EncounterCureAction({
                 {lastSummary.targetIds.length} alvos; as proteções são
                 consumidas após seus próximos salvamentos de doença/veneno.
               </p>
+            ) : "mode" in lastSummary &&
+              lastSummary.mode === "stabilize-area" ? (
+              <p className="text-muted-foreground">
+                {lastSummary.stabilized} alvo(s) estabilizado(s) sem rolagem;
+                uma ação padrão foi consumida.
+              </p>
             ) : "mode" in lastSummary && lastSummary.mode === "area" ? (
               <p className="text-muted-foreground">
                 Total {lastSummary.checkTotal} contra CD{" "}
@@ -2115,7 +2302,8 @@ export function EncounterCureAction({
             )}
             {"mode" in lastSummary &&
             (lastSummary.mode === "disease-poison-area" ||
-              lastSummary.mode === "area") ? (
+              lastSummary.mode === "area" ||
+              lastSummary.mode === "stabilize-area") ? (
               <p className="text-muted-foreground">
                 Alvos afetados:{" "}
                 {lastSummary.targetIds

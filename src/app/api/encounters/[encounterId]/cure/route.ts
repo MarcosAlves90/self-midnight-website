@@ -12,6 +12,7 @@ import {
   executeCharacterCureDiseasePoison,
   executeCharacterCureDiseasePoisonArea,
   executeCharacterCureArea,
+  executeCharacterCureStabilizeArea,
   executeCharacterCureRestorative,
   executeCharacterCureRestorativePersistent,
   executeCharacterCureStabilize,
@@ -23,6 +24,7 @@ import {
   listCharacterCureDiseasePoisonOptions,
   listCharacterCureDiseasePoisonAreaOptions,
   listCharacterCureAreaOptions,
+  listCharacterCureStabilizeAreaOptions,
   listCharacterCureRestorativeOptions,
   listCharacterCureRestorativePersistentOptions,
   listCharacterCureStabilizeOptions,
@@ -126,7 +128,8 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     input.mode !== "energizing" &&
     input.mode !== "disease-poison" &&
     input.mode !== "disease-poison-area" &&
-    input.mode !== "area"
+    input.mode !== "area" &&
+    input.mode !== "stabilize-area"
   ) {
     throw new Error("O modo da ação de Cura é inválido");
   }
@@ -135,7 +138,11 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     input.effectId,
     "O efeito de Cura é obrigatório",
   );
-  if (input.mode === "area" || input.mode === "disease-poison-area") {
+  if (
+    input.mode === "area" ||
+    input.mode === "disease-poison-area" ||
+    input.mode === "stabilize-area"
+  ) {
     if (
       !Object.prototype.hasOwnProperty.call(input, "targetIds") ||
       Object.prototype.hasOwnProperty.call(input, "targetId") ||
@@ -393,6 +400,10 @@ export async function GET(
           current.session.participants[participantId]?.kind === "character",
       ),
     );
+    const stabilizeArea = listCharacterCureStabilizeAreaOptions(
+      actorCharacter,
+      getStabilizationTargetParticipants(current),
+    );
     const distance = listCharacterCureAtDistanceOptions(
       actorCharacter,
       getTargetParticipants(current).filter(
@@ -429,6 +440,7 @@ export async function GET(
       diseasePoisonCures: diseasePoison.diseasePoisonCures,
       diseasePoisonAreaCures: diseasePoisonArea.diseasePoisonAreaCures,
       areaCures: area.areaCures,
+      stabilizeAreaCures: stabilizeArea.stabilizeAreaCures,
       distanceCures: distance.distanceCures,
       perceptionCures: perception.perceptionCures,
       targets: derived.targets,
@@ -437,6 +449,7 @@ export async function GET(
       diseasePoisonTargets: diseasePoison.targets,
       diseasePoisonAreaTargets: diseasePoisonArea.targets,
       areaTargets: area.targets,
+      stabilizeAreaTargets: stabilizeArea.stabilizeAreaTargets,
       stabilizations: stabilization.stabilizations,
       stabilizationTargets: stabilization.targets,
       restorations: restorative.restorations,
@@ -503,7 +516,9 @@ export async function POST(
                     ? Array.from({ length: 1 }, randomD20)
                     : input.mode === "disease-poison-area"
                       ? []
-                      : [];
+                      : input.mode === "stabilize-area"
+                        ? []
+                        : [];
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -753,6 +768,151 @@ export async function POST(
         let result;
         try {
           result = executeCharacterCureDiseasePoisonArea(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              targetIds: input.targetIds,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              actorCharacter,
+              targetCharacters,
+            },
+          );
+        } catch (cause) {
+          throw new EncounterCureHttpError(
+            400,
+            cause instanceof Error ? cause.message : "Ação de Cura inválida",
+          );
+        }
+
+        const updated: EncounterDocument = {
+          ...current,
+          state: result.encounter,
+          session: result.session,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        transaction.update(encounterReference, {
+          state: updated.state,
+          session: updated.session,
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+        });
+        return { encounter: updated, summary: result.summary };
+      }
+
+      if (input.mode === "stabilize-area") {
+        const targetParticipants = input.targetIds.map((targetId) => {
+          const participant = current.state.participants[targetId];
+          const sessionParticipant = current.session.participants[targetId];
+          if (
+            !current.participantUserIds.includes(targetId) ||
+            !participant?.characterId
+          ) {
+            throw new EncounterCureHttpError(
+              400,
+              "Alvo de Estabilizar em Área inválido",
+            );
+          }
+          if (!sessionParticipant) {
+            throw new EncounterCureHttpError(
+              409,
+              "Um dos alvos não possui estado de sessão",
+            );
+          }
+          if (sessionParticipant.kind !== "character") {
+            throw new EncounterCureHttpError(
+              400,
+              "Estabilizar em Área exige alvos personagens",
+            );
+          }
+          if (
+            !sessionParticipant.conditions.some(
+              (condition) => condition.conditionId === "moribundo",
+            )
+          ) {
+            throw new EncounterCureHttpError(
+              400,
+              "Estabilizar em Área exige alvos Moribundos",
+            );
+          }
+          return [targetId, participant] as const;
+        });
+        const participantIds = [...new Set([user.uid, ...input.targetIds])];
+        const references = new Map(
+          participantIds.map((participantId) => {
+            const participant = current.state.participants[participantId];
+            if (!participant?.characterId) {
+              throw new EncounterCureHttpError(
+                400,
+                "Uma ficha de Estabilizar em Área é inválida",
+              );
+            }
+            return [
+              participantId,
+              db
+                .collection("users")
+                .doc(participantId)
+                .collection("characters")
+                .doc(participant.characterId),
+            ] as const;
+          }),
+        );
+        const snapshots = await Promise.all(
+          [...references.entries()].map(async ([participantId, reference]) => ({
+            participantId,
+            snapshot: await transaction.get(reference),
+          })),
+        );
+        if (snapshots.some(({ snapshot }) => !snapshot.exists)) {
+          throw new EncounterCureHttpError(
+            404,
+            "Uma das fichas vinculadas a Estabilizar em Área não foi encontrada",
+          );
+        }
+        const characters = new Map(
+          snapshots.map(({ participantId, snapshot }) => {
+            const character = mapCharacterSnapshot(
+              snapshot.id,
+              snapshot.data()!,
+            );
+            const participant = current.state.participants[participantId];
+            if (
+              !participant?.characterId ||
+              character.userId !== participantId ||
+              character.id !== participant.characterId
+            ) {
+              throw new EncounterCureHttpError(
+                409,
+                "Uma das fichas vinculadas a Estabilizar em Área é inválida",
+              );
+            }
+            return [participantId, character] as const;
+          }),
+        );
+        const actorCharacter = characters.get(user.uid);
+        if (!actorCharacter) {
+          throw new EncounterCureHttpError(
+            409,
+            "A ficha do participante ativo não foi resolvida",
+          );
+        }
+        const targetCharacters: Record<string, CharacterDocument> = {};
+        for (const [targetId] of targetParticipants) {
+          const targetCharacter = characters.get(targetId);
+          if (!targetCharacter) {
+            throw new EncounterCureHttpError(
+              409,
+              "A ficha de um alvo de Estabilizar em Área não foi resolvida",
+            );
+          }
+          targetCharacters[targetId] = targetCharacter;
+        }
+
+        let result;
+        try {
+          result = executeCharacterCureStabilizeArea(
             current.state,
             current.session,
             {

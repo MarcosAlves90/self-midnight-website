@@ -91,6 +91,17 @@ export type {
   ExecuteCharacterCureAreaResult,
 } from "./application/execute-character-cure-area";
 export {
+  executeCharacterCureStabilizeArea,
+  listCharacterCureStabilizeAreaOptions,
+} from "./application/execute-character-cure-stabilize-area";
+export type {
+  EncounterCureStabilizeAreaOption,
+  EncounterCureStabilizeAreaOptions,
+  EncounterCureStabilizeAreaSummary,
+  ExecuteCharacterCureStabilizeAreaRequest,
+  ExecuteCharacterCureStabilizeAreaResult,
+} from "./application/execute-character-cure-stabilize-area";
+export {
   executeCharacterCureStabilize,
   listCharacterCureStabilizeOptions,
 } from "./application/execute-character-cure-stabilize";
