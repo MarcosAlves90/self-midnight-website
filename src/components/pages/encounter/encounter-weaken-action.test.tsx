@@ -20,4 +20,11 @@ describe("EncounterWeakenAction", () => {
     expect(source).toContain("lastSummary.automaticFailure");
     expect(source).not.toContain("Math.random");
   });
+
+  it("keeps Multiattack target selection and server-owned mode explicit", () => {
+    expect(source).toContain("options.multiattacks");
+    expect(source).toContain('mode: "multiattack"');
+    expect(source).toContain("selectedTargetIds");
+    expect(source).toContain("Usar Enfraquecer Multiataque");
+  });
 });

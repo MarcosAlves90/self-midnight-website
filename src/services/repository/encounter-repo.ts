@@ -41,6 +41,8 @@ import {
   type EncounterTeamWeakenTargetOption,
   type EncounterWeakenAttackOption,
   type EncounterWeakenAttackSummary,
+  type EncounterWeakenMultiattackOption,
+  type EncounterWeakenMultiattackSummary,
 } from "@/modules/encounter-session-state";
 import type { TeamAttackMemberRole } from "@/modules/combat-resolution";
 import type { SessionState } from "@/modules/session-state";
@@ -395,18 +397,31 @@ export interface EncounterWeakenTargetOption {
 export interface EncounterWeakenAttackOptions {
   actorId: string;
   attacks: readonly EncounterWeakenAttackOption[];
+  multiattacks: readonly EncounterWeakenMultiattackOption[];
   targets: readonly EncounterWeakenTargetOption[];
 }
 
 export interface ExecuteEncounterWeakenAttackInput {
+  mode?: "single";
   powerId: string;
   effectId: string;
   targetId: string;
 }
 
+export interface ExecuteEncounterWeakenMultiattackInput {
+  mode: "multiattack";
+  powerId: string;
+  effectId: string;
+  targetIds: readonly string[];
+}
+
+export type ExecuteEncounterWeakenInput =
+  | ExecuteEncounterWeakenAttackInput
+  | ExecuteEncounterWeakenMultiattackInput;
+
 export interface EncounterWeakenAttackExecution {
   encounter: EncounterDocument;
-  summary: EncounterWeakenAttackSummary;
+  summary: EncounterWeakenAttackSummary | EncounterWeakenMultiattackSummary;
 }
 
 export type EncounterUnsubscribe = () => void;
@@ -474,7 +489,7 @@ export interface EncounterRepository {
   ): Promise<EncounterWeakenAttackOptions>;
   executeWeakenAttack(
     encounterId: string,
-    input: ExecuteEncounterWeakenAttackInput,
+    input: ExecuteEncounterWeakenInput,
   ): Promise<EncounterWeakenAttackExecution>;
 }
 

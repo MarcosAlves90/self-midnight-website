@@ -4,11 +4,12 @@ import { useEffect, useState } from "react";
 import type {
   EncounterDocument,
   EncounterWeakenAttackOptions,
-  ExecuteEncounterWeakenAttackInput,
+  ExecuteEncounterWeakenInput,
 } from "@/services/repository/encounter-repo";
 import type {
   EncounterWeakenAttackSummary,
   EncounterWeakenAttackRange,
+  EncounterWeakenMultiattackSummary,
 } from "@/modules/encounter-session-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,11 +21,20 @@ export interface EncounterWeakenActionProps {
   isExecuting?: boolean;
   onLoadOptions: () => Promise<EncounterWeakenAttackOptions>;
   onExecute: (
-    input: ExecuteEncounterWeakenAttackInput,
-  ) => Promise<EncounterWeakenAttackSummary>;
+    input: ExecuteEncounterWeakenInput,
+  ) => Promise<EncounterWeakenAttackSummary | EncounterWeakenMultiattackSummary>;
 }
 
 type LoadState = "idle" | "loading" | "ready" | "error";
+type EncounterWeakenSummary =
+  | EncounterWeakenAttackSummary
+  | EncounterWeakenMultiattackSummary;
+
+function isMultiattackSummary(
+  summary: EncounterWeakenSummary,
+): summary is EncounterWeakenMultiattackSummary {
+  return "mode" in summary && summary.mode === "multiattack";
+}
 
 function errorMessage(cause: unknown): string {
   return cause instanceof Error && cause.message
@@ -45,7 +55,16 @@ function resistanceLabel(resistance: string): string {
   return labels[resistance] ?? resistance;
 }
 
-function outcomeLabel(summary: EncounterWeakenAttackSummary): string {
+function outcomeLabel(summary: EncounterWeakenSummary): string {
+  if (isMultiattackSummary(summary)) {
+    const hits = summary.attacks.filter(
+      (attack) => attack.outcome === "hit",
+    ).length;
+    const automaticFailures = summary.attacks.filter(
+      (attack) => attack.outcome === "automatic-failure",
+    ).length;
+    return `${summary.attacks.length} alvos resolvidos: ${hits} acerto(s), ${automaticFailures} falha(s) automática(s).`;
+  }
   if (summary.outcome === "miss")
     return "O ataque de Enfraquecer errou o alvo.";
   if (summary.automaticFailure) {
@@ -72,8 +91,9 @@ export function EncounterWeakenAction({
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
   const [selectedTargetId, setSelectedTargetId] = useState("");
+  const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
   const [lastSummary, setLastSummary] =
-    useState<EncounterWeakenAttackSummary | null>(null);
+    useState<EncounterWeakenSummary | null>(null);
 
   const isActiveUser =
     encounter.state.activeParticipantId === currentUserId &&
@@ -93,15 +113,21 @@ export function EncounterWeakenAction({
       setSelectedAttackKey((current) => {
         if (
           current &&
-          next.attacks.some(
-            (attack) => `${attack.powerId}:${attack.effectId}` === current,
+          [...next.attacks, ...next.multiattacks].some(
+            (attack) =>
+              `${current.startsWith("multi:") ? "multi" : "single"}:${attack.powerId}:${attack.effectId}` ===
+              current,
           )
         ) {
           return current;
         }
-        return next.attacks[0]
-          ? `${next.attacks[0].powerId}:${next.attacks[0].effectId}`
-          : "";
+        if (next.attacks.length === 1 && next.multiattacks.length === 0) {
+          return `single:${next.attacks[0].powerId}:${next.attacks[0].effectId}`;
+        }
+        if (next.attacks.length === 0 && next.multiattacks.length === 1) {
+          return `multi:${next.multiattacks[0].powerId}:${next.multiattacks[0].effectId}`;
+        }
+        return "";
       });
       setSelectedTargetId((current) =>
         current &&
@@ -109,6 +135,14 @@ export function EncounterWeakenAction({
           ? current
           : (next.targets[0]?.participantId ?? ""),
       );
+      setSelectedTargetIds((current) => {
+        const available = new Set(
+          next.targets.map((target) => target.participantId),
+        );
+        const preserved = current.filter((targetId) => available.has(targetId));
+        if (preserved.length >= 2) return preserved;
+        return next.targets.slice(0, 2).map((target) => target.participantId);
+      });
       setLoadState("ready");
     } catch (cause) {
       setLoadState("error");
@@ -122,6 +156,7 @@ export function EncounterWeakenAction({
       setOptions(null);
       setSelectedAttackKey("");
       setSelectedTargetId("");
+      setSelectedTargetIds([]);
       return;
     }
     void load();
@@ -131,24 +166,36 @@ export function EncounterWeakenAction({
   }, [canAttack, encounter.id, encounter.version, currentUserId]);
 
   const selectedAttack = options?.attacks.find(
-    (attack) => `${attack.powerId}:${attack.effectId}` === selectedAttackKey,
+    (attack) =>
+      `single:${attack.powerId}:${attack.effectId}` === selectedAttackKey,
+  );
+  const selectedMultiattack = options?.multiattacks.find(
+    (attack) =>
+      `multi:${attack.powerId}:${attack.effectId}` === selectedAttackKey,
   );
   const canSubmit =
     canAttack &&
     loadState === "ready" &&
-    selectedAttack !== undefined &&
-    selectedTargetId !== "" &&
+    ((selectedAttack !== undefined && selectedTargetId !== "") ||
+      (selectedMultiattack !== undefined && selectedTargetIds.length >= 2)) &&
     !isExecuting;
 
   const execute = async () => {
-    if (!canSubmit || !selectedAttack) return;
+    if (!canSubmit || (!selectedAttack && !selectedMultiattack)) return;
     setActionError(null);
     try {
-      const summary = await onExecute({
-        powerId: selectedAttack.powerId,
-        effectId: selectedAttack.effectId,
-        targetId: selectedTargetId,
-      });
+      const summary = selectedMultiattack
+        ? await onExecute({
+            mode: "multiattack",
+            powerId: selectedMultiattack.powerId,
+            effectId: selectedMultiattack.effectId,
+            targetIds: selectedTargetIds,
+          })
+        : await onExecute({
+            powerId: selectedAttack!.powerId,
+            effectId: selectedAttack!.effectId,
+            targetId: selectedTargetId,
+          });
       setLastSummary(summary);
     } catch (cause) {
       setActionError(
@@ -208,7 +255,9 @@ export function EncounterWeakenAction({
 
         {canAttack &&
           loadState === "ready" &&
-          options?.attacks.length === 0 && (
+          options &&
+          options.attacks.length === 0 &&
+          options.multiattacks.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum ataque de Enfraquecer compatível
             </p>
@@ -217,7 +266,7 @@ export function EncounterWeakenAction({
         {canAttack &&
           loadState === "ready" &&
           options &&
-          options.attacks.length > 0 &&
+          (options.attacks.length > 0 || options.multiattacks.length > 0) &&
           options.targets.length > 0 && (
             <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
@@ -228,54 +277,114 @@ export function EncounterWeakenAction({
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedAttackKey}
                     disabled={isExecuting}
-                    onChange={(event) =>
-                      setSelectedAttackKey(event.target.value)
-                    }
+                    onChange={(event) => {
+                      setSelectedAttackKey(event.target.value);
+                      setActionError(null);
+                    }}
                   >
+                    <option value="">Selecione um ataque</option>
                     {options.attacks.map((attack) => (
                       <option
-                        key={`${attack.powerId}:${attack.effectId}`}
-                        value={`${attack.powerId}:${attack.effectId}`}
+                        key={`single:${attack.powerId}:${attack.effectId}`}
+                        value={`single:${attack.powerId}:${attack.effectId}`}
                       >
                         {attack.label} · Enfraquecer {attack.targetTrait}{" "}
                         {attack.rank} · {attackRangeLabel(attack.range)} ·{" "}
                         {resistanceLabel(attack.resistance)}
                       </option>
                     ))}
-                  </select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="encounter-weaken-target">Alvo</Label>
-                  <select
-                    id="encounter-weaken-target"
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    value={selectedTargetId}
-                    disabled={isExecuting}
-                    onChange={(event) =>
-                      setSelectedTargetId(event.target.value)
-                    }
-                  >
-                    {options.targets.map((target) => (
+                    {options.multiattacks.map((attack) => (
                       <option
-                        key={target.participantId}
-                        value={target.participantId}
+                        key={`multi:${attack.powerId}:${attack.effectId}`}
+                        value={`multi:${attack.powerId}:${attack.effectId}`}
                       >
-                        {target.label}
+                        {attack.label} · Enfraquecer {attack.targetTrait}{" "}
+                        {attack.rank} · Multiataque ·{" "}
+                        {attackRangeLabel(attack.range)} ·{" "}
+                        {resistanceLabel(attack.resistance)}
                       </option>
                     ))}
                   </select>
                 </div>
+                {selectedMultiattack ? (
+                  <div className="space-y-2">
+                    <Label htmlFor="encounter-weaken-multi-target">
+                      Alvos (selecione 2 ou mais)
+                    </Label>
+                    <select
+                      id="encounter-weaken-multi-target"
+                      multiple
+                      size={Math.min(Math.max(options.targets.length, 2), 6)}
+                      className="flex min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                      value={selectedTargetIds}
+                      disabled={isExecuting}
+                      onChange={(event) => {
+                        setSelectedTargetIds(
+                          Array.from(
+                            event.target.selectedOptions,
+                            (option) => option.value,
+                          ),
+                        );
+                        setActionError(null);
+                      }}
+                    >
+                      {options.targets.map((target) => (
+                        <option
+                          key={target.participantId}
+                          value={target.participantId}
+                        >
+                          {target.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <Label htmlFor="encounter-weaken-target">Alvo</Label>
+                    <select
+                      id="encounter-weaken-target"
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                      value={selectedTargetId}
+                      disabled={isExecuting}
+                      onChange={(event) => {
+                        setSelectedTargetId(event.target.value);
+                        setActionError(null);
+                      }}
+                    >
+                      <option value="">Selecione um alvo</option>
+                      {options.targets.map((target) => (
+                        <option
+                          key={target.participantId}
+                          value={target.participantId}
+                        >
+                          {target.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
               <Button type="button" onClick={execute} disabled={!canSubmit}>
-                {isExecuting ? "Resolvendo Enfraquecer…" : "Usar Enfraquecer"}
+                {isExecuting
+                  ? "Resolvendo Enfraquecer…"
+                  : selectedMultiattack
+                    ? "Usar Enfraquecer Multiataque"
+                    : "Usar Enfraquecer"}
               </Button>
+              {selectedMultiattack && (
+                <p className="text-xs text-muted-foreground">
+                  Cada alvo recebe uma rolagem independente com a penalidade
+                  canônica pelo total de alvos; a resistência só é rolada após
+                  um acerto.
+                </p>
+              )}
             </div>
           )}
 
         {canAttack &&
           loadState === "ready" &&
           options &&
-          options.attacks.length > 0 &&
+          (options.attacks.length > 0 || options.multiattacks.length > 0) &&
           options.targets.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum alvo válido para Enfraquecer.
@@ -290,27 +399,56 @@ export function EncounterWeakenAction({
 
         {lastSummary && (
           <div className="space-y-1 rounded-md border border-primary/20 bg-primary/5 p-3 text-sm">
-            <p>{outcomeLabel(lastSummary)}</p>
-            <p>
-              Perda aplicada: {lastSummary.lostPoints} ponto(s) em{" "}
-              {lastSummary.target.traitId}.
-            </p>
-            {lastSummary.resistance && (
-              <p>
-                Resistência: {lastSummary.resistance.total} contra CD{" "}
-                {lastSummary.resistance.difficultyClass}.
-              </p>
+            <p className="font-medium">{outcomeLabel(lastSummary)}</p>
+            {isMultiattackSummary(lastSummary) ? (
+              <div className="space-y-2">
+                {lastSummary.attacks.map((attack) => (
+                  <div key={attack.targetId} className="border-t pt-2">
+                    <p className="font-medium">Alvo: {attack.targetId}</p>
+                    <p className="text-muted-foreground">
+                      {attack.outcome === "automatic-failure"
+                        ? `Falha automática (${attack.automaticFailure?.absentAbilities.join(", ") ?? "habilidade ausente"}).`
+                        : `Ataque ${attack.attackTotal} contra defesa ${attack.defenseClass}${attack.criticalHit ? " · crítico" : ""}.`}
+                    </p>
+                    {attack.resistance && (
+                      <p className="text-muted-foreground">
+                        {resistanceLabel(attack.resistance.save)}{" "}
+                        {attack.resistance.total} contra CD{" "}
+                        {attack.resistance.difficultyClass}.
+                      </p>
+                    )}
+                    <p className="text-muted-foreground">
+                      Perda aplicada: {attack.lostPoints} ponto(s) em{" "}
+                      {attack.target.traitId}; estado enfraquecido: {" "}
+                      {attack.target.weakenedPoints} ponto(s).
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <>
+                <p>
+                  Perda aplicada: {lastSummary.lostPoints} ponto(s) em{" "}
+                  {lastSummary.target.traitId}.
+                </p>
+                {lastSummary.resistance && (
+                  <p>
+                    Resistência: {lastSummary.resistance.total} contra CD{" "}
+                    {lastSummary.resistance.difficultyClass}.
+                  </p>
+                )}
+                {lastSummary.automaticFailure && (
+                  <p>
+                    Habilidade ausente:{" "}
+                    {lastSummary.automaticFailure.absentAbilities.join(", ")}.
+                  </p>
+                )}
+                <p>
+                  Estado enfraquecido persistido:{" "}
+                  {lastSummary.target.weakenedPoints} ponto(s).
+                </p>
+              </>
             )}
-            {lastSummary.automaticFailure && (
-              <p>
-                Habilidade ausente:{" "}
-                {lastSummary.automaticFailure.absentAbilities.join(", ")}.
-              </p>
-            )}
-            <p>
-              Estado enfraquecido persistido:{" "}
-              {lastSummary.target.weakenedPoints} ponto(s).
-            </p>
           </div>
         )}
       </CardContent>

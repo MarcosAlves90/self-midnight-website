@@ -17,6 +17,7 @@ import type {
   EncounterTeamDamageSummary,
   EncounterTeamWeakenSummary,
   EncounterWeakenAttackSummary,
+  EncounterWeakenMultiattackSummary,
 } from "@/modules/encounter-session-state";
 import { LazyEncounterRepository } from "@/services/repository/lazy-encounter-repo";
 import type {
@@ -29,7 +30,7 @@ import type {
   ExecuteEncounterTeamAfflictionInput,
   ExecuteEncounterTeamDamageInput,
   ExecuteEncounterTeamWeakenInput,
-  ExecuteEncounterWeakenAttackInput,
+  ExecuteEncounterWeakenInput,
 } from "@/services/repository/encounter-repo";
 import { Card, CardContent } from "@/components/ui/card";
 import { EncounterConsole } from "./encounter-console";
@@ -349,8 +350,8 @@ export function EncounterPage() {
 
   const executeWeakenAttack = useCallback(
     async (
-      input: ExecuteEncounterWeakenAttackInput,
-    ): Promise<EncounterWeakenAttackSummary> => {
+      input: ExecuteEncounterWeakenInput,
+    ): Promise<EncounterWeakenAttackSummary | EncounterWeakenMultiattackSummary> => {
       if (!repository || !activeEncounter) {
         throw new Error("Encontro indisponível para executar Enfraquecer.");
       }

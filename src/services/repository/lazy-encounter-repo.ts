@@ -29,7 +29,7 @@ import {
   type ExecuteEncounterTeamWeakenInput,
   type EncounterWeakenAttackExecution,
   type EncounterWeakenAttackOptions,
-  type ExecuteEncounterWeakenAttackInput,
+  type ExecuteEncounterWeakenInput,
 } from "./encounter-repo";
 import { LocalEncounterRepository } from "./local-encounter-repo";
 
@@ -222,7 +222,7 @@ export class LazyEncounterRepository implements EncounterRepository {
 
   async executeWeakenAttack(
     encounterId: string,
-    input: ExecuteEncounterWeakenAttackInput,
+    input: ExecuteEncounterWeakenInput,
   ): Promise<EncounterWeakenAttackExecution> {
     return (await this.getRepository()).executeWeakenAttack(encounterId, input);
   }

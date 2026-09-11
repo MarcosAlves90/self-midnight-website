@@ -275,6 +275,18 @@ export type {
   ExecuteCharacterWeakenAttackResult,
 } from "./application/execute-character-weaken-attack";
 export {
+  executeCharacterWeakenMultiattack,
+  listCharacterWeakenMultiattackOptions,
+} from "./application/execute-character-weaken-multiattack";
+export type {
+  EncounterWeakenMultiattackOption,
+  EncounterWeakenMultiattackRange,
+  EncounterWeakenMultiattackSummary,
+  EncounterWeakenMultiattackTargetSummary,
+  ExecuteCharacterWeakenMultiattackRequest,
+  ExecuteCharacterWeakenMultiattackResult,
+} from "./application/execute-character-weaken-multiattack";
+export {
   createCharacterEncounterSessionRegistration,
   createEncounterSession,
 } from "./application/create-encounter-session";

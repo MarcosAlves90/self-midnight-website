@@ -28,6 +28,7 @@ import {
   executeCharacterTeamDamageAttack,
   executeCharacterTeamWeakenAttack,
   executeCharacterWeakenAttack,
+  executeCharacterWeakenMultiattack,
   listCharacterAfflictionAttackOptions,
   listCharacterAfflictionMultiattackOptions,
   listCharacterCureOptions,
@@ -51,6 +52,7 @@ import {
   listCharacterTeamDamageOptions,
   listCharacterTeamWeakenOptions,
   listCharacterWeakenAttackOptions,
+  listCharacterWeakenMultiattackOptions,
   type EncounterCureRestorativeTargetInput,
 } from "@/modules/encounter-session-state";
 import { buildFolderVisibility } from "@/lib/folder-visibility";
@@ -89,7 +91,7 @@ import {
   type ExecuteEncounterTeamWeakenInput,
   type EncounterWeakenAttackExecution,
   type EncounterWeakenAttackOptions,
-  type ExecuteEncounterWeakenAttackInput,
+  type ExecuteEncounterWeakenInput,
 } from "./encounter-repo";
 
 const STORAGE_KEY = "midnight-local-encounters";
@@ -1369,17 +1371,66 @@ export class LocalEncounterRepository implements EncounterRepository {
     return {
       actorId,
       attacks: listCharacterWeakenAttackOptions(actorCharacter),
+      multiattacks: listCharacterWeakenMultiattackOptions(actorCharacter),
       targets: this.listCombatTargets(current, actorId),
     };
   }
 
   async executeWeakenAttack(
     encounterId: string,
-    input: ExecuteEncounterWeakenAttackInput,
+    input: ExecuteEncounterWeakenInput,
   ): Promise<EncounterWeakenAttackExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
+
+    if ("mode" in input && input.mode === "multiattack") {
+      const targetIds = input.targetIds.map((targetId) => targetId.trim());
+      if (
+        targetIds.length < 2 ||
+        targetIds.some((targetId) => !targetId || targetId === actorId) ||
+        new Set(targetIds).size !== targetIds.length
+      ) {
+        throw new Error("os alvos do Enfraquecer Multiataque são inválidos");
+      }
+      const [actorCharacter, targetEntries] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetIds.map(
+            async (targetId) =>
+              [
+                targetId,
+                await this.loadEncounterCharacter(current, targetId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterWeakenMultiattack(
+        current.state,
+        session,
+        {
+          actorId,
+          targetIds,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          actorCharacter,
+          targetCharacters: Object.fromEntries(targetEntries),
+        },
+      );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
     const targetId = input.targetId.trim();
     if (!targetId || targetId === actorId) {
       throw new Error("o alvo do Enfraquecer é inválido");

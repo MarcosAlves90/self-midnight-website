@@ -39,7 +39,7 @@ import {
   type ExecuteEncounterTeamWeakenInput,
   type EncounterWeakenAttackExecution,
   type EncounterWeakenAttackOptions,
-  type ExecuteEncounterWeakenAttackInput,
+  type ExecuteEncounterWeakenInput,
 } from "./encounter-repo";
 
 const ENCOUNTERS_COLLECTION = "encounters";
@@ -323,6 +323,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     if (
       typeof options.actorId !== "string" ||
       !Array.isArray(options.attacks) ||
+      !Array.isArray(options.multiattacks) ||
       !Array.isArray(options.targets)
     ) {
       throw new Error("Resposta de ataques de Nulificar inválida");
@@ -538,7 +539,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
 
   async executeWeakenAttack(
     encounterId: string,
-    input: ExecuteEncounterWeakenAttackInput,
+    input: ExecuteEncounterWeakenInput,
   ): Promise<EncounterWeakenAttackExecution> {
     const body = await this.request<{ encounter: unknown; summary: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/weaken`,

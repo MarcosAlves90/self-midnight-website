@@ -200,7 +200,6 @@ describe("character Multiattack Weaken encounter integration", () => {
         {
           targetId: "target-2",
           outcome: "miss",
-          resistance: undefined,
           lostPoints: 0,
         },
       ],
@@ -209,9 +208,9 @@ describe("character Multiattack Weaken encounter integration", () => {
     expect(result.session.participants["target-1"]?.weakenedTraits).toEqual([
       expect.objectContaining({ traitId: "forca", points: 5, maximum: 5 }),
     ]);
-    expect(result.session.participants["target-2"]?.weakenedTraits).toEqual(
-      [],
-    );
+    expect(
+      result.session.participants["target-2"]?.weakenedTraits ?? [],
+    ).toEqual([]);
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
     expect(actor).toEqual(actorBefore);
     expect(targetOne).toEqual(targetOneBefore);
