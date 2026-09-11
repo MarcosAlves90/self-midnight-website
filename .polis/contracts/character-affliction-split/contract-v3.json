@@ -95,15 +95,24 @@
       }
     ],
     "inputs": [
-      "Authenticated encounter and active participant",
-      "Power and Affliction effect selected from server-listed options",
-      "Two or more distinct linked character target IDs in explicit order",
-      "One positive allocated rank per target whose sum equals the effect rank"
+      {
+        "id": "IN-CHARACTER-AFFLICTION-SPLIT-SESSION",
+        "statement": "The encounter and session are active and consistent, the current actor is character-backed, and every selected target is a distinct linked character-backed participant in the encounter and session."
+      },
+      {
+        "id": "IN-CHARACTER-AFFLICTION-SPLIT-SELECTION",
+        "statement": "The action selection identifies one Affliction power/effect, an ordered list of at least two distinct target IDs, and one positive allocated rank per target whose sum equals the effect rank."
+      }
     ],
     "outputs": [
-      "Encounter/session projection containing one Split Affliction action",
-      "Independent per-target attack, resistance, stage, condition, and failure outcomes",
-      "Canonical engine outcome retained for auditable server-side behavior"
+      {
+        "id": "OUT-CHARACTER-AFFLICTION-SPLIT-SUMMARY",
+        "statement": "The result reports Split mode, actor/power/effect identity, ordered per-target allocated ranks, attack totals and defense classes, resistance results when applicable, automatic-failure absent abilities when applicable, applied stages and conditions, and one Standard action consumption without fabricated fields."
+      },
+      {
+        "id": "OUT-CHARACTER-AFFLICTION-SPLIT-HTTP",
+        "statement": "The repository, authenticated API, and live encounter console expose validated ordinary, Multiattack, and Split Affliction options and execution through the existing Affliction boundary."
+      }
     ],
     "failure_semantics": [
       {
@@ -124,20 +133,52 @@
       }
     ],
     "forbidden_states": [
-      "Client-supplied attack ability, defense, modifier, save, condition, roll, schedule, or action result is trusted as authoritative",
-      "Allocated ranks are zero, negative, fractional, duplicated by target, exceed the effect rank, or do not sum to the effect rank",
-      "One target receives more than one Split application or the target count exceeds Split capacity",
-      "Split is routed through ordinary single-target or Multiattack Affliction",
-      "A miss, automatic failure, or resistance failure for one target suppresses another target's independent resolution",
-      "An encounter action permanently mutates a character document or silently approximates unsupported rule semantics"
+      {
+        "id": "FORBID-CHARACTER-AFFLICTION-SPLIT-FORGED-DATA",
+        "statement": "A client must not choose or override Affliction effect rank, modifier capacity, target ownership, target kind, defense, save, resistance modifiers, rolls, difficulty, action cost, condition identity, schedules, or outcome."
+      },
+      {
+        "id": "FORBID-CHARACTER-AFFLICTION-SPLIT-ALLOCATION",
+        "statement": "Allocated ranks must not be zero, negative, fractional, duplicated by target, greater than the effect rank, or inconsistent with the total effect rank."
+      },
+      {
+        "id": "FORBID-CHARACTER-AFFLICTION-SPLIT-ROUTING",
+        "statement": "Split must not be routed through ordinary single-target or Multiattack Affliction, and one target must not receive more than one Split application."
+      },
+      {
+        "id": "FORBID-CHARACTER-AFFLICTION-SPLIT-SUPPRESSION",
+        "statement": "A miss, automatic failure, or resistance failure for one target must not suppress another target's independent resolution."
+      },
+      {
+        "id": "FORBID-CHARACTER-AFFLICTION-SPLIT-MUTATION",
+        "statement": "An encounter action must not permanently mutate a character document or silently approximate unsupported rule semantics."
+      }
     ],
     "invariants": [
-      "Split capacity is one target plus the number of Split ranks and never exceeds the effect rank",
-      "Every selected target receives at least one allocated rank and the allocation sum equals the effect rank",
-      "Exactly one Standard action is consumed for a valid Split Affliction use",
-      "Target order in the request and projection is preserved",
-      "Conditions, events, and schedules are created only from canonical per-target outcomes",
-      "Character documents remain immutable throughout the encounter action"
+      {
+        "id": "INV-CHARACTER-AFFLICTION-SPLIT-CAPACITY",
+        "statement": "Split capacity is one target plus the number of Split ranks and never exceeds the effect rank."
+      },
+      {
+        "id": "INV-CHARACTER-AFFLICTION-SPLIT-ALLOCATION",
+        "statement": "Every selected target receives at least one allocated rank and the allocation sum equals the effect rank."
+      },
+      {
+        "id": "INV-CHARACTER-AFFLICTION-SPLIT-ACTION",
+        "statement": "Exactly one Standard action is consumed for a valid Split Affliction use."
+      },
+      {
+        "id": "INV-CHARACTER-AFFLICTION-SPLIT-ORDER",
+        "statement": "Target order in the request and projection is preserved."
+      },
+      {
+        "id": "INV-CHARACTER-AFFLICTION-SPLIT-OUTCOMES",
+        "statement": "Conditions, events, and schedules are created only from canonical per-target outcomes."
+      },
+      {
+        "id": "INV-CHARACTER-AFFLICTION-SPLIT-IMMUTABILITY",
+        "statement": "Character documents remain immutable throughout the encounter action."
+      }
     ]
   },
   "affected": {
