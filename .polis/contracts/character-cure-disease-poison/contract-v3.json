@@ -56,15 +56,31 @@
     "acceptance_criteria": [
       {
         "id": "AC-CHARACTER-CURE-DISEASE-POISON-RESOLUTION",
-        "statement": "The live encounter flow exposes a compatible disease-poison Cure and linked character target, reports the server-derived rank bonus, applies one temporary protection, consumes one standard action, and does not request a d20 roll."
+        "statement": "The live encounter flow exposes a compatible disease-poison Cure and linked character target, reports the server-derived rank bonus, applies one temporary protection, consumes one standard action, and does not request a d20 roll.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-DISEASE-POISON-OPTIONS",
+          "REQ-CHARACTER-CURE-DISEASE-POISON-RESOLUTION",
+          "REQ-CHARACTER-CURE-DISEASE-POISON-PROTECTION"
+        ],
+        "proof": "regression"
       },
       {
         "id": "AC-CHARACTER-CURE-DISEASE-POISON-BOUNDARY",
-        "statement": "Unknown, unlinked, non-character, malformed, incompatible, modified, area, client-forged, or missing-mode selections are rejected before session persistence; an unavailable action rejects without persisting a partial protection."
+        "statement": "Unknown, unlinked, non-character, malformed, incompatible, modified, area, client-forged, or missing-mode selections are rejected before session persistence; an unavailable action rejects without persisting a partial protection.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-DISEASE-POISON-BOUNDARY",
+          "REQ-CHARACTER-CURE-DISEASE-POISON-PROTECTION"
+        ],
+        "proof": "regression"
       },
       {
         "id": "AC-CHARACTER-CURE-DISEASE-POISON-COMPATIBILITY",
-        "statement": "Focused and full project validations remain green for existing Cure modes and encounter behavior; the new path adds no immediate disease removal, disease progression, area geometry, retry, or character-sheet semantics."
+        "statement": "Focused and full project validations remain green for existing Cure modes and encounter behavior; the new path adds no immediate disease removal, disease progression, area geometry, retry, or character-sheet semantics.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-DISEASE-POISON-COMPATIBILITY",
+          "REQ-CHARACTER-CURE-DISEASE-POISON-RESOLUTION"
+        ],
+        "proof": "regression"
       }
     ],
     "invariants": [
