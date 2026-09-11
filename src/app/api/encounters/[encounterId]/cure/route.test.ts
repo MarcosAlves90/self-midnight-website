@@ -86,6 +86,16 @@ describe("character Cure route", () => {
     expect(source).toContain("targetCharacters");
   });
 
+  it("keeps Area Stabilize explicit, character-backed and roll-free", () => {
+    expect(source).toContain("executeCharacterCureStabilizeArea");
+    expect(source).toContain('input.mode === "stabilize-area"');
+    expect(source).toContain("listCharacterCureStabilizeAreaOptions");
+    expect(source).toContain("stabilizeAreaCures");
+    expect(source).toContain("stabilizeAreaTargets");
+    expect(source).toContain("targetIds");
+    expect(source).toContain("targetCharacters");
+  });
+
   it("keeps Stabilize explicit and separate from the rolled Cure path", () => {
     expect(source).toContain("executeCharacterCureStabilize");
     expect(source).toContain('input.mode === "stabilize"');

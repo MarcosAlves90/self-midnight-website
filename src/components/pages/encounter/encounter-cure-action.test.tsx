@@ -42,6 +42,10 @@ describe("EncounterCureAction", () => {
     expect(source).toContain('mode: "area"');
     expect(source).toContain("selectedAreaTargetIds");
     expect(source).toContain("Cura em Área");
+    expect(source).toContain("selectedStabilizeAreaCure.powerId");
+    expect(source).toContain('mode: "stabilize-area"');
+    expect(source).toContain("selectedStabilizeAreaTargetIds");
+    expect(source).toContain("Cura em Área para estabilizar");
     expect(source).toContain("lastSummary.bonus");
     expect(source).toContain("lastSummary.actor.conditions");
     expect(source).toContain("selectedStabilization.powerId");

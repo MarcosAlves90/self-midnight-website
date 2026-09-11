@@ -211,6 +211,8 @@ describe("character Cure encounter integration", () => {
     expect(options.diseasePoisonAreaTargets).toEqual([]);
     expect(options.areaCures).toEqual([]);
     expect(options.areaTargets).toEqual([]);
+    expect(options.stabilizeAreaCures).toEqual([]);
+    expect(options.stabilizeAreaTargets).toEqual([]);
   });
 
   it("derives Tratamento modifiers and delegates recovery and action consumption", () => {
