@@ -14,6 +14,7 @@ import type {
   EncounterCureSummary,
   EncounterDamageSummary,
   EncounterNullifySummary,
+  EncounterNullifyAreaSummary,
   EncounterNullifySimultaneousSummary,
   EncounterTeamAfflictionSummary,
   EncounterTeamDamageSummary,
@@ -30,6 +31,7 @@ import type {
   ExecuteEncounterCureInput,
   ExecuteEncounterDamageInput,
   ExecuteEncounterNullifyInput,
+  ExecuteEncounterNullifyAreaInput,
   ExecuteEncounterNullifySimultaneousInput,
   ExecuteEncounterTeamAfflictionInput,
   ExecuteEncounterTeamDamageInput,
@@ -295,6 +297,51 @@ export function EncounterPage() {
           cause instanceof Error
             ? cause.message
             : "Não foi possível executar Nulificar.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const loadNullifyAreaOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error(
+        "Encontro indisponível para executar Nulificar em Área.",
+      );
+    }
+    return repository.listNullifyAreaOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeNullifyArea = useCallback(
+    async (
+      input: ExecuteEncounterNullifyAreaInput,
+    ): Promise<EncounterNullifyAreaSummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error(
+          "Encontro indisponível para executar Nulificar em Área.",
+        );
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeNullifyArea(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar Nulificar em Área.";
         setError(message);
         throw cause instanceof Error ? cause : new Error(message);
       } finally {
@@ -621,6 +668,8 @@ export function EncounterPage() {
       onExecuteCure={executeCure}
       onLoadNullifyAttackOptions={loadNullifyAttackOptions}
       onExecuteNullifyAttack={executeNullifyAttack}
+      onLoadNullifyAreaOptions={loadNullifyAreaOptions}
+      onExecuteNullifyArea={executeNullifyArea}
       onLoadNullifySimultaneousOptions={loadNullifySimultaneousOptions}
       onExecuteNullifySimultaneous={executeNullifySimultaneous}
       onLoadAfflictionAttackOptions={loadAfflictionAttackOptions}

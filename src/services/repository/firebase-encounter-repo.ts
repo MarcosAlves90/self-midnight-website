@@ -23,6 +23,8 @@ import {
   type EncounterRepository,
   type EncounterNullifyAttackExecution,
   type EncounterNullifyAttackOptions,
+  type EncounterNullifyAreaExecution,
+  type EncounterNullifyAreaOptions,
   type EncounterNullifySimultaneousExecution,
   type EncounterNullifySimultaneousOptions,
   type EncounterUnsubscribe,
@@ -30,6 +32,7 @@ import {
   type ExecuteEncounterCureInput,
   type ExecuteEncounterDamageInput,
   type ExecuteEncounterNullifyInput,
+  type ExecuteEncounterNullifyAreaInput,
   type ExecuteEncounterNullifySimultaneousInput,
   type EncounterTeamAfflictionAttackExecution,
   type EncounterTeamAfflictionAttackOptions,
@@ -354,6 +357,47 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     return {
       encounter: mapResponse(body.encounter),
       summary: body.summary as EncounterNullifyAttackExecution["summary"],
+    };
+  }
+
+  async listNullifyAreaOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifyAreaOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/nullify-area`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de ataques de Nulificar em Área inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.attacks) ||
+      !Array.isArray(options.targets)
+    ) {
+      throw new Error("Resposta de ataques de Nulificar em Área inválida");
+    }
+    return options as unknown as EncounterNullifyAreaOptions;
+  }
+
+  async executeNullifyArea(
+    encounterId: string,
+    input: ExecuteEncounterNullifyAreaInput,
+  ): Promise<EncounterNullifyAreaExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/nullify-area`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado de Nulificar em Área inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterNullifyAreaExecution["summary"],
     };
   }
 

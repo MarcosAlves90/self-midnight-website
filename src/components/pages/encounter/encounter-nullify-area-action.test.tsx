@@ -1,0 +1,30 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const source = readFileSync(
+  new URL("./encounter-nullify-area-action.tsx", import.meta.url),
+  "utf8",
+);
+
+describe("EncounterNullifyAreaAction", () => {
+  it("keeps explicit loading, empty, retry and execution states", () => {
+    expect(source).toContain("Carregando ações de Nulificar em Área");
+    expect(source).toContain("Nenhuma ação de Nulificar em Área compatível");
+    expect(source).toContain("Tentar novamente");
+    expect(source).toContain("Resolvendo Nulificar em Área…");
+  });
+
+  it("selects only repository-provided actor and target identifiers", () => {
+    expect(source).toContain("powerId");
+    expect(source).toContain("effectId");
+    expect(source).toContain("targetId");
+    expect(source).toContain("targetPowerId");
+    expect(source).toContain("targetEffectId");
+    expect(source).toContain('type="checkbox"');
+    expect(source).toContain("selectedTargets");
+    expect(source).toContain("lastSummary.targets");
+    expect(source).not.toContain("Math.random");
+    expect(source).not.toContain("targetEffectRank + 10");
+    expect(source).not.toContain("geometry");
+  });
+});

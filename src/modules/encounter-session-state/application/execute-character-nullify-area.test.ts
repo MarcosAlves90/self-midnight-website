@@ -1,0 +1,314 @@
+import { describe, expect, it, vi } from "vitest";
+import type { CharacterDocument } from "@/lib/types/character";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "@/modules/encounter-state";
+import type { Modifier, Power } from "@/modules/powers";
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
+import {
+  executeCharacterNullifyArea,
+  listCharacterNullifyAreaOptions,
+} from "./execute-character-nullify-area";
+
+const areaModifier: Modifier = {
+  id: "area",
+  name: "Área",
+  type: "extra",
+  costPerRank: 1,
+  description: "",
+};
+
+const unsupportedModifier: Modifier = {
+  id: "seletivo",
+  name: "Seletivo",
+  type: "extra",
+  costPerRank: 1,
+  description: "",
+};
+
+const innateModifier: Modifier = {
+  id: "inato",
+  name: "Inato",
+  type: "extra",
+  costPerRank: 1,
+  description: "",
+};
+
+function effect(id: string, category: Power["effects"][number]["category"] = "defesa") {
+  return {
+    id,
+    name: id,
+    baseCost: 1,
+    description: "",
+    category,
+    action: id === "nulificar" ? "padrao" : "nenhuma",
+    range: id === "nulificar" ? "distancia" : "pessoal",
+    duration: id === "nulificar" ? "instantaneo" : "continuo",
+  } as const;
+}
+
+function power(
+  id: string,
+  effectId: string,
+  descriptors: string[],
+  rank = 5,
+  modifiers: Power["modifiers"] = [],
+): Power {
+  return {
+    id,
+    name: id,
+    rank,
+    descriptors,
+    modifiers,
+    effects: [effect(effectId, effectId === "nulificar" ? "controle" : "defesa")],
+  };
+}
+
+function areaPower(
+  id = "area-nullify",
+  descriptors = ["energia"],
+  modifiers: Power["modifiers"] = [
+    { id: "area-1", modifierId: "area", modifier: areaModifier },
+  ],
+): Power {
+  return power(id, "nulificar", descriptors, 5, modifiers);
+}
+
+function character(
+  id: string,
+  powers: Power[],
+  extraModifiers: Power["modifiers"] = [],
+): CharacterDocument {
+  return {
+    id: `char-${id}`,
+    userId: id,
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+    version: 1,
+    identity: { name: id, heroName: id } as CharacterDocument["identity"],
+    attributes: [
+      {
+        id: "DES",
+        name: "Destreza",
+        abbreviation: "DES",
+        color: "",
+        value: 4,
+        type: "attribute",
+      },
+      {
+        id: "VIG",
+        name: "Vigor",
+        abbreviation: "VIG",
+        color: "",
+        value: 2,
+        type: "attribute",
+      },
+      {
+        id: "PRE",
+        name: "Presença",
+        abbreviation: "PRE",
+        color: "",
+        value: 0,
+        type: "attribute",
+      },
+    ],
+    skills: [],
+    powers: powers.map((candidate) => ({
+      ...candidate,
+      modifiers: [...candidate.modifiers, ...extraModifiers],
+    })),
+    advantages: [],
+    status: { powerLevel: 10, extraPoints: 0 },
+    defenses: {
+      aparar: 0,
+      esquiva: 0,
+      fortitude: 0,
+      resistencia: 0,
+      vontade: 0,
+    },
+    customDescriptors: [],
+  };
+}
+
+function setup() {
+  let encounter = createEncounterState("encounter");
+  for (const [id, initiative] of [
+    ["actor", 20],
+    ["target-a", 10],
+    ["target-b", 5],
+  ] as const) {
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-participant",
+      participant: {
+        id,
+        label: id,
+        initiative,
+        characterId: `char-${id}`,
+      },
+    }).state;
+  }
+  encounter = applyEncounterEvent(encounter, { type: "start-encounter" }).state;
+
+  let session = createSessionState();
+  for (const id of ["actor", "target-a", "target-b"]) {
+    session = applySessionEvent(session, {
+      type: "register-participant",
+      participantId: id,
+      kind: "character",
+    }).state;
+  }
+  return { encounter, session };
+}
+
+function targetInputs() {
+  return [
+    { targetId: "target-a", targetPowerId: "barrier-a", targetEffectId: "protecao" },
+    { targetId: "target-b", targetPowerId: "barrier-b", targetEffectId: "protecao" },
+  ] as const;
+}
+
+function targetCharacters() {
+  return {
+    "target-a": character("target-a", [power("barrier-a", "protecao", ["energia"], 1)]),
+    "target-b": character("target-b", [power("barrier-b", "protecao", ["energia"], 1)]),
+  };
+}
+
+describe("character Nullify Area", () => {
+  it("lists only isolated Area powers and exact compatible non-Innate target effects", () => {
+    const options = listCharacterNullifyAreaOptions(
+      character("actor", [
+        areaPower(),
+        areaPower("unsupported", ["energia"], [
+          { id: "area-1", modifierId: "area", modifier: areaModifier },
+          { id: "selective-1", modifierId: "seletivo", modifier: unsupportedModifier },
+        ]),
+      ]),
+      [
+        {
+          participantId: "target",
+          label: "target",
+          character: character("target", [
+            power("barrier", "protecao", ["energia"], 1),
+            power("magic", "protecao-magica", ["magia"], 1),
+            power("innate", "protecao-inata", ["energia"], 1, [
+              { id: "innate-1", modifierId: "inato", modifier: innateModifier },
+            ]),
+          ]),
+        },
+      ],
+    );
+
+    expect(options.attacks.map((attack) => attack.powerId)).toEqual([
+      "area-nullify",
+    ]);
+    expect(options.targets).toHaveLength(1);
+    expect(options.targets[0]?.effects.map((candidate) => candidate.powerId)).toEqual([
+      "barrier",
+    ]);
+    expect(options.targets[0]?.effects[0]?.compatiblePowerIds).toEqual([
+      "area-nullify",
+    ]);
+  });
+
+  it("uses one shared power check and resolves each selected target independently", () => {
+    const { encounter, session } = setup();
+    const actorCharacter = character("actor", [areaPower()]);
+    const targets = targetCharacters();
+    const actorBefore = structuredClone(actorCharacter);
+    const targetsBefore = structuredClone(targets);
+    const rollD20 = vi
+      .fn<() => number>()
+      .mockReturnValueOnce(10)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(20);
+
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        actorId: "actor",
+        powerId: "area-nullify",
+        effectId: "nulificar",
+        targets: targetInputs(),
+        actorCharacter,
+        targetCharacters: targets,
+      },
+      rollD20,
+    );
+
+    expect(result.summary.mode).toBe("area");
+    expect(result.summary.powerCheck).toMatchObject({
+      d20: 10,
+      total: 15,
+    });
+    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "not-nullified",
+    ]);
+    expect(result.summary.targets[0]?.counter).toMatchObject({
+      winner: "first",
+      firstTotal: 15,
+      secondTotal: 2,
+    });
+    expect(result.summary.targets[1]?.counter).toMatchObject({
+      winner: "second",
+      firstTotal: 15,
+      secondTotal: 21,
+    });
+    expect(rollD20).toHaveBeenCalledTimes(3);
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(actorCharacter).toEqual(actorBefore);
+    expect(targets).toEqual(targetsBefore);
+  });
+
+  it("rejects invalid target sets and descriptor mismatches before rolling or spending action", () => {
+    const { encounter, session } = setup();
+    const actorCharacter = character("actor", [areaPower()]);
+    const targets = targetCharacters();
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executeCharacterNullifyArea(
+        encounter,
+        session,
+        {
+          actorId: "actor",
+          powerId: "area-nullify",
+          effectId: "nulificar",
+          targets: [
+            ...targetInputs(),
+            targetInputs()[0]!,
+          ],
+          actorCharacter,
+          targetCharacters: targets,
+        },
+        roller,
+      ),
+    ).toThrow(/unique/i);
+
+    expect(() =>
+      executeCharacterNullifyArea(
+        encounter,
+        session,
+        {
+          actorId: "actor",
+          powerId: "area-nullify",
+          effectId: "nulificar",
+          targets: [
+            { targetId: "target-a", targetPowerId: "magic", targetEffectId: "protecao-magica" },
+          ],
+          actorCharacter,
+          targetCharacters: {
+            "target-a": character("target-a", [power("magic", "protecao-magica", ["magia"], 1)]),
+          },
+        },
+        roller,
+      ),
+    ).toThrow(/descriptor/i);
+
+    expect(roller).not.toHaveBeenCalled();
+    expect(encounter.actionsByParticipant.actor.standard).toBe(1);
+  });
+});

@@ -29,6 +29,7 @@ import {
   executeCharacterDamageSplit,
   createCharacterNullifyBroadAuthorization,
   executeCharacterNullify,
+  executeCharacterNullifyArea,
   executeCharacterNullifySimultaneous,
   executeCharacterTeamAfflictionAttack,
   executeCharacterTeamDamageAttack,
@@ -59,6 +60,7 @@ import {
   listCharacterDamageSecondaryOptions,
   listCharacterDamageSplitOptions,
   listCharacterNullifyOptions,
+  listCharacterNullifyAreaOptions,
   listCharacterNullifySimultaneousOptions,
   listCharacterTeamAfflictionOptions,
   listCharacterTeamDamageOptions,
@@ -88,6 +90,8 @@ import {
   type EncounterDocument,
   type EncounterNullifyAttackExecution,
   type EncounterNullifyAttackOptions,
+  type EncounterNullifyAreaExecution,
+  type EncounterNullifyAreaOptions,
   type EncounterNullifySimultaneousExecution,
   type EncounterNullifySimultaneousOptions,
   type EncounterRepository,
@@ -98,6 +102,7 @@ import {
   type ExecuteEncounterTeamAfflictionInput,
   type ExecuteEncounterDamageInput,
   type ExecuteEncounterNullifyInput,
+  type ExecuteEncounterNullifyAreaInput,
   type ExecuteEncounterNullifySimultaneousInput,
   type EncounterTeamDamageAttackExecution,
   type EncounterTeamDamageAttackOptions,
@@ -1123,6 +1128,102 @@ export class LocalEncounterRepository implements EncounterRepository {
       actorCharacter,
       targetCharacter,
       ...(broadAuthorization === undefined ? {} : { broadAuthorization }),
+    });
+
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(result.summary) };
+  }
+
+  async listNullifyAreaOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifyAreaOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId } = this.getCombatActor(current);
+    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+    const targets = await Promise.all(
+      this.listCombatTargets(current, actorId).map(async (target) => ({
+        ...target,
+        character: await this.loadEncounterCharacter(
+          current,
+          target.participantId,
+        ),
+      })),
+    );
+    const options = listCharacterNullifyAreaOptions(actorCharacter, targets);
+
+    return {
+      actorId,
+      attacks: options.attacks,
+      targets: options.targets,
+    };
+  }
+
+  async executeNullifyArea(
+    encounterId: string,
+    input: ExecuteEncounterNullifyAreaInput,
+  ): Promise<EncounterNullifyAreaExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+    if (
+      !Array.isArray(input.targets) ||
+      input.targets.length === 0 ||
+      input.targets.some(
+        (target) =>
+          typeof target.targetId !== "string" ||
+          !target.targetId.trim() ||
+          typeof target.targetPowerId !== "string" ||
+          !target.targetPowerId.trim() ||
+          typeof target.targetEffectId !== "string" ||
+          !target.targetEffectId.trim(),
+      )
+    ) {
+      throw new Error("os alvos de Nulificar em Área são inválidos");
+    }
+    const targets = input.targets.map((target) => ({
+      targetId: target.targetId.trim(),
+      targetPowerId: target.targetPowerId.trim(),
+      targetEffectId: target.targetEffectId.trim(),
+    }));
+    if (
+      new Set(targets.map((target) => target.targetId)).size !==
+      targets.length
+    ) {
+      throw new Error("os alvos de Nulificar em Área devem ser únicos");
+    }
+    if (targets.some((target) => target.targetId === actorId)) {
+      throw new Error("o participante ativo não pode ser alvo de Nulificar em Área");
+    }
+
+    const [actorCharacter, targetEntries] = await Promise.all([
+      this.loadEncounterCharacter(current, actorId),
+      Promise.all(
+        targets.map(
+          async (target) =>
+            [
+              target.targetId,
+              await this.loadEncounterCharacter(current, target.targetId),
+            ] as const,
+        ),
+      ),
+    ]);
+    const result = executeCharacterNullifyArea(current.state, session, {
+      actorId,
+      powerId: input.powerId,
+      effectId: input.effectId,
+      targets,
+      actorCharacter,
+      targetCharacters: Object.fromEntries(targetEntries),
     });
 
     const updated: EncounterDocument = {

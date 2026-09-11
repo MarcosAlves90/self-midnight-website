@@ -1,0 +1,583 @@
+import type { CharacterDocument } from "@/lib/types/character";
+import type { EncounterState } from "@/modules/encounter-state";
+import {
+  countModifierApplications,
+  getPowerEffectProfile,
+  matchesPowerDescriptors,
+  type Power,
+  type PowerEffectProfile,
+} from "@/modules/powers";
+import {
+  executePowerNullifyArea,
+  type PowerNullifyAreaTargetOutcome,
+  type PowerNullifyAreaUseResult,
+  type PowerNullifyResistance,
+  type PowerNullifyTargetResistanceKind,
+} from "@/modules/power-uses";
+import type { D20Roller } from "@/modules/check-resolution";
+import {
+  getSessionParticipantKind,
+  type SessionState,
+} from "@/modules/session-state";
+
+const NULLIFY_EFFECT_ID = "nulificar";
+const AREA_MODIFIER_ID = "area";
+const ALTERNATE_RESISTANCE_MODIFIER_ID = "resistencia-alternativa";
+
+export interface EncounterNullifyAreaAttackOption {
+  powerId: string;
+  effectId: string;
+  label: string;
+  rank: number;
+  range: "ranged";
+  resistance: PowerNullifyResistance;
+  descriptors: readonly string[];
+}
+
+export interface EncounterNullifyAreaTargetEffectOption {
+  powerId: string;
+  effectId: string;
+  label: string;
+  rank: number;
+  descriptors: readonly string[];
+  innate: false;
+  compatiblePowerIds: readonly string[];
+}
+
+export interface EncounterNullifyAreaTargetOption {
+  participantId: string;
+  label: string;
+  effects: readonly EncounterNullifyAreaTargetEffectOption[];
+}
+
+export interface EncounterNullifyAreaOptions {
+  actorId: string;
+  attacks: readonly EncounterNullifyAreaAttackOption[];
+  targets: readonly EncounterNullifyAreaTargetOption[];
+}
+
+export interface EncounterNullifyAreaTargetInput {
+  targetId: string;
+  targetPowerId: string;
+  targetEffectId: string;
+}
+
+export interface ExecuteCharacterNullifyAreaRequest {
+  actorId: string;
+  powerId: string;
+  effectId: string;
+  targets: readonly EncounterNullifyAreaTargetInput[];
+  actorCharacter: CharacterDocument;
+  targetCharacters: Readonly<Record<string, CharacterDocument>>;
+}
+
+export interface EncounterNullifyAreaTargetSummary {
+  targetId: string;
+  targetPowerId: string;
+  targetEffectId: string;
+  label: string;
+  outcome: PowerNullifyAreaTargetOutcome;
+  targetResistance: number | null;
+  targetResistanceKind: PowerNullifyTargetResistanceKind | null;
+  counter: {
+    winner: "first" | "second";
+    firstTotal: number;
+    secondTotal: number;
+  } | null;
+}
+
+export interface EncounterNullifyAreaSummary {
+  mode: "area";
+  actorId: string;
+  powerId: string;
+  effectId: string;
+  targetIds: readonly string[];
+  powerCheck: {
+    d20: number;
+    modifierTotal: number;
+    total: number;
+  };
+  targets: readonly EncounterNullifyAreaTargetSummary[];
+}
+
+export interface ExecuteCharacterNullifyAreaResult {
+  encounter: EncounterState;
+  session: SessionState;
+  summary: EncounterNullifyAreaSummary;
+  engine: PowerNullifyAreaUseResult;
+}
+
+function normalizeRequiredString(value: unknown, message: string): string {
+  if (typeof value !== "string") throw new Error(message);
+  const normalized = value.trim();
+  if (!normalized) throw new Error(message);
+  return normalized;
+}
+
+function normalizeTargets(
+  targets: readonly EncounterNullifyAreaTargetInput[],
+): EncounterNullifyAreaTargetInput[] {
+  if (!Array.isArray(targets) || targets.length === 0) {
+    throw new Error("Nullify area targets must not be empty");
+  }
+
+  const normalized = targets.map((target) => ({
+    targetId: normalizeRequiredString(
+      target.targetId,
+      "Nullify area target is required",
+    ),
+    targetPowerId: normalizeRequiredString(
+      target.targetPowerId,
+      "Nullify area target power is required",
+    ),
+    targetEffectId: normalizeRequiredString(
+      target.targetEffectId,
+      "Nullify area target effect is required",
+    ),
+  }));
+  if (
+    new Set(normalized.map((target) => target.targetId)).size !==
+    normalized.length
+  ) {
+    throw new Error("Nullify area target ids must be unique");
+  }
+  return normalized;
+}
+
+function modifierAppliesToEffect(
+  power: Power,
+  effectId: string,
+  modifierId: string,
+): boolean {
+  return countModifierApplications(power.modifiers, effectId, modifierId) > 0;
+}
+
+function getNullifyResistance(
+  power: Power,
+  effectId: string,
+): PowerNullifyResistance {
+  const configured = power.effectOptions?.[effectId]?.nulificarResistencia;
+  if (configured === undefined) return "vontade";
+  if (configured !== "fortitude" && configured !== "vontade") {
+    throw new Error("power nullify resistance must be fortitude or vontade");
+  }
+  if (
+    configured === "fortitude" &&
+    !modifierAppliesToEffect(
+      power,
+      effectId,
+      ALTERNATE_RESISTANCE_MODIFIER_ID,
+    )
+  ) {
+    throw new Error(
+      "power nullify alternate resistance requires resistencia-alternativa",
+    );
+  }
+  return configured;
+}
+
+function getSupportedNullifyAreaProfile(
+  power: Power,
+  effectId: string,
+): PowerEffectProfile {
+  const profile = getPowerEffectProfile(power, effectId);
+  if (profile.effectId !== NULLIFY_EFFECT_ID) {
+    throw new Error("selected power effect is not Nullify");
+  }
+  if (profile.action !== "padrao") {
+    throw new Error("Nullify area action is not supported by this flow");
+  }
+  if (profile.range !== "distancia") {
+    throw new Error("Nullify area requires distance range");
+  }
+  if (profile.duration !== "instantaneo") {
+    throw new Error("Nullify area duration is not supported by this flow");
+  }
+  if (power.descriptors.length === 0) {
+    throw new Error("Nullify area requires a descriptor");
+  }
+  getNullifyResistance(power, effectId);
+
+  const appliedModifiers = power.modifiers.filter((candidate) =>
+    modifierAppliesToEffect(power, effectId, candidate.modifierId),
+  );
+  if (
+    appliedModifiers.length !== 1 ||
+    appliedModifiers[0]?.modifierId !== AREA_MODIFIER_ID
+  ) {
+    throw new Error("Nullify area requires only the Area modifier");
+  }
+  return profile;
+}
+
+function getPowerLabel(power: Power, profile: PowerEffectProfile): string {
+  return power.name.trim() || profile.effect.name.trim() || "Nulificar em Área";
+}
+
+function listAreaNullifyPowers(
+  character: Pick<CharacterDocument, "powers">,
+): Array<{ power: Power; profile: PowerEffectProfile }> {
+  const powers: Array<{ power: Power; profile: PowerEffectProfile }> = [];
+  for (const power of character.powers) {
+    for (const effect of power.effects) {
+      if (effect.id !== NULLIFY_EFFECT_ID) continue;
+      try {
+        powers.push({
+          power,
+          profile: getSupportedNullifyAreaProfile(power, effect.id),
+        });
+      } catch {
+        // Other Nullify variants stay in their dedicated flows.
+      }
+    }
+  }
+  return powers;
+}
+
+function targetEffectOption(
+  targetPower: Power,
+  targetEffectId: string,
+  compatiblePowerIds: readonly string[],
+): EncounterNullifyAreaTargetEffectOption | null {
+  const targetEffect = targetPower.effects.find(
+    (candidate) => candidate.id === targetEffectId,
+  );
+  if (!targetEffect || compatiblePowerIds.length === 0) return null;
+  const profile = getPowerEffectProfile(targetPower, targetEffect.id);
+  return {
+    powerId: targetPower.id,
+    effectId: targetEffect.id,
+    label:
+      targetPower.name.trim() || profile.effect.name.trim() || targetEffect.id,
+    rank: profile.rank,
+    descriptors: [...targetPower.descriptors],
+    innate: false,
+    compatiblePowerIds: [...compatiblePowerIds],
+  };
+}
+
+function listCompatibleTargetEffects(
+  areaPowers: ReadonlyArray<{ power: Power; profile: PowerEffectProfile }>,
+  targetCharacter: CharacterDocument,
+): EncounterNullifyAreaTargetEffectOption[] {
+  const effects: EncounterNullifyAreaTargetEffectOption[] = [];
+  for (const targetPower of targetCharacter.powers) {
+    for (const targetEffect of targetPower.effects) {
+      if (
+        modifierAppliesToEffect(targetPower, targetEffect.id, "inato")
+      ) {
+        continue;
+      }
+      const compatiblePowerIds = areaPowers
+        .filter(({ power }) =>
+          matchesPowerDescriptors(power.descriptors, targetPower.descriptors),
+        )
+        .map(({ power }) => power.id);
+      const option = targetEffectOption(
+        targetPower,
+        targetEffect.id,
+        compatiblePowerIds,
+      );
+      if (option) effects.push(option);
+    }
+  }
+  return effects.sort((left, right) =>
+    left.label.localeCompare(right.label, "pt-BR"),
+  );
+}
+
+export interface EncounterNullifyAreaTargetCharacterInput {
+  participantId: string;
+  label: string;
+  character: CharacterDocument;
+}
+
+export function listCharacterNullifyAreaOptions(
+  character: Pick<CharacterDocument, "powers">,
+  targets: readonly EncounterNullifyAreaTargetCharacterInput[] = [],
+): EncounterNullifyAreaOptions {
+  const areaPowers = listAreaNullifyPowers(character);
+  const attacks = areaPowers
+    .map(({ power, profile }) => ({
+      powerId: power.id,
+      effectId: profile.effectId,
+      label: getPowerLabel(power, profile),
+      rank: profile.rank,
+      range: "ranged" as const,
+      resistance: getNullifyResistance(power, profile.effectId),
+      descriptors: [...power.descriptors],
+    }))
+    .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
+
+  return {
+    actorId: "",
+    attacks,
+    targets: targets
+      .map((target) => ({
+        participantId: target.participantId,
+        label: target.label,
+        effects: listCompatibleTargetEffects(areaPowers, target.character),
+      }))
+      .filter((target) => target.effects.length > 0),
+  };
+}
+
+function findPower(
+  character: CharacterDocument,
+  powerId: string,
+  message: string,
+): Power {
+  const power = character.powers.find((candidate) => candidate.id === powerId);
+  if (!power) throw new Error(message);
+  return power;
+}
+
+function assertLinkedCharacter(
+  character: CharacterDocument,
+  participant: { characterId?: string },
+  participantId: string,
+  role: "actor" | "target",
+): void {
+  if (
+    !participant.characterId ||
+    character.id !== participant.characterId ||
+    character.userId !== participantId
+  ) {
+    throw new Error(`Nullify area ${role} character is not authorized`);
+  }
+}
+
+function assertTargetEffect(
+  nullifyPower: Power,
+  targetPower: Power,
+  targetEffectId: string,
+): PowerEffectProfile {
+  const targetEffect = targetPower.effects.find(
+    (candidate) => candidate.id === targetEffectId,
+  );
+  if (!targetEffect) {
+    throw new Error("selected target effect was not found on the target sheet");
+  }
+  if (
+    modifierAppliesToEffect(targetPower, targetEffectId, "inato")
+  ) {
+    throw new Error("Nullify cannot target an innate effect");
+  }
+  if (
+    !matchesPowerDescriptors(
+      nullifyPower.descriptors,
+      targetPower.descriptors,
+    )
+  ) {
+    throw new Error("Nullify area descriptors do not match the target effect");
+  }
+  return getPowerEffectProfile(targetPower, targetEffectId);
+}
+
+function createTargetEffect(
+  targetId: string,
+  targetCharacter: CharacterDocument,
+  targetPowerId: string,
+  targetEffectId: string,
+  session: SessionState,
+  nullifyPower: Power,
+): {
+  targetPower: Power;
+  targetProfile: PowerEffectProfile;
+  target: {
+    targetId: string;
+    targetEffect: {
+      effectId: string;
+      effectRank: number;
+      descriptors: readonly string[];
+      innate: false;
+      targetRole: "user";
+      targetCharacter: {
+        character: CharacterDocument;
+        session: SessionState;
+        participantId: string;
+      };
+    };
+  };
+} {
+  const targetPower = findPower(
+    targetCharacter,
+    targetPowerId,
+    "selected target power was not found on the target sheet",
+  );
+  const targetProfile = assertTargetEffect(
+    nullifyPower,
+    targetPower,
+    targetEffectId,
+  );
+  return {
+    targetPower,
+    targetProfile,
+    target: {
+      targetId,
+      targetEffect: {
+        effectId: targetEffectId,
+        effectRank: targetProfile.rank,
+        descriptors: [...targetPower.descriptors],
+        innate: false,
+        targetRole: "user",
+        targetCharacter: {
+          character: targetCharacter,
+          session,
+          participantId: targetId,
+        },
+      },
+    },
+  };
+}
+
+function createSummary(
+  result: PowerNullifyAreaUseResult,
+  targets: readonly EncounterNullifyAreaTargetInput[],
+  labels: ReadonlyMap<string, string>,
+): EncounterNullifyAreaSummary {
+  const targetById = new Map(targets.map((target) => [target.targetId, target]));
+  return {
+    mode: "area",
+    actorId: result.request.actorId,
+    powerId: result.request.power.id,
+    effectId: result.request.rule.effectId,
+    targetIds: targets.map((target) => target.targetId),
+    powerCheck: {
+      d20: result.powerCheck.d20,
+      modifierTotal: result.powerCheck.modifierTotal,
+      total: result.powerCheck.total,
+    },
+    targets: result.targets.map((target) => {
+      const input = targetById.get(target.target.targetId);
+      const label =
+        labels.get(target.target.targetId) ??
+        target.target.targetEffect?.effectId ??
+        input?.targetEffectId ??
+        "efeito";
+      return {
+        targetId: target.target.targetId,
+        targetPowerId: input?.targetPowerId ?? "",
+        targetEffectId: input?.targetEffectId ?? label,
+        label,
+        outcome: target.outcome,
+        targetResistance: target.targetResistance,
+        targetResistanceKind: target.targetResistanceKind,
+        counter:
+          target.counter === null
+            ? null
+            : {
+                winner: target.counter.winner,
+                firstTotal: target.counter.first.total,
+                secondTotal: target.counter.second.total,
+              },
+      };
+    }),
+  };
+}
+
+export function executeCharacterNullifyArea(
+  encounter: EncounterState,
+  session: SessionState,
+  request: ExecuteCharacterNullifyAreaRequest,
+  rollD20?: D20Roller,
+): ExecuteCharacterNullifyAreaResult {
+  const actorId = normalizeRequiredString(
+    request.actorId,
+    "Nullify area actor is required",
+  );
+  const powerId = normalizeRequiredString(
+    request.powerId,
+    "Nullify area power is required",
+  );
+  const effectId = normalizeRequiredString(
+    request.effectId,
+    "Nullify area effect is required",
+  );
+  const targets = normalizeTargets(request.targets);
+
+  if (encounter.activeParticipantId !== actorId) {
+    throw new Error("Nullify area actor must be the active participant");
+  }
+  const actorParticipant = encounter.participants[actorId];
+  if (!actorParticipant) {
+    throw new Error("Nullify area actor must belong to the encounter");
+  }
+  if (!session.participants[actorId]) {
+    throw new Error("Nullify area actor must belong to the session");
+  }
+  if (getSessionParticipantKind(session, actorId) !== "character") {
+    throw new Error("Nullify area actor must be a character");
+  }
+  assertLinkedCharacter(request.actorCharacter, actorParticipant, actorId, "actor");
+
+  const power = findPower(
+    request.actorCharacter,
+    powerId,
+    "Nullify area power was not found on the actor sheet",
+  );
+  const profile = getSupportedNullifyAreaProfile(power, effectId);
+
+  const targetLabels = new Map<string, string>();
+  const engineTargets = targets.map((targetInput) => {
+    if (targetInput.targetId === actorId) {
+      throw new Error("Nullify area target must be another participant");
+    }
+    const targetParticipant = encounter.participants[targetInput.targetId];
+    if (!targetParticipant) {
+      throw new Error("Nullify area targets must belong to the encounter");
+    }
+    if (!session.participants[targetInput.targetId]) {
+      throw new Error("Nullify area targets must belong to the session");
+    }
+    if (
+      getSessionParticipantKind(session, targetInput.targetId) !== "character"
+    ) {
+      throw new Error("Nullify area targets must be characters");
+    }
+    const targetCharacter = request.targetCharacters[targetInput.targetId];
+    if (!targetCharacter) {
+      throw new Error("Nullify area target character is not authorized");
+    }
+    assertLinkedCharacter(
+      targetCharacter,
+      targetParticipant,
+      targetInput.targetId,
+      "target",
+    );
+    const selectedTarget = createTargetEffect(
+      targetInput.targetId,
+      targetCharacter,
+      targetInput.targetPowerId,
+      targetInput.targetEffectId,
+      session,
+      power,
+    );
+    targetLabels.set(
+      targetInput.targetId,
+      selectedTarget.targetPower.name.trim() ||
+        selectedTarget.targetProfile.effect.name.trim() ||
+        targetInput.targetEffectId,
+    );
+    return selectedTarget.target;
+  });
+
+  const engine = executePowerNullifyArea(
+    encounter,
+    {
+      power,
+      actorId,
+      targets: engineTargets,
+      rule: { effectId: profile.effectId, actionType: "standard" },
+    },
+    rollD20,
+    session,
+  );
+
+  return {
+    encounter: engine.encounter,
+    session,
+    summary: createSummary(engine, targets, targetLabels),
+    engine,
+  };
+}
