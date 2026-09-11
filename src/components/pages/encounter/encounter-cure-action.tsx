@@ -377,7 +377,8 @@ export function EncounterCureAction({
             ? `${next.afflictionRecoveryCures[0].powerId}:${next.afflictionRecoveryCures[0].effectId}`
             : "";
         const cure = next.afflictionRecoveryCures.find(
-          (candidate) => `${candidate.powerId}:${candidate.effectId}` === cureKey,
+          (candidate) =>
+            `${candidate.powerId}:${candidate.effectId}` === cureKey,
         );
         const target =
           cure?.targets.find(
@@ -720,10 +721,10 @@ export function EncounterCureAction({
     options?.areaTargets.filter((target) =>
       selectedAreaTargetIds.includes(target.participantId),
     ) ?? [];
-  const selectedAfflictionRecoveryCure =
-    options?.afflictionRecoveryCures.find(
-      (cure) => `${cure.powerId}:${cure.effectId}` === selectedAfflictionRecoveryCureKey,
-    );
+  const selectedAfflictionRecoveryCure = options?.afflictionRecoveryCures.find(
+    (cure) =>
+      `${cure.powerId}:${cure.effectId}` === selectedAfflictionRecoveryCureKey,
+  );
   const selectedAfflictionRecoveryTarget =
     selectedAfflictionRecoveryCure?.targets.find(
       (target) => target.participantId === selectedAfflictionRecoveryTargetId,
@@ -1041,10 +1042,8 @@ export function EncounterCureAction({
         targetId: selectedAfflictionRecoveryTarget.participantId,
         afflictionSourceParticipantId:
           selectedAfflictionRecoverySource.sourceParticipantId,
-        afflictionPowerId:
-          selectedAfflictionRecoverySource.afflictionPowerId,
-        afflictionEffectId:
-          selectedAfflictionRecoverySource.afflictionEffectId,
+        afflictionPowerId: selectedAfflictionRecoverySource.afflictionPowerId,
+        afflictionEffectId: selectedAfflictionRecoverySource.afflictionEffectId,
       });
       setLastSummary(summary);
     } catch (cause) {
@@ -1446,9 +1445,9 @@ export function EncounterCureAction({
                   Cura para recuperar Aflição
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                  Faz uma checagem de Cura contra CD 10 mais o rank da Aflição
-                  e remove somente a fonte de terceiro grau selecionada.
-                  Consome uma ação padrão mesmo quando falha.
+                  Faz uma checagem de Cura contra CD 10 mais o rank da Aflição e
+                  remove somente a fonte de terceiro grau selecionada. Consome
+                  uma ação padrão mesmo quando falha.
                 </p>
               </div>
               <div className="grid gap-4 sm:grid-cols-3">
@@ -1521,7 +1520,9 @@ export function EncounterCureAction({
                       selectedAfflictionRecoveryTarget === undefined
                     }
                     onChange={(event) => {
-                      setSelectedAfflictionRecoverySourceKey(event.target.value);
+                      setSelectedAfflictionRecoverySourceKey(
+                        event.target.value,
+                      );
                       setActionError(null);
                     }}
                   >
@@ -1544,9 +1545,7 @@ export function EncounterCureAction({
                 disabled={!canSubmitAfflictionRecovery}
                 onClick={executeAfflictionRecovery}
               >
-                {isExecuting
-                  ? "Recuperando Aflição…"
-                  : "Recuperar Aflição"}
+                {isExecuting ? "Recuperando Aflição…" : "Recuperar Aflição"}
               </Button>
               <p className="text-xs text-muted-foreground">
                 Apenas Cura padrão, de perto e instantânea sem modificadores;
@@ -2539,9 +2538,9 @@ export function EncounterCureAction({
               lastSummary.mode === "affliction-recovery" ? (
               <p className="text-muted-foreground">
                 Total {lastSummary.checkTotal} contra CD{" "}
-                {lastSummary.difficultyClass} · grau {lastSummary.degree};
-                fonte {lastSummary.afflictionPowerId}/
-                {lastSummary.afflictionEffectId} · {lastSummary.status}.
+                {lastSummary.difficultyClass} · grau {lastSummary.degree}; fonte{" "}
+                {lastSummary.afflictionPowerId}/{lastSummary.afflictionEffectId}{" "}
+                · {lastSummary.status}.
               </p>
             ) : "mode" in lastSummary && lastSummary.mode === "area" ? (
               <p className="text-muted-foreground">

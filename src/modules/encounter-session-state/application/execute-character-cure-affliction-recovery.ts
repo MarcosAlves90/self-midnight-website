@@ -264,7 +264,9 @@ function findSelectedCurePower(
     // points at a modified Cure power with a stale power id.
     getSupportedCureProfile(selectedEffectPower, effectId);
   }
-  throw new Error("Cure Affliction Recovery power was not found on the actor sheet");
+  throw new Error(
+    "Cure Affliction Recovery power was not found on the actor sheet",
+  );
 }
 
 function assertLinkedCharacter(
@@ -289,7 +291,8 @@ function getTargetConditions(
   targetId: string,
 ): readonly string[] {
   const target = session.participants[targetId];
-  if (!target) throw new Error("Cure Affliction Recovery target state was lost");
+  if (!target)
+    throw new Error("Cure Affliction Recovery target state was lost");
   return target.conditions.map((condition) => condition.conditionId);
 }
 
@@ -329,7 +332,9 @@ export function executeCharacterCureAfflictionRecovery(
   );
 
   if (encounter.activeParticipantId !== actorId) {
-    throw new Error("Cure Affliction Recovery actor must be the active participant");
+    throw new Error(
+      "Cure Affliction Recovery actor must be the active participant",
+    );
   }
   if (actorId === targetId) {
     throw new Error("Cure Affliction Recovery requires outside help");
@@ -339,18 +344,29 @@ export function executeCharacterCureAfflictionRecovery(
   const targetParticipant = encounter.participants[targetId];
   const sourceParticipant = encounter.participants[sourceParticipantId];
   if (!actorParticipant || !targetParticipant || !sourceParticipant) {
-    throw new Error("Cure Affliction Recovery participants must belong to the encounter");
+    throw new Error(
+      "Cure Affliction Recovery participants must belong to the encounter",
+    );
   }
   for (const participantId of [actorId, targetId, sourceParticipantId]) {
     if (!session.participants[participantId]) {
-      throw new Error("Cure Affliction Recovery participants must belong to the session");
+      throw new Error(
+        "Cure Affliction Recovery participants must belong to the session",
+      );
     }
     if (getSessionParticipantKind(session, participantId) !== "character") {
-      throw new Error("Cure Affliction Recovery participants must be characters");
+      throw new Error(
+        "Cure Affliction Recovery participants must be characters",
+      );
     }
   }
 
-  assertLinkedCharacter(request.actorCharacter, actorParticipant, actorId, "actor");
+  assertLinkedCharacter(
+    request.actorCharacter,
+    actorParticipant,
+    actorId,
+    "actor",
+  );
   assertLinkedCharacter(
     request.targetCharacter,
     targetParticipant,

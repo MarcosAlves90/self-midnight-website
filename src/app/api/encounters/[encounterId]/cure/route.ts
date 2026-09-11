@@ -186,7 +186,10 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     };
   }
   if (
-    Object.prototype.hasOwnProperty.call(input, "afflictionSourceParticipantId") ||
+    Object.prototype.hasOwnProperty.call(
+      input,
+      "afflictionSourceParticipantId",
+    ) ||
     Object.prototype.hasOwnProperty.call(input, "afflictionPowerId") ||
     Object.prototype.hasOwnProperty.call(input, "afflictionEffectId")
   ) {
@@ -389,8 +392,7 @@ async function loadAfflictionSourceCharacters(
   );
   return Object.fromEntries(
     entries.filter(
-      (entry): entry is readonly [string, CharacterDocument] =>
-        entry !== null,
+      (entry): entry is readonly [string, CharacterDocument] => entry !== null,
     ),
   );
 }
@@ -483,20 +485,19 @@ export async function GET(
       actorCharacter,
       getTargetParticipants(current).filter(
         ({ participantId }) =>
-        current.session.participants[participantId]?.kind === "character",
+          current.session.participants[participantId]?.kind === "character",
       ),
     );
-    const afflictionRecoveryCures =
-      listCharacterCureAfflictionRecoveryOptions(
-        actorCharacter,
-        current.session,
-        getTargetParticipants(current).filter(
-          ({ participantId }) =>
-            participantId !== user.uid &&
-            current.session.participants[participantId]?.kind === "character",
-        ),
-        await loadAfflictionSourceCharacters(db, current),
-      );
+    const afflictionRecoveryCures = listCharacterCureAfflictionRecoveryOptions(
+      actorCharacter,
+      current.session,
+      getTargetParticipants(current).filter(
+        ({ participantId }) =>
+          participantId !== user.uid &&
+          current.session.participants[participantId]?.kind === "character",
+      ),
+      await loadAfflictionSourceCharacters(db, current),
+    );
     const stabilizeArea = listCharacterCureStabilizeAreaOptions(
       actorCharacter,
       getStabilizationTargetParticipants(current),
@@ -611,14 +612,14 @@ export async function POST(
                 : input.mode === "affliction-recovery"
                   ? Array.from({ length: 1 }, randomD20)
                   : input.mode === "disease-poison"
-                  ? []
-                  : input.mode === "area"
-                    ? Array.from({ length: 1 }, randomD20)
-                    : input.mode === "disease-poison-area"
-                      ? []
-                      : input.mode === "stabilize-area"
+                    ? []
+                    : input.mode === "area"
+                      ? Array.from({ length: 1 }, randomD20)
+                      : input.mode === "disease-poison-area"
                         ? []
-                        : [];
+                        : input.mode === "stabilize-area"
+                          ? []
+                          : [];
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
