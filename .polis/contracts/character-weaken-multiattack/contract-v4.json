@@ -1,0 +1,271 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-weaken-multiattack/",
+      "src/modules/encounter-session-state/application/execute-character-weaken-attack.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-attack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-multiattack.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/character-weaken-multiattack-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/weaken/",
+      "src/components/pages/encounter/encounter-weaken-action.tsx",
+      "src/components/pages/encounter/encounter-weaken-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-page.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-weaken-multiattack/",
+      "src/modules/encounter-session-state/application/execute-character-weaken-attack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/character-weaken-multiattack-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/weaken/route.test.ts",
+      "src/components/pages/encounter/encounter-weaken-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose the canonical multiple-target Multiattack Weaken rule as an authenticated character-backed encounter action without mutating character sheets or inventing target geometry, maintenance, retry, or client-controlled resolution state.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-WEAKEN-MULTIATTACK-OPTIONS",
+        "statement": "The encounter boundary lists ordinary Weaken powers separately from Multiattack Weaken powers, and the latter include only Standard/Close-or-Ranged/Instant Weaken effects with exactly one Multiattack application, one configured target trait, and a derived Fortitude or Will resistance."
+      },
+      {
+        "id": "REQ-CHARACTER-WEAKEN-MULTIATTACK-ISOLATION",
+        "statement": "The ordinary single-target Weaken bridge and its list continue to reject Multiattack powers so the single-target resolution cannot bypass the canonical multiple-target penalty and independent checks."
+      },
+      {
+        "id": "REQ-CHARACTER-WEAKEN-MULTIATTACK-RESOLUTION",
+        "statement": "The application validates the active actor, distinct linked character targets, Weaken profile, exactly one Multiattack modifier, configured target trait, supported modifiers, and explicit target order before delegating to executePowerMultiattackWithWeaken."
+      },
+      {
+        "id": "REQ-CHARACTER-WEAKEN-MULTIATTACK-CHECKS",
+        "statement": "A valid attempt performs one server-controlled attack check per explicit target with a penalty equal to the total target count, derives each target defense from its character sheet, and resolves Weaken resistance only for hits."
+      },
+      {
+        "id": "REQ-CHARACTER-WEAKEN-MULTIATTACK-OUTCOME",
+        "statement": "A valid attempt consumes exactly one Standard action, preserves target order, permits later checks after an earlier miss, applies each independent failed resistance only within the target's remaining Weaken rank, and preserves the existing transient recovery projection."
+      },
+      {
+        "id": "REQ-CHARACTER-WEAKEN-MULTIATTACK-BOUNDARY",
+        "statement": "The authenticated repository, API, and live encounter UI accept only powerId, effectId, targetIds, and explicit multiattack mode; rank, trait, defense, resistance modifiers, rolls, events, recovery policy, retries, and target character data are not client authority."
+      },
+      {
+        "id": "REQ-CHARACTER-WEAKEN-MULTIATTACK-COMPATIBILITY",
+        "statement": "Existing ordinary Weaken, team actions, session recovery, repository, API, and UI behavior remains compatible when mode is absent or ordinary, while unsupported Multiattack variants remain unavailable through the ordinary boundary."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-WEAKEN-MULTIATTACK-RESOLUTION",
+        "statement": "Focused application and integration tests prove options, validation, attack-count penalty, independent misses, resistance-only-on-hit, bounded cumulative loss, automatic failure, recovery projection, action consumption, and sheet immutability.",
+        "requirements": [
+          "REQ-CHARACTER-WEAKEN-MULTIATTACK-OPTIONS",
+          "REQ-CHARACTER-WEAKEN-MULTIATTACK-RESOLUTION",
+          "REQ-CHARACTER-WEAKEN-MULTIATTACK-CHECKS",
+          "REQ-CHARACTER-WEAKEN-MULTIATTACK-OUTCOME"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-WEAKEN-MULTIATTACK-BOUNDARY",
+        "statement": "Route tests prove authentication, mode and field allowlisting, target membership/link validation, explicit target order, and persistence of only the returned encounter/session projection.",
+        "requirements": [
+          "REQ-CHARACTER-WEAKEN-MULTIATTACK-ISOLATION",
+          "REQ-CHARACTER-WEAKEN-MULTIATTACK-BOUNDARY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-WEAKEN-MULTIATTACK-COMPATIBILITY",
+        "statement": "The full project test suite, typecheck, lint, build, formatting check, and diff check remain green for the existing single-target, team-action, recovery, repository, API, and UI paths. Coverage and Knip remain the two explicitly authorized exceptions.",
+        "requirements": [
+          "REQ-CHARACTER-WEAKEN-MULTIATTACK-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-WEAKEN-MULTIATTACK-AUTHORIZED-CHARACTERS",
+        "statement": "Every actor and target character is linked to the authenticated participant and present in the active encounter/session."
+      },
+      {
+        "id": "INV-CHARACTER-WEAKEN-MULTIATTACK-PROFILE",
+        "statement": "The selected power effect is Weaken, Standard, Instant, Close or Ranged, has exactly one Multiattack application, and has one configured target trait and derived resistance."
+      },
+      {
+        "id": "INV-CHARACTER-WEAKEN-MULTIATTACK-TARGETS",
+        "statement": "There are at least two distinct non-self character targets and target order is preserved from boundary to summary and domain request."
+      },
+      {
+        "id": "INV-CHARACTER-WEAKEN-MULTIATTACK-RESOLUTION",
+        "statement": "Each target receives the canonical total-target attack penalty, independent attack outcome, and resistance resolution only after a hit."
+      },
+      {
+        "id": "INV-CHARACTER-WEAKEN-MULTIATTACK-ACTION",
+        "statement": "The action budget is consumed once for the shared Multiattack attempt, never once per target and never on rejected input."
+      },
+      {
+        "id": "INV-CHARACTER-WEAKEN-MULTIATTACK-SHEET-IMMUTABILITY",
+        "statement": "Only encounter/session projection and already-authorized transient recovery state may change; character documents remain read-only inputs."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-WEAKEN-MULTIATTACK-FORGED-DATA",
+        "statement": "A client must not choose or override Weaken rank, target trait, target ownership, target kind, defense, save, resistance modifiers, rolls, difficulty, action cost, recovery policy, or lost points."
+      },
+      {
+        "id": "FORBID-CHARACTER-WEAKEN-MULTIATTACK-ORDINARY-BYPASS",
+        "statement": "A Multiattack Weaken must not be executed through the ordinary single-target bridge, and an earlier miss must not prevent a later target check."
+      },
+      {
+        "id": "FORBID-CHARACTER-WEAKEN-MULTIATTACK-INVALID-RESISTANCE",
+        "statement": "Resistance must not be rolled after a miss or canonical automatic failure, and no target may lose more than the effect rank through this attempt."
+      },
+      {
+        "id": "FORBID-CHARACTER-WEAKEN-MULTIATTACK-SHEET-MUTATION",
+        "statement": "A character document must not be permanently mutated by the encounter action; unsupported modifier, object, geometry, retry, or remote replay semantics must not be silently approximated."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-WEAKEN-MULTIATTACK-SESSION",
+        "statement": "The encounter and session are active and consistent, the current actor is character-backed, and every selected target is a distinct linked character-backed participant in the encounter and session."
+      },
+      {
+        "id": "IN-CHARACTER-WEAKEN-MULTIATTACK-SELECTION",
+        "statement": "The action selection identifies one Weaken power/effect, an ordered list of at least two distinct target IDs, and the explicit multiattack mode; no rank, modifier, target trait, defense, save, resistance policy, roll, difficulty, or ownership is accepted from the client."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-WEAKEN-MULTIATTACK-SUMMARY",
+        "statement": "The result reports multiattack mode, actor/power/effect identity, ordered per-target attack outcomes, attack totals, defense classes, resistance results when applicable, automatic-failure absent abilities when applicable, lost points, and one Standard action consumption without fabricated fields."
+      },
+      {
+        "id": "OUT-CHARACTER-WEAKEN-MULTIATTACK-HTTP",
+        "statement": "The repository, authenticated API, and live encounter console expose validated ordinary and Multiattack Weaken options and execution through the existing Weaken boundary."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-WEAKEN-MULTIATTACK-VALIDATION",
+        "statement": "Malformed mode, fields, power, effect, modifier, profile, trait, actor, or action context is rejected before any roll or state mutation."
+      },
+      {
+        "id": "FAIL-CHARACTER-WEAKEN-MULTIATTACK-TARGET",
+        "statement": "Fewer than two targets, duplicate targets, self-targeting, unlinked characters, missing session participants, or client-supplied target authority is rejected before any roll."
+      },
+      {
+        "id": "FAIL-CHARACTER-WEAKEN-MULTIATTACK-RESOLUTION",
+        "statement": "A miss produces no resistance roll or loss for that target; an absent resistance ability propagates the canonical automatic-failure result without fabricating a save or weakening; other targets continue in order."
+      },
+      {
+        "id": "FAIL-CHARACTER-WEAKEN-MULTIATTACK-COMPATIBILITY",
+        "statement": "Unsupported Area, Homing, Split, Secondary Effect, Progressive, Concentration, object, retry, or other unsupported maintenance variants remain unavailable and return a controlled validation error."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "f8d961a2f34fd9830ff6527ce2458ec16cb32f9b",
+    "base_tree": "d50fc43cbd8c0ff97826d8ad6a73763aab57ac89",
+    "policy_sha256": "7b37f9523aa5dc76d28d0d9d372d44336a89f63180910dcebded1f9f9fc36236",
+    "specification_sha256": "2491f403ffd87e0d5151835cc74ac1e886aabb602553e3b4e223599ba3f471e6"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-weaken-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-attack.test.ts",
+      "src/modules/encounter-session-state/application/character-weaken-multiattack-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/weaken/route.test.ts",
+      "src/components/pages/encounter/encounter-weaken-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-weaken-multiattack.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('executePowerMultiattackWithWeaken')) process.exit(0); console.error('CHARACTER_WEAKEN_MULTIATTACK_BRIDGE_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_WEAKEN_MULTIATTACK_BRIDGE_MISSING"
+    ]
+  }
+}
