@@ -1,0 +1,265 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-affliction-recovery/",
+      "src/modules/encounter-session-state/application/execute-character-cure.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-affliction-recovery.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-affliction-recovery.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-affliction-recovery-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/cure/",
+      "src/components/pages/encounter/encounter-cure-action.tsx",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-affliction-recovery/",
+      "src/modules/encounter-session-state/application/execute-character-cure-affliction-recovery.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-affliction-recovery-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose canonical external Cure recovery of a third-degree Affliction as an authenticated character-backed encounter action without mutating character sheets.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-CURE-AFFLICTION-RECOVERY-OPTIONS",
+        "statement": "The encounter boundary lists only the active participant's Standard/Close/Instant Cure powers with no Cure modifiers and explicit target/source combinations whose linked target has an active third-degree Affliction condition and whose source power/effect resolves to one authorized linked participant character."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-AFFLICTION-RECOVERY-RESOLUTION",
+        "statement": "The application validates the active actor, distinct target, linked actor/target/source characters, Cure profile, Affliction profile, source identity, current third-degree condition, and explicit affliction-recovery selection, then delegates to executePowerCureAfflictionRecovery."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-AFFLICTION-RECOVERY-CHECK",
+        "statement": "A valid recovery rolls exactly one server-controlled Cure check with the Cure rank as the Cure modifier against a difficulty of 10 plus the source Affliction rank; a successful check removes only conditions from that source, while a failed check preserves them."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-AFFLICTION-RECOVERY-ACTION",
+        "statement": "A valid attempt requires outside help, consumes exactly one Standard action whether the check succeeds or fails, and creates no timed retry, Extra Effort authorization, or additional session effect."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-AFFLICTION-RECOVERY-BOUNDARY",
+        "statement": "The repository, authenticated API, and live encounter UI accept only powerId, effectId, targetId, afflictionSourceParticipantId, afflictionPowerId, afflictionEffectId, and the explicit affliction-recovery mode; rank, modifiers, conditions, source ownership, membership, roll, difficulty, and outcome are resolved server-side."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-AFFLICTION-RECOVERY-COMPATIBILITY",
+        "statement": "Existing ordinary Cure, Area, disease-poison, Stabilize, Restorative, distance, Perception, Empathic, Energizing, attack, repository, API, and UI behavior remains compatible outside this explicit mode."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-CURE-AFFLICTION-RECOVERY-RESOLUTION",
+        "statement": "The live encounter flow exposes an eligible Cure and a source-backed third-degree Affliction target, performs one Cure check against 10 plus the Affliction rank, consumes one Standard action, and reports the source-aware outcome and remaining target conditions.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-AFFLICTION-RECOVERY-OPTIONS",
+          "REQ-CHARACTER-CURE-AFFLICTION-RECOVERY-RESOLUTION",
+          "REQ-CHARACTER-CURE-AFFLICTION-RECOVERY-CHECK",
+          "REQ-CHARACTER-CURE-AFFLICTION-RECOVERY-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-AFFLICTION-RECOVERY-BOUNDARY",
+        "statement": "Unknown, unlinked, ambiguous, self-targeted, non-Cure, modified, non-Affliction, wrong-source, non-third-degree, malformed, missing-mode, duplicate-source, or client-forged selections are rejected before rolling, action consumption, session persistence, or partial condition removal.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-AFFLICTION-RECOVERY-BOUNDARY",
+          "REQ-CHARACTER-CURE-AFFLICTION-RECOVERY-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-AFFLICTION-RECOVERY-COMPATIBILITY",
+        "statement": "Focused and full project validations remain green for existing Cure and encounter behavior; the new path does not expose first/second-degree recovery, timed recovery, retry, Extra Effort, Area, Resurrection, objects, or character-sheet mutation.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-AFFLICTION-RECOVERY-COMPATIBILITY",
+          "REQ-CHARACTER-CURE-AFFLICTION-RECOVERY-RESOLUTION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-CURE-AFFLICTION-RECOVERY-AUTHORIZED-CHARACTERS",
+        "statement": "The actor, target, and source participant are current encounter/session participants with linked character sheets; every sheet is revalidated against the participant linkage and owning user before execution."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-AFFLICTION-RECOVERY-CURE-PROFILE",
+        "statement": "Only effect cura with Standard action, Close range, Instant duration, and no applied Cure modifier is exposed by this mode; the Cure rank and check modifiers are derived from the authorized actor sheet."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-AFFLICTION-RECOVERY-SOURCE",
+        "statement": "The source participant owns the selected Affliction power and effect, the effect is aflicao, the source identity is unique among authorized linked sheets, and the target currently has a third-degree condition from that exact source."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-AFFLICTION-RECOVERY-ACTION",
+        "statement": "The actor cannot equal the target; each valid attempt consumes exactly one Standard action, rolls at most once, and on success emits only canonical removal events for the selected source."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-AFFLICTION-RECOVERY-FAILURE",
+        "statement": "A failed canonical Cure check leaves the target session conditions and emits no removal event, while preserving the consumed Standard action and the resolution result."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-AFFLICTION-RECOVERY-SHEET-IMMUTABILITY",
+        "statement": "Character documents are read-only inputs; only the transient encounter/session projection may change."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-CURE-AFFLICTION-RECOVERY-UNSUPPORTED",
+        "statement": "The new boundary must not expose ordinary Cure recovery, first/second-degree Affliction recovery, timed recovery, timed retry, Extra Effort retry, Area, disease-poison, Stabilize, Restorative, Persistent, Resurrection, Empathic, Energizing, Distance, Perception, Affects Objects, object-only, or modified Cure profiles."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-AFFLICTION-RECOVERY-FORGED-DATA",
+        "statement": "A client must not choose or override rank, Cure modifiers, Affliction rank, condition stage, condition source, character ownership, target linkage, session membership, roll, difficulty, or outcome."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-AFFLICTION-RECOVERY-SELF-HELP",
+        "statement": "The actor must not recover an Affliction on the same participant; the request must represent outside help and must reject self-targeting before any roll or action."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-AFFLICTION-RECOVERY-PARTIAL",
+        "statement": "Invalid source or target selection must not consume an action, roll, remove a condition, or persist a partial session update."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-AFFLICTION-RECOVERY-PERSISTENCE",
+        "statement": "The feature must not write a character sheet, create a new condition ledger, add journal persistence, introduce a new authorization model, or make timed retry part of the UI."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-CURE-AFFLICTION-RECOVERY-SESSION",
+        "statement": "The encounter and session are active and consistent, the current actor is character-backed, and the target/source participants are linked character-backed participants."
+      },
+      {
+        "id": "IN-CHARACTER-CURE-AFFLICTION-RECOVERY-SELECTION",
+        "statement": "The action selection identifies one ordinary Cure power/effect, one distinct target, one source participant, one Affliction power/effect, and the explicit affliction-recovery mode; no rank, modifier, condition, roll, or ownership is accepted from the client."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-CURE-AFFLICTION-RECOVERY-SUMMARY",
+        "statement": "The result reports affliction-recovery mode, actor/Cure identity, target/source identity, check total, difficulty, degree, success or failure, action consumption, and target conditions without fabricated fields."
+      },
+      {
+        "id": "OUT-CHARACTER-CURE-AFFLICTION-RECOVERY-HTTP",
+        "statement": "The repository, authenticated API, and live encounter console expose validated source-backed Affliction recovery options and execution through the existing Cure boundary."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-CURE-AFFLICTION-RECOVERY-VALIDATION",
+        "statement": "Malformed, unauthorized, unlinked, self-targeted, ambiguous, non-third-degree, wrong-source, incompatible, unsupported, duplicate, or inconsistent requests fail before rolling, action consumption, persistence, or condition removal."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-AFFLICTION-RECOVERY-CHECK",
+        "statement": "If the canonical Cure check fails, the attempt still consumes one Standard action, keeps the target conditions unchanged, emits no removal events, and returns the failure resolution."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-AFFLICTION-RECOVERY-COMPATIBILITY",
+        "statement": "Existing encounter/Cure flows retain their prior behavior and summaries; only the explicit affliction-recovery mode can select this path."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "ce2758627d5f0537ba7311f82394b43c512f5008",
+    "base_tree": "492ed4bdff6efbe53ac5edaffb1ae310695557f6",
+    "policy_sha256": "7b37f9523aa5dc76d28d0d9d372d44336a89f63180910dcebded1f9f9fc36236",
+    "specification_sha256": "6c7fce46240e441fcf00718b27d9646bdd415b2f7f5f95290bbf3ee428f6c7d6"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-cure-affliction-recovery.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-affliction-recovery-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-cure-affliction-recovery.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('executeCharacterCureAfflictionRecovery')) process.exit(0); console.error('CHARACTER_CURE_AFFLICTION_RECOVERY_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_CURE_AFFLICTION_RECOVERY_IMPLEMENTATION_MISSING"
+    ]
+  }
+}
