@@ -12,6 +12,7 @@ import type {
   EncounterTeamWeakenSummary,
   EncounterWeakenAttackSummary,
   EncounterWeakenMultiattackSummary,
+  EncounterWeakenSplitSummary,
 } from "@/modules/encounter-session-state";
 import type {
   EncounterAfflictionAttackOptions,
@@ -64,11 +65,17 @@ export interface EncounterLiveConsoleProps {
   onLoadAfflictionAttackOptions: () => Promise<EncounterAfflictionAttackOptions>;
   onExecuteAfflictionAttack: (
     input: ExecuteEncounterAfflictionInput,
-  ) => Promise<EncounterAfflictionAttackSummary | EncounterAfflictionMultiattackSummary>;
+  ) => Promise<
+    EncounterAfflictionAttackSummary | EncounterAfflictionMultiattackSummary
+  >;
   onLoadWeakenAttackOptions: () => Promise<EncounterWeakenAttackOptions>;
   onExecuteWeakenAttack: (
     input: ExecuteEncounterWeakenInput,
-  ) => Promise<EncounterWeakenAttackSummary | EncounterWeakenMultiattackSummary>;
+  ) => Promise<
+    | EncounterWeakenAttackSummary
+    | EncounterWeakenMultiattackSummary
+    | EncounterWeakenSplitSummary
+  >;
   onLoadTeamDamageAttackOptions: () => Promise<EncounterTeamDamageAttackOptions>;
   onExecuteTeamDamageAttack: (
     input: ExecuteEncounterTeamDamageInput,

@@ -24,4 +24,15 @@ describe("character Multiattack Weaken route", () => {
     expect(source).not.toMatch(/attackBonus\s*:/);
     expect(source).not.toMatch(/lostPoints\s*:/);
   });
+
+  it("keeps Split allocation explicit while deriving combat data server-side", () => {
+    expect(source).toContain('input.mode === "split"');
+    expect(source).toContain("O Enfraquecer Dividido");
+    expect(source).toContain("targetRanks: input.targetRanks");
+    expect(source).toContain("executeCharacterWeakenSplit(");
+    expect(source).toContain("listCharacterWeakenSplitOptions");
+    expect(source).not.toMatch(/attackBonus\s*:/);
+    expect(source).not.toMatch(/targetDefense\s*:/);
+    expect(source).not.toMatch(/lostPoints\s*:/);
+  });
 });

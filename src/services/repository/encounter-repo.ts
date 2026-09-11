@@ -43,6 +43,8 @@ import {
   type EncounterWeakenAttackSummary,
   type EncounterWeakenMultiattackOption,
   type EncounterWeakenMultiattackSummary,
+  type EncounterWeakenSplitOption,
+  type EncounterWeakenSplitSummary,
 } from "@/modules/encounter-session-state";
 import type { TeamAttackMemberRole } from "@/modules/combat-resolution";
 import type { SessionState } from "@/modules/session-state";
@@ -398,6 +400,7 @@ export interface EncounterWeakenAttackOptions {
   actorId: string;
   attacks: readonly EncounterWeakenAttackOption[];
   multiattacks: readonly EncounterWeakenMultiattackOption[];
+  splits: readonly EncounterWeakenSplitOption[];
   targets: readonly EncounterWeakenTargetOption[];
 }
 
@@ -415,13 +418,25 @@ export interface ExecuteEncounterWeakenMultiattackInput {
   targetIds: readonly string[];
 }
 
+export interface ExecuteEncounterWeakenSplitInput {
+  mode: "split";
+  powerId: string;
+  effectId: string;
+  targetIds: readonly string[];
+  targetRanks: readonly number[];
+}
+
 export type ExecuteEncounterWeakenInput =
   | ExecuteEncounterWeakenAttackInput
-  | ExecuteEncounterWeakenMultiattackInput;
+  | ExecuteEncounterWeakenMultiattackInput
+  | ExecuteEncounterWeakenSplitInput;
 
 export interface EncounterWeakenAttackExecution {
   encounter: EncounterDocument;
-  summary: EncounterWeakenAttackSummary | EncounterWeakenMultiattackSummary;
+  summary:
+    | EncounterWeakenAttackSummary
+    | EncounterWeakenMultiattackSummary
+    | EncounterWeakenSplitSummary;
 }
 
 export type EncounterUnsubscribe = () => void;

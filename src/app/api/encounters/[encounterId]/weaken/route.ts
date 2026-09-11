@@ -5,8 +5,10 @@ import type { EncounterState } from "@/modules/encounter-state";
 import {
   executeCharacterWeakenAttack,
   executeCharacterWeakenMultiattack,
+  executeCharacterWeakenSplit,
   listCharacterWeakenAttackOptions,
   listCharacterWeakenMultiattackOptions,
+  listCharacterWeakenSplitOptions,
 } from "@/modules/encounter-session-state";
 import type { SessionState } from "@/modules/session-state";
 import type {
@@ -14,6 +16,7 @@ import type {
   EncounterWeakenAttackOptions,
   ExecuteEncounterWeakenInput,
   ExecuteEncounterWeakenMultiattackInput,
+  ExecuteEncounterWeakenSplitInput,
 } from "@/services/repository/encounter-repo";
 
 export const runtime = "nodejs";
@@ -85,12 +88,64 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
     throw new Error("Entrada do ataque de Enfraquecer inválida");
   }
   const input = value as Record<string, unknown>;
+  if (input.mode === "split") {
+    const allowedFields = new Set([
+      "mode",
+      "powerId",
+      "effectId",
+      "targetIds",
+      "targetRanks",
+    ]);
+    if (Object.keys(input).some((field) => !allowedFields.has(field))) {
+      throw new Error("O Enfraquecer Dividido contém campos não permitidos");
+    }
+    if (Object.keys(input).length !== allowedFields.size) {
+      throw new Error(
+        "O Enfraquecer Dividido exige modo, poder, efeito, alvos e graduações",
+      );
+    }
+    if (!Array.isArray(input.targetIds) || input.targetIds.length < 2) {
+      throw new Error("O Enfraquecer Dividido exige pelo menos dois alvos");
+    }
+    if (
+      !Array.isArray(input.targetRanks) ||
+      input.targetRanks.length !== input.targetIds.length ||
+      input.targetRanks.some(
+        (rank) => !Number.isInteger(rank) || (rank as number) < 1,
+      )
+    ) {
+      throw new Error(
+        "As graduações do Enfraquecer Dividido devem ser positivas e corresponder aos alvos",
+      );
+    }
+    const targetIds = input.targetIds.map((targetId) =>
+      requiredText(
+        targetId,
+        "Os alvos do Enfraquecer Dividido são obrigatórios",
+      ),
+    );
+    if (new Set(targetIds).size !== targetIds.length) {
+      throw new Error("O Enfraquecer Dividido não aceita alvos duplicados");
+    }
+    const splitInput: ExecuteEncounterWeakenSplitInput = {
+      mode: "split",
+      powerId: requiredText(
+        input.powerId,
+        "O poder do Enfraquecer Dividido é obrigatório",
+      ),
+      effectId: requiredText(
+        input.effectId,
+        "O efeito do Enfraquecer Dividido é obrigatório",
+      ),
+      targetIds,
+      targetRanks: input.targetRanks as number[],
+    };
+    return splitInput;
+  }
   if (input.mode === "multiattack") {
     const allowedFields = new Set(["mode", "powerId", "effectId", "targetIds"]);
     if (Object.keys(input).some((field) => !allowedFields.has(field))) {
-      throw new Error(
-        "O Enfraquecer Multiataque contém campos não permitidos",
-      );
+      throw new Error("O Enfraquecer Multiataque contém campos não permitidos");
     }
     if (Object.keys(input).length !== allowedFields.size) {
       throw new Error(
@@ -262,6 +317,7 @@ export async function GET(
       actorId: user.uid,
       attacks: listCharacterWeakenAttackOptions(character),
       multiattacks: listCharacterWeakenMultiattackOptions(character),
+      splits: listCharacterWeakenSplitOptions(character),
       targets: getTargetOptions(current, user.uid),
     };
     return NextResponse.json({ options });
@@ -310,7 +366,12 @@ export async function POST(
     // Firestore pode repetir a função de uma transação em contenção. Sorteamos os
     // dados uma vez fora dela para que um retry não mude o resultado da ação.
     const checkRolls = Array.from(
-      { length: input.mode === "multiattack" ? input.targetIds.length * 2 : 2 },
+      {
+        length:
+          input.mode === "multiattack" || input.mode === "split"
+            ? input.targetIds.length * 2
+            : 2,
+      },
       randomD20,
     );
 
@@ -327,9 +388,12 @@ export async function POST(
 
       const actor = current.state.participants[user.uid];
       const targetIds =
-        input.mode === "multiattack" ? input.targetIds : [input.targetId];
+        input.mode === "multiattack" || input.mode === "split"
+          ? input.targetIds
+          : [input.targetId];
       if (
-        targetIds.length < (input.mode === "multiattack" ? 2 : 1) ||
+        targetIds.length <
+          (input.mode === "multiattack" || input.mode === "split" ? 2 : 1) ||
         new Set(targetIds).size !== targetIds.length
       ) {
         throw new EncounterWeakenHttpError(400, "Alvos do ataque inválidos");
@@ -414,6 +478,26 @@ export async function POST(
             {
               actorId: user.uid,
               targetIds,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              actorCharacter,
+              targetCharacters: Object.fromEntries(
+                targetCharacters.map((character, index) => [
+                  targetIds[index],
+                  character,
+                ]),
+              ),
+            },
+            fixedRoller(checkRolls),
+          );
+        } else if (input.mode === "split") {
+          result = executeCharacterWeakenSplit(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              targetIds,
+              targetRanks: input.targetRanks,
               powerId: input.powerId,
               effectId: input.effectId,
               actorCharacter,

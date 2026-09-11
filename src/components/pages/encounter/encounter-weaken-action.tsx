@@ -10,6 +10,7 @@ import type {
   EncounterWeakenAttackSummary,
   EncounterWeakenAttackRange,
   EncounterWeakenMultiattackSummary,
+  EncounterWeakenSplitSummary,
 } from "@/modules/encounter-session-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,18 +23,47 @@ export interface EncounterWeakenActionProps {
   onLoadOptions: () => Promise<EncounterWeakenAttackOptions>;
   onExecute: (
     input: ExecuteEncounterWeakenInput,
-  ) => Promise<EncounterWeakenAttackSummary | EncounterWeakenMultiattackSummary>;
+  ) => Promise<
+    | EncounterWeakenAttackSummary
+    | EncounterWeakenMultiattackSummary
+    | EncounterWeakenSplitSummary
+  >;
 }
 
 type LoadState = "idle" | "loading" | "ready" | "error";
 type EncounterWeakenSummary =
   | EncounterWeakenAttackSummary
-  | EncounterWeakenMultiattackSummary;
+  | EncounterWeakenMultiattackSummary
+  | EncounterWeakenSplitSummary;
 
 function isMultiattackSummary(
   summary: EncounterWeakenSummary,
 ): summary is EncounterWeakenMultiattackSummary {
   return "mode" in summary && summary.mode === "multiattack";
+}
+
+function isSplitSummary(
+  summary: EncounterWeakenSummary,
+): summary is EncounterWeakenSplitSummary {
+  return "mode" in summary && summary.mode === "split";
+}
+
+function splitRankForTarget(
+  summary: EncounterWeakenSummary,
+  targetId: string,
+): number | undefined {
+  if (!isSplitSummary(summary)) return undefined;
+  return summary.attacks.find((attack) => attack.targetId === targetId)?.rank;
+}
+
+function splitRanksFor(rank: number, targetCount: number): number[] {
+  if (targetCount < 1) return [];
+  const base = Math.floor(rank / targetCount);
+  const remainder = rank % targetCount;
+  return Array.from(
+    { length: targetCount },
+    (_, index) => base + (index < remainder ? 1 : 0),
+  );
 }
 
 function errorMessage(cause: unknown): string {
@@ -56,7 +86,7 @@ function resistanceLabel(resistance: string): string {
 }
 
 function outcomeLabel(summary: EncounterWeakenSummary): string {
-  if (isMultiattackSummary(summary)) {
+  if (isMultiattackSummary(summary) || isSplitSummary(summary)) {
     const hits = summary.attacks.filter(
       (attack) => attack.outcome === "hit",
     ).length;
@@ -92,8 +122,10 @@ export function EncounterWeakenAction({
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
   const [selectedTargetId, setSelectedTargetId] = useState("");
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
-  const [lastSummary, setLastSummary] =
-    useState<EncounterWeakenSummary | null>(null);
+  const [selectedTargetRanks, setSelectedTargetRanks] = useState<number[]>([]);
+  const [lastSummary, setLastSummary] = useState<EncounterWeakenSummary | null>(
+    null,
+  );
 
   const isActiveUser =
     encounter.state.activeParticipantId === currentUserId &&
@@ -111,23 +143,21 @@ export function EncounterWeakenAction({
       const next = await onLoadOptions();
       setOptions(next);
       setSelectedAttackKey((current) => {
-        if (
-          current &&
-          [...next.attacks, ...next.multiattacks].some(
-            (attack) =>
-              `${current.startsWith("multi:") ? "multi" : "single"}:${attack.powerId}:${attack.effectId}` ===
-              current,
-          )
-        ) {
+        const availableKeys = [
+          ...next.attacks.map(
+            (attack) => `single:${attack.powerId}:${attack.effectId}`,
+          ),
+          ...next.multiattacks.map(
+            (attack) => `multi:${attack.powerId}:${attack.effectId}`,
+          ),
+          ...next.splits.map(
+            (attack) => `split:${attack.powerId}:${attack.effectId}`,
+          ),
+        ];
+        if (current && availableKeys.includes(current)) {
           return current;
         }
-        if (next.attacks.length === 1 && next.multiattacks.length === 0) {
-          return `single:${next.attacks[0].powerId}:${next.attacks[0].effectId}`;
-        }
-        if (next.attacks.length === 0 && next.multiattacks.length === 1) {
-          return `multi:${next.multiattacks[0].powerId}:${next.multiattacks[0].effectId}`;
-        }
-        return "";
+        return availableKeys.length === 1 ? availableKeys[0] : "";
       });
       setSelectedTargetId((current) =>
         current &&
@@ -143,6 +173,7 @@ export function EncounterWeakenAction({
         if (preserved.length >= 2) return preserved;
         return next.targets.slice(0, 2).map((target) => target.participantId);
       });
+      setSelectedTargetRanks([]);
       setLoadState("ready");
     } catch (cause) {
       setLoadState("error");
@@ -157,6 +188,7 @@ export function EncounterWeakenAction({
       setSelectedAttackKey("");
       setSelectedTargetId("");
       setSelectedTargetIds([]);
+      setSelectedTargetRanks([]);
       return;
     }
     void load();
@@ -173,15 +205,37 @@ export function EncounterWeakenAction({
     (attack) =>
       `multi:${attack.powerId}:${attack.effectId}` === selectedAttackKey,
   );
+  const selectedSplit = options?.splits.find(
+    (attack) =>
+      `split:${attack.powerId}:${attack.effectId}` === selectedAttackKey,
+  );
+  const selectedSplitRanks = selectedSplit
+    ? selectedTargetIds.map(
+        (_, index) =>
+          selectedTargetRanks[index] ??
+          splitRanksFor(selectedSplit.rank, selectedTargetIds.length)[index],
+      )
+    : [];
+  const selectedSplitRanksValid =
+    selectedSplit !== undefined &&
+    selectedSplitRanks.length >= 2 &&
+    selectedSplitRanks.every((rank) => Number.isInteger(rank) && rank >= 1) &&
+    selectedSplitRanks.reduce((total, rank) => total + rank, 0) ===
+      selectedSplit.rank;
   const canSubmit =
     canAttack &&
     loadState === "ready" &&
     ((selectedAttack !== undefined && selectedTargetId !== "") ||
-      (selectedMultiattack !== undefined && selectedTargetIds.length >= 2)) &&
+      (selectedMultiattack !== undefined && selectedTargetIds.length >= 2) ||
+      (selectedSplit !== undefined && selectedSplitRanksValid)) &&
     !isExecuting;
 
   const execute = async () => {
-    if (!canSubmit || (!selectedAttack && !selectedMultiattack)) return;
+    if (
+      !canSubmit ||
+      (!selectedAttack && !selectedMultiattack && !selectedSplit)
+    )
+      return;
     setActionError(null);
     try {
       const summary = selectedMultiattack
@@ -191,11 +245,19 @@ export function EncounterWeakenAction({
             effectId: selectedMultiattack.effectId,
             targetIds: selectedTargetIds,
           })
-        : await onExecute({
-            powerId: selectedAttack!.powerId,
-            effectId: selectedAttack!.effectId,
-            targetId: selectedTargetId,
-          });
+        : selectedSplit
+          ? await onExecute({
+              mode: "split",
+              powerId: selectedSplit.powerId,
+              effectId: selectedSplit.effectId,
+              targetIds: selectedTargetIds,
+              targetRanks: selectedSplitRanks,
+            })
+          : await onExecute({
+              powerId: selectedAttack!.powerId,
+              effectId: selectedAttack!.effectId,
+              targetId: selectedTargetId,
+            });
       setLastSummary(summary);
     } catch (cause) {
       setActionError(
@@ -257,7 +319,8 @@ export function EncounterWeakenAction({
           loadState === "ready" &&
           options &&
           options.attacks.length === 0 &&
-          options.multiattacks.length === 0 && (
+          options.multiattacks.length === 0 &&
+          options.splits.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum ataque de Enfraquecer compatível
             </p>
@@ -266,7 +329,9 @@ export function EncounterWeakenAction({
         {canAttack &&
           loadState === "ready" &&
           options &&
-          (options.attacks.length > 0 || options.multiattacks.length > 0) &&
+          (options.attacks.length > 0 ||
+            options.multiattacks.length > 0 ||
+            options.splits.length > 0) &&
           options.targets.length > 0 && (
             <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
@@ -278,7 +343,31 @@ export function EncounterWeakenAction({
                     value={selectedAttackKey}
                     disabled={isExecuting}
                     onChange={(event) => {
-                      setSelectedAttackKey(event.target.value);
+                      const nextKey = event.target.value;
+                      setSelectedAttackKey(nextKey);
+                      const nextSplit = options.splits.find(
+                        (attack) =>
+                          `split:${attack.powerId}:${attack.effectId}` ===
+                          nextKey,
+                      );
+                      if (nextSplit) {
+                        const maxTargets = Math.min(
+                          nextSplit.maxTargets,
+                          nextSplit.rank,
+                        );
+                        const nextTargetIds =
+                          selectedTargetIds.length >= 2
+                            ? selectedTargetIds.slice(0, maxTargets)
+                            : options.targets
+                                .slice(0, maxTargets)
+                                .map((target) => target.participantId);
+                        setSelectedTargetIds(nextTargetIds);
+                        setSelectedTargetRanks(
+                          splitRanksFor(nextSplit.rank, nextTargetIds.length),
+                        );
+                      } else {
+                        setSelectedTargetRanks([]);
+                      }
                       setActionError(null);
                     }}
                   >
@@ -304,9 +393,20 @@ export function EncounterWeakenAction({
                         {resistanceLabel(attack.resistance)}
                       </option>
                     ))}
+                    {options.splits.map((attack) => (
+                      <option
+                        key={`split:${attack.powerId}:${attack.effectId}`}
+                        value={`split:${attack.powerId}:${attack.effectId}`}
+                      >
+                        {attack.label} · Enfraquecer {attack.targetTrait}{" "}
+                        {attack.rank} · Dividido ({attack.splitRank}) ·{" "}
+                        {attackRangeLabel(attack.range)} ·{" "}
+                        {resistanceLabel(attack.resistance)}
+                      </option>
+                    ))}
                   </select>
                 </div>
-                {selectedMultiattack ? (
+                {selectedMultiattack || selectedSplit ? (
                   <div className="space-y-2">
                     <Label htmlFor="encounter-weaken-multi-target">
                       Alvos (selecione 2 ou mais)
@@ -314,18 +414,48 @@ export function EncounterWeakenAction({
                     <select
                       id="encounter-weaken-multi-target"
                       multiple
-                      size={Math.min(Math.max(options.targets.length, 2), 6)}
+                      size={Math.min(
+                        Math.max(
+                          selectedSplit
+                            ? Math.min(
+                                selectedSplit.maxTargets,
+                                selectedSplit.rank,
+                              )
+                            : options.targets.length,
+                          2,
+                        ),
+                        6,
+                      )}
                       className="flex min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                       value={selectedTargetIds}
                       disabled={isExecuting}
                       onChange={(event) => {
-                        setSelectedTargetIds(
-                          Array.from(
-                            event.target.selectedOptions,
-                            (option) => option.value,
-                          ),
+                        const selectedIds = Array.from(
+                          event.target.selectedOptions,
+                          (option) => option.value,
                         );
-                        setActionError(null);
+                        const maxTargets = selectedSplit
+                          ? Math.min(
+                              selectedSplit.maxTargets,
+                              selectedSplit.rank,
+                            )
+                          : selectedIds.length;
+                        setSelectedTargetIds(selectedIds.slice(0, maxTargets));
+                        setSelectedTargetRanks(
+                          selectedSplit
+                            ? splitRanksFor(
+                                selectedSplit.rank,
+                                Math.min(selectedIds.length, maxTargets),
+                              )
+                            : [],
+                        );
+                        if (selectedIds.length > maxTargets) {
+                          setActionError(
+                            `Este poder pode atingir no máximo ${maxTargets} alvos com Dividido.`,
+                          );
+                        } else {
+                          setActionError(null);
+                        }
                       }}
                     >
                       {options.targets.map((target) => (
@@ -337,6 +467,51 @@ export function EncounterWeakenAction({
                         </option>
                       ))}
                     </select>
+                    {selectedSplit && (
+                      <div className="space-y-2 rounded-md border border-dashed p-3">
+                        <p className="text-xs text-muted-foreground">
+                          Distribua as {selectedSplit.rank} graduações entre os
+                          alvos. Cada alvo precisa receber pelo menos 1.
+                        </p>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {selectedTargetIds.map((targetId, index) => (
+                            <div key={targetId} className="space-y-1">
+                              <Label
+                                htmlFor={`encounter-weaken-split-rank-${targetId}`}
+                              >
+                                {options.targets.find(
+                                  (target) => target.participantId === targetId,
+                                )?.label ?? targetId}
+                              </Label>
+                              <input
+                                id={`encounter-weaken-split-rank-${targetId}`}
+                                type="number"
+                                min={1}
+                                max={selectedSplit.rank}
+                                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                                value={selectedSplitRanks[index] ?? ""}
+                                disabled={isExecuting}
+                                onChange={(event) => {
+                                  const nextRanks = [...selectedSplitRanks];
+                                  nextRanks[index] = Number(event.target.value);
+                                  setSelectedTargetRanks(nextRanks);
+                                  setActionError(null);
+                                }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          Total distribuído:{" "}
+                          {selectedSplitRanks.reduce(
+                            (total, rank) =>
+                              total + (Number.isFinite(rank) ? rank : 0),
+                            0,
+                          )}{" "}
+                          / {selectedSplit.rank}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -369,7 +544,9 @@ export function EncounterWeakenAction({
                   ? "Resolvendo Enfraquecer…"
                   : selectedMultiattack
                     ? "Usar Enfraquecer Multiataque"
-                    : "Usar Enfraquecer"}
+                    : selectedSplit
+                      ? "Usar Enfraquecer Dividido"
+                      : "Usar Enfraquecer"}
               </Button>
               {selectedMultiattack && (
                 <p className="text-xs text-muted-foreground">
@@ -378,13 +555,21 @@ export function EncounterWeakenAction({
                   um acerto.
                 </p>
               )}
+              {selectedSplit && (
+                <p className="text-xs text-muted-foreground">
+                  Cada alvo recebe uma rolagem independente com a graduação
+                  distribuída; a resistência só é rolada após um acerto.
+                </p>
+              )}
             </div>
           )}
 
         {canAttack &&
           loadState === "ready" &&
           options &&
-          (options.attacks.length > 0 || options.multiattacks.length > 0) &&
+          (options.attacks.length > 0 ||
+            options.multiattacks.length > 0 ||
+            options.splits.length > 0) &&
           options.targets.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum alvo válido para Enfraquecer.
@@ -400,11 +585,19 @@ export function EncounterWeakenAction({
         {lastSummary && (
           <div className="space-y-1 rounded-md border border-primary/20 bg-primary/5 p-3 text-sm">
             <p className="font-medium">{outcomeLabel(lastSummary)}</p>
-            {isMultiattackSummary(lastSummary) ? (
+            {isMultiattackSummary(lastSummary) ||
+            isSplitSummary(lastSummary) ? (
               <div className="space-y-2">
                 {lastSummary.attacks.map((attack) => (
                   <div key={attack.targetId} className="border-t pt-2">
                     <p className="font-medium">Alvo: {attack.targetId}</p>
+                    {splitRankForTarget(lastSummary, attack.targetId) !==
+                      undefined && (
+                      <p className="text-muted-foreground">
+                        Graduações aplicadas:{" "}
+                        {splitRankForTarget(lastSummary, attack.targetId)}
+                      </p>
+                    )}
                     <p className="text-muted-foreground">
                       {attack.outcome === "automatic-failure"
                         ? `Falha automática (${attack.automaticFailure?.absentAbilities.join(", ") ?? "habilidade ausente"}).`
@@ -419,7 +612,7 @@ export function EncounterWeakenAction({
                     )}
                     <p className="text-muted-foreground">
                       Perda aplicada: {attack.lostPoints} ponto(s) em{" "}
-                      {attack.target.traitId}; estado enfraquecido: {" "}
+                      {attack.target.traitId}; estado enfraquecido:{" "}
                       {attack.target.weakenedPoints} ponto(s).
                     </p>
                   </div>

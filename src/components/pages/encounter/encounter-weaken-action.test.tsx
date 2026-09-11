@@ -27,4 +27,13 @@ describe("EncounterWeakenAction", () => {
     expect(source).toContain("selectedTargetIds");
     expect(source).toContain("Usar Enfraquecer Multiataque");
   });
+
+  it("keeps Split target ranks explicit without recomputing combat outcomes", () => {
+    expect(source).toContain("options.splits");
+    expect(source).toContain('mode: "split"');
+    expect(source).toContain("targetRanks");
+    expect(source).toContain("Graduações aplicadas");
+    expect(source).toContain("Usar Enfraquecer Dividido");
+    expect(source).not.toContain("Math.random");
+  });
 });

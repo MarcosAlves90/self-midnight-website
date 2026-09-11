@@ -18,6 +18,7 @@ import type {
   EncounterTeamWeakenSummary,
   EncounterWeakenAttackSummary,
   EncounterWeakenMultiattackSummary,
+  EncounterWeakenSplitSummary,
 } from "@/modules/encounter-session-state";
 import { LazyEncounterRepository } from "@/services/repository/lazy-encounter-repo";
 import type {
@@ -310,7 +311,9 @@ export function EncounterPage() {
   const executeAfflictionAttack = useCallback(
     async (
       input: ExecuteEncounterAfflictionInput,
-    ): Promise<EncounterAfflictionAttackSummary | EncounterAfflictionMultiattackSummary> => {
+    ): Promise<
+      EncounterAfflictionAttackSummary | EncounterAfflictionMultiattackSummary
+    > => {
       if (!repository || !activeEncounter) {
         throw new Error("Encontro indisponível para executar Aflição.");
       }
@@ -351,7 +354,11 @@ export function EncounterPage() {
   const executeWeakenAttack = useCallback(
     async (
       input: ExecuteEncounterWeakenInput,
-    ): Promise<EncounterWeakenAttackSummary | EncounterWeakenMultiattackSummary> => {
+    ): Promise<
+      | EncounterWeakenAttackSummary
+      | EncounterWeakenMultiattackSummary
+      | EncounterWeakenSplitSummary
+    > => {
       if (!repository || !activeEncounter) {
         throw new Error("Encontro indisponível para executar Enfraquecer.");
       }

@@ -29,6 +29,7 @@ import {
   executeCharacterTeamWeakenAttack,
   executeCharacterWeakenAttack,
   executeCharacterWeakenMultiattack,
+  executeCharacterWeakenSplit,
   listCharacterAfflictionAttackOptions,
   listCharacterAfflictionMultiattackOptions,
   listCharacterCureOptions,
@@ -53,6 +54,7 @@ import {
   listCharacterTeamWeakenOptions,
   listCharacterWeakenAttackOptions,
   listCharacterWeakenMultiattackOptions,
+  listCharacterWeakenSplitOptions,
   type EncounterCureRestorativeTargetInput,
 } from "@/modules/encounter-session-state";
 import { buildFolderVisibility } from "@/lib/folder-visibility";
@@ -1372,6 +1374,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       actorId,
       attacks: listCharacterWeakenAttackOptions(actorCharacter),
       multiattacks: listCharacterWeakenMultiattackOptions(actorCharacter),
+      splits: listCharacterWeakenSplitOptions(actorCharacter),
       targets: this.listCombatTargets(current, actorId),
     };
   }
@@ -1384,14 +1387,14 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
 
-    if ("mode" in input && input.mode === "multiattack") {
+    if (input.mode === "multiattack" || input.mode === "split") {
       const targetIds = input.targetIds.map((targetId) => targetId.trim());
       if (
         targetIds.length < 2 ||
         targetIds.some((targetId) => !targetId || targetId === actorId) ||
         new Set(targetIds).size !== targetIds.length
       ) {
-        throw new Error("os alvos do Enfraquecer Multiataque são inválidos");
+        throw new Error("os alvos múltiplos do Enfraquecer são inválidos");
       }
       const [actorCharacter, targetEntries] = await Promise.all([
         this.loadEncounterCharacter(current, actorId),
@@ -1405,18 +1408,26 @@ export class LocalEncounterRepository implements EncounterRepository {
           ),
         ),
       ]);
-      const result = executeCharacterWeakenMultiattack(
-        current.state,
-        session,
-        {
-          actorId,
-          targetIds,
-          powerId: input.powerId,
-          effectId: input.effectId,
-          actorCharacter,
-          targetCharacters: Object.fromEntries(targetEntries),
-        },
-      );
+      const targetCharacters = Object.fromEntries(targetEntries);
+      const result =
+        input.mode === "multiattack"
+          ? executeCharacterWeakenMultiattack(current.state, session, {
+              actorId,
+              targetIds,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              actorCharacter,
+              targetCharacters,
+            })
+          : executeCharacterWeakenSplit(current.state, session, {
+              actorId,
+              targetIds,
+              targetRanks: input.targetRanks,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              actorCharacter,
+              targetCharacters,
+            });
 
       const updated: EncounterDocument = {
         ...current,
