@@ -51,6 +51,7 @@ import { EncounterTeamDamageAction } from "./encounter-team-damage-action";
 import { EncounterTeamAfflictionAction } from "./encounter-team-affliction-action";
 import { EncounterTeamWeakenAction } from "./encounter-team-weaken-action";
 import { EncounterWeakenAction } from "./encounter-weaken-action";
+import { EncounterSpatialPosition } from "./encounter-spatial-position";
 
 export interface EncounterLiveConsoleProps {
   currentUserId: string;
@@ -188,6 +189,13 @@ export function EncounterLiveConsole({
             });
           }
         }}
+      />
+      <EncounterSpatialPosition
+        key={encounter.version}
+        encounter={encounter}
+        isAdministrator={isAdministrator}
+        isApplying={isApplying}
+        onApplyEvent={onApplyEvent}
       />
       <EncounterDamageAction
         encounter={encounter}

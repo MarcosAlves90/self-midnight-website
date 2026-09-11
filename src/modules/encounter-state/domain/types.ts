@@ -42,10 +42,19 @@ import type {
 import type { HomingLockBreakObservation } from "../../power-uses/domain/homing-lock";
 import type { PowerConcentrationAffliction } from "../../power-uses/domain/execute-concentration-power-affliction";
 
+export interface EncounterPosition {
+  /** X coordinate in integer feet on the encounter plane. */
+  x: number;
+  /** Y coordinate in integer feet on the encounter plane. */
+  y: number;
+}
+
 export interface EncounterParticipant {
   id: string;
   label: string;
   initiative: number;
+  /** Optional spatial projection retained for legacy encounters when absent. */
+  position?: EncounterPosition;
   /** Character backing this participant. Absent on legacy encounters. */
   characterId?: string;
   /** Rule-faithful M&M tie-break profile. Absent on legacy encounters. */
@@ -176,6 +185,11 @@ export type EncounterEvent =
       participantId: string;
       initiative: number;
       tiebreaker?: number;
+    }
+  | {
+      type: "set-position";
+      participantId: string;
+      position: EncounterPosition | null;
     }
   | { type: "start-encounter" }
   | {

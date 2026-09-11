@@ -4,6 +4,7 @@ const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "add-participant",
   "remove-participant",
   "set-initiative",
+  "set-position",
   "start-encounter",
   "spend-action",
   "delay-turn",

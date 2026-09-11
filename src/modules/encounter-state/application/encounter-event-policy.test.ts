@@ -89,4 +89,34 @@ describe("encounter event authorization policy", () => {
       }),
     ).toThrow("participante");
   });
+
+  it("allows administrators to configure positions but not participants", () => {
+    const event: EncounterEvent = {
+      type: "set-position",
+      participantId: "user-2",
+      position: { x: 30, y: -15 },
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("configurar");
+  });
 });

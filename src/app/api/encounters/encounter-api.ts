@@ -5,6 +5,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEvent["type"]>([
   "add-participant",
   "remove-participant",
   "set-initiative",
+  "set-position",
   "start-encounter",
   "spend-action",
   "delay-turn",
@@ -32,6 +33,36 @@ function integer(value: unknown, field: string): number {
     throw new Error(`${field} deve ser um número inteiro`);
   }
   return value;
+}
+
+function safeInteger(value: unknown, field: string): number {
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    !Number.isFinite(value)
+  ) {
+    throw new Error(field + " deve ser um número inteiro seguro");
+  }
+  return value;
+}
+
+function parseSpatialPosition(value: unknown): { x: number; y: number } | null {
+  if (value === null) return null;
+  if (!isRecord(value) || Array.isArray(value)) {
+    throw new Error("posição deve ser nula ou um objeto");
+  }
+  const allowedFields = new Set(["x", "y"]);
+  const fields = Object.keys(value);
+  if (
+    fields.length !== allowedFields.size ||
+    fields.some((field) => !allowedFields.has(field))
+  ) {
+    throw new Error("posição deve conter apenas x e y");
+  }
+  return {
+    x: safeInteger(value.x, "posição x"),
+    y: safeInteger(value.y, "posição y"),
+  };
 }
 
 export function parseCreateEncounterInput(body: unknown): {
@@ -89,6 +120,26 @@ export function parseEncounterEvent(body: unknown): EncounterEvent {
     !REMOTE_EVENT_TYPES.has(eventType as EncounterEvent["type"])
   ) {
     throw new Error("evento de encontro não permitido");
+  }
+
+  if (eventType === "set-position") {
+    const event = body.event;
+    const allowedFields = new Set(["type", "participantId", "position"]);
+    const fields = Object.keys(event);
+    if (
+      fields.length !== allowedFields.size ||
+      fields.some((field) => !allowedFields.has(field))
+    ) {
+      throw new Error("evento de posição contém campos inválidos");
+    }
+    return {
+      type: "set-position",
+      participantId: requiredString(
+        event.participantId,
+        "participante da posição",
+      ),
+      position: parseSpatialPosition(event.position),
+    };
   }
 
   return body.event as EncounterEvent;

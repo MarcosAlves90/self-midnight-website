@@ -44,4 +44,51 @@ describe("encounter API input", () => {
       actionType: "standard",
     });
   });
+
+  it("strictly parses and normalizes spatial position events", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "set-position",
+          participantId: " user-1 ",
+          position: { x: 30, y: -15 },
+        },
+      }),
+    ).toEqual({
+      type: "set-position",
+      participantId: "user-1",
+      position: { x: 30, y: -15 },
+    });
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "set-position",
+          participantId: "user-1",
+          position: null,
+        },
+      }),
+    ).toEqual({
+      type: "set-position",
+      participantId: "user-1",
+      position: null,
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "set-position",
+          participantId: "user-1",
+          position: { x: 1.5, y: 0 },
+        },
+      }),
+    ).toThrow("x");
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "set-position",
+          participantId: "user-1",
+          position: { x: 0, y: 0, z: 1 },
+        },
+      }),
+    ).toThrow("posição");
+  });
 });

@@ -2161,4 +2161,69 @@ describe("encounter state", () => {
       free: 1,
     });
   });
+
+  it("stores and clears integer-foot positions without consuming turn state", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, {
+      type: "add-participant",
+      participant: alice,
+    }).state;
+    state = apply(state, {
+      type: "add-participant",
+      participant: bob,
+    }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    const before = structuredClone(state);
+
+    const moved = apply(state, {
+      type: "set-position",
+      participantId: "alice",
+      position: { x: 0, y: 30 },
+    } as EncounterEvent);
+
+    expect(moved.changed).toBe(true);
+    expect(moved.state.participants.alice.position).toEqual({ x: 0, y: 30 });
+    expect(moved.state.activeParticipantId).toBe(
+      before.activeParticipantId,
+    );
+    expect(moved.state.actionsByParticipant).toEqual(
+      before.actionsByParticipant,
+    );
+    expect(state).toEqual(before);
+
+    const cleared = apply(moved.state, {
+      type: "set-position",
+      participantId: "alice",
+      position: null,
+    } as EncounterEvent);
+
+    expect(cleared.state.participants.alice).toEqual(alice);
+    expect(moved.state.participants.alice.position).toEqual({ x: 0, y: 30 });
+  });
+
+  it("rejects invalid spatial positions before mutating the state", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, {
+      type: "add-participant",
+      participant: alice,
+    }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    const before = structuredClone(state);
+
+    expect(() =>
+      apply(state, {
+        type: "set-position",
+        participantId: "alice",
+        position: { x: 1.5, y: 0 },
+      } as EncounterEvent),
+    ).toThrow("position");
+    expect(() =>
+      apply(state, {
+        type: "set-position",
+        participantId: "missing",
+        position: { x: 0, y: 0 },
+      } as EncounterEvent),
+    ).toThrow("participant");
+    expect(state).toEqual(before);
+  });
 });

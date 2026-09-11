@@ -75,6 +75,7 @@ export type {
   EncounterGrantableActionType,
   EncounterEvent,
   EncounterParticipant,
+  EncounterPosition,
   EncounterReactionDispatch,
   EncounterReactionDispatchClaim,
   EncounterReactionDispatchExecution,

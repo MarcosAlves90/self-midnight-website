@@ -9,6 +9,7 @@ import type {
   EncounterActionType,
   EncounterActionNature,
   EncounterParticipant,
+  EncounterPosition,
   EncounterReactionDispatch,
   EncounterReactionDispatchClaim,
   EncounterReactionDispatchExecution,
@@ -476,6 +477,38 @@ function assertInteger(value: unknown, message: string): void {
   }
 }
 
+function assertSafeInteger(value: unknown, message: string): void {
+  if (!Number.isSafeInteger(value)) {
+    throw new Error(message);
+  }
+}
+
+function validatePosition(position: EncounterPosition): void {
+  if (
+    typeof position !== "object" ||
+    position === null ||
+    Array.isArray(position) ||
+    Object.keys(position).length !== 2 ||
+    !Object.prototype.hasOwnProperty.call(position, "x") ||
+    !Object.prototype.hasOwnProperty.call(position, "y")
+  ) {
+    throw new Error("participant position must contain only x and y");
+  }
+  assertSafeInteger(
+    position.x,
+    "participant position x must be a safe integer",
+  );
+  assertSafeInteger(
+    position.y,
+    "participant position y must be a safe integer",
+  );
+}
+
+function clonePosition(position: EncounterPosition): EncounterPosition {
+  validatePosition(position);
+  return { x: position.x, y: position.y };
+}
+
 function validateParticipant(participant: EncounterParticipant): void {
   if (typeof participant !== "object" || participant === null) {
     throw new Error("participant must be an object");
@@ -498,6 +531,10 @@ function validateParticipant(participant: EncounterParticipant): void {
     participant.initiative,
     "participant initiative must be a finite integer",
   );
+
+  if (participant.position !== undefined) {
+    validatePosition(participant.position);
+  }
 
   if (participant.characterId !== undefined) {
     assertNonEmpty(
@@ -523,6 +560,9 @@ function cloneParticipant(
 ): EncounterParticipant {
   return {
     ...participant,
+    ...(participant.position === undefined
+      ? {}
+      : { position: clonePosition(participant.position) }),
     ...(participant.initiativeTieBreak === undefined
       ? {}
       : {
@@ -1456,6 +1496,46 @@ export function applyEncounterEvent(
           ...state,
           participants: updatedParticipants,
           initiativeOrder: sortParticipantIds(updatedParticipants),
+          actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
+        },
+        changed: true,
+      };
+    }
+
+    case "set-position": {
+      assertNonEmpty(
+        event.participantId,
+        "participant id must be a non-empty string",
+      );
+      if (!hasOwnParticipant(state.participants, event.participantId)) {
+        throw new Error("participant was not found");
+      }
+      if (event.position !== null) {
+        validatePosition(event.position);
+      }
+
+      const participants = cloneParticipants(state.participants);
+      const participant = participants[event.participantId];
+      const updatedParticipant =
+        event.position === null
+          ? (() => {
+              const withoutPosition = { ...participant };
+              delete withoutPosition.position;
+              return withoutPosition;
+            })()
+          : {
+              ...participant,
+              position: clonePosition(event.position),
+            };
+
+      return {
+        state: {
+          ...state,
+          participants: withParticipant(
+            participants,
+            event.participantId,
+            updatedParticipant,
+          ),
           actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
         },
         changed: true,

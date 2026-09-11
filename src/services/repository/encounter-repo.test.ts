@@ -77,4 +77,48 @@ describe("LocalEncounterRepository", () => {
       "participante",
     );
   });
+
+  it("persists administrator positions without changing turn state", async () => {
+    const admin = new LocalEncounterRepository("admin-1", true);
+    const participant = new LocalEncounterRepository("user-1", false);
+    const created = await admin.createEncounter({
+      title: "Cena 1",
+      participants,
+    });
+
+    const updated = await admin.applyEvent(created.id, {
+      type: "set-position",
+      participantId: "user-1",
+      position: { x: 30, y: -15 },
+    });
+
+    expect(updated.version).toBe(created.version + 1);
+    expect(updated.state.participants["user-1"].position).toEqual({
+      x: 30,
+      y: -15,
+    });
+    expect(updated.state.activeParticipantId).toBe(
+      created.state.activeParticipantId,
+    );
+    expect(updated.state.actionsByParticipant).toEqual(
+      created.state.actionsByParticipant,
+    );
+
+    await expect(
+      participant.applyEvent(created.id, {
+        type: "set-position",
+        participantId: "user-1",
+        position: { x: 0, y: 0 },
+      }),
+    ).rejects.toThrow("configurar");
+
+    const cleared = await admin.applyEvent(created.id, {
+      type: "set-position",
+      participantId: "user-1",
+      position: null,
+    });
+    expect(cleared.state.participants["user-1"]).not.toHaveProperty(
+      "position",
+    );
+  });
 });
