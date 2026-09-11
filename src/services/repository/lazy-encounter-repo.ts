@@ -7,8 +7,8 @@ import {
   type EncounterAfflictionAttackExecution,
   type EncounterAfflictionAttackOptions,
   type EncounterCharacterOption,
-  type EncounterDamageAttackExecution,
   type EncounterDamageAttackOptions,
+  type EncounterDamageExecution,
   type EncounterDocument,
   type EncounterNullifyAttackExecution,
   type EncounterNullifyAttackOptions,
@@ -16,7 +16,7 @@ import {
   type EncounterUnsubscribe,
   type ExecuteEncounterAfflictionAttackInput,
   type ExecuteEncounterCureInput,
-  type ExecuteEncounterDamageAttackInput,
+  type ExecuteEncounterDamageInput,
   type ExecuteEncounterNullifyInput,
   type EncounterTeamAfflictionAttackExecution,
   type EncounterTeamAfflictionAttackOptions,
@@ -110,8 +110,8 @@ export class LazyEncounterRepository implements EncounterRepository {
 
   async executeDamageAttack(
     encounterId: string,
-    input: ExecuteEncounterDamageAttackInput,
-  ): Promise<EncounterDamageAttackExecution> {
+    input: ExecuteEncounterDamageInput,
+  ): Promise<EncounterDamageExecution> {
     return (await this.getRepository()).executeDamageAttack(encounterId, input);
   }
 

@@ -1,0 +1,27 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
+
+describe("character Multiattack Damage route", () => {
+  it("keeps authentication, explicit mode parsing and transactional writes", () => {
+    expect(source).toContain('request.headers.get("Authorization")');
+    expect(source).toContain('header?.startsWith("Bearer ")');
+    expect(source).toContain(
+      'new Set(["powerId", "effectId", "targetIds", "mode"])',
+    );
+    expect(source).toContain('mode: "multiattack"');
+    expect(source).toContain("db.runTransaction");
+    expect(source).toContain("transaction.update(encounterReference");
+  });
+
+  it("resolves every selected target sheet before invoking the character bridge", () => {
+    expect(source).toContain("executeCharacterDamageMultiattack(");
+    expect(source).toContain("targetCharacterReferences");
+    expect(source).toContain("Object.fromEntries(");
+    expect(source).toContain("fixedRoller(checkRolls)");
+    expect(source).toContain("targetIds");
+    expect(source).not.toMatch(/attackBonus\s*:/);
+    expect(source).not.toMatch(/toughness\s*:/i);
+  });
+});

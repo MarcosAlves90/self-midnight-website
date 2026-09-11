@@ -22,6 +22,8 @@ import {
   type EncounterAfflictionAttackSummary,
   type EncounterDamageAttackOption,
   type EncounterDamageAttackSummary,
+  type EncounterDamageMultiattackOption,
+  type EncounterDamageMultiattackSummary,
   type EncounterNullifyAttackOption,
   type EncounterNullifySummary,
   type EncounterNullifyTargetOption,
@@ -125,6 +127,7 @@ export interface EncounterDamageTargetOption {
 export interface EncounterDamageAttackOptions {
   actorId: string;
   attacks: readonly EncounterDamageAttackOption[];
+  multiattacks: readonly EncounterDamageMultiattackOption[];
   targets: readonly EncounterDamageTargetOption[];
 }
 
@@ -231,9 +234,30 @@ export interface ExecuteEncounterDamageAttackInput {
   targetId: string;
 }
 
+export interface ExecuteEncounterDamageMultiattackInput {
+  powerId: string;
+  effectId: string;
+  targetIds: readonly string[];
+  mode: "multiattack";
+}
+
+export type ExecuteEncounterDamageInput =
+  | ExecuteEncounterDamageAttackInput
+  | ExecuteEncounterDamageMultiattackInput;
+
 export interface EncounterDamageAttackExecution {
   encounter: EncounterDocument;
   summary: EncounterDamageAttackSummary;
+}
+
+export interface EncounterDamageMultiattackExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageMultiattackSummary;
+}
+
+export interface EncounterDamageExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageAttackSummary | EncounterDamageMultiattackSummary;
 }
 
 export interface EncounterNullifyAttackOptions {
@@ -386,8 +410,8 @@ export interface EncounterRepository {
   ): Promise<EncounterDamageAttackOptions>;
   executeDamageAttack(
     encounterId: string,
-    input: ExecuteEncounterDamageAttackInput,
-  ): Promise<EncounterDamageAttackExecution>;
+    input: ExecuteEncounterDamageInput,
+  ): Promise<EncounterDamageExecution>;
   listCureOptions(encounterId: string): Promise<EncounterCureOptions>;
   executeCure(
     encounterId: string,

@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
-import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
 import {
@@ -126,7 +129,9 @@ function session() {
 }
 
 function request(
-  overrides: Partial<Parameters<typeof executeCharacterDamageMultiattack>[2]> = {},
+  overrides: Partial<
+    Parameters<typeof executeCharacterDamageMultiattack>[2]
+  > = {},
 ) {
   return {
     actorId: "actor",
@@ -198,18 +203,18 @@ describe("character Multiattack Damage encounter integration", () => {
       targetId: "target-1",
       outcome: "miss",
       attackTotal: 3,
-      defenseClass: 30,
+      defenseClass: 33,
     });
     expect(result.summary.attacks[0].resistance).toBeUndefined();
     expect(result.summary.attacks[1]).toMatchObject({
       targetId: "target-2",
       outcome: "hit",
       attackTotal: 22,
-      defenseClass: 10,
+      defenseClass: 13,
       resistance: {
         outcome: "failed",
         total: 3,
-        difficultyClass: 20,
+        difficultyClass: 25,
       },
     });
     expect(rollD20).toHaveBeenCalledTimes(3);

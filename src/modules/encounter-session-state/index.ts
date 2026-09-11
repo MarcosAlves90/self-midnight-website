@@ -178,6 +178,20 @@ export type {
   ExecuteCharacterDamageAttackResult,
 } from "./application/execute-character-damage-attack";
 export {
+  executeCharacterDamageMultiattack,
+  listCharacterDamageMultiattackOptions,
+} from "./application/execute-character-damage-multiattack";
+export type {
+  EncounterDamageMultiattackOption,
+  EncounterDamageMultiattackSummary,
+  EncounterDamageMultiattackTargetSummary,
+  ExecuteCharacterDamageMultiattackRequest,
+  ExecuteCharacterDamageMultiattackResult,
+} from "./application/execute-character-damage-multiattack";
+export type EncounterDamageSummary =
+  | import("./application/execute-character-damage-attack").EncounterDamageAttackSummary
+  | import("./application/execute-character-damage-multiattack").EncounterDamageMultiattackSummary;
+export {
   executeCharacterNullify,
   listCharacterNullifyOptions,
 } from "./application/execute-character-nullify";

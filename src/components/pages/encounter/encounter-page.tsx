@@ -10,7 +10,7 @@ import type { EncounterEvent } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterCureSummary,
-  EncounterDamageAttackSummary,
+  EncounterDamageSummary,
   EncounterNullifySummary,
   EncounterTeamAfflictionSummary,
   EncounterTeamDamageSummary,
@@ -23,7 +23,7 @@ import type {
   EncounterDocument,
   ExecuteEncounterAfflictionAttackInput,
   ExecuteEncounterCureInput,
-  ExecuteEncounterDamageAttackInput,
+  ExecuteEncounterDamageInput,
   ExecuteEncounterNullifyInput,
   ExecuteEncounterTeamAfflictionInput,
   ExecuteEncounterTeamDamageInput,
@@ -186,8 +186,8 @@ export function EncounterPage() {
 
   const executeDamageAttack = useCallback(
     async (
-      input: ExecuteEncounterDamageAttackInput,
-    ): Promise<EncounterDamageAttackSummary> => {
+      input: ExecuteEncounterDamageInput,
+    ): Promise<EncounterDamageSummary> => {
       if (!repository || !activeEncounter) {
         throw new Error("Encontro indisponível para executar Dano.");
       }

@@ -4,13 +4,16 @@ import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import type { EncounterState } from "@/modules/encounter-state";
 import {
   executeCharacterDamageAttack,
+  executeCharacterDamageMultiattack,
   listCharacterDamageAttackOptions,
+  listCharacterDamageMultiattackOptions,
 } from "@/modules/encounter-session-state";
 import type { SessionState } from "@/modules/session-state";
 import type {
   EncounterDamageAttackOptions,
   EncounterDocument,
-  ExecuteEncounterDamageAttackInput,
+  ExecuteEncounterDamageInput,
+  ExecuteEncounterDamageMultiattackInput,
 } from "@/services/repository/encounter-repo";
 
 export const runtime = "nodejs";
@@ -77,11 +80,43 @@ function requiredText(value: unknown, message: string): string {
   return value.trim();
 }
 
-function parseDamageInput(value: unknown): ExecuteEncounterDamageAttackInput {
+function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Entrada do ataque de Dano inválida");
   }
   const input = value as Record<string, unknown>;
+  const powerId = requiredText(
+    input.powerId,
+    "O poder do ataque é obrigatório",
+  );
+  const effectId = requiredText(
+    input.effectId,
+    "O efeito do ataque é obrigatório",
+  );
+  if (input.mode === "multiattack") {
+    const allowedFields = new Set(["powerId", "effectId", "targetIds", "mode"]);
+    if (Object.keys(input).some((field) => !allowedFields.has(field))) {
+      throw new Error("O Multiataque contém campos não permitidos");
+    }
+    if (Object.keys(input).length !== allowedFields.size) {
+      throw new Error("O Multiataque exige poder, efeito, alvos e modo");
+    }
+    if (
+      !Array.isArray(input.targetIds) ||
+      input.targetIds.some(
+        (targetId) => typeof targetId !== "string" || targetId.trim() === "",
+      )
+    ) {
+      throw new Error("Os alvos do Multiataque são inválidos");
+    }
+    return {
+      powerId,
+      effectId,
+      targetIds: input.targetIds.map((targetId) => targetId.trim()),
+      mode: "multiattack",
+    } satisfies ExecuteEncounterDamageMultiattackInput;
+  }
+
   const allowedFields = new Set(["powerId", "effectId", "targetId"]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("O ataque de Dano contém campos não permitidos");
@@ -90,10 +125,16 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageAttackInput {
     throw new Error("O ataque de Dano exige poder, efeito e alvo");
   }
   return {
-    powerId: requiredText(input.powerId, "O poder do ataque é obrigatório"),
-    effectId: requiredText(input.effectId, "O efeito do ataque é obrigatório"),
+    powerId,
+    effectId,
     targetId: requiredText(input.targetId, "O alvo do ataque é obrigatório"),
   };
+}
+
+function isMultiattackInput(
+  input: ExecuteEncounterDamageInput,
+): input is ExecuteEncounterDamageMultiattackInput {
+  return "mode" in input && input.mode === "multiattack";
 }
 
 function assertActionContext(
@@ -156,7 +197,9 @@ function fixedRoller(values: readonly number[]) {
     const value = values[index];
     index += 1;
     if (value === undefined) {
-      throw new Error("A resolução consumiu mais rolagens do que o fluxo suporta");
+      throw new Error(
+        "A resolução consumiu mais rolagens do que o fluxo suporta",
+      );
     }
     return value;
   };
@@ -177,7 +220,10 @@ export async function GET(
   try {
     const { encounterId } = await params;
     const db = getAdminDb();
-    const encounterSnapshot = await db.collection("encounters").doc(encounterId).get();
+    const encounterSnapshot = await db
+      .collection("encounters")
+      .doc(encounterId)
+      .get();
     if (!encounterSnapshot.exists) {
       throw new EncounterDamageHttpError(404, "Encontro não encontrado");
     }
@@ -196,19 +242,26 @@ export async function GET(
       .doc(characterId)
       .get();
     if (!characterSnapshot.exists) {
-      throw new EncounterDamageHttpError(404, "Ficha do participante não encontrada");
+      throw new EncounterDamageHttpError(
+        404,
+        "Ficha do participante não encontrada",
+      );
     }
     const character = mapFirestoreToCharacter(
       characterSnapshot.id,
       characterSnapshot.data()!,
     );
     if (character.id !== characterId || character.userId !== user.uid) {
-      throw new EncounterDamageHttpError(409, "A ficha vinculada ao encontro é inválida");
+      throw new EncounterDamageHttpError(
+        409,
+        "A ficha vinculada ao encontro é inválida",
+      );
     }
 
     const options: EncounterDamageAttackOptions = {
       actorId: user.uid,
       attacks: listCharacterDamageAttackOptions(character),
+      multiattacks: listCharacterDamageMultiattackOptions(character),
       targets: getTargetOptions(current, user.uid),
     };
     return NextResponse.json({ options });
@@ -239,7 +292,7 @@ export async function POST(
     );
   }
 
-  let input: ExecuteEncounterDamageAttackInput;
+  let input: ExecuteEncounterDamageInput;
   try {
     input = parseDamageInput(await request.json());
   } catch (cause) {
@@ -256,7 +309,11 @@ export async function POST(
 
     // Firestore pode repetir a função de uma transação em contenção. Sorteamos os
     // dados uma vez fora dela para que um retry não mude o resultado da ação.
-    const checkRolls = Array.from({ length: 2 }, randomD20);
+    const targetCount = isMultiattackInput(input) ? input.targetIds.length : 1;
+    const checkRolls = Array.from(
+      { length: Math.max(2, targetCount * 2) },
+      randomD20,
+    );
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -270,11 +327,23 @@ export async function POST(
       assertActionContext(current, user.uid);
 
       const actor = current.state.participants[user.uid];
-      const target = current.state.participants[input.targetId];
-      if (input.targetId === user.uid || !target?.characterId) {
+      const targetIds = isMultiattackInput(input)
+        ? input.targetIds
+        : [input.targetId];
+      const targets = targetIds.map(
+        (targetId) => current.state.participants[targetId],
+      );
+      if (
+        targets.some(
+          (target, index) =>
+            targetIds[index] === user.uid || !target?.characterId,
+        )
+      ) {
         throw new EncounterDamageHttpError(400, "Alvo do ataque inválido");
       }
-      if (!current.session.participants[input.targetId]) {
+      if (
+        targetIds.some((targetId) => !current.session.participants[targetId])
+      ) {
         throw new EncounterDamageHttpError(
           409,
           "O alvo não possui estado de sessão",
@@ -286,16 +355,24 @@ export async function POST(
         .doc(user.uid)
         .collection("characters")
         .doc(actor.characterId!);
-      const targetCharacterReference = db
-        .collection("users")
-        .doc(input.targetId)
-        .collection("characters")
-        .doc(target.characterId);
-      const [actorCharacterSnapshot, targetCharacterSnapshot] = await Promise.all([
-        transaction.get(actorCharacterReference),
-        transaction.get(targetCharacterReference),
-      ]);
-      if (!actorCharacterSnapshot.exists || !targetCharacterSnapshot.exists) {
+      const targetCharacterReferences = targetIds.map((targetId, index) =>
+        db
+          .collection("users")
+          .doc(targetId)
+          .collection("characters")
+          .doc(targets[index]!.characterId!),
+      );
+      const [actorCharacterSnapshot, ...targetCharacterSnapshots] =
+        await Promise.all([
+          transaction.get(actorCharacterReference),
+          ...targetCharacterReferences.map((reference) =>
+            transaction.get(reference),
+          ),
+        ]);
+      if (
+        !actorCharacterSnapshot.exists ||
+        targetCharacterSnapshots.some((snapshot) => !snapshot.exists)
+      ) {
         throw new EncounterDamageHttpError(
           404,
           "Uma das fichas vinculadas ao ataque não foi encontrada",
@@ -306,37 +383,67 @@ export async function POST(
         actorCharacterSnapshot.id,
         actorCharacterSnapshot.data()!,
       );
-      const targetCharacter = mapFirestoreToCharacter(
-        targetCharacterSnapshot.id,
-        targetCharacterSnapshot.data()!,
+      const targetCharacters = targetCharacterSnapshots.map((snapshot) =>
+        mapFirestoreToCharacter(snapshot.id, snapshot.data()!),
       );
       if (
         actorCharacter.id !== actor.characterId ||
-        actorCharacter.userId !== user.uid ||
-        targetCharacter.id !== target.characterId ||
-        targetCharacter.userId !== input.targetId
+        actorCharacter.userId !== user.uid
       ) {
         throw new EncounterDamageHttpError(
           409,
           "Uma das fichas vinculadas ao ataque é inválida",
         );
       }
+      for (const [index, targetCharacter] of targetCharacters.entries()) {
+        const target = targets[index]!;
+        if (
+          targetCharacter.id !== target.characterId ||
+          targetCharacter.userId !== targetIds[index]
+        ) {
+          throw new EncounterDamageHttpError(
+            409,
+            "Uma das fichas vinculadas ao ataque é inválida",
+          );
+        }
+      }
 
       let result;
       try {
-        result = executeCharacterDamageAttack(
-          current.state,
-          current.session,
-          {
-            actorId: user.uid,
-            targetId: input.targetId,
-            powerId: input.powerId,
-            effectId: input.effectId,
-            actorCharacter,
-            targetCharacter,
-          },
-          fixedRoller(checkRolls),
-        );
+        if (isMultiattackInput(input)) {
+          result = executeCharacterDamageMultiattack(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              targetIds,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              actorCharacter,
+              targetCharacters: Object.fromEntries(
+                targetIds.map((targetId, index) => [
+                  targetId,
+                  targetCharacters[index],
+                ]),
+              ),
+            },
+            fixedRoller(checkRolls),
+          );
+        } else {
+          result = executeCharacterDamageAttack(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              targetId: input.targetId,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              actorCharacter,
+              targetCharacter: targetCharacters[0],
+            },
+            fixedRoller(checkRolls),
+          );
+        }
       } catch (cause) {
         throw new EncounterDamageHttpError(
           400,

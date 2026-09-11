@@ -21,6 +21,7 @@ import {
   executeCharacterCureStabilize,
   executeCharacterAfflictionAttack,
   executeCharacterDamageAttack,
+  executeCharacterDamageMultiattack,
   executeCharacterNullify,
   executeCharacterTeamAfflictionAttack,
   executeCharacterTeamDamageAttack,
@@ -42,6 +43,7 @@ import {
   listCharacterCureRestorativePersistentOptions,
   listCharacterCureStabilizeOptions,
   listCharacterDamageAttackOptions,
+  listCharacterDamageMultiattackOptions,
   listCharacterNullifyOptions,
   listCharacterTeamAfflictionOptions,
   listCharacterTeamDamageOptions,
@@ -64,8 +66,8 @@ import {
   type EncounterTeamAfflictionAttackExecution,
   type EncounterTeamAfflictionAttackOptions,
   type EncounterCharacterOption,
-  type EncounterDamageAttackExecution,
   type EncounterDamageAttackOptions,
+  type EncounterDamageExecution,
   type EncounterDocument,
   type EncounterNullifyAttackExecution,
   type EncounterNullifyAttackOptions,
@@ -74,7 +76,7 @@ import {
   type ExecuteEncounterAfflictionAttackInput,
   type ExecuteEncounterCureInput,
   type ExecuteEncounterTeamAfflictionInput,
-  type ExecuteEncounterDamageAttackInput,
+  type ExecuteEncounterDamageInput,
   type ExecuteEncounterNullifyInput,
   type EncounterTeamDamageAttackExecution,
   type EncounterTeamDamageAttackOptions,
@@ -385,18 +387,62 @@ export class LocalEncounterRepository implements EncounterRepository {
     return {
       actorId,
       attacks: listCharacterDamageAttackOptions(actorCharacter),
+      multiattacks: listCharacterDamageMultiattackOptions(actorCharacter),
       targets: this.listCombatTargets(current, actorId),
     };
   }
 
   async executeDamageAttack(
     encounterId: string,
-    input: ExecuteEncounterDamageAttackInput,
-  ): Promise<EncounterDamageAttackExecution> {
+    input: ExecuteEncounterDamageInput,
+  ): Promise<EncounterDamageExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
-    const targetId = input.targetId.trim();
+
+    if ("mode" in input && input.mode === "multiattack") {
+      const targetIds = input.targetIds.map((targetId) => targetId.trim());
+      if (
+        targetIds.length < 2 ||
+        targetIds.some((targetId) => !targetId || targetId === actorId)
+      ) {
+        throw new Error("os alvos do Multiataque são inválidos");
+      }
+      const [actorCharacter, targetEntries] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetIds.map(
+            async (targetId) =>
+              [
+                targetId,
+                await this.loadEncounterCharacter(current, targetId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterDamageMultiattack(current.state, session, {
+        actorId,
+        targetIds,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        actorCharacter,
+        targetCharacters: Object.fromEntries(targetEntries),
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    const targetId = "targetId" in input ? input.targetId.trim() : "";
     if (!targetId || targetId === actorId) {
       throw new Error("o alvo do ataque é inválido");
     }

@@ -4,11 +4,12 @@ import { useEffect, useState } from "react";
 import type {
   EncounterDamageAttackOptions,
   EncounterDocument,
-  ExecuteEncounterDamageAttackInput,
+  ExecuteEncounterDamageInput,
 } from "@/services/repository/encounter-repo";
 import {
   getDamageResistancePenalty,
   type EncounterDamageAttackSummary,
+  type EncounterDamageSummary,
 } from "@/modules/encounter-session-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,8 +21,8 @@ export interface EncounterDamageActionProps {
   isExecuting?: boolean;
   onLoadOptions: () => Promise<EncounterDamageAttackOptions>;
   onExecute: (
-    input: ExecuteEncounterDamageAttackInput,
-  ) => Promise<EncounterDamageAttackSummary>;
+    input: ExecuteEncounterDamageInput,
+  ) => Promise<EncounterDamageSummary>;
 }
 
 type LoadState = "idle" | "loading" | "ready" | "error";
@@ -44,6 +45,12 @@ function outcomeLabel(summary: EncounterDamageAttackSummary): string {
     : "O alvo sofreu as consequências do Dano.";
 }
 
+function isMultiattackSummary(
+  summary: EncounterDamageSummary,
+): summary is Extract<EncounterDamageSummary, { mode: "multiattack" }> {
+  return "mode" in summary && summary.mode === "multiattack";
+}
+
 export function EncounterDamageAction({
   encounter,
   currentUserId,
@@ -59,8 +66,12 @@ export function EncounterDamageAction({
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
   const [selectedTargetId, setSelectedTargetId] = useState("");
-  const [lastSummary, setLastSummary] =
-    useState<EncounterDamageAttackSummary | null>(null);
+  const [selectedMultiattackKey, setSelectedMultiattackKey] = useState("");
+  const [selectedMultiattackTargetIds, setSelectedMultiattackTargetIds] =
+    useState<string[]>([]);
+  const [lastSummary, setLastSummary] = useState<EncounterDamageSummary | null>(
+    null,
+  );
 
   const isActiveUser =
     encounter.state.activeParticipantId === currentUserId &&
@@ -99,6 +110,26 @@ export function EncounterDamageAction({
         }
         return next.targets.length === 1 ? next.targets[0].participantId : "";
       });
+      setSelectedMultiattackKey((current) => {
+        if (
+          current &&
+          next.multiattacks.some(
+            (attack) => `${attack.powerId}:${attack.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.multiattacks.length === 1
+          ? `${next.multiattacks[0].powerId}:${next.multiattacks[0].effectId}`
+          : "";
+      });
+      setSelectedMultiattackTargetIds((current) => {
+        const valid = current.filter((targetId) =>
+          next.targets.some((target) => target.participantId === targetId),
+        );
+        if (valid.length >= 2) return valid;
+        return next.targets.slice(0, 2).map((target) => target.participantId);
+      });
       setLoadState("ready");
     } catch (cause) {
       setOptions(null);
@@ -113,6 +144,8 @@ export function EncounterDamageAction({
       setOptions(null);
       setSelectedAttackKey("");
       setSelectedTargetId("");
+      setSelectedMultiattackKey("");
+      setSelectedMultiattackTargetIds([]);
       return;
     }
     void load();
@@ -124,11 +157,27 @@ export function EncounterDamageAction({
   const selectedAttack = options?.attacks.find(
     (attack) => `${attack.powerId}:${attack.effectId}` === selectedAttackKey,
   );
+  const selectedMultiattack = options?.multiattacks.find(
+    (attack) =>
+      `${attack.powerId}:${attack.effectId}` === selectedMultiattackKey,
+  );
+  const orderedMultiattackTargetIds =
+    options?.targets
+      .filter((target) =>
+        selectedMultiattackTargetIds.includes(target.participantId),
+      )
+      .map((target) => target.participantId) ?? [];
   const canSubmit =
     canAttack &&
     loadState === "ready" &&
     selectedAttack !== undefined &&
     selectedTargetId !== "" &&
+    !isExecuting;
+  const canSubmitMultiattack =
+    canAttack &&
+    loadState === "ready" &&
+    selectedMultiattack !== undefined &&
+    orderedMultiattackTargetIds.length >= 2 &&
     !isExecuting;
 
   const execute = async () => {
@@ -146,6 +195,26 @@ export function EncounterDamageAction({
         cause instanceof Error && cause.message
           ? cause.message
           : "Não foi possível executar o ataque de Dano.",
+      );
+    }
+  };
+
+  const executeMultiattack = async () => {
+    if (!canSubmitMultiattack || !selectedMultiattack) return;
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        powerId: selectedMultiattack.powerId,
+        effectId: selectedMultiattack.effectId,
+        targetIds: orderedMultiattackTargetIds,
+        mode: "multiattack",
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar o Multiataque de Dano.",
       );
     }
   };
@@ -176,7 +245,8 @@ export function EncounterDamageAction({
                 >
                   <p className="font-medium">{participant.label}</p>
                   <p className="text-xs text-muted-foreground">
-                    Penalidade em Resistência a Dano: {getDamageResistancePenalty(sessionParticipant)}
+                    Penalidade em Resistência a Dano:{" "}
+                    {getDamageResistancePenalty(sessionParticipant)}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {sessionParticipant.conditions.length > 0
@@ -226,7 +296,8 @@ export function EncounterDamageAction({
 
         {canAttack &&
           loadState === "ready" &&
-          options?.attacks.length === 0 && (
+          options?.attacks.length === 0 &&
+          options.multiattacks.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum ataque de Dano compatível
             </p>
@@ -235,7 +306,7 @@ export function EncounterDamageAction({
         {canAttack &&
           loadState === "ready" &&
           options &&
-          options.attacks.length > 0 &&
+          (options.attacks.length > 0 || options.multiattacks.length > 0) &&
           options.targets.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum alvo com ficha disponível.
@@ -267,7 +338,8 @@ export function EncounterDamageAction({
                         key={`${attack.powerId}:${attack.effectId}`}
                         value={`${attack.powerId}:${attack.effectId}`}
                       >
-                        {attack.label} · Dano {attack.rank} · {attackRangeLabel(attack.range)}
+                        {attack.label} · Dano {attack.rank} ·{" "}
+                        {attackRangeLabel(attack.range)}
                       </option>
                     ))}
                   </select>
@@ -308,32 +380,142 @@ export function EncounterDamageAction({
             </div>
           )}
 
+        {canAttack &&
+          loadState === "ready" &&
+          options &&
+          options.multiattacks.length > 0 &&
+          options.targets.length >= 2 && (
+            <div className="space-y-4 rounded-lg border border-primary/20 p-4">
+              <div className="space-y-1">
+                <h3 className="font-medium">Multiataque de Dano</h3>
+                <p className="text-xs text-muted-foreground">
+                  Escolha pelo menos dois alvos. Cada ataque e a resistência são
+                  resolvidos pelo servidor na ordem exibida.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="encounter-damage-multiattack">Ataque</Label>
+                <select
+                  id="encounter-damage-multiattack"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={selectedMultiattackKey}
+                  disabled={isExecuting}
+                  onChange={(event) => {
+                    setSelectedMultiattackKey(event.target.value);
+                    setActionError(null);
+                  }}
+                >
+                  <option value="">Selecione um Multiataque</option>
+                  {options.multiattacks.map((attack) => (
+                    <option
+                      key={`${attack.powerId}:${attack.effectId}`}
+                      value={`${attack.powerId}:${attack.effectId}`}
+                    >
+                      {attack.label} · Dano {attack.rank} ·{" "}
+                      {attackRangeLabel(attack.range)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium">Alvos</legend>
+                {options.targets.map((target) => (
+                  <label
+                    key={target.participantId}
+                    className="flex items-center gap-2 text-sm"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedMultiattackTargetIds.includes(
+                        target.participantId,
+                      )}
+                      disabled={isExecuting}
+                      onChange={() => {
+                        setSelectedMultiattackTargetIds((current) =>
+                          current.includes(target.participantId)
+                            ? current.filter(
+                                (candidate) =>
+                                  candidate !== target.participantId,
+                              )
+                            : [...current, target.participantId],
+                        );
+                        setActionError(null);
+                      }}
+                    />
+                    {target.label}
+                  </label>
+                ))}
+              </fieldset>
+              <Button
+                type="button"
+                disabled={!canSubmitMultiattack}
+                onClick={executeMultiattack}
+              >
+                {isExecuting
+                  ? "Resolvendo Multiataque…"
+                  : "Executar Multiataque"}
+              </Button>
+            </div>
+          )}
+
         {actionError && (
           <p role="alert" className="text-sm text-destructive">
             {actionError}
           </p>
         )}
 
-        {lastSummary && (
+        {lastSummary && !isMultiattackSummary(lastSummary) && (
           <div
             role="status"
             className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
           >
             <p className="font-medium">{outcomeLabel(lastSummary)}</p>
             <p className="text-muted-foreground">
-              Ataque {lastSummary.attackTotal} contra defesa {lastSummary.defenseClass}
+              Ataque {lastSummary.attackTotal} contra defesa{" "}
+              {lastSummary.defenseClass}
               {lastSummary.criticalHit ? " · crítico" : ""}.
             </p>
             {lastSummary.resistance && (
               <p className="text-muted-foreground">
-                Resistência {lastSummary.resistance.total} contra CD {lastSummary.resistance.difficultyClass}.
+                Resistência {lastSummary.resistance.total} contra CD{" "}
+                {lastSummary.resistance.difficultyClass}.
               </p>
             )}
             <p className="text-muted-foreground">
-              Penalidade em Resistência a Dano do alvo: {lastSummary.target.damageResistancePenalty}. {lastSummary.target.conditions.length > 0
+              Penalidade em Resistência a Dano do alvo:{" "}
+              {lastSummary.target.damageResistancePenalty}.{" "}
+              {lastSummary.target.conditions.length > 0
                 ? `Condições: ${lastSummary.target.conditions.join(", ")}.`
                 : "Sem condições."}
             </p>
+          </div>
+        )}
+        {lastSummary && isMultiattackSummary(lastSummary) && (
+          <div
+            role="status"
+            className="space-y-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
+          >
+            <p className="font-medium">Multiataque resolvido</p>
+            <p className="text-muted-foreground">
+              {lastSummary.attacks.length} ataques na ordem selecionada; uma
+              ação padrão foi consumida.
+            </p>
+            {lastSummary.attacks.map((attack) => (
+              <div key={attack.targetId} className="rounded border px-2 py-2">
+                <p className="font-medium">
+                  {attack.targetId}:{" "}
+                  {attack.outcome === "hit" ? "acertou" : "errou"}
+                  {attack.criticalHit ? " · crítico" : ""}
+                </p>
+                <p className="text-muted-foreground">
+                  Ataque {attack.attackTotal} contra defesa{" "}
+                  {attack.defenseClass}.
+                  {attack.resistance
+                    ? ` Resistência ${attack.resistance.total} contra CD ${attack.resistance.difficultyClass}.`
+                    : " Sem resistência."}
+                </p>
+              </div>
+            ))}
           </div>
         )}
       </CardContent>

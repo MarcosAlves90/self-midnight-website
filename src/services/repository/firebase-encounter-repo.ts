@@ -17,8 +17,8 @@ import {
   type EncounterAfflictionAttackExecution,
   type EncounterAfflictionAttackOptions,
   type EncounterCharacterOption,
-  type EncounterDamageAttackExecution,
   type EncounterDamageAttackOptions,
+  type EncounterDamageExecution,
   type EncounterDocument,
   type EncounterRepository,
   type EncounterNullifyAttackExecution,
@@ -26,7 +26,7 @@ import {
   type EncounterUnsubscribe,
   type ExecuteEncounterAfflictionAttackInput,
   type ExecuteEncounterCureInput,
-  type ExecuteEncounterDamageAttackInput,
+  type ExecuteEncounterDamageInput,
   type ExecuteEncounterNullifyInput,
   type EncounterTeamAfflictionAttackExecution,
   type EncounterTeamAfflictionAttackOptions,
@@ -228,8 +228,8 @@ export class FirebaseEncounterRepository implements EncounterRepository {
 
   async executeDamageAttack(
     encounterId: string,
-    input: ExecuteEncounterDamageAttackInput,
-  ): Promise<EncounterDamageAttackExecution> {
+    input: ExecuteEncounterDamageInput,
+  ): Promise<EncounterDamageExecution> {
     const body = await this.request<{ encounter: unknown; summary: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/damage`,
       {
@@ -242,7 +242,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     }
     return {
       encounter: mapResponse(body.encounter),
-      summary: body.summary as EncounterDamageAttackExecution["summary"],
+      summary: body.summary as EncounterDamageExecution["summary"],
     };
   }
 

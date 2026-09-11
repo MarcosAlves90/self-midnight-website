@@ -4,7 +4,7 @@ import type { EncounterEvent } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterCureSummary,
-  EncounterDamageAttackSummary,
+  EncounterDamageSummary,
   EncounterNullifySummary,
   EncounterTeamAfflictionSummary,
   EncounterTeamDamageSummary,
@@ -19,7 +19,7 @@ import type {
   EncounterNullifyAttackOptions,
   ExecuteEncounterAfflictionAttackInput,
   ExecuteEncounterCureInput,
-  ExecuteEncounterDamageAttackInput,
+  ExecuteEncounterDamageInput,
   ExecuteEncounterNullifyInput,
   EncounterTeamAfflictionAttackOptions,
   ExecuteEncounterTeamAfflictionInput,
@@ -49,8 +49,8 @@ export interface EncounterLiveConsoleProps {
   onApplyEvent: (event: EncounterEvent) => Promise<void>;
   onLoadDamageAttackOptions: () => Promise<EncounterDamageAttackOptions>;
   onExecuteDamageAttack: (
-    input: ExecuteEncounterDamageAttackInput,
-  ) => Promise<EncounterDamageAttackSummary>;
+    input: ExecuteEncounterDamageInput,
+  ) => Promise<EncounterDamageSummary>;
   onLoadCureOptions: () => Promise<EncounterCureOptions>;
   onExecuteCure: (
     input: ExecuteEncounterCureInput,
