@@ -46,6 +46,10 @@ describe("EncounterCureAction", () => {
     expect(source).toContain('mode: "stabilize-area"');
     expect(source).toContain("selectedStabilizeAreaTargetIds");
     expect(source).toContain("Cura em Área para estabilizar");
+    expect(source).toContain("selectedAfflictionRecoveryCure");
+    expect(source).toContain('mode: "affliction-recovery"');
+    expect(source).toContain("afflictionSourceParticipantId");
+    expect(source).toContain("Cura para recuperar Aflição");
     expect(source).toContain("lastSummary.bonus");
     expect(source).toContain("lastSummary.actor.conditions");
     expect(source).toContain("selectedStabilization.powerId");

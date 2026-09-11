@@ -96,6 +96,18 @@ describe("character Cure route", () => {
     expect(source).toContain("targetCharacters");
   });
 
+  it("keeps Affliction Recovery explicit, source-backed and single-roll", () => {
+    expect(source).toContain("executeCharacterCureAfflictionRecovery");
+    expect(source).toContain('input.mode === "affliction-recovery"');
+    expect(source).toContain(
+      "listCharacterCureAfflictionRecoveryOptions",
+    );
+    expect(source).toContain("afflictionRecoveryCures");
+    expect(source).toContain("afflictionSourceParticipantId");
+    expect(source).toContain("afflictionPowerId");
+    expect(source).toContain("Array.from({ length: 1 }, randomD20)");
+  });
+
   it("keeps Stabilize explicit and separate from the rolled Cure path", () => {
     expect(source).toContain("executeCharacterCureStabilize");
     expect(source).toContain('input.mode === "stabilize"');
