@@ -24,6 +24,7 @@ import {
   executeCharacterAfflictionSplit,
   executeCharacterDamageAttack,
   executeCharacterDamageMultiattack,
+  executeCharacterDamageSplit,
   executeCharacterNullify,
   executeCharacterTeamAfflictionAttack,
   executeCharacterTeamDamageAttack,
@@ -50,6 +51,7 @@ import {
   listCharacterCureStabilizeOptions,
   listCharacterDamageAttackOptions,
   listCharacterDamageMultiattackOptions,
+  listCharacterDamageSplitOptions,
   listCharacterNullifyOptions,
   listCharacterTeamAfflictionOptions,
   listCharacterTeamDamageOptions,
@@ -397,6 +399,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       actorId,
       attacks: listCharacterDamageAttackOptions(actorCharacter),
       multiattacks: listCharacterDamageMultiattackOptions(actorCharacter),
+      splits: listCharacterDamageSplitOptions(actorCharacter),
       targets: this.listCombatTargets(current, actorId),
     };
   }
@@ -408,6 +411,55 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
+
+    if ("mode" in input && input.mode === "split") {
+      const targetIds = input.targetIds.map((targetId) => targetId.trim());
+      if (
+        targetIds.length < 2 ||
+        targetIds.some((targetId) => !targetId || targetId === actorId)
+      ) {
+        throw new Error("os alvos do Dano Dividido são inválidos");
+      }
+      if (
+        !Array.isArray(input.targetRanks) ||
+        input.targetRanks.length !== targetIds.length
+      ) {
+        throw new Error("as graduações do Dano Dividido são inválidas");
+      }
+      const [actorCharacter, targetEntries] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetIds.map(
+            async (targetId) =>
+              [
+                targetId,
+                await this.loadEncounterCharacter(current, targetId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterDamageSplit(current.state, session, {
+        actorId,
+        targetIds,
+        targetRanks: input.targetRanks,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        actorCharacter,
+        targetCharacters: Object.fromEntries(targetEntries),
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
 
     if ("mode" in input && input.mode === "multiattack") {
       const targetIds = input.targetIds.map((targetId) => targetId.trim());

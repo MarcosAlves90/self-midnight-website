@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
-import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
 import {
@@ -9,11 +12,21 @@ import {
 } from "./execute-character-damage-attack";
 
 const attributes = [
-  ["FOR", 1], ["VIG", 2], ["AGI", 3], ["DES", 4],
-  ["LUT", 5], ["INT", 0], ["PRO", 1], ["PRE", 0],
+  ["FOR", 1],
+  ["VIG", 2],
+  ["AGI", 3],
+  ["DES", 4],
+  ["LUT", 5],
+  ["INT", 0],
+  ["PRO", 1],
+  ["PRE", 0],
 ].map(([id, value]) => ({
-  id: String(id), name: String(id), abbreviation: String(id), color: "",
-  value: Number(value), type: "attribute" as const,
+  id: String(id),
+  name: String(id),
+  abbreviation: String(id),
+  color: "",
+  value: Number(value),
+  type: "attribute" as const,
 }));
 
 function damagePower(overrides: Partial<Power> = {}): Power {
@@ -23,29 +36,52 @@ function damagePower(overrides: Partial<Power> = {}): Power {
     rank: 5,
     descriptors: [],
     modifiers: [],
-    effects: [{
-      id: "dano", name: "Dano", baseCost: 1, description: "",
-      category: "ataque", action: "padrao", range: "distancia",
-      duration: "instantaneo",
-    }],
+    effects: [
+      {
+        id: "dano",
+        name: "Dano",
+        baseCost: 1,
+        description: "",
+        category: "ataque",
+        action: "padrao",
+        range: "distancia",
+        duration: "instantaneo",
+      },
+    ],
     ...overrides,
   };
 }
 
 function character(id: string, power = damagePower()): CharacterDocument {
   return {
-    id: `char-${id}`, userId: id, createdAt: new Date(0), updatedAt: new Date(0),
-    version: 1, identity: { name: id, heroName: id } as CharacterDocument["identity"],
-    attributes: structuredClone(attributes), skills: [], powers: [power], advantages: [],
+    id: `char-${id}`,
+    userId: id,
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+    version: 1,
+    identity: { name: id, heroName: id } as CharacterDocument["identity"],
+    attributes: structuredClone(attributes),
+    skills: [],
+    powers: [power],
+    advantages: [],
     status: { powerLevel: 10, extraPoints: 0 },
-    defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
+    defenses: {
+      aparar: 0,
+      esquiva: 0,
+      fortitude: 0,
+      resistencia: 0,
+      vontade: 0,
+    },
     customDescriptors: [],
   };
 }
 
 function startedEncounter() {
   let state = createEncounterState("encounter");
-  for (const [id, initiative] of [["actor", 20], ["target", 10]] as const) {
+  for (const [id, initiative] of [
+    ["actor", 20],
+    ["target", 10],
+  ] as const) {
     state = applyEncounterEvent(state, {
       type: "add-participant",
       participant: { id, label: id, initiative, characterId: `char-${id}` },
@@ -71,46 +107,104 @@ describe("character Damage encounter integration", () => {
     const supported = damagePower();
     const area = damagePower({
       id: "area",
-      modifiers: [{
-        id: "area-1", modifierId: "area",
-        modifier: { id: "area", name: "Área", type: "extra", costPerRank: 1, description: "" },
-      }],
+      modifiers: [
+        {
+          id: "area-1",
+          modifierId: "area",
+          modifier: {
+            id: "area",
+            name: "Área",
+            type: "extra",
+            costPerRank: 1,
+            description: "",
+          },
+        },
+      ],
     });
     const actor = character("actor", supported);
     actor.powers.push(area);
     expect(listCharacterDamageAttackOptions(actor)).toEqual([
-      { powerId: "blast", effectId: "dano", label: "Rajada", rank: 5, range: "ranged" },
+      {
+        powerId: "blast",
+        effectId: "dano",
+        label: "Rajada",
+        rank: 5,
+        range: "ranged",
+      },
     ]);
   });
 
   it("keeps Multiattack powers out of the ordinary single-target boundary", () => {
     const multiattack = damagePower({
-      modifiers: [{
-        id: "multiattack-1", modifierId: "multiataque",
-        modifier: {
-          id: "multiataque", name: "Multiataque", type: "extra", costPerRank: 1, description: "",
+      modifiers: [
+        {
+          id: "multiattack-1",
+          modifierId: "multiataque",
+          modifier: {
+            id: "multiataque",
+            name: "Multiataque",
+            type: "extra",
+            costPerRank: 1,
+            description: "",
+          },
         },
-      }],
+      ],
     });
 
-    expect(listCharacterDamageAttackOptions({ powers: [multiattack] })).toEqual([]);
+    expect(listCharacterDamageAttackOptions({ powers: [multiattack] })).toEqual(
+      [],
+    );
+  });
+
+  it("keeps Split powers out of the ordinary single-target boundary", () => {
+    const split = damagePower({
+      modifiers: [
+        {
+          id: "split-1",
+          modifierId: "dividido",
+          modifier: {
+            id: "dividido",
+            name: "Dividido",
+            type: "extra",
+            costPerRank: 1,
+            description: "",
+          },
+        },
+      ],
+    });
+
+    expect(listCharacterDamageAttackOptions({ powers: [split] })).toEqual([]);
   });
 
   it("derives Dexterity, Accurate, Dodge DC and persists engine Damage consequences", () => {
     const power = damagePower({
-      modifiers: [{
-        id: "accurate-1", modifierId: "acurado",
-        modifier: { id: "acurado", name: "Acurado", type: "extra", costPerRank: 1, isFlat: true, description: "" },
-        options: { rank: 2 },
-      }],
+      modifiers: [
+        {
+          id: "accurate-1",
+          modifierId: "acurado",
+          modifier: {
+            id: "acurado",
+            name: "Acurado",
+            type: "extra",
+            costPerRank: 1,
+            isFlat: true,
+            description: "",
+          },
+          options: { rank: 2 },
+        },
+      ],
     });
     const roll = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(1);
     const result = executeCharacterDamageAttack(
       startedEncounter(),
       session(),
       {
-        actorId: "actor", targetId: "target", powerId: "blast", effectId: "dano",
-        actorCharacter: character("actor", power), targetCharacter: character("target"),
+        actorId: "actor",
+        targetId: "target",
+        powerId: "blast",
+        effectId: "dano",
+        actorCharacter: character("actor", power),
+        targetCharacter: character("target"),
       },
       roll,
     );
@@ -149,8 +243,12 @@ describe("character Damage encounter integration", () => {
   it("rejects attacks from a participant outside the active turn", () => {
     expect(() =>
       executeCharacterDamageAttack(startedEncounter(), session(), {
-        actorId: "target", targetId: "actor", powerId: "blast", effectId: "dano",
-        actorCharacter: character("target"), targetCharacter: character("actor"),
+        actorId: "target",
+        targetId: "actor",
+        powerId: "blast",
+        effectId: "dano",
+        actorCharacter: character("target"),
+        targetCharacter: character("actor"),
       }),
     ).toThrow(/active participant/i);
   });

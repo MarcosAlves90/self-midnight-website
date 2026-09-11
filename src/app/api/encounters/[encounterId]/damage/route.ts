@@ -5,8 +5,10 @@ import type { EncounterState } from "@/modules/encounter-state";
 import {
   executeCharacterDamageAttack,
   executeCharacterDamageMultiattack,
+  executeCharacterDamageSplit,
   listCharacterDamageAttackOptions,
   listCharacterDamageMultiattackOptions,
+  listCharacterDamageSplitOptions,
 } from "@/modules/encounter-session-state";
 import type { SessionState } from "@/modules/session-state";
 import type {
@@ -14,6 +16,7 @@ import type {
   EncounterDocument,
   ExecuteEncounterDamageInput,
   ExecuteEncounterDamageMultiattackInput,
+  ExecuteEncounterDamageSplitInput,
 } from "@/services/repository/encounter-repo";
 
 export const runtime = "nodejs";
@@ -93,6 +96,47 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     input.effectId,
     "O efeito do ataque é obrigatório",
   );
+  if (input.mode === "split") {
+    const allowedFields = new Set([
+      "powerId",
+      "effectId",
+      "targetIds",
+      "targetRanks",
+      "mode",
+    ]);
+    if (Object.keys(input).some((field) => !allowedFields.has(field))) {
+      throw new Error("O Dano Dividido contém campos não permitidos");
+    }
+    if (Object.keys(input).length !== allowedFields.size) {
+      throw new Error(
+        "O Dano Dividido exige poder, efeito, alvos, graduações e modo",
+      );
+    }
+    if (
+      !Array.isArray(input.targetIds) ||
+      input.targetIds.some(
+        (targetId) => typeof targetId !== "string" || targetId.trim() === "",
+      )
+    ) {
+      throw new Error("Os alvos do Dano Dividido são inválidos");
+    }
+    if (
+      !Array.isArray(input.targetRanks) ||
+      input.targetRanks.some(
+        (rank) =>
+          typeof rank !== "number" || !Number.isInteger(rank) || rank < 1,
+      )
+    ) {
+      throw new Error("As graduações do Dano Dividido são inválidas");
+    }
+    return {
+      powerId,
+      effectId,
+      targetIds: input.targetIds.map((targetId) => targetId.trim()),
+      targetRanks: input.targetRanks,
+      mode: "split",
+    } satisfies ExecuteEncounterDamageSplitInput;
+  }
   if (input.mode === "multiattack") {
     const allowedFields = new Set(["powerId", "effectId", "targetIds", "mode"]);
     if (Object.keys(input).some((field) => !allowedFields.has(field))) {
@@ -135,6 +179,12 @@ function isMultiattackInput(
   input: ExecuteEncounterDamageInput,
 ): input is ExecuteEncounterDamageMultiattackInput {
   return "mode" in input && input.mode === "multiattack";
+}
+
+function isSplitInput(
+  input: ExecuteEncounterDamageInput,
+): input is ExecuteEncounterDamageSplitInput {
+  return "mode" in input && input.mode === "split";
 }
 
 function assertActionContext(
@@ -262,6 +312,7 @@ export async function GET(
       actorId: user.uid,
       attacks: listCharacterDamageAttackOptions(character),
       multiattacks: listCharacterDamageMultiattackOptions(character),
+      splits: listCharacterDamageSplitOptions(character),
       targets: getTargetOptions(current, user.uid),
     };
     return NextResponse.json({ options });
@@ -309,7 +360,10 @@ export async function POST(
 
     // Firestore pode repetir a função de uma transação em contenção. Sorteamos os
     // dados uma vez fora dela para que um retry não mude o resultado da ação.
-    const targetCount = isMultiattackInput(input) ? input.targetIds.length : 1;
+    const targetCount =
+      isMultiattackInput(input) || isSplitInput(input)
+        ? input.targetIds.length
+        : 1;
     const checkRolls = Array.from(
       { length: Math.max(2, targetCount * 2) },
       randomD20,
@@ -327,9 +381,10 @@ export async function POST(
       assertActionContext(current, user.uid);
 
       const actor = current.state.participants[user.uid];
-      const targetIds = isMultiattackInput(input)
-        ? input.targetIds
-        : [input.targetId];
+      const targetIds =
+        isMultiattackInput(input) || isSplitInput(input)
+          ? input.targetIds
+          : [input.targetId];
       const targets = targetIds.map(
         (targetId) => current.state.participants[targetId],
       );
@@ -410,7 +465,27 @@ export async function POST(
 
       let result;
       try {
-        if (isMultiattackInput(input)) {
+        if (isSplitInput(input)) {
+          result = executeCharacterDamageSplit(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              targetIds,
+              targetRanks: input.targetRanks,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              actorCharacter,
+              targetCharacters: Object.fromEntries(
+                targetIds.map((targetId, index) => [
+                  targetId,
+                  targetCharacters[index],
+                ]),
+              ),
+            },
+            fixedRoller(checkRolls),
+          );
+        } else if (isMultiattackInput(input)) {
           result = executeCharacterDamageMultiattack(
             current.state,
             current.session,

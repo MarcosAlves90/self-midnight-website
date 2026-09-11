@@ -25,3 +25,23 @@ describe("character Multiattack Damage route", () => {
     expect(source).not.toMatch(/toughness\s*:/i);
   });
 });
+
+describe("character Split Damage route", () => {
+  it("allowlists Split mode, targets and explicit rank allocation", () => {
+    expect(source).toContain("const allowedFields = new Set([");
+    expect(source).toContain('"targetRanks"');
+    expect(source).toContain('"mode"');
+    expect(source).toContain('mode: "split"');
+    expect(source).toContain("input.targetRanks");
+    expect(source).toContain("executeCharacterDamageSplit(");
+    expect(source).toContain("fixedRoller(checkRolls)");
+  });
+
+  it("keeps character identity and mechanical authority on the server", () => {
+    expect(source).toContain("targetCharacterReferences");
+    expect(source).toContain("Object.fromEntries(");
+    expect(source).toContain("transaction.update(encounterReference");
+    expect(source).not.toMatch(/attackBonus\s*:/);
+    expect(source).not.toMatch(/toughness\s*:/i);
+  });
+});

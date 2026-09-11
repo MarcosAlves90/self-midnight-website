@@ -28,6 +28,8 @@ import {
   type EncounterDamageAttackSummary,
   type EncounterDamageMultiattackOption,
   type EncounterDamageMultiattackSummary,
+  type EncounterDamageSplitOption,
+  type EncounterDamageSplitSummary,
   type EncounterNullifyAttackOption,
   type EncounterNullifySummary,
   type EncounterNullifyTargetOption,
@@ -136,6 +138,7 @@ export interface EncounterDamageAttackOptions {
   actorId: string;
   attacks: readonly EncounterDamageAttackOption[];
   multiattacks: readonly EncounterDamageMultiattackOption[];
+  splits: readonly EncounterDamageSplitOption[];
   targets: readonly EncounterDamageTargetOption[];
 }
 
@@ -249,9 +252,18 @@ export interface ExecuteEncounterDamageMultiattackInput {
   mode: "multiattack";
 }
 
+export interface ExecuteEncounterDamageSplitInput {
+  powerId: string;
+  effectId: string;
+  targetIds: readonly string[];
+  targetRanks: readonly number[];
+  mode: "split";
+}
+
 export type ExecuteEncounterDamageInput =
   | ExecuteEncounterDamageAttackInput
-  | ExecuteEncounterDamageMultiattackInput;
+  | ExecuteEncounterDamageMultiattackInput
+  | ExecuteEncounterDamageSplitInput;
 
 export interface EncounterDamageAttackExecution {
   encounter: EncounterDocument;
@@ -263,9 +275,17 @@ export interface EncounterDamageMultiattackExecution {
   summary: EncounterDamageMultiattackSummary;
 }
 
+export interface EncounterDamageSplitExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageSplitSummary;
+}
+
 export interface EncounterDamageExecution {
   encounter: EncounterDocument;
-  summary: EncounterDamageAttackSummary | EncounterDamageMultiattackSummary;
+  summary:
+    | EncounterDamageAttackSummary
+    | EncounterDamageMultiattackSummary
+    | EncounterDamageSplitSummary;
 }
 
 export interface EncounterNullifyAttackOptions {

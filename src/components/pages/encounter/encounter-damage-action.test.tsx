@@ -22,4 +22,12 @@ describe("EncounterDamageAction", () => {
     expect(source).not.toContain("Toughness");
     expect(source).not.toContain("Math.random");
   });
+
+  it("exposes Split Damage target selection and explicit rank allocation", () => {
+    expect(source).toContain("Dano Dividido");
+    expect(source).toContain("targetRanks");
+    expect(source).toContain("encounter-damage-split-targets");
+    expect(source).toContain("Usar Dano Dividido");
+    expect(source).not.toContain("Math.random");
+  });
 });

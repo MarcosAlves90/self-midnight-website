@@ -22,6 +22,7 @@ const ACCURATE_MODIFIER_ID = "acurado";
 const UNSUPPORTED_DAMAGE_MODIFIER_IDS = [
   "area",
   "multiataque",
+  "dividido",
   "teleguiado",
   "efeito-secundario",
 ] as const;
@@ -126,8 +127,8 @@ function getSupportedDamageProfile(
   if (profile.range !== "perto" && profile.range !== "distancia") {
     throw new Error("Damage attack range is not supported by this flow");
   }
-  const unsupportedModifier = UNSUPPORTED_DAMAGE_MODIFIER_IDS.find((modifierId) =>
-    modifierAppliesToEffect(power, effectId, modifierId),
+  const unsupportedModifier = UNSUPPORTED_DAMAGE_MODIFIER_IDS.find(
+    (modifierId) => modifierAppliesToEffect(power, effectId, modifierId),
   );
   if (unsupportedModifier !== undefined) {
     throw new Error(
@@ -165,7 +166,9 @@ export function listCharacterDamageAttackOptions(
     }
   }
 
-  return options.sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
+  return options.sort((left, right) =>
+    left.label.localeCompare(right.label, "pt-BR"),
+  );
 }
 
 export function executeCharacterDamageAttack(
@@ -207,7 +210,8 @@ export function executeCharacterDamageAttack(
   const power = request.actorCharacter.powers.find(
     (candidate) => candidate.id === powerId,
   );
-  if (!power) throw new Error("Damage attack power was not found on the actor sheet");
+  if (!power)
+    throw new Error("Damage attack power was not found on the actor sheet");
   const profile = getSupportedDamageProfile(power, effectId);
   const isClose = profile.range === "perto";
   const attackAbility = isClose ? "LUT" : "DES";

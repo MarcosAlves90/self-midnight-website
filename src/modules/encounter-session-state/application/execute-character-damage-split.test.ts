@@ -171,7 +171,7 @@ describe("character Split Damage encounter integration", () => {
     const targetTwoBefore = structuredClone(targetTwo);
     const roll = vi
       .fn()
-      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(19)
       .mockReturnValueOnce(1)
       .mockReturnValueOnce(1);
 
@@ -208,9 +208,7 @@ describe("character Split Damage encounter integration", () => {
         { targetId: "target-2", rank: 3, outcome: "miss" },
       ],
     });
-    expect(
-      result.session.participants["target-1"]?.temporaryModifiers,
-    ).toEqual(
+    expect(result.session.participants["target-1"]?.temporaryModifiers).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           source: "damage-resistance",

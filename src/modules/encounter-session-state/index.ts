@@ -212,9 +212,21 @@ export type {
   ExecuteCharacterDamageMultiattackRequest,
   ExecuteCharacterDamageMultiattackResult,
 } from "./application/execute-character-damage-multiattack";
+export {
+  executeCharacterDamageSplit,
+  listCharacterDamageSplitOptions,
+} from "./application/execute-character-damage-split";
+export type {
+  EncounterDamageSplitOption,
+  EncounterDamageSplitSummary,
+  EncounterDamageSplitTargetSummary,
+  ExecuteCharacterDamageSplitRequest,
+  ExecuteCharacterDamageSplitResult,
+} from "./application/execute-character-damage-split";
 export type EncounterDamageSummary =
   | import("./application/execute-character-damage-attack").EncounterDamageAttackSummary
-  | import("./application/execute-character-damage-multiattack").EncounterDamageMultiattackSummary;
+  | import("./application/execute-character-damage-multiattack").EncounterDamageMultiattackSummary
+  | import("./application/execute-character-damage-split").EncounterDamageSplitSummary;
 export {
   executeCharacterNullify,
   listCharacterNullifyOptions,

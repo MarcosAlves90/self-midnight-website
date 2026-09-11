@@ -51,6 +51,22 @@ function isMultiattackSummary(
   return "mode" in summary && summary.mode === "multiattack";
 }
 
+function isSplitSummary(
+  summary: EncounterDamageSummary,
+): summary is Extract<EncounterDamageSummary, { mode: "split" }> {
+  return "mode" in summary && summary.mode === "split";
+}
+
+function splitRanksFor(rank: number, targetCount: number): number[] {
+  if (targetCount < 1) return [];
+  const base = Math.floor(rank / targetCount);
+  const remainder = rank % targetCount;
+  return Array.from(
+    { length: targetCount },
+    (_, index) => base + (index < remainder ? 1 : 0),
+  );
+}
+
 export function EncounterDamageAction({
   encounter,
   currentUserId,
@@ -69,6 +85,13 @@ export function EncounterDamageAction({
   const [selectedMultiattackKey, setSelectedMultiattackKey] = useState("");
   const [selectedMultiattackTargetIds, setSelectedMultiattackTargetIds] =
     useState<string[]>([]);
+  const [selectedSplitKey, setSelectedSplitKey] = useState("");
+  const [selectedSplitTargetIds, setSelectedSplitTargetIds] = useState<
+    string[]
+  >([]);
+  const [selectedSplitTargetRanks, setSelectedSplitTargetRanks] = useState<
+    number[]
+  >([]);
   const [lastSummary, setLastSummary] = useState<EncounterDamageSummary | null>(
     null,
   );
@@ -130,6 +153,27 @@ export function EncounterDamageAction({
         if (valid.length >= 2) return valid;
         return next.targets.slice(0, 2).map((target) => target.participantId);
       });
+      setSelectedSplitKey((current) => {
+        if (
+          current &&
+          next.splits.some(
+            (attack) => `${attack.powerId}:${attack.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.splits.length === 1
+          ? `${next.splits[0].powerId}:${next.splits[0].effectId}`
+          : "";
+      });
+      setSelectedSplitTargetIds((current) => {
+        const valid = current.filter((targetId) =>
+          next.targets.some((target) => target.participantId === targetId),
+        );
+        if (valid.length >= 2) return valid;
+        return next.targets.slice(0, 2).map((target) => target.participantId);
+      });
+      setSelectedSplitTargetRanks([]);
       setLoadState("ready");
     } catch (cause) {
       setOptions(null);
@@ -146,6 +190,9 @@ export function EncounterDamageAction({
       setSelectedTargetId("");
       setSelectedMultiattackKey("");
       setSelectedMultiattackTargetIds([]);
+      setSelectedSplitKey("");
+      setSelectedSplitTargetIds([]);
+      setSelectedSplitTargetRanks([]);
       return;
     }
     void load();
@@ -161,6 +208,27 @@ export function EncounterDamageAction({
     (attack) =>
       `${attack.powerId}:${attack.effectId}` === selectedMultiattackKey,
   );
+  const selectedSplit = options?.splits.find(
+    (attack) => `${attack.powerId}:${attack.effectId}` === selectedSplitKey,
+  );
+  const orderedSplitTargetIds = selectedSplitTargetIds.filter((targetId) =>
+    options?.targets.some((target) => target.participantId === targetId),
+  );
+  const selectedSplitRanks = selectedSplit
+    ? orderedSplitTargetIds.map(
+        (_, index) =>
+          selectedSplitTargetRanks[index] ??
+          splitRanksFor(selectedSplit.rank, orderedSplitTargetIds.length)[
+            index
+          ],
+      )
+    : [];
+  const selectedSplitRanksValid =
+    selectedSplit !== undefined &&
+    orderedSplitTargetIds.length >= 2 &&
+    selectedSplitRanks.every((rank) => Number.isInteger(rank) && rank >= 1) &&
+    selectedSplitRanks.reduce((total, rank) => total + rank, 0) ===
+      selectedSplit.rank;
   const orderedMultiattackTargetIds =
     options?.targets
       .filter((target) =>
@@ -178,6 +246,12 @@ export function EncounterDamageAction({
     loadState === "ready" &&
     selectedMultiattack !== undefined &&
     orderedMultiattackTargetIds.length >= 2 &&
+    !isExecuting;
+  const canSubmitSplit =
+    canAttack &&
+    loadState === "ready" &&
+    selectedSplit !== undefined &&
+    selectedSplitRanksValid &&
     !isExecuting;
 
   const execute = async () => {
@@ -215,6 +289,27 @@ export function EncounterDamageAction({
         cause instanceof Error && cause.message
           ? cause.message
           : "Não foi possível executar o Multiataque de Dano.",
+      );
+    }
+  };
+
+  const executeSplit = async () => {
+    if (!canSubmitSplit || !selectedSplit) return;
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        powerId: selectedSplit.powerId,
+        effectId: selectedSplit.effectId,
+        targetIds: orderedSplitTargetIds,
+        targetRanks: selectedSplitRanks,
+        mode: "split",
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar o Dano Dividido.",
       );
     }
   };
@@ -297,7 +392,8 @@ export function EncounterDamageAction({
         {canAttack &&
           loadState === "ready" &&
           options?.attacks.length === 0 &&
-          options.multiattacks.length === 0 && (
+          options.multiattacks.length === 0 &&
+          options.splits.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum ataque de Dano compatível
             </p>
@@ -306,7 +402,9 @@ export function EncounterDamageAction({
         {canAttack &&
           loadState === "ready" &&
           options &&
-          (options.attacks.length > 0 || options.multiattacks.length > 0) &&
+          (options.attacks.length > 0 ||
+            options.multiattacks.length > 0 ||
+            options.splits.length > 0) &&
           options.targets.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum alvo com ficha disponível.
@@ -375,8 +473,184 @@ export function EncounterDamageAction({
               <p className="text-xs text-muted-foreground">
                 Esta primeira integração aceita Dano padrão instantâneo, corpo a
                 corpo ou à distância. Variantes que exigem outro fluxo de alvo
-                permanecem indisponíveis.
+                permanecem indisponíveis; o Dano Dividido possui seleção própria
+                para preservar a alocação por alvo.
               </p>
+            </div>
+          )}
+
+        {canAttack &&
+          loadState === "ready" &&
+          options &&
+          options.splits.length > 0 &&
+          options.targets.length >= 2 && (
+            <div className="space-y-4 rounded-lg border border-primary/20 p-4">
+              <div className="space-y-1">
+                <h3 className="font-medium">Dano Dividido</h3>
+                <p className="text-xs text-muted-foreground">
+                  Distribua todas as graduações entre pelo menos dois alvos. O
+                  ataque e a resistência são resolvidos independentemente na
+                  ordem selecionada.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="encounter-damage-split">Ataque</Label>
+                <select
+                  id="encounter-damage-split"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={selectedSplitKey}
+                  disabled={isExecuting}
+                  onChange={(event) => {
+                    const nextKey = event.target.value;
+                    const nextSplit = options.splits.find(
+                      (attack) =>
+                        `${attack.powerId}:${attack.effectId}` === nextKey,
+                    );
+                    setSelectedSplitKey(nextKey);
+                    if (nextSplit) {
+                      const maxTargets = Math.min(
+                        nextSplit.maxTargets,
+                        nextSplit.rank,
+                      );
+                      const nextTargetIds =
+                        selectedSplitTargetIds.length >= 2
+                          ? selectedSplitTargetIds.slice(0, maxTargets)
+                          : options.targets
+                              .slice(0, maxTargets)
+                              .map((target) => target.participantId);
+                      setSelectedSplitTargetIds(nextTargetIds);
+                      setSelectedSplitTargetRanks(
+                        splitRanksFor(nextSplit.rank, nextTargetIds.length),
+                      );
+                    } else {
+                      setSelectedSplitTargetRanks([]);
+                    }
+                    setActionError(null);
+                  }}
+                >
+                  <option value="">Selecione um Dano Dividido</option>
+                  {options.splits.map((attack) => (
+                    <option
+                      key={`${attack.powerId}:${attack.effectId}`}
+                      value={`${attack.powerId}:${attack.effectId}`}
+                    >
+                      {attack.label} · Dano {attack.rank} · Dividido{" "}
+                      {attack.splitRank} · {attackRangeLabel(attack.range)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {selectedSplit && (
+                <>
+                  <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium">
+                      Alvos (selecione 2 ou mais)
+                    </legend>
+                    <select
+                      id="encounter-damage-split-targets"
+                      multiple
+                      size={Math.min(
+                        Math.max(
+                          Math.min(
+                            selectedSplit.maxTargets,
+                            selectedSplit.rank,
+                          ),
+                          2,
+                        ),
+                        6,
+                      )}
+                      className="flex min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                      value={selectedSplitTargetIds}
+                      disabled={isExecuting}
+                      onChange={(event) => {
+                        const selectedIds = Array.from(
+                          event.target.selectedOptions,
+                          (option) => option.value,
+                        );
+                        const maxTargets = Math.min(
+                          selectedSplit.maxTargets,
+                          selectedSplit.rank,
+                        );
+                        setSelectedSplitTargetIds(
+                          selectedIds.slice(0, maxTargets),
+                        );
+                        setSelectedSplitTargetRanks(
+                          splitRanksFor(
+                            selectedSplit.rank,
+                            Math.min(selectedIds.length, maxTargets),
+                          ),
+                        );
+                        setActionError(
+                          selectedIds.length > maxTargets
+                            ? `Este poder pode atingir no máximo ${maxTargets} alvos com Dividido.`
+                            : null,
+                        );
+                      }}
+                    >
+                      {options.targets.map((target) => (
+                        <option
+                          key={target.participantId}
+                          value={target.participantId}
+                        >
+                          {target.label}
+                        </option>
+                      ))}
+                    </select>
+                  </fieldset>
+                  <div className="space-y-2 rounded-md border border-dashed p-3">
+                    <p className="text-xs text-muted-foreground">
+                      Distribua as {selectedSplit.rank} graduações entre os
+                      alvos. Cada alvo precisa receber pelo menos 1.
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {orderedSplitTargetIds.map((targetId, index) => (
+                        <div key={targetId} className="space-y-1">
+                          <Label
+                            htmlFor={`encounter-damage-split-rank-${targetId}`}
+                          >
+                            {options.targets.find(
+                              (target) => target.participantId === targetId,
+                            )?.label ?? targetId}
+                          </Label>
+                          <input
+                            id={`encounter-damage-split-rank-${targetId}`}
+                            type="number"
+                            min={1}
+                            max={selectedSplit.rank}
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                            value={selectedSplitRanks[index] ?? ""}
+                            disabled={isExecuting}
+                            onChange={(event) => {
+                              const nextRanks = [...selectedSplitRanks];
+                              nextRanks[index] = Number(event.target.value);
+                              setSelectedSplitTargetRanks(nextRanks);
+                              setActionError(null);
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Total distribuído:{" "}
+                      {selectedSplitRanks.reduce(
+                        (total, rank) =>
+                          total + (Number.isFinite(rank) ? rank : 0),
+                        0,
+                      )}{" "}
+                      / {selectedSplit.rank}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    disabled={!canSubmitSplit}
+                    onClick={executeSplit}
+                  >
+                    {isExecuting
+                      ? "Resolvendo Dano Dividido…"
+                      : "Usar Dano Dividido"}
+                  </Button>
+                </>
+              )}
             </div>
           )}
 
@@ -464,32 +738,34 @@ export function EncounterDamageAction({
           </p>
         )}
 
-        {lastSummary && !isMultiattackSummary(lastSummary) && (
-          <div
-            role="status"
-            className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
-          >
-            <p className="font-medium">{outcomeLabel(lastSummary)}</p>
-            <p className="text-muted-foreground">
-              Ataque {lastSummary.attackTotal} contra defesa{" "}
-              {lastSummary.defenseClass}
-              {lastSummary.criticalHit ? " · crítico" : ""}.
-            </p>
-            {lastSummary.resistance && (
+        {lastSummary &&
+          !isMultiattackSummary(lastSummary) &&
+          !isSplitSummary(lastSummary) && (
+            <div
+              role="status"
+              className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
+            >
+              <p className="font-medium">{outcomeLabel(lastSummary)}</p>
               <p className="text-muted-foreground">
-                Resistência {lastSummary.resistance.total} contra CD{" "}
-                {lastSummary.resistance.difficultyClass}.
+                Ataque {lastSummary.attackTotal} contra defesa{" "}
+                {lastSummary.defenseClass}
+                {lastSummary.criticalHit ? " · crítico" : ""}.
               </p>
-            )}
-            <p className="text-muted-foreground">
-              Penalidade em Resistência a Dano do alvo:{" "}
-              {lastSummary.target.damageResistancePenalty}.{" "}
-              {lastSummary.target.conditions.length > 0
-                ? `Condições: ${lastSummary.target.conditions.join(", ")}.`
-                : "Sem condições."}
-            </p>
-          </div>
-        )}
+              {lastSummary.resistance && (
+                <p className="text-muted-foreground">
+                  Resistência {lastSummary.resistance.total} contra CD{" "}
+                  {lastSummary.resistance.difficultyClass}.
+                </p>
+              )}
+              <p className="text-muted-foreground">
+                Penalidade em Resistência a Dano do alvo:{" "}
+                {lastSummary.target.damageResistancePenalty}.{" "}
+                {lastSummary.target.conditions.length > 0
+                  ? `Condições: ${lastSummary.target.conditions.join(", ")}.`
+                  : "Sem condições."}
+              </p>
+            </div>
+          )}
         {lastSummary && isMultiattackSummary(lastSummary) && (
           <div
             role="status"
@@ -513,6 +789,42 @@ export function EncounterDamageAction({
                   {attack.resistance
                     ? ` Resistência ${attack.resistance.total} contra CD ${attack.resistance.difficultyClass}.`
                     : " Sem resistência."}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+        {lastSummary && isSplitSummary(lastSummary) && (
+          <div
+            role="status"
+            className="space-y-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
+          >
+            <p className="font-medium">Dano Dividido resolvido</p>
+            <p className="text-muted-foreground">
+              {lastSummary.attacks.length} alvos na ordem selecionada; uma ação
+              padrão foi consumida.
+            </p>
+            {lastSummary.attacks.map((attack) => (
+              <div key={attack.targetId} className="rounded border px-2 py-2">
+                <p className="font-medium">
+                  {attack.targetId}:{" "}
+                  {attack.outcome === "hit" ? "acertou" : "errou"}
+                  {attack.criticalHit ? " · crítico" : ""} · {attack.rank}{" "}
+                  graduação(ões)
+                </p>
+                <p className="text-muted-foreground">
+                  Ataque {attack.attackTotal} contra defesa{" "}
+                  {attack.defenseClass}.
+                  {attack.resistance
+                    ? ` Resistência ${attack.resistance.total} contra CD ${attack.resistance.difficultyClass}.`
+                    : " Sem resistência."}
+                </p>
+                <p className="text-muted-foreground">
+                  Penalidade em Resistência a Dano:{" "}
+                  {attack.target.damageResistancePenalty}.{" "}
+                  {attack.target.conditions.length > 0
+                    ? `Condições: ${attack.target.conditions.join(", ")}.`
+                    : "Sem condições."}
                 </p>
               </div>
             ))}
