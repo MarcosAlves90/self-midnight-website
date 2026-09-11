@@ -70,10 +70,7 @@ function weakenPower(overrides: Partial<Power> = {}): Power {
   };
 }
 
-function character(
-  id: string,
-  powers: Power[] = [],
-): CharacterDocument {
+function character(id: string, powers: Power[] = []): CharacterDocument {
   return {
     id: `char-${id}`,
     userId: id,
@@ -115,13 +112,16 @@ function startedEncounter() {
   return applyEncounterEvent(state, { type: "start-encounter" }).state;
 }
 
-function session() {
+function session(targetOneAbsentFortitude = false) {
   let state = createSessionState();
   for (const id of ["actor", "target-1", "target-2"]) {
     state = applySessionEvent(state, {
       type: "register-participant",
       participantId: id,
       kind: "character",
+      ...(targetOneAbsentFortitude && id === "target-1"
+        ? { absentAbilities: ["VIG"] as const }
+        : {}),
     }).state;
   }
   return state;
@@ -237,5 +237,49 @@ describe("character Multiattack Weaken encounter integration", () => {
       ),
     ).toThrow("target ids must be unique");
     expect(roll).not.toHaveBeenCalled();
+  });
+
+  it("preserves automatic failure per target and continues resolving later targets", () => {
+    const roll = vi
+      .fn()
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(1);
+
+    const result = executeCharacterWeakenMultiattack(
+      startedEncounter(),
+      session(true),
+      {
+        actorId: "actor",
+        targetIds: ["target-1", "target-2"],
+        powerId: "power-multiattack-weaken-1",
+        effectId: "enfraquecer",
+        actorCharacter: character("actor", [weakenPower()]),
+        targetCharacters: {
+          "target-1": character("target-1"),
+          "target-2": character("target-2"),
+        },
+      },
+      roll,
+    );
+
+    expect(result.summary.attacks[0]).toMatchObject({
+      targetId: "target-1",
+      outcome: "automatic-failure",
+      lostPoints: 0,
+      automaticFailure: {
+        outcome: "failed",
+        absentAbilities: ["VIG"],
+      },
+    });
+    expect(result.summary.attacks[1]).toMatchObject({
+      targetId: "target-2",
+      outcome: "hit",
+      lostPoints: 5,
+    });
+    expect(
+      result.session.participants["target-1"]?.weakenedTraits ?? [],
+    ).toEqual([]);
+    expect(roll).toHaveBeenCalledTimes(3);
   });
 });
