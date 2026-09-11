@@ -36,6 +36,10 @@ import type {
   EncounterCureEnergizingOption,
   EncounterCureEnergizingSummary,
 } from "./execute-character-cure-energizing";
+import type {
+  EncounterCureDiseasePoisonOption,
+  EncounterCureDiseasePoisonSummary,
+} from "./execute-character-cure-disease-poison";
 
 const CURE_EFFECT_ID = "cura";
 const TREATMENT_SKILL_ID = "TRATAMENTO";
@@ -60,6 +64,7 @@ export interface EncounterCureOptions {
   cures: readonly EncounterCureOption[];
   empatheticCures: readonly EncounterCureEmpatheticOption[];
   energizingCures: readonly EncounterCureEnergizingOption[];
+  diseasePoisonCures: readonly EncounterCureDiseasePoisonOption[];
   distanceCures: readonly EncounterCureAtDistanceOption[];
   perceptionCures: readonly EncounterCureAtPerceptionOption[];
   stabilizations: readonly EncounterCureStabilizeOption[];
@@ -68,6 +73,7 @@ export interface EncounterCureOptions {
   targets: readonly EncounterCureTargetOption[];
   empatheticTargets: readonly EncounterCureTargetOption[];
   energizingTargets: readonly EncounterCureTargetOption[];
+  diseasePoisonTargets: readonly EncounterCureTargetOption[];
   distanceTargets: readonly EncounterCureTargetOption[];
   perceptionTargets: readonly EncounterCureTargetOption[];
   stabilizationTargets: readonly EncounterCureTargetOption[];
@@ -107,6 +113,7 @@ export type EncounterCureSummary =
   | EncounterCureEnergizingSummary
   | EncounterCureAtDistanceSummary
   | EncounterCureAtPerceptionSummary
+  | EncounterCureDiseasePoisonSummary
   | EncounterCureStabilizeSummary
   | EncounterCureRestorativeSummary;
 
@@ -216,6 +223,7 @@ export function listCharacterCureOptions(
     cures,
     empatheticCures: [],
     energizingCures: [],
+    diseasePoisonCures: [],
     distanceCures: [],
     perceptionCures: [],
     stabilizations: [],
@@ -227,6 +235,7 @@ export function listCharacterCureOptions(
     })),
     empatheticTargets: [],
     energizingTargets: [],
+    diseasePoisonTargets: [],
     distanceTargets: [],
     perceptionTargets: [],
     stabilizationTargets: [],

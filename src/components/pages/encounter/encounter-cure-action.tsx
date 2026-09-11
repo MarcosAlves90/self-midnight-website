@@ -53,6 +53,9 @@ function outcomeLabel(summary: EncounterCureSummary): string {
       ? `Cura por Percepção bem-sucedida: ${summary.healed} condição(ões) recuperada(s).`
       : "A Cura por Percepção falhou; nenhuma condição foi recuperada.";
   }
+  if ("mode" in summary && summary.mode === "disease-poison") {
+    return `Proteção contra doença/veneno aplicada: bônus +${summary.bonus} no próximo salvamento.`;
+  }
   if ("outcome" in summary) {
     return summary.outcome === "success"
       ? `Cura bem-sucedida: ${summary.healed} condição(ões) recuperada(s).`
@@ -87,6 +90,10 @@ export function EncounterCureAction({
   const [selectedEnergizingCureKey, setSelectedEnergizingCureKey] =
     useState("");
   const [selectedEnergizingTargetId, setSelectedEnergizingTargetId] =
+    useState("");
+  const [selectedDiseasePoisonCureKey, setSelectedDiseasePoisonCureKey] =
+    useState("");
+  const [selectedDiseasePoisonTargetId, setSelectedDiseasePoisonTargetId] =
     useState("");
   const [selectedDistanceCureKey, setSelectedDistanceCureKey] = useState("");
   const [selectedDistanceTargetId, setSelectedDistanceTargetId] = useState("");
@@ -205,6 +212,32 @@ export function EncounterCureAction({
         }
         return next.energizingTargets.length === 1
           ? next.energizingTargets[0].participantId
+          : "";
+      });
+      setSelectedDiseasePoisonCureKey((current) => {
+        if (
+          current &&
+          next.diseasePoisonCures.some(
+            (cure) => `${cure.powerId}:${cure.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.diseasePoisonCures.length === 1
+          ? `${next.diseasePoisonCures[0].powerId}:${next.diseasePoisonCures[0].effectId}`
+          : "";
+      });
+      setSelectedDiseasePoisonTargetId((current) => {
+        if (
+          current &&
+          next.diseasePoisonTargets.some(
+            (target) => target.participantId === current,
+          )
+        ) {
+          return current;
+        }
+        return next.diseasePoisonTargets.length === 1
+          ? next.diseasePoisonTargets[0].participantId
           : "";
       });
       setSelectedDistanceCureKey((current) => {
@@ -434,6 +467,8 @@ export function EncounterCureAction({
       setSelectedEmpatheticTargetId("");
       setSelectedEnergizingCureKey("");
       setSelectedEnergizingTargetId("");
+      setSelectedDiseasePoisonCureKey("");
+      setSelectedDiseasePoisonTargetId("");
       setSelectedDistanceCureKey("");
       setSelectedDistanceTargetId("");
       setSelectedPerceptionCureKey("");
@@ -471,6 +506,13 @@ export function EncounterCureAction({
   );
   const selectedEnergizingTarget = options?.energizingTargets.find(
     (target) => target.participantId === selectedEnergizingTargetId,
+  );
+  const selectedDiseasePoisonCure = options?.diseasePoisonCures.find(
+    (cure) =>
+      `${cure.powerId}:${cure.effectId}` === selectedDiseasePoisonCureKey,
+  );
+  const selectedDiseasePoisonTarget = options?.diseasePoisonTargets.find(
+    (target) => target.participantId === selectedDiseasePoisonTargetId,
   );
   const selectedDistanceCure = options?.distanceCures.find(
     (cure) => `${cure.powerId}:${cure.effectId}` === selectedDistanceCureKey,
@@ -534,6 +576,12 @@ export function EncounterCureAction({
     loadState === "ready" &&
     selectedEnergizingCure !== undefined &&
     selectedEnergizingTarget !== undefined &&
+    !isExecuting;
+  const canSubmitDiseasePoison =
+    canCure &&
+    loadState === "ready" &&
+    selectedDiseasePoisonCure !== undefined &&
+    selectedDiseasePoisonTarget !== undefined &&
     !isExecuting;
   const canSubmitDistance =
     canCure &&
@@ -635,6 +683,32 @@ export function EncounterCureAction({
         cause instanceof Error && cause.message
           ? cause.message
           : "Não foi possível executar Cura Energizante.",
+      );
+    }
+  };
+
+  const executeDiseasePoison = async () => {
+    if (
+      !canSubmitDiseasePoison ||
+      !selectedDiseasePoisonCure ||
+      !selectedDiseasePoisonTarget
+    ) {
+      return;
+    }
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        mode: "disease-poison",
+        powerId: selectedDiseasePoisonCure.powerId,
+        effectId: selectedDiseasePoisonCure.effectId,
+        targetId: selectedDiseasePoisonTarget.participantId,
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar Cura contra doença e veneno.",
       );
     }
   };
@@ -780,9 +854,10 @@ export function EncounterCureAction({
           Cura
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          Escolha uma Cura ordinária, Empática, Energizante, à distância, por
-          Percepção, Restaurativa, Restaurativa Persistente ou com Estabilizar.
-          A perícia, o toque, a ação e as condições são resolvidos no encontro.
+          Escolha uma Cura ordinária, Empática, Energizante, contra doença e
+          veneno, à distância, por Percepção, Restaurativa, Restaurativa
+          Persistente ou com Estabilizar. A perícia, o toque, a ação e as
+          condições são resolvidos no encontro.
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -821,6 +896,7 @@ export function EncounterCureAction({
           options?.cures.length === 0 &&
           options.empatheticCures.length === 0 &&
           options.energizingCures.length === 0 &&
+          options.diseasePoisonCures.length === 0 &&
           options.distanceCures.length === 0 &&
           options.perceptionCures.length === 0 &&
           options.stabilizations.length === 0 &&
@@ -908,6 +984,93 @@ export function EncounterCureAction({
               <p className="text-xs text-muted-foreground">
                 Esta integração aceita apenas Cura padrão, de perto e
                 instantânea com Energizante como único modificador.
+              </p>
+            </div>
+          )}
+
+        {canCure &&
+          loadState === "ready" &&
+          options &&
+          options.diseasePoisonCures.length > 0 &&
+          options.diseasePoisonTargets.length > 0 && (
+            <div className="space-y-4 border-t pt-4">
+              <div>
+                <h3 className="text-sm font-medium">
+                  Cura contra doença/veneno
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Concede ao alvo um bônus igual ao rank no próximo salvamento
+                  contra doença ou veneno. Não remove a condição nem rola d20.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-disease-poison-power">
+                    Poder
+                  </Label>
+                  <select
+                    id="encounter-cure-disease-poison-power"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedDiseasePoisonCureKey}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedDiseasePoisonCureKey(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione uma Cura</option>
+                    {options.diseasePoisonCures.map((cure) => (
+                      <option
+                        key={`${cure.powerId}:${cure.effectId}`}
+                        value={`${cure.powerId}:${cure.effectId}`}
+                      >
+                        {cure.label} · Cura {cure.rank} · Doença/veneno
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-disease-poison-target">
+                    Alvo
+                  </Label>
+                  <select
+                    id="encounter-cure-disease-poison-target"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedDiseasePoisonTargetId}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedDiseasePoisonTargetId(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione um alvo</option>
+                    {options.diseasePoisonTargets.map((target) => (
+                      <option
+                        key={target.participantId}
+                        value={target.participantId}
+                      >
+                        {target.label}
+                        {target.participantId === currentUserId
+                          ? " (você)"
+                          : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!canSubmitDiseasePoison}
+                onClick={executeDiseasePoison}
+              >
+                {isExecuting
+                  ? "Aplicando proteção…"
+                  : "Usar Cura contra doença/veneno"}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Esta integração aceita apenas Cura padrão, de perto e
+                instantânea, sem modificadores aplicados.
               </p>
             </div>
           )}
@@ -1574,6 +1737,12 @@ export function EncounterCureAction({
                 {lastSummary.actor.conditions.length > 0
                   ? lastSummary.actor.conditions.join(", ")
                   : "nenhuma"}
+              </p>
+            ) : "mode" in lastSummary &&
+              lastSummary.mode === "disease-poison" ? (
+              <p className="text-muted-foreground">
+                Bônus +{lastSummary.bonus} reservado para o próximo salvamento
+                de doença/veneno; a proteção é consumida após essa tentativa.
               </p>
             ) : "outcome" in lastSummary ? (
               <p className="text-muted-foreground">

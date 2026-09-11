@@ -58,6 +58,17 @@ export type {
   ExecuteCharacterCureEnergizingResult,
 } from "./application/execute-character-cure-energizing";
 export {
+  executeCharacterCureDiseasePoison,
+  listCharacterCureDiseasePoisonOptions,
+} from "./application/execute-character-cure-disease-poison";
+export type {
+  EncounterCureDiseasePoisonOption,
+  EncounterCureDiseasePoisonOptions,
+  EncounterCureDiseasePoisonSummary,
+  ExecuteCharacterCureDiseasePoisonRequest,
+  ExecuteCharacterCureDiseasePoisonResult,
+} from "./application/execute-character-cure-disease-poison";
+export {
   executeCharacterCureStabilize,
   listCharacterCureStabilizeOptions,
 } from "./application/execute-character-cure-stabilize";

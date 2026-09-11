@@ -7,6 +7,7 @@ import {
   type EncounterCureEnergizingOption,
   type EncounterCureAtDistanceOption,
   type EncounterCureAtPerceptionOption,
+  type EncounterCureDiseasePoisonOption,
   type EncounterCureOption,
   type EncounterCureRestorativeOption,
   type EncounterCureStabilizeOption,
@@ -127,6 +128,7 @@ export interface EncounterCureOptions {
   cures: readonly EncounterCureOption[];
   empatheticCures: readonly EncounterCureEmpatheticOption[];
   energizingCures: readonly EncounterCureEnergizingOption[];
+  diseasePoisonCures: readonly EncounterCureDiseasePoisonOption[];
   distanceCures: readonly EncounterCureAtDistanceOption[];
   perceptionCures: readonly EncounterCureAtPerceptionOption[];
   stabilizations: readonly EncounterCureStabilizeOption[];
@@ -135,6 +137,7 @@ export interface EncounterCureOptions {
   targets: readonly EncounterCureTargetOption[];
   empatheticTargets: readonly EncounterCureTargetOption[];
   energizingTargets: readonly EncounterCureTargetOption[];
+  diseasePoisonTargets: readonly EncounterCureTargetOption[];
   distanceTargets: readonly EncounterCureTargetOption[];
   perceptionTargets: readonly EncounterCureTargetOption[];
   stabilizationTargets: readonly EncounterCureTargetOption[];
@@ -152,7 +155,8 @@ export interface ExecuteEncounterCureInput {
     | "at-distance"
     | "at-perception"
     | "empathetic"
-    | "energizing";
+    | "energizing"
+    | "disease-poison";
 }
 
 export interface EncounterCureExecution {
