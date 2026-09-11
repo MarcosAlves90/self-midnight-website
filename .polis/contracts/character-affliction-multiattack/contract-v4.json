@@ -1,0 +1,265 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-affliction-multiattack/",
+      "src/modules/encounter-session-state/application/execute-character-affliction-attack.ts",
+      "src/modules/encounter-session-state/application/execute-character-affliction-attack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-affliction-multiattack.ts",
+      "src/modules/encounter-session-state/application/execute-character-affliction-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/character-affliction-multiattack-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/affliction/",
+      "src/components/pages/encounter/encounter-affliction-action.tsx",
+      "src/components/pages/encounter/encounter-affliction-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-page.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-affliction-multiattack/",
+      "src/modules/encounter-session-state/application/execute-character-affliction-attack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-affliction-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/character-affliction-multiattack-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/affliction/route.test.ts",
+      "src/components/pages/encounter/encounter-affliction-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose the canonical multiple-target Multiattack Affliction rule as an authenticated character-backed encounter action without mutating character sheets or inventing unsupported maintenance, geometry, or retry state.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-AFFLICTION-MULTIATTACK-OPTIONS",
+        "statement": "The encounter boundary lists only the active participant's Standard/Close-or-Ranged/Instant Affliction powers with exactly one Multiattack application and the isolated modifier set allowed by this contract."
+      },
+      {
+        "id": "REQ-CHARACTER-AFFLICTION-MULTIATTACK-ISOLATION",
+        "statement": "The ordinary single-target Affliction bridge keeps Multiattack powers out of its boundary so the canonical multiple-target penalty and independent target checks cannot be bypassed."
+      },
+      {
+        "id": "REQ-CHARACTER-AFFLICTION-MULTIATTACK-RESOLUTION",
+        "statement": "The application validates the active actor, distinct linked character targets, Affliction profile, exactly one Multiattack modifier, unsupported modifier exclusions, and explicit target order before delegating to executePowerMultiattackWithAfflictionOutcome."
+      },
+      {
+        "id": "REQ-CHARACTER-AFFLICTION-MULTIATTACK-CHECKS",
+        "statement": "A valid attempt performs one server-controlled attack check per explicit target with a penalty equal to the total target count, derives close or ranged defense from each target sheet, and resolves Affliction resistance only for hits."
+      },
+      {
+        "id": "REQ-CHARACTER-AFFLICTION-MULTIATTACK-OUTCOME",
+        "statement": "A valid attempt consumes exactly one Standard action, preserves target order, allows later checks after a miss, reports resolved hits, misses, and canonical automatic-failure outcomes independently, applies only the corresponding stages, and schedules recovery only for applicable first or second degree conditions."
+      },
+      {
+        "id": "REQ-CHARACTER-AFFLICTION-MULTIATTACK-BOUNDARY",
+        "statement": "The repository, authenticated API, and live encounter UI accept only powerId, effectId, ordered targetIds, and the explicit multiattack mode; rank, modifiers, defense, save, stage, condition prefix, roll, difficulty, ownership, membership, and outcome are resolved server-side."
+      },
+      {
+        "id": "REQ-CHARACTER-AFFLICTION-MULTIATTACK-COMPATIBILITY",
+        "statement": "Existing ordinary Affliction, team actions, recovery schedules, repository, API, and UI behavior remains compatible outside this explicit multiattack mode."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-AFFLICTION-MULTIATTACK-RESOLUTION",
+        "statement": "The live encounter flow exposes an eligible Multiattack Affliction power, allows at least two distinct character targets, performs one independent attack per target with the canonical target-count penalty, resolves resistance and stages for hits, preserves automatic-failure outcomes without fabricated conditions, consumes one Standard action, and reports every target outcome.",
+        "requirements": [
+          "REQ-CHARACTER-AFFLICTION-MULTIATTACK-OPTIONS",
+          "REQ-CHARACTER-AFFLICTION-MULTIATTACK-RESOLUTION",
+          "REQ-CHARACTER-AFFLICTION-MULTIATTACK-CHECKS",
+          "REQ-CHARACTER-AFFLICTION-MULTIATTACK-OUTCOME"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-AFFLICTION-MULTIATTACK-BOUNDARY",
+        "statement": "Unknown, unlinked, self-targeted, duplicated, fewer-than-two, non-Affliction, non-standard, non-instant, unsupported-range, missing-mode, non-Multiattack, Area, Homing, Split, Secondary Effect, Progressive, Concentration, Cumulative, Extra Condition, Limited Degree, Instant Recovery, Sleep, object, malformed, or client-forged selections are rejected before rolling, action consumption, persistence, condition mutation, or recovery scheduling.",
+        "requirements": [
+          "REQ-CHARACTER-AFFLICTION-MULTIATTACK-BOUNDARY",
+          "REQ-CHARACTER-AFFLICTION-MULTIATTACK-ISOLATION",
+          "REQ-CHARACTER-AFFLICTION-MULTIATTACK-OUTCOME"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-AFFLICTION-MULTIATTACK-COMPATIBILITY",
+        "statement": "Focused and full project validations remain green for existing Affliction, recovery, team-action, repository, API, and UI behavior; the new path does not expose single-target Multiattack bonuses, unsupported maintenance, geometry, retries, or permanent character-sheet mutation.",
+        "requirements": [
+          "REQ-CHARACTER-AFFLICTION-MULTIATTACK-COMPATIBILITY",
+          "REQ-CHARACTER-AFFLICTION-MULTIATTACK-ISOLATION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-AFFLICTION-MULTIATTACK-AUTHORIZED-CHARACTERS",
+        "statement": "The actor and every target are current encounter/session participants with linked character sheets, and every sheet is revalidated against participant linkage and owning user before execution."
+      },
+      {
+        "id": "INV-CHARACTER-AFFLICTION-MULTIATTACK-PROFILE",
+        "statement": "Only effect aflicao with Standard action, Close or Ranged range, Instant duration, exactly one multiataque modifier, and no excluded modifiers is exposed; rank, defense, save, and attack modifiers are derived from the authorized sheets."
+      },
+      {
+        "id": "INV-CHARACTER-AFFLICTION-MULTIATTACK-TARGETS",
+        "statement": "The actor is not a target, target IDs are unique and ordered, at least two targets are present, and each target is character-backed before any roll occurs."
+      },
+      {
+        "id": "INV-CHARACTER-AFFLICTION-MULTIATTACK-RESOLUTION",
+        "statement": "Each target receives exactly one attack check with the total-target penalty; only an attack hit can produce a resistance resolution, stage application, session events, or recovery schedule for that target."
+      },
+      {
+        "id": "INV-CHARACTER-AFFLICTION-MULTIATTACK-ACTION",
+        "statement": "The multi-target use consumes exactly one Standard action, rolls no implicit retry, and preserves the domain's explicit target order and independent outcomes."
+      },
+      {
+        "id": "INV-CHARACTER-AFFLICTION-MULTIATTACK-SHEET-IMMUTABILITY",
+        "statement": "Character documents are read-only inputs; only the transient encounter/session projection and its authorized recovery schedule may change."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-AFFLICTION-MULTIATTACK-UNSUPPORTED",
+        "statement": "The new boundary must not expose Area, Split, Homing, Secondary Effect, Progressive, Concentration, Cumulative, Extra Condition, Limited Degree, Instant Recovery, Sleep, object-only, geometry, retry, or maintenance semantics."
+      },
+      {
+        "id": "FORBID-CHARACTER-AFFLICTION-MULTIATTACK-FORGED-DATA",
+        "statement": "A client must not choose or override Affliction rank, modifiers, target ownership, target kind, defense, save, stages, condition prefix, roll, difficulty, action cost, recovery schedule, or final conditions."
+      },
+      {
+        "id": "FORBID-CHARACTER-AFFLICTION-MULTIATTACK-SHEET-MUTATION",
+        "statement": "The operation must not write conditions, recovery, or other state back to a character sheet; only the encounter/session projection may change."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-AFFLICTION-MULTIATTACK-SESSION",
+        "statement": "The encounter and session are active and consistent, the current actor is character-backed, and every selected target is a distinct linked character-backed participant in the encounter and session."
+      },
+      {
+        "id": "IN-CHARACTER-AFFLICTION-MULTIATTACK-SELECTION",
+        "statement": "The action selection identifies one Affliction power/effect, an ordered list of at least two distinct target IDs, and the explicit multiattack mode; no rank, modifier, defense, save, stage, condition prefix, roll, difficulty, or ownership is accepted from the client."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-AFFLICTION-MULTIATTACK-SUMMARY",
+        "statement": "The result reports multiattack mode, actor/power/effect identity, ordered per-target attack outcomes, attack totals, defense classes, critical flags, resistance results when applicable, automatic-failure absent abilities when applicable, applied stage, recovery scheduling, target conditions, and one Standard action consumption without fabricated fields."
+      },
+      {
+        "id": "OUT-CHARACTER-AFFLICTION-MULTIATTACK-HTTP",
+        "statement": "The repository, authenticated API, and live encounter console expose validated Multiattack Affliction options and execution through the existing Affliction boundary."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-AFFLICTION-MULTIATTACK-VALIDATION",
+        "statement": "Malformed, unauthorized, unlinked, self-targeted, duplicate, underspecified, incompatible, unsupported, or client-forged requests fail before rolling, action consumption, persistence, condition mutation, or recovery scheduling."
+      },
+      {
+        "id": "FAIL-CHARACTER-AFFLICTION-MULTIATTACK-TARGET",
+        "statement": "A miss consumes the shared action but does not roll resistance or apply a condition; a hit with an absent resistance ability returns the domain's automatic-failure outcome without a fabricated degree or condition, while later targets continue independently."
+      },
+      {
+        "id": "FAIL-CHARACTER-AFFLICTION-MULTIATTACK-COMPATIBILITY",
+        "statement": "Existing encounter, ordinary Affliction, recovery, and team-action flows retain their prior behavior; only the explicit multiattack mode can select this path."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "65d9a9c555f9812cc5e4caccfabf24e5d0e83095",
+    "base_tree": "ff8d3b06c7dc77a7687c72562eac4b90199fd56a",
+    "policy_sha256": "7b37f9523aa5dc76d28d0d9d372d44336a89f63180910dcebded1f9f9fc36236",
+    "specification_sha256": "662edb34ca715df4ad2e6c509e21f9b731b0e7898ee7a2f84d39566615de999c"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-affliction-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-affliction-attack.test.ts",
+      "src/modules/encounter-session-state/application/character-affliction-multiattack-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/affliction/route.test.ts",
+      "src/components/pages/encounter/encounter-affliction-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-affliction-multiattack.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('executePowerMultiattackWithAfflictionOutcome')) process.exit(0); console.error('CHARACTER_AFFLICTION_MULTIATTACK_BRIDGE_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_AFFLICTION_MULTIATTACK_BRIDGE_MISSING"
+    ]
+  }
+}
