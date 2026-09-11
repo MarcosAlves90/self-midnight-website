@@ -78,6 +78,19 @@ function requiredText(value: unknown, message: string): string {
   return value.trim();
 }
 
+function parseTargetEffectIds(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new Error("A seleção Precisa exige ao menos um ID de efeito alvo");
+  }
+  const ids = value.map((item) =>
+    requiredText(item, "Cada ID de efeito alvo deve ser um texto não vazio"),
+  );
+  if (new Set(ids).size !== ids.length) {
+    throw new Error("Os IDs de efeito alvo devem ser únicos");
+  }
+  return ids;
+}
+
 function parseNullifySimultaneousInput(
   value: unknown,
 ): ExecuteEncounterNullifySimultaneousInput {
@@ -86,17 +99,26 @@ function parseNullifySimultaneousInput(
   }
   const input = value as Record<string, unknown>;
   // prettier-ignore
-  const allowedFields = new Set(["powerId", "effectId", "targetId"]);
+  const allowedFields = new Set(["powerId", "effectId", "targetId", "targetEffectIds"]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error(
       "O ataque de Nulificar Simultâneo contém campos não permitidos",
     );
   }
-  if (Object.keys(input).length !== allowedFields.size) {
+  if (
+    Object.keys(input).length < 3 ||
+    Object.keys(input).length > allowedFields.size
+  ) {
     throw new Error(
       "O ataque de Nulificar Simultâneo exige poder, efeito e alvo",
     );
   }
+  const targetEffectIds = Object.prototype.hasOwnProperty.call(
+    input,
+    "targetEffectIds",
+  )
+    ? parseTargetEffectIds(input.targetEffectIds)
+    : undefined;
   return {
     powerId: requiredText(
       input.powerId,
@@ -110,6 +132,7 @@ function parseNullifySimultaneousInput(
       input.targetId,
       "O alvo de Nulificar Simultâneo é obrigatório",
     ),
+    ...(targetEffectIds === undefined ? {} : { targetEffectIds }),
   };
 }
 
@@ -424,6 +447,7 @@ export async function POST(
             effectId: input.effectId,
             actorCharacter,
             targetCharacter,
+            targetEffectIds: input.targetEffectIds,
           },
           fixedRoller(checkRolls),
         );

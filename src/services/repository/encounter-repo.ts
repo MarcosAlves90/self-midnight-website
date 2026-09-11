@@ -339,6 +339,7 @@ export interface ExecuteEncounterNullifySimultaneousInput {
   powerId: string;
   effectId: string;
   targetId: string;
+  targetEffectIds?: readonly string[];
 }
 
 export interface EncounterNullifySimultaneousExecution {

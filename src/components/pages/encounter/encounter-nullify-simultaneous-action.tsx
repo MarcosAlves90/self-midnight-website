@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
   EncounterDocument,
   EncounterNullifySimultaneousOptions,
@@ -68,6 +68,9 @@ export function EncounterNullifySimultaneousAction({
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
   const [selectedTargetId, setSelectedTargetId] = useState("");
+  const [selectedTargetEffectIds, setSelectedTargetEffectIds] = useState<
+    string[]
+  >([]);
   const [lastSummary, setLastSummary] =
     useState<EncounterNullifySimultaneousSummary | null>(null);
 
@@ -118,6 +121,7 @@ export function EncounterNullifySimultaneousAction({
       setOptions(null);
       setSelectedAttackKey("");
       setSelectedTargetId("");
+      setSelectedTargetEffectIds([]);
       return;
     }
     void load();
@@ -137,17 +141,39 @@ export function EncounterNullifySimultaneousAction({
   const selectedTarget = options?.targets.find(
     (target) => target.participantId === selectedTargetId,
   );
-  const targetEffects = compatibleEffects(
-    options,
-    selectedTargetId,
-    selectedAttack?.powerId ?? "",
+  const targetEffects = useMemo(
+    () =>
+      compatibleEffects(
+        options,
+        selectedTargetId,
+        selectedAttack?.powerId ?? "",
+      ),
+    [options, selectedTargetId, selectedAttack?.powerId],
   );
+  useEffect(() => {
+    if (!selectedAttack?.precise) {
+      setSelectedTargetEffectIds([]);
+      return;
+    }
+    setSelectedTargetEffectIds(
+      targetEffects.map((effect) => effect.targetEffectId),
+    );
+  }, [
+    selectedAttackKey,
+    selectedTargetId,
+    selectedAttack?.precise,
+    targetEffects,
+  ]);
+  const selectedEffectIds = targetEffects
+    .filter((effect) => selectedTargetEffectIds.includes(effect.targetEffectId))
+    .map((effect) => effect.targetEffectId);
   const canSubmit =
     canNullifySimultaneous &&
     loadState === "ready" &&
     selectedAttack !== undefined &&
     selectedTarget !== undefined &&
     targetEffects.length > 0 &&
+    (!selectedAttack.precise || selectedEffectIds.length > 0) &&
     !isExecuting;
 
   const execute = async () => {
@@ -158,6 +184,9 @@ export function EncounterNullifySimultaneousAction({
         powerId: selectedAttack.powerId,
         effectId: selectedAttack.effectId,
         targetId: selectedTarget.participantId,
+        ...(selectedAttack.precise
+          ? { targetEffectIds: selectedEffectIds }
+          : {}),
       });
       setLastSummary(summary);
     } catch (cause) {
@@ -180,8 +209,8 @@ export function EncounterNullifySimultaneousAction({
         </CardTitle>
         <p className="text-sm text-muted-foreground">
           Selecione uma Nulificar com o extra Simultâneo e um alvo. Todos os
-          efeitos não Inatos do alvo com descritor compatível serão resolvidos
-          pelo encontro em um único ataque.
+          efeitos não Inatos compatíveis serão resolvidos em um único ataque;
+          com Preciso, você escolhe quais efeitos entram na resolução.
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -300,13 +329,56 @@ export function EncounterNullifySimultaneousAction({
                     Efeitos compatíveis ({targetEffects.length})
                   </p>
                   {targetEffects.length > 0 ? (
-                    <ul className="mt-1 space-y-1 text-muted-foreground">
-                      {targetEffects.map((effect) => (
-                        <li key={`${effect.powerId}:${effect.effectId}`}>
-                          {effect.label} · graduação {effect.rank}
-                        </li>
-                      ))}
-                    </ul>
+                    selectedAttack?.precise ? (
+                      <div className="mt-2 space-y-2">
+                        <p className="text-xs text-muted-foreground">
+                          Preciso: selecione ao menos um efeito (
+                          {selectedEffectIds.length}/{targetEffects.length}).
+                        </p>
+                        <ul className="space-y-2 text-muted-foreground">
+                          {targetEffects.map((effect) => (
+                            <li key={effect.targetEffectId}>
+                              <label className="flex items-start gap-2">
+                                <input
+                                  type="checkbox"
+                                  className="mt-1"
+                                  checked={selectedTargetEffectIds.includes(
+                                    effect.targetEffectId,
+                                  )}
+                                  disabled={isExecuting}
+                                  onChange={(event) => {
+                                    setSelectedTargetEffectIds((current) =>
+                                      event.target.checked
+                                        ? current.includes(
+                                            effect.targetEffectId,
+                                          )
+                                          ? current
+                                          : [...current, effect.targetEffectId]
+                                        : current.filter(
+                                            (id) =>
+                                              id !== effect.targetEffectId,
+                                          ),
+                                    );
+                                    setActionError(null);
+                                  }}
+                                />
+                                <span>
+                                  {effect.label} · graduação {effect.rank}
+                                </span>
+                              </label>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : (
+                      <ul className="mt-1 space-y-1 text-muted-foreground">
+                        {targetEffects.map((effect) => (
+                          <li key={effect.targetEffectId}>
+                            {effect.label} · graduação {effect.rank}
+                          </li>
+                        ))}
+                      </ul>
+                    )
                   ) : (
                     <p className="mt-1 text-muted-foreground">
                       Nenhum efeito deste alvo corresponde ao descritor da
@@ -323,8 +395,9 @@ export function EncounterNullifySimultaneousAction({
               </Button>
               <p className="text-xs text-muted-foreground">
                 Esta integração aceita apenas Nulificar padrão, à distância e
-                instantânea, com Simultâneo e descritor declarado. A defesa,
-                as oposições e os efeitos atingidos são derivados no servidor.
+                instantânea, com Simultâneo e descritor declarado. Preciso
+                controla apenas a seleção de IDs; defesa, oposições e dados dos
+                efeitos são derivados no servidor.
               </p>
             </div>
           )}

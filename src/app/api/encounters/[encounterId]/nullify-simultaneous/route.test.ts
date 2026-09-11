@@ -8,8 +8,10 @@ describe("character Simultaneous Nullify route", () => {
     expect(source).toContain('request.headers.get("Authorization")');
     expect(source).toContain('header?.startsWith("Bearer ")');
     expect(source).toContain(
-      'new Set(["powerId", "effectId", "targetId"])',
+      'new Set(["powerId", "effectId", "targetId", "targetEffectIds"])',
     );
+    expect(source).toContain("targetEffectIds");
+    expect(source).toContain("Array.isArray");
     expect(source).toContain("db.runTransaction");
     expect(source).toContain("transaction.update(encounterReference");
   });

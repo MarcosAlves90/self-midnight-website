@@ -83,6 +83,17 @@ function nullifyPower(overrides: Partial<Power> = {}): Power {
   };
 }
 
+function preciseNullifyPower(): Power {
+  return nullifyPower({
+    id: "precise-simultaneous-nullify",
+    name: "Campo nulo preciso",
+    modifiers: [
+      modifierInstance("simultaneo", ["nulificar"]),
+      modifierInstance("preciso-nulificar", ["nulificar"]),
+    ],
+  });
+}
+
 function ordinaryNullifyPower(): Power {
   return nullifyPower({
     id: "ordinary-nullify",
@@ -158,16 +169,19 @@ function session() {
   return state;
 }
 
-function request(targetPowers: Power[] = [
-  targetPower("barrier", "protecao", "Proteção"),
-  targetPower("speed", "velocidade", "Velocidade"),
-]) {
+function request(
+  targetPowers: Power[] = [
+    targetPower("barrier", "protecao", "Proteção"),
+    targetPower("speed", "velocidade", "Velocidade"),
+  ],
+  actorPower: Power = nullifyPower(),
+) {
   return {
     actorId: "actor",
     targetId: "target",
-    powerId: "simultaneous-nullify",
+    powerId: actorPower.id,
     effectId: "nulificar",
-    actorCharacter: character("actor", [nullifyPower(), ordinaryNullifyPower()]),
+    actorCharacter: character("actor", [actorPower, ordinaryNullifyPower()]),
     targetCharacter: character("target", targetPowers),
   };
 }
@@ -201,16 +215,52 @@ describe("character Simultaneous Nullify encounter integration", () => {
         rank: 5,
         range: "ranged",
         resistance: "vontade",
+        precise: false,
       }),
     ]);
     expect(options.targets).toEqual([
       expect.objectContaining({
         participantId: "target",
         effects: [
-          expect.objectContaining({ powerId: "barrier", effectId: "protecao" }),
-          expect.objectContaining({ powerId: "speed", effectId: "velocidade" }),
+          expect.objectContaining({
+            powerId: "barrier",
+            effectId: "protecao",
+            targetEffectId: "barrier::protecao",
+          }),
+          expect.objectContaining({
+            powerId: "speed",
+            effectId: "velocidade",
+            targetEffectId: "speed::velocidade",
+          }),
         ],
       }),
+    ]);
+  });
+
+  it("marks Precise and exposes stable target-effect identifiers", () => {
+    const options = listCharacterNullifySimultaneousOptions(
+      character("actor", [preciseNullifyPower()]),
+      [
+        {
+          participantId: "target",
+          label: "target",
+          character: character("target", [
+            targetPower("barrier", "protecao", "Proteção"),
+            targetPower("speed", "velocidade", "Velocidade"),
+          ]),
+        },
+      ],
+    );
+
+    expect(options.attacks).toEqual([
+      expect.objectContaining({
+        powerId: "precise-simultaneous-nullify",
+        precise: true,
+      }),
+    ]);
+    expect(options.targets[0]?.effects.map((effect) => effect.targetEffectId)).toEqual([
+      "barrier::protecao",
+      "speed::velocidade",
     ]);
   });
 
@@ -284,6 +334,69 @@ describe("character Simultaneous Nullify encounter integration", () => {
       "barrier",
       "shield",
     ]);
+  });
+
+  it("allows Precise to resolve only the selected server-derived effects", () => {
+    const roll = vi.fn(() => 20);
+    const result = executeCharacterNullifySimultaneous(
+      startedEncounter(),
+      session(),
+      {
+        ...request(undefined, preciseNullifyPower()),
+        targetEffectIds: ["barrier::protecao"],
+      },
+      roll,
+    );
+
+    expect(result.summary.targets).toHaveLength(1);
+    expect(result.summary.targets[0]).toMatchObject({
+      powerId: "barrier",
+      effectId: "protecao",
+      outcome: "nullified",
+    });
+    expect(roll).toHaveBeenCalledTimes(3);
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+  });
+
+  it("rejects missing, duplicate, or forged Precise target effects before rolling", () => {
+    for (const targetEffectIds of [
+      undefined,
+      [],
+      ["barrier::protecao", "barrier::protecao"],
+      ["missing::effect"],
+    ]) {
+      const roll = vi.fn();
+
+      expect(() =>
+        executeCharacterNullifySimultaneous(
+          startedEncounter(),
+          session(),
+          {
+            ...request(undefined, preciseNullifyPower()),
+            ...(targetEffectIds === undefined ? {} : { targetEffectIds }),
+          },
+          roll,
+        ),
+      ).toThrow(/precis|effect|available/i);
+      expect(roll).not.toHaveBeenCalled();
+    }
+  });
+
+  it("rejects a client-provided subset when Precise is absent", () => {
+    const roll = vi.fn();
+
+    expect(() =>
+      executeCharacterNullifySimultaneous(
+        startedEncounter(),
+        session(),
+        {
+          ...request(),
+          targetEffectIds: ["barrier::protecao"],
+        },
+        roll,
+      ),
+    ).toThrow(/precise|selection|target effect/i);
+    expect(roll).not.toHaveBeenCalled();
   });
 
   it("rejects a non-Simultaneous power before rolling", () => {

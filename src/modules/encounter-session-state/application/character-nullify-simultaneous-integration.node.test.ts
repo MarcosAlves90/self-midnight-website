@@ -19,6 +19,8 @@ test("character Simultaneous Nullify orchestration delegates to the canonical en
   assert.match(integration, /countModifierApplications/);
   assert.match(integration, /simultaneo/);
   assert.match(integration, /matchesPowerDescriptors/);
+  assert.match(integration, /targetEffectIds/);
+  assert.match(integration, /availableEffectIds/);
 });
 
 test("repository, API, and UI expose identifier-only Simultaneous Nullify mode", async () => {
@@ -45,9 +47,12 @@ test("repository, API, and UI expose identifier-only Simultaneous Nullify mode",
   assert.match(lazy, /executeNullifySimultaneous/);
   assert.match(route, /executeCharacterNullifySimultaneous\(/);
   assert.match(route, /db\.runTransaction/);
+  assert.match(route, /targetEffectIds/);
   assert.doesNotMatch(route, /attackBonus\s*:/);
   assert.doesNotMatch(route, /targetEffects\s*:/);
   assert.match(live, /EncounterNullifySimultaneousAction/);
   assert.match(action, /Nulificar Simultâneo/);
+  assert.match(action, /type="checkbox"/);
+  assert.match(action, /targetEffectIds/);
   assert.match(action, /lastSummary\.targets/);
 });

@@ -19,6 +19,10 @@ describe("EncounterNullifySimultaneousAction", () => {
   it("selects only repository-provided actor and target identifiers", () => {
     expect(source).toContain("powerId");
     expect(source).toContain("targetId");
+    expect(source).toContain("targetEffectIds");
+    expect(source).toContain("selectedTargetEffectIds");
+    expect(source).toContain('type="checkbox"');
+    expect(source).toContain("precise");
     expect(source).toContain("lastSummary.targets");
     expect(source).toContain("target.effects.length");
     expect(source).not.toContain("Math.random");

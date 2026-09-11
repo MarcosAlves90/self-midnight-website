@@ -1174,6 +1174,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         effectId: input.effectId,
         actorCharacter,
         targetCharacter,
+        targetEffectIds: input.targetEffectIds,
       },
     );
 

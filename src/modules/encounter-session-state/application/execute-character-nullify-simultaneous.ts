@@ -21,12 +21,12 @@ import type { SessionState } from "@/modules/session-state";
 const ACCURATE_MODIFIER_ID = "acurado";
 const INNATE_MODIFIER_ID = "inato";
 const SIMULTANEOUS_MODIFIER_ID = "simultaneo";
+const PRECISE_MODIFIER_ID = "preciso-nulificar";
 const ALTERNATE_RESISTANCE_MODIFIER_ID = "resistencia-alternativa";
 const UNSUPPORTED_NULLIFY_SIMULTANEOUS_MODIFIER_IDS = [
   "area",
   "seletivo",
   "amplo",
-  "preciso-nulificar",
   "concentracao-nulificar",
   "sustentado-nulificar",
   "randomizar-nulificar",
@@ -47,9 +47,11 @@ export interface EncounterNullifySimultaneousAttackOption {
   range: EncounterNullifySimultaneousAttackRange;
   resistance: PowerNullifyResistance;
   descriptors: readonly string[];
+  precise: boolean;
 }
 
 export interface EncounterNullifySimultaneousTargetEffectOption {
+  targetEffectId: string;
   powerId: string;
   effectId: string;
   label: string;
@@ -84,6 +86,7 @@ export interface ExecuteCharacterNullifySimultaneousRequest {
   effectId: string;
   actorCharacter: CharacterDocument;
   targetCharacter: CharacterDocument;
+  targetEffectIds?: readonly string[];
 }
 
 export interface EncounterNullifySimultaneousTargetSummary {
@@ -246,6 +249,10 @@ function getTargetEffectOption(
   if (!targetEffect) return null;
   const profile = getPowerEffectProfile(targetPower, targetEffect.id);
   return {
+    targetEffectId: createInternalTargetEffectId(
+      targetPower.id,
+      targetEffect.id,
+    ),
     powerId: targetPower.id,
     effectId: targetEffect.id,
     label:
@@ -309,6 +316,11 @@ export function listCharacterNullifySimultaneousOptions(
       range: "ranged" as const,
       resistance: getNullifyResistance(power, profile.effectId),
       descriptors: [...power.descriptors],
+      precise: modifierAppliesToEffect(
+        power,
+        profile.effectId,
+        PRECISE_MODIFIER_ID,
+      ),
     }))
     .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
 
@@ -376,11 +388,12 @@ function resolveTargetEffects(
       ) {
         continue;
       }
-      const targetProfile = getPowerEffectProfile(
-        targetPower,
-        targetEffect.id,
-      );
+      const targetProfile = getPowerEffectProfile(targetPower, targetEffect.id);
       const option: EncounterNullifySimultaneousTargetEffectOption = {
+        targetEffectId: createInternalTargetEffectId(
+          targetPower.id,
+          targetEffect.id,
+        ),
         powerId: targetPower.id,
         effectId: targetEffect.id,
         label:
@@ -478,6 +491,21 @@ export function executeCharacterNullifySimultaneous(
     "Simultaneous Nullify attack power was not found on the actor sheet",
   );
   const profile = getSupportedNullifySimultaneousProfile(power, effectId);
+  const precise = modifierAppliesToEffect(power, effectId, PRECISE_MODIFIER_ID);
+  if (!precise && request.targetEffectIds !== undefined) {
+    throw new Error(
+      "Simultaneous Nullify target effect selection requires Precise",
+    );
+  }
+  if (
+    precise &&
+    (!Array.isArray(request.targetEffectIds) ||
+      request.targetEffectIds.length === 0)
+  ) {
+    throw new Error(
+      "Precise Simultaneous Nullify requires at least one target effect",
+    );
+  }
   const resolvedTargetEffects = resolveTargetEffects(
     power,
     request.targetCharacter,
@@ -487,6 +515,33 @@ export function executeCharacterNullifySimultaneous(
   if (resolvedTargetEffects.length === 0) {
     throw new Error(
       "Simultaneous Nullify target has no compatible non-Innate effects",
+    );
+  }
+
+  const availableEffectIds = resolvedTargetEffects.map(
+    ({ target }) => target.effectId,
+  );
+  let selectedTargetEffects = resolvedTargetEffects;
+  if (precise) {
+    const selectedEffectIds = new Set<string>();
+    for (const targetEffectId of request.targetEffectIds!) {
+      if (typeof targetEffectId !== "string" || targetEffectId.trim() === "") {
+        throw new Error("Precise target effect ids must be non-empty strings");
+      }
+      const normalizedTargetEffectId = targetEffectId.trim();
+      if (selectedEffectIds.has(normalizedTargetEffectId)) {
+        throw new Error("Precise target effect ids must be unique");
+      }
+      selectedEffectIds.add(normalizedTargetEffectId);
+    }
+    const availableEffectIdSet = new Set(availableEffectIds);
+    for (const targetEffectId of selectedEffectIds) {
+      if (!availableEffectIdSet.has(targetEffectId)) {
+        throw new Error("Precise target effect id is not available");
+      }
+    }
+    selectedTargetEffects = resolvedTargetEffects.filter(({ target }) =>
+      selectedEffectIds.has(target.effectId),
     );
   }
 
@@ -522,7 +577,8 @@ export function executeCharacterNullifySimultaneous(
         modifiers: attackModifiers,
         targetDefense,
       },
-      targets: resolvedTargetEffects.map(({ target }) => target),
+      targets: selectedTargetEffects.map(({ target }) => target),
+      ...(precise ? { availableEffectIds } : {}),
     },
     rollD20,
     session,
