@@ -1,0 +1,256 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-damage-multiattack/",
+      "src/modules/encounter-session-state/application/execute-character-damage-multiattack.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/character-damage-multiattack-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/damage/",
+      "src/components/pages/encounter/encounter-damage-action.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-page.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-damage-multiattack/",
+      "src/modules/encounter-session-state/application/execute-character-damage-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/character-damage-multiattack-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose the canonical Multiattack multiple-target Damage rule as an authenticated character-backed encounter action without mutating character sheets or inventing geometry, timing, or retry state.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-DAMAGE-MULTIATTACK-OPTIONS",
+        "statement": "The encounter boundary lists only the active participant's Standard/Close-or-Ranged/Instant Damage powers with exactly one Multiattack application and explicit character-backed targets available for a multiple-target selection."
+      },
+      {
+        "id": "REQ-CHARACTER-DAMAGE-MULTIATTACK-RESOLUTION",
+        "statement": "The application validates the active actor, distinct linked character targets, Damage profile, isolated Multiattack modifier, and target order before delegating to executePowerMultiattackWithDamageResistance."
+      },
+      {
+        "id": "REQ-CHARACTER-DAMAGE-MULTIATTACK-CHECKS",
+        "statement": "A valid attempt performs one server-controlled attack check per explicit target, applies a penalty equal to the total target count to each attack, derives the close or ranged defense from the target sheet, and resolves Damage resistance only for hits."
+      },
+      {
+        "id": "REQ-CHARACTER-DAMAGE-MULTIATTACK-OUTCOME",
+        "statement": "A valid attempt consumes exactly one Standard action, preserves explicit target order, permits later target checks after an earlier miss, returns one outcome per target, and persists only the encounter/session projection."
+      },
+      {
+        "id": "REQ-CHARACTER-DAMAGE-MULTIATTACK-BOUNDARY",
+        "statement": "The repository, authenticated API, and live encounter UI accept only powerId, effectId, targetIds, and the explicit multiattack mode; rank, modifiers, defenses, resistance modifiers, rolls, difficulty, ownership, membership, and outcomes are resolved server-side."
+      },
+      {
+        "id": "REQ-CHARACTER-DAMAGE-MULTIATTACK-COMPATIBILITY",
+        "statement": "Existing ordinary Damage, Cure, team actions, repository, API, and UI behavior remains compatible outside this explicit multiattack mode."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-DAMAGE-MULTIATTACK-RESOLUTION",
+        "statement": "The live encounter flow exposes an eligible Multiattack Damage power, allows at least two distinct character targets, performs one independent attack per target with the canonical target-count penalty, resolves resistance for hits, consumes one Standard action, and reports every target outcome.",
+        "requirements": [
+          "REQ-CHARACTER-DAMAGE-MULTIATTACK-OPTIONS",
+          "REQ-CHARACTER-DAMAGE-MULTIATTACK-RESOLUTION",
+          "REQ-CHARACTER-DAMAGE-MULTIATTACK-CHECKS",
+          "REQ-CHARACTER-DAMAGE-MULTIATTACK-OUTCOME"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-DAMAGE-MULTIATTACK-BOUNDARY",
+        "statement": "Unknown, unlinked, self-targeted, duplicated, fewer-than-two, non-Damage, non-standard, non-instant, unsupported-range, missing-mode, non-Multiattack, Area, Homing, Secondary Effect, Split, Covering Attack, object, malformed, or client-forged selections are rejected before rolling, action consumption, persistence, or mutation.",
+        "requirements": [
+          "REQ-CHARACTER-DAMAGE-MULTIATTACK-BOUNDARY",
+          "REQ-CHARACTER-DAMAGE-MULTIATTACK-OUTCOME"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-DAMAGE-MULTIATTACK-COMPATIBILITY",
+        "statement": "Focused and full project validations remain green for existing Damage, Cure, team-action, repository, API, and UI behavior; the new path does not expose single-target Multiattack DC bonuses, geometry, retries, or permanent character-sheet mutation.",
+        "requirements": [
+          "REQ-CHARACTER-DAMAGE-MULTIATTACK-COMPATIBILITY",
+          "REQ-CHARACTER-DAMAGE-MULTIATTACK-RESOLUTION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-DAMAGE-MULTIATTACK-AUTHORIZED-CHARACTERS",
+        "statement": "The actor and every target are current encounter/session participants with linked character sheets, and every sheet is revalidated against participant linkage and owning user before execution."
+      },
+      {
+        "id": "INV-CHARACTER-DAMAGE-MULTIATTACK-PROFILE",
+        "statement": "Only effect dano with Standard action, Close or Ranged range, Instant duration, and exactly one Multiattack application is exposed; attack attributes, Accurate bonuses, Penetrating behavior, and Damage rank are derived from the authorized actor sheet."
+      },
+      {
+        "id": "INV-CHARACTER-DAMAGE-MULTIATTACK-TARGETS",
+        "statement": "The target list contains at least two unique IDs, excludes the actor, preserves client selection order, and contains only character-backed encounter/session participants."
+      },
+      {
+        "id": "INV-CHARACTER-DAMAGE-MULTIATTACK-CHECKS",
+        "statement": "Each target receives one attack check with a penalty equal to the total target count; a hit may receive exactly one server-derived Damage resistance check, while a miss receives none."
+      },
+      {
+        "id": "INV-CHARACTER-DAMAGE-MULTIATTACK-ACTION",
+        "statement": "Each valid attempt consumes exactly one Standard action and rolls each attack at most once; no retry or second action is exposed by this boundary."
+      },
+      {
+        "id": "INV-CHARACTER-DAMAGE-MULTIATTACK-SHEET-IMMUTABILITY",
+        "statement": "Character documents are read-only inputs; only the transient encounter/session projection may change."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-DAMAGE-MULTIATTACK-UNSUPPORTED",
+        "statement": "The new boundary must not expose single-target Multiattack resolution, Area, Homing, Secondary Effect, Split, Covering Attack, Affliction, Weaken, object targets, geometry or line-of-sight checks, retry, Extra Effort, or timestamp state."
+      },
+      {
+        "id": "FORBID-CHARACTER-DAMAGE-MULTIATTACK-FORGED-DATA",
+        "statement": "A client must not choose or override Damage rank, Multiattack modifier, attack penalty, attack ability, target defense, resistance modifiers, roll, difficulty, action cost, character ownership, target kind, or final conditions."
+      },
+      {
+        "id": "FORBID-CHARACTER-DAMAGE-MULTIATTACK-SHEET-MUTATION",
+        "statement": "The operation must not write Damage, conditions, powers, or any other state back to a character sheet; only the encounter/session projection may change."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-DAMAGE-MULTIATTACK-SESSION",
+        "statement": "The encounter and session are active and consistent, the current actor is character-backed, and every selected target is a distinct linked character-backed participant in the encounter/session."
+      },
+      {
+        "id": "IN-CHARACTER-DAMAGE-MULTIATTACK-SELECTION",
+        "statement": "The action selection identifies one Damage power/effect, an ordered list of at least two distinct target IDs, and the explicit multiattack mode; no rank, modifier, defense, resistance, roll, difficulty, or ownership is accepted from the client."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-DAMAGE-MULTIATTACK-SUMMARY",
+        "statement": "The result reports multiattack mode, actor/power/effect identity, ordered per-target attack outcomes, attack totals, defense classes, critical flags, applicable resistance results, target session projections, and one Standard action consumption without fabricated fields."
+      },
+      {
+        "id": "OUT-CHARACTER-DAMAGE-MULTIATTACK-HTTP",
+        "statement": "The repository, authenticated API, and live encounter console expose validated Multiattack Damage options and execution through the existing Damage boundary."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-DAMAGE-MULTIATTACK-VALIDATION",
+        "statement": "Malformed, unauthorized, unlinked, self-targeted, duplicate, too-short, incompatible, unsupported, or inconsistent requests fail before rolling, action consumption, persistence, or session mutation."
+      },
+      {
+        "id": "FAIL-CHARACTER-DAMAGE-MULTIATTACK-TARGET",
+        "statement": "A miss on one target does not cancel checks for later explicit targets; a miss produces no resistance check or Damage consequence for that target."
+      },
+      {
+        "id": "FAIL-CHARACTER-DAMAGE-MULTIATTACK-COMPATIBILITY",
+        "statement": "Existing ordinary Damage and other encounter flows retain their prior behavior and summaries; only the explicit multiattack mode can select this path."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "31b1535e58df808298428c187f4cb2f16ca3d22c",
+    "base_tree": "6c1ee5dfcdd4cf214ff344aab24b5247c1db7c06",
+    "policy_sha256": "7b37f9523aa5dc76d28d0d9d372d44336a89f63180910dcebded1f9f9fc36236",
+    "specification_sha256": "95562e7ed7b8988d4820a15f41f9ba2bce07dc743c233205568ec259b93045a3"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-damage-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/character-damage-multiattack-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-damage-multiattack.ts'; if(!fs.existsSync(p)){ console.error('CHARACTER_DAMAGE_MULTIATTACK_IMPLEMENTATION_MISSING'); process.exit(1); } console.log('CHARACTER_DAMAGE_MULTIATTACK_IMPLEMENTATION_PRESENT');"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 120,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_DAMAGE_MULTIATTACK_IMPLEMENTATION_MISSING"
+    ]
+  }
+}
