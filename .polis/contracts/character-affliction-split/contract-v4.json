@@ -220,11 +220,7 @@
     }
   },
   "affected": {
-    "argv": [
-      "npm",
-      "run",
-      "type"
-    ],
+    "argv": ["npm", "run", "type"],
     "cwd": ".",
     "timeout_seconds": 1200,
     "environment": {
@@ -270,8 +266,6 @@
       }
     },
     "baseline_exit_code": 1,
-    "baseline_output_contains": [
-      "CHARACTER_AFFLICTION_SPLIT_BRIDGE_MISSING"
-    ]
+    "baseline_output_contains": ["CHARACTER_AFFLICTION_SPLIT_BRIDGE_MISSING"]
   }
 }
