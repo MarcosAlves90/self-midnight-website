@@ -264,6 +264,22 @@ export type {
   ExecuteCharacterNullifyResult,
 } from "./application/execute-character-nullify";
 export {
+  executeCharacterNullifySimultaneous,
+  listCharacterNullifySimultaneousOptions,
+} from "./application/execute-character-nullify-simultaneous";
+export type {
+  EncounterNullifySimultaneousAttackOption,
+  EncounterNullifySimultaneousAttackRange,
+  EncounterNullifySimultaneousOptions,
+  EncounterNullifySimultaneousSummary,
+  EncounterNullifySimultaneousTargetCharacterInput,
+  EncounterNullifySimultaneousTargetEffectOption,
+  EncounterNullifySimultaneousTargetOption,
+  EncounterNullifySimultaneousTargetSummary,
+  ExecuteCharacterNullifySimultaneousRequest,
+  ExecuteCharacterNullifySimultaneousResult,
+} from "./application/execute-character-nullify-simultaneous";
+export {
   executeCharacterTeamDamageAttack,
   listCharacterTeamDamageAttackOptions,
   listCharacterTeamDamageOptions,

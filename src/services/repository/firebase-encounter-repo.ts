@@ -23,11 +23,14 @@ import {
   type EncounterRepository,
   type EncounterNullifyAttackExecution,
   type EncounterNullifyAttackOptions,
+  type EncounterNullifySimultaneousExecution,
+  type EncounterNullifySimultaneousOptions,
   type EncounterUnsubscribe,
   type ExecuteEncounterAfflictionInput,
   type ExecuteEncounterCureInput,
   type ExecuteEncounterDamageInput,
   type ExecuteEncounterNullifyInput,
+  type ExecuteEncounterNullifySimultaneousInput,
   type EncounterTeamAfflictionAttackExecution,
   type EncounterTeamAfflictionAttackOptions,
   type ExecuteEncounterTeamAfflictionInput,
@@ -351,6 +354,54 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     return {
       encounter: mapResponse(body.encounter),
       summary: body.summary as EncounterNullifyAttackExecution["summary"],
+    };
+  }
+
+  async listNullifySimultaneousOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifySimultaneousOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/nullify-simultaneous`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error(
+        "Resposta de ataques de Nulificar Simultâneo inválida",
+      );
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.attacks) ||
+      !Array.isArray(options.targets)
+    ) {
+      throw new Error(
+        "Resposta de ataques de Nulificar Simultâneo inválida",
+      );
+    }
+    return options as unknown as EncounterNullifySimultaneousOptions;
+  }
+
+  async executeNullifySimultaneous(
+    encounterId: string,
+    input: ExecuteEncounterNullifySimultaneousInput,
+  ): Promise<EncounterNullifySimultaneousExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/nullify-simultaneous`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error(
+        "Resultado do ataque de Nulificar Simultâneo inválido",
+      );
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary:
+        body.summary as EncounterNullifySimultaneousExecution["summary"],
     };
   }
 

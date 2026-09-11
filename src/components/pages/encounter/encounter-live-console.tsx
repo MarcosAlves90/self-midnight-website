@@ -8,6 +8,7 @@ import type {
   EncounterCureSummary,
   EncounterDamageSummary,
   EncounterNullifySummary,
+  EncounterNullifySimultaneousSummary,
   EncounterTeamAfflictionSummary,
   EncounterTeamDamageSummary,
   EncounterTeamWeakenSummary,
@@ -21,10 +22,12 @@ import type {
   EncounterDamageAttackOptions,
   EncounterDocument,
   EncounterNullifyAttackOptions,
+  EncounterNullifySimultaneousOptions,
   ExecuteEncounterAfflictionInput,
   ExecuteEncounterCureInput,
   ExecuteEncounterDamageInput,
   ExecuteEncounterNullifyInput,
+  ExecuteEncounterNullifySimultaneousInput,
   EncounterTeamAfflictionAttackOptions,
   ExecuteEncounterTeamAfflictionInput,
   ExecuteEncounterTeamDamageInput,
@@ -38,6 +41,7 @@ import { EncounterTurnView, type SpendableAction } from "./encounter-console";
 import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterCureAction } from "./encounter-cure-action";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
+import { EncounterNullifySimultaneousAction } from "./encounter-nullify-simultaneous-action";
 import { EncounterAfflictionAction } from "./encounter-affliction-action";
 import { EncounterTeamDamageAction } from "./encounter-team-damage-action";
 import { EncounterTeamAfflictionAction } from "./encounter-team-affliction-action";
@@ -63,6 +67,10 @@ export interface EncounterLiveConsoleProps {
   onExecuteNullifyAttack: (
     input: ExecuteEncounterNullifyInput,
   ) => Promise<EncounterNullifySummary>;
+  onLoadNullifySimultaneousOptions: () => Promise<EncounterNullifySimultaneousOptions>;
+  onExecuteNullifySimultaneous: (
+    input: ExecuteEncounterNullifySimultaneousInput,
+  ) => Promise<EncounterNullifySimultaneousSummary>;
   onLoadAfflictionAttackOptions: () => Promise<EncounterAfflictionAttackOptions>;
   onExecuteAfflictionAttack: (
     input: ExecuteEncounterAfflictionInput,
@@ -107,6 +115,8 @@ export function EncounterLiveConsole({
   onExecuteCure,
   onLoadNullifyAttackOptions,
   onExecuteNullifyAttack,
+  onLoadNullifySimultaneousOptions,
+  onExecuteNullifySimultaneous,
   onLoadAfflictionAttackOptions,
   onExecuteAfflictionAttack,
   onLoadWeakenAttackOptions,
@@ -189,6 +199,13 @@ export function EncounterLiveConsole({
         isExecuting={isApplying}
         onLoadOptions={onLoadNullifyAttackOptions}
         onExecute={onExecuteNullifyAttack}
+      />
+      <EncounterNullifySimultaneousAction
+        encounter={encounter}
+        currentUserId={currentUserId}
+        isExecuting={isApplying}
+        onLoadOptions={onLoadNullifySimultaneousOptions}
+        onExecute={onExecuteNullifySimultaneous}
       />
       <EncounterTeamDamageAction
         encounter={encounter}

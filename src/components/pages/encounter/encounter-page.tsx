@@ -14,6 +14,7 @@ import type {
   EncounterCureSummary,
   EncounterDamageSummary,
   EncounterNullifySummary,
+  EncounterNullifySimultaneousSummary,
   EncounterTeamAfflictionSummary,
   EncounterTeamDamageSummary,
   EncounterTeamWeakenSummary,
@@ -29,6 +30,7 @@ import type {
   ExecuteEncounterCureInput,
   ExecuteEncounterDamageInput,
   ExecuteEncounterNullifyInput,
+  ExecuteEncounterNullifySimultaneousInput,
   ExecuteEncounterTeamAfflictionInput,
   ExecuteEncounterTeamDamageInput,
   ExecuteEncounterTeamWeakenInput,
@@ -293,6 +295,51 @@ export function EncounterPage() {
           cause instanceof Error
             ? cause.message
             : "Não foi possível executar Nulificar.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const loadNullifySimultaneousOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error(
+        "Encontro indisponível para executar Nulificar Simultâneo.",
+      );
+    }
+    return repository.listNullifySimultaneousOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeNullifySimultaneous = useCallback(
+    async (
+      input: ExecuteEncounterNullifySimultaneousInput,
+    ): Promise<EncounterNullifySimultaneousSummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error(
+          "Encontro indisponível para executar Nulificar Simultâneo.",
+        );
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeNullifySimultaneous(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar Nulificar Simultâneo.";
         setError(message);
         throw cause instanceof Error ? cause : new Error(message);
       } finally {
@@ -574,6 +621,8 @@ export function EncounterPage() {
       onExecuteCure={executeCure}
       onLoadNullifyAttackOptions={loadNullifyAttackOptions}
       onExecuteNullifyAttack={executeNullifyAttack}
+      onLoadNullifySimultaneousOptions={loadNullifySimultaneousOptions}
+      onExecuteNullifySimultaneous={executeNullifySimultaneous}
       onLoadAfflictionAttackOptions={loadAfflictionAttackOptions}
       onExecuteAfflictionAttack={executeAfflictionAttack}
       onLoadWeakenAttackOptions={loadWeakenAttackOptions}

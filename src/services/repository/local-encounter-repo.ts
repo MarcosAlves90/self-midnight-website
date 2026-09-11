@@ -28,6 +28,7 @@ import {
   executeCharacterDamageSecondary,
   executeCharacterDamageSplit,
   executeCharacterNullify,
+  executeCharacterNullifySimultaneous,
   executeCharacterTeamAfflictionAttack,
   executeCharacterTeamDamageAttack,
   executeCharacterTeamWeakenAttack,
@@ -57,6 +58,7 @@ import {
   listCharacterDamageSecondaryOptions,
   listCharacterDamageSplitOptions,
   listCharacterNullifyOptions,
+  listCharacterNullifySimultaneousOptions,
   listCharacterTeamAfflictionOptions,
   listCharacterTeamDamageOptions,
   listCharacterTeamWeakenOptions,
@@ -85,6 +87,8 @@ import {
   type EncounterDocument,
   type EncounterNullifyAttackExecution,
   type EncounterNullifyAttackOptions,
+  type EncounterNullifySimultaneousExecution,
+  type EncounterNullifySimultaneousOptions,
   type EncounterRepository,
   type EncounterUnsubscribe,
   type ExecuteEncounterAfflictionAttackInput,
@@ -93,6 +97,7 @@ import {
   type ExecuteEncounterTeamAfflictionInput,
   type ExecuteEncounterDamageInput,
   type ExecuteEncounterNullifyInput,
+  type ExecuteEncounterNullifySimultaneousInput,
   type EncounterTeamDamageAttackExecution,
   type EncounterTeamDamageAttackOptions,
   type ExecuteEncounterTeamDamageInput,
@@ -1101,6 +1106,76 @@ export class LocalEncounterRepository implements EncounterRepository {
       actorCharacter,
       targetCharacter,
     });
+
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(result.summary) };
+  }
+
+  async listNullifySimultaneousOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifySimultaneousOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId } = this.getCombatActor(current);
+    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+    const targets = await Promise.all(
+      this.listCombatTargets(current, actorId).map(async (target) => ({
+        ...target,
+        character: await this.loadEncounterCharacter(
+          current,
+          target.participantId,
+        ),
+      })),
+    );
+    const options = listCharacterNullifySimultaneousOptions(
+      actorCharacter,
+      targets,
+    );
+
+    return {
+      actorId,
+      attacks: options.attacks,
+      targets: options.targets,
+    };
+  }
+
+  async executeNullifySimultaneous(
+    encounterId: string,
+    input: ExecuteEncounterNullifySimultaneousInput,
+  ): Promise<EncounterNullifySimultaneousExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+    const targetId = input.targetId.trim();
+    if (!targetId || targetId === actorId) {
+      throw new Error("o alvo de Nulificar Simultâneo é inválido");
+    }
+
+    const [actorCharacter, targetCharacter] = await Promise.all([
+      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, targetId),
+    ]);
+    const result = executeCharacterNullifySimultaneous(
+      current.state,
+      session,
+      {
+        actorId,
+        targetId,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        actorCharacter,
+        targetCharacter,
+      },
+    );
 
     const updated: EncounterDocument = {
       ...current,

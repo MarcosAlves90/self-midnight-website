@@ -12,12 +12,15 @@ import {
   type EncounterDocument,
   type EncounterNullifyAttackExecution,
   type EncounterNullifyAttackOptions,
+  type EncounterNullifySimultaneousExecution,
+  type EncounterNullifySimultaneousOptions,
   type EncounterRepository,
   type EncounterUnsubscribe,
   type ExecuteEncounterAfflictionInput,
   type ExecuteEncounterCureInput,
   type ExecuteEncounterDamageInput,
   type ExecuteEncounterNullifyInput,
+  type ExecuteEncounterNullifySimultaneousInput,
   type EncounterTeamAfflictionAttackExecution,
   type EncounterTeamAfflictionAttackOptions,
   type ExecuteEncounterTeamAfflictionInput,
@@ -137,6 +140,24 @@ export class LazyEncounterRepository implements EncounterRepository {
     input: ExecuteEncounterNullifyInput,
   ): Promise<EncounterNullifyAttackExecution> {
     return (await this.getRepository()).executeNullifyAttack(
+      encounterId,
+      input,
+    );
+  }
+
+  async listNullifySimultaneousOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifySimultaneousOptions> {
+    return (await this.getRepository()).listNullifySimultaneousOptions(
+      encounterId,
+    );
+  }
+
+  async executeNullifySimultaneous(
+    encounterId: string,
+    input: ExecuteEncounterNullifySimultaneousInput,
+  ): Promise<EncounterNullifySimultaneousExecution> {
+    return (await this.getRepository()).executeNullifySimultaneous(
       encounterId,
       input,
     );

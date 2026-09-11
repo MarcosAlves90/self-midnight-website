@@ -1,0 +1,475 @@
+import { NextResponse } from "next/server";
+import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
+import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import type { CharacterDocument } from "@/lib/types/character";
+import type { EncounterState } from "@/modules/encounter-state";
+import {
+  executeCharacterNullifySimultaneous,
+  listCharacterNullifySimultaneousOptions,
+} from "@/modules/encounter-session-state";
+import type { SessionState } from "@/modules/session-state";
+import type {
+  EncounterDocument,
+  EncounterNullifySimultaneousOptions,
+  ExecuteEncounterNullifySimultaneousInput,
+} from "@/services/repository/encounter-repo";
+
+export const runtime = "nodejs";
+
+class EncounterNullifySimultaneousHttpError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function verifyRequest(request: Request) {
+  const header = request.headers.get("Authorization");
+  if (!header?.startsWith("Bearer ")) return null;
+  const token = header.slice("Bearer ".length).trim();
+  if (!token) return null;
+
+  try {
+    const decoded = await verifyIdToken(token);
+    return { uid: decoded.uid };
+  } catch {
+    return null;
+  }
+}
+
+function mapStoredEncounter(
+  id: string,
+  data: FirebaseFirestore.DocumentData,
+): EncounterDocument {
+  return {
+    id,
+    adminId: String(data.adminId ?? ""),
+    title: String(data.title ?? "Encontro"),
+    participantUserIds: Array.isArray(data.participantUserIds)
+      ? data.participantUserIds.filter(
+          (value: unknown): value is string => typeof value === "string",
+        )
+      : [],
+    state: data.state as EncounterState,
+    ...(data.session === undefined
+      ? {}
+      : { session: data.session as SessionState }),
+    status: data.status === "ended" ? "ended" : "active",
+    version: Number(data.version ?? 1),
+    createdAt: data.createdAt?.toDate?.() ?? new Date(),
+    updatedAt: data.updatedAt?.toDate?.() ?? new Date(),
+  };
+}
+
+function serializeEncounter(document: EncounterDocument) {
+  return {
+    ...document,
+    createdAt: document.createdAt.toISOString(),
+    updatedAt: document.updatedAt.toISOString(),
+  };
+}
+
+function requiredText(value: unknown, message: string): string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+  return value.trim();
+}
+
+function parseNullifySimultaneousInput(
+  value: unknown,
+): ExecuteEncounterNullifySimultaneousInput {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Entrada de Nulificar Simultâneo inválida");
+  }
+  const input = value as Record<string, unknown>;
+  // prettier-ignore
+  const allowedFields = new Set(["powerId", "effectId", "targetId"]);
+  if (Object.keys(input).some((field) => !allowedFields.has(field))) {
+    throw new Error(
+      "O ataque de Nulificar Simultâneo contém campos não permitidos",
+    );
+  }
+  if (Object.keys(input).length !== allowedFields.size) {
+    throw new Error(
+      "O ataque de Nulificar Simultâneo exige poder, efeito e alvo",
+    );
+  }
+  return {
+    powerId: requiredText(
+      input.powerId,
+      "O poder de Nulificar Simultâneo é obrigatório",
+    ),
+    effectId: requiredText(
+      input.effectId,
+      "O efeito de Nulificar Simultâneo é obrigatório",
+    ),
+    targetId: requiredText(
+      input.targetId,
+      "O alvo de Nulificar Simultâneo é obrigatório",
+    ),
+  };
+}
+
+function assertActionContext(
+  current: EncounterDocument,
+  userId: string,
+): asserts current is EncounterDocument & { session: SessionState } {
+  if (current.status !== "active") {
+    throw new EncounterNullifySimultaneousHttpError(
+      409,
+      "O encontro não está ativo",
+    );
+  }
+  if (!current.session) {
+    throw new EncounterNullifySimultaneousHttpError(
+      409,
+      "Este encontro legado não possui estado de combate persistido",
+    );
+  }
+  if (current.state.activeParticipantId !== userId) {
+    throw new EncounterNullifySimultaneousHttpError(
+      403,
+      "Somente o participante do turno atual pode executar Nulificar Simultâneo",
+    );
+  }
+  if (!current.participantUserIds.includes(userId)) {
+    throw new EncounterNullifySimultaneousHttpError(
+      403,
+      "Participante fora do encontro",
+    );
+  }
+  const actor = current.state.participants[userId];
+  if (!actor?.characterId) {
+    throw new EncounterNullifySimultaneousHttpError(
+      409,
+      "O participante ativo não possui uma ficha vinculada",
+    );
+  }
+  if (!current.session.participants[userId]) {
+    throw new EncounterNullifySimultaneousHttpError(
+      409,
+      "O participante ativo não possui estado de sessão",
+    );
+  }
+}
+
+function getTargetParticipants(
+  current: EncounterDocument & { session: SessionState },
+  actorId: string,
+): Array<{ participantId: string; label: string }> {
+  return current.state.initiativeOrder.flatMap((participantId) => {
+    if (participantId === actorId) return [];
+    const participant = current.state.participants[participantId];
+    if (!participant?.characterId) return [];
+    if (!current.session.participants[participantId]) return [];
+    return [{ participantId, label: participant.label }];
+  });
+}
+
+function mapCharacterSnapshot(
+  id: string,
+  data: FirebaseFirestore.DocumentData,
+): CharacterDocument {
+  return mapFirestoreToCharacter(id, data);
+}
+
+async function loadCharacter(
+  db: FirebaseFirestore.Firestore,
+  participantId: string,
+  characterId: string,
+): Promise<CharacterDocument> {
+  const snapshot = await db
+    .collection("users")
+    .doc(participantId)
+    .collection("characters")
+    .doc(characterId)
+    .get();
+  if (!snapshot.exists) {
+    throw new EncounterNullifySimultaneousHttpError(
+      404,
+      "Ficha vinculada ao encontro não encontrada",
+    );
+  }
+  const character = mapCharacterSnapshot(snapshot.id, snapshot.data()!);
+  if (character.id !== characterId || character.userId !== participantId) {
+    throw new EncounterNullifySimultaneousHttpError(
+      409,
+      "A ficha vinculada ao encontro é inválida",
+    );
+  }
+  return character;
+}
+
+function randomD20(): number {
+  return Math.floor(Math.random() * 20) + 1;
+}
+
+function fixedRoller(values: readonly number[]) {
+  let index = 0;
+  return () => {
+    const value = values[index];
+    index += 1;
+    if (value === undefined) {
+      throw new Error(
+        "A resolução consumiu mais rolagens do que o fluxo suporta",
+      );
+    }
+    return value;
+  };
+}
+
+function checkRollCount(targetCharacter: CharacterDocument): number {
+  const effectCount = targetCharacter.powers.reduce(
+    (total, power) => total + power.effects.length,
+    0,
+  );
+  return Math.max(1, 1 + effectCount * 2);
+}
+
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ encounterId: string }> },
+) {
+  const user = await verifyRequest(request);
+  if (!user) {
+    return NextResponse.json(
+      { message: "Usuário não autenticado" },
+      { status: 401 },
+    );
+  }
+
+  try {
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const encounterSnapshot = await db
+      .collection("encounters")
+      .doc(encounterId)
+      .get();
+    if (!encounterSnapshot.exists) {
+      throw new EncounterNullifySimultaneousHttpError(
+        404,
+        "Encontro não encontrado",
+      );
+    }
+
+    const current = mapStoredEncounter(
+      encounterSnapshot.id,
+      encounterSnapshot.data() ?? {},
+    );
+    assertActionContext(current, user.uid);
+    const actor = current.state.participants[user.uid];
+    const actorCharacter = await loadCharacter(
+      db,
+      user.uid,
+      actor.characterId!,
+    );
+    const targets = await Promise.all(
+      getTargetParticipants(current, user.uid).map(async (target) => {
+        const participant = current.state.participants[target.participantId]!;
+        return {
+          ...target,
+          character: await loadCharacter(
+            db,
+            target.participantId,
+            participant.characterId!,
+          ),
+        };
+      }),
+    );
+    const derived = listCharacterNullifySimultaneousOptions(
+      actorCharacter,
+      targets,
+    );
+    const options: EncounterNullifySimultaneousOptions = {
+      actorId: user.uid,
+      attacks: derived.attacks,
+      targets: derived.targets,
+    };
+    return NextResponse.json({ options });
+  } catch (cause) {
+    if (cause instanceof EncounterNullifySimultaneousHttpError) {
+      return NextResponse.json(
+        { message: cause.message },
+        { status: cause.status },
+      );
+    }
+    console.error(
+      "[EncounterAPI] Simultaneous Nullify options failed",
+      cause,
+    );
+    return NextResponse.json(
+      {
+        message:
+          "Não foi possível consultar os ataques de Nulificar Simultâneo",
+      },
+      { status: 500 },
+    );
+  }
+}
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ encounterId: string }> },
+) {
+  const user = await verifyRequest(request);
+  if (!user) {
+    return NextResponse.json(
+      { message: "Usuário não autenticado" },
+      { status: 401 },
+    );
+  }
+
+  let input: ExecuteEncounterNullifySimultaneousInput;
+  try {
+    input = parseNullifySimultaneousInput(await request.json());
+  } catch (cause) {
+    return NextResponse.json(
+      { message: cause instanceof Error ? cause.message : "Entrada inválida" },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const encounterReference = db.collection("encounters").doc(encounterId);
+
+    const execution = await db.runTransaction(async (transaction) => {
+      const encounterSnapshot = await transaction.get(encounterReference);
+      if (!encounterSnapshot.exists) {
+        throw new EncounterNullifySimultaneousHttpError(
+          404,
+          "Encontro não encontrado",
+        );
+      }
+      const current = mapStoredEncounter(
+        encounterSnapshot.id,
+        encounterSnapshot.data() ?? {},
+      );
+      assertActionContext(current, user.uid);
+
+      const actor = current.state.participants[user.uid];
+      const participant = current.state.participants[input.targetId];
+      if (input.targetId === user.uid || !participant?.characterId) {
+        throw new EncounterNullifySimultaneousHttpError(
+          400,
+          "Alvo de Nulificar Simultâneo inválido",
+        );
+      }
+      if (!current.session.participants[input.targetId]) {
+        throw new EncounterNullifySimultaneousHttpError(
+          409,
+          "O alvo não possui estado de sessão",
+        );
+      }
+
+      const actorCharacterReference = db
+        .collection("users")
+        .doc(user.uid)
+        .collection("characters")
+        .doc(actor.characterId!);
+      const targetCharacterReference = db
+        .collection("users")
+        .doc(input.targetId)
+        .collection("characters")
+        .doc(participant.characterId);
+      const [actorCharacterSnapshot, targetCharacterSnapshot] =
+        await Promise.all([
+          transaction.get(actorCharacterReference),
+          transaction.get(targetCharacterReference),
+        ]);
+      if (!actorCharacterSnapshot.exists || !targetCharacterSnapshot.exists) {
+        throw new EncounterNullifySimultaneousHttpError(
+          404,
+          "Uma das fichas vinculadas a Nulificar Simultâneo não foi encontrada",
+        );
+      }
+
+      const actorCharacter = mapCharacterSnapshot(
+        actorCharacterSnapshot.id,
+        actorCharacterSnapshot.data()!,
+      );
+      const targetCharacter = mapCharacterSnapshot(
+        targetCharacterSnapshot.id,
+        targetCharacterSnapshot.data()!,
+      );
+      if (
+        actorCharacter.id !== actor.characterId ||
+        actorCharacter.userId !== user.uid ||
+        targetCharacter.id !== participant.characterId ||
+        targetCharacter.userId !== input.targetId
+      ) {
+        throw new EncounterNullifySimultaneousHttpError(
+          409,
+          "Uma das fichas vinculadas a Nulificar Simultâneo é inválida",
+        );
+      }
+
+      const checkRolls = Array.from(
+        { length: checkRollCount(targetCharacter) },
+        randomD20,
+      );
+      let result;
+      try {
+        result = executeCharacterNullifySimultaneous(
+          current.state,
+          current.session,
+          {
+            actorId: user.uid,
+            targetId: input.targetId,
+            powerId: input.powerId,
+            effectId: input.effectId,
+            actorCharacter,
+            targetCharacter,
+          },
+          fixedRoller(checkRolls),
+        );
+      } catch (cause) {
+        throw new EncounterNullifySimultaneousHttpError(
+          400,
+          cause instanceof Error
+            ? cause.message
+            : "Ataque de Nulificar Simultâneo inválido",
+        );
+      }
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      transaction.update(encounterReference, {
+        state: updated.state,
+        session: updated.session,
+        version: updated.version,
+        updatedAt: updated.updatedAt,
+      });
+      return { encounter: updated, summary: result.summary };
+    });
+
+    return NextResponse.json({
+      encounter: serializeEncounter(execution.encounter),
+      summary: execution.summary,
+    });
+  } catch (cause) {
+    if (cause instanceof EncounterNullifySimultaneousHttpError) {
+      return NextResponse.json(
+        { message: cause.message },
+        { status: cause.status },
+      );
+    }
+    console.error(
+      "[EncounterAPI] Simultaneous Nullify execution failed",
+      cause,
+    );
+    return NextResponse.json(
+      { message: "Não foi possível executar Nulificar Simultâneo" },
+      { status: 500 },
+    );
+  }
+}
