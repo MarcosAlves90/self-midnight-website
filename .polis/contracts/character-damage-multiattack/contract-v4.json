@@ -174,8 +174,8 @@
   },
   "baseline_lock": {
     "git_object_format": "sha1",
-    "base_commit": "91a1091357b8073fd6d204092c0b55dd7b69c9ff",
-    "base_tree": "0de08a96c7b893e889dc710ad99372002986b538",
+    "base_commit": "2d5adfb2133c1a75f0a6ae795353d22c6ffcf20a",
+    "base_tree": "18860b06b1a7dbdf68682f63998fabf1cef4ffd2",
     "policy_sha256": "7b37f9523aa5dc76d28d0d9d372d44336a89f63180910dcebded1f9f9fc36236",
     "specification_sha256": "f34090c576ab544a796899e99bf8d60959cde904bdbbeb5eb5f981c42b307839"
   },
@@ -185,6 +185,7 @@
       "test",
       "--",
       "src/modules/encounter-session-state/application/execute-character-damage-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
       "src/modules/encounter-session-state/application/character-damage-multiattack-integration.node.test.ts",
       "src/app/api/encounters/[encounterId]/damage/route.test.ts",
       "src/components/pages/encounter/encounter-damage-action.test.tsx"
