@@ -80,6 +80,17 @@ export type {
   ExecuteCharacterCureDiseasePoisonAreaResult,
 } from "./application/execute-character-cure-disease-poison-area";
 export {
+  executeCharacterCureArea,
+  listCharacterCureAreaOptions,
+} from "./application/execute-character-cure-area";
+export type {
+  EncounterCureAreaOption,
+  EncounterCureAreaOptions,
+  EncounterCureAreaSummary,
+  ExecuteCharacterCureAreaRequest,
+  ExecuteCharacterCureAreaResult,
+} from "./application/execute-character-cure-area";
+export {
   executeCharacterCureStabilize,
   listCharacterCureStabilizeOptions,
 } from "./application/execute-character-cure-stabilize";

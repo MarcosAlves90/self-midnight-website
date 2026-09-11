@@ -9,6 +9,7 @@ import {
   type EncounterCureAtPerceptionOption,
   type EncounterCureDiseasePoisonOption,
   type EncounterCureDiseasePoisonAreaOption,
+  type EncounterCureAreaOption,
   type EncounterCureOption,
   type EncounterCureRestorativeOption,
   type EncounterCureStabilizeOption,
@@ -131,6 +132,7 @@ export interface EncounterCureOptions {
   energizingCures: readonly EncounterCureEnergizingOption[];
   diseasePoisonCures: readonly EncounterCureDiseasePoisonOption[];
   diseasePoisonAreaCures: readonly EncounterCureDiseasePoisonAreaOption[];
+  areaCures: readonly EncounterCureAreaOption[];
   distanceCures: readonly EncounterCureAtDistanceOption[];
   perceptionCures: readonly EncounterCureAtPerceptionOption[];
   stabilizations: readonly EncounterCureStabilizeOption[];
@@ -141,6 +143,7 @@ export interface EncounterCureOptions {
   energizingTargets: readonly EncounterCureTargetOption[];
   diseasePoisonTargets: readonly EncounterCureTargetOption[];
   diseasePoisonAreaTargets: readonly EncounterCureTargetOption[];
+  areaTargets: readonly EncounterCureTargetOption[];
   distanceTargets: readonly EncounterCureTargetOption[];
   perceptionTargets: readonly EncounterCureTargetOption[];
   stabilizationTargets: readonly EncounterCureTargetOption[];
@@ -169,9 +172,17 @@ export interface ExecuteEncounterCureDiseasePoisonAreaInput {
   mode: "disease-poison-area";
 }
 
+export interface ExecuteEncounterCureAreaInput {
+  powerId: string;
+  effectId: string;
+  targetIds: readonly string[];
+  mode: "area";
+}
+
 export type ExecuteEncounterCureInput =
   | ExecuteEncounterCureSingleInput
-  | ExecuteEncounterCureDiseasePoisonAreaInput;
+  | ExecuteEncounterCureDiseasePoisonAreaInput
+  | ExecuteEncounterCureAreaInput;
 
 export interface EncounterCureExecution {
   encounter: EncounterDocument;

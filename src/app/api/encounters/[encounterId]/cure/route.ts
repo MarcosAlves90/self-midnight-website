@@ -11,6 +11,7 @@ import {
   executeCharacterCureAtPerception,
   executeCharacterCureDiseasePoison,
   executeCharacterCureDiseasePoisonArea,
+  executeCharacterCureArea,
   executeCharacterCureRestorative,
   executeCharacterCureRestorativePersistent,
   executeCharacterCureStabilize,
@@ -21,6 +22,7 @@ import {
   listCharacterCureAtPerceptionOptions,
   listCharacterCureDiseasePoisonOptions,
   listCharacterCureDiseasePoisonAreaOptions,
+  listCharacterCureAreaOptions,
   listCharacterCureRestorativeOptions,
   listCharacterCureRestorativePersistentOptions,
   listCharacterCureStabilizeOptions,
@@ -123,7 +125,8 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     input.mode !== "empathetic" &&
     input.mode !== "energizing" &&
     input.mode !== "disease-poison" &&
-    input.mode !== "disease-poison-area"
+    input.mode !== "disease-poison-area" &&
+    input.mode !== "area"
   ) {
     throw new Error("O modo da ação de Cura é inválido");
   }
@@ -132,10 +135,11 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     input.effectId,
     "O efeito de Cura é obrigatório",
   );
-  if (input.mode === "disease-poison-area") {
+  if (input.mode === "area" || input.mode === "disease-poison-area") {
     if (
       !Object.prototype.hasOwnProperty.call(input, "targetIds") ||
-      Object.prototype.hasOwnProperty.call(input, "targetId")
+      Object.prototype.hasOwnProperty.call(input, "targetId") ||
+      Object.prototype.hasOwnProperty.call(input, "traitId")
     ) {
       throw new Error(
         "A Cura em Área exige apenas o conjunto explícito de alvos",
@@ -382,6 +386,13 @@ export async function GET(
           current.session.participants[participantId]?.kind === "character",
       ),
     );
+    const area = listCharacterCureAreaOptions(
+      actorCharacter,
+      getTargetParticipants(current).filter(
+        ({ participantId }) =>
+          current.session.participants[participantId]?.kind === "character",
+      ),
+    );
     const distance = listCharacterCureAtDistanceOptions(
       actorCharacter,
       getTargetParticipants(current).filter(
@@ -417,6 +428,7 @@ export async function GET(
       energizingCures: energizing.energizingCures,
       diseasePoisonCures: diseasePoison.diseasePoisonCures,
       diseasePoisonAreaCures: diseasePoisonArea.diseasePoisonAreaCures,
+      areaCures: area.areaCures,
       distanceCures: distance.distanceCures,
       perceptionCures: perception.perceptionCures,
       targets: derived.targets,
@@ -424,6 +436,7 @@ export async function GET(
       energizingTargets: energizing.targets,
       diseasePoisonTargets: diseasePoison.targets,
       diseasePoisonAreaTargets: diseasePoisonArea.targets,
+      areaTargets: area.targets,
       stabilizations: stabilization.stabilizations,
       stabilizationTargets: stabilization.targets,
       restorations: restorative.restorations,
@@ -486,9 +499,11 @@ export async function POST(
                 ? Array.from({ length: 1 }, randomD20)
                 : input.mode === "disease-poison"
                   ? []
-                  : input.mode === "disease-poison-area"
-                    ? []
-                    : [];
+                  : input.mode === "area"
+                    ? Array.from({ length: 1 }, randomD20)
+                    : input.mode === "disease-poison-area"
+                      ? []
+                      : [];
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -500,6 +515,142 @@ export async function POST(
         encounterSnapshot.data() ?? {},
       );
       assertActionContext(current, user.uid);
+
+      if (input.mode === "area") {
+        const targetParticipants = input.targetIds.map((targetId) => {
+          const participant = current.state.participants[targetId];
+          const sessionParticipant = current.session.participants[targetId];
+          if (
+            !current.participantUserIds.includes(targetId) ||
+            !participant?.characterId
+          ) {
+            throw new EncounterCureHttpError(
+              400,
+              "Alvo de Cura em Área inválido",
+            );
+          }
+          if (!sessionParticipant) {
+            throw new EncounterCureHttpError(
+              409,
+              "Um dos alvos não possui estado de sessão",
+            );
+          }
+          if (sessionParticipant.kind !== "character") {
+            throw new EncounterCureHttpError(
+              400,
+              "A Cura em Área exige alvos personagens",
+            );
+          }
+          return [targetId, participant] as const;
+        });
+        const participantIds = [...new Set([user.uid, ...input.targetIds])];
+        const references = new Map(
+          participantIds.map((participantId) => {
+            const participant = current.state.participants[participantId];
+            if (!participant?.characterId) {
+              throw new EncounterCureHttpError(
+                400,
+                "Uma ficha de Cura em Área é inválida",
+              );
+            }
+            return [
+              participantId,
+              db
+                .collection("users")
+                .doc(participantId)
+                .collection("characters")
+                .doc(participant.characterId),
+            ] as const;
+          }),
+        );
+        const snapshots = await Promise.all(
+          [...references.entries()].map(async ([participantId, reference]) => ({
+            participantId,
+            snapshot: await transaction.get(reference),
+          })),
+        );
+        if (snapshots.some(({ snapshot }) => !snapshot.exists)) {
+          throw new EncounterCureHttpError(
+            404,
+            "Uma das fichas vinculadas à Cura em Área não foi encontrada",
+          );
+        }
+        const characters = new Map(
+          snapshots.map(({ participantId, snapshot }) => {
+            const character = mapCharacterSnapshot(
+              snapshot.id,
+              snapshot.data()!,
+            );
+            const participant = current.state.participants[participantId];
+            if (
+              !participant?.characterId ||
+              character.userId !== participantId ||
+              character.id !== participant.characterId
+            ) {
+              throw new EncounterCureHttpError(
+                409,
+                "Uma das fichas vinculadas à Cura em Área é inválida",
+              );
+            }
+            return [participantId, character] as const;
+          }),
+        );
+        const actorCharacter = characters.get(user.uid);
+        if (!actorCharacter) {
+          throw new EncounterCureHttpError(
+            409,
+            "A ficha do participante ativo não foi resolvida",
+          );
+        }
+        const targetCharacters: Record<string, CharacterDocument> = {};
+        for (const [targetId] of targetParticipants) {
+          const targetCharacter = characters.get(targetId);
+          if (!targetCharacter) {
+            throw new EncounterCureHttpError(
+              409,
+              "A ficha de um alvo de Cura em Área não foi resolvida",
+            );
+          }
+          targetCharacters[targetId] = targetCharacter;
+        }
+
+        let result;
+        try {
+          result = executeCharacterCureArea(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              targetIds: input.targetIds,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              actorCharacter,
+              targetCharacters,
+            },
+            fixedRoller(checkRolls),
+          );
+        } catch (cause) {
+          throw new EncounterCureHttpError(
+            400,
+            cause instanceof Error ? cause.message : "Ação de Cura inválida",
+          );
+        }
+
+        const updated: EncounterDocument = {
+          ...current,
+          state: result.encounter,
+          session: result.session,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        transaction.update(encounterReference, {
+          state: updated.state,
+          session: updated.session,
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+        });
+        return { encounter: updated, summary: result.summary };
+      }
 
       if (input.mode === "disease-poison-area") {
         const targetParticipants = input.targetIds.map((targetId) => {

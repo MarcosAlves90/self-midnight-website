@@ -12,6 +12,7 @@ import {
   executeCharacterCureAtPerception,
   executeCharacterCureDiseasePoison,
   executeCharacterCureDiseasePoisonArea,
+  executeCharacterCureArea,
   executeCharacterCureRestorative,
   executeCharacterCureRestorativePersistent,
   executeCharacterCureStabilize,
@@ -30,6 +31,7 @@ import {
   listCharacterCureAtPerceptionOptions,
   listCharacterCureDiseasePoisonOptions,
   listCharacterCureDiseasePoisonAreaOptions,
+  listCharacterCureAreaOptions,
   listCharacterCureRestorativeOptions,
   listCharacterCureRestorativePersistentOptions,
   listCharacterCureStabilizeOptions,
@@ -450,6 +452,13 @@ export class LocalEncounterRepository implements EncounterRepository {
           current.session?.participants[participantId]?.kind === "character",
       ),
     );
+    const area = listCharacterCureAreaOptions(
+      actorCharacter,
+      this.listCureTargets(current).filter(
+        ({ participantId }) =>
+          current.session?.participants[participantId]?.kind === "character",
+      ),
+    );
     const distance = listCharacterCureAtDistanceOptions(
       actorCharacter,
       this.listCombatTargets(current, actorId).filter(
@@ -480,6 +489,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       energizingCures: energizing.energizingCures,
       diseasePoisonCures: diseasePoison.diseasePoisonCures,
       diseasePoisonAreaCures: diseasePoisonArea.diseasePoisonAreaCures,
+      areaCures: area.areaCures,
       distanceCures: distance.distanceCures,
       perceptionCures: perception.perceptionCures,
       stabilizations: listCharacterCureStabilizeOptions(
@@ -493,6 +503,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       energizingTargets: energizing.targets,
       diseasePoisonTargets: diseasePoison.targets,
       diseasePoisonAreaTargets: diseasePoisonArea.targets,
+      areaTargets: area.targets,
       distanceTargets: distance.targets,
       perceptionTargets: perception.targets,
       stabilizationTargets: this.listCureStabilizeTargets(current),
@@ -506,6 +517,51 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
+
+    if (input.mode === "area") {
+      if (
+        !Array.isArray(input.targetIds) ||
+        input.targetIds.length === 0 ||
+        input.targetIds.some(
+          (targetId) => typeof targetId !== "string" || !targetId.trim(),
+        )
+      ) {
+        throw new Error("os alvos da Cura em Área são inválidos");
+      }
+      const targetIds = input.targetIds.map((targetId) => targetId.trim());
+      const [actorCharacter, targetEntries] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetIds.map(
+            async (targetId) =>
+              [
+                targetId,
+                await this.loadEncounterCharacter(current, targetId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterCureArea(current.state, session, {
+        actorId,
+        targetIds,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        actorCharacter,
+        targetCharacters: Object.fromEntries(targetEntries),
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
 
     if (input.mode === "disease-poison-area") {
       if (

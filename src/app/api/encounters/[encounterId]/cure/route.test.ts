@@ -76,6 +76,16 @@ describe("character Cure route", () => {
     expect(source).toContain("checkRolls");
   });
 
+  it("keeps ordinary Area Cure explicit, character-backed and single-roll", () => {
+    expect(source).toContain("executeCharacterCureArea");
+    expect(source).toContain('input.mode === "area"');
+    expect(source).toContain("listCharacterCureAreaOptions");
+    expect(source).toContain("areaCures");
+    expect(source).toContain("areaTargets");
+    expect(source).toContain("Array.from({ length: 1 }, randomD20)");
+    expect(source).toContain("targetCharacters");
+  });
+
   it("keeps Stabilize explicit and separate from the rolled Cure path", () => {
     expect(source).toContain("executeCharacterCureStabilize");
     expect(source).toContain('input.mode === "stabilize"');

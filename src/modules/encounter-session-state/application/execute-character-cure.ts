@@ -42,6 +42,8 @@ import type {
 } from "./execute-character-cure-disease-poison";
 import type { EncounterCureDiseasePoisonAreaSummary } from "./execute-character-cure-disease-poison-area";
 import type { EncounterCureDiseasePoisonAreaOption } from "./execute-character-cure-disease-poison-area";
+import type { EncounterCureAreaSummary } from "./execute-character-cure-area";
+import type { EncounterCureAreaOption } from "./execute-character-cure-area";
 
 const CURE_EFFECT_ID = "cura";
 const TREATMENT_SKILL_ID = "TRATAMENTO";
@@ -68,6 +70,7 @@ export interface EncounterCureOptions {
   energizingCures: readonly EncounterCureEnergizingOption[];
   diseasePoisonCures: readonly EncounterCureDiseasePoisonOption[];
   diseasePoisonAreaCures: readonly EncounterCureDiseasePoisonAreaOption[];
+  areaCures: readonly EncounterCureAreaOption[];
   distanceCures: readonly EncounterCureAtDistanceOption[];
   perceptionCures: readonly EncounterCureAtPerceptionOption[];
   stabilizations: readonly EncounterCureStabilizeOption[];
@@ -78,6 +81,7 @@ export interface EncounterCureOptions {
   energizingTargets: readonly EncounterCureTargetOption[];
   diseasePoisonTargets: readonly EncounterCureTargetOption[];
   diseasePoisonAreaTargets: readonly EncounterCureTargetOption[];
+  areaTargets: readonly EncounterCureTargetOption[];
   distanceTargets: readonly EncounterCureTargetOption[];
   perceptionTargets: readonly EncounterCureTargetOption[];
   stabilizationTargets: readonly EncounterCureTargetOption[];
@@ -119,6 +123,7 @@ export type EncounterCureSummary =
   | EncounterCureAtPerceptionSummary
   | EncounterCureDiseasePoisonSummary
   | EncounterCureDiseasePoisonAreaSummary
+  | EncounterCureAreaSummary
   | EncounterCureStabilizeSummary
   | EncounterCureRestorativeSummary;
 
@@ -230,6 +235,7 @@ export function listCharacterCureOptions(
     energizingCures: [],
     diseasePoisonCures: [],
     diseasePoisonAreaCures: [],
+    areaCures: [],
     distanceCures: [],
     perceptionCures: [],
     stabilizations: [],
@@ -243,6 +249,7 @@ export function listCharacterCureOptions(
     energizingTargets: [],
     diseasePoisonTargets: [],
     diseasePoisonAreaTargets: [],
+    areaTargets: [],
     distanceTargets: [],
     perceptionTargets: [],
     stabilizationTargets: [],

@@ -59,6 +59,11 @@ function outcomeLabel(summary: EncounterCureSummary): string {
   if ("mode" in summary && summary.mode === "disease-poison-area") {
     return `Proteção contra doença/veneno aplicada a ${summary.targetIds.length} alvo(s): bônus +${summary.bonus} para cada próximo salvamento.`;
   }
+  if ("mode" in summary && summary.mode === "area") {
+    return summary.outcome === "success"
+      ? `Cura em Área bem-sucedida: ${summary.healed} condição(ões) recuperada(s) em ${summary.targetIds.length} alvo(s).`
+      : "A checagem de Cura em Área falhou; nenhuma condição foi recuperada.";
+  }
   if ("outcome" in summary) {
     return summary.outcome === "success"
       ? `Cura bem-sucedida: ${summary.healed} condição(ões) recuperada(s).`
@@ -106,6 +111,10 @@ export function EncounterCureAction({
     selectedDiseasePoisonAreaTargetIds,
     setSelectedDiseasePoisonAreaTargetIds,
   ] = useState<string[]>([]);
+  const [selectedAreaCureKey, setSelectedAreaCureKey] = useState("");
+  const [selectedAreaTargetIds, setSelectedAreaTargetIds] = useState<string[]>(
+    [],
+  );
   const [selectedDistanceCureKey, setSelectedDistanceCureKey] = useState("");
   const [selectedDistanceTargetId, setSelectedDistanceTargetId] = useState("");
   const [selectedPerceptionCureKey, setSelectedPerceptionCureKey] =
@@ -272,6 +281,29 @@ export function EncounterCureAction({
         if (preserved.length > 0) return preserved;
         return next.diseasePoisonAreaTargets.length === 1
           ? [next.diseasePoisonAreaTargets[0].participantId]
+          : [];
+      });
+      setSelectedAreaCureKey((current) => {
+        if (
+          current &&
+          next.areaCures.some(
+            (cure) => `${cure.powerId}:${cure.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.areaCures.length === 1
+          ? `${next.areaCures[0].powerId}:${next.areaCures[0].effectId}`
+          : "";
+      });
+      setSelectedAreaTargetIds((current) => {
+        const available = new Set(
+          next.areaTargets.map((target) => target.participantId),
+        );
+        const preserved = current.filter((targetId) => available.has(targetId));
+        if (preserved.length > 0) return preserved;
+        return next.areaTargets.length === 1
+          ? [next.areaTargets[0].participantId]
           : [];
       });
       setSelectedDistanceCureKey((current) => {
@@ -505,6 +537,8 @@ export function EncounterCureAction({
       setSelectedDiseasePoisonTargetId("");
       setSelectedDiseasePoisonAreaCureKey("");
       setSelectedDiseasePoisonAreaTargetIds([]);
+      setSelectedAreaCureKey("");
+      setSelectedAreaTargetIds([]);
       setSelectedDistanceCureKey("");
       setSelectedDistanceTargetId("");
       setSelectedPerceptionCureKey("");
@@ -557,6 +591,13 @@ export function EncounterCureAction({
   const selectedDiseasePoisonAreaTargets =
     options?.diseasePoisonAreaTargets.filter((target) =>
       selectedDiseasePoisonAreaTargetIds.includes(target.participantId),
+    ) ?? [];
+  const selectedAreaCure = options?.areaCures.find(
+    (cure) => `${cure.powerId}:${cure.effectId}` === selectedAreaCureKey,
+  );
+  const selectedAreaTargets =
+    options?.areaTargets.filter((target) =>
+      selectedAreaTargetIds.includes(target.participantId),
     ) ?? [];
   const selectedDistanceCure = options?.distanceCures.find(
     (cure) => `${cure.powerId}:${cure.effectId}` === selectedDistanceCureKey,
@@ -634,6 +675,13 @@ export function EncounterCureAction({
     selectedDiseasePoisonAreaTargetIds.length > 0 &&
     selectedDiseasePoisonAreaTargets.length ===
       selectedDiseasePoisonAreaTargetIds.length &&
+    !isExecuting;
+  const canSubmitArea =
+    canCure &&
+    loadState === "ready" &&
+    selectedAreaCure !== undefined &&
+    selectedAreaTargetIds.length > 0 &&
+    selectedAreaTargets.length === selectedAreaTargetIds.length &&
     !isExecuting;
   const canSubmitDistance =
     canCure &&
@@ -787,6 +835,32 @@ export function EncounterCureAction({
         cause instanceof Error && cause.message
           ? cause.message
           : "Não foi possível executar Cura em Área contra doença e veneno.",
+      );
+    }
+  };
+
+  const executeArea = async () => {
+    if (
+      !canSubmitArea ||
+      !selectedAreaCure ||
+      selectedAreaTargetIds.length === 0
+    ) {
+      return;
+    }
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        mode: "area",
+        powerId: selectedAreaCure.powerId,
+        effectId: selectedAreaCure.effectId,
+        targetIds: selectedAreaTargetIds,
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar Cura em Área.",
       );
     }
   };
@@ -971,6 +1045,90 @@ export function EncounterCureAction({
         {canCure &&
           loadState === "ready" &&
           options &&
+          options.areaCures.length > 0 &&
+          options.areaTargets.length > 0 && (
+            <div className="space-y-4 border-t pt-4">
+              <div>
+                <h3 className="text-sm font-medium">Cura em Área</h3>
+                <p className="text-xs text-muted-foreground">
+                  Faz uma única checagem de Cura e aplica o grau de recuperação
+                  independentemente a cada personagem selecionado.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-area-power">Poder</Label>
+                  <select
+                    id="encounter-cure-area-power"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedAreaCureKey}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedAreaCureKey(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione uma Cura</option>
+                    {options.areaCures.map((cure) => (
+                      <option
+                        key={`${cure.powerId}:${cure.effectId}`}
+                        value={`${cure.powerId}:${cure.effectId}`}
+                      >
+                        {cure.label} · Cura {cure.rank} · Área
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-area-targets">Alvos</Label>
+                  <select
+                    id="encounter-cure-area-targets"
+                    className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    multiple
+                    value={selectedAreaTargetIds}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedAreaTargetIds(
+                        Array.from(
+                          event.target.selectedOptions,
+                          (option) => option.value,
+                        ),
+                      );
+                      setActionError(null);
+                    }}
+                  >
+                    {options.areaTargets.map((target) => (
+                      <option
+                        key={target.participantId}
+                        value={target.participantId}
+                      >
+                        {target.label}
+                        {target.participantId === currentUserId
+                          ? " (você)"
+                          : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!canSubmitArea}
+                onClick={executeArea}
+              >
+                {isExecuting ? "Aplicando Cura em Área…" : "Usar Cura em Área"}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Apenas Cura padrão, de perto e instantânea com Área como único
+                modificador; escolha um ou mais personagens vinculados.
+              </p>
+            </div>
+          )}
+
+        {canCure &&
+          loadState === "ready" &&
+          options &&
           options.diseasePoisonAreaCures.length > 0 &&
           options.diseasePoisonAreaTargets.length > 0 && (
             <div className="space-y-4 border-t pt-4">
@@ -1070,6 +1228,7 @@ export function EncounterCureAction({
           options.energizingCures.length === 0 &&
           options.diseasePoisonCures.length === 0 &&
           options.diseasePoisonAreaCures.length === 0 &&
+          options.areaCures.length === 0 &&
           options.distanceCures.length === 0 &&
           options.perceptionCures.length === 0 &&
           options.stabilizations.length === 0 &&
@@ -1722,12 +1881,14 @@ export function EncounterCureAction({
           (options.cures.length > 0 ||
             options.empatheticCures.length > 0 ||
             options.energizingCures.length > 0 ||
+            options.areaCures.length > 0 ||
             options.distanceCures.length > 0 ||
             options.perceptionCures.length > 0 ||
             options.stabilizations.length > 0) &&
           options.targets.length === 0 &&
           options.empatheticTargets.length === 0 &&
           options.energizingTargets.length === 0 &&
+          options.areaTargets.length === 0 &&
           options.distanceTargets.length === 0 &&
           options.perceptionTargets.length === 0 && (
             <p className="text-sm text-muted-foreground">
@@ -1924,6 +2085,11 @@ export function EncounterCureAction({
                 {lastSummary.targetIds.length} alvos; as proteções são
                 consumidas após seus próximos salvamentos de doença/veneno.
               </p>
+            ) : "mode" in lastSummary && lastSummary.mode === "area" ? (
+              <p className="text-muted-foreground">
+                Total {lastSummary.checkTotal} contra CD{" "}
+                {lastSummary.difficultyClass} · grau {lastSummary.degree}.
+              </p>
             ) : "outcome" in lastSummary ? (
               <p className="text-muted-foreground">
                 Total {lastSummary.checkTotal} contra CD{" "}
@@ -1948,7 +2114,8 @@ export function EncounterCureAction({
               </p>
             )}
             {"mode" in lastSummary &&
-            lastSummary.mode === "disease-poison-area" ? (
+            (lastSummary.mode === "disease-poison-area" ||
+              lastSummary.mode === "area") ? (
               <p className="text-muted-foreground">
                 Alvos afetados:{" "}
                 {lastSummary.targetIds
