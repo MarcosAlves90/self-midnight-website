@@ -121,15 +121,6 @@ function getOccurrenceIdentity(id: string, initialTurnKey: string): string {
   return id + "@" + initialTurnKey;
 }
 
-function getScheduleOccurrenceIdentity(
-  schedule: SecondaryEffectSchedule,
-): string {
-  return (
-    schedule.occurrenceId ??
-    getOccurrenceIdentity(schedule.id, schedule.initialTurnKey)
-  );
-}
-
 export function createSecondaryEffectSchedule(
   kind: "damage",
   request: SecondaryDamageResistanceRequest,
@@ -232,16 +223,13 @@ export function validateSecondaryEffectScheduleState(
   if (!Array.isArray(state.pending)) {
     throw new Error("secondary effect schedule pending must be a list");
   }
-  const occurrenceIds = new Set<string>();
+  const scheduleIds = new Set<string>();
   for (const schedule of state.pending) {
     validateSecondaryEffectSchedule(schedule);
-    const occurrenceId = getScheduleOccurrenceIdentity(schedule);
-    if (occurrenceIds.has(occurrenceId)) {
-      throw new Error(
-        "secondary effect schedule occurrence ids must be unique",
-      );
+    if (scheduleIds.has(schedule.id)) {
+      throw new Error("secondary effect schedule ids must be unique");
     }
-    occurrenceIds.add(occurrenceId);
+    scheduleIds.add(schedule.id);
   }
 }
 
@@ -259,9 +247,8 @@ export function enqueueSecondaryEffectSchedules(
 
   const pending = [...state.pending];
   for (const schedule of schedules) {
-    const occurrenceId = getScheduleOccurrenceIdentity(schedule);
     const existingIndex = pending.findIndex(
-      (candidate) => getScheduleOccurrenceIdentity(candidate) === occurrenceId,
+      (candidate) => candidate.id === schedule.id,
     );
     if (existingIndex === -1) {
       pending.push(schedule);

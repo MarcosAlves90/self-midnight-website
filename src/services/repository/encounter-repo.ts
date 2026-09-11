@@ -30,6 +30,8 @@ import {
   type EncounterDamageMultiattackSummary,
   type EncounterDamageSplitOption,
   type EncounterDamageSplitSummary,
+  type EncounterDamageSecondaryOption,
+  type EncounterDamageSecondarySummary,
   type EncounterNullifyAttackOption,
   type EncounterNullifySummary,
   type EncounterNullifyTargetOption,
@@ -139,6 +141,7 @@ export interface EncounterDamageAttackOptions {
   attacks: readonly EncounterDamageAttackOption[];
   multiattacks: readonly EncounterDamageMultiattackOption[];
   splits: readonly EncounterDamageSplitOption[];
+  secondaries: readonly EncounterDamageSecondaryOption[];
   targets: readonly EncounterDamageTargetOption[];
 }
 
@@ -260,10 +263,18 @@ export interface ExecuteEncounterDamageSplitInput {
   mode: "split";
 }
 
+export interface ExecuteEncounterDamageSecondaryInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+  mode: "secondary";
+}
+
 export type ExecuteEncounterDamageInput =
   | ExecuteEncounterDamageAttackInput
   | ExecuteEncounterDamageMultiattackInput
-  | ExecuteEncounterDamageSplitInput;
+  | ExecuteEncounterDamageSplitInput
+  | ExecuteEncounterDamageSecondaryInput;
 
 export interface EncounterDamageAttackExecution {
   encounter: EncounterDocument;
@@ -280,12 +291,18 @@ export interface EncounterDamageSplitExecution {
   summary: EncounterDamageSplitSummary;
 }
 
+export interface EncounterDamageSecondaryExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageSecondarySummary;
+}
+
 export interface EncounterDamageExecution {
   encounter: EncounterDocument;
   summary:
     | EncounterDamageAttackSummary
     | EncounterDamageMultiattackSummary
-    | EncounterDamageSplitSummary;
+    | EncounterDamageSplitSummary
+    | EncounterDamageSecondarySummary;
 }
 
 export interface EncounterNullifyAttackOptions {

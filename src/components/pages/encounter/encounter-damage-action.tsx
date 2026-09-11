@@ -57,6 +57,12 @@ function isSplitSummary(
   return "mode" in summary && summary.mode === "split";
 }
 
+function isSecondarySummary(
+  summary: EncounterDamageSummary,
+): summary is Extract<EncounterDamageSummary, { mode: "secondary" }> {
+  return "mode" in summary && summary.mode === "secondary";
+}
+
 function splitRanksFor(rank: number, targetCount: number): number[] {
   if (targetCount < 1) return [];
   const base = Math.floor(rank / targetCount);
@@ -92,6 +98,7 @@ export function EncounterDamageAction({
   const [selectedSplitTargetRanks, setSelectedSplitTargetRanks] = useState<
     number[]
   >([]);
+  const [selectedSecondaryKey, setSelectedSecondaryKey] = useState("");
   const [lastSummary, setLastSummary] = useState<EncounterDamageSummary | null>(
     null,
   );
@@ -174,6 +181,19 @@ export function EncounterDamageAction({
         return next.targets.slice(0, 2).map((target) => target.participantId);
       });
       setSelectedSplitTargetRanks([]);
+      setSelectedSecondaryKey((current) => {
+        if (
+          current &&
+          next.secondaries.some(
+            (attack) => `${attack.powerId}:${attack.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.secondaries.length === 1
+          ? `${next.secondaries[0].powerId}:${next.secondaries[0].effectId}`
+          : "";
+      });
       setLoadState("ready");
     } catch (cause) {
       setOptions(null);
@@ -193,6 +213,7 @@ export function EncounterDamageAction({
       setSelectedSplitKey("");
       setSelectedSplitTargetIds([]);
       setSelectedSplitTargetRanks([]);
+      setSelectedSecondaryKey("");
       return;
     }
     void load();
@@ -210,6 +231,9 @@ export function EncounterDamageAction({
   );
   const selectedSplit = options?.splits.find(
     (attack) => `${attack.powerId}:${attack.effectId}` === selectedSplitKey,
+  );
+  const selectedSecondary = options?.secondaries.find(
+    (attack) => `${attack.powerId}:${attack.effectId}` === selectedSecondaryKey,
   );
   const orderedSplitTargetIds = selectedSplitTargetIds.filter((targetId) =>
     options?.targets.some((target) => target.participantId === targetId),
@@ -252,6 +276,12 @@ export function EncounterDamageAction({
     loadState === "ready" &&
     selectedSplit !== undefined &&
     selectedSplitRanksValid &&
+    !isExecuting;
+  const canSubmitSecondary =
+    canAttack &&
+    loadState === "ready" &&
+    selectedSecondary !== undefined &&
+    selectedTargetId !== "" &&
     !isExecuting;
 
   const execute = async () => {
@@ -310,6 +340,26 @@ export function EncounterDamageAction({
         cause instanceof Error && cause.message
           ? cause.message
           : "Não foi possível executar o Dano Dividido.",
+      );
+    }
+  };
+
+  const executeSecondary = async () => {
+    if (!canSubmitSecondary || !selectedSecondary) return;
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        powerId: selectedSecondary.powerId,
+        effectId: selectedSecondary.effectId,
+        targetId: selectedTargetId,
+        mode: "secondary",
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar o Dano com Efeito Secundário.",
       );
     }
   };
@@ -393,7 +443,8 @@ export function EncounterDamageAction({
           loadState === "ready" &&
           options?.attacks.length === 0 &&
           options.multiattacks.length === 0 &&
-          options.splits.length === 0 && (
+          options.splits.length === 0 &&
+          options.secondaries.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum ataque de Dano compatível
             </p>
@@ -404,11 +455,89 @@ export function EncounterDamageAction({
           options &&
           (options.attacks.length > 0 ||
             options.multiattacks.length > 0 ||
-            options.splits.length > 0) &&
+            options.splits.length > 0 ||
+            options.secondaries.length > 0) &&
           options.targets.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum alvo com ficha disponível.
             </p>
+          )}
+
+        {canAttack &&
+          loadState === "ready" &&
+          options &&
+          options.secondaries.length > 0 &&
+          options.targets.length > 0 && (
+            <div className="space-y-4 rounded-lg border border-primary/20 p-4">
+              <div className="space-y-1">
+                <h3 className="font-medium">Dano com Efeito Secundário</h3>
+                <p className="text-xs text-muted-foreground">
+                  O Dano ocorre agora e, se o ataque acertar, repete-se no fim
+                  do seu próximo turno. Efeitos Secundários do mesmo poder não
+                  se acumulam: um novo acerto substitui o efeito pendente.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-damage-secondary">Ataque</Label>
+                  <select
+                    id="encounter-damage-secondary"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedSecondaryKey}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedSecondaryKey(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione um Efeito Secundário</option>
+                    {options.secondaries.map((attack) => (
+                      <option
+                        key={`${attack.powerId}:${attack.effectId}`}
+                        value={`${attack.powerId}:${attack.effectId}`}
+                      >
+                        {attack.label} · Dano {attack.rank} ·{" "}
+                        {attackRangeLabel(attack.range)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-damage-secondary-target">
+                    Alvo
+                  </Label>
+                  <select
+                    id="encounter-damage-secondary-target"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedTargetId}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedTargetId(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione um alvo</option>
+                    {options.targets.map((target) => (
+                      <option
+                        key={target.participantId}
+                        value={target.participantId}
+                      >
+                        {target.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <Button
+                type="button"
+                disabled={!canSubmitSecondary}
+                onClick={executeSecondary}
+              >
+                {isExecuting
+                  ? "Resolvendo Efeito Secundário…"
+                  : "Usar Efeito Secundário"}
+              </Button>
+            </div>
           )}
 
         {canAttack &&
@@ -740,7 +869,8 @@ export function EncounterDamageAction({
 
         {lastSummary &&
           !isMultiattackSummary(lastSummary) &&
-          !isSplitSummary(lastSummary) && (
+          !isSplitSummary(lastSummary) &&
+          !isSecondarySummary(lastSummary) && (
             <div
               role="status"
               className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
@@ -766,6 +896,39 @@ export function EncounterDamageAction({
               </p>
             </div>
           )}
+        {lastSummary && isSecondarySummary(lastSummary) && (
+          <div
+            role="status"
+            className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
+          >
+            <p className="font-medium">Dano com Efeito Secundário resolvido</p>
+            <p className="text-muted-foreground">
+              {lastSummary.outcome === "hit"
+                ? `Ataque ${lastSummary.attackTotal} contra defesa ${lastSummary.defenseClass}; o Dano inicial acertou.`
+                : `Ataque ${lastSummary.attackTotal} contra defesa ${lastSummary.defenseClass}; o Dano inicial errou.`}
+              {lastSummary.criticalHit ? " Crítico." : ""}
+            </p>
+            {lastSummary.resistance && (
+              <p className="text-muted-foreground">
+                Resistência inicial {lastSummary.resistance.total} contra CD{" "}
+                {lastSummary.resistance.difficultyClass}.
+              </p>
+            )}
+            {lastSummary.secondaryEffect && (
+              <p className="text-muted-foreground">
+                Segunda ocorrência agendada para o fim do turno{" "}
+                {lastSummary.secondaryEffect.dueTurnKey}.
+              </p>
+            )}
+            <p className="text-muted-foreground">
+              Penalidade em Resistência a Dano do alvo:{" "}
+              {lastSummary.target.damageResistancePenalty}.{" "}
+              {lastSummary.target.conditions.length > 0
+                ? `Condições: ${lastSummary.target.conditions.join(", ")}.`
+                : "Sem condições."}
+            </p>
+          </div>
+        )}
         {lastSummary && isMultiattackSummary(lastSummary) && (
           <div
             role="status"

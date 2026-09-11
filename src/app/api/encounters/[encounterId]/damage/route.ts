@@ -5,9 +5,11 @@ import type { EncounterState } from "@/modules/encounter-state";
 import {
   executeCharacterDamageAttack,
   executeCharacterDamageMultiattack,
+  executeCharacterDamageSecondary,
   executeCharacterDamageSplit,
   listCharacterDamageAttackOptions,
   listCharacterDamageMultiattackOptions,
+  listCharacterDamageSecondaryOptions,
   listCharacterDamageSplitOptions,
 } from "@/modules/encounter-session-state";
 import type { SessionState } from "@/modules/session-state";
@@ -16,6 +18,7 @@ import type {
   EncounterDocument,
   ExecuteEncounterDamageInput,
   ExecuteEncounterDamageMultiattackInput,
+  ExecuteEncounterDamageSecondaryInput,
   ExecuteEncounterDamageSplitInput,
 } from "@/services/repository/encounter-repo";
 
@@ -96,6 +99,28 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     input.effectId,
     "O efeito do ataque é obrigatório",
   );
+  if (input.mode === "secondary") {
+    const allowedFields = new Set(["powerId", "effectId", "targetId", "mode"]);
+    if (Object.keys(input).some((field) => !allowedFields.has(field))) {
+      throw new Error(
+        "O Dano com Efeito Secundário contém campos não permitidos",
+      );
+    }
+    if (Object.keys(input).length !== allowedFields.size) {
+      throw new Error(
+        "O Dano com Efeito Secundário exige poder, efeito, alvo e modo",
+      );
+    }
+    return {
+      powerId,
+      effectId,
+      targetId: requiredText(
+        input.targetId,
+        "O alvo do Dano com Efeito Secundário é obrigatório",
+      ),
+      mode: "secondary",
+    } satisfies ExecuteEncounterDamageSecondaryInput;
+  }
   if (input.mode === "split") {
     const allowedFields = new Set([
       "powerId",
@@ -179,6 +204,12 @@ function isMultiattackInput(
   input: ExecuteEncounterDamageInput,
 ): input is ExecuteEncounterDamageMultiattackInput {
   return "mode" in input && input.mode === "multiattack";
+}
+
+function isSecondaryInput(
+  input: ExecuteEncounterDamageInput,
+): input is ExecuteEncounterDamageSecondaryInput {
+  return "mode" in input && input.mode === "secondary";
 }
 
 function isSplitInput(
@@ -312,6 +343,7 @@ export async function GET(
       actorId: user.uid,
       attacks: listCharacterDamageAttackOptions(character),
       multiattacks: listCharacterDamageMultiattackOptions(character),
+      secondaries: listCharacterDamageSecondaryOptions(character),
       splits: listCharacterDamageSplitOptions(character),
       targets: getTargetOptions(current, user.uid),
     };
@@ -465,7 +497,21 @@ export async function POST(
 
       let result;
       try {
-        if (isSplitInput(input)) {
+        if (isSecondaryInput(input)) {
+          result = executeCharacterDamageSecondary(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              targetId: input.targetId,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              actorCharacter,
+              targetCharacter: targetCharacters[0],
+            },
+            fixedRoller(checkRolls),
+          );
+        } else if (isSplitInput(input)) {
           result = executeCharacterDamageSplit(
             current.state,
             current.session,

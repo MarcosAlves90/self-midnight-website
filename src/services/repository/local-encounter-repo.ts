@@ -24,6 +24,7 @@ import {
   executeCharacterAfflictionSplit,
   executeCharacterDamageAttack,
   executeCharacterDamageMultiattack,
+  executeCharacterDamageSecondary,
   executeCharacterDamageSplit,
   executeCharacterNullify,
   executeCharacterTeamAfflictionAttack,
@@ -51,6 +52,7 @@ import {
   listCharacterCureStabilizeOptions,
   listCharacterDamageAttackOptions,
   listCharacterDamageMultiattackOptions,
+  listCharacterDamageSecondaryOptions,
   listCharacterDamageSplitOptions,
   listCharacterNullifyOptions,
   listCharacterTeamAfflictionOptions,
@@ -400,6 +402,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       attacks: listCharacterDamageAttackOptions(actorCharacter),
       multiattacks: listCharacterDamageMultiattackOptions(actorCharacter),
       splits: listCharacterDamageSplitOptions(actorCharacter),
+      secondaries: listCharacterDamageSecondaryOptions(actorCharacter),
       targets: this.listCombatTargets(current, actorId),
     };
   }
@@ -411,6 +414,37 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
+
+    if ("mode" in input && input.mode === "secondary") {
+      const targetId = input.targetId.trim();
+      if (!targetId || targetId === actorId) {
+        throw new Error("o alvo do Dano com Efeito Secundário é inválido");
+      }
+      const [actorCharacter, targetCharacter] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, targetId),
+      ]);
+      const result = executeCharacterDamageSecondary(current.state, session, {
+        actorId,
+        targetId,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        actorCharacter,
+        targetCharacter,
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
 
     if ("mode" in input && input.mode === "split") {
       const targetIds = input.targetIds.map((targetId) => targetId.trim());

@@ -226,4 +226,25 @@ describe("character Secondary Damage encounter integration", () => {
     expect(due.encounter.actionsByParticipant.actor.standard).toBe(1);
     expect(secondaryRoll).toHaveBeenCalledTimes(1);
   });
+
+  it("does not schedule a second occurrence after an initial miss", () => {
+    const result = executeCharacterDamageSecondary(
+      startedEncounter(),
+      session(),
+      {
+        actorId: "actor",
+        targetId: "target",
+        powerId: "power-secondary-damage-1",
+        effectId: "dano",
+        actorCharacter: character("actor", [secondaryDamagePower()]),
+        targetCharacter: character("target"),
+      },
+      vi.fn().mockReturnValue(1),
+    );
+
+    expect(result.summary.outcome).toBe("miss");
+    expect(result.summary.secondaryEffect).toBeUndefined();
+    expect(result.encounter.secondaryEffectSchedule).toBeUndefined();
+    expect(result.session.participants.target?.temporaryModifiers).toEqual([]);
+  });
 });
