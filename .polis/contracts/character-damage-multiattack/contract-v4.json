@@ -4,6 +4,8 @@
   "scope": {
     "allowed_paths": [
       ".polis/contracts/character-damage-multiattack/",
+      "src/modules/encounter-session-state/application/execute-character-damage-attack.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
       "src/modules/encounter-session-state/application/execute-character-damage-multiattack.ts",
       "src/modules/encounter-session-state/application/execute-character-damage-multiattack.test.ts",
       "src/modules/encounter-session-state/application/character-damage-multiattack-integration.node.test.ts",
@@ -22,6 +24,7 @@
   "test_scope": {
     "allowed_paths": [
       ".polis/contracts/character-damage-multiattack/",
+      "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
       "src/modules/encounter-session-state/application/execute-character-damage-multiattack.test.ts",
       "src/modules/encounter-session-state/application/character-damage-multiattack-integration.node.test.ts",
       "src/app/api/encounters/[encounterId]/damage/route.test.ts",
@@ -35,6 +38,10 @@
       {
         "id": "REQ-CHARACTER-DAMAGE-MULTIATTACK-OPTIONS",
         "statement": "The encounter boundary lists only the active participant's Standard/Close-or-Ranged/Instant Damage powers with exactly one Multiattack application and explicit character-backed targets available for a multiple-target selection."
+      },
+      {
+        "id": "REQ-CHARACTER-DAMAGE-MULTIATTACK-ISOLATION",
+        "statement": "The ordinary single-target Damage bridge rejects Multiattack powers so the canonical single-target +2/+5 resistance DC rule cannot be bypassed through the ordinary boundary."
       },
       {
         "id": "REQ-CHARACTER-DAMAGE-MULTIATTACK-RESOLUTION",
@@ -63,6 +70,7 @@
         "statement": "The live encounter flow exposes an eligible Multiattack Damage power, allows at least two distinct character targets, performs one independent attack per target with the canonical target-count penalty, resolves resistance for hits, consumes one Standard action, and reports every target outcome.",
         "requirements": [
           "REQ-CHARACTER-DAMAGE-MULTIATTACK-OPTIONS",
+          "REQ-CHARACTER-DAMAGE-MULTIATTACK-ISOLATION",
           "REQ-CHARACTER-DAMAGE-MULTIATTACK-RESOLUTION",
           "REQ-CHARACTER-DAMAGE-MULTIATTACK-CHECKS",
           "REQ-CHARACTER-DAMAGE-MULTIATTACK-OUTCOME"
@@ -74,6 +82,7 @@
         "statement": "Unknown, unlinked, self-targeted, duplicated, fewer-than-two, non-Damage, non-standard, non-instant, unsupported-range, missing-mode, non-Multiattack, Area, Homing, Secondary Effect, Split, Covering Attack, object, malformed, or client-forged selections are rejected before rolling, action consumption, persistence, or mutation.",
         "requirements": [
           "REQ-CHARACTER-DAMAGE-MULTIATTACK-BOUNDARY",
+          "REQ-CHARACTER-DAMAGE-MULTIATTACK-ISOLATION",
           "REQ-CHARACTER-DAMAGE-MULTIATTACK-OUTCOME"
         ],
         "proof": "regression"
@@ -165,10 +174,10 @@
   },
   "baseline_lock": {
     "git_object_format": "sha1",
-    "base_commit": "31b1535e58df808298428c187f4cb2f16ca3d22c",
-    "base_tree": "6c1ee5dfcdd4cf214ff344aab24b5247c1db7c06",
+    "base_commit": "91a1091357b8073fd6d204092c0b55dd7b69c9ff",
+    "base_tree": "0de08a96c7b893e889dc710ad99372002986b538",
     "policy_sha256": "7b37f9523aa5dc76d28d0d9d372d44336a89f63180910dcebded1f9f9fc36236",
-    "specification_sha256": "95562e7ed7b8988d4820a15f41f9ba2bce07dc743c233205568ec259b93045a3"
+    "specification_sha256": "f34090c576ab544a796899e99bf8d60959cde904bdbbeb5eb5f981c42b307839"
   },
   "behavior": {
     "argv": [
@@ -228,7 +237,7 @@
       "argv": [
         "node",
         "-e",
-        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-damage-multiattack.ts'; if(!fs.existsSync(p)){ console.error('CHARACTER_DAMAGE_MULTIATTACK_IMPLEMENTATION_MISSING'); process.exit(1); } console.log('CHARACTER_DAMAGE_MULTIATTACK_IMPLEMENTATION_PRESENT');"
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-damage-attack.ts'; const source=fs.readFileSync(p,'utf8'); if(!source.includes('\\\"multiataque\\\"')){ console.error('CHARACTER_DAMAGE_MULTIATTACK_ORDINARY_BRIDGE_MISSING'); process.exit(1); } console.log('CHARACTER_DAMAGE_MULTIATTACK_ORDINARY_BRIDGE_PRESENT');"
       ],
       "cwd": ".",
       "timeout_seconds": 120,
@@ -250,7 +259,7 @@
     },
     "baseline_exit_code": 1,
     "baseline_output_contains": [
-      "CHARACTER_DAMAGE_MULTIATTACK_IMPLEMENTATION_MISSING"
+      "CHARACTER_DAMAGE_MULTIATTACK_ORDINARY_BRIDGE_MISSING"
     ]
   }
 }
