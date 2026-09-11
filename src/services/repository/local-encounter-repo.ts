@@ -6,6 +6,7 @@ import {
 import {
   advanceEncounterTurn,
   executeCharacterCure,
+  executeCharacterCureEmpathetic,
   executeCharacterCureAtDistance,
   executeCharacterCureRestorative,
   executeCharacterCureRestorativePersistent,
@@ -19,6 +20,7 @@ import {
   executeCharacterWeakenAttack,
   listCharacterAfflictionAttackOptions,
   listCharacterCureOptions,
+  listCharacterCureEmpatheticOptions,
   listCharacterCureAtDistanceOptions,
   listCharacterCureRestorativeOptions,
   listCharacterCureRestorativePersistentOptions,
@@ -412,6 +414,13 @@ export class LocalEncounterRepository implements EncounterRepository {
       actorCharacter,
       this.listCureTargets(current),
     );
+    const empathetic = listCharacterCureEmpatheticOptions(
+      actorCharacter,
+      this.listCureTargets(current).filter(
+        ({ participantId }) =>
+          current.session?.participants[participantId]?.kind === "character",
+      ),
+    );
     const distance = listCharacterCureAtDistanceOptions(
       actorCharacter,
       this.listCombatTargets(current, actorId).filter(
@@ -431,6 +440,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     return {
       actorId,
       cures: options.cures,
+      empatheticCures: empathetic.empatheticCures,
       distanceCures: distance.distanceCures,
       stabilizations: listCharacterCureStabilizeOptions(
         actorCharacter,
@@ -439,6 +449,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       restorations: restorative.restorations,
       persistentRestorations: persistentRestorative.restorations,
       targets: options.targets,
+      empatheticTargets: empathetic.targets,
       distanceTargets: distance.targets,
       stabilizationTargets: this.listCureStabilizeTargets(current),
     };
@@ -461,8 +472,8 @@ export class LocalEncounterRepository implements EncounterRepository {
       this.loadEncounterCharacter(current, targetId),
     ]);
     const result =
-      input.mode === "at-distance"
-        ? executeCharacterCureAtDistance(current.state, session, {
+      input.mode === "empathetic"
+        ? executeCharacterCureEmpathetic(current.state, session, {
             actorId,
             targetId,
             powerId: input.powerId,
@@ -470,43 +481,52 @@ export class LocalEncounterRepository implements EncounterRepository {
             actorCharacter,
             targetCharacter,
           })
-        : input.mode === "stabilize"
-          ? executeCharacterCureStabilize(current.state, session, {
+        : input.mode === "at-distance"
+          ? executeCharacterCureAtDistance(current.state, session, {
               actorId,
               targetId,
               powerId: input.powerId,
               effectId: input.effectId,
               actorCharacter,
+              targetCharacter,
             })
-          : input.mode === "restorative"
-            ? executeCharacterCureRestorative(current.state, session, {
+          : input.mode === "stabilize"
+            ? executeCharacterCureStabilize(current.state, session, {
                 actorId,
                 targetId,
                 powerId: input.powerId,
                 effectId: input.effectId,
-                traitId: input.traitId ?? "",
                 actorCharacter,
               })
-            : input.mode === "restorative-persistent"
-              ? executeCharacterCureRestorativePersistent(
-                  current.state,
-                  session,
-                  {
-                    actorId,
-                    targetId,
-                    powerId: input.powerId,
-                    effectId: input.effectId,
-                    traitId: input.traitId ?? "",
-                    actorCharacter,
-                  },
-                )
-              : executeCharacterCure(current.state, session, {
+            : input.mode === "restorative"
+              ? executeCharacterCureRestorative(current.state, session, {
                   actorId,
                   targetId,
                   powerId: input.powerId,
                   effectId: input.effectId,
+                  traitId: input.traitId ?? "",
                   actorCharacter,
-                });
+                })
+              : input.mode === "restorative-persistent"
+                ? executeCharacterCureRestorativePersistent(
+                    current.state,
+                    session,
+                    {
+                      actorId,
+                      targetId,
+                      powerId: input.powerId,
+                      effectId: input.effectId,
+                      traitId: input.traitId ?? "",
+                      actorCharacter,
+                    },
+                  )
+                : executeCharacterCure(current.state, session, {
+                    actorId,
+                    targetId,
+                    powerId: input.powerId,
+                    effectId: input.effectId,
+                    actorCharacter,
+                  });
 
     const updated: EncounterDocument = {
       ...current,

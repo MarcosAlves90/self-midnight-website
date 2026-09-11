@@ -20,6 +20,10 @@ describe("EncounterCureAction", () => {
     expect(source).toContain("selectedDistanceCure.powerId");
     expect(source).toContain('mode: "at-distance"');
     expect(source).toContain("selectedDistanceTarget.participantId");
+    expect(source).toContain("selectedEmpatheticCure.powerId");
+    expect(source).toContain('mode: "empathetic"');
+    expect(source).toContain("selectedEmpatheticTarget.participantId");
+    expect(source).toContain("lastSummary.actor.conditions");
     expect(source).toContain("selectedStabilization.powerId");
     expect(source).toContain('mode: "stabilize"');
     expect(source).toContain("selectedRestoration.powerId");

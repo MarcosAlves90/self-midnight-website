@@ -25,6 +25,17 @@ export type {
   ExecuteCharacterCureAtDistanceResult,
 } from "./application/execute-character-cure-at-distance";
 export {
+  executeCharacterCureEmpathetic,
+  listCharacterCureEmpatheticOptions,
+} from "./application/execute-character-cure-empathetic";
+export type {
+  EncounterCureEmpatheticOption,
+  EncounterCureEmpatheticOptions,
+  EncounterCureEmpatheticSummary,
+  ExecuteCharacterCureEmpatheticRequest,
+  ExecuteCharacterCureEmpatheticResult,
+} from "./application/execute-character-cure-empathetic";
+export {
   executeCharacterCureStabilize,
   listCharacterCureStabilizeOptions,
 } from "./application/execute-character-cure-stabilize";

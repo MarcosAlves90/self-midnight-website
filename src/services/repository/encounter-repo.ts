@@ -3,6 +3,7 @@ import { projectCharacterDefenses } from "@/modules/character-defense";
 import {
   createCharacterEncounterSessionRegistration,
   createEncounterSession,
+  type EncounterCureEmpatheticOption,
   type EncounterCureAtDistanceOption,
   type EncounterCureOption,
   type EncounterCureRestorativeOption,
@@ -122,11 +123,13 @@ export interface EncounterDamageAttackOptions {
 export interface EncounterCureOptions {
   actorId: string;
   cures: readonly EncounterCureOption[];
+  empatheticCures: readonly EncounterCureEmpatheticOption[];
   distanceCures: readonly EncounterCureAtDistanceOption[];
   stabilizations: readonly EncounterCureStabilizeOption[];
   restorations: readonly EncounterCureRestorativeOption[];
   persistentRestorations: readonly EncounterCureRestorativeOption[];
   targets: readonly EncounterCureTargetOption[];
+  empatheticTargets: readonly EncounterCureTargetOption[];
   distanceTargets: readonly EncounterCureTargetOption[];
   stabilizationTargets: readonly EncounterCureTargetOption[];
 }
@@ -136,7 +139,12 @@ export interface ExecuteEncounterCureInput {
   effectId: string;
   targetId: string;
   traitId?: string;
-  mode?: "stabilize" | "restorative" | "restorative-persistent" | "at-distance";
+  mode?:
+    | "stabilize"
+    | "restorative"
+    | "restorative-persistent"
+    | "at-distance"
+    | "empathetic";
 }
 
 export interface EncounterCureExecution {

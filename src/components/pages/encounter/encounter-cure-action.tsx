@@ -30,6 +30,11 @@ function errorMessage(cause: unknown): string {
 }
 
 function outcomeLabel(summary: EncounterCureSummary): string {
+  if ("mode" in summary && summary.mode === "empathetic") {
+    return summary.outcome === "success"
+      ? `Cura Empática bem-sucedida: ${summary.healed} condição(ões) recuperada(s).`
+      : "A Cura Empática falhou; nenhuma condição foi recuperada.";
+  }
   if ("mode" in summary && summary.mode === "at-distance") {
     if (summary.touch.outcome === "miss") {
       return "Cura à distância falhou ao tocar o alvo.";
@@ -65,6 +70,10 @@ export function EncounterCureAction({
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedCureKey, setSelectedCureKey] = useState("");
   const [selectedTargetId, setSelectedTargetId] = useState("");
+  const [selectedEmpatheticCureKey, setSelectedEmpatheticCureKey] =
+    useState("");
+  const [selectedEmpatheticTargetId, setSelectedEmpatheticTargetId] =
+    useState("");
   const [selectedDistanceCureKey, setSelectedDistanceCureKey] = useState("");
   const [selectedDistanceTargetId, setSelectedDistanceTargetId] = useState("");
   const [selectedStabilizationKey, setSelectedStabilizationKey] = useState("");
@@ -127,6 +136,32 @@ export function EncounterCureAction({
           return current;
         }
         return next.targets.length === 1 ? next.targets[0].participantId : "";
+      });
+      setSelectedEmpatheticCureKey((current) => {
+        if (
+          current &&
+          next.empatheticCures.some(
+            (cure) => `${cure.powerId}:${cure.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.empatheticCures.length === 1
+          ? `${next.empatheticCures[0].powerId}:${next.empatheticCures[0].effectId}`
+          : "";
+      });
+      setSelectedEmpatheticTargetId((current) => {
+        if (
+          current &&
+          next.empatheticTargets.some(
+            (target) => target.participantId === current,
+          )
+        ) {
+          return current;
+        }
+        return next.empatheticTargets.length === 1
+          ? next.empatheticTargets[0].participantId
+          : "";
       });
       setSelectedDistanceCureKey((current) => {
         if (
@@ -325,6 +360,8 @@ export function EncounterCureAction({
       setOptions(null);
       setSelectedCureKey("");
       setSelectedTargetId("");
+      setSelectedEmpatheticCureKey("");
+      setSelectedEmpatheticTargetId("");
       setSelectedDistanceCureKey("");
       setSelectedDistanceTargetId("");
       setSelectedStabilizationKey("");
@@ -348,6 +385,12 @@ export function EncounterCureAction({
   );
   const selectedTarget = options?.targets.find(
     (target) => target.participantId === selectedTargetId,
+  );
+  const selectedEmpatheticCure = options?.empatheticCures.find(
+    (cure) => `${cure.powerId}:${cure.effectId}` === selectedEmpatheticCureKey,
+  );
+  const selectedEmpatheticTarget = options?.empatheticTargets.find(
+    (target) => target.participantId === selectedEmpatheticTargetId,
   );
   const selectedDistanceCure = options?.distanceCures.find(
     (cure) => `${cure.powerId}:${cure.effectId}` === selectedDistanceCureKey,
@@ -394,6 +437,12 @@ export function EncounterCureAction({
     selectedCure !== undefined &&
     selectedTarget !== undefined &&
     !isExecuting;
+  const canSubmitEmpathetic =
+    canCure &&
+    loadState === "ready" &&
+    selectedEmpatheticCure !== undefined &&
+    selectedEmpatheticTarget !== undefined &&
+    !isExecuting;
   const canSubmitDistance =
     canCure &&
     loadState === "ready" &&
@@ -436,6 +485,32 @@ export function EncounterCureAction({
         cause instanceof Error && cause.message
           ? cause.message
           : "Não foi possível executar Cura.",
+      );
+    }
+  };
+
+  const executeEmpathetic = async () => {
+    if (
+      !canSubmitEmpathetic ||
+      !selectedEmpatheticCure ||
+      !selectedEmpatheticTarget
+    ) {
+      return;
+    }
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        mode: "empathetic",
+        powerId: selectedEmpatheticCure.powerId,
+        effectId: selectedEmpatheticCure.effectId,
+        targetId: selectedEmpatheticTarget.participantId,
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar Cura Empática.",
       );
     }
   };
@@ -555,9 +630,9 @@ export function EncounterCureAction({
           Cura
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          Escolha uma Cura ordinária, à distância, Restaurativa, Restaurativa
-          Persistente ou com Estabilizar. A perícia, o toque, a ação e as
-          condições são resolvidos no encontro.
+          Escolha uma Cura ordinária, Empática, à distância, Restaurativa,
+          Restaurativa Persistente ou com Estabilizar. A perícia, o toque, a
+          ação e as condições são resolvidos no encontro.
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -594,6 +669,7 @@ export function EncounterCureAction({
           loadState === "ready" &&
           options &&
           options?.cures.length === 0 &&
+          options.empatheticCures.length === 0 &&
           options.distanceCures.length === 0 &&
           options.stabilizations.length === 0 &&
           options.restorations.length === 0 &&
@@ -601,6 +677,87 @@ export function EncounterCureAction({
             <p className="text-sm text-muted-foreground">
               Nenhuma ação de Cura compatível
             </p>
+          )}
+
+        {canCure &&
+          loadState === "ready" &&
+          options &&
+          options.empatheticCures.length > 0 &&
+          options.empatheticTargets.length > 0 && (
+            <div className="space-y-4 border-t pt-4">
+              <div>
+                <h3 className="text-sm font-medium">Cura Empática</h3>
+                <p className="text-xs text-muted-foreground">
+                  Cura outra pessoa e reaplica no curador as condições de Dano
+                  removidas. Em si mesmo, não há reação adicional.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-empathetic-power">Poder</Label>
+                  <select
+                    id="encounter-cure-empathetic-power"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedEmpatheticCureKey}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedEmpatheticCureKey(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione uma Cura</option>
+                    {options.empatheticCures.map((cure) => (
+                      <option
+                        key={`${cure.powerId}:${cure.effectId}`}
+                        value={`${cure.powerId}:${cure.effectId}`}
+                      >
+                        {cure.label} · Cura {cure.rank} · Empática
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-empathetic-target">Alvo</Label>
+                  <select
+                    id="encounter-cure-empathetic-target"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedEmpatheticTargetId}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedEmpatheticTargetId(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione um alvo</option>
+                    {options.empatheticTargets.map((target) => (
+                      <option
+                        key={target.participantId}
+                        value={target.participantId}
+                      >
+                        {target.label}
+                        {target.participantId === currentUserId
+                          ? " (você)"
+                          : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!canSubmitEmpathetic}
+                onClick={executeEmpathetic}
+              >
+                {isExecuting
+                  ? "Resolvendo Cura Empática…"
+                  : "Usar Cura Empática"}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Esta integração aceita apenas Cura padrão, de perto e
+                instantânea com Empático como único modificador.
+              </p>
+            </div>
           )}
 
         {canCure &&
@@ -910,9 +1067,11 @@ export function EncounterCureAction({
           loadState === "ready" &&
           options &&
           (options.cures.length > 0 ||
+            options.empatheticCures.length > 0 ||
             options.distanceCures.length > 0 ||
             options.stabilizations.length > 0) &&
           options.targets.length === 0 &&
+          options.empatheticTargets.length === 0 &&
           options.distanceTargets.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum alvo com ficha disponível.
@@ -1084,7 +1243,16 @@ export function EncounterCureAction({
             className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
           >
             <p className="font-medium">{outcomeLabel(lastSummary)}</p>
-            {"outcome" in lastSummary ? (
+            {"mode" in lastSummary && lastSummary.mode === "empathetic" ? (
+              <p className="text-muted-foreground">
+                Total {lastSummary.checkTotal} contra CD{" "}
+                {lastSummary.difficultyClass} · grau {lastSummary.degree}.<br />
+                Condições do curador:{" "}
+                {lastSummary.actor.conditions.length > 0
+                  ? lastSummary.actor.conditions.join(", ")
+                  : "nenhuma"}
+              </p>
+            ) : "outcome" in lastSummary ? (
               <p className="text-muted-foreground">
                 Total {lastSummary.checkTotal} contra CD{" "}
                 {lastSummary.difficultyClass} · grau {lastSummary.degree}.
