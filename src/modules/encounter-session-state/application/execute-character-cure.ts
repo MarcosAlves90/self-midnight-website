@@ -22,6 +22,10 @@ import type {
   EncounterCureAtDistanceOption,
   EncounterCureAtDistanceSummary,
 } from "./execute-character-cure-at-distance";
+import type {
+  EncounterCureAtPerceptionOption,
+  EncounterCureAtPerceptionSummary,
+} from "./execute-character-cure-at-perception";
 import type { EncounterCureRestorativeOption } from "./execute-character-cure-restorative";
 import type { EncounterCureRestorativeSummary } from "./execute-character-cure-restorative";
 import type {
@@ -57,6 +61,7 @@ export interface EncounterCureOptions {
   empatheticCures: readonly EncounterCureEmpatheticOption[];
   energizingCures: readonly EncounterCureEnergizingOption[];
   distanceCures: readonly EncounterCureAtDistanceOption[];
+  perceptionCures: readonly EncounterCureAtPerceptionOption[];
   stabilizations: readonly EncounterCureStabilizeOption[];
   restorations: readonly EncounterCureRestorativeOption[];
   persistentRestorations: readonly EncounterCureRestorativeOption[];
@@ -64,6 +69,7 @@ export interface EncounterCureOptions {
   empatheticTargets: readonly EncounterCureTargetOption[];
   energizingTargets: readonly EncounterCureTargetOption[];
   distanceTargets: readonly EncounterCureTargetOption[];
+  perceptionTargets: readonly EncounterCureTargetOption[];
   stabilizationTargets: readonly EncounterCureTargetOption[];
 }
 
@@ -100,6 +106,7 @@ export type EncounterCureSummary =
   | EncounterCureEmpatheticSummary
   | EncounterCureEnergizingSummary
   | EncounterCureAtDistanceSummary
+  | EncounterCureAtPerceptionSummary
   | EncounterCureStabilizeSummary
   | EncounterCureRestorativeSummary;
 
@@ -210,6 +217,7 @@ export function listCharacterCureOptions(
     empatheticCures: [],
     energizingCures: [],
     distanceCures: [],
+    perceptionCures: [],
     stabilizations: [],
     restorations: [],
     persistentRestorations: [],
@@ -220,6 +228,7 @@ export function listCharacterCureOptions(
     empatheticTargets: [],
     energizingTargets: [],
     distanceTargets: [],
+    perceptionTargets: [],
     stabilizationTargets: [],
   };
 }

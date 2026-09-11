@@ -8,6 +8,7 @@ import {
   executeCharacterCureEmpathetic,
   executeCharacterCureEnergizing,
   executeCharacterCureAtDistance,
+  executeCharacterCureAtPerception,
   executeCharacterCureRestorative,
   executeCharacterCureRestorativePersistent,
   executeCharacterCureStabilize,
@@ -15,6 +16,7 @@ import {
   listCharacterCureEmpatheticOptions,
   listCharacterCureEnergizingOptions,
   listCharacterCureAtDistanceOptions,
+  listCharacterCureAtPerceptionOptions,
   listCharacterCureRestorativeOptions,
   listCharacterCureRestorativePersistentOptions,
   listCharacterCureStabilizeOptions,
@@ -119,6 +121,7 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     input.mode !== "restorative" &&
     input.mode !== "restorative-persistent" &&
     input.mode !== "at-distance" &&
+    input.mode !== "at-perception" &&
     input.mode !== "empathetic" &&
     input.mode !== "energizing"
   ) {
@@ -342,6 +345,14 @@ export async function GET(
           current.session.participants[participantId]?.kind === "character",
       ),
     );
+    const perception = listCharacterCureAtPerceptionOptions(
+      actorCharacter,
+      getTargetParticipants(current).filter(
+        ({ participantId }) =>
+          participantId !== user.uid &&
+          current.session.participants[participantId]?.kind === "character",
+      ),
+    );
     const stabilization = listCharacterCureStabilizeOptions(
       actorCharacter,
       getStabilizationTargetParticipants(current),
@@ -360,6 +371,7 @@ export async function GET(
       empatheticCures: empathetic.empatheticCures,
       energizingCures: energizing.energizingCures,
       distanceCures: distance.distanceCures,
+      perceptionCures: perception.perceptionCures,
       targets: derived.targets,
       empatheticTargets: empathetic.targets,
       energizingTargets: energizing.targets,
@@ -368,6 +380,7 @@ export async function GET(
       restorations: restorative.restorations,
       persistentRestorations: persistentRestorative.restorations,
       distanceTargets: distance.targets,
+      perceptionTargets: perception.targets,
     };
     return NextResponse.json({ options });
   } catch (cause) {
@@ -420,7 +433,9 @@ export async function POST(
             ? Array.from({ length: 1 }, randomD20)
             : input.mode === "at-distance"
               ? Array.from({ length: 2 }, randomD20)
-              : [];
+              : input.mode === "at-perception"
+                ? Array.from({ length: 1 }, randomD20)
+                : [];
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -553,8 +568,8 @@ export async function POST(
                     },
                     fixedRoller(checkRolls),
                   )
-                : input.mode === "stabilize"
-                  ? executeCharacterCureStabilize(
+                : input.mode === "at-perception"
+                  ? executeCharacterCureAtPerception(
                       current.state,
                       current.session,
                       {
@@ -563,10 +578,12 @@ export async function POST(
                         powerId: input.powerId,
                         effectId: input.effectId,
                         actorCharacter,
+                        targetCharacter,
                       },
+                      fixedRoller(checkRolls),
                     )
-                  : input.mode === "restorative"
-                    ? executeCharacterCureRestorative(
+                  : input.mode === "stabilize"
+                    ? executeCharacterCureStabilize(
                         current.state,
                         current.session,
                         {
@@ -574,12 +591,11 @@ export async function POST(
                           targetId: input.targetId,
                           powerId: input.powerId,
                           effectId: input.effectId,
-                          traitId: input.traitId ?? "",
                           actorCharacter,
                         },
                       )
-                    : input.mode === "restorative-persistent"
-                      ? executeCharacterCureRestorativePersistent(
+                    : input.mode === "restorative"
+                      ? executeCharacterCureRestorative(
                           current.state,
                           current.session,
                           {
@@ -591,18 +607,31 @@ export async function POST(
                             actorCharacter,
                           },
                         )
-                      : executeCharacterCure(
-                          current.state,
-                          current.session,
-                          {
-                            actorId: user.uid,
-                            targetId: input.targetId,
-                            powerId: input.powerId,
-                            effectId: input.effectId,
-                            actorCharacter,
-                          },
-                          fixedRoller(checkRolls),
-                        );
+                      : input.mode === "restorative-persistent"
+                        ? executeCharacterCureRestorativePersistent(
+                            current.state,
+                            current.session,
+                            {
+                              actorId: user.uid,
+                              targetId: input.targetId,
+                              powerId: input.powerId,
+                              effectId: input.effectId,
+                              traitId: input.traitId ?? "",
+                              actorCharacter,
+                            },
+                          )
+                        : executeCharacterCure(
+                            current.state,
+                            current.session,
+                            {
+                              actorId: user.uid,
+                              targetId: input.targetId,
+                              powerId: input.powerId,
+                              effectId: input.effectId,
+                              actorCharacter,
+                            },
+                            fixedRoller(checkRolls),
+                          );
       } catch (cause) {
         throw new EncounterCureHttpError(
           400,

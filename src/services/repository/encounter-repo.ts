@@ -6,6 +6,7 @@ import {
   type EncounterCureEmpatheticOption,
   type EncounterCureEnergizingOption,
   type EncounterCureAtDistanceOption,
+  type EncounterCureAtPerceptionOption,
   type EncounterCureOption,
   type EncounterCureRestorativeOption,
   type EncounterCureStabilizeOption,
@@ -127,6 +128,7 @@ export interface EncounterCureOptions {
   empatheticCures: readonly EncounterCureEmpatheticOption[];
   energizingCures: readonly EncounterCureEnergizingOption[];
   distanceCures: readonly EncounterCureAtDistanceOption[];
+  perceptionCures: readonly EncounterCureAtPerceptionOption[];
   stabilizations: readonly EncounterCureStabilizeOption[];
   restorations: readonly EncounterCureRestorativeOption[];
   persistentRestorations: readonly EncounterCureRestorativeOption[];
@@ -134,6 +136,7 @@ export interface EncounterCureOptions {
   empatheticTargets: readonly EncounterCureTargetOption[];
   energizingTargets: readonly EncounterCureTargetOption[];
   distanceTargets: readonly EncounterCureTargetOption[];
+  perceptionTargets: readonly EncounterCureTargetOption[];
   stabilizationTargets: readonly EncounterCureTargetOption[];
 }
 
@@ -147,6 +150,7 @@ export interface ExecuteEncounterCureInput {
     | "restorative"
     | "restorative-persistent"
     | "at-distance"
+    | "at-perception"
     | "empathetic"
     | "energizing";
 }

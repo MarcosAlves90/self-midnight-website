@@ -48,6 +48,11 @@ function outcomeLabel(summary: EncounterCureSummary): string {
       ? `Cura à distância bem-sucedida: ${summary.cure.healed} condição(ões) recuperada(s).`
       : "O toque acertou, mas a checagem de Cura falhou.";
   }
+  if ("mode" in summary && summary.mode === "at-perception") {
+    return summary.outcome === "success"
+      ? `Cura por Percepção bem-sucedida: ${summary.healed} condição(ões) recuperada(s).`
+      : "A Cura por Percepção falhou; nenhuma condição foi recuperada.";
+  }
   if ("outcome" in summary) {
     return summary.outcome === "success"
       ? `Cura bem-sucedida: ${summary.healed} condição(ões) recuperada(s).`
@@ -85,6 +90,10 @@ export function EncounterCureAction({
     useState("");
   const [selectedDistanceCureKey, setSelectedDistanceCureKey] = useState("");
   const [selectedDistanceTargetId, setSelectedDistanceTargetId] = useState("");
+  const [selectedPerceptionCureKey, setSelectedPerceptionCureKey] =
+    useState("");
+  const [selectedPerceptionTargetId, setSelectedPerceptionTargetId] =
+    useState("");
   const [selectedStabilizationKey, setSelectedStabilizationKey] = useState("");
   const [selectedStabilizationTargetId, setSelectedStabilizationTargetId] =
     useState("");
@@ -222,6 +231,32 @@ export function EncounterCureAction({
         }
         return next.distanceTargets.length === 1
           ? next.distanceTargets[0].participantId
+          : "";
+      });
+      setSelectedPerceptionCureKey((current) => {
+        if (
+          current &&
+          next.perceptionCures.some(
+            (cure) => `${cure.powerId}:${cure.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.perceptionCures.length === 1
+          ? `${next.perceptionCures[0].powerId}:${next.perceptionCures[0].effectId}`
+          : "";
+      });
+      setSelectedPerceptionTargetId((current) => {
+        if (
+          current &&
+          next.perceptionTargets.some(
+            (target) => target.participantId === current,
+          )
+        ) {
+          return current;
+        }
+        return next.perceptionTargets.length === 1
+          ? next.perceptionTargets[0].participantId
           : "";
       });
       setSelectedStabilizationKey((current) => {
@@ -401,6 +436,8 @@ export function EncounterCureAction({
       setSelectedEnergizingTargetId("");
       setSelectedDistanceCureKey("");
       setSelectedDistanceTargetId("");
+      setSelectedPerceptionCureKey("");
+      setSelectedPerceptionTargetId("");
       setSelectedStabilizationKey("");
       setSelectedStabilizationTargetId("");
       setSelectedRestorationKey("");
@@ -440,6 +477,12 @@ export function EncounterCureAction({
   );
   const selectedDistanceTarget = options?.distanceTargets.find(
     (target) => target.participantId === selectedDistanceTargetId,
+  );
+  const selectedPerceptionCure = options?.perceptionCures.find(
+    (cure) => `${cure.powerId}:${cure.effectId}` === selectedPerceptionCureKey,
+  );
+  const selectedPerceptionTarget = options?.perceptionTargets.find(
+    (target) => target.participantId === selectedPerceptionTargetId,
   );
   const selectedStabilization = options?.stabilizations.find(
     (stabilization) =>
@@ -497,6 +540,12 @@ export function EncounterCureAction({
     loadState === "ready" &&
     selectedDistanceCure !== undefined &&
     selectedDistanceTarget !== undefined &&
+    !isExecuting;
+  const canSubmitPerception =
+    canCure &&
+    loadState === "ready" &&
+    selectedPerceptionCure !== undefined &&
+    selectedPerceptionTarget !== undefined &&
     !isExecuting;
   const canSubmitStabilization =
     canCure &&
@@ -616,6 +665,32 @@ export function EncounterCureAction({
     }
   };
 
+  const executePerception = async () => {
+    if (
+      !canSubmitPerception ||
+      !selectedPerceptionCure ||
+      !selectedPerceptionTarget
+    ) {
+      return;
+    }
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        mode: "at-perception",
+        powerId: selectedPerceptionCure.powerId,
+        effectId: selectedPerceptionCure.effectId,
+        targetId: selectedPerceptionTarget.participantId,
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar Cura por Percepção.",
+      );
+    }
+  };
+
   const executeStabilization = async () => {
     if (
       !canSubmitStabilization ||
@@ -705,9 +780,9 @@ export function EncounterCureAction({
           Cura
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          Escolha uma Cura ordinária, Empática, Energizante, à distância,
-          Restaurativa, Restaurativa Persistente ou com Estabilizar. A perícia,
-          o toque, a ação e as condições são resolvidos no encontro.
+          Escolha uma Cura ordinária, Empática, Energizante, à distância, por
+          Percepção, Restaurativa, Restaurativa Persistente ou com Estabilizar.
+          A perícia, o toque, a ação e as condições são resolvidos no encontro.
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -747,6 +822,7 @@ export function EncounterCureAction({
           options.empatheticCures.length === 0 &&
           options.energizingCures.length === 0 &&
           options.distanceCures.length === 0 &&
+          options.perceptionCures.length === 0 &&
           options.stabilizations.length === 0 &&
           options.restorations.length === 0 &&
           options.persistentRestorations.length === 0 && (
@@ -1000,6 +1076,90 @@ export function EncounterCureAction({
         {canCure &&
           loadState === "ready" &&
           options &&
+          options.perceptionCures.length > 0 &&
+          options.perceptionTargets.length > 0 && (
+            <div className="space-y-4 border-t pt-4">
+              <div>
+                <h3 className="text-sm font-medium">Cura por Percepção</h3>
+                <p className="text-xs text-muted-foreground">
+                  Alcança um alvo que o curador percebe com precisão, sem ataque
+                  de toque. A tentativa consome uma ação padrão e rola
+                  Tratamento.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-at-perception-power">
+                    Poder
+                  </Label>
+                  <select
+                    id="encounter-cure-at-perception-power"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedPerceptionCureKey}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedPerceptionCureKey(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione uma Cura</option>
+                    {options.perceptionCures.map((cure) => (
+                      <option
+                        key={`${cure.powerId}:${cure.effectId}`}
+                        value={`${cure.powerId}:${cure.effectId}`}
+                      >
+                        {cure.label} · Cura {cure.rank} · Percepção
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-at-perception-target">
+                    Alvo percebido
+                  </Label>
+                  <select
+                    id="encounter-cure-at-perception-target"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedPerceptionTargetId}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedPerceptionTargetId(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione um alvo</option>
+                    {options.perceptionTargets.map((target) => (
+                      <option
+                        key={target.participantId}
+                        value={target.participantId}
+                      >
+                        {target.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!canSubmitPerception}
+                onClick={executePerception}
+              >
+                {isExecuting
+                  ? "Resolvendo Cura por Percepção…"
+                  : "Usar Cura por Percepção"}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Esta integração aceita apenas Cura padrão, à distância e
+                instantânea com Percepção como único modificador. A validação de
+                percepção física permanece fora do modelo atual.
+              </p>
+            </div>
+          )}
+
+        {canCure &&
+          loadState === "ready" &&
+          options &&
           options.restorations.length > 0 && (
             <div className="space-y-4 border-t pt-4">
               <div>
@@ -1227,11 +1387,13 @@ export function EncounterCureAction({
             options.empatheticCures.length > 0 ||
             options.energizingCures.length > 0 ||
             options.distanceCures.length > 0 ||
+            options.perceptionCures.length > 0 ||
             options.stabilizations.length > 0) &&
           options.targets.length === 0 &&
           options.empatheticTargets.length === 0 &&
           options.energizingTargets.length === 0 &&
-          options.distanceTargets.length === 0 && (
+          options.distanceTargets.length === 0 &&
+          options.perceptionTargets.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum alvo com ficha disponível.
             </p>

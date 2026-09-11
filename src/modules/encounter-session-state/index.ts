@@ -25,6 +25,17 @@ export type {
   ExecuteCharacterCureAtDistanceResult,
 } from "./application/execute-character-cure-at-distance";
 export {
+  executeCharacterCureAtPerception,
+  listCharacterCureAtPerceptionOptions,
+} from "./application/execute-character-cure-at-perception";
+export type {
+  EncounterCureAtPerceptionOption,
+  EncounterCureAtPerceptionOptions,
+  EncounterCureAtPerceptionSummary,
+  ExecuteCharacterCureAtPerceptionRequest,
+  ExecuteCharacterCureAtPerceptionResult,
+} from "./application/execute-character-cure-at-perception";
+export {
   executeCharacterCureEmpathetic,
   listCharacterCureEmpatheticOptions,
 } from "./application/execute-character-cure-empathetic";

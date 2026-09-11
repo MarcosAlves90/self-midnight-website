@@ -28,6 +28,16 @@ describe("character Cure route", () => {
     expect(source).toContain("targetCharacter");
   });
 
+  it("keeps Perception Cure explicit, character-backed and single-roll", () => {
+    expect(source).toContain("executeCharacterCureAtPerception");
+    expect(source).toContain('input.mode === "at-perception"');
+    expect(source).toContain("listCharacterCureAtPerceptionOptions");
+    expect(source).toContain("perceptionCures");
+    expect(source).toContain("perceptionTargets");
+    expect(source).toContain("Array.from({ length: 1 }, randomD20)");
+    expect(source).toContain("targetCharacter");
+  });
+
   it("keeps Empathic Cure explicit, character-backed and single-roll", () => {
     expect(source).toContain("executeCharacterCureEmpathetic");
     expect(source).toContain('input.mode === "empathetic"');
