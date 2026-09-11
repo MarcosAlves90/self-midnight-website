@@ -9,6 +9,7 @@ import { isLocalMode } from "@/lib/runtime-mode";
 import type { EncounterEvent } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
+  EncounterAfflictionMultiattackSummary,
   EncounterCureSummary,
   EncounterDamageSummary,
   EncounterNullifySummary,
@@ -21,7 +22,7 @@ import { LazyEncounterRepository } from "@/services/repository/lazy-encounter-re
 import type {
   CreateEncounterInput,
   EncounterDocument,
-  ExecuteEncounterAfflictionAttackInput,
+  ExecuteEncounterAfflictionInput,
   ExecuteEncounterCureInput,
   ExecuteEncounterDamageInput,
   ExecuteEncounterNullifyInput,
@@ -307,8 +308,8 @@ export function EncounterPage() {
 
   const executeAfflictionAttack = useCallback(
     async (
-      input: ExecuteEncounterAfflictionAttackInput,
-    ): Promise<EncounterAfflictionAttackSummary> => {
+      input: ExecuteEncounterAfflictionInput,
+    ): Promise<EncounterAfflictionAttackSummary | EncounterAfflictionMultiattackSummary> => {
       if (!repository || !activeEncounter) {
         throw new Error("Encontro indisponível para executar Aflição.");
       }

@@ -24,7 +24,7 @@ import {
   type EncounterNullifyAttackExecution,
   type EncounterNullifyAttackOptions,
   type EncounterUnsubscribe,
-  type ExecuteEncounterAfflictionAttackInput,
+  type ExecuteEncounterAfflictionInput,
   type ExecuteEncounterCureInput,
   type ExecuteEncounterDamageInput,
   type ExecuteEncounterNullifyInput,
@@ -219,6 +219,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     if (
       typeof options.actorId !== "string" ||
       !Array.isArray(options.attacks) ||
+      !Array.isArray(options.multiattacks) ||
       !Array.isArray(options.targets)
     ) {
       throw new Error("Resposta de ataques de Dano inválida");
@@ -372,7 +373,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
 
   async executeAfflictionAttack(
     encounterId: string,
-    input: ExecuteEncounterAfflictionAttackInput,
+    input: ExecuteEncounterAfflictionInput,
   ): Promise<EncounterAfflictionAttackExecution> {
     const body = await this.request<{ encounter: unknown; summary: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/affliction`,

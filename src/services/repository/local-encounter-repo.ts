@@ -20,6 +20,7 @@ import {
   executeCharacterCureRestorativePersistent,
   executeCharacterCureStabilize,
   executeCharacterAfflictionAttack,
+  executeCharacterAfflictionMultiattack,
   executeCharacterDamageAttack,
   executeCharacterDamageMultiattack,
   executeCharacterNullify,
@@ -28,6 +29,7 @@ import {
   executeCharacterTeamWeakenAttack,
   executeCharacterWeakenAttack,
   listCharacterAfflictionAttackOptions,
+  listCharacterAfflictionMultiattackOptions,
   listCharacterCureOptions,
   listCharacterCureEmpatheticOptions,
   listCharacterCureEnergizingOptions,
@@ -74,6 +76,7 @@ import {
   type EncounterRepository,
   type EncounterUnsubscribe,
   type ExecuteEncounterAfflictionAttackInput,
+  type ExecuteEncounterAfflictionInput,
   type ExecuteEncounterCureInput,
   type ExecuteEncounterTeamAfflictionInput,
   type ExecuteEncounterDamageInput,
@@ -1029,17 +1032,67 @@ export class LocalEncounterRepository implements EncounterRepository {
     return {
       actorId,
       attacks: listCharacterAfflictionAttackOptions(actorCharacter),
+      multiattacks: listCharacterAfflictionMultiattackOptions(actorCharacter),
       targets: this.listCombatTargets(current, actorId),
     };
   }
 
   async executeAfflictionAttack(
     encounterId: string,
-    input: ExecuteEncounterAfflictionAttackInput,
+    input: ExecuteEncounterAfflictionInput,
   ): Promise<EncounterAfflictionAttackExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
+
+    if ("mode" in input && input.mode === "multiattack") {
+      const targetIds = input.targetIds.map((targetId) => targetId.trim());
+      if (
+        targetIds.length < 2 ||
+        targetIds.some((targetId) => !targetId || targetId === actorId) ||
+        new Set(targetIds).size !== targetIds.length
+      ) {
+        throw new Error("os alvos da Aflição Multiataque são inválidos");
+      }
+      const [actorCharacter, targetEntries] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetIds.map(
+            async (targetId) =>
+              [
+                targetId,
+                await this.loadEncounterCharacter(current, targetId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterAfflictionMultiattack(
+        current.state,
+        session,
+        {
+          actorId,
+          targetIds,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:multiattack-affliction:${actorId}`,
+          actorCharacter,
+          targetCharacters: Object.fromEntries(targetEntries),
+        },
+      );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
     const targetId = input.targetId.trim();
     if (!targetId || targetId === actorId) {
       throw new Error("o alvo da Aflição é inválido");

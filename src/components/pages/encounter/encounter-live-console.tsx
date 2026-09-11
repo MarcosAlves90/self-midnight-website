@@ -3,6 +3,7 @@
 import type { EncounterEvent } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
+  EncounterAfflictionMultiattackSummary,
   EncounterCureSummary,
   EncounterDamageSummary,
   EncounterNullifySummary,
@@ -17,7 +18,7 @@ import type {
   EncounterDamageAttackOptions,
   EncounterDocument,
   EncounterNullifyAttackOptions,
-  ExecuteEncounterAfflictionAttackInput,
+  ExecuteEncounterAfflictionInput,
   ExecuteEncounterCureInput,
   ExecuteEncounterDamageInput,
   ExecuteEncounterNullifyInput,
@@ -61,8 +62,8 @@ export interface EncounterLiveConsoleProps {
   ) => Promise<EncounterNullifySummary>;
   onLoadAfflictionAttackOptions: () => Promise<EncounterAfflictionAttackOptions>;
   onExecuteAfflictionAttack: (
-    input: ExecuteEncounterAfflictionAttackInput,
-  ) => Promise<EncounterAfflictionAttackSummary>;
+    input: ExecuteEncounterAfflictionInput,
+  ) => Promise<EncounterAfflictionAttackSummary | EncounterAfflictionMultiattackSummary>;
   onLoadWeakenAttackOptions: () => Promise<EncounterWeakenAttackOptions>;
   onExecuteWeakenAttack: (
     input: ExecuteEncounterWeakenAttackInput,

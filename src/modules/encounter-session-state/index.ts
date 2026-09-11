@@ -166,6 +166,18 @@ export type {
   ExecuteCharacterAfflictionAttackResult,
 } from "./application/execute-character-affliction-attack";
 export {
+  executeCharacterAfflictionMultiattack,
+  listCharacterAfflictionMultiattackOptions,
+} from "./application/execute-character-affliction-multiattack";
+export type {
+  EncounterAfflictionMultiattackOption,
+  EncounterAfflictionMultiattackRange,
+  EncounterAfflictionMultiattackSummary,
+  EncounterAfflictionMultiattackTargetSummary,
+  ExecuteCharacterAfflictionMultiattackRequest,
+  ExecuteCharacterAfflictionMultiattackResult,
+} from "./application/execute-character-affliction-multiattack";
+export {
   executeCharacterDamageAttack,
   getDamageResistancePenalty,
   listCharacterDamageAttackOptions,

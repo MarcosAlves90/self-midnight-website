@@ -20,6 +20,8 @@ import {
   type EncounterCureTargetOption,
   type EncounterAfflictionAttackOption,
   type EncounterAfflictionAttackSummary,
+  type EncounterAfflictionMultiattackOption,
+  type EncounterAfflictionMultiattackSummary,
   type EncounterDamageAttackOption,
   type EncounterDamageAttackSummary,
   type EncounterDamageMultiattackOption,
@@ -287,18 +289,33 @@ export interface EncounterAfflictionTargetOption {
 export interface EncounterAfflictionAttackOptions {
   actorId: string;
   attacks: readonly EncounterAfflictionAttackOption[];
+  multiattacks: readonly EncounterAfflictionMultiattackOption[];
   targets: readonly EncounterAfflictionTargetOption[];
 }
 
 export interface ExecuteEncounterAfflictionAttackInput {
+  mode?: "single";
   powerId: string;
   effectId: string;
   targetId: string;
 }
 
+export interface ExecuteEncounterAfflictionMultiattackInput {
+  mode: "multiattack";
+  powerId: string;
+  effectId: string;
+  targetIds: readonly string[];
+}
+
+export type ExecuteEncounterAfflictionInput =
+  | ExecuteEncounterAfflictionAttackInput
+  | ExecuteEncounterAfflictionMultiattackInput;
+
 export interface EncounterAfflictionAttackExecution {
   encounter: EncounterDocument;
-  summary: EncounterAfflictionAttackSummary;
+  summary:
+    | EncounterAfflictionAttackSummary
+    | EncounterAfflictionMultiattackSummary;
 }
 
 export interface EncounterTeamDamageAttackOptions {
@@ -429,7 +446,7 @@ export interface EncounterRepository {
   ): Promise<EncounterAfflictionAttackOptions>;
   executeAfflictionAttack(
     encounterId: string,
-    input: ExecuteEncounterAfflictionAttackInput,
+    input: ExecuteEncounterAfflictionInput,
   ): Promise<EncounterAfflictionAttackExecution>;
   listTeamDamageAttackOptions(
     encounterId: string,

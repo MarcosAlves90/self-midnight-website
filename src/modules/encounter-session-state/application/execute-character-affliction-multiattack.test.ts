@@ -223,7 +223,7 @@ describe("character Multiattack Affliction encounter integration", () => {
       .fn()
       .mockReturnValueOnce(1)
       .mockReturnValueOnce(20)
-      .mockReturnValueOnce(1);
+      .mockReturnValueOnce(8);
 
     const result = executeCharacterAfflictionMultiattack(
       startedEncounter(),
@@ -266,7 +266,11 @@ describe("character Multiattack Affliction encounter integration", () => {
   });
 
   it("preserves canonical automatic-failure outcomes without inventing a condition", () => {
-    const rollD20 = vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(20);
+    const rollD20 = vi
+      .fn()
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(20);
 
     const result = executeCharacterAfflictionMultiattack(
       startedEncounter(),
@@ -288,7 +292,7 @@ describe("character Multiattack Affliction encounter integration", () => {
       },
       appliedStage: null,
     });
-    expect(rollD20).toHaveBeenCalledTimes(2);
+    expect(rollD20).toHaveBeenCalledTimes(3);
     expect(result.session.participants["target-2"]?.conditions).toEqual([]);
   });
 
@@ -318,6 +322,7 @@ describe("character Multiattack Affliction encounter integration", () => {
         startedEncounter(),
         session(),
         request({
+          powerId: "area-multi-stun",
           actorCharacter: character("actor", powerWithModifier("area")),
         }),
         rollD20,
