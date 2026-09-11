@@ -281,8 +281,8 @@ describe("character Simultaneous Nullify encounter integration", () => {
 
     expect(result.summary.targets).toHaveLength(2);
     expect(result.summary.targets.map((target) => target.powerId)).toEqual([
-      "shield",
       "barrier",
+      "shield",
     ]);
   });
 

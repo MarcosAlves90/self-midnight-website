@@ -289,9 +289,9 @@ function listCompatibleTargetEffects(
   }
   return effects.sort(
     (left, right) =>
-      left.label.localeCompare(right.label, "pt-BR") ||
       left.powerId.localeCompare(right.powerId) ||
-      left.effectId.localeCompare(right.effectId),
+      left.effectId.localeCompare(right.effectId) ||
+      left.label.localeCompare(right.label, "pt-BR"),
   );
 }
 
@@ -414,9 +414,9 @@ function resolveTargetEffects(
   }
   return effects.sort(
     (left, right) =>
-      left.option.label.localeCompare(right.option.label, "pt-BR") ||
       left.option.powerId.localeCompare(right.option.powerId) ||
-      left.option.effectId.localeCompare(right.option.effectId),
+      left.option.effectId.localeCompare(right.option.effectId) ||
+      left.option.label.localeCompare(right.option.label, "pt-BR"),
   );
 }
 
