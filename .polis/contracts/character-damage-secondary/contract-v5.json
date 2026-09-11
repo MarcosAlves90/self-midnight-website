@@ -201,8 +201,8 @@
   },
   "baseline_lock": {
     "git_object_format": "sha1",
-    "base_commit": "dc626020b129ac35c043798e01e64bc3c4dac17d",
-    "base_tree": "5d5b6c6351580e6166fa2437ebf666013218f10d",
+    "base_commit": "cce46d80a4703e4a22cebd614ad75a34f2850794",
+    "base_tree": "592ab2d51f6f3c306bd830e0c0fa2f599bbfa59a",
     "policy_sha256": "7b37f9523aa5dc76d28d0d9d372d44336a89f63180910dcebded1f9f9fc36236",
     "specification_sha256": "287147694a286cc2439748504b979f589741204755197add0ccae8377775ff16"
   },
@@ -239,7 +239,11 @@
     }
   },
   "affected": {
-    "argv": ["npm", "run", "type"],
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
     "cwd": ".",
     "timeout_seconds": 1200,
     "environment": {
@@ -285,6 +289,8 @@
       }
     },
     "baseline_exit_code": 1,
-    "baseline_output_contains": ["CHARACTER_DAMAGE_SECONDARY_BRIDGE_MISSING"]
+    "baseline_output_contains": [
+      "CHARACTER_DAMAGE_SECONDARY_BRIDGE_MISSING"
+    ]
   }
 }
