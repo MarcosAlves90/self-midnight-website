@@ -12,6 +12,7 @@ import {
   type EncounterCureAreaOption,
   type EncounterCureStabilizeAreaOption,
   type EncounterCureAfflictionRecoveryOption,
+  type EncounterCureResurrectionOption,
   type EncounterCureOption,
   type EncounterCureRestorativeOption,
   type EncounterCureStabilizeOption,
@@ -137,6 +138,7 @@ export interface EncounterCureOptions {
   areaCures: readonly EncounterCureAreaOption[];
   stabilizeAreaCures: readonly EncounterCureStabilizeAreaOption[];
   afflictionRecoveryCures: readonly EncounterCureAfflictionRecoveryOption[];
+  resurrections: readonly EncounterCureResurrectionOption[];
   distanceCures: readonly EncounterCureAtDistanceOption[];
   perceptionCures: readonly EncounterCureAtPerceptionOption[];
   stabilizations: readonly EncounterCureStabilizeOption[];
@@ -152,6 +154,7 @@ export interface EncounterCureOptions {
   distanceTargets: readonly EncounterCureTargetOption[];
   perceptionTargets: readonly EncounterCureTargetOption[];
   stabilizationTargets: readonly EncounterCureTargetOption[];
+  resurrectionTargets: readonly EncounterCureTargetOption[];
 }
 
 export interface ExecuteEncounterCureSingleInput {
@@ -201,12 +204,21 @@ export interface ExecuteEncounterCureAfflictionRecoveryInput {
   mode: "affliction-recovery";
 }
 
+export interface ExecuteEncounterCureResurrectionInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+  minutesSinceDeath: number;
+  mode: "resurrection";
+}
+
 export type ExecuteEncounterCureInput =
   | ExecuteEncounterCureSingleInput
   | ExecuteEncounterCureDiseasePoisonAreaInput
   | ExecuteEncounterCureAreaInput
   | ExecuteEncounterCureStabilizeAreaInput
-  | ExecuteEncounterCureAfflictionRecoveryInput;
+  | ExecuteEncounterCureAfflictionRecoveryInput
+  | ExecuteEncounterCureResurrectionInput;
 
 export interface EncounterCureExecution {
   encounter: EncounterDocument;

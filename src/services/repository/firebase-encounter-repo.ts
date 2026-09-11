@@ -265,6 +265,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       !Array.isArray(options.areaCures) ||
       !Array.isArray(options.stabilizeAreaCures) ||
       !Array.isArray(options.afflictionRecoveryCures) ||
+      !Array.isArray(options.resurrections) ||
       !Array.isArray(options.distanceCures) ||
       !Array.isArray(options.perceptionCures) ||
       !Array.isArray(options.stabilizations) ||
@@ -279,7 +280,8 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       !Array.isArray(options.stabilizeAreaTargets) ||
       !Array.isArray(options.distanceTargets) ||
       !Array.isArray(options.perceptionTargets) ||
-      !Array.isArray(options.stabilizationTargets)
+      !Array.isArray(options.stabilizationTargets) ||
+      !Array.isArray(options.resurrectionTargets)
     ) {
       throw new Error("Resposta de ações de Cura inválida");
     }

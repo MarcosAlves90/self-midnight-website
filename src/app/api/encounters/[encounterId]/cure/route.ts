@@ -14,6 +14,7 @@ import {
   executeCharacterCureArea,
   executeCharacterCureStabilizeArea,
   executeCharacterCureAfflictionRecovery,
+  executeCharacterCureResurrection,
   executeCharacterCureRestorative,
   executeCharacterCureRestorativePersistent,
   executeCharacterCureStabilize,
@@ -27,6 +28,7 @@ import {
   listCharacterCureAreaOptions,
   listCharacterCureStabilizeAreaOptions,
   listCharacterCureAfflictionRecoveryOptions,
+  listCharacterCureResurrectionOptions,
   listCharacterCureRestorativeOptions,
   listCharacterCureRestorativePersistentOptions,
   listCharacterCureStabilizeOptions,
@@ -117,6 +119,7 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     "afflictionSourceParticipantId",
     "afflictionPowerId",
     "afflictionEffectId",
+    "minutesSinceDeath",
     "mode",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
@@ -135,7 +138,8 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     input.mode !== "disease-poison-area" &&
     input.mode !== "area" &&
     input.mode !== "stabilize-area" &&
-    input.mode !== "affliction-recovery"
+    input.mode !== "affliction-recovery" &&
+    input.mode !== "resurrection"
   ) {
     throw new Error("O modo da ação de Cura é inválido");
   }
@@ -144,6 +148,52 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     input.effectId,
     "O efeito de Cura é obrigatório",
   );
+  if (input.mode === "resurrection") {
+    if (
+      Object.prototype.hasOwnProperty.call(input, "targetIds") ||
+      Object.prototype.hasOwnProperty.call(input, "traitId") ||
+      Object.prototype.hasOwnProperty.call(
+        input,
+        "afflictionSourceParticipantId",
+      ) ||
+      Object.prototype.hasOwnProperty.call(input, "afflictionPowerId") ||
+      Object.prototype.hasOwnProperty.call(input, "afflictionEffectId")
+    ) {
+      throw new Error(
+        "A Ressurreição exige apenas um alvo e os minutos desde a morte",
+      );
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(input, "targetId") ||
+      !Object.prototype.hasOwnProperty.call(input, "minutesSinceDeath")
+    ) {
+      throw new Error("A Ressurreição exige alvo e minutos desde a morte");
+    }
+    if (
+      typeof input.minutesSinceDeath !== "number" ||
+      !Number.isInteger(input.minutesSinceDeath) ||
+      input.minutesSinceDeath < 0
+    ) {
+      throw new Error(
+        "Os minutos desde a morte devem ser um inteiro não negativo",
+      );
+    }
+    return {
+      powerId,
+      effectId,
+      targetId: requiredText(
+        input.targetId,
+        "O alvo de Ressurreição é obrigatório",
+      ),
+      minutesSinceDeath: input.minutesSinceDeath,
+      mode: "resurrection",
+    };
+  }
+  if (Object.prototype.hasOwnProperty.call(input, "minutesSinceDeath")) {
+    throw new Error(
+      "minutesSinceDeath só pode ser informado no modo Ressurreição",
+    );
+  }
   if (input.mode === "affliction-recovery") {
     if (
       Object.prototype.hasOwnProperty.call(input, "targetIds") ||
@@ -498,6 +548,15 @@ export async function GET(
       ),
       await loadAfflictionSourceCharacters(db, current),
     );
+    const resurrection = listCharacterCureResurrectionOptions(
+      actorCharacter,
+      current.session,
+      getTargetParticipants(current).filter(
+        ({ participantId }) =>
+          participantId !== user.uid &&
+          current.session.participants[participantId]?.kind === "character",
+      ),
+    );
     const stabilizeArea = listCharacterCureStabilizeAreaOptions(
       actorCharacter,
       getStabilizationTargetParticipants(current),
@@ -540,6 +599,7 @@ export async function GET(
       areaCures: area.areaCures,
       stabilizeAreaCures: stabilizeArea.stabilizeAreaCures,
       afflictionRecoveryCures,
+      resurrections: resurrection.resurrections,
       distanceCures: distance.distanceCures,
       perceptionCures: perception.perceptionCures,
       targets: derived.targets,
@@ -555,6 +615,7 @@ export async function GET(
       persistentRestorations: persistentRestorative.restorations,
       distanceTargets: distance.targets,
       perceptionTargets: perception.targets,
+      resurrectionTargets: resurrection.targets,
     };
     return NextResponse.json({ options });
   } catch (cause) {
@@ -611,15 +672,17 @@ export async function POST(
                 ? Array.from({ length: 1 }, randomD20)
                 : input.mode === "affliction-recovery"
                   ? Array.from({ length: 1 }, randomD20)
-                  : input.mode === "disease-poison"
-                    ? []
-                    : input.mode === "area"
-                      ? Array.from({ length: 1 }, randomD20)
-                      : input.mode === "disease-poison-area"
-                        ? []
-                        : input.mode === "stabilize-area"
+                  : input.mode === "resurrection"
+                    ? Array.from({ length: 1 }, randomD20)
+                    : input.mode === "disease-poison"
+                      ? []
+                      : input.mode === "area"
+                        ? Array.from({ length: 1 }, randomD20)
+                        : input.mode === "disease-poison-area"
                           ? []
-                          : [];
+                          : input.mode === "stabilize-area"
+                            ? []
+                            : [];
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -1276,8 +1339,8 @@ export async function POST(
       let result;
       try {
         result =
-          input.mode === "disease-poison"
-            ? executeCharacterCureDiseasePoison(
+          input.mode === "resurrection"
+            ? executeCharacterCureResurrection(
                 current.state,
                 current.session,
                 {
@@ -1285,12 +1348,14 @@ export async function POST(
                   targetId: input.targetId,
                   powerId: input.powerId,
                   effectId: input.effectId,
+                  minutesSinceDeath: input.minutesSinceDeath,
                   actorCharacter,
                   targetCharacter,
                 },
+                fixedRoller(checkRolls),
               )
-            : input.mode === "energizing"
-              ? executeCharacterCureEnergizing(
+            : input.mode === "disease-poison"
+              ? executeCharacterCureDiseasePoison(
                   current.state,
                   current.session,
                   {
@@ -1301,10 +1366,9 @@ export async function POST(
                     actorCharacter,
                     targetCharacter,
                   },
-                  fixedRoller(checkRolls),
                 )
-              : input.mode === "empathetic"
-                ? executeCharacterCureEmpathetic(
+              : input.mode === "energizing"
+                ? executeCharacterCureEnergizing(
                     current.state,
                     current.session,
                     {
@@ -1317,8 +1381,8 @@ export async function POST(
                     },
                     fixedRoller(checkRolls),
                   )
-                : input.mode === "at-distance"
-                  ? executeCharacterCureAtDistance(
+                : input.mode === "empathetic"
+                  ? executeCharacterCureEmpathetic(
                       current.state,
                       current.session,
                       {
@@ -1331,8 +1395,8 @@ export async function POST(
                       },
                       fixedRoller(checkRolls),
                     )
-                  : input.mode === "at-perception"
-                    ? executeCharacterCureAtPerception(
+                  : input.mode === "at-distance"
+                    ? executeCharacterCureAtDistance(
                         current.state,
                         current.session,
                         {
@@ -1345,8 +1409,8 @@ export async function POST(
                         },
                         fixedRoller(checkRolls),
                       )
-                    : input.mode === "stabilize"
-                      ? executeCharacterCureStabilize(
+                    : input.mode === "at-perception"
+                      ? executeCharacterCureAtPerception(
                           current.state,
                           current.session,
                           {
@@ -1355,10 +1419,12 @@ export async function POST(
                             powerId: input.powerId,
                             effectId: input.effectId,
                             actorCharacter,
+                            targetCharacter,
                           },
+                          fixedRoller(checkRolls),
                         )
-                      : input.mode === "restorative"
-                        ? executeCharacterCureRestorative(
+                      : input.mode === "stabilize"
+                        ? executeCharacterCureStabilize(
                             current.state,
                             current.session,
                             {
@@ -1366,12 +1432,11 @@ export async function POST(
                               targetId: input.targetId,
                               powerId: input.powerId,
                               effectId: input.effectId,
-                              traitId: input.traitId ?? "",
                               actorCharacter,
                             },
                           )
-                        : input.mode === "restorative-persistent"
-                          ? executeCharacterCureRestorativePersistent(
+                        : input.mode === "restorative"
+                          ? executeCharacterCureRestorative(
                               current.state,
                               current.session,
                               {
@@ -1383,18 +1448,31 @@ export async function POST(
                                 actorCharacter,
                               },
                             )
-                          : executeCharacterCure(
-                              current.state,
-                              current.session,
-                              {
-                                actorId: user.uid,
-                                targetId: input.targetId,
-                                powerId: input.powerId,
-                                effectId: input.effectId,
-                                actorCharacter,
-                              },
-                              fixedRoller(checkRolls),
-                            );
+                          : input.mode === "restorative-persistent"
+                            ? executeCharacterCureRestorativePersistent(
+                                current.state,
+                                current.session,
+                                {
+                                  actorId: user.uid,
+                                  targetId: input.targetId,
+                                  powerId: input.powerId,
+                                  effectId: input.effectId,
+                                  traitId: input.traitId ?? "",
+                                  actorCharacter,
+                                },
+                              )
+                            : executeCharacterCure(
+                                current.state,
+                                current.session,
+                                {
+                                  actorId: user.uid,
+                                  targetId: input.targetId,
+                                  powerId: input.powerId,
+                                  effectId: input.effectId,
+                                  actorCharacter,
+                                },
+                                fixedRoller(checkRolls),
+                              );
       } catch (cause) {
         throw new EncounterCureHttpError(
           400,

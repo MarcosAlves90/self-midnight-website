@@ -99,12 +99,19 @@ describe("character Cure route", () => {
   it("keeps Affliction Recovery explicit, source-backed and single-roll", () => {
     expect(source).toContain("executeCharacterCureAfflictionRecovery");
     expect(source).toContain('input.mode === "affliction-recovery"');
-    expect(source).toContain(
-      "listCharacterCureAfflictionRecoveryOptions",
-    );
+    expect(source).toContain("listCharacterCureAfflictionRecoveryOptions");
     expect(source).toContain("afflictionRecoveryCures");
     expect(source).toContain("afflictionSourceParticipantId");
     expect(source).toContain("afflictionPowerId");
+    expect(source).toContain("Array.from({ length: 1 }, randomD20)");
+  });
+
+  it("keeps Resurrection explicit, time-bound and single-roll", () => {
+    expect(source).toContain("executeCharacterCureResurrection");
+    expect(source).toContain('input.mode === "resurrection"');
+    expect(source).toContain("listCharacterCureResurrectionOptions");
+    expect(source).toContain("resurrections");
+    expect(source).toContain("minutesSinceDeath");
     expect(source).toContain("Array.from({ length: 1 }, randomD20)");
   });
 

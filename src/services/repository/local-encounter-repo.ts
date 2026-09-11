@@ -15,6 +15,7 @@ import {
   executeCharacterCureArea,
   executeCharacterCureStabilizeArea,
   executeCharacterCureAfflictionRecovery,
+  executeCharacterCureResurrection,
   executeCharacterCureRestorative,
   executeCharacterCureRestorativePersistent,
   executeCharacterCureStabilize,
@@ -36,6 +37,7 @@ import {
   listCharacterCureAreaOptions,
   listCharacterCureStabilizeAreaOptions,
   listCharacterCureAfflictionRecoveryOptions,
+  listCharacterCureResurrectionOptions,
   listCharacterCureRestorativeOptions,
   listCharacterCureRestorativePersistentOptions,
   listCharacterCureStabilizeOptions,
@@ -506,6 +508,11 @@ export class LocalEncounterRepository implements EncounterRepository {
         ),
       ),
     );
+    const resurrection = listCharacterCureResurrectionOptions(
+      actorCharacter,
+      session,
+      characterTargets,
+    );
     const distance = listCharacterCureAtDistanceOptions(
       actorCharacter,
       this.listCombatTargets(current, actorId).filter(
@@ -539,6 +546,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       areaCures: area.areaCures,
       stabilizeAreaCures: stabilizeArea.stabilizeAreaCures,
       afflictionRecoveryCures: afflictionRecovery,
+      resurrections: resurrection.resurrections,
       distanceCures: distance.distanceCures,
       perceptionCures: perception.perceptionCures,
       stabilizations: listCharacterCureStabilizeOptions(
@@ -557,6 +565,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       distanceTargets: distance.targets,
       perceptionTargets: perception.targets,
       stabilizationTargets: this.listCureStabilizeTargets(current),
+      resurrectionTargets: resurrection.targets,
     };
   }
 
@@ -567,6 +576,42 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
+
+    if (input.mode === "resurrection") {
+      if (
+        !Number.isInteger(input.minutesSinceDeath) ||
+        input.minutesSinceDeath < 0
+      ) {
+        throw new Error(
+          "os minutos desde a morte devem ser um inteiro não negativo",
+        );
+      }
+      const [actorCharacter, targetCharacter] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, input.targetId),
+      ]);
+      const result = executeCharacterCureResurrection(current.state, session, {
+        actorId,
+        targetId: input.targetId,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        minutesSinceDeath: input.minutesSinceDeath,
+        actorCharacter,
+        targetCharacter,
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
 
     if (input.mode === "affliction-recovery") {
       const targetId = input.targetId.trim();

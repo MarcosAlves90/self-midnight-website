@@ -50,6 +50,10 @@ describe("EncounterCureAction", () => {
     expect(source).toContain('mode: "affliction-recovery"');
     expect(source).toContain("afflictionSourceParticipantId");
     expect(source).toContain("Cura para recuperar Aflição");
+    expect(source).toContain("selectedResurrectionCure");
+    expect(source).toContain('mode: "resurrection"');
+    expect(source).toContain("minutesSinceDeath");
+    expect(source).toContain("Ressurreição");
     expect(source).toContain("lastSummary.bonus");
     expect(source).toContain("lastSummary.actor.conditions");
     expect(source).toContain("selectedStabilization.powerId");

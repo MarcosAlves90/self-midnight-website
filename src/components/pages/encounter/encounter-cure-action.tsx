@@ -72,6 +72,13 @@ function outcomeLabel(summary: EncounterCureSummary): string {
       ? "Recuperação de Aflição bem-sucedida; a fonte de terceiro grau foi encerrada."
       : "A recuperação de Aflição falhou; a condição da fonte foi mantida.";
   }
+  if ("mode" in summary && summary.mode === "resurrection") {
+    return summary.outcome === "success"
+      ? "Ressurreição bem-sucedida; o alvo voltou como Incapacitado."
+      : summary.retryRequiresExtraEffort
+        ? "A Ressurreição falhou; o alvo continua Morto e nova tentativa exige Esforço Extra."
+        : "A Ressurreição falhou; o alvo continua Morto.";
+  }
   if ("outcome" in summary) {
     return summary.outcome === "success"
       ? `Cura bem-sucedida: ${summary.healed} condição(ões) recuperada(s).`
@@ -135,6 +142,11 @@ export function EncounterCureAction({
     selectedAfflictionRecoverySourceKey,
     setSelectedAfflictionRecoverySourceKey,
   ] = useState("");
+  const [selectedResurrectionCureKey, setSelectedResurrectionCureKey] =
+    useState("");
+  const [selectedResurrectionTargetId, setSelectedResurrectionTargetId] =
+    useState("");
+  const [minutesSinceDeath, setMinutesSinceDeath] = useState("0");
   const [selectedStabilizeAreaCureKey, setSelectedStabilizeAreaCureKey] =
     useState("");
   const [selectedStabilizeAreaTargetIds, setSelectedStabilizeAreaTargetIds] =
@@ -400,6 +412,45 @@ export function EncounterCureAction({
           ? `${sources[0].sourceParticipantId}:${sources[0].afflictionPowerId}:${sources[0].afflictionEffectId}`
           : "";
       });
+      setSelectedResurrectionCureKey((current) => {
+        if (
+          current &&
+          next.resurrections.some(
+            (cure) => `${cure.powerId}:${cure.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.resurrections.length === 1
+          ? `${next.resurrections[0].powerId}:${next.resurrections[0].effectId}`
+          : "";
+      });
+      setSelectedResurrectionTargetId((current) => {
+        const cure = next.resurrections.find(
+          (candidate) =>
+            `${candidate.powerId}:${candidate.effectId}` ===
+            (next.resurrections.some(
+              (candidate) =>
+                `${candidate.powerId}:${candidate.effectId}` ===
+                selectedResurrectionCureKey,
+            )
+              ? selectedResurrectionCureKey
+              : next.resurrections.length === 1
+                ? `${next.resurrections[0].powerId}:${next.resurrections[0].effectId}`
+                : ""),
+        );
+        const targets = cure?.targets ?? [];
+        if (
+          current &&
+          targets.some((target) => target.participantId === current)
+        ) {
+          return current;
+        }
+        return targets.length === 1 ? targets[0].participantId : "";
+      });
+      setMinutesSinceDeath((current) =>
+        /^\d+$/.test(current) ? current : "0",
+      );
       setSelectedStabilizeAreaCureKey((current) => {
         if (
           current &&
@@ -659,6 +710,9 @@ export function EncounterCureAction({
       setSelectedAfflictionRecoveryCureKey("");
       setSelectedAfflictionRecoveryTargetId("");
       setSelectedAfflictionRecoverySourceKey("");
+      setSelectedResurrectionCureKey("");
+      setSelectedResurrectionTargetId("");
+      setMinutesSinceDeath("0");
       setSelectedStabilizeAreaCureKey("");
       setSelectedStabilizeAreaTargetIds([]);
       setSelectedDistanceCureKey("");
@@ -735,6 +789,16 @@ export function EncounterCureAction({
         `${source.sourceParticipantId}:${source.afflictionPowerId}:${source.afflictionEffectId}` ===
         selectedAfflictionRecoverySourceKey,
     );
+  const selectedResurrectionCure = options?.resurrections.find(
+    (cure) =>
+      `${cure.powerId}:${cure.effectId}` === selectedResurrectionCureKey,
+  );
+  const selectedResurrectionTarget = selectedResurrectionCure?.targets.find(
+    (target) => target.participantId === selectedResurrectionTargetId,
+  );
+  const parsedMinutesSinceDeath = /^\d+$/.test(minutesSinceDeath)
+    ? Number(minutesSinceDeath)
+    : Number.NaN;
   const selectedStabilizeAreaCure = options?.stabilizeAreaCures.find(
     (cure) =>
       `${cure.powerId}:${cure.effectId}` === selectedStabilizeAreaCureKey,
@@ -833,6 +897,14 @@ export function EncounterCureAction({
     selectedAfflictionRecoveryCure !== undefined &&
     selectedAfflictionRecoveryTarget !== undefined &&
     selectedAfflictionRecoverySource !== undefined &&
+    !isExecuting;
+  const canSubmitResurrection =
+    canCure &&
+    loadState === "ready" &&
+    selectedResurrectionCure !== undefined &&
+    selectedResurrectionTarget !== undefined &&
+    Number.isInteger(parsedMinutesSinceDeath) &&
+    parsedMinutesSinceDeath >= 0 &&
     !isExecuting;
   const canSubmitStabilizeArea =
     canCure &&
@@ -1055,6 +1127,33 @@ export function EncounterCureAction({
     }
   };
 
+  const executeResurrection = async () => {
+    if (
+      !canSubmitResurrection ||
+      !selectedResurrectionCure ||
+      !selectedResurrectionTarget
+    ) {
+      return;
+    }
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        mode: "resurrection",
+        powerId: selectedResurrectionCure.powerId,
+        effectId: selectedResurrectionCure.effectId,
+        targetId: selectedResurrectionTarget.participantId,
+        minutesSinceDeath: parsedMinutesSinceDeath,
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar Ressurreição.",
+      );
+    }
+  };
+
   const executeStabilizeArea = async () => {
     if (
       !canSubmitStabilizeArea ||
@@ -1222,11 +1321,11 @@ export function EncounterCureAction({
           Cura
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          Escolha uma Cura ordinária, para recuperar Aflição, Empática,
-          Energizante, contra doença e veneno, em Área contra doença e veneno,
-          em Área para estabilizar, à distância, por Percepção, Restaurativa,
-          Restaurativa Persistente ou com Estabilizar. A perícia, o toque, a
-          ação e as condições são resolvidos no encontro.
+          Escolha uma Cura ordinária, para recuperar Aflição, Ressurreição,
+          Empática, Energizante, contra doença e veneno, em Área contra doença e
+          veneno, em Área para estabilizar, à distância, por Percepção,
+          Restaurativa, Restaurativa Persistente ou com Estabilizar. A perícia,
+          o toque, a ação e as condições são resolvidos no encontro.
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -1339,6 +1438,113 @@ export function EncounterCureAction({
               <p className="text-xs text-muted-foreground">
                 Apenas Cura padrão, de perto e instantânea com Área como único
                 modificador; escolha um ou mais personagens vinculados.
+              </p>
+            </div>
+          )}
+
+        {canCure &&
+          loadState === "ready" &&
+          options &&
+          options.resurrections.length > 0 && (
+            <div className="space-y-4 border-t pt-4">
+              <div>
+                <h3 className="text-sm font-medium">Ressurreição</h3>
+                <p className="text-xs text-muted-foreground">
+                  Faz uma checagem de Tratamento contra CD 20 para restaurar um
+                  personagem Morto como Incapacitado. O alvo deve estar morto há
+                  menos minutos que o rank da Cura; a ação é consumida mesmo
+                  quando a checagem falha.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-resurrection-power">
+                    Poder
+                  </Label>
+                  <select
+                    id="encounter-cure-resurrection-power"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedResurrectionCureKey}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedResurrectionCureKey(event.target.value);
+                      setSelectedResurrectionTargetId("");
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione uma Cura</option>
+                    {options.resurrections.map((cure) => (
+                      <option
+                        key={`${cure.powerId}:${cure.effectId}`}
+                        value={`${cure.powerId}:${cure.effectId}`}
+                      >
+                        {cure.label} · Cura {cure.rank} · Ressurreição
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-resurrection-target">
+                    Morto
+                  </Label>
+                  <select
+                    id="encounter-cure-resurrection-target"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedResurrectionTargetId}
+                    disabled={
+                      isExecuting || selectedResurrectionCure === undefined
+                    }
+                    onChange={(event) => {
+                      setSelectedResurrectionTargetId(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione um alvo</option>
+                    {selectedResurrectionCure?.targets.map((target) => (
+                      <option
+                        key={target.participantId}
+                        value={target.participantId}
+                      >
+                        {target.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-cure-resurrection-minutes">
+                    Minutos desde a morte
+                  </Label>
+                  <input
+                    id="encounter-cure-resurrection-minutes"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    type="number"
+                    min={0}
+                    max={
+                      selectedResurrectionCure === undefined
+                        ? undefined
+                        : Math.max(0, selectedResurrectionCure.rank - 1)
+                    }
+                    step={1}
+                    value={minutesSinceDeath}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setMinutesSinceDeath(event.target.value);
+                      setActionError(null);
+                    }}
+                  />
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!canSubmitResurrection}
+                onClick={executeResurrection}
+              >
+                {isExecuting ? "Ressuscitando…" : "Usar Ressurreição"}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Apenas Cura padrão, de perto e instantânea com Ressurreição como
+                único modificador; o tempo informado é validado no servidor.
               </p>
             </div>
           )}

@@ -114,6 +114,17 @@ export type {
   ExecuteCharacterCureAfflictionRecoveryResult,
 } from "./application/execute-character-cure-affliction-recovery";
 export {
+  executeCharacterCureResurrection,
+  listCharacterCureResurrectionOptions,
+} from "./application/execute-character-cure-resurrection";
+export type {
+  EncounterCureResurrectionOption,
+  EncounterCureResurrectionOptions,
+  EncounterCureResurrectionSummary,
+  ExecuteCharacterCureResurrectionRequest,
+  ExecuteCharacterCureResurrectionResult,
+} from "./application/execute-character-cure-resurrection";
+export {
   executeCharacterCureStabilize,
   listCharacterCureStabilizeOptions,
 } from "./application/execute-character-cure-stabilize";

@@ -197,7 +197,7 @@ describe("character Cure Resurrection encounter integration", () => {
         effectId: "cura",
         minutesSinceDeath: 4,
         outcome: "success",
-        checkTotal: 35,
+        checkTotal: 30,
         difficultyClass: 20,
         status: "restored",
         recovered: true,
@@ -264,7 +264,11 @@ describe("character Cure Resurrection encounter integration", () => {
     expect(() =>
       executeCharacterCureResurrection(
         startedEncounter(),
-        createSessionState(),
+        applySessionEvent(sessionWithDeadTarget(), {
+          type: "remove-condition",
+          participantId: "target",
+          conditionInstanceId: "target-dead",
+        }).state,
         request(),
         roll,
       ),
