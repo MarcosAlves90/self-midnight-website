@@ -1,0 +1,284 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-weaken-split/",
+      "src/modules/encounter-session-state/application/execute-character-weaken-split.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-split.test.ts",
+      "src/modules/encounter-session-state/application/character-weaken-split-integration.node.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-attack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/character-weaken-multiattack-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/weaken/",
+      "src/components/pages/encounter/encounter-weaken-action.tsx",
+      "src/components/pages/encounter/encounter-weaken-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-page.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-weaken-split/",
+      "src/modules/encounter-session-state/application/execute-character-weaken-split.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-attack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/character-weaken-split-integration.node.test.ts",
+      "src/modules/encounter-session-state/application/character-weaken-multiattack-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/weaken/route.test.ts",
+      "src/components/pages/encounter/encounter-weaken-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose the canonical Split Weaken rule as an authenticated character-backed encounter action without mutating character sheets or inventing geometry, combined modifiers, retry, or client-controlled resolution state.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-WEAKEN-SPLIT-OPTIONS",
+        "statement": "The encounter boundary lists Split Weaken powers separately from ordinary and Multiattack Weaken powers, and exposes only Standard/Close-or-Ranged/Instant Weaken effects with a valid divided modifier and one configured target trait/resistance."
+      },
+      {
+        "id": "REQ-CHARACTER-WEAKEN-SPLIT-ISOLATION",
+        "statement": "The ordinary single-target Weaken bridge and the Multiattack Weaken bridge continue to reject Split powers so neither path can bypass Split rank allocation or target-specific resolution."
+      },
+      {
+        "id": "REQ-CHARACTER-WEAKEN-SPLIT-RESOLUTION",
+        "statement": "The application validates the active actor, distinct linked character targets, Weaken profile, divided modifier capacity, configured target trait, positive allocated ranks, and total allocated rank before delegating to executePowerSplitWithWeaken."
+      },
+      {
+        "id": "REQ-CHARACTER-WEAKEN-SPLIT-CHECKS",
+        "statement": "A valid attempt performs one server-controlled attack check for each explicitly ordered target, derives each defense from its character sheet, and resolves Weaken resistance only for hits at that target's allocated rank."
+      },
+      {
+        "id": "REQ-CHARACTER-WEAKEN-SPLIT-OUTCOME",
+        "statement": "A valid attempt consumes exactly one Standard action, preserves target order, continues after a miss or automatic failure, applies each failed resistance only within the allocated rank, and preserves the existing transient Weaken recovery projection."
+      },
+      {
+        "id": "REQ-CHARACTER-WEAKEN-SPLIT-BOUNDARY",
+        "statement": "The authenticated repository, API, and live encounter UI accept only powerId, effectId, ordered targetIds, and positive targetRanks; rank total, modifier capacity, trait, defense, save, resistance modifiers, rolls, events, recovery policy, and target character data are not client authority."
+      },
+      {
+        "id": "REQ-CHARACTER-WEAKEN-SPLIT-COMPATIBILITY",
+        "statement": "Existing ordinary Weaken, Multiattack Weaken, team actions, session recovery, repository, API, and UI behavior remains compatible when Split mode is absent, while unsupported Split combinations remain unavailable through other boundaries."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-WEAKEN-SPLIT-RESOLUTION",
+        "statement": "Focused application and integration tests prove options, allocation validation, target-capacity validation, independent attacks, miss continuation, resistance-only-on-hit, automatic failure, allocated-rank loss, recovery projection, action consumption, and sheet immutability.",
+        "requirements": [
+          "REQ-CHARACTER-WEAKEN-SPLIT-OPTIONS",
+          "REQ-CHARACTER-WEAKEN-SPLIT-RESOLUTION",
+          "REQ-CHARACTER-WEAKEN-SPLIT-CHECKS",
+          "REQ-CHARACTER-WEAKEN-SPLIT-OUTCOME"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-WEAKEN-SPLIT-BOUNDARY",
+        "statement": "Route and UI tests prove mode and field allowlisting, authenticated actor/target membership, linked characters, explicit order and allocations, server-side derivation, and persistence of only the returned encounter/session projection.",
+        "requirements": [
+          "REQ-CHARACTER-WEAKEN-SPLIT-ISOLATION",
+          "REQ-CHARACTER-WEAKEN-SPLIT-BOUNDARY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-WEAKEN-SPLIT-COMPATIBILITY",
+        "statement": "The full project test suite, typecheck, lint, build, formatting check, and diff check remain green for the existing single-target, Multiattack, team-action, recovery, repository, API, and UI paths. Coverage and Knip remain the two explicitly authorized exceptions.",
+        "requirements": [
+          "REQ-CHARACTER-WEAKEN-SPLIT-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-WEAKEN-SPLIT-AUTHORIZED-CHARACTERS",
+        "statement": "Every actor and target character is linked to the authenticated participant and present in the active encounter/session."
+      },
+      {
+        "id": "INV-CHARACTER-WEAKEN-SPLIT-PROFILE",
+        "statement": "The selected power effect is Weaken, Standard, Instant, Close or Ranged, has at least one divided modifier application not exceeding the server-derived effect rank, and has one configured target trait and derived resistance."
+      },
+      {
+        "id": "INV-CHARACTER-WEAKEN-SPLIT-TARGETS",
+        "statement": "There are at least two distinct non-self character targets; target order and targetRanks order are preserved from boundary to summary and domain request."
+      },
+      {
+        "id": "INV-CHARACTER-WEAKEN-SPLIT-ALLOCATION",
+        "statement": "Every allocated rank is a positive integer, the allocations sum exactly to the effect rank, and target count does not exceed divided modifier applications plus one."
+      },
+      {
+        "id": "INV-CHARACTER-WEAKEN-SPLIT-RESOLUTION",
+        "statement": "Each target receives an independent attack and, only after a hit, Weaken resistance and loss resolution at its allocated rank."
+      },
+      {
+        "id": "INV-CHARACTER-WEAKEN-SPLIT-ACTION",
+        "statement": "The action budget is consumed once for the shared Split attempt, never once per target and never on rejected input."
+      },
+      {
+        "id": "INV-CHARACTER-WEAKEN-SPLIT-SHEET-IMMUTABILITY",
+        "statement": "Only encounter/session projection and already-authorized transient recovery state may change; character documents remain read-only inputs."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-WEAKEN-SPLIT-FORGED-DATA",
+        "statement": "A client must not choose or override Weaken effect rank, modifier capacity, target trait, target ownership, target kind, defense, save, resistance modifiers, rolls, difficulty, action cost, recovery policy, or lost points."
+      },
+      {
+        "id": "FORBID-CHARACTER-WEAKEN-SPLIT-ORDINARY-BYPASS",
+        "statement": "A Split Weaken must not be executed through the ordinary or Multiattack bridge, and an earlier miss or automatic failure must not prevent a later target check."
+      },
+      {
+        "id": "FORBID-CHARACTER-WEAKEN-SPLIT-INVALID-RESISTANCE",
+        "statement": "Resistance must not be rolled after a miss or canonical automatic failure, and no target may lose more than its allocated rank through this attempt."
+      },
+      {
+        "id": "FORBID-CHARACTER-WEAKEN-SPLIT-SHEET-MUTATION",
+        "statement": "A character document must not be permanently mutated by the encounter action; unsupported modifier, object, geometry, retry, or remote replay semantics must not be silently approximated."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-WEAKEN-SPLIT-SESSION",
+        "statement": "The encounter and session are active and consistent, the current actor is character-backed, and every selected target is a distinct linked character-backed participant in the encounter and session."
+      },
+      {
+        "id": "IN-CHARACTER-WEAKEN-SPLIT-SELECTION",
+        "statement": "The action selection identifies one Weaken power/effect, an ordered list of at least two distinct target IDs, and one positive allocated rank per target; targetRanks are a player allocation choice but their sum, capacity, rank source, and all mechanical data are validated server-side."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-WEAKEN-SPLIT-SUMMARY",
+        "statement": "The result reports Split mode, actor/power/effect identity, ordered per-target allocated ranks, attack outcomes, attack totals, defense classes, resistance results when applicable, automatic-failure absent abilities when applicable, lost points, and one Standard action consumption without fabricated fields."
+      },
+      {
+        "id": "OUT-CHARACTER-WEAKEN-SPLIT-HTTP",
+        "statement": "The repository, authenticated API, and live encounter console expose validated ordinary, Multiattack, and Split Weaken options and execution through the existing Weaken boundary."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-WEAKEN-SPLIT-VALIDATION",
+        "statement": "Malformed mode, fields, power, effect, modifier, profile, trait, actor, action context, allocation, or rank capacity is rejected before any roll or state mutation."
+      },
+      {
+        "id": "FAIL-CHARACTER-WEAKEN-SPLIT-TARGET",
+        "statement": "Fewer than two targets, duplicate targets, self-targeting, unlinked characters, missing session participants, mismatched target/rank lengths, non-positive ranks, or a target count beyond Split capacity is rejected before any roll."
+      },
+      {
+        "id": "FAIL-CHARACTER-WEAKEN-SPLIT-ALLOCATION",
+        "statement": "Allocated ranks must be positive integers whose sum equals the server-derived effect rank; client values must not override the power rank or the effect's divided modifier applications."
+      },
+      {
+        "id": "FAIL-CHARACTER-WEAKEN-SPLIT-RESOLUTION",
+        "statement": "A miss produces no resistance roll or loss for that target; an absent resistance ability propagates canonical automatic failure without fabricating a save or weakening; other targets continue in order."
+      },
+      {
+        "id": "FAIL-CHARACTER-WEAKEN-SPLIT-COMPATIBILITY",
+        "statement": "Unsupported Multiattack, Area, Homing, Secondary Effect, Progressive, Concentration, Cumulative, Sleep, object, retry, geometry, or other unsupported variants remain unavailable and return a controlled validation error."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "b75b075cd8316c2962b1f9316a80a2eaa42393fd",
+    "base_tree": "b35d22b053f9342eedf69d2ded35dd6aab5a58bd",
+    "policy_sha256": "7b37f9523aa5dc76d28d0d9d372d44336a89f63180910dcebded1f9f9fc36236",
+    "specification_sha256": "6f7eb3369096ebca2ac2e4a1e013513377428b97a2d1a5ba61ac32aae333ff84"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-weaken-split.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-attack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/character-weaken-split-integration.node.test.ts",
+      "src/modules/encounter-session-state/application/character-weaken-multiattack-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/weaken/route.test.ts",
+      "src/components/pages/encounter/encounter-weaken-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-weaken-split.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('executePowerSplitWithWeaken')) process.exit(0); console.error('CHARACTER_WEAKEN_SPLIT_BRIDGE_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_WEAKEN_SPLIT_BRIDGE_MISSING"
+    ]
+  }
+}
