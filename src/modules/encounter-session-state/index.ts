@@ -287,6 +287,8 @@ export {
 } from "./application/execute-character-nullify-area";
 export type {
   EncounterNullifyAreaAttackOption,
+  EncounterNullifyAreaGeometryInput,
+  EncounterNullifyAreaGeometrySummary,
   EncounterNullifyAreaOptions,
   EncounterNullifyAreaSummary,
   EncounterNullifyAreaTargetCharacterInput,

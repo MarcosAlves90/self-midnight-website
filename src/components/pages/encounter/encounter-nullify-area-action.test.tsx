@@ -23,8 +23,10 @@ describe("EncounterNullifyAreaAction", () => {
     expect(source).toContain('type="checkbox"');
     expect(source).toContain("selectedTargets");
     expect(source).toContain("lastSummary.targets");
+    expect(source).toContain("Burst");
+    expect(source).toContain("origin");
+    expect(source).toContain("geometry");
     expect(source).not.toContain("Math.random");
     expect(source).not.toContain("targetEffectRank + 10");
-    expect(source).not.toContain("geometry");
   });
 });

@@ -35,7 +35,10 @@ const innateModifier: Modifier = {
   description: "",
 };
 
-function effect(id: string, category: Power["effects"][number]["category"] = "defesa") {
+function effect(
+  id: string,
+  category: Power["effects"][number]["category"] = "defesa",
+) {
   return {
     id,
     name: id,
@@ -61,7 +64,9 @@ function power(
     rank,
     descriptors,
     modifiers,
-    effects: [effect(effectId, effectId === "nulificar" ? "controle" : "defesa")],
+    effects: [
+      effect(effectId, effectId === "nulificar" ? "controle" : "defesa"),
+    ],
   };
 }
 
@@ -161,17 +166,45 @@ function setup() {
   return { encounter, session };
 }
 
+function positionedSetup() {
+  let { encounter, session } = setup();
+  for (const [participantId, position] of [
+    ["actor", { x: 0, y: 0 }],
+    ["target-a", { x: 30, y: 0 }],
+    ["target-b", { x: 31, y: 0 }],
+  ] as const) {
+    encounter = applyEncounterEvent(encounter, {
+      type: "set-position",
+      participantId,
+      position,
+    }).state;
+  }
+  return { encounter, session };
+}
+
 function targetInputs() {
   return [
-    { targetId: "target-a", targetPowerId: "barrier-a", targetEffectId: "protecao" },
-    { targetId: "target-b", targetPowerId: "barrier-b", targetEffectId: "protecao" },
+    {
+      targetId: "target-a",
+      targetPowerId: "barrier-a",
+      targetEffectId: "protecao",
+    },
+    {
+      targetId: "target-b",
+      targetPowerId: "barrier-b",
+      targetEffectId: "protecao",
+    },
   ] as const;
 }
 
 function targetCharacters() {
   return {
-    "target-a": character("target-a", [power("barrier-a", "protecao", ["energia"], 1)]),
-    "target-b": character("target-b", [power("barrier-b", "protecao", ["energia"], 1)]),
+    "target-a": character("target-a", [
+      power("barrier-a", "protecao", ["energia"], 1),
+    ]),
+    "target-b": character("target-b", [
+      power("barrier-b", "protecao", ["energia"], 1),
+    ]),
   };
 }
 
@@ -180,10 +213,18 @@ describe("character Nullify Area", () => {
     const options = listCharacterNullifyAreaOptions(
       character("actor", [
         areaPower(),
-        areaPower("unsupported", ["energia"], [
-          { id: "area-1", modifierId: "area", modifier: areaModifier },
-          { id: "selective-1", modifierId: "seletivo", modifier: unsupportedModifier },
-        ]),
+        areaPower(
+          "unsupported",
+          ["energia"],
+          [
+            { id: "area-1", modifierId: "area", modifier: areaModifier },
+            {
+              id: "selective-1",
+              modifierId: "seletivo",
+              modifier: unsupportedModifier,
+            },
+          ],
+        ),
       ]),
       [
         {
@@ -204,9 +245,9 @@ describe("character Nullify Area", () => {
       "area-nullify",
     ]);
     expect(options.targets).toHaveLength(1);
-    expect(options.targets[0]?.effects.map((candidate) => candidate.powerId)).toEqual([
-      "barrier",
-    ]);
+    expect(
+      options.targets[0]?.effects.map((candidate) => candidate.powerId),
+    ).toEqual(["barrier"]);
     expect(options.targets[0]?.effects[0]?.compatiblePowerIds).toEqual([
       "area-nullify",
     ]);
@@ -277,10 +318,7 @@ describe("character Nullify Area", () => {
           actorId: "actor",
           powerId: "area-nullify",
           effectId: "nulificar",
-          targets: [
-            ...targetInputs(),
-            targetInputs()[0]!,
-          ],
+          targets: [...targetInputs(), targetInputs()[0]!],
           actorCharacter,
           targetCharacters: targets,
         },
@@ -297,11 +335,17 @@ describe("character Nullify Area", () => {
           powerId: "area-nullify",
           effectId: "nulificar",
           targets: [
-            { targetId: "target-a", targetPowerId: "magic", targetEffectId: "protecao-magica" },
+            {
+              targetId: "target-a",
+              targetPowerId: "magic",
+              targetEffectId: "protecao-magica",
+            },
           ],
           actorCharacter,
           targetCharacters: {
-            "target-a": character("target-a", [power("magic", "protecao-magica", ["magia"], 1)]),
+            "target-a": character("target-a", [
+              power("magic", "protecao-magica", ["magia"], 1),
+            ]),
           },
         },
         roller,
@@ -310,5 +354,119 @@ describe("character Nullify Area", () => {
 
     expect(roller).not.toHaveBeenCalled();
     expect(encounter.actionsByParticipant.actor.standard).toBe(1);
+  });
+
+  it("derives Burst targets from persisted positions and keeps outside targets unselected", () => {
+    const { encounter, session } = positionedSetup();
+    const actorCharacter = character("actor", [areaPower()]);
+    const targets = targetCharacters();
+    const actorBefore = structuredClone(actorCharacter);
+    const targetsBefore = structuredClone(targets);
+    const roller = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(1);
+
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        actorId: "actor",
+        powerId: "area-nullify",
+        effectId: "nulificar",
+        geometry: { shape: "burst", origin: { x: 0, y: 0 } },
+        targets: targetInputs(),
+        actorCharacter,
+        targetCharacters: targets,
+      },
+      roller,
+    );
+
+    expect(result.summary.geometry).toEqual({
+      shape: "burst",
+      origin: { x: 0, y: 0 },
+      radiusFeet: 30,
+      rangeFeet: 125,
+    });
+    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "not-selected",
+    ]);
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(roller).toHaveBeenCalledTimes(2);
+    expect(actorCharacter).toEqual(actorBefore);
+    expect(targets).toEqual(targetsBefore);
+  });
+
+  it("rejects an out-of-range Burst origin before rolling or spending action", () => {
+    const { encounter, session } = positionedSetup();
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executeCharacterNullifyArea(
+        encounter,
+        session,
+        {
+          actorId: "actor",
+          powerId: "area-nullify",
+          effectId: "nulificar",
+          geometry: { shape: "burst", origin: { x: 126, y: 0 } },
+          targets: targetInputs(),
+          actorCharacter: character("actor", [areaPower()]),
+          targetCharacters: targetCharacters(),
+        },
+        roller,
+      ),
+    ).toThrow(/range|distance/i);
+    expect(roller).not.toHaveBeenCalled();
+    expect(encounter.actionsByParticipant.actor.standard).toBe(1);
+  });
+
+  it("rejects geometry when an eligible participant has no position", () => {
+    const { encounter: positionedEncounter, session } = positionedSetup();
+    const encounter = applyEncounterEvent(positionedEncounter, {
+      type: "set-position",
+      participantId: "target-b",
+      position: null,
+    }).state;
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executeCharacterNullifyArea(
+        encounter,
+        session,
+        {
+          actorId: "actor",
+          powerId: "area-nullify",
+          effectId: "nulificar",
+          geometry: { shape: "burst", origin: { x: 0, y: 0 } },
+          targets: targetInputs(),
+          actorCharacter: character("actor", [areaPower()]),
+          targetCharacters: targetCharacters(),
+        },
+        roller,
+      ),
+    ).toThrow(/position/i);
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("rejects a geometry target set that omits an eligible participant", () => {
+    const { encounter, session } = positionedSetup();
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executeCharacterNullifyArea(
+        encounter,
+        session,
+        {
+          actorId: "actor",
+          powerId: "area-nullify",
+          effectId: "nulificar",
+          geometry: { shape: "burst", origin: { x: 0, y: 0 } },
+          targets: [targetInputs()[0]!],
+          actorCharacter: character("actor", [areaPower()]),
+          targetCharacters: targetCharacters(),
+        },
+        roller,
+      ),
+    ).toThrow(/target set|eligible/i);
+    expect(roller).not.toHaveBeenCalled();
   });
 });

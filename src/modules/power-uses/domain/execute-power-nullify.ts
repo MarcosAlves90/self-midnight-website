@@ -187,6 +187,7 @@ export interface PowerNullifyAreaTarget {
 }
 
 export type PowerNullifyAreaDurationMode = "chosen-area" | "initial-targets";
+export type PowerNullifyAreaSelectionMode = "geometry";
 
 export interface PowerNullifyAreaRule {
   effectId: string;
@@ -199,6 +200,7 @@ export interface PowerNullifyAreaUseRequest {
   actorId: string;
   targets: readonly PowerNullifyAreaTarget[];
   rule: PowerNullifyAreaRule;
+  selectionMode?: PowerNullifyAreaSelectionMode;
   selectedTargetIds?: readonly string[];
   powerCheckModifiers?: readonly CheckModifier[];
   counterModifiers?: readonly CheckModifier[];
@@ -711,6 +713,12 @@ function validateAreaRequest(
   if (request.rule.actionType !== "standard") {
     throw new Error("power nullify requires standard action");
   }
+  if (
+    request.selectionMode !== undefined &&
+    request.selectionMode !== "geometry"
+  ) {
+    throw new Error("power nullify area selection mode is not supported");
+  }
   validateModifiers(
     request.powerCheckModifiers,
     "power nullify area power check modifiers",
@@ -803,6 +811,15 @@ function validateAreaRequest(
     request.rule.effectId,
     SELECTIVE_NULLIFY_MODIFIER_ID,
   );
+  if (request.selectionMode === "geometry" && selective) {
+    throw new Error("power nullify area geometry cannot be selective");
+  }
+  if (
+    request.selectionMode === "geometry" &&
+    request.selectedTargetIds === undefined
+  ) {
+    throw new Error("power nullify area geometry requires selected target ids");
+  }
   if (selective && request.selectedTargetIds === undefined) {
     throw new Error(
       "power nullify area selective requires selected target ids",
@@ -818,7 +835,8 @@ function validateAreaRequest(
   if (
     !selective &&
     request.selectedTargetIds !== undefined &&
-    selectedIds.size !== targetIds.size
+    selectedIds.size !== targetIds.size &&
+    request.selectionMode !== "geometry"
   ) {
     throw new Error("power nullify area selection requires selective modifier");
   }

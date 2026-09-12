@@ -8,8 +8,11 @@ describe("character Area Nullify route", () => {
     expect(source).toContain('request.headers.get("Authorization")');
     expect(source).toContain('header?.startsWith("Bearer ")');
     expect(source).toContain(
-      'new Set(["powerId", "effectId", "targets"])',
+      'new Set(["powerId", "effectId", "targets", "geometry"])',
     );
+    expect(source).toContain("parseGeometry");
+    expect(source).toContain("shape");
+    expect(source).toContain("origin");
     expect(source).toContain("targetPowerId");
     expect(source).toContain("targetEffectId");
     expect(source).toContain("Array.isArray");
@@ -27,6 +30,7 @@ describe("character Area Nullify route", () => {
     );
     expect(source).not.toContain("targetRank:");
     expect(source).not.toContain("targetResistance:");
-    expect(source).not.toContain("geometry:");
+    expect(source).toContain("input.geometry");
+    expect(source).toContain("getTargetParticipants(current, user.uid)");
   });
 });

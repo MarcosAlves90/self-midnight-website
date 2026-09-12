@@ -5,6 +5,13 @@ export {
   resolveInitiativeTies,
   validateInitiativeTieBreak,
 } from "./domain/initiative";
+export {
+  BURST_AREA_RADIUS_FEET,
+  RANGED_SHORT_FEET_PER_RANK,
+  getRangedShortRangeFeet,
+  isValidEncounterPosition,
+  isWithinDistance,
+} from "./domain/area-geometry";
 export type {
   InitiativeModifierInput,
   InitiativeOrderedParticipant,

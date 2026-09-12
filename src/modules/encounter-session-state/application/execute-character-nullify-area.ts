@@ -1,5 +1,12 @@
 import type { CharacterDocument } from "@/lib/types/character";
-import type { EncounterState } from "@/modules/encounter-state";
+import {
+  BURST_AREA_RADIUS_FEET,
+  getRangedShortRangeFeet,
+  isValidEncounterPosition,
+  isWithinDistance,
+  type EncounterPosition,
+  type EncounterState,
+} from "@/modules/encounter-state";
 import {
   countModifierApplications,
   getPowerEffectProfile,
@@ -32,6 +39,9 @@ export interface EncounterNullifyAreaAttackOption {
   range: "ranged";
   resistance: PowerNullifyResistance;
   descriptors: readonly string[];
+  areaShape: "burst";
+  areaRadiusFeet: number;
+  rangeFeet: number;
 }
 
 export interface EncounterNullifyAreaTargetEffectOption {
@@ -62,11 +72,17 @@ export interface EncounterNullifyAreaTargetInput {
   targetEffectId: string;
 }
 
+export interface EncounterNullifyAreaGeometryInput {
+  shape: "burst";
+  origin: EncounterPosition;
+}
+
 export interface ExecuteCharacterNullifyAreaRequest {
   actorId: string;
   powerId: string;
   effectId: string;
   targets: readonly EncounterNullifyAreaTargetInput[];
+  geometry?: EncounterNullifyAreaGeometryInput;
   actorCharacter: CharacterDocument;
   targetCharacters: Readonly<Record<string, CharacterDocument>>;
 }
@@ -86,12 +102,20 @@ export interface EncounterNullifyAreaTargetSummary {
   } | null;
 }
 
+export interface EncounterNullifyAreaGeometrySummary {
+  shape: "burst";
+  origin: EncounterPosition;
+  radiusFeet: number;
+  rangeFeet: number;
+}
+
 export interface EncounterNullifyAreaSummary {
   mode: "area";
   actorId: string;
   powerId: string;
   effectId: string;
   targetIds: readonly string[];
+  geometry?: EncounterNullifyAreaGeometrySummary;
   powerCheck: {
     d20: number;
     modifierTotal: number;
@@ -144,6 +168,35 @@ function normalizeTargets(
   return normalized;
 }
 
+function normalizeGeometry(
+  value: unknown,
+): EncounterNullifyAreaGeometryInput | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("Nullify area geometry must be an object");
+  }
+  const geometry = value as Record<string, unknown>;
+  const allowedFields = new Set(["shape", "origin"]);
+  if (
+    Object.keys(geometry).length !== allowedFields.size ||
+    Object.keys(geometry).some((field) => !allowedFields.has(field))
+  ) {
+    throw new Error("Nullify area geometry contains unsupported fields");
+  }
+  if (geometry.shape !== "burst") {
+    throw new Error("Nullify area geometry shape must be burst");
+  }
+  if (!isValidEncounterPosition(geometry.origin)) {
+    throw new Error(
+      "Nullify area Burst origin must contain safe integer x and y",
+    );
+  }
+  return {
+    shape: "burst",
+    origin: { x: geometry.origin.x, y: geometry.origin.y },
+  };
+}
+
 function modifierAppliesToEffect(
   power: Power,
   effectId: string,
@@ -163,11 +216,7 @@ function getNullifyResistance(
   }
   if (
     configured === "fortitude" &&
-    !modifierAppliesToEffect(
-      power,
-      effectId,
-      ALTERNATE_RESISTANCE_MODIFIER_ID,
-    )
+    !modifierAppliesToEffect(power, effectId, ALTERNATE_RESISTANCE_MODIFIER_ID)
   ) {
     throw new Error(
       "power nullify alternate resistance requires resistencia-alternativa",
@@ -263,9 +312,7 @@ function listCompatibleTargetEffects(
   const effects: EncounterNullifyAreaTargetEffectOption[] = [];
   for (const targetPower of targetCharacter.powers) {
     for (const targetEffect of targetPower.effects) {
-      if (
-        modifierAppliesToEffect(targetPower, targetEffect.id, "inato")
-      ) {
+      if (modifierAppliesToEffect(targetPower, targetEffect.id, "inato")) {
         continue;
       }
       const compatiblePowerIds = areaPowers
@@ -306,6 +353,9 @@ export function listCharacterNullifyAreaOptions(
       range: "ranged" as const,
       resistance: getNullifyResistance(power, profile.effectId),
       descriptors: [...power.descriptors],
+      areaShape: "burst" as const,
+      areaRadiusFeet: BURST_AREA_RADIUS_FEET,
+      rangeFeet: getRangedShortRangeFeet(profile.rank),
     }))
     .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
 
@@ -358,16 +408,11 @@ function assertTargetEffect(
   if (!targetEffect) {
     throw new Error("selected target effect was not found on the target sheet");
   }
-  if (
-    modifierAppliesToEffect(targetPower, targetEffectId, "inato")
-  ) {
+  if (modifierAppliesToEffect(targetPower, targetEffectId, "inato")) {
     throw new Error("Nullify cannot target an innate effect");
   }
   if (
-    !matchesPowerDescriptors(
-      nullifyPower.descriptors,
-      targetPower.descriptors,
-    )
+    !matchesPowerDescriptors(nullifyPower.descriptors, targetPower.descriptors)
   ) {
     throw new Error("Nullify area descriptors do not match the target effect");
   }
@@ -435,14 +480,18 @@ function createSummary(
   result: PowerNullifyAreaUseResult,
   targets: readonly EncounterNullifyAreaTargetInput[],
   labels: ReadonlyMap<string, string>,
+  geometry?: EncounterNullifyAreaGeometrySummary,
 ): EncounterNullifyAreaSummary {
-  const targetById = new Map(targets.map((target) => [target.targetId, target]));
+  const targetById = new Map(
+    targets.map((target) => [target.targetId, target]),
+  );
   return {
     mode: "area",
     actorId: result.request.actorId,
     powerId: result.request.power.id,
     effectId: result.request.rule.effectId,
     targetIds: targets.map((target) => target.targetId),
+    ...(geometry === undefined ? {} : { geometry }),
     powerCheck: {
       d20: result.powerCheck.d20,
       modifierTotal: result.powerCheck.modifierTotal,
@@ -495,6 +544,7 @@ export function executeCharacterNullifyArea(
     "Nullify area effect is required",
   );
   const targets = normalizeTargets(request.targets);
+  const geometry = normalizeGeometry(request.geometry);
 
   if (encounter.activeParticipantId !== actorId) {
     throw new Error("Nullify area actor must be the active participant");
@@ -509,7 +559,12 @@ export function executeCharacterNullifyArea(
   if (getSessionParticipantKind(session, actorId) !== "character") {
     throw new Error("Nullify area actor must be a character");
   }
-  assertLinkedCharacter(request.actorCharacter, actorParticipant, actorId, "actor");
+  assertLinkedCharacter(
+    request.actorCharacter,
+    actorParticipant,
+    actorId,
+    "actor",
+  );
 
   const power = findPower(
     request.actorCharacter,
@@ -517,6 +572,83 @@ export function executeCharacterNullifyArea(
     "Nullify area power was not found on the actor sheet",
   );
   const profile = getSupportedNullifyAreaProfile(power, effectId);
+  const rangeFeet =
+    geometry === undefined ? undefined : getRangedShortRangeFeet(profile.rank);
+  let selectedTargetIds: readonly string[] | undefined;
+
+  if (geometry !== undefined) {
+    const actorPosition = actorParticipant.position;
+    if (!isValidEncounterPosition(actorPosition)) {
+      throw new Error("Nullify area geometry requires a valid actor position");
+    }
+    if (!isWithinDistance(actorPosition, geometry.origin, rangeFeet!)) {
+      throw new Error(
+        "Nullify area Burst origin is outside ranged short distance",
+      );
+    }
+
+    const geometryTargets = encounter.initiativeOrder.flatMap(
+      (participantId) => {
+        if (participantId === actorId) return [];
+        const participant = encounter.participants[participantId];
+        if (!participant?.characterId) return [];
+        if (!session.participants[participantId]) return [];
+        if (getSessionParticipantKind(session, participantId) !== "character") {
+          throw new Error("Nullify area geometry targets must be characters");
+        }
+        const targetCharacter = request.targetCharacters[participantId];
+        if (!targetCharacter) {
+          throw new Error(
+            "Nullify area geometry target character is not authorized",
+          );
+        }
+        assertLinkedCharacter(
+          targetCharacter,
+          participant,
+          participantId,
+          "target",
+        );
+        return [
+          {
+            participantId,
+            label: participant.label,
+            character: targetCharacter,
+          },
+        ];
+      },
+    );
+    const availableTargets = listCharacterNullifyAreaOptions(
+      request.actorCharacter,
+      geometryTargets,
+    ).targets.filter((target) =>
+      target.effects.some((effect) =>
+        effect.compatiblePowerIds.includes(power.id),
+      ),
+    );
+    const availableTargetIds = new Set(
+      availableTargets.map((target) => target.participantId),
+    );
+    if (
+      availableTargetIds.size !== targets.length ||
+      targets.some((target) => !availableTargetIds.has(target.targetId))
+    ) {
+      throw new Error(
+        "Nullify area geometry target set must include every eligible target",
+      );
+    }
+
+    selectedTargetIds = availableTargets.flatMap((target) => {
+      const position = encounter.participants[target.participantId]?.position;
+      if (!isValidEncounterPosition(position)) {
+        throw new Error(
+          "Nullify area geometry requires valid positions for every eligible target",
+        );
+      }
+      return isWithinDistance(geometry.origin, position, BURST_AREA_RADIUS_FEET)
+        ? [target.participantId]
+        : [];
+    });
+  }
 
   const targetLabels = new Map<string, string>();
   const engineTargets = targets.map((targetInput) => {
@@ -569,6 +701,9 @@ export function executeCharacterNullifyArea(
       actorId,
       targets: engineTargets,
       rule: { effectId: profile.effectId, actionType: "standard" },
+      ...(selectedTargetIds === undefined
+        ? {}
+        : { selectedTargetIds, selectionMode: "geometry" as const }),
     },
     rollD20,
     session,
@@ -577,7 +712,19 @@ export function executeCharacterNullifyArea(
   return {
     encounter: engine.encounter,
     session,
-    summary: createSummary(engine, targets, targetLabels),
+    summary: createSummary(
+      engine,
+      targets,
+      targetLabels,
+      geometry === undefined
+        ? undefined
+        : {
+            shape: geometry.shape,
+            origin: geometry.origin,
+            radiusFeet: BURST_AREA_RADIUS_FEET,
+            rangeFeet: rangeFeet!,
+          },
+    ),
     engine,
   };
 }

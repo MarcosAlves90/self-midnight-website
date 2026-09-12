@@ -1196,23 +1196,29 @@ export class LocalEncounterRepository implements EncounterRepository {
       targetEffectId: target.targetEffectId.trim(),
     }));
     if (
-      new Set(targets.map((target) => target.targetId)).size !==
-      targets.length
+      new Set(targets.map((target) => target.targetId)).size !== targets.length
     ) {
       throw new Error("os alvos de Nulificar em Área devem ser únicos");
     }
     if (targets.some((target) => target.targetId === actorId)) {
-      throw new Error("o participante ativo não pode ser alvo de Nulificar em Área");
+      throw new Error(
+        "o participante ativo não pode ser alvo de Nulificar em Área",
+      );
     }
 
     const [actorCharacter, targetEntries] = await Promise.all([
       this.loadEncounterCharacter(current, actorId),
       Promise.all(
-        targets.map(
-          async (target) =>
+        (input.geometry
+          ? this.listCombatTargets(current, actorId).map(
+              (target) => target.participantId,
+            )
+          : targets.map((target) => target.targetId)
+        ).map(
+          async (targetId) =>
             [
-              target.targetId,
-              await this.loadEncounterCharacter(current, target.targetId),
+              targetId,
+              await this.loadEncounterCharacter(current, targetId),
             ] as const,
         ),
       ),
@@ -1224,6 +1230,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       targets,
       actorCharacter,
       targetCharacters: Object.fromEntries(targetEntries),
+      ...(input.geometry === undefined ? {} : { geometry: input.geometry }),
     });
 
     const updated: EncounterDocument = {
@@ -1283,19 +1290,15 @@ export class LocalEncounterRepository implements EncounterRepository {
       this.loadEncounterCharacter(current, actorId),
       this.loadEncounterCharacter(current, targetId),
     ]);
-    const result = executeCharacterNullifySimultaneous(
-      current.state,
-      session,
-      {
-        actorId,
-        targetId,
-        powerId: input.powerId,
-        effectId: input.effectId,
-        actorCharacter,
-        targetCharacter,
-        targetEffectIds: input.targetEffectIds,
-      },
-    );
+    const result = executeCharacterNullifySimultaneous(current.state, session, {
+      actorId,
+      targetId,
+      powerId: input.powerId,
+      effectId: input.effectId,
+      actorCharacter,
+      targetCharacter,
+      targetEffectIds: input.targetEffectIds,
+    });
 
     const updated: EncounterDocument = {
       ...current,

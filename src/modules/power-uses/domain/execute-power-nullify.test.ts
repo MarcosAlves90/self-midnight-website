@@ -2222,6 +2222,26 @@ describe("power nullify area", () => {
     expect(roller).toHaveBeenCalledTimes(2);
   });
 
+  it("accepts a server-derived geometry selection for a non-selective Area", () => {
+    const roller = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1);
+    const request = {
+      ...areaRequest(targets.slice(0, 2), areaPower, ["villain-1"]),
+      selectionMode: "geometry",
+    } as unknown as PowerNullifyAreaUseRequest;
+
+    const result = executePowerNullifyArea(
+      createStartedEncounter(),
+      request,
+      roller,
+    );
+
+    expect(result.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "not-selected",
+    ]);
+    expect(roller).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps unaffected distinct when a selected target has no eligible effect", () => {
     const result = executePowerNullifyArea(
       createStartedEncounter(),

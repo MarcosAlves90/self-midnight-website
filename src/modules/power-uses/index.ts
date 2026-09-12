@@ -51,6 +51,7 @@ export type {
   PowerNullifyAreaPowerCheck,
   PowerNullifyAreaDurationMode,
   PowerNullifyAreaRule,
+  PowerNullifyAreaSelectionMode,
   PowerNullifyAreaTarget,
   PowerNullifyAreaTargetOutcome,
   PowerNullifyAreaTargetResult,

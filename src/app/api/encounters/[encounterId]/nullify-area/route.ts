@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import type { CharacterDocument } from "@/lib/types/character";
-import type { EncounterState } from "@/modules/encounter-state";
+import {
+  isValidEncounterPosition,
+  type EncounterState,
+} from "@/modules/encounter-state";
 import {
   executeCharacterNullifyArea,
   listCharacterNullifyAreaOptions,
@@ -114,13 +117,46 @@ function parseTarget(value: unknown): {
   };
 }
 
-function parseNullifyAreaInput(value: unknown): ExecuteEncounterNullifyAreaInput {
+function parseGeometry(value: unknown): {
+  shape: "burst";
+  origin: { x: number; y: number };
+} {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("A geometria de Nulificar em Área é inválida");
+  }
+  const geometry = value as Record<string, unknown>;
+  const allowedFields = new Set(["shape", "origin"]);
+  if (
+    Object.keys(geometry).length !== allowedFields.size ||
+    Object.keys(geometry).some((field) => !allowedFields.has(field))
+  ) {
+    throw new Error(
+      "A geometria de Nulificar em Área contém campos não permitidos",
+    );
+  }
+  if (geometry.shape !== "burst") {
+    throw new Error("A geometria de Nulificar em Área deve ser Burst");
+  }
+  if (!isValidEncounterPosition(geometry.origin)) {
+    throw new Error(
+      "A origem de Nulificar em Área deve conter x e y inteiros seguros",
+    );
+  }
+  return {
+    shape: "burst",
+    origin: { x: geometry.origin.x, y: geometry.origin.y },
+  };
+}
+
+function parseNullifyAreaInput(
+  value: unknown,
+): ExecuteEncounterNullifyAreaInput {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Entrada de Nulificar em Área inválida");
   }
   const input = value as Record<string, unknown>;
   // prettier-ignore
-  const allowedFields = new Set(["powerId", "effectId", "targets"]);
+  const allowedFields = new Set(["powerId", "effectId", "targets", "geometry"]);
   if (
     Object.keys(input).length !== allowedFields.size ||
     Object.keys(input).some((field) => !allowedFields.has(field))
@@ -137,9 +173,18 @@ function parseNullifyAreaInput(value: unknown): ExecuteEncounterNullifyAreaInput
     throw new Error("Os alvos de Nulificar em Área devem ser únicos");
   }
   return {
-    powerId: requiredText(input.powerId, "O poder de Nulificar em Área é obrigatório"),
-    effectId: requiredText(input.effectId, "O efeito de Nulificar em Área é obrigatório"),
+    powerId: requiredText(
+      input.powerId,
+      "O poder de Nulificar em Área é obrigatório",
+    ),
+    effectId: requiredText(
+      input.effectId,
+      "O efeito de Nulificar em Área é obrigatório",
+    ),
     targets,
+    ...(input.geometry === undefined
+      ? {}
+      : { geometry: parseGeometry(input.geometry) }),
   };
 }
 
@@ -163,7 +208,10 @@ function assertActionContext(
     );
   }
   if (!current.participantUserIds.includes(userId)) {
-    throw new EncounterNullifyAreaHttpError(403, "Participante fora do encontro");
+    throw new EncounterNullifyAreaHttpError(
+      403,
+      "Participante fora do encontro",
+    );
   }
   const actor = current.state.participants[userId];
   if (!actor?.characterId) {
@@ -350,12 +398,17 @@ export async function POST(
       assertActionContext(current, user.uid);
 
       const actor = current.state.participants[user.uid];
-      const targetParticipants = input.targets.map((target) => {
-        const participant = current.state.participants[target.targetId];
+      const targetParticipantIds = input.geometry
+        ? getTargetParticipants(current, user.uid).map(
+            (target) => target.participantId,
+          )
+        : input.targets.map((target) => target.targetId);
+      const targetParticipants = targetParticipantIds.map((targetId) => {
+        const participant = current.state.participants[targetId];
         if (
-          target.targetId === user.uid ||
+          targetId === user.uid ||
           !participant?.characterId ||
-          !current.session.participants[target.targetId]
+          !current.session.participants[targetId]
         ) {
           throw new EncounterNullifyAreaHttpError(
             400,
@@ -370,10 +423,10 @@ export async function POST(
         .doc(user.uid)
         .collection("characters")
         .doc(actor.characterId!);
-      const targetCharacterReferences = targetParticipants.map((participant, index) =>
+      const targetCharacterReferences = targetParticipants.map((participant) =>
         db
           .collection("users")
-          .doc(input.targets[index]!.targetId)
+          .doc(participant.id)
           .collection("characters")
           .doc(participant.characterId!),
       );
@@ -395,22 +448,22 @@ export async function POST(
         snapshots[0]!.data()!,
       );
       const targetCharacters = Object.fromEntries(
-        input.targets.map((target, index) => {
+        targetParticipants.map((participant, index) => {
           const snapshot = snapshots[index + 1]!;
           const character = mapFirestoreToCharacter(
             snapshot.id,
             snapshot.data()!,
           );
           if (
-            character.id !== targetParticipants[index]!.characterId ||
-            character.userId !== target.targetId
+            character.id !== participant.characterId ||
+            character.userId !== participant.id
           ) {
             throw new EncounterNullifyAreaHttpError(
               409,
               "Uma das fichas vinculadas a Nulificar em Área é inválida",
             );
           }
-          return [target.targetId, character] as const;
+          return [participant.id, character] as const;
         }),
       );
       if (
@@ -435,6 +488,9 @@ export async function POST(
             targets: input.targets,
             actorCharacter,
             targetCharacters,
+            ...(input.geometry === undefined
+              ? {}
+              : { geometry: input.geometry }),
           },
           fixedRoller(checkRolls),
         );
