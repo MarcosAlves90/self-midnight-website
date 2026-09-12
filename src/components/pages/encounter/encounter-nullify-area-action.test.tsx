@@ -26,6 +26,9 @@ describe("EncounterNullifyAreaAction", () => {
     expect(source).toContain("Burst");
     expect(source).toContain("origin");
     expect(source).toContain("geometry");
+    expect(source).toContain("target.dodge");
+    expect(source).toContain("effectiveEffectRank");
+    expect(source).toContain("Esquiva");
     expect(source).not.toContain("Math.random");
     expect(source).not.toContain("targetEffectRank + 10");
   });

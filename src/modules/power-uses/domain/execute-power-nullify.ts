@@ -215,6 +215,19 @@ export interface PowerNullifyAreaPowerCheck {
   total: number;
 }
 
+export type PowerNullifyAreaDodgeOutcome = "dodged" | "failed";
+
+export interface PowerNullifyAreaDodgeResult {
+  d20: number;
+  modifiers: readonly CheckModifier[];
+  modifierTotal: number;
+  total: number;
+  dc: number;
+  outcome: PowerNullifyAreaDodgeOutcome;
+  effectRank: number;
+  effectiveEffectRank: number;
+}
+
 export type PowerNullifyAreaTargetOutcome =
   | "unaffected"
   | "not-selected"
@@ -229,6 +242,7 @@ export interface PowerNullifyAreaTargetResult {
   targetResistanceKind: PowerNullifyTargetResistanceKind | null;
   counter: OpposedCheckResolution | null;
   outcome: PowerNullifyAreaTargetOutcome;
+  dodge?: PowerNullifyAreaDodgeResult;
   randomizedEffect?: PowerNullifyRandomizedEffect;
 }
 
@@ -1408,6 +1422,65 @@ function resolveAreaPowerCheck(
   };
 }
 
+function getAreaDodgeModifiers(
+  target: PowerNullifyAreaTarget,
+): readonly CheckModifier[] {
+  const targetCharacter = target.targetEffect?.targetCharacter;
+  if (targetCharacter === undefined) {
+    throw new Error(
+      "power nullify area geometry Dodge requires an authorized target character",
+    );
+  }
+  const projection = projectCharacterDefenses({
+    attributes: targetCharacter.character.attributes,
+    defenses: targetCharacter.character.defenses,
+    session: targetCharacter.session,
+    participantId: targetCharacter.participantId,
+  });
+  if (!Number.isFinite(projection.esquiva.total)) {
+    throw new Error(
+      "power nullify area geometry Dodge requires a valid target defense",
+    );
+  }
+  return [{ label: "Esquiva", value: projection.esquiva.total }];
+}
+
+function resolveAreaDodge(
+  modifiers: readonly CheckModifier[],
+  effectRank: number,
+  rollD20: D20Roller,
+): PowerNullifyAreaDodgeResult {
+  const dc = 10 + effectRank;
+  const check = resolveCheck({
+    kind: "defesa",
+    d20: rollD20(),
+    modifiers,
+    target: { label: "CD de Esquiva da Área", value: dc, kind: "cd" },
+  });
+  const dodged = check.outcome === "success";
+  return {
+    d20: check.request.d20,
+    modifiers: check.request.modifiers,
+    modifierTotal: check.modifierTotal,
+    total: check.total,
+    dc,
+    outcome: dodged ? "dodged" : "failed",
+    effectRank,
+    effectiveEffectRank: dodged
+      ? Math.max(1, Math.floor(effectRank / 2))
+      : effectRank,
+  };
+}
+
+function getAreaCounterPowerModifiers(
+  powerCheck: PowerNullifyAreaPowerCheck,
+  effectRank: number,
+): readonly CheckModifier[] {
+  return powerCheck.modifiers.map((modifier, index) =>
+    index === 0 ? { ...modifier, value: effectRank } : modifier,
+  );
+}
+
 function createAreaCounterRoller(
   powerCheck: PowerNullifyAreaPowerCheck,
   rollD20: D20Roller,
@@ -1439,6 +1512,25 @@ export function executePowerNullifyArea(
     request.rule.durationMode,
   );
   const resistance = getNullifyResistance(request.power, effect.effectId);
+
+  const areaDodgeModifiersByTarget = new Map<
+    string,
+    readonly CheckModifier[]
+  >();
+  if (request.selectionMode === "geometry") {
+    for (const target of request.targets) {
+      if (
+        !selectedTargetIds.has(target.targetId) ||
+        target.targetEffect === undefined
+      ) {
+        continue;
+      }
+      areaDodgeModifiersByTarget.set(
+        target.targetId,
+        getAreaDodgeModifiers(target),
+      );
+    }
+  }
 
   for (const target of request.targets) {
     if (target.targetEffect === undefined) continue;
@@ -1482,16 +1574,24 @@ export function executePowerNullifyArea(
       } satisfies PowerNullifyAreaTargetResult;
     }
 
+    const dodgeModifiers = areaDodgeModifiersByTarget.get(target.targetId);
+    const dodge =
+      dodgeModifiers === undefined
+        ? undefined
+        : resolveAreaDodge(dodgeModifiers, effect.rank, roller);
     const targetResistance = getTargetResistance(
       target.targetEffect,
       resistance,
     );
+    const effectiveEffectRank = dodge?.effectiveEffectRank ?? effect.rank;
     const counter = resolveOpposedCheck(
       createCounterRequest(
         request,
-        effect.rank,
+        effectiveEffectRank,
         targetResistance.value,
-        powerCheck.modifiers,
+        dodge === undefined
+          ? powerCheck.modifiers
+          : getAreaCounterPowerModifiers(powerCheck, effectiveEffectRank),
       ),
       createAreaCounterRoller(powerCheck, roller),
     );
@@ -1519,6 +1619,7 @@ export function executePowerNullifyArea(
       targetResistanceKind: targetResistance.kind,
       counter,
       outcome,
+      ...(dodge === undefined ? {} : { dodge }),
       ...(randomizedEffect === undefined ? {} : { randomizedEffect }),
     } satisfies PowerNullifyAreaTargetResult;
   });

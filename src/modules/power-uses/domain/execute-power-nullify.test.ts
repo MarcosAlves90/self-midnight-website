@@ -2125,6 +2125,92 @@ describe("power nullify area", () => {
     expect(roller).toHaveBeenCalledTimes(3);
   });
 
+  it("resolves Dodge per selected Burst target and halves only successful targets", () => {
+    const dodgeTargets = targets.slice(0, 2).map((target) => {
+      const targetEffect = { ...target.targetEffect! };
+      delete targetEffect.targetWill;
+      delete targetEffect.targetFortitude;
+      return {
+        ...target,
+        targetEffect: {
+          ...targetEffect,
+          targetCharacter: {
+            character: {
+              attributes: [{ id: "AGI", value: 0 }],
+              defenses: {
+                aparar: 0,
+                esquiva: 5,
+                fortitude: 0,
+                resistencia: 0,
+                vontade: 0,
+              },
+            },
+          },
+        },
+      };
+    });
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(10)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(9)
+      .mockReturnValueOnce(1);
+
+    const result = executePowerNullifyArea(
+      createStartedEncounter(),
+      {
+        ...areaRequest(dodgeTargets),
+        selectionMode: "geometry",
+        selectedTargetIds: dodgeTargets.map((target) => target.targetId),
+      },
+      roller,
+    );
+
+    expect(result.targets.map((target) => target.dodge?.outcome)).toEqual([
+      "dodged",
+      "failed",
+    ]);
+    expect(
+      result.targets.map((target) => target.dodge?.effectiveEffectRank),
+    ).toEqual([2, 5]);
+    expect(
+      result.targets.map(
+        (target) => target.counter?.first.request.modifiers[0],
+      ),
+    ).toEqual([
+      { label: "Graduação de Nulificar", value: 2 },
+      { label: "Graduação de Nulificar", value: 5 },
+    ]);
+    expect(result.targets[0]?.dodge).toMatchObject({
+      d20: 10,
+      modifierTotal: 5,
+      total: 15,
+      dc: 15,
+      effectRank: 5,
+      effectiveEffectRank: 2,
+    });
+    expect(result.powerCheck.d20).toBe(15);
+    expect(roller).toHaveBeenCalledTimes(5);
+  });
+
+  it("rejects geometry without an authorized target character before rolling or spending action", () => {
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executePowerNullifyArea(
+        createStartedEncounter(),
+        {
+          ...areaRequest(targets.slice(0, 1)),
+          selectionMode: "geometry",
+          selectedTargetIds: [targets[0]!.targetId],
+        },
+        roller,
+      ),
+    ).toThrow(/character|Dodge/i);
+    expect(roller).not.toHaveBeenCalled();
+  });
+
   it("aggregates only failed selected Area targets for Side Effect", () => {
     const areaTargets: PowerNullifyAreaUseRequest["targets"] = [
       targets[0],
@@ -2223,9 +2309,35 @@ describe("power nullify area", () => {
   });
 
   it("accepts a server-derived geometry selection for a non-selective Area", () => {
-    const roller = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1);
+    const geometryTarget = {
+      ...targets[0]!,
+      targetEffect: {
+        effectId: "barreira-1",
+        effectRank: 8,
+        descriptors: ["energia"],
+        innate: false,
+        targetRole: "user" as const,
+        targetCharacter: {
+          character: {
+            attributes: [{ id: "AGI", value: 0 }],
+            defenses: {
+              aparar: 0,
+              esquiva: 0,
+              fortitude: 0,
+              resistencia: 0,
+              vontade: 0,
+            },
+          },
+        },
+      },
+    };
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(1);
     const request = {
-      ...areaRequest(targets.slice(0, 2), areaPower, ["villain-1"]),
+      ...areaRequest([geometryTarget, targets[1]!], areaPower, ["villain-1"]),
       selectionMode: "geometry",
     } as unknown as PowerNullifyAreaUseRequest;
 
@@ -2239,7 +2351,7 @@ describe("power nullify area", () => {
       "nullified",
       "not-selected",
     ]);
-    expect(roller).toHaveBeenCalledTimes(2);
+    expect(roller).toHaveBeenCalledTimes(3);
   });
 
   it("keeps unaffected distinct when a selected target has no eligible effect", () => {

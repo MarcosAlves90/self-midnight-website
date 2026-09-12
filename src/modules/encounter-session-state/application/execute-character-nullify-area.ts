@@ -17,6 +17,7 @@ import {
 import {
   executePowerNullifyArea,
   type PowerNullifyAreaTargetOutcome,
+  type PowerNullifyAreaTargetResult,
   type PowerNullifyAreaUseResult,
   type PowerNullifyResistance,
   type PowerNullifyTargetResistanceKind,
@@ -100,6 +101,7 @@ export interface EncounterNullifyAreaTargetSummary {
     firstTotal: number;
     secondTotal: number;
   } | null;
+  dodge?: Omit<NonNullable<PowerNullifyAreaTargetResult["dodge"]>, "modifiers">;
 }
 
 export interface EncounterNullifyAreaGeometrySummary {
@@ -520,6 +522,19 @@ function createSummary(
                 firstTotal: target.counter.first.total,
                 secondTotal: target.counter.second.total,
               },
+        ...(target.dodge === undefined
+          ? {}
+          : {
+              dodge: {
+                d20: target.dodge.d20,
+                modifierTotal: target.dodge.modifierTotal,
+                total: target.dodge.total,
+                dc: target.dodge.dc,
+                outcome: target.dodge.outcome,
+                effectRank: target.dodge.effectRank,
+                effectiveEffectRank: target.dodge.effectiveEffectRank,
+              },
+            }),
       };
     }),
   };

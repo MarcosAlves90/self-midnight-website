@@ -362,7 +362,11 @@ describe("character Nullify Area", () => {
     const targets = targetCharacters();
     const actorBefore = structuredClone(actorCharacter);
     const targetsBefore = structuredClone(targets);
-    const roller = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(1);
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(10)
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(1);
 
     const result = executeCharacterNullifyArea(
       encounter,
@@ -389,8 +393,17 @@ describe("character Nullify Area", () => {
       "nullified",
       "not-selected",
     ]);
+    expect(result.summary.targets[0]?.dodge).toMatchObject({
+      d20: 15,
+      modifierTotal: 0,
+      total: 15,
+      dc: 15,
+      effectRank: 5,
+      effectiveEffectRank: 2,
+      outcome: "dodged",
+    });
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
-    expect(roller).toHaveBeenCalledTimes(2);
+    expect(roller).toHaveBeenCalledTimes(3);
     expect(actorCharacter).toEqual(actorBefore);
     expect(targets).toEqual(targetsBefore);
   });

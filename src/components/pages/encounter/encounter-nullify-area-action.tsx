@@ -619,6 +619,14 @@ export function EncounterNullifyAreaAction({
                 <li key={target.targetId}>
                   {target.label}: {target.outcome} · resistência{" "}
                   {target.targetResistance ?? "—"}
+                  {target.dodge && (
+                    <>
+                      {" "}
+                      · Esquiva {target.dodge.outcome} (total{" "}
+                      {target.dodge.total} / CD {target.dodge.dc}) · rank
+                      efetivo {target.dodge.effectiveEffectRank}
+                    </>
+                  )}
                 </li>
               ))}
             </ul>

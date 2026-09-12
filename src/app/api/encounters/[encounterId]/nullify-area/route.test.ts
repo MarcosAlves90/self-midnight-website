@@ -32,5 +32,7 @@ describe("character Area Nullify route", () => {
     expect(source).not.toContain("targetResistance:");
     expect(source).toContain("input.geometry");
     expect(source).toContain("getTargetParticipants(current, user.uid)");
+    expect(source).toContain("summary: result.summary");
+    expect(source).not.toContain("dodge:");
   });
 });
