@@ -1,5 +1,6 @@
 import type { CharacterDocument } from "@/lib/types/character";
 import {
+  getBurstAreaDistanceFeet,
   BURST_AREA_RADIUS_FEET,
   getRangedShortRangeFeet,
   isValidEncounterPosition,
@@ -42,6 +43,8 @@ export interface EncounterNullifyAreaAttackOption {
   descriptors: readonly string[];
   areaShape: "burst";
   areaRadiusFeet: number;
+  areaDistanceRank: number;
+  areaDistanceFeet: number;
   rangeFeet: number;
 }
 
@@ -108,6 +111,8 @@ export interface EncounterNullifyAreaGeometrySummary {
   shape: "burst";
   origin: EncounterPosition;
   radiusFeet: number;
+  areaDistanceRank: number;
+  areaDistanceFeet: number;
   rangeFeet: number;
 }
 
@@ -205,6 +210,25 @@ function modifierAppliesToEffect(
   modifierId: string,
 ): boolean {
   return countModifierApplications(power.modifiers, effectId, modifierId) > 0;
+}
+
+function getBurstAreaDistance(
+  power: Power,
+  effectId: string,
+): { areaDistanceRank: number; areaDistanceFeet: number } {
+  const areaApplications = countModifierApplications(
+    power.modifiers,
+    effectId,
+    AREA_MODIFIER_ID,
+  );
+  if (!Number.isSafeInteger(areaApplications) || areaApplications < 1) {
+    throw new Error("Nullify area requires a representable Area rank");
+  }
+  const areaDistanceRank = areaApplications - 1;
+  return {
+    areaDistanceRank,
+    areaDistanceFeet: getBurstAreaDistanceFeet(areaDistanceRank),
+  };
 }
 
 function getNullifyResistance(
@@ -347,18 +371,23 @@ export function listCharacterNullifyAreaOptions(
 ): EncounterNullifyAreaOptions {
   const areaPowers = listAreaNullifyPowers(character);
   const attacks = areaPowers
-    .map(({ power, profile }) => ({
-      powerId: power.id,
-      effectId: profile.effectId,
-      label: getPowerLabel(power, profile),
-      rank: profile.rank,
-      range: "ranged" as const,
-      resistance: getNullifyResistance(power, profile.effectId),
-      descriptors: [...power.descriptors],
-      areaShape: "burst" as const,
-      areaRadiusFeet: BURST_AREA_RADIUS_FEET,
-      rangeFeet: getRangedShortRangeFeet(profile.rank),
-    }))
+    .map(({ power, profile }) => {
+      const areaDistance = getBurstAreaDistance(power, profile.effectId);
+      return {
+        powerId: power.id,
+        effectId: profile.effectId,
+        label: getPowerLabel(power, profile),
+        rank: profile.rank,
+        range: "ranged" as const,
+        resistance: getNullifyResistance(power, profile.effectId),
+        descriptors: [...power.descriptors],
+        areaShape: "burst" as const,
+        areaRadiusFeet: BURST_AREA_RADIUS_FEET,
+        areaDistanceRank: areaDistance.areaDistanceRank,
+        areaDistanceFeet: areaDistance.areaDistanceFeet,
+        rangeFeet: getRangedShortRangeFeet(profile.rank),
+      };
+    })
     .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
 
   return {
@@ -587,6 +616,10 @@ export function executeCharacterNullifyArea(
     "Nullify area power was not found on the actor sheet",
   );
   const profile = getSupportedNullifyAreaProfile(power, effectId);
+  const areaDistance =
+    geometry === undefined
+      ? undefined
+      : getBurstAreaDistance(power, profile.effectId);
   const rangeFeet =
     geometry === undefined ? undefined : getRangedShortRangeFeet(profile.rank);
   let selectedTargetIds: readonly string[] | undefined;
@@ -737,6 +770,8 @@ export function executeCharacterNullifyArea(
             shape: geometry.shape,
             origin: geometry.origin,
             radiusFeet: BURST_AREA_RADIUS_FEET,
+            areaDistanceRank: areaDistance!.areaDistanceRank,
+            areaDistanceFeet: areaDistance!.areaDistanceFeet,
             rangeFeet: rangeFeet!,
           },
     ),

@@ -385,6 +385,14 @@ export function EncounterNullifyAreaAction({
                     </option>
                   ))}
                 </select>
+                {selectedAttack && (
+                  <p className="text-xs text-muted-foreground">
+                    Burst: distância da Área rank{" "}
+                    {selectedAttack.areaDistanceRank} ({" "}
+                    {selectedAttack.areaDistanceFeet} pés); alcance curto do
+                    efeito {selectedAttack.rangeFeet} pés.
+                  </p>
+                )}
               </div>
 
               <div className="space-y-3 rounded-lg border border-border/60 px-3 py-3 text-sm">
@@ -423,7 +431,8 @@ export function EncounterNullifyAreaAction({
                   <div className="space-y-3">
                     <p className="text-muted-foreground">
                       Burst usa uma esfera de 30 pés. O servidor valida se a
-                      origem está no alcance curto e calcula os alvos pela
+                      origem está no alcance curto do efeito; a distância da
+                      Área é derivada da ficha e os alvos são calculados pela
                       posição persistida.
                     </p>
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -610,7 +619,9 @@ export function EncounterNullifyAreaAction({
               <p className="text-muted-foreground">
                 Burst: origem ({lastSummary.geometry.origin.x},{" "}
                 {lastSummary.geometry.origin.y}) · raio{" "}
-                {lastSummary.geometry.radiusFeet} pés · alcance{" "}
+                {lastSummary.geometry.radiusFeet} pés · distância da Área rank{" "}
+                {lastSummary.geometry.areaDistanceRank} ({" "}
+                {lastSummary.geometry.areaDistanceFeet} pés) · alcance curto{" "}
                 {lastSummary.geometry.rangeFeet} pés.
               </p>
             )}

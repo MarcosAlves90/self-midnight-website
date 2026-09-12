@@ -1,6 +1,7 @@
 import type { EncounterPosition } from "./types";
 
 export const BURST_AREA_RADIUS_FEET = 30;
+export const BURST_AREA_DISTANCE_BASE_FEET = BURST_AREA_RADIUS_FEET;
 export const RANGED_SHORT_FEET_PER_RANK = 25;
 
 export function isValidEncounterPosition(
@@ -26,6 +27,19 @@ export function getRangedShortRangeFeet(rank: number): number {
   const distance = rank * RANGED_SHORT_FEET_PER_RANK;
   if (!Number.isSafeInteger(distance)) {
     throw new Error("encounter geometry ranged distance is outside safe range");
+  }
+  return distance;
+}
+
+export function getBurstAreaDistanceFeet(distanceRank: number): number {
+  if (!Number.isSafeInteger(distanceRank) || distanceRank < 0) {
+    throw new Error(
+      "encounter geometry Area distance rank must be a safe integer",
+    );
+  }
+  const distance = BURST_AREA_DISTANCE_BASE_FEET * 2 ** distanceRank;
+  if (!Number.isSafeInteger(distance)) {
+    throw new Error("encounter geometry Area distance is outside safe range");
   }
   return distance;
 }

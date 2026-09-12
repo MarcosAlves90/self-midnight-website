@@ -6,8 +6,10 @@ export {
   validateInitiativeTieBreak,
 } from "./domain/initiative";
 export {
+  BURST_AREA_DISTANCE_BASE_FEET,
   BURST_AREA_RADIUS_FEET,
   RANGED_SHORT_FEET_PER_RANK,
+  getBurstAreaDistanceFeet,
   getRangedShortRangeFeet,
   isValidEncounterPosition,
   isWithinDistance,

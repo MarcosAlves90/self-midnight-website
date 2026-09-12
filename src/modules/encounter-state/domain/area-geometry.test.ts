@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   BURST_AREA_RADIUS_FEET,
   RANGED_SHORT_FEET_PER_RANK,
+  getBurstAreaDistanceFeet,
   getRangedShortRangeFeet,
   isValidEncounterPosition,
   isWithinDistance,
@@ -12,6 +13,12 @@ describe("encounter area geometry", () => {
     expect(BURST_AREA_RADIUS_FEET).toBe(30);
     expect(RANGED_SHORT_FEET_PER_RANK).toBe(25);
     expect(getRangedShortRangeFeet(5)).toBe(125);
+  });
+
+  it("maps extra Area applications to canonical Burst distance ranks", () => {
+    expect(getBurstAreaDistanceFeet(0)).toBe(30);
+    expect(getBurstAreaDistanceFeet(1)).toBe(60);
+    expect(getBurstAreaDistanceFeet(2)).toBe(120);
   });
 
   it("accepts only exact safe-integer positions", () => {
@@ -38,6 +45,10 @@ describe("encounter area geometry", () => {
   });
 
   it("rejects invalid distance inputs", () => {
+    expect(() => getBurstAreaDistanceFeet(-1)).toThrow(/distance/i);
+    expect(() => getBurstAreaDistanceFeet(Number.MAX_SAFE_INTEGER)).toThrow(
+      /distance/i,
+    );
     expect(() => getRangedShortRangeFeet(Number.MAX_SAFE_INTEGER)).toThrow(
       /range/i,
     );

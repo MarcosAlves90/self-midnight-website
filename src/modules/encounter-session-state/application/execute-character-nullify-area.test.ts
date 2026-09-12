@@ -80,6 +80,21 @@ function areaPower(
   return power(id, "nulificar", descriptors, 5, modifiers);
 }
 
+function areaPowerWithApplications(applications: number): Power {
+  return areaPower(
+    `area-nullify-${applications}`,
+    ["energia"],
+    [
+      {
+        id: `area-${applications}`,
+        modifierId: "area",
+        modifier: areaModifier,
+        options: { rank: applications },
+      },
+    ],
+  );
+}
+
 function character(
   id: string,
   powers: Power[],
@@ -253,6 +268,32 @@ describe("character Nullify Area", () => {
     ]);
   });
 
+  it("derives the canonical Burst area distance from configured Area applications", () => {
+    const options = listCharacterNullifyAreaOptions(
+      character("actor", [
+        areaPowerWithApplications(1),
+        areaPowerWithApplications(2),
+        areaPowerWithApplications(3),
+      ]),
+    );
+    const byPowerId = new Map(
+      options.attacks.map((attack) => [attack.powerId, attack]),
+    );
+
+    expect(byPowerId.get("area-nullify-1")).toMatchObject({
+      areaDistanceRank: 0,
+      areaDistanceFeet: 30,
+    });
+    expect(byPowerId.get("area-nullify-2")).toMatchObject({
+      areaDistanceRank: 1,
+      areaDistanceFeet: 60,
+    });
+    expect(byPowerId.get("area-nullify-3")).toMatchObject({
+      areaDistanceRank: 2,
+      areaDistanceFeet: 120,
+    });
+  });
+
   it("uses one shared power check and resolves each selected target independently", () => {
     const { encounter, session } = setup();
     const actorCharacter = character("actor", [areaPower()]);
@@ -388,6 +429,8 @@ describe("character Nullify Area", () => {
       origin: { x: 0, y: 0 },
       radiusFeet: 30,
       rangeFeet: 125,
+      areaDistanceRank: 0,
+      areaDistanceFeet: 30,
     });
     expect(result.summary.targets.map((target) => target.outcome)).toEqual([
       "nullified",
@@ -406,6 +449,35 @@ describe("character Nullify Area", () => {
     expect(roller).toHaveBeenCalledTimes(3);
     expect(actorCharacter).toEqual(actorBefore);
     expect(targets).toEqual(targetsBefore);
+  });
+
+  it("returns extra Area distance metadata in the geometry summary", () => {
+    const { encounter, session } = positionedSetup();
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(10)
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(1);
+
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        actorId: "actor",
+        powerId: "area-nullify-3",
+        effectId: "nulificar",
+        geometry: { shape: "burst", origin: { x: 0, y: 0 } },
+        targets: targetInputs(),
+        actorCharacter: character("actor", [areaPowerWithApplications(3)]),
+        targetCharacters: targetCharacters(),
+      },
+      roller,
+    );
+
+    expect(result.summary.geometry).toMatchObject({
+      areaDistanceRank: 2,
+      areaDistanceFeet: 120,
+    });
   });
 
   it("rejects an out-of-range Burst origin before rolling or spending action", () => {
