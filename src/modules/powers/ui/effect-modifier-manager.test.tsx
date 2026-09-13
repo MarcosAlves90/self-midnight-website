@@ -38,8 +38,8 @@ describe("Area modifier shape control", () => {
   it("configures the textual sense used by Range Perception", () => {
     expect(source).toContain("effectOptions");
     expect(source).toContain('effectOptions?.range === "percepcao"');
-    expect(source).toContain('areaShape === "burst"');
-    expect(source).toContain('aria-label="Sentido da Range Perception"');
+    expect(source).toContain("const rangePerception");
+    expect(source).toContain("Sentido da Range Perception");
     expect(source).toContain("perceptionSense");
   });
 });

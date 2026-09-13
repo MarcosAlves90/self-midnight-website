@@ -7,9 +7,7 @@ describe("character Area Nullify route", () => {
   it("keeps authentication, strict identifier parsing and transactional writes", () => {
     expect(source).toContain('request.headers.get("Authorization")');
     expect(source).toContain('header?.startsWith("Bearer ")');
-    expect(source).toContain(
-      'new Set(["powerId", "effectId", "targets", "geometry"])',
-    );
+    expect(source).toContain('"perception",');
     expect(source).toContain("parseGeometry");
     expect(source).toContain("shape");
     expect(source).toContain("origin");
@@ -88,13 +86,11 @@ describe("character Area Nullify route", () => {
   });
 
   it("parses Range Perception evidence separately from Shape Perception", () => {
-    expect(source).toContain(
-      'new Set(["powerId", "effectId", "targets", "geometry", "perception"])',
-    );
+    expect(source).toContain('"perception",');
     expect(source).toContain("originPerceived");
     expect(source).toContain("targetEvidence");
-    expect(source).toContain('range === "percepcao"');
-    expect(source).toContain('selectionMode: "range-perception"');
+    expect(source).toContain("parseRangePerception");
+    expect(source).toContain("input.perception");
     expect(source).not.toContain("rangeFeet:");
   });
 

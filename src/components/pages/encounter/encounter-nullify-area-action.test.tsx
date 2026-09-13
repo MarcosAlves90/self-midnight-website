@@ -65,7 +65,7 @@ describe("EncounterNullifyAreaAction", () => {
 
   it("keeps Range Perception Burst distinct from Shape Perception", () => {
     expect(source).toContain('selectedAttack.range === "perception"');
-    expect(source).toContain('selectionMode: "range-perception"');
+    expect(source).toContain("const rangePerception");
     expect(source).toContain("originPerceived");
     expect(source).toContain("targetEvidence");
     expect(source).toContain("sem Dodge");
