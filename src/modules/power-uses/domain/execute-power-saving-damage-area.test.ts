@@ -26,11 +26,7 @@ const attributes = [
   type: "attribute" as const,
 }));
 
-function areaPower(
-  rank = 5,
-  selective = false,
-  includeSelf = false,
-): Power {
+function areaPower(rank = 5, selective = false, includeSelf = false): Power {
   return {
     id: "burst-damage",
     name: "Explosão",
@@ -295,7 +291,9 @@ describe("Power Damage Area", () => {
       vi.fn().mockReturnValue(1),
     );
 
-    expect(result.targets.map((target) => [target.targetId, target.kind])).toEqual([
+    expect(
+      result.targets.map((target) => [target.targetId, target.kind]),
+    ).toEqual([
       ["actor", "resolved"],
       ["target", "not-selected"],
     ]);

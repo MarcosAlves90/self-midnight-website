@@ -479,6 +479,15 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
       "O efeito funciona em seres corpóreos com graduação igual à graduação do extra. (+1 PF por graduação)",
   },
   {
+    id: "afeta-usuario",
+    name: "Afeta Usuário",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["dano"],
+    description:
+      "Uma Área Corpo a Corpo também afeta o usuário ao mesmo tempo; equivalente a Afeta Outros. (+1 PP por graduação)",
+  },
+  {
     id: "afeta-objetos",
     name: "Afeta Objetos",
     type: "extra",

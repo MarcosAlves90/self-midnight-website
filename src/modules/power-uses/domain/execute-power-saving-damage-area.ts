@@ -32,6 +32,7 @@ import {
 } from "./execute-power-attack-damage-resistance";
 
 const AREA_MODIFIER_ID = "area";
+const INCLUDE_SELF_MODIFIER_ID = "afeta-usuario";
 const UNSUPPORTED_DAMAGE_AREA_MODIFIER_IDS = [
   "acurado",
   "multiataque",
@@ -415,7 +416,15 @@ export function executePowerSavingThrowWithDamageArea(
     throw new Error("power saving damage area actor must be in session");
   }
   for (const target of request.targets) {
-    if (request.areaRange === "close" && target.targetId === request.actorId) {
+    if (
+      request.areaRange === "close" &&
+      target.targetId === request.actorId &&
+      !modifierAppliesToEffect(
+        request.power,
+        request.rule.effectId,
+        INCLUDE_SELF_MODIFIER_ID,
+      )
+    ) {
       throw new Error("power saving damage area cannot select the actor");
     }
     if (!encounter.participants[target.targetId]) {

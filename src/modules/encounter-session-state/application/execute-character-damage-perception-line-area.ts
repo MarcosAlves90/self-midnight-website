@@ -32,6 +32,7 @@ import {
 import { getDamageResistancePenalty } from "./execute-character-damage-attack";
 
 const AREA_MODIFIER_ID = "area";
+const INCLUDE_SELF_MODIFIER_ID = "afeta-usuario";
 
 export type EncounterDamagePerceptionLineAreaBlockMode =
   PowerDamagePerceptionAreaBlockMode;
@@ -125,6 +126,11 @@ function getAreaOptions(
 }
 
 function getAreaProfile(power: Power, effectId: string): PowerEffectProfile {
+  if (modifierAppliesToEffect(power, effectId, INCLUDE_SELF_MODIFIER_ID)) {
+    throw new Error(
+      `Perception Line Damage Area modifier ${INCLUDE_SELF_MODIFIER_ID} is not supported by this flow`,
+    );
+  }
   const area = getDamagePerceptionAreaProfile(power, effectId);
   if (area.areaShape !== "line") {
     throw new Error("Perception Line Damage Area requires the Line shape");

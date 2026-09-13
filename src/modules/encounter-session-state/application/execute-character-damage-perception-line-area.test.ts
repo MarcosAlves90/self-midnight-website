@@ -408,13 +408,18 @@ describe("character Damage Perception Line Area integration", () => {
   });
 
   it("rejects Include Self because Perception Line Area is not Close Area", () => {
-    const power = perceptionLinePower(1, undefined, "concealment", {}, false, true);
+    const power = perceptionLinePower(
+      1,
+      undefined,
+      "concealment",
+      {},
+      false,
+      true,
+    );
     const roll = vi.fn().mockReturnValue(1);
 
     expect(
-      listCharacterDamagePerceptionLineAreaOptions(
-        character("actor", [power]),
-      ),
+      listCharacterDamagePerceptionLineAreaOptions(character("actor", [power])),
     ).toEqual([]);
     expect(() =>
       executeCharacterDamagePerceptionLineArea(

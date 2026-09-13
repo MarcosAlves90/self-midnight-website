@@ -24,6 +24,7 @@ import type { EncounterDamageAreaTargetSummary } from "./execute-character-damag
 import { getDamageResistancePenalty } from "./execute-character-damage-attack";
 
 const AREA_MODIFIER_ID = "area";
+const INCLUDE_SELF_MODIFIER_ID = "afeta-usuario";
 const UNSUPPORTED_DAMAGE_AREA_MODIFIER_IDS = [
   "acurado",
   "multiataque",
@@ -42,6 +43,7 @@ export interface EncounterDamageCloseConeAreaOption {
   areaShape: "cone";
   widthFeet: number;
   lengthFeet: number;
+  includeSelf: boolean;
 }
 
 export interface EncounterDamageCloseConeAreaSummary {
@@ -53,6 +55,7 @@ export interface EncounterDamageCloseConeAreaSummary {
   direction: EncounterPosition;
   widthFeet: number;
   lengthFeet: number;
+  includeSelf: boolean;
   targets: readonly EncounterDamageAreaTargetSummary[];
 }
 
@@ -164,6 +167,11 @@ export function listCharacterDamageCloseConeAreaOptions(
           areaShape: "cone",
           widthFeet: distanceFeet,
           lengthFeet: distanceFeet,
+          includeSelf: modifierAppliesToEffect(
+            power,
+            effect.id,
+            INCLUDE_SELF_MODIFIER_ID,
+          ),
         });
       } catch {
         // Unsupported Damage variants remain unavailable until their complete
@@ -180,9 +188,10 @@ function getAreaTargetEntries(
   encounter: EncounterState,
   session: SessionState,
   actorId: string,
+  includeSelf: boolean,
 ): { targetId: string; label: string }[] {
   return encounter.initiativeOrder.flatMap((participantId) => {
-    if (participantId === actorId) return [];
+    if (participantId === actorId && !includeSelf) return [];
     const participant = encounter.participants[participantId];
     const sessionParticipant = session.participants[participantId];
     if (
@@ -198,9 +207,12 @@ function getAreaTargetEntries(
 
 function getTargetCharacter(
   targetId: string,
+  actorId: string,
+  actorCharacter: CharacterDocument,
   targetCharacters: Readonly<Record<string, CharacterDocument>>,
 ): CharacterDocument {
-  const character = targetCharacters[targetId];
+  const character =
+    targetId === actorId ? actorCharacter : targetCharacters[targetId];
   if (character === undefined) {
     throw new Error("Close Cone Damage Area target character is required");
   }
@@ -290,6 +302,11 @@ export function executeCharacterDamageCloseConeArea(
     );
   }
   getAreaProfile(power, effectId);
+  const includeSelf = modifierAppliesToEffect(
+    power,
+    effectId,
+    INCLUDE_SELF_MODIFIER_ID,
+  );
   if (!isValidEncounterDirection(request.direction)) {
     throw new Error("Close Cone Damage Area direction is required");
   }
@@ -298,7 +315,12 @@ export function executeCharacterDamageCloseConeArea(
     throw new Error("Close Cone Damage Area actor origin position is required");
   }
 
-  const targetEntries = getAreaTargetEntries(encounter, session, actorId);
+  const targetEntries = getAreaTargetEntries(
+    encounter,
+    session,
+    actorId,
+    includeSelf,
+  );
   if (targetEntries.length === 0) {
     throw new Error(
       "Close Cone Damage Area requires at least one character target",
@@ -323,6 +345,8 @@ export function executeCharacterDamageCloseConeArea(
       ),
       targetCharacter: getTargetCharacter(
         entry.targetId,
+        actorId,
+        request.actorCharacter,
         request.targetCharacters,
       ),
     };
@@ -357,6 +381,7 @@ export function executeCharacterDamageCloseConeArea(
       direction: request.direction,
       widthFeet: distanceFeet,
       lengthFeet: distanceFeet,
+      includeSelf,
       targets: engine.targets.map((target) =>
         getTargetSummary(
           target,

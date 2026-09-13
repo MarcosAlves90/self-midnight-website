@@ -20,6 +20,7 @@ import {
 import { getDamageResistancePenalty } from "./execute-character-damage-attack";
 
 const AREA_MODIFIER_ID = "area";
+const INCLUDE_SELF_MODIFIER_ID = "afeta-usuario";
 const SELECTIVE_MODIFIER_ID = "seletivo";
 
 export type EncounterDamagePerceptionAreaBlockMode =
@@ -123,6 +124,15 @@ function modifierAppliesToEffect(
   return countModifierApplications(power.modifiers, effectId, modifierId) > 0;
 }
 
+function getAreaProfile(power: Power, effectId: string) {
+  if (modifierAppliesToEffect(power, effectId, INCLUDE_SELF_MODIFIER_ID)) {
+    throw new Error(
+      `Damage Perception Area modifier ${INCLUDE_SELF_MODIFIER_ID} is not supported by this flow`,
+    );
+  }
+  return getDamagePerceptionAreaProfile(power, effectId);
+}
+
 export function validateDamagePerceptionSelection(
   power: Power,
   effectId: string,
@@ -173,7 +183,7 @@ export function listCharacterDamagePerceptionAreaOptions(
     for (const effect of power.effects) {
       if (effect.id !== "dano") continue;
       try {
-        const area = getDamagePerceptionAreaProfile(power, effect.id);
+        const area = getAreaProfile(power, effect.id);
         options.push({
           powerId: power.id,
           effectId: effect.id,
@@ -369,7 +379,7 @@ export function executeCharacterDamagePerceptionArea(
       "Damage Perception Area power was not found on the actor sheet",
     );
   }
-  const area = getDamagePerceptionAreaProfile(power, effectId);
+  const area = getAreaProfile(power, effectId);
   if (!isValidEncounterPosition(request.origin)) {
     throw new Error("Damage Perception Area origin position is required");
   }

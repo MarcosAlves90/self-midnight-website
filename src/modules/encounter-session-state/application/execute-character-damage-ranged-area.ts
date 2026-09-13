@@ -31,6 +31,7 @@ const UNSUPPORTED_DAMAGE_AREA_MODIFIER_IDS = [
   "teleguiado",
   "efeito-secundario",
   "seletivo",
+  "afeta-usuario",
 ] as const;
 
 export interface EncounterDamageRangedAreaOption {

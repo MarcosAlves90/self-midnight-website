@@ -1205,6 +1205,7 @@ export function EncounterDamageAction({
                       {area.label} · Dano {area.rank} · Área{" "}
                       {area.areaApplications} graduações · Line{" "}
                       {area.lengthFeet} × {area.widthFeet} pés
+                      {area.includeSelf ? " · Afeta Usuário" : ""}
                     </option>
                   ))}
                 </select>
@@ -1696,7 +1697,7 @@ export function EncounterDamageAction({
                       value={`${area.powerId}:${area.effectId}`}
                     >
                       {area.label} · Dano {area.rank} · Burst {area.radiusFeet}{" "}
-                      pés
+                      pés{area.includeSelf ? " · Afeta Usuário" : ""}
                     </option>
                   ))}
                 </select>
@@ -1747,6 +1748,7 @@ export function EncounterDamageAction({
                     >
                       {area.label} · Dano {area.rank} · Cone {area.lengthFeet} ×{" "}
                       {area.widthFeet} pés
+                      {area.includeSelf ? " · Afeta Usuário" : ""}
                     </option>
                   ))}
                 </select>
@@ -2256,7 +2258,10 @@ export function EncounterDamageAction({
             <p className="text-muted-foreground">
               Burst de {lastSummary.radiusFeet} pés na origem (
               {lastSummary.origin.x}, {lastSummary.origin.y}); uma ação padrão
-              foi consumida e não houve teste de ataque.
+              foi consumida e não houve teste de ataque.{" "}
+              {lastSummary.includeSelf
+                ? "O efeito inclui o usuário."
+                : "O efeito não inclui o usuário."}
             </p>
             {lastSummary.targets.map((target) => (
               <div key={target.targetId} className="rounded border px-2 py-2">
@@ -2305,7 +2310,10 @@ export function EncounterDamageAction({
               Cone de {lastSummary.lengthFeet} × {lastSummary.widthFeet} pés na
               origem ({lastSummary.origin.x}, {lastSummary.origin.y}), direção (
               {lastSummary.direction.x}, {lastSummary.direction.y}); uma ação
-              padrão foi consumida e não houve teste de ataque.
+              padrão foi consumida e não houve teste de ataque.{" "}
+              {lastSummary.includeSelf
+                ? "O efeito inclui o usuário."
+                : "O efeito não inclui o usuário."}
             </p>
             {lastSummary.targets.map((target) => (
               <div key={target.targetId} className="rounded border px-2 py-2">
@@ -2356,7 +2364,10 @@ export function EncounterDamageAction({
               {lastSummary.direction.x}, {lastSummary.direction.y}); Área{" "}
               {lastSummary.areaApplications} graduações, comprimento G{" "}
               {lastSummary.lengthRank}, largura G {lastSummary.widthRank}; uma
-              ação padrão foi consumida e não houve teste de ataque.
+              ação padrão foi consumida e não houve teste de ataque.{" "}
+              {lastSummary.includeSelf
+                ? "O efeito inclui o usuário."
+                : "O efeito não inclui o usuário."}
             </p>
             {lastSummary.targets.map((target) => (
               <div key={target.targetId} className="rounded border px-2 py-2">

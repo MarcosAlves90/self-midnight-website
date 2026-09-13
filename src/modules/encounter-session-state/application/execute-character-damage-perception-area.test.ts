@@ -453,9 +453,7 @@ describe("character Damage Range Perception Area integration", () => {
     const roll = vi.fn().mockReturnValue(1);
 
     expect(
-      listCharacterDamagePerceptionAreaOptions(
-        character("actor", [power]),
-      ),
+      listCharacterDamagePerceptionAreaOptions(character("actor", [power])),
     ).toEqual([]);
     expect(() =>
       executeCharacterDamagePerceptionArea(
