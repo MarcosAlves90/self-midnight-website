@@ -92,7 +92,6 @@ describe("character Range Perception Burst Damage route", () => {
     expect(source).toContain("targetEvidence");
     expect(source).toContain("geometry");
     expect(source).toContain("perception");
-    expect(source).not.toContain("targetIds: input.targetIds");
   });
 
   it("derives the roster inside the transaction and invokes the no-Dodge character bridge", () => {

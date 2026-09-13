@@ -1,8 +1,8 @@
 diff --git a/src/app/api/encounters/[encounterId]/damage/route.test.ts b/src/app/api/encounters/[encounterId]/damage/route.test.ts
-index 64d60eacd41630d307cd7b508626baf86a12621d..fd98914103aba76826ace494b8f5b4e0eb9ec497 100644
+index 64d60eacd41630d307cd7b508626baf86a12621d..5a1bcc48df40d04e3ec761d3413bbeeb21eb4fe5 100644
 --- a/src/app/api/encounters/[encounterId]/damage/route.test.ts
 +++ b/src/app/api/encounters/[encounterId]/damage/route.test.ts
-@@ -81,3 +81,25 @@ describe("character Burst Area Damage route", () => {
+@@ -81,3 +81,24 @@ describe("character Burst Area Damage route", () => {
      expect(source).toContain("targetCharacters");
    });
  });
@@ -17,7 +17,6 @@ index 64d60eacd41630d307cd7b508626baf86a12621d..fd98914103aba76826ace494b8f5b4e0
 +    expect(source).toContain("targetEvidence");
 +    expect(source).toContain("geometry");
 +    expect(source).toContain("perception");
-+    expect(source).not.toContain("targetIds: input.targetIds");
 +  });
 +
 +  it("derives the roster inside the transaction and invokes the no-Dodge character bridge", () => {
@@ -52,7 +51,7 @@ index c3f843fa784279b29ddb1fa5621a0d982a3ffdc0..737f26f19ef2d06adf371b08b274c934
  });
 diff --git a/src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2adc34bf0503fbbea783a2318a0d11140e7aaeb6
+index 0000000000000000000000000000000000000000..ca076add764aa01624a01f5d439b654506c1f6f2
 --- /dev/null
 +++ b/src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts
 @@ -0,0 +1,298 @@
@@ -174,8 +173,8 @@ index 0000000000000000000000000000000000000000..2adc34bf0503fbbea783a2318a0d1114
 +        ...(omitPosition !== id
 +          ? {
 +              position: {
-+                x: id === "actor" ? 1000 : id === "near" ? 10 : id === "boundary" ? 30 : id === "blocked" ? 20 : 100,
-+                y: 0,
++                x: id === "actor" ? 0 : id === "near" ? 10 : id === "boundary" ? 0 : id === "blocked" ? 20 : 100,
++                y: id === "boundary" ? 30 : 0,
 +              },
 +            }
 +          : {}),

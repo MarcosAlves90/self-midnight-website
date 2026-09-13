@@ -116,8 +116,8 @@ function encounter(
         ...(omitPosition !== id
           ? {
               position: {
-                x: id === "actor" ? 1000 : id === "near" ? 10 : id === "boundary" ? 30 : id === "blocked" ? 20 : 100,
-                y: 0,
+                x: id === "actor" ? 0 : id === "near" ? 10 : id === "boundary" ? 0 : id === "blocked" ? 20 : 100,
+                y: id === "boundary" ? 30 : 0,
               },
             }
           : {}),
