@@ -775,9 +775,9 @@ export function EncounterDamageAction({
               <div className="space-y-1">
                 <h3 className="font-medium">Dano em Área Line</h3>
                 <p className="text-xs text-muted-foreground">
-                  Line Corpo a corpo planar de 6 pés de largura por 30 pés de
-                  comprimento. A origem é derivada da posição do ator; somente
-                  a direção é declarada. Cada alvo faz Dodge e, depois,
+                  Line Corpo a corpo planar com dimensões derivadas das
+                  graduações de Área. A origem é derivada da posição do ator;
+                  somente a direção é declarada. Cada alvo faz Dodge e, depois,
                   Toughness. Não há teste de ataque nem seleção de alvos no
                   cliente.
                 </p>
@@ -800,8 +800,9 @@ export function EncounterDamageAction({
                       key={area.powerId + ":" + area.effectId}
                       value={area.powerId + ":" + area.effectId}
                     >
-                      {area.label} · Dano {area.rank} · Line {area.lengthFeet} ×{" "}
-                      {area.widthFeet} pés
+                      {area.label} · Dano {area.rank} · Área{" "}
+                      {area.areaApplications} graduações · Line{" "}
+                      {area.lengthFeet} × {area.widthFeet} pés
                     </option>
                   ))}
                 </select>
@@ -843,10 +844,12 @@ export function EncounterDamageAction({
                     </div>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Comprimento: {selectedCloseLineArea.lengthFeet} pés ·
-                    largura: {selectedCloseLineArea.widthFeet} pés. A origem,
-                    seleção dos personagens e resultados são resolvidos no
-                    servidor.
+                    {selectedCloseLineArea.areaApplications} graduações de Área
+                    · comprimento G {selectedCloseLineArea.lengthRank} (
+                    {selectedCloseLineArea.lengthFeet} pés) · largura G{" "}
+                    {selectedCloseLineArea.widthRank} (
+                    {selectedCloseLineArea.widthFeet} pés). A origem, seleção
+                    dos personagens e resultados são resolvidos no servidor.
                   </p>
                   <Button
                     type="button"
@@ -1764,8 +1767,10 @@ export function EncounterDamageAction({
             <p className="text-muted-foreground">
               Line de {lastSummary.lengthFeet} × {lastSummary.widthFeet} pés na
               origem ({lastSummary.origin.x}, {lastSummary.origin.y}), direção (
-              {lastSummary.direction.x}, {lastSummary.direction.y}); uma ação
-              padrão foi consumida e não houve teste de ataque.
+              {lastSummary.direction.x}, {lastSummary.direction.y}); Área{" "}
+              {lastSummary.areaApplications} graduações, comprimento G{" "}
+              {lastSummary.lengthRank}, largura G {lastSummary.widthRank}; uma
+              ação padrão foi consumida e não houve teste de ataque.
             </p>
             {lastSummary.targets.map((target) => (
               <div key={target.targetId} className="rounded border px-2 py-2">

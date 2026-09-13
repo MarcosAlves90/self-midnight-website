@@ -40,6 +40,9 @@ export interface EncounterDamageCloseLineAreaOption {
   rank: number;
   range: "close";
   areaShape: "line";
+  areaApplications: number;
+  widthRank: number;
+  lengthRank: number;
   widthFeet: number;
   lengthFeet: number;
 }
@@ -51,6 +54,9 @@ export interface EncounterDamageCloseLineAreaSummary {
   effectId: string;
   origin: EncounterPosition;
   direction: EncounterPosition;
+  areaApplications: number;
+  widthRank: number;
+  lengthRank: number;
   widthFeet: number;
   lengthFeet: number;
   targets: readonly EncounterDamageAreaTargetSummary[];
@@ -112,11 +118,14 @@ function getAreaProfile(power: Power, effectId: string): PowerEffectProfile {
       "Close Line Damage Area profile is not supported by this flow",
     );
   }
-  if (
-    countModifierApplications(power.modifiers, effectId, AREA_MODIFIER_ID) !== 1
-  ) {
+  const areaApplications = countModifierApplications(
+    power.modifiers,
+    effectId,
+    AREA_MODIFIER_ID,
+  );
+  if (!Number.isSafeInteger(areaApplications) || areaApplications < 1) {
     throw new Error(
-      "Close Line Damage Area requires exactly one Area application",
+      "Close Line Damage Area requires at least one Area application",
     );
   }
   if (getAreaOptions(power, effectId).areaShape !== "line") {
@@ -135,6 +144,50 @@ function getAreaProfile(power: Power, effectId: string): PowerEffectProfile {
   return profile;
 }
 
+function getLineAreaDimensions(
+  power: Power,
+  effectId: string,
+): {
+  areaApplications: number;
+  widthRank: number;
+  lengthRank: number;
+  widthFeet: number;
+  lengthFeet: number;
+} {
+  const areaApplications = countModifierApplications(
+    power.modifiers,
+    effectId,
+    AREA_MODIFIER_ID,
+  );
+  if (!Number.isSafeInteger(areaApplications) || areaApplications < 1) {
+    throw new Error(
+      "Close Line Damage Area requires at least one Area application",
+    );
+  }
+  const configuredWidthRank = getAreaOptions(power, effectId).widthRank;
+  const widthRank =
+    configuredWidthRank === undefined
+      ? 0
+      : typeof configuredWidthRank === "number" &&
+          Number.isSafeInteger(configuredWidthRank) &&
+          configuredWidthRank >= 0 &&
+          configuredWidthRank < areaApplications
+        ? configuredWidthRank
+        : (() => {
+            throw new Error(
+              "Close Line Damage Area width rank must be a safe integer within the purchased Area budget",
+            );
+          })();
+  const lengthRank = areaApplications - 1 - widthRank;
+  return {
+    areaApplications,
+    widthRank,
+    lengthRank,
+    widthFeet: getLineAreaWidthFeet(widthRank),
+    lengthFeet: getLineAreaLengthFeet(lengthRank),
+  };
+}
+
 function getPowerLabel(power: Power, profile: PowerEffectProfile): string {
   return power.name.trim() || profile.effect.name.trim() || "Dano em Área Line";
 }
@@ -148,8 +201,7 @@ export function listCharacterDamageCloseLineAreaOptions(
       if (effect.id !== "dano") continue;
       try {
         const profile = getAreaProfile(power, effect.id);
-        const lengthFeet = getLineAreaLengthFeet(0);
-        const widthFeet = getLineAreaWidthFeet(0);
+        const dimensions = getLineAreaDimensions(power, effect.id);
         options.push({
           powerId: power.id,
           effectId: effect.id,
@@ -157,8 +209,7 @@ export function listCharacterDamageCloseLineAreaOptions(
           rank: profile.rank,
           range: "close",
           areaShape: "line",
-          widthFeet,
-          lengthFeet,
+          ...dimensions,
         });
       } catch {
         // Unsupported Damage variants remain unavailable until their complete
@@ -285,6 +336,7 @@ export function executeCharacterDamageCloseLineArea(
     );
   }
   getAreaProfile(power, effectId);
+  const dimensions = getLineAreaDimensions(power, effectId);
   if (!isValidEncounterDirection(request.direction)) {
     throw new Error("Close Line Damage Area direction is required");
   }
@@ -299,8 +351,6 @@ export function executeCharacterDamageCloseLineArea(
       "Close Line Damage Area requires at least one character target",
     );
   }
-  const lengthFeet = getLineAreaLengthFeet(0);
-  const widthFeet = getLineAreaWidthFeet(0);
   const targets = targetEntries.map((entry) => {
     const position = encounter.participants[entry.targetId]?.position;
     if (!isValidEncounterPosition(position)) {
@@ -312,8 +362,8 @@ export function executeCharacterDamageCloseLineArea(
         origin,
         request.direction,
         position,
-        lengthFeet,
-        widthFeet,
+        dimensions.lengthFeet,
+        dimensions.widthFeet,
       ),
       targetCharacter: getTargetCharacter(
         entry.targetId,
@@ -349,8 +399,7 @@ export function executeCharacterDamageCloseLineArea(
       effectId,
       origin,
       direction: request.direction,
-      widthFeet,
-      lengthFeet,
+      ...dimensions,
       targets: engine.targets.map((target) =>
         getTargetSummary(
           target,

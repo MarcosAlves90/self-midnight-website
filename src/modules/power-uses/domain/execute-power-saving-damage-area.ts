@@ -183,9 +183,15 @@ function getSupportedProfile(
   if (profile.range !== expectedRange) {
     throw new Error("Damage Area range is not supported by this flow");
   }
-  if (
-    countModifierApplications(power.modifiers, effectId, AREA_MODIFIER_ID) !== 1
-  ) {
+  const areaApplications = countModifierApplications(
+    power.modifiers,
+    effectId,
+    AREA_MODIFIER_ID,
+  );
+  if (!Number.isSafeInteger(areaApplications) || areaApplications < 1) {
+    throw new Error("Damage Area requires at least one Area application");
+  }
+  if (areaShape !== "line" && areaApplications !== 1) {
     throw new Error("Damage Area requires exactly one Area application");
   }
   const configuredAreaShape = getAreaOptions(power, effectId).areaShape;
