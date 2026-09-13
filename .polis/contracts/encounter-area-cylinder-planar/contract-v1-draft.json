@@ -28,7 +28,7 @@
       "src/modules/powers/ui/effect-modifier-manager.test.tsx"
     ]
   },
-  "development_method": "strict_sdd_tdd_v2",
+  "development_method": "strict_sdd_tdd_v1",
   "specification": {
     "objective": "Implement the canonical Cylinder Area shape for character-backed Area Nullify in the encounter's existing two-dimensional spatial model. The immutable Google Drive PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, pages 190-191, defines Cylinder as radius and height of 30 feet at distance rank 0. This slice deliberately implements and reports only the planar disk projection because persisted encounter positions currently contain x and y only; it must not claim full three-dimensional volume.",
     "requirements": [
