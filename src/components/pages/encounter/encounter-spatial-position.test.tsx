@@ -25,4 +25,14 @@ describe("EncounterSpatialPosition", () => {
     expect(source).not.toContain("geometry");
     expect(source).not.toContain("radius");
   });
+
+  it("exposes administrator line-of-effect blocker controls", () => {
+    expect(source).toContain("Barreiras de linha de efeito");
+    expect(source).toContain('type: "add-line-of-effect-blocker"');
+    expect(source).toContain('type: "remove-line-of-effect-blocker"');
+    expect(source).toContain("lineOfEffectBlockers");
+    expect(source).toContain("Ponto inicial X (pés)");
+    expect(source).toContain("Ponto final Y (pés)");
+    expect(source).toContain("linha de efeito");
+  });
 });

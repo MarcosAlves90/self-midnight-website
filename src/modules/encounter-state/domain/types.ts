@@ -49,6 +49,15 @@ export interface EncounterPosition {
   y: number;
 }
 
+export interface EncounterLineOfEffectBlocker {
+  /** Stable administrator-defined identifier for a solid blocking segment. */
+  id: string;
+  /** First endpoint in integer feet on the encounter plane. */
+  start: EncounterPosition;
+  /** Second endpoint in integer feet on the encounter plane. */
+  end: EncounterPosition;
+}
+
 export interface EncounterParticipant {
   id: string;
   label: string;
@@ -161,6 +170,8 @@ export interface EncounterState {
   initiativeOrder: readonly string[];
   activeParticipantId: string | null;
   actionsByParticipant: Readonly<Record<string, ActionBudget>>;
+  /** Optional for legacy encounters; absent is equivalent to no blockers. */
+  lineOfEffectBlockers?: readonly EncounterLineOfEffectBlocker[];
   delayedTurnsByParticipant?: Readonly<Record<string, DelayedTurn>>;
   cureUseTurnByParticipant?: Readonly<Record<string, string>>;
   reactionTriggersById?: Readonly<Record<string, EncounterReactionTrigger>>;
@@ -190,6 +201,14 @@ export type EncounterEvent =
       type: "set-position";
       participantId: string;
       position: EncounterPosition | null;
+    }
+  | {
+      type: "add-line-of-effect-blocker";
+      blocker: EncounterLineOfEffectBlocker;
+    }
+  | {
+      type: "remove-line-of-effect-blocker";
+      blockerId: string;
     }
   | { type: "start-encounter" }
   | {

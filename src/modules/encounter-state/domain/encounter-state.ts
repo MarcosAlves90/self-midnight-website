@@ -8,6 +8,7 @@ import type {
   EncounterEvent,
   EncounterActionType,
   EncounterActionNature,
+  EncounterLineOfEffectBlocker,
   EncounterParticipant,
   EncounterPosition,
   EncounterReactionDispatch,
@@ -20,6 +21,7 @@ import type {
   EncounterReactionTrigger,
   EncounterState,
 } from "./types";
+import { validateLineOfEffectBlocker } from "./area-geometry";
 import {
   consumeSecondaryEffectSchedules,
   enqueueSecondaryEffectSchedules,
@@ -507,6 +509,31 @@ function validatePosition(position: EncounterPosition): void {
 function clonePosition(position: EncounterPosition): EncounterPosition {
   validatePosition(position);
   return { x: position.x, y: position.y };
+}
+
+function cloneLineOfEffectBlockers(
+  blockers: EncounterState["lineOfEffectBlockers"],
+): EncounterState["lineOfEffectBlockers"] {
+  if (blockers === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(blockers)) {
+    throw new Error("line-of-effect blockers must be a list");
+  }
+
+  const ids = new Set<string>();
+  return blockers.map((blocker) => {
+    validateLineOfEffectBlocker(blocker);
+    if (ids.has(blocker.id)) {
+      throw new Error("line-of-effect blocker ids must be unique");
+    }
+    ids.add(blocker.id);
+    return {
+      id: blocker.id,
+      start: clonePosition(blocker.start),
+      end: clonePosition(blocker.end),
+    } satisfies EncounterLineOfEffectBlocker;
+  });
 }
 
 function validateParticipant(participant: EncounterParticipant): void {
@@ -1037,6 +1064,13 @@ function cloneState(state: EncounterState): EncounterState {
     participants: cloneParticipants(state.participants),
     initiativeOrder: [...state.initiativeOrder],
     actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
+    ...(state.lineOfEffectBlockers === undefined
+      ? {}
+      : {
+          lineOfEffectBlockers: cloneLineOfEffectBlockers(
+            state.lineOfEffectBlockers,
+          ),
+        }),
     ...(state.delayedTurnsByParticipant === undefined
       ? {}
       : {
@@ -1540,6 +1574,57 @@ export function applyEncounterEvent(
         },
         changed: true,
       };
+    }
+
+    case "add-line-of-effect-blocker": {
+      validateLineOfEffectBlocker(event.blocker);
+      const blockers =
+        cloneLineOfEffectBlockers(state.lineOfEffectBlockers) ?? [];
+      if (blockers.some((blocker) => blocker.id === event.blocker.id)) {
+        throw new Error("line-of-effect blocker id must be unique");
+      }
+
+      return {
+        state: {
+          ...state,
+          lineOfEffectBlockers: [
+            ...blockers,
+            {
+              id: event.blocker.id,
+              start: clonePosition(event.blocker.start),
+              end: clonePosition(event.blocker.end),
+            },
+          ],
+          actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
+        },
+        changed: true,
+      };
+    }
+
+    case "remove-line-of-effect-blocker": {
+      assertNonEmpty(
+        event.blockerId,
+        "line-of-effect blocker id must be a non-empty string",
+      );
+      const blockers =
+        cloneLineOfEffectBlockers(state.lineOfEffectBlockers) ?? [];
+      const remaining = blockers.filter(
+        (blocker) => blocker.id !== event.blockerId,
+      );
+      if (remaining.length === blockers.length) {
+        throw new Error("line-of-effect blocker was not found");
+      }
+
+      const nextState: EncounterState = {
+        ...state,
+        actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
+      };
+      if (remaining.length === 0) {
+        delete nextState.lineOfEffectBlockers;
+      } else {
+        nextState.lineOfEffectBlockers = remaining;
+      }
+      return { state: nextState, changed: true };
     }
 
     case "start-encounter": {

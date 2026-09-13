@@ -11,8 +11,10 @@ export {
   RANGED_SHORT_FEET_PER_RANK,
   getBurstAreaDistanceFeet,
   getRangedShortRangeFeet,
+  isLineOfEffectBlocked,
   isValidEncounterPosition,
   isWithinDistance,
+  validateLineOfEffectBlocker,
 } from "./domain/area-geometry";
 export type {
   InitiativeModifierInput,
@@ -82,6 +84,7 @@ export type {
   EncounterActionNature,
   EncounterActionType,
   EncounterGrantableActionType,
+  EncounterLineOfEffectBlocker,
   EncounterEvent,
   EncounterParticipant,
   EncounterPosition,

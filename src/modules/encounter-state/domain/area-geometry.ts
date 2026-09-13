@@ -1,4 +1,4 @@
-import type { EncounterPosition } from "./types";
+import type { EncounterLineOfEffectBlocker, EncounterPosition } from "./types";
 
 export const BURST_AREA_RADIUS_FEET = 30;
 export const BURST_AREA_DISTANCE_BASE_FEET = BURST_AREA_RADIUS_FEET;
@@ -18,6 +18,38 @@ export function isValidEncounterPosition(
     Number.isSafeInteger(candidate.x) &&
     Number.isSafeInteger(candidate.y)
   );
+}
+
+export function validateLineOfEffectBlocker(
+  value: unknown,
+): asserts value is EncounterLineOfEffectBlocker {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("line-of-effect blocker must be an object");
+  }
+  const candidate = value as Record<string, unknown>;
+  const allowedFields = new Set(["id", "start", "end"]);
+  const fields = Object.keys(candidate);
+  if (
+    fields.length !== allowedFields.size ||
+    fields.some((field) => !allowedFields.has(field))
+  ) {
+    throw new Error("line-of-effect blocker contains unsupported fields");
+  }
+  if (typeof candidate.id !== "string" || candidate.id.trim() === "") {
+    throw new Error("line-of-effect blocker id must be a non-empty string");
+  }
+  if (!isValidEncounterPosition(candidate.start)) {
+    throw new Error("line-of-effect blocker start must be a valid position");
+  }
+  if (!isValidEncounterPosition(candidate.end)) {
+    throw new Error("line-of-effect blocker end must be a valid position");
+  }
+  if (
+    candidate.start.x === candidate.end.x &&
+    candidate.start.y === candidate.end.y
+  ) {
+    throw new Error("line-of-effect blocker segment must not be degenerate");
+  }
 }
 
 export function getRangedShortRangeFeet(rank: number): number {
@@ -61,4 +93,81 @@ export function isWithinDistance(
   const deltaX = from.x - to.x;
   const deltaY = from.y - to.y;
   return deltaX * deltaX + deltaY * deltaY <= distanceFeet * distanceFeet;
+}
+
+function orientation(
+  first: EncounterPosition,
+  second: EncounterPosition,
+  third: EncounterPosition,
+): bigint {
+  const secondX = BigInt(second.x) - BigInt(first.x);
+  const secondY = BigInt(second.y) - BigInt(first.y);
+  const thirdX = BigInt(third.x) - BigInt(first.x);
+  const thirdY = BigInt(third.y) - BigInt(first.y);
+  return secondX * thirdY - secondY * thirdX;
+}
+
+function isPointOnSegment(
+  point: EncounterPosition,
+  first: EncounterPosition,
+  second: EncounterPosition,
+): boolean {
+  return (
+    Math.min(first.x, second.x) <= point.x &&
+    point.x <= Math.max(first.x, second.x) &&
+    Math.min(first.y, second.y) <= point.y &&
+    point.y <= Math.max(first.y, second.y)
+  );
+}
+
+function doSegmentsIntersect(
+  firstStart: EncounterPosition,
+  firstEnd: EncounterPosition,
+  secondStart: EncounterPosition,
+  secondEnd: EncounterPosition,
+): boolean {
+  const first = orientation(firstStart, firstEnd, secondStart);
+  const second = orientation(firstStart, firstEnd, secondEnd);
+  const third = orientation(secondStart, secondEnd, firstStart);
+  const fourth = orientation(secondStart, secondEnd, firstEnd);
+  const zero = BigInt(0);
+
+  if (first === zero && isPointOnSegment(secondStart, firstStart, firstEnd)) {
+    return true;
+  }
+  if (second === zero && isPointOnSegment(secondEnd, firstStart, firstEnd)) {
+    return true;
+  }
+  if (third === zero && isPointOnSegment(firstStart, secondStart, secondEnd)) {
+    return true;
+  }
+  if (fourth === zero && isPointOnSegment(firstEnd, secondStart, secondEnd)) {
+    return true;
+  }
+
+  const firstOpposesSecond =
+    (first > zero && second < zero) || (first < zero && second > zero);
+  const thirdOpposesFourth =
+    (third > zero && fourth < zero) || (third < zero && fourth > zero);
+  return firstOpposesSecond && thirdOpposesFourth;
+}
+
+export function isLineOfEffectBlocked(
+  from: EncounterPosition,
+  to: EncounterPosition,
+  lineOfEffectBlockers: readonly EncounterLineOfEffectBlocker[] = [],
+): boolean {
+  if (!isValidEncounterPosition(from) || !isValidEncounterPosition(to)) {
+    throw new Error(
+      "line-of-effect positions must contain safe integer x and y",
+    );
+  }
+  if (!Array.isArray(lineOfEffectBlockers)) {
+    throw new Error("line-of-effect blockers must be a list");
+  }
+
+  return lineOfEffectBlockers.some((blocker) => {
+    validateLineOfEffectBlocker(blocker);
+    return doSegmentsIntersect(from, to, blocker.start, blocker.end);
+  });
 }

@@ -91,4 +91,59 @@ describe("encounter API input", () => {
       }),
     ).toThrow("posição");
   });
+
+  it("strictly parses line-of-effect blocker events", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "add-line-of-effect-blocker",
+          blocker: {
+            id: " wall-a ",
+            start: { x: 15, y: -10 },
+            end: { x: 15, y: 10 },
+          },
+        },
+      }),
+    ).toEqual({
+      type: "add-line-of-effect-blocker",
+      blocker: {
+        id: "wall-a",
+        start: { x: 15, y: -10 },
+        end: { x: 15, y: 10 },
+      },
+    });
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "remove-line-of-effect-blocker",
+          blockerId: " wall-a ",
+        },
+      }),
+    ).toEqual({
+      type: "remove-line-of-effect-blocker",
+      blockerId: "wall-a",
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "add-line-of-effect-blocker",
+          blocker: {
+            id: "wall-a",
+            start: { x: 15, y: -10 },
+            end: { x: 15, y: 10 },
+            label: "glass",
+          },
+        },
+      }),
+    ).toThrow(/blocker|campos/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "remove-line-of-effect-blocker",
+          blockerId: "wall-a",
+          extra: true,
+        },
+      }),
+    ).toThrow(/blocker|campos/i);
+  });
 });

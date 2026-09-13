@@ -2,6 +2,7 @@ import type { CharacterDocument } from "@/lib/types/character";
 import {
   getBurstAreaDistanceFeet,
   getRangedShortRangeFeet,
+  isLineOfEffectBlocked,
   isValidEncounterPosition,
   isWithinDistance,
   type EncounterPosition,
@@ -695,9 +696,17 @@ export function executeCharacterNullifyArea(
           "Nullify area geometry requires valid positions for every eligible target",
         );
       }
-      return isWithinDistance(geometry.origin, position, areaRadiusFeet)
-        ? [target.participantId]
-        : [];
+      const withinRadius = isWithinDistance(
+        geometry.origin,
+        position,
+        areaRadiusFeet,
+      );
+      const lineOfEffectBlocked = isLineOfEffectBlocked(
+        geometry.origin,
+        position,
+        encounter.lineOfEffectBlockers,
+      );
+      return withinRadius && !lineOfEffectBlocked ? [target.participantId] : [];
     });
   }
 

@@ -6,6 +6,8 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEvent["type"]>([
   "remove-participant",
   "set-initiative",
   "set-position",
+  "add-line-of-effect-blocker",
+  "remove-line-of-effect-blocker",
   "start-encounter",
   "spend-action",
   "delay-turn",
@@ -65,6 +67,37 @@ function parseSpatialPosition(value: unknown): { x: number; y: number } | null {
   };
 }
 
+function parseLineOfEffectBlocker(value: unknown): {
+  id: string;
+  start: { x: number; y: number };
+  end: { x: number; y: number };
+} {
+  if (!isRecord(value) || Array.isArray(value)) {
+    throw new Error("bloqueador de linha de efeito deve ser um objeto");
+  }
+  const allowedFields = new Set(["id", "start", "end"]);
+  const fields = Object.keys(value);
+  if (
+    fields.length !== allowedFields.size ||
+    fields.some((field) => !allowedFields.has(field))
+  ) {
+    throw new Error("bloqueador de linha de efeito contém campos inválidos");
+  }
+  const start = parseSpatialPosition(value.start);
+  const end = parseSpatialPosition(value.end);
+  if (start === null || end === null) {
+    throw new Error("bloqueador de linha de efeito exige dois pontos");
+  }
+  if (start.x === end.x && start.y === end.y) {
+    throw new Error("bloqueador de linha de efeito não pode ser degenerado");
+  }
+  return {
+    id: requiredString(value.id, "id do bloqueador"),
+    start,
+    end,
+  };
+}
+
 export function parseCreateEncounterInput(body: unknown): {
   title: string;
   participants: readonly EncounterParticipantDraft[];
@@ -83,7 +116,10 @@ export function parseCreateEncounterInput(body: unknown): {
     const userId = requiredString(value.userId, "usuário do participante");
 
     if (value.characterId !== undefined) {
-      const characterId = requiredString(value.characterId, "ficha do participante");
+      const characterId = requiredString(
+        value.characterId,
+        "ficha do participante",
+      );
       if (
         value.initiative !== undefined ||
         value.tiebreaker !== undefined ||
@@ -139,6 +175,42 @@ export function parseEncounterEvent(body: unknown): EncounterEvent {
         "participante da posição",
       ),
       position: parseSpatialPosition(event.position),
+    };
+  }
+
+  if (eventType === "add-line-of-effect-blocker") {
+    const event = body.event;
+    const allowedFields = new Set(["type", "blocker"]);
+    const fields = Object.keys(event);
+    if (
+      fields.length !== allowedFields.size ||
+      fields.some((field) => !allowedFields.has(field))
+    ) {
+      throw new Error(
+        "evento de bloqueador de linha de efeito contém campos inválidos",
+      );
+    }
+    return {
+      type: "add-line-of-effect-blocker",
+      blocker: parseLineOfEffectBlocker(event.blocker),
+    };
+  }
+
+  if (eventType === "remove-line-of-effect-blocker") {
+    const event = body.event;
+    const allowedFields = new Set(["type", "blockerId"]);
+    const fields = Object.keys(event);
+    if (
+      fields.length !== allowedFields.size ||
+      fields.some((field) => !allowedFields.has(field))
+    ) {
+      throw new Error(
+        "evento de remoção de bloqueador contém campos inválidos",
+      );
+    }
+    return {
+      type: "remove-line-of-effect-blocker",
+      blockerId: requiredString(event.blockerId, "id do bloqueador"),
     };
   }
 

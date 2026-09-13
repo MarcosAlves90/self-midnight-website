@@ -499,6 +499,53 @@ describe("character Nullify Area", () => {
     expect(targets).toEqual(targetsBefore);
   });
 
+  it("keeps an in-radius target unselected when a persisted blocker cuts its line of effect", () => {
+    const { encounter: positionedEncounter, session } = positionedSetup();
+    let encounter = applyEncounterEvent(positionedEncounter, {
+      type: "set-position",
+      participantId: "target-b",
+      position: { x: 0, y: 30 },
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-line-of-effect-blocker",
+      blocker: {
+        id: "wall-a",
+        start: { x: 15, y: -10 },
+        end: { x: 15, y: 10 },
+      },
+    }).state;
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(10)
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(1);
+
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        actorId: "actor",
+        powerId: "area-nullify",
+        effectId: "nulificar",
+        geometry: { shape: "burst", origin: { x: 0, y: 0 } },
+        targets: targetInputs(),
+        actorCharacter: character("actor", [areaPower()]),
+        targetCharacters: targetCharacters(),
+      },
+      roller,
+    );
+
+    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
+      "not-selected",
+      "nullified",
+    ]);
+    expect(result.summary.targets[0]?.dodge).toBeUndefined();
+    expect(result.summary.targets[0]?.counter).toBeNull();
+    expect(result.summary.targets[1]?.dodge).toBeDefined();
+    expect(roller).toHaveBeenCalledTimes(3);
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+  });
+
   it("returns extra Area distance metadata in the geometry summary", () => {
     const { encounter, session } = positionedSetup();
     const roller = vi

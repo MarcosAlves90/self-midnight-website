@@ -2183,9 +2183,7 @@ describe("encounter state", () => {
 
     expect(moved.changed).toBe(true);
     expect(moved.state.participants.alice.position).toEqual({ x: 0, y: 30 });
-    expect(moved.state.activeParticipantId).toBe(
-      before.activeParticipantId,
-    );
+    expect(moved.state.activeParticipantId).toBe(before.activeParticipantId);
     expect(moved.state.actionsByParticipant).toEqual(
       before.actionsByParticipant,
     );
@@ -2224,6 +2222,88 @@ describe("encounter state", () => {
         position: { x: 0, y: 0 },
       } as EncounterEvent),
     ).toThrow("participant");
+    expect(state).toEqual(before);
+  });
+
+  it("stores and removes line-of-effect blockers without changing turn state", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    state = apply(state, {
+      type: "set-position",
+      participantId: "alice",
+      position: { x: 0, y: 0 },
+    }).state;
+    const before = structuredClone(state);
+    const blocker = {
+      id: "wall-a",
+      start: { x: 15, y: -10 },
+      end: { x: 15, y: 10 },
+    } as const;
+
+    const added = apply(state, {
+      type: "add-line-of-effect-blocker",
+      blocker,
+    });
+
+    expect(added.changed).toBe(true);
+    expect(added.state.lineOfEffectBlockers).toEqual([blocker]);
+    expect(added.state.activeParticipantId).toBe(before.activeParticipantId);
+    expect(added.state.actionsByParticipant).toEqual(
+      before.actionsByParticipant,
+    );
+    expect(added.state.participants).toEqual(before.participants);
+    expect(state).toEqual(before);
+    expect(added.state.lineOfEffectBlockers).not.toBe(
+      state.lineOfEffectBlockers,
+    );
+
+    const removed = apply(added.state, {
+      type: "remove-line-of-effect-blocker",
+      blockerId: "wall-a",
+    });
+
+    expect(removed.changed).toBe(true);
+    expect(removed.state.lineOfEffectBlockers).toBeUndefined();
+    expect(added.state.lineOfEffectBlockers).toEqual([blocker]);
+  });
+
+  it("rejects duplicate, degenerate, and unknown line-of-effect blockers", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    const blocker = {
+      id: "wall-a",
+      start: { x: 15, y: -10 },
+      end: { x: 15, y: 10 },
+    } as const;
+    state = apply(state, {
+      type: "add-line-of-effect-blocker",
+      blocker,
+    }).state;
+    const before = structuredClone(state);
+
+    expect(() =>
+      apply(state, { type: "add-line-of-effect-blocker", blocker }),
+    ).toThrow(/unique|already|duplicate/i);
+    expect(() =>
+      apply(state, {
+        type: "add-line-of-effect-blocker",
+        blocker: {
+          id: "degenerate",
+          start: { x: 1, y: 1 },
+          end: { x: 1, y: 1 },
+        },
+      }),
+    ).toThrow(/blocker|segment/i);
+    expect(() =>
+      apply(state, {
+        type: "remove-line-of-effect-blocker",
+        blockerId: "missing",
+      }),
+    ).toThrow(/blocker/i);
     expect(state).toEqual(before);
   });
 });

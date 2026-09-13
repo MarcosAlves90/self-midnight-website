@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import type {
   EncounterEvent,
+  EncounterLineOfEffectBlocker,
   EncounterPosition,
 } from "@/modules/encounter-state";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,22 @@ interface PositionDraft {
   x: string;
   y: string;
 }
+
+interface LineOfEffectBlockerDraft {
+  id: string;
+  startX: string;
+  startY: string;
+  endX: string;
+  endY: string;
+}
+
+const EMPTY_BLOCKER_DRAFT: LineOfEffectBlockerDraft = {
+  id: "",
+  startX: "",
+  startY: "",
+  endX: "",
+  endY: "",
+};
 
 function draftsFromEncounter(
   encounter: EncounterDocument,
@@ -49,6 +66,26 @@ function isSafeCoordinate(value: number): boolean {
   return Number.isSafeInteger(value);
 }
 
+function parseSafeCoordinate(value: string): number | null {
+  if (!value.trim()) return null;
+  const parsed = Number(value);
+  return isSafeCoordinate(parsed) ? parsed : null;
+}
+
+function formatBlocker(blocker: EncounterLineOfEffectBlocker): string {
+  return (
+    "(" +
+    blocker.start.x +
+    ", " +
+    blocker.start.y +
+    ") → (" +
+    blocker.end.x +
+    ", " +
+    blocker.end.y +
+    ")"
+  );
+}
+
 export function EncounterSpatialPosition({
   encounter,
   isAdministrator,
@@ -57,6 +94,9 @@ export function EncounterSpatialPosition({
 }: EncounterSpatialPositionProps) {
   const [drafts, setDrafts] = useState(() => draftsFromEncounter(encounter));
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [blockerDraft, setBlockerDraft] =
+    useState<LineOfEffectBlockerDraft>(EMPTY_BLOCKER_DRAFT);
+  const lineOfEffectBlockers = encounter.state.lineOfEffectBlockers ?? [];
 
   const participantIds =
     encounter.state.initiativeOrder.length > 0
@@ -105,6 +145,58 @@ export function EncounterSpatialPosition({
       type: "set-position",
       participantId,
       position: null,
+    });
+  };
+
+  const updateBlockerDraft = (
+    field: keyof LineOfEffectBlockerDraft,
+    value: string,
+  ) => {
+    setBlockerDraft((current) => ({ ...current, [field]: value }));
+  };
+
+  const saveBlocker = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const id = blockerDraft.id.trim();
+    const startX = parseSafeCoordinate(blockerDraft.startX);
+    const startY = parseSafeCoordinate(blockerDraft.startY);
+    const endX = parseSafeCoordinate(blockerDraft.endX);
+    const endY = parseSafeCoordinate(blockerDraft.endY);
+    if (
+      !id ||
+      startX === null ||
+      startY === null ||
+      endX === null ||
+      endY === null
+    ) {
+      setValidationError(
+        "Informe um identificador e quatro coordenadas inteiras e seguras para salvar a barreira.",
+      );
+      return;
+    }
+    if (startX === endX && startY === endY) {
+      setValidationError(
+        "Os pontos inicial e final da barreira precisam ser diferentes.",
+      );
+      return;
+    }
+    setValidationError(null);
+    void onApplyEvent({
+      type: "add-line-of-effect-blocker",
+      blocker: {
+        id,
+        start: { x: startX, y: startY },
+        end: { x: endX, y: endY },
+      },
+    });
+    setBlockerDraft(EMPTY_BLOCKER_DRAFT);
+  };
+
+  const clearBlocker = (blockerId: string) => {
+    setValidationError(null);
+    void onApplyEvent({
+      type: "remove-line-of-effect-blocker",
+      blockerId,
     });
   };
 
@@ -190,6 +282,136 @@ export function EncounterSpatialPosition({
             </div>
           );
         })}
+        <div
+          className="space-y-3 border-t border-border/60 pt-3"
+          aria-labelledby="encounter-line-of-effect-title"
+        >
+          <div>
+            <p id="encounter-line-of-effect-title" className="font-medium">
+              Barreiras de linha de efeito
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Segmentos sólidos persistidos. Um Burst não alcança um alvo quando
+              a linha entre a origem e a posição dele cruza uma barreira.
+            </p>
+          </div>
+          {lineOfEffectBlockers.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma barreira configurada.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {lineOfEffectBlockers.map((blocker) => (
+                <div
+                  key={blocker.id}
+                  className="flex flex-col gap-2 rounded-lg border border-border/60 p-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <p className="font-medium">{blocker.id}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {formatBlocker(blocker)}
+                    </p>
+                  </div>
+                  {isAdministrator && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={isApplying}
+                      onClick={() => clearBlocker(blocker.id)}
+                    >
+                      Remover barreira
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          {isAdministrator && (
+            <form
+              className="grid gap-3 rounded-lg border border-border/60 p-3 sm:grid-cols-2 lg:grid-cols-5"
+              onSubmit={saveBlocker}
+            >
+              <div className="space-y-1 lg:col-span-1">
+                <Label htmlFor="line-of-effect-blocker-id">Identificador</Label>
+                <Input
+                  id="line-of-effect-blocker-id"
+                  value={blockerDraft.id}
+                  onChange={(event) =>
+                    updateBlockerDraft("id", event.target.value)
+                  }
+                  disabled={isApplying}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="line-of-effect-blocker-start-x">
+                  Ponto inicial X (pés)
+                </Label>
+                <Input
+                  id="line-of-effect-blocker-start-x"
+                  type="number"
+                  step="1"
+                  value={blockerDraft.startX}
+                  onChange={(event) =>
+                    updateBlockerDraft("startX", event.target.value)
+                  }
+                  disabled={isApplying}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="line-of-effect-blocker-start-y">
+                  Ponto inicial Y (pés)
+                </Label>
+                <Input
+                  id="line-of-effect-blocker-start-y"
+                  type="number"
+                  step="1"
+                  value={blockerDraft.startY}
+                  onChange={(event) =>
+                    updateBlockerDraft("startY", event.target.value)
+                  }
+                  disabled={isApplying}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="line-of-effect-blocker-end-x">
+                  Ponto final X (pés)
+                </Label>
+                <Input
+                  id="line-of-effect-blocker-end-x"
+                  type="number"
+                  step="1"
+                  value={blockerDraft.endX}
+                  onChange={(event) =>
+                    updateBlockerDraft("endX", event.target.value)
+                  }
+                  disabled={isApplying}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="line-of-effect-blocker-end-y">
+                  Ponto final Y (pés)
+                </Label>
+                <Input
+                  id="line-of-effect-blocker-end-y"
+                  type="number"
+                  step="1"
+                  value={blockerDraft.endY}
+                  onChange={(event) =>
+                    updateBlockerDraft("endY", event.target.value)
+                  }
+                  disabled={isApplying}
+                />
+              </div>
+              <Button
+                type="submit"
+                disabled={isApplying}
+                className="sm:col-span-2 lg:col-span-5 lg:justify-self-start"
+              >
+                Adicionar barreira
+              </Button>
+            </form>
+          )}
+        </div>
       </CardContent>
     </Card>
   );

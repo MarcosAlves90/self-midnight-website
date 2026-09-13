@@ -9,6 +9,8 @@ const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "spend-action",
   "delay-turn",
   "spend-team-attack",
+  "add-line-of-effect-blocker",
+  "remove-line-of-effect-blocker",
   "advance-turn",
 ];
 

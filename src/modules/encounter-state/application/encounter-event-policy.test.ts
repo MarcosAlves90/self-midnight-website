@@ -119,4 +119,37 @@ describe("encounter event authorization policy", () => {
       }),
     ).toThrow("configurar");
   });
+
+  it("allows administrators to configure line-of-effect blockers only", () => {
+    const event: EncounterEvent = {
+      type: "add-line-of-effect-blocker",
+      blocker: {
+        id: "wall-a",
+        start: { x: 10, y: -10 },
+        end: { x: 10, y: 10 },
+      },
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("configurar");
+  });
 });

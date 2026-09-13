@@ -4,9 +4,11 @@ import {
   RANGED_SHORT_FEET_PER_RANK,
   getBurstAreaDistanceFeet,
   getRangedShortRangeFeet,
+  isLineOfEffectBlocked,
   isValidEncounterPosition,
   isWithinDistance,
 } from "./area-geometry";
+import type { EncounterLineOfEffectBlocker } from "./types";
 
 describe("encounter area geometry", () => {
   it("uses the canonical Burst radius and ranged short distance", () => {
@@ -42,6 +44,49 @@ describe("encounter area geometry", () => {
     expect(
       isWithinDistance(origin, { x: 22, y: 22 }, BURST_AREA_RADIUS_FEET),
     ).toBe(false);
+  });
+
+  it("resolves closed line-of-effect blocker intersections", () => {
+    const wall: EncounterLineOfEffectBlocker = {
+      id: "wall",
+      start: { x: 15, y: -10 },
+      end: { x: 15, y: 10 },
+    };
+
+    expect(isLineOfEffectBlocked({ x: 0, y: 0 }, { x: 30, y: 0 }, [wall])).toBe(
+      true,
+    );
+    expect(isLineOfEffectBlocked({ x: 0, y: 0 }, { x: 0, y: 30 }, [wall])).toBe(
+      false,
+    );
+    expect(
+      isLineOfEffectBlocked({ x: 0, y: 0 }, { x: 15, y: 0 }, [
+        { id: "endpoint", start: { x: 15, y: 0 }, end: { x: 15, y: 5 } },
+      ]),
+    ).toBe(true);
+    expect(
+      isLineOfEffectBlocked({ x: 0, y: 0 }, { x: 30, y: 0 }, [
+        { id: "collinear", start: { x: 10, y: 0 }, end: { x: 20, y: 0 } },
+      ]),
+    ).toBe(true);
+    expect(isLineOfEffectBlocked({ x: 0, y: 0 }, { x: 30, y: 0 })).toBe(false);
+  });
+
+  it("rejects malformed or degenerate line-of-effect blockers", () => {
+    expect(() =>
+      isLineOfEffectBlocked({ x: 0, y: 0 }, { x: 30, y: 0 }, [
+        {
+          id: "degenerate",
+          start: { x: 10, y: 0 },
+          end: { x: 10, y: 0 },
+        },
+      ]),
+    ).toThrow(/blocker|segment/i);
+    expect(() =>
+      isLineOfEffectBlocked({ x: 0, y: 0 }, { x: 30, y: 0 }, [
+        { id: "invalid", start: { x: 0.5, y: 0 }, end: { x: 1, y: 1 } },
+      ]),
+    ).toThrow(/position|coordinate|blocker/i);
   });
 
   it("rejects invalid distance inputs", () => {
