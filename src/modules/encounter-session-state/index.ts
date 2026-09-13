@@ -246,6 +246,16 @@ export type {
   ExecuteCharacterDamageRangedAreaResult,
 } from "./application/execute-character-damage-ranged-area";
 export {
+  executeCharacterDamageRangedLineArea,
+  listCharacterDamageRangedLineAreaOptions,
+} from "./application/execute-character-damage-ranged-line-area";
+export type {
+  EncounterDamageRangedLineAreaOption,
+  EncounterDamageRangedLineAreaSummary,
+  ExecuteCharacterDamageRangedLineAreaRequest,
+  ExecuteCharacterDamageRangedLineAreaResult,
+} from "./application/execute-character-damage-ranged-line-area";
+export {
   executeCharacterDamageCloseConeArea,
   listCharacterDamageCloseConeAreaOptions,
 } from "./application/execute-character-damage-close-cone-area";
@@ -314,6 +324,7 @@ export type EncounterDamageSummary =
   | import("./application/execute-character-damage-attack").EncounterDamageAttackSummary
   | import("./application/execute-character-damage-area").EncounterDamageAreaSummary
   | import("./application/execute-character-damage-ranged-area").EncounterDamageRangedAreaSummary
+  | import("./application/execute-character-damage-ranged-line-area").EncounterDamageRangedLineAreaSummary
   | import("./application/execute-character-damage-close-cone-area").EncounterDamageCloseConeAreaSummary
   | import("./application/execute-character-damage-close-line-area").EncounterDamageCloseLineAreaSummary
   | import("./application/execute-character-damage-perception-area").EncounterDamagePerceptionAreaSummary

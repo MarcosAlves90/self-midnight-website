@@ -35,6 +35,8 @@ import {
   type EncounterDamageAreaSummary,
   type EncounterDamageRangedAreaOption,
   type EncounterDamageRangedAreaSummary,
+  type EncounterDamageRangedLineAreaOption,
+  type EncounterDamageRangedLineAreaSummary,
   type EncounterDamageCloseConeAreaOption,
   type EncounterDamageCloseConeAreaSummary,
   type EncounterDamageCloseLineAreaOption,
@@ -166,6 +168,7 @@ export interface EncounterDamageAttackOptions {
   areaCloseCones: readonly EncounterDamageCloseConeAreaOption[];
   areaCloseLines: readonly EncounterDamageCloseLineAreaOption[];
   areaRangedBursts: readonly EncounterDamageRangedAreaOption[];
+  areaRangedLines: readonly EncounterDamageRangedLineAreaOption[];
   areaPerceptions: readonly EncounterDamagePerceptionAreaOption[];
   multiattacks: readonly EncounterDamageMultiattackOption[];
   splits: readonly EncounterDamageSplitOption[];
@@ -293,6 +296,17 @@ export interface ExecuteEncounterDamageRangedAreaInput {
   };
 }
 
+export interface ExecuteEncounterDamageRangedLineAreaInput {
+  powerId: string;
+  effectId: string;
+  mode: "area-ranged-line";
+  geometry: {
+    shape: "line";
+    origin: { x: number; y: number };
+    direction: { x: number; y: number };
+  };
+}
+
 export interface ExecuteEncounterDamageCloseConeAreaInput {
   powerId: string;
   effectId: string;
@@ -360,6 +374,7 @@ export type ExecuteEncounterDamageInput =
   | ExecuteEncounterDamageCloseConeAreaInput
   | ExecuteEncounterDamageCloseLineAreaInput
   | ExecuteEncounterDamageRangedAreaInput
+  | ExecuteEncounterDamageRangedLineAreaInput
   | ExecuteEncounterDamagePerceptionAreaInput
   | ExecuteEncounterDamageMultiattackInput
   | ExecuteEncounterDamageSplitInput
@@ -378,6 +393,11 @@ export interface EncounterDamageAreaExecution {
 export interface EncounterDamageRangedAreaExecution {
   encounter: EncounterDocument;
   summary: EncounterDamageRangedAreaSummary;
+}
+
+export interface EncounterDamageRangedLineAreaExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageRangedLineAreaSummary;
 }
 
 export interface EncounterDamageCloseConeAreaExecution {
@@ -418,6 +438,7 @@ export interface EncounterDamageExecution {
     | EncounterDamageCloseConeAreaSummary
     | EncounterDamageCloseLineAreaSummary
     | EncounterDamageRangedAreaSummary
+    | EncounterDamageRangedLineAreaSummary
     | EncounterDamagePerceptionAreaSummary
     | EncounterDamageMultiattackSummary
     | EncounterDamageSplitSummary

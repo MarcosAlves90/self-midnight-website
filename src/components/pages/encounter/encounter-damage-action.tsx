@@ -13,6 +13,7 @@ import {
   type EncounterDamageCloseLineAreaSummary,
   type EncounterDamageAttackSummary,
   type EncounterDamageRangedAreaSummary,
+  type EncounterDamageRangedLineAreaSummary,
   type EncounterDamagePerceptionAreaSummary,
   type EncounterDamageSummary,
 } from "@/modules/encounter-session-state";
@@ -92,6 +93,12 @@ function isRangedAreaSummary(
   return "mode" in summary && summary.mode === "area-ranged-burst";
 }
 
+function isRangedLineAreaSummary(
+  summary: EncounterDamageSummary,
+): summary is EncounterDamageRangedLineAreaSummary {
+  return "mode" in summary && summary.mode === "area-ranged-line";
+}
+
 function isPerceptionAreaSummary(
   summary: EncounterDamageSummary,
 ): summary is EncounterDamagePerceptionAreaSummary {
@@ -138,10 +145,16 @@ export function EncounterDamageAction({
   const [selectedCloseConeAreaKey, setSelectedCloseConeAreaKey] = useState("");
   const [selectedCloseLineAreaKey, setSelectedCloseLineAreaKey] = useState("");
   const [selectedRangedAreaKey, setSelectedRangedAreaKey] = useState("");
+  const [selectedRangedLineAreaKey, setSelectedRangedLineAreaKey] =
+    useState("");
   const [selectedPerceptionAreaKey, setSelectedPerceptionAreaKey] =
     useState("");
   const [rangedAreaOriginX, setRangedAreaOriginX] = useState(0);
   const [rangedAreaOriginY, setRangedAreaOriginY] = useState(0);
+  const [rangedLineAreaOriginX, setRangedLineAreaOriginX] = useState(0);
+  const [rangedLineAreaOriginY, setRangedLineAreaOriginY] = useState(0);
+  const [rangedLineDirectionX, setRangedLineDirectionX] = useState(1);
+  const [rangedLineDirectionY, setRangedLineDirectionY] = useState(0);
   const [perceptionOriginX, setPerceptionOriginX] = useState(0);
   const [perceptionOriginY, setPerceptionOriginY] = useState(0);
   const [closeConeDirectionX, setCloseConeDirectionX] = useState(1);
@@ -312,8 +325,27 @@ export function EncounterDamageAction({
           ? `${next.areaRangedBursts[0].powerId}:${next.areaRangedBursts[0].effectId}`
           : "";
       });
+      setSelectedRangedLineAreaKey((current) => {
+        if (
+          current &&
+          next.areaRangedLines.some(
+            (area) => area.powerId + ":" + area.effectId === current,
+          )
+        ) {
+          return current;
+        }
+        return next.areaRangedLines.length === 1
+          ? next.areaRangedLines[0].powerId +
+              ":" +
+              next.areaRangedLines[0].effectId
+          : "";
+      });
       setRangedAreaOriginX(actorPosition?.x ?? 0);
       setRangedAreaOriginY(actorPosition?.y ?? 0);
+      setRangedLineAreaOriginX(actorPosition?.x ?? 0);
+      setRangedLineAreaOriginY(actorPosition?.y ?? 0);
+      setRangedLineDirectionX(1);
+      setRangedLineDirectionY(0);
       setPerceptionOriginX(actorPosition?.x ?? 0);
       setPerceptionOriginY(actorPosition?.y ?? 0);
       setCloseConeDirectionX(1);
@@ -344,9 +376,14 @@ export function EncounterDamageAction({
       setSelectedCloseConeAreaKey("");
       setSelectedCloseLineAreaKey("");
       setSelectedRangedAreaKey("");
+      setSelectedRangedLineAreaKey("");
       setSelectedPerceptionAreaKey("");
       setRangedAreaOriginX(0);
       setRangedAreaOriginY(0);
+      setRangedLineAreaOriginX(0);
+      setRangedLineAreaOriginY(0);
+      setRangedLineDirectionX(1);
+      setRangedLineDirectionY(0);
       setPerceptionOriginX(0);
       setPerceptionOriginY(0);
       setCloseConeDirectionX(1);
@@ -385,6 +422,9 @@ export function EncounterDamageAction({
   );
   const selectedRangedArea = options?.areaRangedBursts.find(
     (area) => `${area.powerId}:${area.effectId}` === selectedRangedAreaKey,
+  );
+  const selectedRangedLineArea = options?.areaRangedLines.find(
+    (area) => area.powerId + ":" + area.effectId === selectedRangedLineAreaKey,
   );
   const selectedPerceptionArea = options?.areaPerceptions.find(
     (area) => `${area.powerId}:${area.effectId}` === selectedPerceptionAreaKey,
@@ -464,6 +504,16 @@ export function EncounterDamageAction({
     selectedRangedArea !== undefined &&
     Number.isSafeInteger(rangedAreaOriginX) &&
     Number.isSafeInteger(rangedAreaOriginY) &&
+    !isExecuting;
+  const canSubmitRangedLineArea =
+    canAttack &&
+    loadState === "ready" &&
+    selectedRangedLineArea !== undefined &&
+    Number.isSafeInteger(rangedLineAreaOriginX) &&
+    Number.isSafeInteger(rangedLineAreaOriginY) &&
+    Number.isSafeInteger(rangedLineDirectionX) &&
+    Number.isSafeInteger(rangedLineDirectionY) &&
+    (rangedLineDirectionX !== 0 || rangedLineDirectionY !== 0) &&
     !isExecuting;
   const canSubmitPerceptionArea =
     canAttack &&
@@ -643,6 +693,36 @@ export function EncounterDamageAction({
     }
   };
 
+  const executeRangedLineArea = async () => {
+    if (!canSubmitRangedLineArea || !selectedRangedLineArea) return;
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        powerId: selectedRangedLineArea.powerId,
+        effectId: selectedRangedLineArea.effectId,
+        mode: "area-ranged-line",
+        geometry: {
+          shape: "line",
+          origin: {
+            x: rangedLineAreaOriginX,
+            y: rangedLineAreaOriginY,
+          },
+          direction: {
+            x: rangedLineDirectionX,
+            y: rangedLineDirectionY,
+          },
+        },
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar o Dano em Área Line à distância.",
+      );
+    }
+  };
+
   const executePerceptionArea = async () => {
     if (!canSubmitPerceptionArea || !selectedPerceptionArea || !options) return;
     setActionError(null);
@@ -757,6 +837,7 @@ export function EncounterDamageAction({
           options.areaCloseCones.length === 0 &&
           options.areaCloseLines.length === 0 &&
           options.areaRangedBursts.length === 0 &&
+          options.areaRangedLines.length === 0 &&
           options.areaPerceptions.length === 0 &&
           options.multiattacks.length === 0 &&
           options.splits.length === 0 &&
@@ -968,6 +1049,7 @@ export function EncounterDamageAction({
             options.areaCloseCones.length > 0 ||
             options.areaCloseLines.length > 0 ||
             options.areaRangedBursts.length > 0 ||
+            options.areaRangedLines.length > 0 ||
             options.areaPerceptions.length > 0 ||
             options.multiattacks.length > 0 ||
             options.splits.length > 0 ||
@@ -975,10 +1057,146 @@ export function EncounterDamageAction({
           options.targets.length === 0 &&
           (options.areaPerceptions.length === 0 ||
             options.areaPerceptionTargets.length === 0) &&
-          options.areaRangedBursts.length === 0 && (
+          options.areaRangedBursts.length === 0 &&
+          options.areaRangedLines.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum alvo com ficha disponível.
             </p>
+          )}
+
+        {canAttack &&
+          loadState === "ready" &&
+          options &&
+          options.areaRangedLines.length > 0 && (
+            <div className="space-y-4 rounded-lg border border-primary/20 p-4">
+              <div className="space-y-1">
+                <h3 className="font-medium">Dano em Área Line à distância</h3>
+                <p className="text-xs text-muted-foreground">
+                  Line com origem escolhida dentro do alcance curto do poder. O
+                  servidor deriva comprimento, largura e personagens na área,
+                  incluindo o usuário; cada alvo faz Dodge e, depois, Toughness.
+                  Não há teste de ataque nem IDs, dimensões ou graduações de
+                  alvo enviados pelo cliente.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="encounter-damage-area-ranged-line">
+                  Efeito
+                </Label>
+                <select
+                  id="encounter-damage-area-ranged-line"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={selectedRangedLineAreaKey}
+                  disabled={isExecuting}
+                  onChange={(event) => {
+                    setSelectedRangedLineAreaKey(event.target.value);
+                    setActionError(null);
+                  }}
+                >
+                  <option value="">
+                    Selecione um Dano em Área Line à distância
+                  </option>
+                  {options.areaRangedLines.map((area) => (
+                    <option
+                      key={area.powerId + ":" + area.effectId}
+                      value={area.powerId + ":" + area.effectId}
+                    >
+                      {area.label} · Dano {area.rank} · Line {area.lengthFeet} ×{" "}
+                      {area.widthFeet} pés · alcance {area.rangeFeet} pés
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {selectedRangedLineArea && (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="encounter-damage-area-ranged-line-origin-x">
+                        Origem X
+                      </Label>
+                      <input
+                        id="encounter-damage-area-ranged-line-origin-x"
+                        type="number"
+                        step={1}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={rangedLineAreaOriginX}
+                        disabled={isExecuting}
+                        onChange={(event) =>
+                          setRangedLineAreaOriginX(Number(event.target.value))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="encounter-damage-area-ranged-line-origin-y">
+                        Origem Y
+                      </Label>
+                      <input
+                        id="encounter-damage-area-ranged-line-origin-y"
+                        type="number"
+                        step={1}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={rangedLineAreaOriginY}
+                        disabled={isExecuting}
+                        onChange={(event) =>
+                          setRangedLineAreaOriginY(Number(event.target.value))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="encounter-damage-area-ranged-line-direction-x">
+                        Direção X
+                      </Label>
+                      <input
+                        id="encounter-damage-area-ranged-line-direction-x"
+                        type="number"
+                        step={1}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={rangedLineDirectionX}
+                        disabled={isExecuting}
+                        onChange={(event) =>
+                          setRangedLineDirectionX(Number(event.target.value))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="encounter-damage-area-ranged-line-direction-y">
+                        Direção Y
+                      </Label>
+                      <input
+                        id="encounter-damage-area-ranged-line-direction-y"
+                        type="number"
+                        step={1}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={rangedLineDirectionY}
+                        disabled={isExecuting}
+                        onChange={(event) =>
+                          setRangedLineDirectionY(Number(event.target.value))
+                        }
+                      />
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {selectedRangedLineArea.areaApplications} graduações de Área
+                    · comprimento G {selectedRangedLineArea.lengthRank} (
+                    {selectedRangedLineArea.lengthFeet} pés) · largura G{" "}
+                    {selectedRangedLineArea.widthRank} (
+                    {selectedRangedLineArea.widthFeet} pés) · alcance curto{" "}
+                    {selectedRangedLineArea.rangeFeet} pés. A origem e a direção
+                    são validadas; a seleção dos personagens e os resultados são
+                    resolvidos no servidor.
+                  </p>
+                  <Button
+                    type="button"
+                    disabled={!canSubmitRangedLineArea}
+                    onClick={executeRangedLineArea}
+                  >
+                    {isExecuting
+                      ? "Resolvendo Dano em Área Line à distância…"
+                      : "Usar Dano em Área Line à distância"}
+                  </Button>
+                </>
+              )}
+            </div>
           )}
 
         {canAttack &&
@@ -1138,9 +1356,8 @@ export function EncounterDamageAction({
                   Cone Corpo a corpo planar. O cone tem comprimento e largura
                   derivados pelo servidor;{" "}
                   {"A origem é derivada da posição do ator; "}somente a direção
-                  é declarada. Cada alvo faz Dodge e,
-                  depois, Toughness. Não há teste de ataque nem seleção de alvos
-                  no cliente.
+                  é declarada. Cada alvo faz Dodge e, depois, Toughness. Não há
+                  teste de ataque nem seleção de alvos no cliente.
                 </p>
               </div>
               <div className="space-y-2">
@@ -1633,6 +1850,7 @@ export function EncounterDamageAction({
           !isCloseConeAreaSummary(lastSummary) &&
           !isCloseLineAreaSummary(lastSummary) &&
           !isRangedAreaSummary(lastSummary) &&
+          !isRangedLineAreaSummary(lastSummary) &&
           !isMultiattackSummary(lastSummary) &&
           !isSplitSummary(lastSummary) &&
           !isSecondarySummary(lastSummary) && (
@@ -1826,6 +2044,60 @@ export function EncounterDamageAction({
                 <p className="font-medium">
                   {target.target.label}:{" "}
                   {target.selected ? "selecionado" : "fora da área"}
+                </p>
+                {target.selected && target.dodge && (
+                  <p className="text-muted-foreground">
+                    Dodge {target.dodge.total} contra CD{" "}
+                    {target.dodge.difficultyClass} (
+                    {target.dodge.outcome === "dodged"
+                      ? "Dano reduzido para " + target.dodge.effectiveDamageRank
+                      : "Dano integral " + target.dodge.effectiveDamageRank}
+                    ).
+                  </p>
+                )}
+                {target.selected && target.resistance && (
+                  <p className="text-muted-foreground">
+                    Toughness {target.resistance.total} contra CD{" "}
+                    {target.resistance.difficultyClass}:{" "}
+                    {target.resistance.outcome === "resisted"
+                      ? "resistiu"
+                      : "sofreu as consequências"}
+                    .
+                  </p>
+                )}
+                <p className="text-muted-foreground">
+                  Penalidade em Resistência a Dano:{" "}
+                  {target.target.damageResistancePenalty}.{" "}
+                  {target.target.conditions.length > 0
+                    ? "Condições: " + target.target.conditions.join(", ") + "."
+                    : "Sem condições."}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+        {lastSummary && isRangedLineAreaSummary(lastSummary) && (
+          <div
+            role="status"
+            className="space-y-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
+          >
+            <p className="font-medium">
+              Dano em Área Line à distância resolvido
+            </p>
+            <p className="text-muted-foreground">
+              Line de {lastSummary.lengthFeet} × {lastSummary.widthFeet} pés na
+              origem ({lastSummary.origin.x}, {lastSummary.origin.y}), direção (
+              {lastSummary.direction.x}, {lastSummary.direction.y}), dentro do
+              alcance curto de {lastSummary.rangeFeet} pés; Área{" "}
+              {lastSummary.areaApplications} graduações, comprimento G{" "}
+              {lastSummary.lengthRank}, largura G {lastSummary.widthRank}; uma
+              ação padrão foi consumida e não houve teste de ataque.
+            </p>
+            {lastSummary.targets.map((target) => (
+              <div key={target.targetId} className="rounded border px-2 py-2">
+                <p className="font-medium">
+                  {target.target.label}:{" "}
+                  {target.selected ? "selecionado" : "fora da Line"}
                 </p>
                 {target.selected && target.dodge && (
                   <p className="text-muted-foreground">

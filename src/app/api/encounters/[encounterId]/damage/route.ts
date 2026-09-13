@@ -8,6 +8,7 @@ import {
   executeCharacterDamageCloseConeArea,
   executeCharacterDamageCloseLineArea,
   executeCharacterDamageRangedArea,
+  executeCharacterDamageRangedLineArea,
   executeCharacterDamagePerceptionArea,
   executeCharacterDamageMultiattack,
   executeCharacterDamageSecondary,
@@ -17,6 +18,7 @@ import {
   listCharacterDamageCloseConeAreaOptions,
   listCharacterDamageCloseLineAreaOptions,
   listCharacterDamageRangedAreaOptions,
+  listCharacterDamageRangedLineAreaOptions,
   listCharacterDamagePerceptionAreaOptions,
   listCharacterDamageMultiattackOptions,
   listCharacterDamageSecondaryOptions,
@@ -30,6 +32,7 @@ import type {
   ExecuteEncounterDamageCloseConeAreaInput,
   ExecuteEncounterDamageCloseLineAreaInput,
   ExecuteEncounterDamageRangedAreaInput,
+  ExecuteEncounterDamageRangedLineAreaInput,
   ExecuteEncounterDamagePerceptionAreaInput,
   ExecuteEncounterDamageInput,
   ExecuteEncounterDamageMultiattackInput,
@@ -378,6 +381,46 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
       },
     } satisfies ExecuteEncounterDamageRangedAreaInput;
   }
+  if (input.mode === "area-ranged-line") {
+    const allowedFields = new Set(["powerId", "effectId", "mode", "geometry"]);
+    if (!hasExactFields(input, [...allowedFields])) {
+      throw new Error(
+        "O Dano Ranged em Área Line contém campos não permitidos",
+      );
+    }
+    if (
+      !input.geometry ||
+      typeof input.geometry !== "object" ||
+      Array.isArray(input.geometry) ||
+      !hasExactFields(input.geometry, ["shape", "origin", "direction"])
+    ) {
+      throw new Error("A geometria do Dano Ranged em Área Line é inválida");
+    }
+    const geometry = input.geometry as {
+      shape: unknown;
+      origin: unknown;
+      direction: unknown;
+    };
+    if (geometry.shape !== "line") {
+      throw new Error("A forma do Dano Ranged em Área Line é inválida");
+    }
+    return {
+      powerId,
+      effectId,
+      mode: "area-ranged-line",
+      geometry: {
+        shape: "line",
+        origin: parseDamageAreaPosition(
+          geometry.origin,
+          "A origem do Dano Ranged em Área Line é inválida",
+        ),
+        direction: parseDamageAreaDirection(
+          geometry.direction,
+          "A direção do Dano Ranged em Área Line é inválida",
+        ),
+      },
+    } satisfies ExecuteEncounterDamageRangedLineAreaInput;
+  }
   if (input.mode === "secondary") {
     const allowedFields = new Set(["powerId", "effectId", "targetId", "mode"]);
     if (Object.keys(input).some((field) => !allowedFields.has(field))) {
@@ -507,6 +550,12 @@ function isAreaRangedInput(
   input: ExecuteEncounterDamageInput,
 ): input is ExecuteEncounterDamageRangedAreaInput {
   return "mode" in input && input.mode === "area-ranged-burst";
+}
+
+function isAreaRangedLineInput(
+  input: ExecuteEncounterDamageInput,
+): input is ExecuteEncounterDamageRangedLineAreaInput {
+  return "mode" in input && input.mode === "area-ranged-line";
 }
 
 function isAreaPerceptionInput(
@@ -718,6 +767,7 @@ export async function GET(
       areaCloseCones: listCharacterDamageCloseConeAreaOptions(character),
       areaCloseLines: listCharacterDamageCloseLineAreaOptions(character),
       areaRangedBursts: listCharacterDamageRangedAreaOptions(character),
+      areaRangedLines: listCharacterDamageRangedLineAreaOptions(character),
       areaPerceptions: listCharacterDamagePerceptionAreaOptions(character),
       multiattacks: listCharacterDamageMultiattackOptions(character),
       secondaries: listCharacterDamageSecondaryOptions(character),
@@ -779,7 +829,8 @@ export async function POST(
       isAreaCloseConeInput(input) ||
       isAreaCloseLineInput(input) ||
       isAreaPerceptionInput(input) ||
-      isAreaRangedInput(input)
+      isAreaRangedInput(input) ||
+      isAreaRangedLineInput(input)
         ? []
         : Array.from({ length: Math.max(2, targetCount * 2) }, randomD20);
     const stableAreaRoller = createStableAreaRoller();
@@ -802,7 +853,9 @@ export async function POST(
         isAreaCloseConeInput(input) ||
         isAreaCloseLineInput(input)
           ? getAreaTargetIds(current, user.uid)
-          : isAreaPerceptionInput(input) || isAreaRangedInput(input)
+          : isAreaPerceptionInput(input) ||
+              isAreaRangedInput(input) ||
+              isAreaRangedLineInput(input)
             ? getAreaPerceptionTargetIds(current)
             : isMultiattackInput(input) || isSplitInput(input)
               ? input.targetIds
@@ -815,6 +868,7 @@ export async function POST(
           (target, index) =>
             (!isAreaPerceptionInput(input) &&
               !isAreaRangedInput(input) &&
+              !isAreaRangedLineInput(input) &&
               targetIds[index] === user.uid) ||
             !target?.characterId,
         )
@@ -836,7 +890,9 @@ export async function POST(
         .collection("characters")
         .doc(actor.characterId!);
       const targetCharacterIds =
-        isAreaPerceptionInput(input) || isAreaRangedInput(input)
+        isAreaPerceptionInput(input) ||
+        isAreaRangedInput(input) ||
+        isAreaRangedLineInput(input)
           ? targetIds.filter((targetId) => targetId !== user.uid)
           : targetIds;
       const targetCharacterReferences = targetCharacterIds.map((targetId) =>
@@ -962,6 +1018,26 @@ export async function POST(
               powerId: input.powerId,
               effectId: input.effectId,
               origin: input.geometry.origin,
+              actorCharacter,
+              targetCharacters: Object.fromEntries(
+                targetCharacterIds.map((targetId, index) => [
+                  targetId,
+                  targetCharacters[index],
+                ]),
+              ),
+            },
+            stableAreaRoller(),
+          );
+        } else if (isAreaRangedLineInput(input)) {
+          result = executeCharacterDamageRangedLineArea(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              origin: input.geometry.origin,
+              direction: input.geometry.direction,
               actorCharacter,
               targetCharacters: Object.fromEntries(
                 targetCharacterIds.map((targetId, index) => [

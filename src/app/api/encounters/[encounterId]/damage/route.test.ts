@@ -208,11 +208,31 @@ describe("character Close Line Area Damage route", () => {
 describe("character Ranged Line Area Damage route", () => {
   it("allowlists line origin and direction without client targets or dimensions", () => {
     expect(source).toContain('input.mode === "area-ranged-line"');
+    const lineParser = source.slice(
+      source.indexOf('if (input.mode === "area-ranged-line")'),
+      source.indexOf('if (input.mode === "secondary")'),
+    );
+    expect(lineParser).toContain(
+      'new Set(["powerId", "effectId", "mode", "geometry"])',
+    );
+    expect(lineParser).toContain(
+      'hasExactFields(input.geometry, ["shape", "origin", "direction"])',
+    );
+    expect(lineParser).toContain('geometry.shape !== "line"');
+    expect(lineParser).toContain("parseDamageAreaPosition");
+    expect(lineParser).toContain("parseDamageAreaDirection");
+    expect(lineParser).not.toContain('"targetIds"');
+    expect(lineParser).not.toContain("widthFeet");
+    expect(lineParser).not.toContain("lengthFeet");
     expect(source).toContain('mode: "area-ranged-line"');
-    expect(source).toContain('hasExactFields(input.geometry, ["shape", "origin", "direction"])');
+  });
+
+  it("derives the actor-inclusive Ranged roster and dispatches the Line bridge transactionally", () => {
+    expect(source).toContain("getAreaPerceptionTargetIds");
+    expect(source).toContain("isAreaRangedLineInput");
     expect(source).toContain("executeCharacterDamageRangedLineArea(");
-    expect(source).not.toContain('"targetIds"');
-    expect(source).not.toContain("widthFeet");
-    expect(source).not.toContain("lengthFeet");
+    expect(source).toContain("targetCharacterIds");
+    expect(source).toContain("stableAreaRoller");
+    expect(source).toContain("transaction.update(encounterReference");
   });
 });

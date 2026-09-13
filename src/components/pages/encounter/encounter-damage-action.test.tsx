@@ -121,10 +121,32 @@ describe("EncounterDamageAction", () => {
 });
 
 describe("EncounterDamageAction Ranged Line seam", () => {
-  it("exposes server-derived Ranged Line controls", () => {
+  it("exposes server-derived Ranged Line controls without client geometry", () => {
     expect(source).toContain("areaRangedLines");
+    expect(source).toContain("Dano em Área Line à distância");
     expect(source).toContain('mode: "area-ranged-line"');
     expect(source).toContain('shape: "line"');
-    expect(source).toContain("ranged-line");
+    expect(source).toContain("rangedLineAreaOriginX");
+    expect(source).toContain("rangedLineAreaOriginY");
+    expect(source).toContain("rangedLineDirectionX");
+    expect(source).toContain("rangedLineDirectionY");
+    expect(source).toContain("areaApplications");
+    expect(source).toContain("widthRank");
+    expect(source).toContain("lengthRank");
+    expect(source).toContain("widthFeet");
+    expect(source).toContain("lengthFeet");
+    expect(source).toContain("rangeFeet");
+    expect(source).toContain("incluindo o usuário");
+
+    const lineExecution = source.slice(
+      source.indexOf("const executeRangedLineArea"),
+      source.indexOf("const executePerceptionArea"),
+    );
+    expect(lineExecution).not.toContain("areaApplications");
+    expect(lineExecution).not.toContain("widthRank");
+    expect(lineExecution).not.toContain("lengthRank");
+    expect(lineExecution).not.toContain("widthFeet");
+    expect(lineExecution).not.toContain("lengthFeet");
+    expect(lineExecution).not.toContain("targetIds");
   });
 });
