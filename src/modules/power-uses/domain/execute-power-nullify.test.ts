@@ -2219,6 +2219,102 @@ describe("power nullify area", () => {
     expect(roller).toHaveBeenCalledTimes(5);
   });
 
+  it("treats a successful Shape Perception Dodge as no effect", () => {
+    const targetEffect = { ...targets[0]!.targetEffect! };
+    delete targetEffect.targetWill;
+    delete targetEffect.targetFortitude;
+    const perceptionTarget = {
+      ...targets[0]!,
+      targetEffect: {
+        ...targetEffect,
+        targetCharacter: {
+          character: {
+            attributes: [{ id: "AGI", value: 0 }],
+            defenses: {
+              aparar: 0,
+              esquiva: 5,
+              fortitude: 0,
+              resistencia: 0,
+              vontade: 0,
+            },
+          },
+        },
+      },
+    };
+    const roller = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(10);
+
+    const result = executePowerNullifyArea(
+      createStartedEncounter(),
+      {
+        ...areaRequest([perceptionTarget]),
+        selectionMode: "perception",
+        selectedTargetIds: [perceptionTarget.targetId],
+      },
+      roller,
+    );
+
+    expect(result.targets[0]?.dodge).toMatchObject({
+      outcome: "dodged",
+      effectRank: 5,
+      effectiveEffectRank: 0,
+    });
+    expect(result.targets[0]?.outcome).toBe("unaffected");
+    expect(result.targets[0]?.targetResistance).toBeNull();
+    expect(result.targets[0]?.counter).toBeNull();
+    expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+    expect(roller).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the full effect rank after a Shape Perception Dodge failure", () => {
+    const targetEffect = { ...targets[0]!.targetEffect! };
+    delete targetEffect.targetWill;
+    delete targetEffect.targetFortitude;
+    const perceptionTarget = {
+      ...targets[0]!,
+      targetEffect: {
+        ...targetEffect,
+        targetCharacter: {
+          character: {
+            attributes: [{ id: "AGI", value: 0 }],
+            defenses: {
+              aparar: 0,
+              esquiva: 5,
+              fortitude: 0,
+              resistencia: 0,
+              vontade: 0,
+            },
+          },
+        },
+      },
+    };
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(1);
+
+    const result = executePowerNullifyArea(
+      createStartedEncounter(),
+      {
+        ...areaRequest([perceptionTarget]),
+        selectionMode: "perception",
+        selectedTargetIds: [perceptionTarget.targetId],
+      },
+      roller,
+    );
+
+    expect(result.targets[0]?.dodge).toMatchObject({
+      outcome: "failed",
+      effectiveEffectRank: 5,
+    });
+    expect(result.targets[0]?.counter?.first.request.modifiers[0]).toEqual({
+      label: "Graduação de Nulificar",
+      value: 5,
+    });
+    expect(result.targets[0]?.outcome).toBe("nullified");
+    expect(roller).toHaveBeenCalledTimes(3);
+  });
+
   it("rejects geometry without an authorized target character before rolling or spending action", () => {
     const roller = vi.fn(() => 20);
 

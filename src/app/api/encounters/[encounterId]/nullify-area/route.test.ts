@@ -65,6 +65,18 @@ describe("character Area Nullify route", () => {
     expect(source).not.toContain("elevation:");
   });
 
+  it("parses strict Shape Perception evidence without accepting geometric authority", () => {
+    expect(source).toContain('geometry.shape === "perception"');
+    expect(source).toContain('new Set(["shape", "origin", "evidence"])');
+    expect(source).toContain("targetPointPerceived");
+    expect(source).toContain("sense");
+    expect(source).toContain("Perception");
+    expect(source).not.toContain("radiusFeet:");
+    expect(source).not.toContain("heightFeet:");
+    expect(source).not.toContain("elevation:");
+    expect(source).not.toContain("selectedTargetIds:");
+  });
+
   it("loads every linked sheet before invoking the canonical Area boundary", () => {
     expect(source).toContain("mapFirestoreToCharacter");
     expect(source).toContain("executeCharacterNullifyArea(");

@@ -7,7 +7,7 @@ const source = readFileSync(
 );
 
 describe("Area modifier shape control", () => {
-  it("persists the canonical Burst, Line, Cone, Cylinder, or Cloud choice through modifier options", () => {
+  it("persists the canonical Burst, Line, Cone, Cylinder, Cloud, or Perception choice through modifier options", () => {
     expect(source).toContain('inst.modifierId === "area"');
     expect(source).toContain("value={areaShape}");
     expect(source).toContain('value="burst"');
@@ -15,7 +15,10 @@ describe("Area modifier shape control", () => {
     expect(source).toContain('value="cone"');
     expect(source).toContain('value="cylinder"');
     expect(source).toContain('value="cloud"');
+    expect(source).toContain('value="perception"');
     expect(source).toContain('areaShape === "cloud"');
+    expect(source).toContain('areaShape === "perception"');
+    expect(source).toContain("perceptionSense");
     expect(source).toContain("areaShape");
     expect(source).toContain("onUpdateModifierOptions");
   });

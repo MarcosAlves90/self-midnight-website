@@ -95,6 +95,28 @@ function areaPowerWithApplications(applications: number): Power {
   );
 }
 
+function perceptionAreaPower(
+  id = "perception-nullify",
+  sense: string | undefined = "visual",
+): Power {
+  return areaPower(
+    id,
+    ["energia"],
+    [
+      {
+        id: `area-${id}`,
+        modifierId: "area",
+        modifier: areaModifier,
+        options: {
+          rank: 1,
+          areaShape: "perception",
+          ...(sense === undefined ? {} : { perceptionSense: sense }),
+        },
+      },
+    ],
+  );
+}
+
 function character(
   id: string,
   powers: Power[],
@@ -407,6 +429,119 @@ describe("character Nullify Area", () => {
       rangeFeet: 125,
       lingerRounds: 1,
     });
+  });
+
+  it("exposes configured Shape Perception sense without fabricating dimensions", () => {
+    const attack = listCharacterNullifyAreaOptions(
+      character("actor", [perceptionAreaPower()]),
+    ).attacks[0];
+
+    expect(attack).toMatchObject({
+      areaShape: "perception",
+      perceptionSense: "visual",
+      rangeFeet: 125,
+    });
+    expect(attack?.areaRadiusFeet).toBeUndefined();
+    expect(attack?.areaDistanceRank).toBeUndefined();
+    expect(attack?.areaDistanceFeet).toBeUndefined();
+  });
+
+  it("does not list Shape Perception without an authorized configured sense", () => {
+    const options = listCharacterNullifyAreaOptions(
+      character("actor", [perceptionAreaPower("missing-sense", "")]),
+    );
+
+    expect(options.attacks).toHaveLength(0);
+  });
+
+  it("uses explicit Shape Perception evidence and does not require target positions", () => {
+    const { encounter: initialEncounter, session } = setup();
+    const encounter = applyEncounterEvent(initialEncounter, {
+      type: "set-position",
+      participantId: "actor",
+      position: { x: 0, y: 0 },
+    }).state;
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(1);
+
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        actorId: "actor",
+        powerId: "perception-nullify",
+        effectId: "nulificar",
+        geometry: {
+          shape: "perception",
+          origin: { x: 30, y: 0 },
+          evidence: [
+            {
+              targetId: "target-a",
+              sense: "visual",
+              targetPointPerceived: true,
+            },
+          ],
+        },
+        targets: [targetInputs()[0]!],
+        actorCharacter: character("actor", [perceptionAreaPower()]),
+        targetCharacters: targetCharacters(),
+      },
+      roller,
+    );
+
+    expect(result.summary.targetIds).toEqual(["target-a"]);
+    expect(result.summary.geometry).toEqual({
+      shape: "perception",
+      sense: "visual",
+      origin: { x: 30, y: 0 },
+      rangeFeet: 125,
+    });
+    expect(result.summary.targets[0]?.dodge?.outcome).toBe("failed");
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(encounter.participants["target-a"]?.position).toBeUndefined();
+    expect(roller).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects Shape Perception evidence with the wrong sense before rolling or spending action", () => {
+    const { encounter: initialEncounter, session } = setup();
+    const encounter = applyEncounterEvent(initialEncounter, {
+      type: "set-position",
+      participantId: "actor",
+      position: { x: 0, y: 0 },
+    }).state;
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executeCharacterNullifyArea(
+        encounter,
+        session,
+        {
+          actorId: "actor",
+          powerId: "perception-nullify",
+          effectId: "nulificar",
+          geometry: {
+            shape: "perception",
+            origin: { x: 0, y: 0 },
+            evidence: [
+              {
+                targetId: "target-a",
+                sense: "auditory",
+                targetPointPerceived: true,
+              },
+            ],
+          },
+          targets: [targetInputs()[0]!],
+          actorCharacter: character("actor", [perceptionAreaPower()]),
+          targetCharacters: targetCharacters(),
+        },
+        roller,
+      ),
+    ).toThrow(/sense|sentido/i);
+    expect(roller).not.toHaveBeenCalled();
+    expect(encounter.actionsByParticipant.actor.standard).toBe(1);
   });
 
   it("uses the server-derived planar Cone projection for target membership", () => {

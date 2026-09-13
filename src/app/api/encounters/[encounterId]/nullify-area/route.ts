@@ -11,6 +11,7 @@ import {
   executeCharacterNullifyArea,
   listCharacterNullifyAreaOptions,
 } from "@/modules/encounter-session-state";
+import type { EncounterNullifyAreaPerceptionEvidence } from "@/modules/encounter-session-state/application/execute-character-nullify-area";
 import type { SessionState } from "@/modules/session-state";
 import type {
   EncounterDocument,
@@ -118,6 +119,55 @@ function parseTarget(value: unknown): {
   };
 }
 
+function parsePerceptionEvidence(
+  value: unknown,
+): EncounterNullifyAreaPerceptionEvidence[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new Error(
+      "A evidência de Perception de Nulificar em Área é inválida",
+    );
+  }
+  const evidence = value.map((entry) => {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      throw new Error("A evidência de Perception deve ser um objeto");
+    }
+    const candidate = entry as Record<string, unknown>;
+    const allowedFields = new Set([
+      "targetId",
+      "sense",
+      "targetPointPerceived",
+    ]);
+    if (
+      Object.keys(candidate).length !== allowedFields.size ||
+      Object.keys(candidate).some((field) => !allowedFields.has(field))
+    ) {
+      throw new Error("A evidência de Perception contém campos não permitidos");
+    }
+    if (candidate.targetPointPerceived !== true) {
+      throw new Error(
+        "A evidência de Perception deve confirmar o ponto percebido",
+      );
+    }
+    return {
+      targetId: requiredText(
+        candidate.targetId,
+        "O alvo da evidência de Perception é obrigatório",
+      ),
+      sense: requiredText(
+        candidate.sense,
+        "O sentido da evidência de Perception é obrigatório",
+      ),
+      targetPointPerceived: true as const,
+    };
+  });
+  if (
+    new Set(evidence.map((entry) => entry.targetId)).size !== evidence.length
+  ) {
+    throw new Error("Os alvos da evidência de Perception devem ser únicos");
+  }
+  return evidence;
+}
+
 function parseGeometry(
   value: unknown,
 ): ExecuteEncounterNullifyAreaInput["geometry"] {
@@ -128,7 +178,9 @@ function parseGeometry(
   const allowedFields =
     geometry.shape === "line" || geometry.shape === "cone"
       ? new Set(["shape", "origin", "direction"])
-      : new Set(["shape", "origin"]);
+      : geometry.shape === "perception"
+        ? new Set(["shape", "origin", "evidence"])
+        : new Set(["shape", "origin"]);
   if (
     Object.keys(geometry).length !== allowedFields.size ||
     Object.keys(geometry).some((field) => !allowedFields.has(field))
@@ -153,6 +205,13 @@ function parseGeometry(
       origin: { x: geometry.origin.x, y: geometry.origin.y },
     };
   }
+  if (geometry.shape === "perception") {
+    return {
+      shape: "perception",
+      origin: { x: geometry.origin.x, y: geometry.origin.y },
+      evidence: parsePerceptionEvidence(geometry.evidence),
+    };
+  }
   if (
     geometry.shape !== "line" &&
     geometry.shape !== "cone" &&
@@ -160,7 +219,7 @@ function parseGeometry(
     geometry.shape !== "cloud"
   ) {
     throw new Error(
-      "A geometria de Nulificar em Área deve ser Burst, Line, Cone, Cylinder ou Cloud",
+      "A geometria de Nulificar em Área deve ser Burst, Line, Cone, Cylinder, Cloud ou Perception",
     );
   }
   if (!isValidEncounterDirection(geometry.direction)) {

@@ -70,7 +70,7 @@ export function EncounterNullifyAreaAction({
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
   const [areaMode, setAreaMode] = useState<
-    "manual" | "burst" | "line" | "cone" | "cylinder" | "cloud"
+    "manual" | "burst" | "line" | "cone" | "cylinder" | "cloud" | "perception"
   >("manual");
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
   const [originX, setOriginX] = useState("");
@@ -185,6 +185,10 @@ export function EncounterNullifyAreaAction({
     selectedAttack?.areaShape === "cylinder" && positionsAvailable;
   const cloudAvailable =
     selectedAttack?.areaShape === "cloud" && positionsAvailable;
+  const perceptionAvailable =
+    selectedAttack?.areaShape === "perception" &&
+    actorPositionX !== undefined &&
+    actorPositionY !== undefined;
   const burstOrigin = {
     x: safeInteger(originX),
     y: safeInteger(originY),
@@ -210,7 +214,8 @@ export function EncounterNullifyAreaAction({
       (areaMode === "line" && !lineAvailable) ||
       (areaMode === "cone" && !coneAvailable) ||
       (areaMode === "cylinder" && !cylinderAvailable) ||
-      (areaMode === "cloud" && !cloudAvailable)
+      (areaMode === "cloud" && !cloudAvailable) ||
+      (areaMode === "perception" && !perceptionAvailable)
     ) {
       setAreaMode("manual");
     }
@@ -221,6 +226,7 @@ export function EncounterNullifyAreaAction({
     cylinderAvailable,
     cloudAvailable,
     lineAvailable,
+    perceptionAvailable,
   ]);
 
   const resolvedTargetIds = useMemo(
@@ -315,7 +321,10 @@ export function EncounterNullifyAreaAction({
         burstOrigin.x !== null &&
         burstOrigin.y !== null) ||
       (cylinderAvailable && burstOrigin.x !== null && burstOrigin.y !== null) ||
-      (cloudAvailable && burstOrigin.x !== null && burstOrigin.y !== null)) &&
+      (cloudAvailable && burstOrigin.x !== null && burstOrigin.y !== null) ||
+      (perceptionAvailable &&
+        burstOrigin.x !== null &&
+        burstOrigin.y !== null)) &&
     !isExecuting;
 
   const execute = async () => {
@@ -375,7 +384,22 @@ export function EncounterNullifyAreaAction({
                       },
                     },
                   }
-                : {}),
+                : areaMode === "perception"
+                  ? {
+                      geometry: {
+                        shape: "perception" as const,
+                        origin: {
+                          x: burstOrigin.x!,
+                          y: burstOrigin.y!,
+                        },
+                        evidence: targets.map((target) => ({
+                          targetId: target.targetId,
+                          sense: selectedAttack.perceptionSense ?? "",
+                          targetPointPerceived: true as const,
+                        })),
+                      },
+                    }
+                  : {}),
       });
       setLastSummary(summary);
     } catch (cause) {
@@ -504,12 +528,24 @@ export function EncounterNullifyAreaAction({
                             ? "Cloud planar: raio " +
                               selectedAttack.areaRadiusFeet +
                               " pés; uma rodada adicional; "
-                            : "Burst: raio " +
-                              selectedAttack.areaRadiusFeet +
-                              " pés; "}
-                    distância da Área rank {selectedAttack.areaDistanceRank} (
-                    {selectedAttack.areaDistanceFeet} pés); alcance curto do
-                    efeito {selectedAttack.rangeFeet} pés.
+                            : selectedAttack.areaShape === "perception"
+                              ? "Perception: sentido configurado " +
+                                selectedAttack.perceptionSense +
+                                "; Dodge bem-sucedido evita o efeito; "
+                              : "Burst: raio " +
+                                selectedAttack.areaRadiusFeet +
+                                " pés; "}
+                    {selectedAttack.areaShape === "perception" ? (
+                      <>
+                        alcance curto do efeito {selectedAttack.rangeFeet} pés.
+                      </>
+                    ) : (
+                      <>
+                        distância da Área rank {selectedAttack.areaDistanceRank}{" "}
+                        ({selectedAttack.areaDistanceFeet} pés); alcance curto
+                        do efeito {selectedAttack.rangeFeet} pés.
+                      </>
+                    )}
                   </p>
                 )}
               </div>
@@ -601,6 +637,21 @@ export function EncounterNullifyAreaAction({
                   <Button
                     type="button"
                     size="sm"
+                    variant={areaMode === "perception" ? "default" : "outline"}
+                    disabled={isExecuting || !perceptionAvailable}
+                    onClick={() => {
+                      setAreaMode("perception");
+                      setActionError(null);
+                    }}
+                  >
+                    Perception
+                    {selectedAttack?.areaShape === "perception"
+                      ? " (" + selectedAttack.perceptionSense + ")"
+                      : ""}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
                     variant={areaMode === "manual" ? "default" : "outline"}
                     disabled={isExecuting}
                     onClick={() => {
@@ -615,7 +666,8 @@ export function EncounterNullifyAreaAction({
                   areaMode === "line" ||
                   areaMode === "cone" ||
                   areaMode === "cylinder" ||
-                  areaMode === "cloud") && (
+                  areaMode === "cloud" ||
+                  areaMode === "perception") && (
                   <div className="space-y-3">
                     <p className="text-muted-foreground">
                       {areaMode === "line"
@@ -638,11 +690,14 @@ export function EncounterNullifyAreaAction({
                               ? "Cloud planar usa um disco de raio " +
                                 (selectedAttack?.areaRadiusFeet ?? 15) +
                                 " pés e permanece ativa por uma rodada adicional após a duração; a esfera/hemisfério canônicos não são representados no plano 2D."
-                              : "Burst usa uma esfera cujo raio é derivado da ficha (" +
-                                (selectedAttack?.areaRadiusFeet ?? 30) +
-                                " pés)."}{" "}
-                      O servidor valida se a origem está no alcance curto do
-                      efeito e calcula os alvos pelas posições persistidas.
+                              : areaMode === "perception"
+                                ? "Perception usa o sentido configurado e a evidência explícita dos alvos; Dodge bem-sucedido evita o efeito."
+                                : "Burst usa uma esfera cujo raio é derivado da ficha (" +
+                                  (selectedAttack?.areaRadiusFeet ?? 30) +
+                                  " pés)."}{" "}
+                      {areaMode === "perception"
+                        ? "O servidor valida a origem no alcance curto e a evidência do sentido configurado; posições dos alvos não são usadas."
+                        : "O servidor valida se a origem está no alcance curto do efeito e calcula os alvos pelas posições persistidas."}
                     </p>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
@@ -751,6 +806,19 @@ export function EncounterNullifyAreaAction({
                         compatíveis. Defina as posições ou use a seleção manual.
                       </p>
                     )}
+                    {areaMode === "perception" && !perceptionAvailable && (
+                      <p className="text-muted-foreground">
+                        Perception exige a posição do ator para colocar o ponto
+                        dentro do alcance curto do efeito.
+                      </p>
+                    )}
+                    {areaMode === "perception" && perceptionAvailable && (
+                      <p className="text-muted-foreground">
+                        {selectedTargetIds.length} alvo(s) percebido(s) serão
+                        enviados como evidência do sentido configurado; o
+                        servidor valida a elegibilidade e aplica Dodge.
+                      </p>
+                    )}
                     {((areaMode === "burst" && burstAvailable) ||
                       (areaMode === "line" && lineAvailable) ||
                       (areaMode === "cone" && coneAvailable) ||
@@ -765,9 +833,13 @@ export function EncounterNullifyAreaAction({
                 )}
               </div>
 
-              {areaMode === "manual" && (
+              {(areaMode === "manual" || areaMode === "perception") && (
                 <fieldset className="space-y-2">
-                  <legend className="text-sm font-medium">Alvos</legend>
+                  <legend className="text-sm font-medium">
+                    {areaMode === "perception"
+                      ? "Alvos que percebem o ponto"
+                      : "Alvos"}
+                  </legend>
                   <div className="space-y-2 rounded-lg border border-border/60 px-3 py-3">
                     {options.targets.map((target) => {
                       const checked = selectedTargetIds.includes(
@@ -930,6 +1002,13 @@ export function EncounterNullifyAreaAction({
                     {lastSummary.geometry.origin.y}) · raio{" "}
                     {lastSummary.geometry.radiusFeet} pés · uma rodada adicional
                   </>
+                ) : lastSummary.geometry.shape === "perception" ? (
+                  <>
+                    Perception: origem ({lastSummary.geometry.origin.x},{" "}
+                    {lastSummary.geometry.origin.y}) · sentido{" "}
+                    {lastSummary.geometry.sense} · Dodge bem-sucedido evita o
+                    efeito
+                  </>
                 ) : (
                   <>
                     Burst: origem ({lastSummary.geometry.origin.x},{" "}
@@ -937,9 +1016,16 @@ export function EncounterNullifyAreaAction({
                     {lastSummary.geometry.radiusFeet} pés
                   </>
                 )}{" "}
-                · distância da Área rank {lastSummary.geometry.areaDistanceRank}{" "}
-                ({lastSummary.geometry.areaDistanceFeet} pés) · alcance curto{" "}
-                {lastSummary.geometry.rangeFeet} pés.
+                {lastSummary.geometry.shape === "perception" ? (
+                  <>· alcance curto {lastSummary.geometry.rangeFeet} pés.</>
+                ) : (
+                  <>
+                    · distância da Área rank{" "}
+                    {lastSummary.geometry.areaDistanceRank} (
+                    {lastSummary.geometry.areaDistanceFeet} pés) · alcance curto{" "}
+                    {lastSummary.geometry.rangeFeet} pés.
+                  </>
+                )}
               </p>
             )}
             <ul className="space-y-1 text-muted-foreground">

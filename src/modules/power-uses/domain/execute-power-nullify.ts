@@ -187,7 +187,7 @@ export interface PowerNullifyAreaTarget {
 }
 
 export type PowerNullifyAreaDurationMode = "chosen-area" | "initial-targets";
-export type PowerNullifyAreaSelectionMode = "geometry";
+export type PowerNullifyAreaSelectionMode = "geometry" | "perception";
 
 export interface PowerNullifyAreaRule {
   effectId: string;
@@ -729,7 +729,8 @@ function validateAreaRequest(
   }
   if (
     request.selectionMode !== undefined &&
-    request.selectionMode !== "geometry"
+    request.selectionMode !== "geometry" &&
+    request.selectionMode !== "perception"
   ) {
     throw new Error("power nullify area selection mode is not supported");
   }
@@ -825,14 +826,21 @@ function validateAreaRequest(
     request.rule.effectId,
     SELECTIVE_NULLIFY_MODIFIER_ID,
   );
-  if (request.selectionMode === "geometry" && selective) {
-    throw new Error("power nullify area geometry cannot be selective");
+  if (
+    (request.selectionMode === "geometry" ||
+      request.selectionMode === "perception") &&
+    selective
+  ) {
+    throw new Error("power nullify area selection mode cannot be selective");
   }
   if (
-    request.selectionMode === "geometry" &&
+    (request.selectionMode === "geometry" ||
+      request.selectionMode === "perception") &&
     request.selectedTargetIds === undefined
   ) {
-    throw new Error("power nullify area geometry requires selected target ids");
+    throw new Error(
+      "power nullify area selection mode requires selected target ids",
+    );
   }
   if (selective && request.selectedTargetIds === undefined) {
     throw new Error(
@@ -850,7 +858,8 @@ function validateAreaRequest(
     !selective &&
     request.selectedTargetIds !== undefined &&
     selectedIds.size !== targetIds.size &&
-    request.selectionMode !== "geometry"
+    request.selectionMode !== "geometry" &&
+    request.selectionMode !== "perception"
   ) {
     throw new Error("power nullify area selection requires selective modifier");
   }
@@ -1449,6 +1458,7 @@ function resolveAreaDodge(
   modifiers: readonly CheckModifier[],
   effectRank: number,
   rollD20: D20Roller,
+  selectionMode: PowerNullifyAreaSelectionMode,
 ): PowerNullifyAreaDodgeResult {
   const dc = 10 + effectRank;
   const check = resolveCheck({
@@ -1466,9 +1476,12 @@ function resolveAreaDodge(
     dc,
     outcome: dodged ? "dodged" : "failed",
     effectRank,
-    effectiveEffectRank: dodged
-      ? Math.max(1, Math.floor(effectRank / 2))
-      : effectRank,
+    effectiveEffectRank:
+      dodged && selectionMode === "perception"
+        ? 0
+        : dodged
+          ? Math.max(1, Math.floor(effectRank / 2))
+          : effectRank,
   };
 }
 
@@ -1547,7 +1560,10 @@ function executePowerNullifyAreaInternal(
     string,
     readonly CheckModifier[]
   >();
-  if (request.selectionMode === "geometry") {
+  if (
+    request.selectionMode === "geometry" ||
+    request.selectionMode === "perception"
+  ) {
     for (const target of request.targets) {
       if (
         !selectedTargetIds.has(target.targetId) ||
@@ -1606,7 +1622,23 @@ function executePowerNullifyAreaInternal(
     const dodge =
       dodgeModifiers === undefined
         ? undefined
-        : resolveAreaDodge(dodgeModifiers, effect.rank, roller);
+        : resolveAreaDodge(
+            dodgeModifiers,
+            effect.rank,
+            roller,
+            request.selectionMode ?? "geometry",
+          );
+    if (request.selectionMode === "perception" && dodge?.outcome === "dodged") {
+      return {
+        target,
+        selected,
+        targetResistance: null,
+        targetResistanceKind: null,
+        counter: null,
+        outcome: "unaffected",
+        dodge,
+      } satisfies PowerNullifyAreaTargetResult;
+    }
     const targetResistance = getTargetResistance(
       target.targetEffect,
       resistance,

@@ -465,9 +465,14 @@ const SelectedModifierRow = memo(
       inst.options?.areaShape === "line" ||
       inst.options?.areaShape === "cone" ||
       inst.options?.areaShape === "cylinder" ||
-      inst.options?.areaShape === "cloud"
+      inst.options?.areaShape === "cloud" ||
+      inst.options?.areaShape === "perception"
         ? inst.options.areaShape
         : "burst";
+    const perceptionSense =
+      typeof inst.options?.perceptionSense === "string"
+        ? inst.options.perceptionSense
+        : "";
     const lineWidthRankBudget = Number.isSafeInteger(modifierRank)
       ? Math.max(0, modifierRank - 1)
       : 0;
@@ -545,7 +550,8 @@ const SelectedModifierRow = memo(
                         event.target.value === "line" ||
                         event.target.value === "cone" ||
                         event.target.value === "cylinder" ||
-                        event.target.value === "cloud"
+                        event.target.value === "cloud" ||
+                        event.target.value === "perception"
                           ? event.target.value
                           : "burst",
                     });
@@ -556,7 +562,24 @@ const SelectedModifierRow = memo(
                   <option value="cone">Cone</option>
                   <option value="cylinder">Cylinder</option>
                   <option value="cloud">Cloud</option>
+                  <option value="perception">Perception</option>
                 </select>
+              </label>
+            )}
+            {inst.modifierId === "area" && areaShape === "perception" && (
+              <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
+                Sentido
+                <input
+                  aria-label="Sentido da Perception"
+                  className="h-6 min-w-0 border border-emerald-500/20 bg-black/30 px-1.5 text-[8px] font-bold uppercase tracking-widest text-emerald-200"
+                  value={perceptionSense}
+                  onChange={(event) => {
+                    onUpdateModifierOptions(inst.id, {
+                      ...(inst.options || {}),
+                      perceptionSense: event.target.value,
+                    });
+                  }}
+                />
               </label>
             )}
             {inst.modifierId === "area" && areaShape === "line" && (
