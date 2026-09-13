@@ -6,6 +6,7 @@ import {
   executeCharacterDamageAttack,
   executeCharacterDamageArea,
   executeCharacterDamageCloseConeArea,
+  executeCharacterDamageCloseLineArea,
   executeCharacterDamageRangedArea,
   executeCharacterDamagePerceptionArea,
   executeCharacterDamageMultiattack,
@@ -14,6 +15,7 @@ import {
   listCharacterDamageAttackOptions,
   listCharacterDamageAreaOptions,
   listCharacterDamageCloseConeAreaOptions,
+  listCharacterDamageCloseLineAreaOptions,
   listCharacterDamageRangedAreaOptions,
   listCharacterDamagePerceptionAreaOptions,
   listCharacterDamageMultiattackOptions,
@@ -26,6 +28,7 @@ import type {
   EncounterDocument,
   ExecuteEncounterDamageAreaInput,
   ExecuteEncounterDamageCloseConeAreaInput,
+  ExecuteEncounterDamageCloseLineAreaInput,
   ExecuteEncounterDamageRangedAreaInput,
   ExecuteEncounterDamagePerceptionAreaInput,
   ExecuteEncounterDamageInput,
@@ -295,6 +298,39 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
       },
     } satisfies ExecuteEncounterDamageCloseConeAreaInput;
   }
+  if (input.mode === "area-close-line") {
+    const allowedFields = new Set(["powerId", "effectId", "mode", "geometry"]);
+    if (!hasExactFields(input, [...allowedFields])) {
+      throw new Error("O Dano Close em Área Line contém campos não permitidos");
+    }
+    if (
+      !input.geometry ||
+      typeof input.geometry !== "object" ||
+      Array.isArray(input.geometry) ||
+      !hasExactFields(input.geometry, ["shape", "direction"])
+    ) {
+      throw new Error("A geometria do Dano Close em Área Line é inválida");
+    }
+    const geometry = input.geometry as {
+      shape: unknown;
+      direction: unknown;
+    };
+    if (geometry.shape !== "line") {
+      throw new Error("A forma do Dano Close em Área Line é inválida");
+    }
+    return {
+      powerId,
+      effectId,
+      mode: "area-close-line",
+      geometry: {
+        shape: "line",
+        direction: parseDamageAreaDirection(
+          geometry.direction,
+          "A direção do Dano Close em Área Line é inválida",
+        ),
+      },
+    } satisfies ExecuteEncounterDamageCloseLineAreaInput;
+  }
   if (input.mode === "area-burst") {
     const allowedFields = new Set(["powerId", "effectId", "mode"]);
     if (Object.keys(input).some((field) => !allowedFields.has(field))) {
@@ -459,6 +495,12 @@ function isAreaCloseConeInput(
   input: ExecuteEncounterDamageInput,
 ): input is ExecuteEncounterDamageCloseConeAreaInput {
   return "mode" in input && input.mode === "area-close-cone";
+}
+
+function isAreaCloseLineInput(
+  input: ExecuteEncounterDamageInput,
+): input is ExecuteEncounterDamageCloseLineAreaInput {
+  return "mode" in input && input.mode === "area-close-line";
 }
 
 function isAreaRangedInput(
@@ -674,6 +716,7 @@ export async function GET(
       attacks: listCharacterDamageAttackOptions(character),
       areaBursts: listCharacterDamageAreaOptions(character),
       areaCloseCones: listCharacterDamageCloseConeAreaOptions(character),
+      areaCloseLines: listCharacterDamageCloseLineAreaOptions(character),
       areaRangedBursts: listCharacterDamageRangedAreaOptions(character),
       areaPerceptions: listCharacterDamagePerceptionAreaOptions(character),
       multiattacks: listCharacterDamageMultiattackOptions(character),
@@ -734,6 +777,7 @@ export async function POST(
     const checkRolls =
       isAreaInput(input) ||
       isAreaCloseConeInput(input) ||
+      isAreaCloseLineInput(input) ||
       isAreaPerceptionInput(input) ||
       isAreaRangedInput(input)
         ? []
@@ -754,7 +798,9 @@ export async function POST(
 
       const actor = current.state.participants[user.uid];
       const targetIds =
-        isAreaInput(input) || isAreaCloseConeInput(input)
+        isAreaInput(input) ||
+        isAreaCloseConeInput(input) ||
+        isAreaCloseLineInput(input)
           ? getAreaTargetIds(current, user.uid)
           : isAreaPerceptionInput(input) || isAreaRangedInput(input)
             ? getAreaPerceptionTargetIds(current)
@@ -871,6 +917,25 @@ export async function POST(
           );
         } else if (isAreaCloseConeInput(input)) {
           result = executeCharacterDamageCloseConeArea(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              direction: input.geometry.direction,
+              actorCharacter,
+              targetCharacters: Object.fromEntries(
+                targetCharacterIds.map((targetId, index) => [
+                  targetId,
+                  targetCharacters[index],
+                ]),
+              ),
+            },
+            stableAreaRoller(),
+          );
+        } else if (isAreaCloseLineInput(input)) {
+          result = executeCharacterDamageCloseLineArea(
             current.state,
             current.session,
             {

@@ -60,7 +60,7 @@ export interface PowerSavingThrowWithDamageAreaRequest {
 }
 
 export type PowerDamageAreaRange = "close" | "ranged";
-export type PowerDamageAreaShape = "burst" | "cone";
+export type PowerDamageAreaShape = "burst" | "cone" | "line";
 
 export type PowerDamageAreaDodgeOutcome = "dodged" | "failed";
 
@@ -193,6 +193,10 @@ function getSupportedProfile(
     if (configuredAreaShape !== "cone") {
       throw new Error("Damage Area shape is not supported by this flow");
     }
+  } else if (areaShape === "line") {
+    if (configuredAreaShape !== "line") {
+      throw new Error("Damage Area shape is not supported by this flow");
+    }
   } else if (
     configuredAreaShape !== undefined &&
     configuredAreaShape !== "burst"
@@ -241,7 +245,8 @@ function validateRequest(request: PowerSavingThrowWithDamageAreaRequest): void {
   if (
     request.areaShape !== undefined &&
     request.areaShape !== "burst" &&
-    request.areaShape !== "cone"
+    request.areaShape !== "cone" &&
+    request.areaShape !== "line"
   ) {
     throw new Error("power saving damage area shape is invalid");
   }

@@ -256,6 +256,16 @@ export type {
   ExecuteCharacterDamageCloseConeAreaResult,
 } from "./application/execute-character-damage-close-cone-area";
 export {
+  executeCharacterDamageCloseLineArea,
+  listCharacterDamageCloseLineAreaOptions,
+} from "./application/execute-character-damage-close-line-area";
+export type {
+  EncounterDamageCloseLineAreaOption,
+  EncounterDamageCloseLineAreaSummary,
+  ExecuteCharacterDamageCloseLineAreaRequest,
+  ExecuteCharacterDamageCloseLineAreaResult,
+} from "./application/execute-character-damage-close-line-area";
+export {
   executeCharacterDamagePerceptionArea,
   listCharacterDamagePerceptionAreaOptions,
 } from "./application/execute-character-damage-perception-area";
@@ -305,6 +315,7 @@ export type EncounterDamageSummary =
   | import("./application/execute-character-damage-area").EncounterDamageAreaSummary
   | import("./application/execute-character-damage-ranged-area").EncounterDamageRangedAreaSummary
   | import("./application/execute-character-damage-close-cone-area").EncounterDamageCloseConeAreaSummary
+  | import("./application/execute-character-damage-close-line-area").EncounterDamageCloseLineAreaSummary
   | import("./application/execute-character-damage-perception-area").EncounterDamagePerceptionAreaSummary
   | import("./application/execute-character-damage-multiattack").EncounterDamageMultiattackSummary
   | import("./application/execute-character-damage-split").EncounterDamageSplitSummary

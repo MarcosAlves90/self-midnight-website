@@ -173,3 +173,34 @@ describe("character Close Cone Area Damage route", () => {
     expect(source).toContain("transaction.update(encounterReference");
   });
 });
+
+describe("character Close Line Area Damage route", () => {
+  it("allowlists only the contracted direction and preserves server-derived origin", () => {
+    expect(source).toContain('input.mode === "area-close-line"');
+    const lineParser = source.slice(
+      source.indexOf('if (input.mode === "area-close-line")'),
+      source.indexOf('if (input.mode === "area-burst")'),
+    );
+    expect(lineParser).toContain(
+      'new Set(["powerId", "effectId", "mode", "geometry"])',
+    );
+    expect(lineParser).toContain(
+      'hasExactFields(input.geometry, ["shape", "direction"])',
+    );
+    expect(lineParser).toContain('geometry.shape !== "line"');
+    expect(lineParser).toContain("parseDamageAreaDirection");
+    expect(lineParser).not.toContain('"origin"');
+    expect(lineParser).not.toContain('"targetIds"');
+    expect(lineParser).not.toContain("widthFeet");
+    expect(lineParser).not.toContain("lengthFeet");
+    expect(source).toContain('mode: "area-close-line"');
+  });
+
+  it("derives the Close roster and invokes the Line character bridge transactionally", () => {
+    expect(source).toContain("getAreaTargetIds");
+    expect(source).toContain("executeCharacterDamageCloseLineArea(");
+    expect(source).toContain("stableAreaRoller");
+    expect(source).toContain("targetCharacterReferences");
+    expect(source).toContain("transaction.update(encounterReference");
+  });
+});

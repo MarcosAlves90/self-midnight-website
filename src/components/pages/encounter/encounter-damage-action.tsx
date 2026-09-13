@@ -10,6 +10,7 @@ import {
   getDamageResistancePenalty,
   type EncounterDamageAreaSummary,
   type EncounterDamageCloseConeAreaSummary,
+  type EncounterDamageCloseLineAreaSummary,
   type EncounterDamageAttackSummary,
   type EncounterDamageRangedAreaSummary,
   type EncounterDamagePerceptionAreaSummary,
@@ -79,6 +80,12 @@ function isCloseConeAreaSummary(
   return "mode" in summary && summary.mode === "area-close-cone";
 }
 
+function isCloseLineAreaSummary(
+  summary: EncounterDamageSummary,
+): summary is EncounterDamageCloseLineAreaSummary {
+  return "mode" in summary && summary.mode === "area-close-line";
+}
+
 function isRangedAreaSummary(
   summary: EncounterDamageSummary,
 ): summary is EncounterDamageRangedAreaSummary {
@@ -129,6 +136,7 @@ export function EncounterDamageAction({
   const [selectedSecondaryKey, setSelectedSecondaryKey] = useState("");
   const [selectedAreaKey, setSelectedAreaKey] = useState("");
   const [selectedCloseConeAreaKey, setSelectedCloseConeAreaKey] = useState("");
+  const [selectedCloseLineAreaKey, setSelectedCloseLineAreaKey] = useState("");
   const [selectedRangedAreaKey, setSelectedRangedAreaKey] = useState("");
   const [selectedPerceptionAreaKey, setSelectedPerceptionAreaKey] =
     useState("");
@@ -138,6 +146,8 @@ export function EncounterDamageAction({
   const [perceptionOriginY, setPerceptionOriginY] = useState(0);
   const [closeConeDirectionX, setCloseConeDirectionX] = useState(1);
   const [closeConeDirectionY, setCloseConeDirectionY] = useState(0);
+  const [closeLineDirectionX, setCloseLineDirectionX] = useState(1);
+  const [closeLineDirectionY, setCloseLineDirectionY] = useState(0);
   const [lastSummary, setLastSummary] = useState<EncounterDamageSummary | null>(
     null,
   );
@@ -259,6 +269,21 @@ export function EncounterDamageAction({
           ? `${next.areaCloseCones[0].powerId}:${next.areaCloseCones[0].effectId}`
           : "";
       });
+      setSelectedCloseLineAreaKey((current) => {
+        if (
+          current &&
+          next.areaCloseLines.some(
+            (area) => area.powerId + ":" + area.effectId === current,
+          )
+        ) {
+          return current;
+        }
+        return next.areaCloseLines.length === 1
+          ? next.areaCloseLines[0].powerId +
+              ":" +
+              next.areaCloseLines[0].effectId
+          : "";
+      });
       setSelectedPerceptionAreaKey((current) => {
         if (
           current &&
@@ -293,6 +318,8 @@ export function EncounterDamageAction({
       setPerceptionOriginY(actorPosition?.y ?? 0);
       setCloseConeDirectionX(1);
       setCloseConeDirectionY(0);
+      setCloseLineDirectionX(1);
+      setCloseLineDirectionY(0);
       setLoadState("ready");
     } catch (cause) {
       setOptions(null);
@@ -315,6 +342,7 @@ export function EncounterDamageAction({
       setSelectedSecondaryKey("");
       setSelectedAreaKey("");
       setSelectedCloseConeAreaKey("");
+      setSelectedCloseLineAreaKey("");
       setSelectedRangedAreaKey("");
       setSelectedPerceptionAreaKey("");
       setRangedAreaOriginX(0);
@@ -323,6 +351,8 @@ export function EncounterDamageAction({
       setPerceptionOriginY(0);
       setCloseConeDirectionX(1);
       setCloseConeDirectionY(0);
+      setCloseLineDirectionX(1);
+      setCloseLineDirectionY(0);
       return;
     }
     void load();
@@ -349,6 +379,9 @@ export function EncounterDamageAction({
   );
   const selectedCloseConeArea = options?.areaCloseCones.find(
     (area) => `${area.powerId}:${area.effectId}` === selectedCloseConeAreaKey,
+  );
+  const selectedCloseLineArea = options?.areaCloseLines.find(
+    (area) => area.powerId + ":" + area.effectId === selectedCloseLineAreaKey,
   );
   const selectedRangedArea = options?.areaRangedBursts.find(
     (area) => `${area.powerId}:${area.effectId}` === selectedRangedAreaKey,
@@ -416,6 +449,14 @@ export function EncounterDamageAction({
     Number.isSafeInteger(closeConeDirectionX) &&
     Number.isSafeInteger(closeConeDirectionY) &&
     (closeConeDirectionX !== 0 || closeConeDirectionY !== 0) &&
+    !isExecuting;
+  const canSubmitCloseLineArea =
+    canAttack &&
+    loadState === "ready" &&
+    selectedCloseLineArea !== undefined &&
+    Number.isSafeInteger(closeLineDirectionX) &&
+    Number.isSafeInteger(closeLineDirectionY) &&
+    (closeLineDirectionX !== 0 || closeLineDirectionY !== 0) &&
     !isExecuting;
   const canSubmitRangedArea =
     canAttack &&
@@ -556,6 +597,29 @@ export function EncounterDamageAction({
     }
   };
 
+  const executeCloseLineArea = async () => {
+    if (!canSubmitCloseLineArea || !selectedCloseLineArea) return;
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        powerId: selectedCloseLineArea.powerId,
+        effectId: selectedCloseLineArea.effectId,
+        mode: "area-close-line",
+        geometry: {
+          shape: "line",
+          direction: { x: closeLineDirectionX, y: closeLineDirectionY },
+        },
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar o Dano em Área Line.",
+      );
+    }
+  };
+
   const executeRangedArea = async () => {
     if (!canSubmitRangedArea || !selectedRangedArea) return;
     setActionError(null);
@@ -691,6 +755,7 @@ export function EncounterDamageAction({
           options?.attacks.length === 0 &&
           options.areaBursts.length === 0 &&
           options.areaCloseCones.length === 0 &&
+          options.areaCloseLines.length === 0 &&
           options.areaRangedBursts.length === 0 &&
           options.areaPerceptions.length === 0 &&
           options.multiattacks.length === 0 &&
@@ -699,6 +764,102 @@ export function EncounterDamageAction({
             <p className="text-sm text-muted-foreground">
               Nenhum ataque de Dano compatível
             </p>
+          )}
+
+        {canAttack &&
+          loadState === "ready" &&
+          options &&
+          options.areaCloseLines.length > 0 &&
+          options.targets.length > 0 && (
+            <div className="space-y-4 rounded-lg border border-primary/20 p-4">
+              <div className="space-y-1">
+                <h3 className="font-medium">Dano em Área Line</h3>
+                <p className="text-xs text-muted-foreground">
+                  Line Corpo a corpo planar de 6 pés de largura por 30 pés de
+                  comprimento. A origem é derivada da posição do ator; somente
+                  a direção é declarada. Cada alvo faz Dodge e, depois,
+                  Toughness. Não há teste de ataque nem seleção de alvos no
+                  cliente.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="encounter-damage-area-close-line">Efeito</Label>
+                <select
+                  id="encounter-damage-area-close-line"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={selectedCloseLineAreaKey}
+                  disabled={isExecuting}
+                  onChange={(event) => {
+                    setSelectedCloseLineAreaKey(event.target.value);
+                    setActionError(null);
+                  }}
+                >
+                  <option value="">Selecione um Dano em Área Line</option>
+                  {options.areaCloseLines.map((area) => (
+                    <option
+                      key={area.powerId + ":" + area.effectId}
+                      value={area.powerId + ":" + area.effectId}
+                    >
+                      {area.label} · Dano {area.rank} · Line {area.lengthFeet} ×{" "}
+                      {area.widthFeet} pés
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {selectedCloseLineArea && (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="damage-area-close-line-direction-x">
+                        Direção X
+                      </Label>
+                      <input
+                        id="damage-area-close-line-direction-x"
+                        type="number"
+                        step={1}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={closeLineDirectionX}
+                        disabled={isExecuting}
+                        onChange={(event) =>
+                          setCloseLineDirectionX(Number(event.target.value))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="damage-area-close-line-direction-y">
+                        Direção Y
+                      </Label>
+                      <input
+                        id="damage-area-close-line-direction-y"
+                        type="number"
+                        step={1}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={closeLineDirectionY}
+                        disabled={isExecuting}
+                        onChange={(event) =>
+                          setCloseLineDirectionY(Number(event.target.value))
+                        }
+                      />
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Comprimento: {selectedCloseLineArea.lengthFeet} pés ·
+                    largura: {selectedCloseLineArea.widthFeet} pés. A origem,
+                    seleção dos personagens e resultados são resolvidos no
+                    servidor.
+                  </p>
+                  <Button
+                    type="button"
+                    disabled={!canSubmitCloseLineArea}
+                    onClick={executeCloseLineArea}
+                  >
+                    {isExecuting
+                      ? "Resolvendo Dano em Área Line…"
+                      : "Usar Dano em Área Line"}
+                  </Button>
+                </>
+              )}
+            </div>
           )}
 
         {canAttack &&
@@ -802,6 +963,7 @@ export function EncounterDamageAction({
           (options.attacks.length > 0 ||
             options.areaBursts.length > 0 ||
             options.areaCloseCones.length > 0 ||
+            options.areaCloseLines.length > 0 ||
             options.areaRangedBursts.length > 0 ||
             options.areaPerceptions.length > 0 ||
             options.multiattacks.length > 0 ||
@@ -1466,6 +1628,7 @@ export function EncounterDamageAction({
           !isPerceptionAreaSummary(lastSummary) &&
           !isAreaSummary(lastSummary) &&
           !isCloseConeAreaSummary(lastSummary) &&
+          !isCloseLineAreaSummary(lastSummary) &&
           !isRangedAreaSummary(lastSummary) &&
           !isMultiattackSummary(lastSummary) &&
           !isSplitSummary(lastSummary) &&
@@ -1560,6 +1723,55 @@ export function EncounterDamageAction({
                 <p className="font-medium">
                   {target.target.label}:{" "}
                   {target.selected ? "selecionado" : "fora do cone"}
+                </p>
+                {target.selected && target.dodge && (
+                  <p className="text-muted-foreground">
+                    Dodge {target.dodge.total} contra CD{" "}
+                    {target.dodge.difficultyClass} (
+                    {target.dodge.outcome === "dodged"
+                      ? "Dano reduzido para " + target.dodge.effectiveDamageRank
+                      : "Dano integral " + target.dodge.effectiveDamageRank}
+                    ).
+                  </p>
+                )}
+                {target.selected && target.resistance && (
+                  <p className="text-muted-foreground">
+                    Toughness {target.resistance.total} contra CD{" "}
+                    {target.resistance.difficultyClass}:{" "}
+                    {target.resistance.outcome === "resisted"
+                      ? "resistiu"
+                      : "sofreu as consequências"}
+                    .
+                  </p>
+                )}
+                <p className="text-muted-foreground">
+                  Penalidade em Resistência a Dano:{" "}
+                  {target.target.damageResistancePenalty}.{" "}
+                  {target.target.conditions.length > 0
+                    ? "Condições: " + target.target.conditions.join(", ") + "."
+                    : "Sem condições."}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+        {lastSummary && isCloseLineAreaSummary(lastSummary) && (
+          <div
+            role="status"
+            className="space-y-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
+          >
+            <p className="font-medium">Dano em Área Line resolvido</p>
+            <p className="text-muted-foreground">
+              Line de {lastSummary.lengthFeet} × {lastSummary.widthFeet} pés na
+              origem ({lastSummary.origin.x}, {lastSummary.origin.y}), direção (
+              {lastSummary.direction.x}, {lastSummary.direction.y}); uma ação
+              padrão foi consumida e não houve teste de ataque.
+            </p>
+            {lastSummary.targets.map((target) => (
+              <div key={target.targetId} className="rounded border px-2 py-2">
+                <p className="font-medium">
+                  {target.target.label}:{" "}
+                  {target.selected ? "selecionado" : "fora da Line"}
                 </p>
                 {target.selected && target.dodge && (
                   <p className="text-muted-foreground">

@@ -37,6 +37,8 @@ import {
   type EncounterDamageRangedAreaSummary,
   type EncounterDamageCloseConeAreaOption,
   type EncounterDamageCloseConeAreaSummary,
+  type EncounterDamageCloseLineAreaOption,
+  type EncounterDamageCloseLineAreaSummary,
   type EncounterDamagePerceptionAreaOption,
   type EncounterDamagePerceptionAreaSummary,
   type EncounterDamageMultiattackOption,
@@ -162,6 +164,7 @@ export interface EncounterDamageAttackOptions {
   attacks: readonly EncounterDamageAttackOption[];
   areaBursts: readonly EncounterDamageAreaOption[];
   areaCloseCones: readonly EncounterDamageCloseConeAreaOption[];
+  areaCloseLines: readonly EncounterDamageCloseLineAreaOption[];
   areaRangedBursts: readonly EncounterDamageRangedAreaOption[];
   areaPerceptions: readonly EncounterDamagePerceptionAreaOption[];
   multiattacks: readonly EncounterDamageMultiattackOption[];
@@ -300,6 +303,16 @@ export interface ExecuteEncounterDamageCloseConeAreaInput {
   };
 }
 
+export interface ExecuteEncounterDamageCloseLineAreaInput {
+  powerId: string;
+  effectId: string;
+  mode: "area-close-line";
+  geometry: {
+    shape: "line";
+    direction: { x: number; y: number };
+  };
+}
+
 export interface ExecuteEncounterDamagePerceptionAreaInput {
   powerId: string;
   effectId: string;
@@ -345,6 +358,7 @@ export type ExecuteEncounterDamageInput =
   | ExecuteEncounterDamageAttackInput
   | ExecuteEncounterDamageAreaInput
   | ExecuteEncounterDamageCloseConeAreaInput
+  | ExecuteEncounterDamageCloseLineAreaInput
   | ExecuteEncounterDamageRangedAreaInput
   | ExecuteEncounterDamagePerceptionAreaInput
   | ExecuteEncounterDamageMultiattackInput
@@ -369,6 +383,11 @@ export interface EncounterDamageRangedAreaExecution {
 export interface EncounterDamageCloseConeAreaExecution {
   encounter: EncounterDocument;
   summary: EncounterDamageCloseConeAreaSummary;
+}
+
+export interface EncounterDamageCloseLineAreaExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageCloseLineAreaSummary;
 }
 
 export interface EncounterDamagePerceptionAreaExecution {
@@ -397,6 +416,7 @@ export interface EncounterDamageExecution {
     | EncounterDamageAttackSummary
     | EncounterDamageAreaSummary
     | EncounterDamageCloseConeAreaSummary
+    | EncounterDamageCloseLineAreaSummary
     | EncounterDamageRangedAreaSummary
     | EncounterDamagePerceptionAreaSummary
     | EncounterDamageMultiattackSummary

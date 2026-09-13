@@ -227,6 +227,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       !Array.isArray(options.attacks) ||
       !Array.isArray(options.areaBursts) ||
       !Array.isArray(options.areaCloseCones) ||
+      !Array.isArray(options.areaCloseLines) ||
       !Array.isArray(options.areaRangedBursts) ||
       !Array.isArray(options.areaPerceptions) ||
       !Array.isArray(options.secondaries) ||
