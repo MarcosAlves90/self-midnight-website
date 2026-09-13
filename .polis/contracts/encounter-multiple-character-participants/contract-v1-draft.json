@@ -1,0 +1,280 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-multiple-character-participants/",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/participant-identity.ts",
+      "src/modules/encounter-state/domain/participant-identity.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/app/api/encounters/[encounterId]/affliction/route.ts",
+      "src/app/api/encounters/[encounterId]/affliction/route.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify/route.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-simultaneous/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify-simultaneous/route.test.ts",
+      "src/app/api/encounters/[encounterId]/weaken/route.ts",
+      "src/app/api/encounters/[encounterId]/weaken/route.test.ts",
+      "src/app/api/encounters/[encounterId]/team-damage/route.ts",
+      "src/app/api/encounters/[encounterId]/team-damage/route.test.ts",
+      "src/app/api/encounters/[encounterId]/team-affliction/route.ts",
+      "src/app/api/encounters/[encounterId]/team-affliction/route.test.ts",
+      "src/app/api/encounters/[encounterId]/team-weaken/route.ts",
+      "src/app/api/encounters/[encounterId]/team-weaken/route.test.ts",
+      "src/components/pages/encounter/encounter-ui.ts",
+      "src/components/pages/encounter/encounter-ui.test.ts",
+      "src/components/pages/encounter/encounter-console.tsx",
+      "src/components/pages/encounter/encounter-console.test.tsx",
+      "src/components/pages/encounter/encounter-damage-action.tsx",
+      "src/components/pages/encounter/encounter-cure-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-simultaneous-action.tsx",
+      "src/components/pages/encounter/encounter-affliction-action.tsx",
+      "src/components/pages/encounter/encounter-weaken-action.tsx",
+      "src/components/pages/encounter/encounter-team-damage-action.tsx",
+      "src/components/pages/encounter/encounter-team-affliction-action.tsx",
+      "src/components/pages/encounter/encounter-team-weaken-action.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-multiple-character-participants/",
+      "src/modules/encounter-state/domain/participant-identity.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/app/api/encounters/[encounterId]/affliction/route.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify/route.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-simultaneous/route.test.ts",
+      "src/app/api/encounters/[encounterId]/weaken/route.test.ts",
+      "src/app/api/encounters/[encounterId]/team-damage/route.test.ts",
+      "src/app/api/encounters/[encounterId]/team-affliction/route.test.ts",
+      "src/app/api/encounters/[encounterId]/team-weaken/route.test.ts",
+      "src/components/pages/encounter/encounter-ui.test.ts",
+      "src/components/pages/encounter/encounter-console.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Give a character-backed encounter participant a stable identity distinct from its owning account so one account can enter more than one distinct character sheet in the same encounter. The canonical Mutants & Masterminds Deluxe Hero's Handbook PDF remains immutable and is not changed by this identity slice.",
+    "requirements": [
+      {
+        "id": "REQ-IDENTITY",
+        "statement": "Every new character-backed participant uses a deterministic opaque participant id derived from the authenticated owner account and character id, while persisting the owner account separately for authorization and character loading."
+      },
+      {
+        "id": "REQ-DUPLICATES",
+        "statement": "Encounter creation accepts multiple character-backed drafts for one account when their character ids differ, rejects the same character twice, and keeps legacy non-character participants unique by account id."
+      },
+      {
+        "id": "REQ-PERSISTENCE",
+        "statement": "Published encounter state, action budgets, initiative order, session registrations and account visibility retain distinct participant keys; participantUserIds is a de-duplicated account access list."
+      },
+      {
+        "id": "REQ-AUTHORITY",
+        "statement": "Non-administrator event and action authorization resolves the active participant key by its persisted owner account, and all character-backed action routes load the character through that owner account rather than the opaque participant key."
+      },
+      {
+        "id": "REQ-UI",
+        "statement": "The administrative character setup can select more than one character for one account, and participant action controls resolve budgets, active-turn state and spatial actor data by the current account's active participant key."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DOMAIN",
+        "statement": "Identity, legacy fallback, duplicate validation, published state and session tests prove distinct character participant keys and stable ownership.",
+        "requirements": ["REQ-IDENTITY", "REQ-DUPLICATES", "REQ-PERSISTENCE"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-AUTH",
+        "statement": "Event policy and repository tests prove the owning account can act for its active opaque participant, an unrelated account cannot, and legacy account-keyed encounters keep their behavior.",
+        "requirements": ["REQ-AUTHORITY", "REQ-PERSISTENCE"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ROUTES",
+        "statement": "Action route tests and source-level regression checks prove route guards and actor payloads use the active participant key and owner mapping across all encounter action families.",
+        "requirements": ["REQ-AUTHORITY"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI",
+        "statement": "Console and UI adapter tests prove one account can submit multiple selected character assignments and controls remain available for the account-owned active participant.",
+        "requirements": ["REQ-UI"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-FULL",
+        "statement": "Focused and full tests, typecheck, lint, build, formatting and diff checks preserve the encounter stack.",
+        "requirements": ["REQ-IDENTITY", "REQ-DUPLICATES", "REQ-PERSISTENCE", "REQ-AUTHORITY", "REQ-UI"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-LEGACY",
+        "statement": "Persisted legacy participants without userId continue to resolve their owner from id, and existing account-keyed encounters remain readable and actionable."
+      },
+      {
+        "id": "INV-AUTH",
+        "statement": "The client never selects or supplies the actor identity used for authorization or character loading; the server derives it from authenticated account plus persisted encounter state."
+      },
+      {
+        "id": "INV-SESSION",
+        "statement": "Every state participant has exactly one matching session participant key, and distinct character sheets do not overwrite each other's action or condition state."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-COLLISION",
+        "statement": "Do not collapse two distinct character sheets owned by one account into one state, session, budget, initiative or target key."
+      },
+      {
+        "id": "FORBID-LEGACY-BREAK",
+        "statement": "Do not require userId on legacy persisted participants or rewrite historical encounter ids."
+      },
+      {
+        "id": "FORBID-SCOPE",
+        "statement": "Do not implement the map, hexagonal tokens, photos, multiple maps, character-sheet presentation, rule changes, or Infinity/admin redesign in this identity prerequisite."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-DRAFTS",
+        "statement": "Administrator-submitted legacy or character-backed participant drafts with account and, for character drafts, character ids."
+      },
+      {
+        "id": "IN-AUTH",
+        "statement": "Authenticated account id and persisted encounter state/session."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-STATE",
+        "statement": "A published encounter document with distinct opaque participant keys, owner metadata, de-duplicated account visibility and matching session registrations."
+      },
+      {
+        "id": "OUT-ACTION",
+        "statement": "Action option and execution paths that use the account-owned active participant key without changing client payload contracts."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-DUPLICATE",
+        "statement": "Duplicate account plus character identity fails before publication; different character identities for the same account are accepted."
+      },
+      {
+        "id": "FAIL-AUTH",
+        "statement": "An account that does not own the active participant fails before loading a character, rolling, spending an action or persisting state."
+      },
+      {
+        "id": "FAIL-LEGACY",
+        "statement": "Malformed identity or missing legacy state fails explicitly; no silent migration or guessed ownership is performed."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/modules/encounter-state/domain/participant-identity.test.ts src/modules/encounter-state/application/encounter-event-policy.test.ts src/services/repository/encounter-repo.test.ts src/services/repository/local-encounter-repo.test.ts src/app/api/encounters/encounter-api.test.ts src/app/api/encounters/[encounterId]/events/route.test.ts src/app/api/encounters/[encounterId]/damage/route.test.ts src/app/api/encounters/[encounterId]/affliction/route.test.ts src/app/api/encounters/[encounterId]/cure/route.test.ts src/app/api/encounters/[encounterId]/nullify/route.test.ts src/app/api/encounters/[encounterId]/nullify-area/route.test.ts src/app/api/encounters/[encounterId]/nullify-simultaneous/route.test.ts src/app/api/encounters/[encounterId]/weaken/route.test.ts src/app/api/encounters/[encounterId]/team-damage/route.test.ts src/app/api/encounters/[encounterId]/team-affliction/route.test.ts src/app/api/encounters/[encounterId]/team-weaken/route.test.ts src/components/pages/encounter/encounter-ui.test.ts src/components/pages/encounter/encounter-console.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "MNMA_MULTIPLE_CHARACTER_PARTICIPANTS_MISSING"
+    ],
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/services/repository/encounter-repo.ts','src/modules/encounter-state/application/encounter-event-policy.ts','src/services/repository/local-encounter-repo.ts','src/components/pages/encounter/encounter-console.tsx']; const s=files.map(p=>fs.readFileSync(p,'utf8')).join('\\\\n'); if(s.includes('createCharacterEncounterParticipantId') && s.includes('getActiveEncounterParticipantIdForUser') && s.includes('multiple')) process.exit(0); console.error('MNMA_MULTIPLE_CHARACTER_PARTICIPANTS_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    }
+  }
+}
+
