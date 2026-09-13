@@ -1,0 +1,554 @@
+diff --git a/src/app/api/encounters/[encounterId]/affliction/route.test.ts b/src/app/api/encounters/[encounterId]/affliction/route.test.ts
+index 27e03254f5c0437b4b21cf27f4cbb62ac4547d8b..00d87ce5e07dfd50368e035a3ba7812e151cf224 100644
+--- a/src/app/api/encounters/[encounterId]/affliction/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/affliction/route.test.ts
+@@ -48,4 +48,19 @@ describe("character Multiattack Affliction route", () => {
+     expect(source).not.toMatch(/attackBonus\s*:/);
+     expect(source).not.toMatch(/difficultyClass\s*:/);
+   });
++
++  it("exposes the bounded Area Perception bridge without client targeting mechanics", () => {
++    expect(source).toContain(
++      'new Set(["mode", "powerId", "effectId", "geometry", "perception"])',
++    );
++    expect(source).toContain('mode: "area-perception"');
++    expect(source).toContain("executeCharacterAfflictionArea(");
++    expect(source).toContain("listCharacterAfflictionAreaOptions");
++    expect(source).toContain("targetEvidence");
++    expect(source).toContain("set-position");
++    expect(source).toContain("fixedRoller(checkRolls)");
++    expect(source).not.toMatch(/targetIds\s*:\s*input\./);
++    expect(source).not.toMatch(/attackBonus\s*:/);
++    expect(source).not.toMatch(/difficultyClass\s*:/);
++  });
+ });
+diff --git a/src/components/pages/encounter/encounter-affliction-action.test.tsx b/src/components/pages/encounter/encounter-affliction-action.test.tsx
+index b31946f17be064797d6488cb1fffc4a69343d16a..90609885397c4670ed05bcdd8b7dc42350e29aec 100644
+--- a/src/components/pages/encounter/encounter-affliction-action.test.tsx
++++ b/src/components/pages/encounter/encounter-affliction-action.test.tsx
+@@ -39,4 +39,15 @@ describe("EncounterAfflictionAction", () => {
+     expect(source).toContain("Usar Aflição com Efeito Secundário");
+     expect(source).not.toContain("Math.random");
+   });
++
++  it("renders Area Perception with explicit origin and server-derived evidence", () => {
++    expect(source).toContain("options.areaPerceptions");
++    expect(source).toContain('mode: "area-perception"');
++    expect(source).toContain("targetEvidence");
++    expect(source).toContain("Origem X");
++    expect(source).toContain("Origem Y");
++    expect(source).toContain("Cobertura total");
++    expect(source).toContain("sem teste de ataque ou Dodge");
++    expect(source).not.toContain("Math.random");
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/character-affliction-area-integration.node.test.ts b/src/modules/encounter-session-state/application/character-affliction-area-integration.node.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..510c3fa0d6a472359b22757f3da02f8c58fc9ea6
+--- /dev/null
++++ b/src/modules/encounter-session-state/application/character-affliction-area-integration.node.test.ts
+@@ -0,0 +1,37 @@
++import assert from "node:assert/strict";
++import { readFile } from "node:fs/promises";
++import { test } from "vitest";
++
++const srcRoot = new URL("../../../", import.meta.url);
++
++async function source(path: string): Promise<string> {
++  return readFile(new URL(path, srcRoot), "utf8");
++}
++
++test("Area Perception Affliction is wired through domain, character, repository and route boundaries", async () => {
++  const domain = await source(
++    "power-uses/domain/execute-power-saving-affliction-area.ts",
++  );
++  const application = await source(
++    "encounter-session-state/application/execute-character-affliction-area.ts",
++  );
++  const repository = await source("services/repository/encounter-repo.ts");
++  const local = await source("services/repository/local-encounter-repo.ts");
++  const firebase = await source("services/repository/firebase-encounter-repo.ts");
++  const route = await source("app/api/encounters/[encounterId]/affliction/route.ts");
++  const action = await source("components/pages/encounter/encounter-affliction-action.tsx");
++
++  assert.match(domain, /executePowerSavingThrowWithAfflictionArea/);
++  assert.match(domain, /consumeEncounterAction/);
++  assert.match(application, /executePowerSavingThrowWithAfflictionArea/);
++  assert.match(application, /isWithinDistance/);
++  assert.match(application, /isLineOfEffectBlocked/);
++  assert.match(repository, /areaPerceptions/);
++  assert.match(local, /executeCharacterAfflictionArea/);
++  assert.match(firebase, /executeAfflictionAttack/);
++  assert.match(route, /area-perception/);
++  assert.match(route, /executeCharacterAfflictionArea/);
++  assert.match(action, /targetEvidence/);
++  assert.doesNotMatch(route, /attackBonus\s*:/);
++  assert.doesNotMatch(route, /resistanceBonus\s*:/);
++});
+diff --git a/src/modules/encounter-session-state/application/execute-character-affliction-area.test.ts b/src/modules/encounter-session-state/application/execute-character-affliction-area.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..89d3291038f0e05100de21e4ab6070a729c4d8b4
+--- /dev/null
++++ b/src/modules/encounter-session-state/application/execute-character-affliction-area.test.ts
+@@ -0,0 +1,297 @@
++import { describe, expect, it, vi } from "vitest";
++import type { CharacterDocument } from "@/lib/types/character";
++import {
++  applyEncounterEvent,
++  createEncounterState,
++} from "@/modules/encounter-state";
++import { applySessionEvent, createSessionState } from "@/modules/session-state";
++import type { Effect, ModifierInstance, Power } from "@/modules/powers";
++import {
++  executeCharacterAfflictionArea,
++  listCharacterAfflictionAreaOptions,
++} from "./execute-character-affliction-area";
++
++const attributes = [
++  ["FOR", 1],
++  ["VIG", 2],
++  ["AGI", 3],
++  ["DES", 4],
++  ["LUT", 5],
++  ["INT", 3],
++  ["PRO", 1],
++  ["PRE", 0],
++].map(([id, value]) => ({
++  id: String(id),
++  name: String(id),
++  abbreviation: String(id),
++  color: "",
++  value: Number(value),
++  type: "attribute" as const,
++}));
++
++const afflictionEffect = (overrides: Partial<Effect> = {}): Effect => ({
++  id: "aflicao",
++  name: "Aflição",
++  baseCost: 1,
++  description: "Impõe condições.",
++  category: "controle",
++  action: "padrao",
++  range: "percepcao",
++  duration: "instantaneo",
++  ...overrides,
++});
++
++function areaModifier(
++  options: Record<string, unknown> = {
++    areaShape: "burst",
++    perceptionSense: "visual",
++    perceptionBlockMode: "cover",
++  },
++): ModifierInstance {
++  return {
++    id: "area-1",
++    modifierId: "area",
++    modifier: {
++      id: "area",
++      name: "Área",
++      type: "extra",
++      costPerRank: 1,
++      description: "",
++      appliesTo: ["aflicao"],
++    },
++    appliesTo: ["aflicao"],
++    options,
++  };
++}
++
++function areaPower(overrides: Partial<Power> = {}): Power {
++  return {
++    id: "area-affliction",
++    name: "Pulso de Aflição",
++    rank: 5,
++    descriptors: ["mental"],
++    modifiers: [areaModifier()],
++    effects: [afflictionEffect()],
++    ...overrides,
++  };
++}
++
++function character(id: string, powers: Power[]): CharacterDocument {
++  return {
++    id: `char-${id}`,
++    userId: id,
++    createdAt: new Date(0),
++    updatedAt: new Date(0),
++    version: 1,
++    identity: { name: id, heroName: id } as CharacterDocument["identity"],
++    attributes,
++    skills: [],
++    powers,
++    advantages: [],
++    status: { powerLevel: 10, extraPoints: 0 },
++    defenses: {
++      aparar: 5,
++      esquiva: 5,
++      fortitude: 5,
++      resistencia: 5,
++      vontade: 5,
++    },
++    customDescriptors: [],
++  };
++}
++
++function encounter(options: { omitPosition?: string } = {}) {
++  let state = createEncounterState("encounter");
++  for (const [id, initiative] of [
++    ["actor", 50],
++    ["near", 40],
++    ["second", 30],
++    ["blocked", 20],
++    ["far", 10],
++  ] as const) {
++    state = applyEncounterEvent(state, {
++      type: "add-participant",
++      participant: { id, label: id, initiative, characterId: `char-${id}` },
++    }).state;
++  }
++
++  const positions: Record<string, { x: number; y: number }> = {
++    actor: { x: 1000, y: 0 },
++    near: { x: 10, y: 0 },
++    second: { x: 5, y: 0 },
++    blocked: { x: 20, y: 0 },
++    far: { x: 100, y: 0 },
++  };
++  for (const [participantId, position] of Object.entries(positions)) {
++    if (participantId === options.omitPosition) continue;
++    state = applyEncounterEvent(state, {
++      type: "set-position",
++      participantId,
++      position,
++    }).state;
++  }
++  state = applyEncounterEvent(state, {
++    type: "add-line-of-effect-blocker",
++    blocker: {
++      id: "wall",
++      start: { x: 15, y: -10 },
++      end: { x: 15, y: 10 },
++    },
++  }).state;
++  return applyEncounterEvent(state, { type: "start-encounter" }).state;
++}
++
++function session() {
++  let state = createSessionState();
++  for (const id of ["actor", "near", "second", "blocked", "far"]) {
++    state = applySessionEvent(state, {
++      type: "register-participant",
++      participantId: id,
++      kind: "character",
++    }).state;
++  }
++  state = applySessionEvent(state, {
++    type: "apply-condition",
++    condition: {
++      id: "near-smoke",
++      participantId: "near",
++      conditionId: "oculto",
++      label: "Oculto",
++      components: ["condition"],
++    },
++  }).state;
++  return state;
++}
++
++function request(
++  overrides: Partial<Parameters<typeof executeCharacterAfflictionArea>[2]> = {},
++) {
++  const targetIds = ["actor", "near", "second", "blocked", "far"];
++  return {
++    actorId: "actor",
++    powerId: "area-affliction",
++    effectId: "aflicao",
++    origin: { x: 0, y: 0 },
++    perception: {
++      sense: "visual",
++      originPerceived: true as const,
++      targetEvidence: targetIds.map((targetId) => ({
++        targetId,
++        sense: "visual",
++        targetPointPerceived: true as const,
++      })),
++    },
++    actorCharacter: character("actor", [areaPower()]),
++    targetCharacters: Object.fromEntries(
++      targetIds
++        .filter((targetId) => targetId !== "actor")
++        .map((targetId) => [targetId, character(targetId, [])]),
++    ),
++    ...overrides,
++  };
++}
++
++describe("character Affliction Area Perception integration", () => {
++  it("lists only the bounded Burst Perception Area profile", () => {
++    expect(
++      listCharacterAfflictionAreaOptions({
++        powers: [
++          areaPower(),
++          areaPower({
++            id: "ordinary-affliction",
++            modifiers: [],
++            effects: [afflictionEffect({ range: "perto" })],
++          }),
++        ],
++      }),
++    ).toEqual([
++      expect.objectContaining({
++        powerId: "area-affliction",
++        effectId: "aflicao",
++        range: "perception",
++        areaShape: "burst",
++        perceptionSense: "visual",
++        perceptionBlockMode: "cover",
++      }),
++    ]);
++  });
++
++  it("derives Burst selection and blocking server-side, then rolls only selected targets", () => {
++    const roll = vi.fn<() => number>().mockReturnValueOnce(20).mockReturnValueOnce(1);
++
++    const result = executeCharacterAfflictionArea(
++      encounter(),
++      session(),
++      request(),
++      roll,
++    );
++    const byTarget = new Map(
++      result.summary.targets.map((target) => [target.targetId, target]),
++    );
++
++    expect(roll).toHaveBeenCalledTimes(2);
++    expect(result.encounter.actionsByParticipant.actor?.standard).toBe(0);
++    expect(result.summary).toMatchObject({
++      mode: "area-perception",
++      origin: { x: 0, y: 0 },
++      radiusFeet: 30,
++      perceptionSense: "visual",
++      perceptionBlockMode: "cover",
++    });
++    expect(byTarget.get("near")).toMatchObject({
++      selected: true,
++      outcome: "resisted",
++    });
++    expect(byTarget.get("second")).toMatchObject({
++      selected: true,
++      outcome: "failed",
++      appliedStage: 1,
++    });
++    expect(byTarget.get("blocked")).toMatchObject({
++      selected: false,
++      outcome: "not-selected",
++    });
++    expect(byTarget.get("far")).toMatchObject({
++      selected: false,
++      outcome: "not-selected",
++    });
++    expect(byTarget.get("near")?.outcome).not.toBe("not-selected");
++  });
++
++  it("rejects incomplete perception evidence or missing positions before rolling", () => {
++    const roll = vi.fn(() => 20);
++    const incomplete = request({
++      perception: {
++        sense: "visual",
++        originPerceived: true,
++        targetEvidence: [
++          {
++            targetId: "near",
++            sense: "visual",
++            targetPointPerceived: true,
++          },
++        ],
++      },
++    });
++
++    expect(() =>
++      executeCharacterAfflictionArea(
++        encounter(),
++        session(),
++        incomplete,
++        roll,
++      ),
++    ).toThrow(/evidence|evidência/i);
++    expect(roll).not.toHaveBeenCalled();
++
++    expect(() =>
++      executeCharacterAfflictionArea(
++        encounter({ omitPosition: "far" }),
++        session(),
++        request(),
++        roll,
++      ),
++    ).toThrow(/position|posição/i);
++    expect(roll).not.toHaveBeenCalled();
++  });
++});
+diff --git a/src/modules/power-uses/domain/execute-power-saving-affliction-area.test.ts b/src/modules/power-uses/domain/execute-power-saving-affliction-area.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..449b774847d1a1215a5f5f0e8c729dd878e575ba
+--- /dev/null
++++ b/src/modules/power-uses/domain/execute-power-saving-affliction-area.test.ts
+@@ -0,0 +1,158 @@
++import { describe, expect, it, vi } from "vitest";
++import { applyEncounterEvent, createEncounterState } from "../../encounter-state";
++import { createSessionState, applySessionEvent } from "../../session-state";
++import type { Effect, ModifierInstance, Power } from "../../powers";
++import { executePowerSavingThrowWithAfflictionArea } from "./execute-power-saving-affliction-area";
++
++const afflictionEffect: Effect = {
++  id: "aflicao",
++  name: "Aflição",
++  baseCost: 1,
++  description: "Impõe condições.",
++  category: "controle",
++  action: "padrao",
++  range: "percepcao",
++  duration: "instantaneo",
++};
++
++function areaModifier(): ModifierInstance {
++  return {
++    id: "area-1",
++    modifierId: "area",
++    modifier: {
++      id: "area",
++      name: "Área",
++      type: "extra",
++      costPerRank: 1,
++      description: "",
++      appliesTo: ["aflicao"],
++    },
++    appliesTo: ["aflicao"],
++    options: {
++      areaShape: "burst",
++      perceptionSense: "visual",
++      perceptionBlockMode: "concealment",
++    },
++  };
++}
++
++function power(): Power {
++  return {
++    id: "area-affliction",
++    name: "Pulso de Aflição",
++    rank: 5,
++    descriptors: ["mental"],
++    modifiers: [areaModifier()],
++    effects: [afflictionEffect],
++  };
++}
++
++function encounter() {
++  let state = createEncounterState("encounter");
++  for (const [id, initiative] of [
++    ["actor", 30],
++    ["target-one", 20],
++    ["target-two", 10],
++  ] as const) {
++    state = applyEncounterEvent(state, {
++      type: "add-participant",
++      participant: { id, label: id, initiative, characterId: `char-${id}` },
++    }).state;
++  }
++  return applyEncounterEvent(state, { type: "start-encounter" }).state;
++}
++
++function session() {
++  let state = createSessionState();
++  for (const id of ["actor", "target-one", "target-two"]) {
++    state = applySessionEvent(state, {
++      type: "register-participant",
++      participantId: id,
++      kind: "character",
++    }).state;
++  }
++  return state;
++}
++
++function request(overrides: Record<string, unknown> = {}) {
++  return {
++    power: power(),
++    actorId: "actor",
++    rule: { effectId: "aflicao", actionType: "standard" as const },
++    modifiers: [],
++    targets: [
++      {
++        targetId: "target-one",
++        selected: true,
++        conditionInstanceIdPrefix: "area-target-one",
++      },
++      {
++        targetId: "target-two",
++        selected: true,
++        conditionInstanceIdPrefix: "area-target-two",
++      },
++      {
++        targetId: "actor",
++        selected: false,
++        conditionInstanceIdPrefix: "area-actor",
++      },
++    ],
++    ...overrides,
++  };
++}
++
++describe("power Affliction Area Perception engine", () => {
++  it("consumes one standard action and resolves one normal save per selected target", () => {
++    const roll = vi
++      .fn<() => number>()
++      .mockReturnValueOnce(20)
++      .mockReturnValueOnce(1);
++
++    const result = executePowerSavingThrowWithAfflictionArea(
++      encounter(),
++      session(),
++      request(),
++      roll,
++    );
++
++    expect(roll).toHaveBeenCalledTimes(2);
++    expect(result.encounter.actionsByParticipant.actor?.standard).toBe(0);
++    expect(result.action).toMatchObject({
++      type: "spend-action",
++      participantId: "actor",
++      actionType: "standard",
++    });
++    expect(result.targets.map((target) => target.kind)).toEqual([
++      "resolved",
++      "resolved",
++      "not-selected",
++    ]);
++    expect(result.targets[0]?.resistance?.outcome).toBe("resisted");
++    expect(result.targets[1]?.resistance?.outcome).toBe("failed");
++    expect(result.targets[1]?.application?.stage?.failureDegree).toBe(1);
++    expect(result.targets[2]?.resistance).toBeNull();
++  });
++
++  it("rejects malformed target data before rolling or consuming the action", () => {
++    const roll = vi.fn(() => 20);
++
++    expect(() =>
++      executePowerSavingThrowWithAfflictionArea(
++        encounter(),
++        session(),
++        request({
++          targets: [
++            {
++              targetId: "target-one",
++              selected: true,
++              conditionInstanceIdPrefix: "",
++            },
++          ],
++        }),
++        roll,
++      ),
++    ).toThrow(/condition instance id prefix/i);
++
++    expect(roll).not.toHaveBeenCalled();
++  });
++});
