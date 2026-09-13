@@ -29,7 +29,10 @@ const attributes = [
   type: "attribute" as const,
 }));
 
-function lineDamagePower(): Power {
+function lineDamagePower(
+  areaApplications = 1,
+  widthRank?: number,
+): Power {
   return {
     id: "close-line-damage",
     name: "Raio Ígneo",
@@ -46,7 +49,11 @@ function lineDamagePower(): Power {
           costPerRank: 1,
           description: "",
         },
-        options: { areaShape: "line" },
+        options: {
+          areaShape: "line",
+          ...(areaApplications === 1 ? {} : { rank: areaApplications }),
+          ...(widthRank === undefined ? {} : { widthRank }),
+        },
       },
     ],
     effects: [
@@ -110,9 +117,43 @@ function encounterWithPositions() {
   return applyEncounterEvent(state, { type: "start-encounter" }).state;
 }
 
+function encounterWithScaledLinePositions() {
+  let state = createEncounterState("scaled-line-encounter");
+  for (const [id, initiative, position] of [
+    ["actor", 40, { x: 0, y: 0 }],
+    ["length-edge", 30, { x: 60, y: 6 }],
+    ["length-outside", 20, { x: 61, y: 0 }],
+    ["width-outside", 10, { x: 30, y: 7 }],
+  ] as const) {
+    state = applyEncounterEvent(state, {
+      type: "add-participant",
+      participant: {
+        id,
+        label: id,
+        initiative,
+        characterId: "char-" + id,
+        position,
+      },
+    }).state;
+  }
+  return applyEncounterEvent(state, { type: "start-encounter" }).state;
+}
+
 function session() {
   let state = createSessionState();
   for (const id of ["actor", "endpoint", "outside-width", "behind"]) {
+    state = applySessionEvent(state, {
+      type: "register-participant",
+      participantId: id,
+      kind: "character",
+    }).state;
+  }
+  return state;
+}
+
+function scaledLineSession() {
+  let state = createSessionState();
+  for (const id of ["actor", "length-edge", "length-outside", "width-outside"]) {
     state = applySessionEvent(state, {
       type: "register-participant",
       participantId: id,
@@ -152,6 +193,9 @@ describe("character Close Line Damage Area", () => {
         rank: 5,
         range: "close",
         areaShape: "line",
+        areaApplications: 1,
+        widthRank: 0,
+        lengthRank: 0,
         widthFeet: 6,
         lengthFeet: 30,
       },
@@ -175,6 +219,87 @@ describe("character Close Line Damage Area", () => {
     );
     expect(roll).toHaveBeenCalledTimes(2);
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+  });
+
+  it.each([
+    [1, undefined, 0, 0, 6, 30],
+    [3, undefined, 0, 2, 6, 120],
+    [3, 1, 1, 1, 12, 60],
+    [3, 2, 2, 0, 24, 30],
+  ] as const)(
+    "derives Line dimensions from %s Area applications and width rank %s",
+    (
+      areaApplications,
+      widthRank,
+      expectedWidthRank,
+      expectedLengthRank,
+      widthFeet,
+      lengthFeet,
+    ) => {
+      const power = lineDamagePower(areaApplications, widthRank);
+      const result = executeCharacterDamageCloseLineArea(
+        encounterWithScaledLinePositions(),
+        scaledLineSession(),
+        {
+          actorId: "actor",
+          powerId: power.id,
+          effectId: "dano",
+          direction: { x: 1, y: 0 },
+          actorCharacter: character("actor", [power]),
+          targetCharacters: {
+            "length-edge": character("length-edge"),
+            "length-outside": character("length-outside"),
+            "width-outside": character("width-outside"),
+          },
+        },
+        vi.fn().mockReturnValue(1),
+      );
+
+      expect(
+        listCharacterDamageCloseLineAreaOptions(character("actor", [power]))[0],
+      ).toMatchObject({
+        areaApplications,
+        widthRank: expectedWidthRank,
+        lengthRank: expectedLengthRank,
+        widthFeet,
+        lengthFeet,
+      });
+      expect(result.summary).toMatchObject({
+        areaApplications,
+        widthRank: expectedWidthRank,
+        lengthRank: expectedLengthRank,
+        widthFeet,
+        lengthFeet,
+      });
+    },
+  );
+
+  it("rejects a Line width rank outside the purchased Area budget before action or rolls", () => {
+    const power = lineDamagePower(2, 2);
+    const roll = vi.fn().mockReturnValue(1);
+    const encounter = encounterWithPositions();
+
+    expect(() =>
+      executeCharacterDamageCloseLineArea(
+        encounter,
+        session(),
+        {
+          actorId: "actor",
+          powerId: power.id,
+          effectId: "dano",
+          direction: { x: 1, y: 0 },
+          actorCharacter: character("actor", [power]),
+          targetCharacters: {
+            endpoint: character("endpoint"),
+            "outside-width": character("outside-width"),
+            behind: character("behind"),
+          },
+        },
+        roll,
+      ),
+    ).toThrow(/width rank/i);
+    expect(roll).not.toHaveBeenCalled();
+    expect(encounter.actionsByParticipant.actor.standard).toBe(1);
   });
 
   it("rejects a zero direction before consuming the action or rolling", () => {

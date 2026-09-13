@@ -102,4 +102,20 @@ describe("EncounterDamageAction", () => {
     expect(source).not.toContain("selectedCloseLineAreaTargetIds");
     expect(source).not.toContain("Math.random");
   });
+
+  it("renders server-derived Line Area rank allocation without adding it to the request", () => {
+    expect(source).toContain("areaApplications");
+    expect(source).toContain("widthRank");
+    expect(source).toContain("lengthRank");
+    expect(source).toContain("graduações de Área");
+    const lineExecution = source.slice(
+      source.indexOf("const executeCloseLineArea"),
+      source.indexOf("const executeRangedArea"),
+    );
+    expect(lineExecution).not.toContain("areaApplications");
+    expect(lineExecution).not.toContain("widthRank");
+    expect(lineExecution).not.toContain("lengthRank");
+    expect(lineExecution).not.toContain("widthFeet");
+    expect(lineExecution).not.toContain("lengthFeet");
+  });
 });

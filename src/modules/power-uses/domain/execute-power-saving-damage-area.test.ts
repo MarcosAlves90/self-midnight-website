@@ -237,4 +237,40 @@ describe("Power Damage Area", () => {
       resistance: { request: { difficulty: { value: 20 } } },
     });
   });
+
+  it("accepts multiple Area applications for Line without weakening Burst validation", () => {
+    const linePower = areaPower();
+    linePower.modifiers[0] = {
+      ...linePower.modifiers[0],
+      options: { areaShape: "line", rank: 3 },
+    };
+
+    const lineResult = executePowerSavingThrowWithDamageArea(
+      startedEncounter(),
+      session(),
+      {
+        ...request(linePower),
+        areaShape: "line" as const,
+      },
+      vi.fn().mockReturnValue(1),
+    );
+    expect(lineResult.targets[0]).toMatchObject({
+      kind: "resolved",
+      dodge: { outcome: "failed", effectiveDamageRank: 5 },
+    });
+
+    const burstPower = areaPower();
+    burstPower.modifiers[0] = {
+      ...burstPower.modifiers[0],
+      options: { rank: 3 },
+    };
+    expect(() =>
+      executePowerSavingThrowWithDamageArea(
+        startedEncounter(),
+        session(),
+        request(burstPower),
+        vi.fn().mockReturnValue(1),
+      ),
+    ).toThrow(/exactly one Area/i);
+  });
 });
