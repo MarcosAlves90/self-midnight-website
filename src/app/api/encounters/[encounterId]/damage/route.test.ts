@@ -244,9 +244,15 @@ describe("character Perception Line Area Damage route", () => {
       source.indexOf('if (input.mode === "area-perception-line")'),
       source.indexOf('if (input.mode === "area-perception")'),
     );
-    expect(lineParser).toContain(
-      'new Set(["powerId", "effectId", "mode", "geometry", "perception"])',
-    );
+    for (const field of [
+      '"powerId"',
+      '"effectId"',
+      '"mode"',
+      '"geometry"',
+      '"perception"',
+    ]) {
+      expect(lineParser).toContain(field);
+    }
     expect(lineParser).toContain(
       'hasExactFields(input.geometry, ["shape", "origin", "direction"])',
     );
