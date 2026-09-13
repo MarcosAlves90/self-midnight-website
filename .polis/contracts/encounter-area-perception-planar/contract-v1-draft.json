@@ -26,6 +26,59 @@
       "src/modules/powers/ui/effect-modifier-manager.test.tsx"
     ]
   },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/power-uses/domain/execute-power-nullify.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
   "development_method": "strict_sdd_tdd_v2",
   "specification": {
     "objective": "Implement the canonical Shape Perception option of the Area modifier for character-backed ranged Nullify in the encounter flow. The immutable Google Drive PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, pages 190-191, defines this shape as working on targets able to perceive the target point with a particular sense chosen when the extra is applied; targets receive Dodge resistance and a successful Dodge suffers no effect. The current application has no authoritative senses, concealment, cover, or three-dimensional model, so this slice must use an explicit per-target perception evidence boundary and must not infer perception from planar positions.",
