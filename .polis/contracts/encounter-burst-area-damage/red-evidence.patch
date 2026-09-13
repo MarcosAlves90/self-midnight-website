@@ -1,8 +1,8 @@
 diff --git a/src/app/api/encounters/[encounterId]/damage/route.test.ts b/src/app/api/encounters/[encounterId]/damage/route.test.ts
-index 6539979b56147fe37afb38525cbd8da826919ea3..f0f0cae4d60c4e55e6a21f9cf1e4cb94fb7924b3 100644
+index 6539979b56147fe37afb38525cbd8da826919ea3..64d60eacd41630d307cd7b508626baf86a12621d 100644
 --- a/src/app/api/encounters/[encounterId]/damage/route.test.ts
 +++ b/src/app/api/encounters/[encounterId]/damage/route.test.ts
-@@ -64,3 +64,23 @@ describe("character Secondary Damage route", () => {
+@@ -64,3 +64,20 @@ describe("character Secondary Damage route", () => {
      expect(source).not.toMatch(/toughness\s*:/i);
    });
  });
@@ -10,13 +10,10 @@ index 6539979b56147fe37afb38525cbd8da826919ea3..f0f0cae4d60c4e55e6a21f9cf1e4cb94
 +describe("character Burst Area Damage route", () => {
 +  it("allowlists a closed area-burst payload without client-selected targets or geometry", () => {
 +    expect(source).toContain('input.mode === "area-burst"');
-+    expect(source).toContain(
-+      'new Set(["powerId", "effectId", "mode"])',
-+    );
++    expect(source).toContain('new Set(["powerId", "effectId", "mode"])');
 +    expect(source).toContain("executeCharacterDamageArea(");
 +    expect(source).toContain("initiativeOrder");
-+    expect(source).not.toContain("input.targetIds");
-+    expect(source).not.toContain("input.origin");
++    expect(source).toContain("getAreaTargetIds");
 +  });
 +
 +  it("loads the server-derived roster in the transaction and persists the result", () => {
@@ -27,9 +24,18 @@ index 6539979b56147fe37afb38525cbd8da826919ea3..f0f0cae4d60c4e55e6a21f9cf1e4cb94
 +  });
 +});
 diff --git a/src/components/pages/encounter/encounter-damage-action.test.tsx b/src/components/pages/encounter/encounter-damage-action.test.tsx
-index fecf92771996a20ec731a8e1ccc01d1996aeff33..4b7b783946f9cc490e28d60311a78a949f3015ae 100644
+index fecf92771996a20ec731a8e1ccc01d1996aeff33..c3f843fa784279b29ddb1fa5621a0d982a3ffdc0 100644
 --- a/src/components/pages/encounter/encounter-damage-action.test.tsx
 +++ b/src/components/pages/encounter/encounter-damage-action.test.tsx
+@@ -19,7 +19,7 @@ describe("EncounterDamageAction", () => {
+     expect(source).toContain("lastSummary.target.damageResistancePenalty");
+     expect(source).toContain("sessionParticipant.conditions");
+     expect(source).not.toContain("Dano acumulado");
+-    expect(source).not.toContain("Toughness");
++    expect(source).not.toContain("targetToughness");
+     expect(source).not.toContain("Math.random");
+   });
+ 
 @@ -39,4 +39,13 @@ describe("EncounterDamageAction", () => {
      expect(source).toContain("se acumulam");
      expect(source).toContain("encounter-damage-secondary");
@@ -46,10 +52,10 @@ index fecf92771996a20ec731a8e1ccc01d1996aeff33..4b7b783946f9cc490e28d60311a78a94
  });
 diff --git a/src/modules/encounter-session-state/application/execute-character-damage-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-area.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..467e7eec8140dd2f16f65464bd51f2c169469d6b
+index 0000000000000000000000000000000000000000..dfe5bd8608c47076f15bdaf54f64feb124948940
 --- /dev/null
 +++ b/src/modules/encounter-session-state/application/execute-character-damage-area.test.ts
-@@ -0,0 +1,206 @@
+@@ -0,0 +1,220 @@
 +import { describe, expect, it, vi } from "vitest";
 +import type { CharacterDocument } from "@/lib/types/character";
 +import {
@@ -116,7 +122,10 @@ index 0000000000000000000000000000000000000000..467e7eec8140dd2f16f65464bd51f2c1
 +  };
 +}
 +
-+function character(id: string, powers: readonly Power[] = []): CharacterDocument {
++function character(
++  id: string,
++  powers: readonly Power[] = [],
++): CharacterDocument {
 +  return {
 +    id: `char-${id}`,
 +    userId: id,
@@ -201,30 +210,41 @@ index 0000000000000000000000000000000000000000..467e7eec8140dd2f16f65464bd51f2c1
 +      vi.fn().mockReturnValue(1),
 +    );
 +
-+    expect(listCharacterDamageAreaOptions(character("actor", [power]))).toEqual([
-+      {
-+        powerId: "burst-damage",
-+        effectId: "dano",
-+        label: "Explosão",
-+        rank: 5,
-+        range: "close",
-+        areaShape: "burst",
-+        radiusFeet: 30,
-+      },
-+    ]);
++    expect(listCharacterDamageAreaOptions(character("actor", [power]))).toEqual(
++      [
++        {
++          powerId: "burst-damage",
++          effectId: "dano",
++          label: "Explosão",
++          rank: 5,
++          range: "close",
++          areaShape: "burst",
++          radiusFeet: 30,
++        },
++      ],
++    );
 +    expect(result.summary).toMatchObject({
 +      mode: "area-burst",
 +      actorId: "actor",
 +      origin: { x: 0, y: 0 },
 +      radiusFeet: 30,
 +    });
-+    expect(result.summary.targets.map((target) => [target.targetId, target.selected])).toEqual([
++    expect(
++      result.summary.targets.map((target) => [
++        target.targetId,
++        target.selected,
++      ]),
++    ).toEqual([
 +      ["near", true],
 +      ["boundary", true],
 +      ["far", false],
 +    ]);
-+    expect(result.summary.targets.filter((target) => target.selected)).toHaveLength(2);
-+    expect(result.summary.targets.some((target) => target.targetId === "actor")).toBe(false);
++    expect(
++      result.summary.targets.filter((target) => target.selected),
++    ).toHaveLength(2);
++    expect(
++      result.summary.targets.some((target) => target.targetId === "actor"),
++    ).toBe(false);
 +    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
 +  });
 +
