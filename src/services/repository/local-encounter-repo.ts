@@ -26,6 +26,7 @@ import {
   executeCharacterAfflictionSplit,
   executeCharacterDamageAttack,
   executeCharacterDamageArea,
+  executeCharacterDamageCloseConeArea,
   executeCharacterDamageRangedArea,
   executeCharacterDamagePerceptionArea,
   executeCharacterDamageMultiattack,
@@ -62,6 +63,7 @@ import {
   listCharacterCureStabilizeOptions,
   listCharacterDamageAttackOptions,
   listCharacterDamageAreaOptions,
+  listCharacterDamageCloseConeAreaOptions,
   listCharacterDamageRangedAreaOptions,
   listCharacterDamagePerceptionAreaOptions,
   listCharacterDamageMultiattackOptions,
@@ -440,6 +442,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       actorId,
       attacks: listCharacterDamageAttackOptions(actorCharacter),
       areaBursts: listCharacterDamageAreaOptions(actorCharacter),
+      areaCloseCones: listCharacterDamageCloseConeAreaOptions(actorCharacter),
       areaRangedBursts: listCharacterDamageRangedAreaOptions(actorCharacter),
       areaPerceptions: listCharacterDamagePerceptionAreaOptions(actorCharacter),
       multiattacks: listCharacterDamageMultiattackOptions(actorCharacter),
@@ -566,6 +569,49 @@ export class LocalEncounterRepository implements EncounterRepository {
         actorCharacter,
         targetCharacters: Object.fromEntries(targetEntriesWithCharacters),
       });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "area-close-cone") {
+      const targetEntries = this.listCombatTargets(current, actorId).filter(
+        ({ participantId }) =>
+          session.participants[participantId]?.kind !== "object",
+      );
+      const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetEntries.map(
+            async (entry) =>
+              [
+                entry.participantId,
+                await this.loadEncounterCharacter(current, entry.participantId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterDamageCloseConeArea(
+        current.state,
+        session,
+        {
+          actorId,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          direction: input.geometry.direction,
+          actorCharacter,
+          targetCharacters: Object.fromEntries(targetEntriesWithCharacters),
+        },
+      );
 
       const updated: EncounterDocument = {
         ...current,

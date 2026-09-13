@@ -9,6 +9,7 @@ import type {
 import {
   getDamageResistancePenalty,
   type EncounterDamageAreaSummary,
+  type EncounterDamageCloseConeAreaSummary,
   type EncounterDamageAttackSummary,
   type EncounterDamageRangedAreaSummary,
   type EncounterDamagePerceptionAreaSummary,
@@ -72,6 +73,12 @@ function isAreaSummary(
   return "mode" in summary && summary.mode === "area-burst";
 }
 
+function isCloseConeAreaSummary(
+  summary: EncounterDamageSummary,
+): summary is EncounterDamageCloseConeAreaSummary {
+  return "mode" in summary && summary.mode === "area-close-cone";
+}
+
 function isRangedAreaSummary(
   summary: EncounterDamageSummary,
 ): summary is EncounterDamageRangedAreaSummary {
@@ -121,6 +128,7 @@ export function EncounterDamageAction({
   >([]);
   const [selectedSecondaryKey, setSelectedSecondaryKey] = useState("");
   const [selectedAreaKey, setSelectedAreaKey] = useState("");
+  const [selectedCloseConeAreaKey, setSelectedCloseConeAreaKey] = useState("");
   const [selectedRangedAreaKey, setSelectedRangedAreaKey] = useState("");
   const [selectedPerceptionAreaKey, setSelectedPerceptionAreaKey] =
     useState("");
@@ -128,6 +136,8 @@ export function EncounterDamageAction({
   const [rangedAreaOriginY, setRangedAreaOriginY] = useState(0);
   const [perceptionOriginX, setPerceptionOriginX] = useState(0);
   const [perceptionOriginY, setPerceptionOriginY] = useState(0);
+  const [closeConeDirectionX, setCloseConeDirectionX] = useState(1);
+  const [closeConeDirectionY, setCloseConeDirectionY] = useState(0);
   const [lastSummary, setLastSummary] = useState<EncounterDamageSummary | null>(
     null,
   );
@@ -236,6 +246,19 @@ export function EncounterDamageAction({
           ? `${next.areaBursts[0].powerId}:${next.areaBursts[0].effectId}`
           : "";
       });
+      setSelectedCloseConeAreaKey((current) => {
+        if (
+          current &&
+          next.areaCloseCones.some(
+            (area) => `${area.powerId}:${area.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.areaCloseCones.length === 1
+          ? `${next.areaCloseCones[0].powerId}:${next.areaCloseCones[0].effectId}`
+          : "";
+      });
       setSelectedPerceptionAreaKey((current) => {
         if (
           current &&
@@ -268,6 +291,8 @@ export function EncounterDamageAction({
       setRangedAreaOriginY(actorPosition?.y ?? 0);
       setPerceptionOriginX(actorPosition?.x ?? 0);
       setPerceptionOriginY(actorPosition?.y ?? 0);
+      setCloseConeDirectionX(1);
+      setCloseConeDirectionY(0);
       setLoadState("ready");
     } catch (cause) {
       setOptions(null);
@@ -289,12 +314,15 @@ export function EncounterDamageAction({
       setSelectedSplitTargetRanks([]);
       setSelectedSecondaryKey("");
       setSelectedAreaKey("");
+      setSelectedCloseConeAreaKey("");
       setSelectedRangedAreaKey("");
       setSelectedPerceptionAreaKey("");
       setRangedAreaOriginX(0);
       setRangedAreaOriginY(0);
       setPerceptionOriginX(0);
       setPerceptionOriginY(0);
+      setCloseConeDirectionX(1);
+      setCloseConeDirectionY(0);
       return;
     }
     void load();
@@ -318,6 +346,9 @@ export function EncounterDamageAction({
   );
   const selectedArea = options?.areaBursts.find(
     (area) => `${area.powerId}:${area.effectId}` === selectedAreaKey,
+  );
+  const selectedCloseConeArea = options?.areaCloseCones.find(
+    (area) => `${area.powerId}:${area.effectId}` === selectedCloseConeAreaKey,
   );
   const selectedRangedArea = options?.areaRangedBursts.find(
     (area) => `${area.powerId}:${area.effectId}` === selectedRangedAreaKey,
@@ -377,6 +408,14 @@ export function EncounterDamageAction({
     canAttack &&
     loadState === "ready" &&
     selectedArea !== undefined &&
+    !isExecuting;
+  const canSubmitCloseConeArea =
+    canAttack &&
+    loadState === "ready" &&
+    selectedCloseConeArea !== undefined &&
+    Number.isSafeInteger(closeConeDirectionX) &&
+    Number.isSafeInteger(closeConeDirectionY) &&
+    (closeConeDirectionX !== 0 || closeConeDirectionY !== 0) &&
     !isExecuting;
   const canSubmitRangedArea =
     canAttack &&
@@ -490,6 +529,29 @@ export function EncounterDamageAction({
         cause instanceof Error && cause.message
           ? cause.message
           : "Não foi possível executar o Dano em Área.",
+      );
+    }
+  };
+
+  const executeCloseConeArea = async () => {
+    if (!canSubmitCloseConeArea || !selectedCloseConeArea) return;
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        powerId: selectedCloseConeArea.powerId,
+        effectId: selectedCloseConeArea.effectId,
+        mode: "area-close-cone",
+        geometry: {
+          shape: "cone",
+          direction: { x: closeConeDirectionX, y: closeConeDirectionY },
+        },
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar o Dano em Área Cone.",
       );
     }
   };
@@ -628,6 +690,7 @@ export function EncounterDamageAction({
           loadState === "ready" &&
           options?.attacks.length === 0 &&
           options.areaBursts.length === 0 &&
+          options.areaCloseCones.length === 0 &&
           options.areaRangedBursts.length === 0 &&
           options.areaPerceptions.length === 0 &&
           options.multiattacks.length === 0 &&
@@ -738,6 +801,7 @@ export function EncounterDamageAction({
           options &&
           (options.attacks.length > 0 ||
             options.areaBursts.length > 0 ||
+            options.areaCloseCones.length > 0 ||
             options.areaRangedBursts.length > 0 ||
             options.areaPerceptions.length > 0 ||
             options.multiattacks.length > 0 ||
@@ -894,6 +958,103 @@ export function EncounterDamageAction({
               >
                 {isExecuting ? "Resolvendo Dano em Área…" : "Usar Dano em Área"}
               </Button>
+            </div>
+          )}
+
+        {canAttack &&
+          loadState === "ready" &&
+          options &&
+          options.areaCloseCones.length > 0 &&
+          options.targets.length > 0 && (
+            <div className="space-y-4 rounded-lg border border-primary/20 p-4">
+              <div className="space-y-1">
+                <h3 className="font-medium">Dano em Área Cone</h3>
+                <p className="text-xs text-muted-foreground">
+                  Cone Corpo a corpo planar. O cone tem comprimento e largura
+                  derivados pelo servidor;{" "}
+                  {"A origem é derivada da posição do ator; "}somente a direção
+                  é declarada. Cada alvo faz Dodge e,
+                  depois, Toughness. Não há teste de ataque nem seleção de alvos
+                  no cliente.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="encounter-damage-area-close-cone">Efeito</Label>
+                <select
+                  id="encounter-damage-area-close-cone"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={selectedCloseConeAreaKey}
+                  disabled={isExecuting}
+                  onChange={(event) => {
+                    setSelectedCloseConeAreaKey(event.target.value);
+                    setActionError(null);
+                  }}
+                >
+                  <option value="">Selecione um Dano em Área Cone</option>
+                  {options.areaCloseCones.map((area) => (
+                    <option
+                      key={area.powerId + ":" + area.effectId}
+                      value={area.powerId + ":" + area.effectId}
+                    >
+                      {area.label} · Dano {area.rank} · Cone {area.lengthFeet} ×{" "}
+                      {area.widthFeet} pés
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {selectedCloseConeArea && (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="damage-area-close-cone-direction-x">
+                        Direção X
+                      </Label>
+                      <input
+                        id="damage-area-close-cone-direction-x"
+                        type="number"
+                        step={1}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={closeConeDirectionX}
+                        disabled={isExecuting}
+                        onChange={(event) =>
+                          setCloseConeDirectionX(Number(event.target.value))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="damage-area-close-cone-direction-y">
+                        Direção Y
+                      </Label>
+                      <input
+                        id="damage-area-close-cone-direction-y"
+                        type="number"
+                        step={1}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={closeConeDirectionY}
+                        disabled={isExecuting}
+                        onChange={(event) =>
+                          setCloseConeDirectionY(Number(event.target.value))
+                        }
+                      />
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Comprimento: {selectedCloseConeArea.lengthFeet} pés ·
+                    largura: {selectedCloseConeArea.widthFeet} pés. A origem,
+                    seleção dos personagens e resultados são resolvidos no
+                    servidor.
+                  </p>
+                  <Button
+                    type="button"
+                    disabled={!canSubmitCloseConeArea}
+                    onClick={executeCloseConeArea}
+                  >
+                    {isExecuting
+                      ? "Resolvendo Dano em Área Cone…"
+                      : "Usar Dano em Área Cone"}
+                  </Button>
+                </>
+              )}
             </div>
           )}
 
@@ -1304,6 +1465,7 @@ export function EncounterDamageAction({
         {lastSummary &&
           !isPerceptionAreaSummary(lastSummary) &&
           !isAreaSummary(lastSummary) &&
+          !isCloseConeAreaSummary(lastSummary) &&
           !isRangedAreaSummary(lastSummary) &&
           !isMultiattackSummary(lastSummary) &&
           !isSplitSummary(lastSummary) &&
@@ -1375,6 +1537,55 @@ export function EncounterDamageAction({
                   {target.target.damageResistancePenalty}.{" "}
                   {target.target.conditions.length > 0
                     ? `Condições: ${target.target.conditions.join(", ")}.`
+                    : "Sem condições."}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+        {lastSummary && isCloseConeAreaSummary(lastSummary) && (
+          <div
+            role="status"
+            className="space-y-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
+          >
+            <p className="font-medium">Dano em Área Cone resolvido</p>
+            <p className="text-muted-foreground">
+              Cone de {lastSummary.lengthFeet} × {lastSummary.widthFeet} pés na
+              origem ({lastSummary.origin.x}, {lastSummary.origin.y}), direção (
+              {lastSummary.direction.x}, {lastSummary.direction.y}); uma ação
+              padrão foi consumida e não houve teste de ataque.
+            </p>
+            {lastSummary.targets.map((target) => (
+              <div key={target.targetId} className="rounded border px-2 py-2">
+                <p className="font-medium">
+                  {target.target.label}:{" "}
+                  {target.selected ? "selecionado" : "fora do cone"}
+                </p>
+                {target.selected && target.dodge && (
+                  <p className="text-muted-foreground">
+                    Dodge {target.dodge.total} contra CD{" "}
+                    {target.dodge.difficultyClass} (
+                    {target.dodge.outcome === "dodged"
+                      ? "Dano reduzido para " + target.dodge.effectiveDamageRank
+                      : "Dano integral " + target.dodge.effectiveDamageRank}
+                    ).
+                  </p>
+                )}
+                {target.selected && target.resistance && (
+                  <p className="text-muted-foreground">
+                    Toughness {target.resistance.total} contra CD{" "}
+                    {target.resistance.difficultyClass}:{" "}
+                    {target.resistance.outcome === "resisted"
+                      ? "resistiu"
+                      : "sofreu as consequências"}
+                    .
+                  </p>
+                )}
+                <p className="text-muted-foreground">
+                  Penalidade em Resistência a Dano:{" "}
+                  {target.target.damageResistancePenalty}.{" "}
+                  {target.target.conditions.length > 0
+                    ? "Condições: " + target.target.conditions.join(", ") + "."
                     : "Sem condições."}
                 </p>
               </div>

@@ -35,6 +35,8 @@ import {
   type EncounterDamageAreaSummary,
   type EncounterDamageRangedAreaOption,
   type EncounterDamageRangedAreaSummary,
+  type EncounterDamageCloseConeAreaOption,
+  type EncounterDamageCloseConeAreaSummary,
   type EncounterDamagePerceptionAreaOption,
   type EncounterDamagePerceptionAreaSummary,
   type EncounterDamageMultiattackOption,
@@ -159,6 +161,7 @@ export interface EncounterDamageAttackOptions {
   actorId: string;
   attacks: readonly EncounterDamageAttackOption[];
   areaBursts: readonly EncounterDamageAreaOption[];
+  areaCloseCones: readonly EncounterDamageCloseConeAreaOption[];
   areaRangedBursts: readonly EncounterDamageRangedAreaOption[];
   areaPerceptions: readonly EncounterDamagePerceptionAreaOption[];
   multiattacks: readonly EncounterDamageMultiattackOption[];
@@ -287,6 +290,16 @@ export interface ExecuteEncounterDamageRangedAreaInput {
   };
 }
 
+export interface ExecuteEncounterDamageCloseConeAreaInput {
+  powerId: string;
+  effectId: string;
+  mode: "area-close-cone";
+  geometry: {
+    shape: "cone";
+    direction: { x: number; y: number };
+  };
+}
+
 export interface ExecuteEncounterDamagePerceptionAreaInput {
   powerId: string;
   effectId: string;
@@ -331,6 +344,7 @@ export interface ExecuteEncounterDamageSecondaryInput {
 export type ExecuteEncounterDamageInput =
   | ExecuteEncounterDamageAttackInput
   | ExecuteEncounterDamageAreaInput
+  | ExecuteEncounterDamageCloseConeAreaInput
   | ExecuteEncounterDamageRangedAreaInput
   | ExecuteEncounterDamagePerceptionAreaInput
   | ExecuteEncounterDamageMultiattackInput
@@ -350,6 +364,11 @@ export interface EncounterDamageAreaExecution {
 export interface EncounterDamageRangedAreaExecution {
   encounter: EncounterDocument;
   summary: EncounterDamageRangedAreaSummary;
+}
+
+export interface EncounterDamageCloseConeAreaExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageCloseConeAreaSummary;
 }
 
 export interface EncounterDamagePerceptionAreaExecution {
@@ -377,6 +396,7 @@ export interface EncounterDamageExecution {
   summary:
     | EncounterDamageAttackSummary
     | EncounterDamageAreaSummary
+    | EncounterDamageCloseConeAreaSummary
     | EncounterDamageRangedAreaSummary
     | EncounterDamagePerceptionAreaSummary
     | EncounterDamageMultiattackSummary

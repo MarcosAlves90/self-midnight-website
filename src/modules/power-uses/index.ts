@@ -371,6 +371,7 @@ export type {
 export { executePowerSavingThrowWithDamageArea } from "./domain/execute-power-saving-damage-area";
 export type {
   PowerDamageAreaRange,
+  PowerDamageAreaShape,
   PowerDamageAreaDodgeOutcome,
   PowerDamageAreaDodgeResult,
   PowerDamageAreaNotSelectedResult,

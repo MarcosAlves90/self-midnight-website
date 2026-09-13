@@ -54,11 +54,13 @@ export interface PowerSavingThrowWithDamageAreaRequest {
     actionType: "standard";
   };
   areaRange: PowerDamageAreaRange;
+  areaShape?: PowerDamageAreaShape;
   modifiers: readonly CheckModifier[];
   targets: readonly PowerDamageAreaTargetRequest[];
 }
 
 export type PowerDamageAreaRange = "close" | "ranged";
+export type PowerDamageAreaShape = "burst" | "cone";
 
 export type PowerDamageAreaDodgeOutcome = "dodged" | "failed";
 
@@ -168,6 +170,7 @@ function getSupportedProfile(
   power: Power,
   effectId: string,
   areaRange: PowerDamageAreaRange,
+  areaShape: PowerDamageAreaShape = "burst",
 ): PowerEffectProfile {
   const profile = validateDamageEffect(power, effectId);
   if (profile.action !== "padrao") {
@@ -185,8 +188,15 @@ function getSupportedProfile(
   ) {
     throw new Error("Damage Area requires exactly one Area application");
   }
-  const areaShape = getAreaOptions(power, effectId).areaShape;
-  if (areaShape !== undefined && areaShape !== "burst") {
+  const configuredAreaShape = getAreaOptions(power, effectId).areaShape;
+  if (areaShape === "cone") {
+    if (configuredAreaShape !== "cone") {
+      throw new Error("Damage Area shape is not supported by this flow");
+    }
+  } else if (
+    configuredAreaShape !== undefined &&
+    configuredAreaShape !== "burst"
+  ) {
     throw new Error("Damage Area shape is not supported by this flow");
   }
   const unsupportedModifier = UNSUPPORTED_DAMAGE_AREA_MODIFIER_IDS.find(
@@ -204,14 +214,36 @@ function validateRequest(request: PowerSavingThrowWithDamageAreaRequest): void {
   if (typeof request !== "object" || request === null) {
     throw new Error("power saving damage area request must be an object");
   }
-  assertOwnProperties(
-    request,
-    ["power", "actorId", "rule", "areaRange", "modifiers", "targets"],
-    "power saving damage area request fields must be own properties",
-  );
+  const requiredFields = [
+    "power",
+    "actorId",
+    "rule",
+    "areaRange",
+    "modifiers",
+    "targets",
+  ] as const;
+  if (
+    Object.keys(request).some(
+      (field) => ![...requiredFields, "areaShape"].includes(field),
+    ) ||
+    requiredFields.some(
+      (field) => !Object.prototype.hasOwnProperty.call(request, field),
+    )
+  ) {
+    throw new Error(
+      "power saving damage area request fields must be own properties",
+    );
+  }
   assertNonEmpty(request.actorId, "power saving damage area actor is required");
   if (request.areaRange !== "close" && request.areaRange !== "ranged") {
     throw new Error("power saving damage area range is invalid");
+  }
+  if (
+    request.areaShape !== undefined &&
+    request.areaShape !== "burst" &&
+    request.areaShape !== "cone"
+  ) {
+    throw new Error("power saving damage area shape is invalid");
   }
   if (typeof request.rule !== "object" || request.rule === null) {
     throw new Error("power saving damage area rule must be an object");
@@ -359,6 +391,7 @@ export function executePowerSavingThrowWithDamageArea(
     request.power,
     request.rule.effectId,
     request.areaRange,
+    request.areaShape,
   );
   if (encounter.activeParticipantId !== request.actorId) {
     throw new Error("power saving damage area actor must be active");

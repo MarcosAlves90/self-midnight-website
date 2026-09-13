@@ -5,6 +5,7 @@ import type { EncounterState } from "@/modules/encounter-state";
 import {
   executeCharacterDamageAttack,
   executeCharacterDamageArea,
+  executeCharacterDamageCloseConeArea,
   executeCharacterDamageRangedArea,
   executeCharacterDamagePerceptionArea,
   executeCharacterDamageMultiattack,
@@ -12,6 +13,7 @@ import {
   executeCharacterDamageSplit,
   listCharacterDamageAttackOptions,
   listCharacterDamageAreaOptions,
+  listCharacterDamageCloseConeAreaOptions,
   listCharacterDamageRangedAreaOptions,
   listCharacterDamagePerceptionAreaOptions,
   listCharacterDamageMultiattackOptions,
@@ -23,6 +25,7 @@ import type {
   EncounterDamageAttackOptions,
   EncounterDocument,
   ExecuteEncounterDamageAreaInput,
+  ExecuteEncounterDamageCloseConeAreaInput,
   ExecuteEncounterDamageRangedAreaInput,
   ExecuteEncounterDamagePerceptionAreaInput,
   ExecuteEncounterDamageInput,
@@ -125,6 +128,17 @@ function parseDamageAreaPosition(
     throw new Error(message);
   }
   return { x: position.x, y: position.y };
+}
+
+function parseDamageAreaDirection(
+  value: unknown,
+  message: string,
+): { x: number; y: number } {
+  const direction = parseDamageAreaPosition(value, message);
+  if (direction.x === 0 && direction.y === 0) {
+    throw new Error(message);
+  }
+  return direction;
 }
 
 function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
@@ -247,6 +261,39 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
         targetEvidence,
       },
     } satisfies ExecuteEncounterDamagePerceptionAreaInput;
+  }
+  if (input.mode === "area-close-cone") {
+    const allowedFields = new Set(["powerId", "effectId", "mode", "geometry"]);
+    if (!hasExactFields(input, [...allowedFields])) {
+      throw new Error("O Dano Close em Área Cone contém campos não permitidos");
+    }
+    if (
+      !input.geometry ||
+      typeof input.geometry !== "object" ||
+      Array.isArray(input.geometry) ||
+      !hasExactFields(input.geometry, ["shape", "direction"])
+    ) {
+      throw new Error("A geometria do Dano Close em Área Cone é inválida");
+    }
+    const geometry = input.geometry as {
+      shape: unknown;
+      direction: unknown;
+    };
+    if (geometry.shape !== "cone") {
+      throw new Error("A forma do Dano Close em Área Cone é inválida");
+    }
+    return {
+      powerId,
+      effectId,
+      mode: "area-close-cone",
+      geometry: {
+        shape: "cone",
+        direction: parseDamageAreaDirection(
+          geometry.direction,
+          "A direção do Dano Close em Área Cone é inválida",
+        ),
+      },
+    } satisfies ExecuteEncounterDamageCloseConeAreaInput;
   }
   if (input.mode === "area-burst") {
     const allowedFields = new Set(["powerId", "effectId", "mode"]);
@@ -406,6 +453,12 @@ function isAreaInput(
   input: ExecuteEncounterDamageInput,
 ): input is ExecuteEncounterDamageAreaInput {
   return "mode" in input && input.mode === "area-burst";
+}
+
+function isAreaCloseConeInput(
+  input: ExecuteEncounterDamageInput,
+): input is ExecuteEncounterDamageCloseConeAreaInput {
+  return "mode" in input && input.mode === "area-close-cone";
 }
 
 function isAreaRangedInput(
@@ -620,6 +673,7 @@ export async function GET(
       actorId: user.uid,
       attacks: listCharacterDamageAttackOptions(character),
       areaBursts: listCharacterDamageAreaOptions(character),
+      areaCloseCones: listCharacterDamageCloseConeAreaOptions(character),
       areaRangedBursts: listCharacterDamageRangedAreaOptions(character),
       areaPerceptions: listCharacterDamagePerceptionAreaOptions(character),
       multiattacks: listCharacterDamageMultiattackOptions(character),
@@ -679,6 +733,7 @@ export async function POST(
         : 1;
     const checkRolls =
       isAreaInput(input) ||
+      isAreaCloseConeInput(input) ||
       isAreaPerceptionInput(input) ||
       isAreaRangedInput(input)
         ? []
@@ -698,13 +753,14 @@ export async function POST(
       assertActionContext(current, user.uid);
 
       const actor = current.state.participants[user.uid];
-      const targetIds = isAreaInput(input)
-        ? getAreaTargetIds(current, user.uid)
-        : isAreaPerceptionInput(input) || isAreaRangedInput(input)
-          ? getAreaPerceptionTargetIds(current)
-          : isMultiattackInput(input) || isSplitInput(input)
-            ? input.targetIds
-            : [input.targetId];
+      const targetIds =
+        isAreaInput(input) || isAreaCloseConeInput(input)
+          ? getAreaTargetIds(current, user.uid)
+          : isAreaPerceptionInput(input) || isAreaRangedInput(input)
+            ? getAreaPerceptionTargetIds(current)
+            : isMultiattackInput(input) || isSplitInput(input)
+              ? input.targetIds
+              : [input.targetId];
       const targets = targetIds.map(
         (targetId) => current.state.participants[targetId],
       );
@@ -812,6 +868,25 @@ export async function POST(
               ),
             },
             stableAreaPerceptionRoller(),
+          );
+        } else if (isAreaCloseConeInput(input)) {
+          result = executeCharacterDamageCloseConeArea(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              direction: input.geometry.direction,
+              actorCharacter,
+              targetCharacters: Object.fromEntries(
+                targetCharacterIds.map((targetId, index) => [
+                  targetId,
+                  targetCharacters[index],
+                ]),
+              ),
+            },
+            stableAreaRoller(),
           );
         } else if (isAreaRangedInput(input)) {
           result = executeCharacterDamageRangedArea(
