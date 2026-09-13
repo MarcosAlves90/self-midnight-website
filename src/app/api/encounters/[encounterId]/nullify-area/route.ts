@@ -142,15 +142,19 @@ function parseGeometry(
       "A origem de Nulificar em Área deve conter x e y inteiros seguros",
     );
   }
-  if (geometry.shape === "burst") {
+  if (geometry.shape === "burst" || geometry.shape === "cylinder") {
     return {
-      shape: "burst" as const,
+      shape: geometry.shape,
       origin: { x: geometry.origin.x, y: geometry.origin.y },
     };
   }
-  if (geometry.shape !== "line" && geometry.shape !== "cone") {
+  if (
+    geometry.shape !== "line" &&
+    geometry.shape !== "cone" &&
+    geometry.shape !== "cylinder"
+  ) {
     throw new Error(
-      "A geometria de Nulificar em Área deve ser Burst, Line ou Cone",
+      "A geometria de Nulificar em Área deve ser Burst, Line, Cone ou Cylinder",
     );
   }
   if (!isValidEncounterDirection(geometry.direction)) {

@@ -2,6 +2,7 @@ import type { CharacterDocument } from "@/lib/types/character";
 import {
   getBurstAreaDistanceFeet,
   getConeAreaDistanceFeet,
+  getCylinderAreaDistanceFeet,
   getLineAreaWidthFeet,
   getLineAreaLengthFeet,
   getRangedShortRangeFeet,
@@ -9,6 +10,7 @@ import {
   isValidEncounterDirection,
   isValidEncounterPosition,
   isWithinConeArea,
+  isWithinCylinderArea,
   isWithinLineArea,
   isWithinDistance,
   type EncounterPosition,
@@ -39,7 +41,7 @@ const NULLIFY_EFFECT_ID = "nulificar";
 const AREA_MODIFIER_ID = "area";
 const ALTERNATE_RESISTANCE_MODIFIER_ID = "resistencia-alternativa";
 
-export type EncounterNullifyAreaShape = "burst" | "line" | "cone";
+export type EncounterNullifyAreaShape = "burst" | "line" | "cone" | "cylinder";
 
 export interface EncounterNullifyAreaAttackOption {
   powerId: string;
@@ -102,6 +104,10 @@ export type EncounterNullifyAreaGeometryInput =
       shape: "cone";
       origin: EncounterPosition;
       direction: EncounterPosition;
+    }
+  | {
+      shape: "cylinder";
+      origin: EncounterPosition;
     };
 
 export interface ExecuteCharacterNullifyAreaRequest {
@@ -158,6 +164,15 @@ export type EncounterNullifyAreaGeometrySummary =
       direction: EncounterPosition;
       widthFeet: number;
       lengthFeet: number;
+      areaDistanceRank: number;
+      areaDistanceFeet: number;
+      rangeFeet: number;
+    }
+  | {
+      shape: "cylinder";
+      projection: "planar";
+      origin: EncounterPosition;
+      radiusFeet: number;
       areaDistanceRank: number;
       areaDistanceFeet: number;
       rangeFeet: number;
@@ -245,14 +260,16 @@ function normalizeGeometry(
       "Nullify area Burst origin must contain safe integer x and y",
     );
   }
-  if (geometry.shape === "burst") {
+  if (geometry.shape === "burst" || geometry.shape === "cylinder") {
     return {
-      shape: "burst",
+      shape: geometry.shape,
       origin: { x: geometry.origin.x, y: geometry.origin.y },
     };
   }
   if (geometry.shape !== "line" && geometry.shape !== "cone") {
-    throw new Error("Nullify area geometry shape must be burst, line, or cone");
+    throw new Error(
+      "Nullify area geometry shape must be burst, line, cone, or cylinder",
+    );
   }
   if (!isValidEncounterDirection(geometry.direction)) {
     throw new Error(
@@ -317,6 +334,27 @@ function getConeAreaDistance(
     areaDistanceFeet,
     widthFeet: areaDistanceFeet,
     lengthFeet: areaDistanceFeet,
+  };
+}
+
+function getCylinderAreaDistance(
+  power: Power,
+  effectId: string,
+): { areaDistanceRank: number; areaDistanceFeet: number; radiusFeet: number } {
+  const areaApplications = countModifierApplications(
+    power.modifiers,
+    effectId,
+    AREA_MODIFIER_ID,
+  );
+  if (!Number.isSafeInteger(areaApplications) || areaApplications < 1) {
+    throw new Error("Nullify area requires a representable Area rank");
+  }
+  const areaDistanceRank = areaApplications - 1;
+  const areaDistanceFeet = getCylinderAreaDistanceFeet(areaDistanceRank);
+  return {
+    areaDistanceRank,
+    areaDistanceFeet,
+    radiusFeet: areaDistanceFeet,
   };
 }
 
@@ -391,9 +429,12 @@ function getConfiguredAreaShape(
   if (
     configured !== "burst" &&
     configured !== "line" &&
-    configured !== "cone"
+    configured !== "cone" &&
+    configured !== "cylinder"
   ) {
-    throw new Error("Nullify area shape must be burst, line, or cone");
+    throw new Error(
+      "Nullify area shape must be burst, line, cone, or cylinder",
+    );
   }
   return configured;
 }
@@ -549,12 +590,19 @@ export function listCharacterNullifyAreaOptions(
         areaShape === "cone"
           ? getConeAreaDistance(power, profile.effectId)
           : undefined;
+      const cylinderAreaDistance =
+        areaShape === "cylinder"
+          ? getCylinderAreaDistance(power, profile.effectId)
+          : undefined;
       const burstAreaDistance =
         areaShape === "burst"
           ? getBurstAreaDistance(power, profile.effectId)
           : undefined;
       const areaDistance =
-        lineAreaDistance ?? coneAreaDistance ?? burstAreaDistance!;
+        lineAreaDistance ??
+        coneAreaDistance ??
+        cylinderAreaDistance ??
+        burstAreaDistance!;
       return {
         powerId: power.id,
         effectId: profile.effectId,
@@ -576,7 +624,9 @@ export function listCharacterNullifyAreaOptions(
                 areaWidthFeet: coneAreaDistance.widthFeet,
                 areaLengthFeet: coneAreaDistance.lengthFeet,
               }
-            : { areaRadiusFeet: burstAreaDistance!.areaDistanceFeet }),
+            : cylinderAreaDistance
+              ? { areaRadiusFeet: cylinderAreaDistance.radiusFeet }
+              : { areaRadiusFeet: burstAreaDistance!.areaDistanceFeet }),
         areaDistanceRank: areaDistance.areaDistanceRank,
         areaDistanceFeet: areaDistance.areaDistanceFeet,
         rangeFeet: getRangedShortRangeFeet(profile.rank),
@@ -824,15 +874,23 @@ export function executeCharacterNullifyArea(
     geometry !== undefined && areaShape === "cone"
       ? getConeAreaDistance(power, profile.effectId)
       : undefined;
+  const cylinderAreaDistance =
+    geometry !== undefined && areaShape === "cylinder"
+      ? getCylinderAreaDistance(power, profile.effectId)
+      : undefined;
   const burstAreaDistance =
     geometry !== undefined && areaShape === "burst"
       ? getBurstAreaDistance(power, profile.effectId)
       : undefined;
   const areaDistance =
-    lineAreaDistance ?? coneAreaDistance ?? burstAreaDistance;
+    lineAreaDistance ??
+    coneAreaDistance ??
+    cylinderAreaDistance ??
+    burstAreaDistance;
   const rangeFeet =
     geometry === undefined ? undefined : getRangedShortRangeFeet(profile.rank);
-  const areaRadiusFeet = burstAreaDistance?.areaDistanceFeet;
+  const areaRadiusFeet =
+    burstAreaDistance?.areaDistanceFeet ?? cylinderAreaDistance?.radiusFeet;
   const areaWidthFeet =
     lineAreaDistance?.widthFeet ?? coneAreaDistance?.widthFeet;
   const areaLengthFeet =
@@ -927,7 +985,13 @@ export function executeCharacterNullifyArea(
                 areaLengthFeet!,
                 areaWidthFeet!,
               )
-            : isWithinDistance(geometry.origin, position, areaRadiusFeet!);
+            : geometry.shape === "cylinder"
+              ? isWithinCylinderArea(
+                  geometry.origin,
+                  position,
+                  cylinderAreaDistance!.radiusFeet,
+                )
+              : isWithinDistance(geometry.origin, position, areaRadiusFeet!);
       const lineOfEffectBlocked = isLineOfEffectBlocked(
         geometry.origin,
         position,
@@ -1031,14 +1095,24 @@ export function executeCharacterNullifyArea(
                     areaDistanceFeet: areaDistance!.areaDistanceFeet,
                     rangeFeet: rangeFeet!,
                   }
-                : {
-                    shape: "burst" as const,
-                    origin: geometry.origin,
-                    radiusFeet: areaRadiusFeet!,
-                    areaDistanceRank: areaDistance!.areaDistanceRank,
-                    areaDistanceFeet: areaDistance!.areaDistanceFeet,
-                    rangeFeet: rangeFeet!,
-                  }),
+                : geometry.shape === "cylinder"
+                  ? {
+                      shape: "cylinder" as const,
+                      projection: "planar" as const,
+                      origin: geometry.origin,
+                      radiusFeet: cylinderAreaDistance!.radiusFeet,
+                      areaDistanceRank: areaDistance!.areaDistanceRank,
+                      areaDistanceFeet: areaDistance!.areaDistanceFeet,
+                      rangeFeet: rangeFeet!,
+                    }
+                  : {
+                      shape: "burst" as const,
+                      origin: geometry.origin,
+                      radiusFeet: areaRadiusFeet!,
+                      areaDistanceRank: areaDistance!.areaDistanceRank,
+                      areaDistanceFeet: areaDistance!.areaDistanceFeet,
+                      rangeFeet: rangeFeet!,
+                    }),
           },
     ),
     engine,

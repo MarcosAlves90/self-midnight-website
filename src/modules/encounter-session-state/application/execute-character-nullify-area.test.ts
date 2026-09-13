@@ -354,6 +354,34 @@ describe("character Nullify Area", () => {
     expect(attack?.areaRadiusFeet).toBeUndefined();
   });
 
+  it("exposes configured Cylinder shape and server-derived planar radius", () => {
+    const cylinderPower = areaPower(
+      "cylinder-nullify",
+      ["energia"],
+      [
+        {
+          id: "area-cylinder-2",
+          modifierId: "area",
+          modifier: areaModifier,
+          options: { rank: 2, areaShape: "cylinder" },
+        },
+      ],
+    );
+    const attack = listCharacterNullifyAreaOptions(
+      character("actor", [cylinderPower]),
+    ).attacks[0];
+
+    expect(attack).toMatchObject({
+      areaShape: "cylinder",
+      areaRadiusFeet: 60,
+      areaDistanceRank: 1,
+      areaDistanceFeet: 60,
+      rangeFeet: 125,
+    });
+    expect(attack?.areaWidthFeet).toBeUndefined();
+    expect(attack?.areaLengthFeet).toBeUndefined();
+  });
+
   it("uses the server-derived planar Cone projection for target membership", () => {
     const { encounter: positionedEncounter, session } = positionedSetup();
     let encounter = applyEncounterEvent(positionedEncounter, {
@@ -410,6 +438,124 @@ describe("character Nullify Area", () => {
       "nullified",
       "not-selected",
     ]);
+  });
+
+  it("uses the server-derived planar Cylinder projection for target membership", () => {
+    const { encounter: positionedEncounter, session } = positionedSetup();
+    let encounter = applyEncounterEvent(positionedEncounter, {
+      type: "set-position",
+      participantId: "target-a",
+      position: { x: 60, y: 0 },
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "set-position",
+      participantId: "target-b",
+      position: { x: 61, y: 0 },
+    }).state;
+    const cylinderPower = areaPower(
+      "cylinder-nullify",
+      ["energia"],
+      [
+        {
+          id: "area-cylinder",
+          modifierId: "area",
+          modifier: areaModifier,
+          options: { rank: 2, areaShape: "cylinder" },
+        },
+      ],
+    );
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        actorId: "actor",
+        powerId: "cylinder-nullify",
+        effectId: "nulificar",
+        geometry: {
+          shape: "cylinder",
+          origin: { x: 0, y: 0 },
+        },
+        targets: targetInputs(),
+        actorCharacter: character("actor", [cylinderPower]),
+        targetCharacters: targetCharacters(),
+      },
+      vi.fn(() => 20),
+    );
+
+    expect(result.summary.geometry).toMatchObject({
+      shape: "cylinder",
+      projection: "planar",
+      origin: { x: 0, y: 0 },
+      radiusFeet: 60,
+      areaDistanceRank: 1,
+      areaDistanceFeet: 60,
+      rangeFeet: 125,
+    });
+    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "not-selected",
+    ]);
+  });
+
+  it("keeps a planar Cylinder target unselected when its line of effect is blocked", () => {
+    const { encounter: positionedEncounter, session } = positionedSetup();
+    let encounter = applyEncounterEvent(positionedEncounter, {
+      type: "set-position",
+      participantId: "target-a",
+      position: { x: 60, y: 0 },
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "set-position",
+      participantId: "target-b",
+      position: { x: 0, y: 30 },
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-line-of-effect-blocker",
+      blocker: {
+        id: "cylinder-wall",
+        start: { x: -10, y: 15 },
+        end: { x: 10, y: 15 },
+      },
+    }).state;
+    const cylinderPower = areaPower(
+      "cylinder-nullify",
+      ["energia"],
+      [
+        {
+          id: "area-cylinder",
+          modifierId: "area",
+          modifier: areaModifier,
+          options: { rank: 2, areaShape: "cylinder" },
+        },
+      ],
+    );
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(10)
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(1);
+
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        actorId: "actor",
+        powerId: "cylinder-nullify",
+        effectId: "nulificar",
+        geometry: { shape: "cylinder", origin: { x: 0, y: 0 } },
+        targets: targetInputs(),
+        actorCharacter: character("actor", [cylinderPower]),
+        targetCharacters: targetCharacters(),
+      },
+      roller,
+    );
+
+    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "not-selected",
+    ]);
+    expect(result.summary.targets[1]?.dodge).toBeUndefined();
+    expect(roller).toHaveBeenCalledTimes(3);
   });
 
   it("reallocates purchased Area applications between Line width and length", () => {
@@ -865,7 +1011,7 @@ describe("character Nullify Area", () => {
           id: "area-invalid-shape",
           modifierId: "area",
           modifier: areaModifier,
-          options: { areaShape: "cylinder" },
+          options: { areaShape: "cloud" },
         },
       ],
     );

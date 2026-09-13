@@ -70,7 +70,7 @@ export function EncounterNullifyAreaAction({
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
   const [areaMode, setAreaMode] = useState<
-    "manual" | "burst" | "line" | "cone"
+    "manual" | "burst" | "line" | "cone" | "cylinder"
   >("manual");
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
   const [originX, setOriginX] = useState("");
@@ -181,6 +181,8 @@ export function EncounterNullifyAreaAction({
     selectedAttack?.areaShape === "line" && positionsAvailable;
   const coneAvailable =
     selectedAttack?.areaShape === "cone" && positionsAvailable;
+  const cylinderAvailable =
+    selectedAttack?.areaShape === "cylinder" && positionsAvailable;
   const burstOrigin = {
     x: safeInteger(originX),
     y: safeInteger(originY),
@@ -204,23 +206,32 @@ export function EncounterNullifyAreaAction({
     if (
       (areaMode === "burst" && !burstAvailable) ||
       (areaMode === "line" && !lineAvailable) ||
-      (areaMode === "cone" && !coneAvailable)
+      (areaMode === "cone" && !coneAvailable) ||
+      (areaMode === "cylinder" && !cylinderAvailable)
     ) {
       setAreaMode("manual");
     }
-  }, [areaMode, burstAvailable, coneAvailable, lineAvailable]);
+  }, [
+    areaMode,
+    burstAvailable,
+    coneAvailable,
+    cylinderAvailable,
+    lineAvailable,
+  ]);
 
   const resolvedTargetIds = useMemo(
     () =>
       (areaMode === "burst" && burstAvailable) ||
       (areaMode === "line" && lineAvailable) ||
-      (areaMode === "cone" && coneAvailable)
+      (areaMode === "cone" && coneAvailable) ||
+      (areaMode === "cylinder" && cylinderAvailable)
         ? geometryTargetIds
         : selectedTargetIds,
     [
       areaMode,
       burstAvailable,
       coneAvailable,
+      cylinderAvailable,
       geometryTargetIds,
       lineAvailable,
       selectedTargetIds,
@@ -296,6 +307,9 @@ export function EncounterNullifyAreaAction({
       (coneAvailable &&
         lineDirectionReady &&
         burstOrigin.x !== null &&
+        burstOrigin.y !== null) ||
+      (cylinderAvailable &&
+        burstOrigin.x !== null &&
         burstOrigin.y !== null)) &&
     !isExecuting;
 
@@ -336,6 +350,16 @@ export function EncounterNullifyAreaAction({
                   },
                 },
               }
+            : areaMode === "cylinder"
+              ? {
+                  geometry: {
+                    shape: "cylinder" as const,
+                    origin: {
+                      x: burstOrigin.x!,
+                      y: burstOrigin.y!,
+                    },
+                  },
+                }
             : {}),
       });
       setLastSummary(summary);
@@ -457,6 +481,10 @@ export function EncounterNullifyAreaAction({
                           " pés; comprimento " +
                           selectedAttack.areaLengthFeet +
                           " pés; "
+                        : selectedAttack.areaShape === "cylinder"
+                          ? "Cylinder planar: raio " +
+                            selectedAttack.areaRadiusFeet +
+                            " pés; "
                         : "Burst: raio " +
                           selectedAttack.areaRadiusFeet +
                           " pés; "}
@@ -524,6 +552,21 @@ export function EncounterNullifyAreaAction({
                   <Button
                     type="button"
                     size="sm"
+                    variant={areaMode === "cylinder" ? "default" : "outline"}
+                    disabled={isExecuting || !cylinderAvailable}
+                    onClick={() => {
+                      setAreaMode("cylinder");
+                      setActionError(null);
+                    }}
+                  >
+                    Cylinder
+                    {selectedAttack?.areaShape === "cylinder"
+                      ? " (" + selectedAttack.areaRadiusFeet + " pés)"
+                      : ""}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
                     variant={areaMode === "manual" ? "default" : "outline"}
                     disabled={isExecuting}
                     onClick={() => {
@@ -536,7 +579,8 @@ export function EncounterNullifyAreaAction({
                 </div>
                 {(areaMode === "burst" ||
                   areaMode === "line" ||
-                  areaMode === "cone") && (
+                  areaMode === "cone" ||
+                  areaMode === "cylinder") && (
                   <div className="space-y-3">
                     <p className="text-muted-foreground">
                       {areaMode === "line"
@@ -551,6 +595,10 @@ export function EncounterNullifyAreaAction({
                             " pés de largura na extremidade por " +
                             (selectedAttack?.areaLengthFeet ?? 60) +
                             " pés de comprimento, orientado pelo vetor informado."
+                          : areaMode === "cylinder"
+                            ? "Cylinder planar usa um disco de raio " +
+                              (selectedAttack?.areaRadiusFeet ?? 30) +
+                              " pés; a altura canônica não é representada no plano 2D."
                           : "Burst usa uma esfera cujo raio é derivado da ficha (" +
                             (selectedAttack?.areaRadiusFeet ?? 30) +
                             " pés)."}{" "}
@@ -652,9 +700,16 @@ export function EncounterNullifyAreaAction({
                         compatíveis. Defina as posições ou use a seleção manual.
                       </p>
                     )}
+                    {areaMode === "cylinder" && !cylinderAvailable && (
+                      <p className="text-muted-foreground">
+                        Cylinder exige a posição do ator e de todos os alvos
+                        compatíveis. Defina as posições ou use a seleção manual.
+                      </p>
+                    )}
                     {((areaMode === "burst" && burstAvailable) ||
                       (areaMode === "line" && lineAvailable) ||
-                      (areaMode === "cone" && coneAvailable)) && (
+                      (areaMode === "cone" && coneAvailable) ||
+                      (areaMode === "cylinder" && cylinderAvailable)) && (
                       <p className="text-muted-foreground">
                         {geometryTargetIds.length} alvo(s) compatível(is) serão
                         enviados; a inclusão na forma é calculada pelo servidor.
@@ -815,6 +870,12 @@ export function EncounterNullifyAreaAction({
                     {lastSummary.geometry.direction.y}) · largura{" "}
                     {lastSummary.geometry.widthFeet} pés · comprimento{" "}
                     {lastSummary.geometry.lengthFeet} pés
+                  </>
+                ) : lastSummary.geometry.shape === "cylinder" ? (
+                  <>
+                    Cylinder planar: origem ({lastSummary.geometry.origin.x},{" "}
+                    {lastSummary.geometry.origin.y}) · raio{" "}
+                    {lastSummary.geometry.radiusFeet} pés
                   </>
                 ) : (
                   <>

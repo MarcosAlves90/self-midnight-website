@@ -450,7 +450,9 @@ const SelectedModifierRow = memo(
     const isPerRank = !inst.modifier.isFlat;
     const modifierRank = Math.max(1, Number(inst.options?.rank ?? 1) || 1);
     const areaShape =
-      inst.options?.areaShape === "line" || inst.options?.areaShape === "cone"
+      inst.options?.areaShape === "line" ||
+      inst.options?.areaShape === "cone" ||
+      inst.options?.areaShape === "cylinder"
         ? inst.options.areaShape
         : "burst";
     const lineWidthRankBudget = Number.isSafeInteger(modifierRank)
@@ -529,13 +531,18 @@ const SelectedModifierRow = memo(
                     onUpdateModifierOptions(inst.id, {
                       ...(inst.options || {}),
                       areaShape:
-                        event.target.value === "line" ? "line" : "burst",
+                        event.target.value === "line" ||
+                        event.target.value === "cone" ||
+                        event.target.value === "cylinder"
+                          ? event.target.value
+                          : "burst",
                     });
                   }}
                 >
                   <option value="burst">Burst</option>
                   <option value="line">Line</option>
                   <option value="cone">Cone</option>
+                  <option value="cylinder">Cylinder</option>
                 </select>
               </label>
             )}

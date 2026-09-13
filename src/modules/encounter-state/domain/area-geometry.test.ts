@@ -5,12 +5,14 @@ import {
   RANGED_SHORT_FEET_PER_RANK,
   getBurstAreaDistanceFeet,
   getConeAreaDistanceFeet,
+  getCylinderAreaDistanceFeet,
   getLineAreaWidthFeet,
   getLineAreaLengthFeet,
   getRangedShortRangeFeet,
   isLineOfEffectBlocked,
   isValidEncounterPosition,
   isWithinConeArea,
+  isWithinCylinderArea,
   isWithinLineArea,
   isWithinDistance,
 } from "./area-geometry";
@@ -37,6 +39,16 @@ describe("encounter area geometry", () => {
     expect(() => getConeAreaDistanceFeet(Number.MAX_SAFE_INTEGER)).toThrow(
       /Cone|distance/i,
     );
+  });
+
+  it("maps extra Area applications to canonical planar Cylinder radius", () => {
+    expect(getCylinderAreaDistanceFeet(0)).toBe(30);
+    expect(getCylinderAreaDistanceFeet(1)).toBe(60);
+    expect(getCylinderAreaDistanceFeet(2)).toBe(120);
+    expect(() => getCylinderAreaDistanceFeet(-1)).toThrow(/Cylinder|distance/i);
+    expect(() =>
+      getCylinderAreaDistanceFeet(Number.MAX_SAFE_INTEGER),
+    ).toThrow(/Cylinder|distance/i);
   });
 
   it("maps separately purchased Line width ranks to canonical widths", () => {
@@ -130,6 +142,44 @@ describe("encounter area geometry", () => {
         60,
       ),
     ).toBe(false);
+  });
+
+  it("resolves a closed planar Cylinder disk with inclusive boundaries", () => {
+    const origin = { x: 0, y: 0 };
+
+    expect(isWithinCylinderArea(origin, origin, 30)).toBe(true);
+    expect(isWithinCylinderArea(origin, { x: 30, y: 0 }, 30)).toBe(true);
+    expect(isWithinCylinderArea(origin, { x: 21, y: 21 }, 30)).toBe(true);
+    expect(isWithinCylinderArea(origin, { x: 22, y: 22 }, 30)).toBe(false);
+    expect(isWithinCylinderArea(origin, { x: 31, y: 0 }, 30)).toBe(false);
+    expect(isWithinCylinderArea(origin, { x: -30, y: 0 }, 30)).toBe(true);
+  });
+
+  it("keeps planar Cylinder membership exact for safe integer coordinates", () => {
+    expect(
+      isWithinCylinderArea(
+        { x: Number.MAX_SAFE_INTEGER - 30, y: 0 },
+        { x: Number.MAX_SAFE_INTEGER, y: 0 },
+        30,
+      ),
+    ).toBe(true);
+    expect(() =>
+      isWithinCylinderArea({ x: 0, y: 0 }, { x: 1, y: 0 }, -1),
+    ).toThrow(/radius|distance/i);
+    expect(() =>
+      isWithinCylinderArea(
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        Number.NaN,
+      ),
+    ).toThrow(/radius|distance/i);
+    expect(() =>
+      isWithinCylinderArea(
+        { x: 0.5, y: 0 },
+        { x: 1, y: 0 },
+        30,
+      ),
+    ).toThrow(/position|coordinate/i);
   });
 
   it("rejects invalid or zero Line directions and dimensions", () => {

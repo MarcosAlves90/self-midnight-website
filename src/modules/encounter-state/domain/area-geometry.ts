@@ -3,6 +3,7 @@ import type { EncounterLineOfEffectBlocker, EncounterPosition } from "./types";
 export const BURST_AREA_RADIUS_FEET = 30;
 export const BURST_AREA_DISTANCE_BASE_FEET = BURST_AREA_RADIUS_FEET;
 const CONE_AREA_DISTANCE_BASE_FEET = 60;
+const CYLINDER_AREA_DISTANCE_BASE_FEET = BURST_AREA_RADIUS_FEET;
 export const LINE_AREA_WIDTH_FEET = 6;
 const LINE_AREA_LENGTH_BASE_FEET = 30;
 export const RANGED_SHORT_FEET_PER_RANK = 25;
@@ -98,6 +99,19 @@ export function getConeAreaDistanceFeet(distanceRank: number): number {
   return distance;
 }
 
+export function getCylinderAreaDistanceFeet(distanceRank: number): number {
+  if (!Number.isSafeInteger(distanceRank) || distanceRank < 0) {
+    throw new Error(
+      "encounter geometry Cylinder distance rank must be a safe integer",
+    );
+  }
+  const distance = CYLINDER_AREA_DISTANCE_BASE_FEET * 2 ** distanceRank;
+  if (!Number.isSafeInteger(distance)) {
+    throw new Error("encounter geometry Cylinder distance is outside safe range");
+  }
+  return distance;
+}
+
 export function getLineAreaLengthFeet(distanceRank: number): number {
   if (!Number.isSafeInteger(distanceRank) || distanceRank < 0) {
     throw new Error(
@@ -141,6 +155,24 @@ export function isWithinDistance(
   const deltaX = from.x - to.x;
   const deltaY = from.y - to.y;
   return deltaX * deltaX + deltaY * deltaY <= distanceFeet * distanceFeet;
+}
+
+export function isWithinCylinderArea(
+  origin: EncounterPosition,
+  target: EncounterPosition,
+  radiusFeet: number,
+): boolean {
+  if (!isValidEncounterPosition(origin) || !isValidEncounterPosition(target)) {
+    throw new Error("Cylinder area positions must contain safe integer x and y");
+  }
+  if (!Number.isSafeInteger(radiusFeet) || radiusFeet < 0) {
+    throw new Error("Cylinder area radius must be a non-negative safe integer");
+  }
+
+  const deltaX = BigInt(target.x) - BigInt(origin.x);
+  const deltaY = BigInt(target.y) - BigInt(origin.y);
+  const radius = BigInt(radiusFeet);
+  return deltaX * deltaX + deltaY * deltaY <= radius * radius;
 }
 
 export function isWithinLineArea(
