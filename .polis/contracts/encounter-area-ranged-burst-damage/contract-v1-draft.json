@@ -185,10 +185,9 @@
   },
   "behavior": {
     "argv": [
-      "npm",
-      "test",
-      "--",
-      "src/modules/encounter-session-state/application/execute-character-damage-area.test.ts"
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/modules/encounter-session-state/application/execute-character-damage-area.test.ts"
     ],
     "cwd": ".",
     "timeout_seconds": 1200,
