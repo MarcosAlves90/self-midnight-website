@@ -131,23 +131,55 @@
     "acceptance_criteria": [
       {
         "id": "AC-PERCEPTION-ENGINE",
-        "statement": "Power-use tests prove the perception selection mode validates explicit selected ids, applies Dodge, returns unaffected with no counter when Dodge succeeds, performs normal opposition when Dodge fails, consumes the standard action exactly once, and preserves positional geometry half-rank behavior."
+        "statement": "Power-use tests prove the perception selection mode validates explicit selected ids, applies Dodge, returns unaffected with no counter when Dodge succeeds, performs normal opposition when Dodge fails, consumes the standard action exactly once, and preserves positional geometry half-rank behavior.",
+        "requirements": [
+          "REQ-PERCEPTION-DODGE",
+          "REQ-PERCEPTION-ACTION-RESOLUTION",
+          "REQ-PERCEPTION-COMPATIBILITY"
+        ],
+        "proof": "regression"
       },
       {
         "id": "AC-PERCEPTION-APPLICATION",
-        "statement": "Application tests prove perception shape and sense configuration, explicit evidence normalization, subset selection from the eligible server roster, target-position independence, exact sense matching, no fabricated dimensions, rejection before rolls/action for malformed evidence, and unchanged legacy shapes."
+        "statement": "Application tests prove perception shape and sense configuration, explicit evidence normalization, subset selection from the eligible server roster, target-position independence, exact sense matching, no fabricated dimensions, rejection before rolls/action for malformed evidence, and unchanged legacy shapes.",
+        "requirements": [
+          "REQ-PERCEPTION-SENSE-CONFIGURATION",
+          "REQ-PERCEPTION-EVIDENCE",
+          "REQ-PERCEPTION-TARGET-AUTHORITY",
+          "REQ-PERCEPTION-STRICT-FAILURE"
+        ],
+        "proof": "regression"
       },
       {
         "id": "AC-PERCEPTION-API",
-        "statement": "Route tests prove strict perception geometry parsing with evidence, rejection of direction, radius, height, elevation, range, roll, result, schedule, and arbitrary evidence fields, and server-side linked-sheet loading before the canonical application boundary."
+        "statement": "Route tests prove strict perception geometry parsing with evidence, rejection of direction, radius, height, elevation, range, roll, result, schedule, and arbitrary evidence fields, and server-side linked-sheet loading before the canonical application boundary.",
+        "requirements": [
+          "REQ-PERCEPTION-EVIDENCE",
+          "REQ-PERCEPTION-TARGET-AUTHORITY",
+          "REQ-PERCEPTION-STRICT-FAILURE"
+        ],
+        "proof": "regression"
       },
       {
         "id": "AC-PERCEPTION-UI",
-        "statement": "UI and modifier-builder tests prove Perception selection, persisted sense configuration, origin controls, target selection without target-position requirements, canonical Shape Perception messaging, unchanged Area cost, and absence of client-side roll, dimension, or outcome authority."
+        "statement": "UI and modifier-builder tests prove Perception selection, persisted sense configuration, origin controls, target selection without target-position requirements, canonical Shape Perception messaging, unchanged Area cost, and absence of client-side roll, dimension, or outcome authority.",
+        "requirements": [
+          "REQ-PERCEPTION-SHAPE-CONFIGURATION",
+          "REQ-PERCEPTION-SENSE-CONFIGURATION",
+          "REQ-PERCEPTION-SUMMARY",
+          "REQ-PERCEPTION-BOUNDARY"
+        ],
+        "proof": "regression"
       },
       {
         "id": "AC-PERCEPTION-COMPATIBILITY",
-        "statement": "Focused and full test suites prove Burst, Line, Cone, Cylinder, Cloud, manual selection, existing Area Dodge half-rank behavior, strict profile restrictions, type safety, lint, build, formatting, and diff checks remain valid."
+        "statement": "Focused and full test suites prove Burst, Line, Cone, Cylinder, Cloud, manual selection, existing Area Dodge half-rank behavior, strict profile restrictions, type safety, lint, build, formatting, and diff checks remain valid.",
+        "requirements": [
+          "REQ-PERCEPTION-ACTION-RESOLUTION",
+          "REQ-PERCEPTION-COMPATIBILITY",
+          "REQ-PERCEPTION-BOUNDARY"
+        ],
+        "proof": "regression"
       }
     ],
     "invariants": [
