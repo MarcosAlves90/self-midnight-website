@@ -19,7 +19,7 @@
       "src/app/dashboard/dashboard-performance.test.ts"
     ]
   },
-  "development_method": "strict_sdd_tdd_v2",
+  "development_method": "strict_sdd_tdd_v1",
   "specification": {
     "objective": "Suspend non-essential dashboard and glitch timers while the document is hidden, reducing background-tab work without changing visible behavior, local Infinity/admin data loading, navigation or persistence.",
     "requirements": [
