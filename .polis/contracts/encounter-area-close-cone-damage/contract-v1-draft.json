@@ -1,5 +1,5 @@
 {
-  "schema_version": 4,
+  "schema_version": 3,
   "kind": "feature",
   "scope": {
     "allowed_paths": [
@@ -28,7 +28,7 @@
       "src/components/pages/encounter/encounter-damage-action.test.tsx"
     ]
   },
-  "development_method": "strict_sdd_tdd_v2",
+  "development_method": "strict_sdd_tdd_v1",
   "specification": {
     "objective": "Expose a character-backed Close Cone Damage Area flow using the immutable Google Drive Mutants & Masterminds Deluxe Hero's Handbook PDF as the canonical rules source. The PDF defines Cone Area as a 60-foot length, width, and height at distance rank 1, halves final height on a level surface, and defines Close Area as originating from the user while not affecting the user. This contract implements only the existing integer x/y planar encounter model and does not claim the complete Area catalog.",
     "requirements": [
@@ -230,6 +230,10 @@
   },
   "regression": {
     "mode": "red_green",
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_CLOSE_CONE_DAMAGE_IMPLEMENTATION_MISSING"
+    ],
     "command": {
       "argv": [
         "node",
