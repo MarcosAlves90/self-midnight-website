@@ -1,0 +1,193 @@
+import { describe, expect, it, vi } from "vitest";
+import type { CharacterDocument } from "@/lib/types/character";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "@/modules/encounter-state";
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
+import type { Power } from "@/modules/powers";
+import { executePowerSavingThrowWithDamageArea } from "./execute-power-saving-damage-area";
+
+const attributes = [
+  ["FOR", 1],
+  ["VIG", 2],
+  ["AGI", 3],
+  ["DES", 4],
+  ["LUT", 5],
+  ["INT", 0],
+  ["PRO", 1],
+  ["PRE", 0],
+].map(([id, value]) => ({
+  id: String(id),
+  name: String(id),
+  abbreviation: String(id),
+  color: "",
+  value: Number(value),
+  type: "attribute" as const,
+}));
+
+function areaPower(rank = 5): Power {
+  return {
+    id: "burst-damage",
+    name: "Explosão",
+    rank,
+    descriptors: [],
+    modifiers: [
+      {
+        id: "area-1",
+        modifierId: "area",
+        modifier: {
+          id: "area",
+          name: "Área",
+          type: "extra",
+          costPerRank: 1,
+          description: "",
+        },
+      },
+    ],
+    effects: [
+      {
+        id: "dano",
+        name: "Dano",
+        baseCost: 1,
+        description: "",
+        category: "ataque",
+        action: "padrao",
+        range: "perto",
+        duration: "instantaneo",
+      },
+    ],
+  };
+}
+
+function character(id: string): CharacterDocument {
+  return {
+    id: `char-${id}`,
+    userId: id,
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+    version: 1,
+    identity: { name: id, heroName: id } as CharacterDocument["identity"],
+    attributes: structuredClone(attributes),
+    skills: [],
+    powers: [],
+    advantages: [],
+    status: { powerLevel: 10, extraPoints: 0 },
+    defenses: {
+      aparar: 0,
+      esquiva: 0,
+      fortitude: 0,
+      resistencia: 0,
+      vontade: 0,
+    },
+    customDescriptors: [],
+  };
+}
+
+function startedEncounter() {
+  let state = createEncounterState("encounter");
+  state = applyEncounterEvent(state, {
+    type: "add-participant",
+    participant: {
+      id: "actor",
+      label: "Atacante",
+      initiative: 20,
+      characterId: "char-actor",
+      position: { x: 0, y: 0 },
+    },
+  }).state;
+  state = applyEncounterEvent(state, {
+    type: "add-participant",
+    participant: {
+      id: "target",
+      label: "Alvo",
+      initiative: 10,
+      characterId: "char-target",
+      position: { x: 3, y: 4 },
+    },
+  }).state;
+  return applyEncounterEvent(state, { type: "start-encounter" }).state;
+}
+
+function session() {
+  let state = createSessionState();
+  for (const id of ["actor", "target"]) {
+    state = applySessionEvent(state, {
+      type: "register-participant",
+      participantId: id,
+      kind: "character",
+    }).state;
+  }
+  return state;
+}
+
+function request(power = areaPower()) {
+  return {
+    power,
+    actorId: "actor",
+    rule: { effectId: "dano", actionType: "standard" as const },
+    modifiers: [],
+    targets: [
+      {
+        targetId: "target",
+        selected: true,
+        targetCharacter: character("target"),
+      },
+    ],
+  };
+}
+
+describe("Power Damage Area", () => {
+  it("resolves Dodge before Toughness without executing an attack", () => {
+    const roll = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(1);
+    const result = executePowerSavingThrowWithDamageArea(
+      startedEncounter(),
+      session(),
+      request(),
+      roll,
+    );
+    const target = result.targets[0];
+
+    expect(roll).toHaveBeenCalledTimes(2);
+    expect(result).not.toHaveProperty("attack");
+    expect(target).toMatchObject({
+      kind: "resolved",
+      dodge: {
+        outcome: "dodged",
+        total: 15,
+        dc: 15,
+        effectiveDamageRank: 2,
+      },
+      resistance: {
+        outcome: "failed",
+        check: { total: 3 },
+        request: { difficulty: { value: 17 } },
+      },
+    });
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+  });
+
+  it("keeps full rank after a failed Dodge and applies the minimum halved rank", () => {
+    const failedDodge = executePowerSavingThrowWithDamageArea(
+      startedEncounter(),
+      session(),
+      request(),
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+    expect(failedDodge.targets[0]).toMatchObject({
+      dodge: { outcome: "failed", effectiveDamageRank: 5 },
+      resistance: { request: { difficulty: { value: 20 } } },
+    });
+
+    const rankOne = executePowerSavingThrowWithDamageArea(
+      startedEncounter(),
+      session(),
+      request(areaPower(1)),
+      vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1),
+    );
+    expect(rankOne.targets[0]).toMatchObject({
+      dodge: { outcome: "dodged", effectiveDamageRank: 1 },
+      resistance: { request: { difficulty: { value: 16 } } },
+    });
+  });
+});

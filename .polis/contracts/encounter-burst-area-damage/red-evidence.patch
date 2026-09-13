@@ -1,0 +1,457 @@
+diff --git a/src/app/api/encounters/[encounterId]/damage/route.test.ts b/src/app/api/encounters/[encounterId]/damage/route.test.ts
+index 6539979b56147fe37afb38525cbd8da826919ea3..f0f0cae4d60c4e55e6a21f9cf1e4cb94fb7924b3 100644
+--- a/src/app/api/encounters/[encounterId]/damage/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/damage/route.test.ts
+@@ -64,3 +64,23 @@ describe("character Secondary Damage route", () => {
+     expect(source).not.toMatch(/toughness\s*:/i);
+   });
+ });
++
++describe("character Burst Area Damage route", () => {
++  it("allowlists a closed area-burst payload without client-selected targets or geometry", () => {
++    expect(source).toContain('input.mode === "area-burst"');
++    expect(source).toContain(
++      'new Set(["powerId", "effectId", "mode"])',
++    );
++    expect(source).toContain("executeCharacterDamageArea(");
++    expect(source).toContain("initiativeOrder");
++    expect(source).not.toContain("input.targetIds");
++    expect(source).not.toContain("input.origin");
++  });
++
++  it("loads the server-derived roster in the transaction and persists the result", () => {
++    expect(source).toContain("targetCharacterReferences");
++    expect(source).toContain("transaction.update(encounterReference");
++    expect(source).toContain("stableAreaRoller");
++    expect(source).toContain("targetCharacters");
++  });
++});
+diff --git a/src/components/pages/encounter/encounter-damage-action.test.tsx b/src/components/pages/encounter/encounter-damage-action.test.tsx
+index fecf92771996a20ec731a8e1ccc01d1996aeff33..4b7b783946f9cc490e28d60311a78a949f3015ae 100644
+--- a/src/components/pages/encounter/encounter-damage-action.test.tsx
++++ b/src/components/pages/encounter/encounter-damage-action.test.tsx
+@@ -39,4 +39,13 @@ describe("EncounterDamageAction", () => {
+     expect(source).toContain("se acumulam");
+     expect(source).toContain("encounter-damage-secondary");
+   });
++
++  it("exposes server-derived Close Burst Area Damage without client target selection", () => {
++    expect(source).toContain("Dano em Área");
++    expect(source).toContain('mode: "area-burst"');
++    expect(source).toContain("30 pés");
++    expect(source).toContain("Dodge");
++    expect(source).toContain("Toughness");
++    expect(source).not.toContain("selectedAreaTargetIds");
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-area.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..467e7eec8140dd2f16f65464bd51f2c169469d6b
+--- /dev/null
++++ b/src/modules/encounter-session-state/application/execute-character-damage-area.test.ts
+@@ -0,0 +1,206 @@
++import { describe, expect, it, vi } from "vitest";
++import type { CharacterDocument } from "@/lib/types/character";
++import {
++  applyEncounterEvent,
++  createEncounterState,
++} from "@/modules/encounter-state";
++import { applySessionEvent, createSessionState } from "@/modules/session-state";
++import type { Power } from "@/modules/powers";
++import {
++  executeCharacterDamageArea,
++  listCharacterDamageAreaOptions,
++} from "./execute-character-damage-area";
++
++const attributes = [
++  ["FOR", 1],
++  ["VIG", 2],
++  ["AGI", 3],
++  ["DES", 4],
++  ["LUT", 5],
++  ["INT", 0],
++  ["PRO", 1],
++  ["PRE", 0],
++].map(([id, value]) => ({
++  id: String(id),
++  name: String(id),
++  abbreviation: String(id),
++  color: "",
++  value: Number(value),
++  type: "attribute" as const,
++}));
++
++function damageAreaPower(overrides: Partial<Power> = {}): Power {
++  return {
++    id: "burst-damage",
++    name: "Explosão",
++    rank: 5,
++    descriptors: [],
++    modifiers: [
++      {
++        id: "area-1",
++        modifierId: "area",
++        modifier: {
++          id: "area",
++          name: "Área",
++          type: "extra",
++          costPerRank: 1,
++          description: "",
++        },
++      },
++    ],
++    effects: [
++      {
++        id: "dano",
++        name: "Dano",
++        baseCost: 1,
++        description: "",
++        category: "ataque",
++        action: "padrao",
++        range: "perto",
++        duration: "instantaneo",
++      },
++    ],
++    ...overrides,
++  };
++}
++
++function character(id: string, powers: readonly Power[] = []): CharacterDocument {
++  return {
++    id: `char-${id}`,
++    userId: id,
++    createdAt: new Date(0),
++    updatedAt: new Date(0),
++    version: 1,
++    identity: { name: id, heroName: id } as CharacterDocument["identity"],
++    attributes: structuredClone(attributes),
++    skills: [],
++    powers: [...powers],
++    advantages: [],
++    status: { powerLevel: 10, extraPoints: 0 },
++    defenses: {
++      aparar: 0,
++      esquiva: 0,
++      fortitude: 0,
++      resistencia: 0,
++      vontade: 0,
++    },
++    customDescriptors: [],
++  };
++}
++
++function encounterWithPositions(
++  positions: Record<string, { x: number; y: number } | undefined> = {
++    actor: { x: 0, y: 0 },
++    near: { x: 3, y: 4 },
++    boundary: { x: 30, y: 0 },
++    far: { x: 31, y: 0 },
++  },
++) {
++  let state = createEncounterState("encounter");
++  for (const [id, initiative] of [
++    ["actor", 30],
++    ["near", 20],
++    ["boundary", 10],
++    ["far", 5],
++  ] as const) {
++    state = applyEncounterEvent(state, {
++      type: "add-participant",
++      participant: {
++        id,
++        label: id,
++        initiative,
++        characterId: `char-${id}`,
++        ...(positions[id] === undefined ? {} : { position: positions[id] }),
++      },
++    }).state;
++  }
++  return applyEncounterEvent(state, { type: "start-encounter" }).state;
++}
++
++function session() {
++  let state = createSessionState();
++  for (const id of ["actor", "near", "boundary", "far"]) {
++    state = applySessionEvent(state, {
++      type: "register-participant",
++      participantId: id,
++      kind: "character",
++    }).state;
++  }
++  return state;
++}
++
++describe("character Damage Area encounter integration", () => {
++  it("derives the inclusive 30-foot Burst roster, excludes the actor and resolves each selected target", () => {
++    const power = damageAreaPower();
++    const result = executeCharacterDamageArea(
++      encounterWithPositions(),
++      session(),
++      {
++        actorId: "actor",
++        powerId: power.id,
++        effectId: "dano",
++        actorCharacter: character("actor", [power]),
++        targetCharacters: {
++          near: character("near"),
++          boundary: character("boundary"),
++          far: character("far"),
++        },
++      },
++      vi.fn().mockReturnValue(1),
++    );
++
++    expect(listCharacterDamageAreaOptions(character("actor", [power]))).toEqual([
++      {
++        powerId: "burst-damage",
++        effectId: "dano",
++        label: "Explosão",
++        rank: 5,
++        range: "close",
++        areaShape: "burst",
++        radiusFeet: 30,
++      },
++    ]);
++    expect(result.summary).toMatchObject({
++      mode: "area-burst",
++      actorId: "actor",
++      origin: { x: 0, y: 0 },
++      radiusFeet: 30,
++    });
++    expect(result.summary.targets.map((target) => [target.targetId, target.selected])).toEqual([
++      ["near", true],
++      ["boundary", true],
++      ["far", false],
++    ]);
++    expect(result.summary.targets.filter((target) => target.selected)).toHaveLength(2);
++    expect(result.summary.targets.some((target) => target.targetId === "actor")).toBe(false);
++    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
++  });
++
++  it("rejects a missing server position before consuming the action or rolling", () => {
++    const roll = vi.fn().mockReturnValue(1);
++    expect(() =>
++      executeCharacterDamageArea(
++        encounterWithPositions({
++          actor: undefined,
++          near: { x: 3, y: 4 },
++          boundary: { x: 30, y: 0 },
++          far: { x: 31, y: 0 },
++        }),
++        session(),
++        {
++          actorId: "actor",
++          powerId: "burst-damage",
++          effectId: "dano",
++          actorCharacter: character("actor", [damageAreaPower()]),
++          targetCharacters: {
++            near: character("near"),
++            boundary: character("boundary"),
++            far: character("far"),
++          },
++        },
++        roll,
++      ),
++    ).toThrow(/origin|position/i);
++    expect(roll).not.toHaveBeenCalled();
++  });
++});
+diff --git a/src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts b/src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5bace6f1bf270e86c25161ec61c134cde331b4e8
+--- /dev/null
++++ b/src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts
+@@ -0,0 +1,193 @@
++import { describe, expect, it, vi } from "vitest";
++import type { CharacterDocument } from "@/lib/types/character";
++import {
++  applyEncounterEvent,
++  createEncounterState,
++} from "@/modules/encounter-state";
++import { applySessionEvent, createSessionState } from "@/modules/session-state";
++import type { Power } from "@/modules/powers";
++import { executePowerSavingThrowWithDamageArea } from "./execute-power-saving-damage-area";
++
++const attributes = [
++  ["FOR", 1],
++  ["VIG", 2],
++  ["AGI", 3],
++  ["DES", 4],
++  ["LUT", 5],
++  ["INT", 0],
++  ["PRO", 1],
++  ["PRE", 0],
++].map(([id, value]) => ({
++  id: String(id),
++  name: String(id),
++  abbreviation: String(id),
++  color: "",
++  value: Number(value),
++  type: "attribute" as const,
++}));
++
++function areaPower(rank = 5): Power {
++  return {
++    id: "burst-damage",
++    name: "Explosão",
++    rank,
++    descriptors: [],
++    modifiers: [
++      {
++        id: "area-1",
++        modifierId: "area",
++        modifier: {
++          id: "area",
++          name: "Área",
++          type: "extra",
++          costPerRank: 1,
++          description: "",
++        },
++      },
++    ],
++    effects: [
++      {
++        id: "dano",
++        name: "Dano",
++        baseCost: 1,
++        description: "",
++        category: "ataque",
++        action: "padrao",
++        range: "perto",
++        duration: "instantaneo",
++      },
++    ],
++  };
++}
++
++function character(id: string): CharacterDocument {
++  return {
++    id: `char-${id}`,
++    userId: id,
++    createdAt: new Date(0),
++    updatedAt: new Date(0),
++    version: 1,
++    identity: { name: id, heroName: id } as CharacterDocument["identity"],
++    attributes: structuredClone(attributes),
++    skills: [],
++    powers: [],
++    advantages: [],
++    status: { powerLevel: 10, extraPoints: 0 },
++    defenses: {
++      aparar: 0,
++      esquiva: 0,
++      fortitude: 0,
++      resistencia: 0,
++      vontade: 0,
++    },
++    customDescriptors: [],
++  };
++}
++
++function startedEncounter() {
++  let state = createEncounterState("encounter");
++  state = applyEncounterEvent(state, {
++    type: "add-participant",
++    participant: {
++      id: "actor",
++      label: "Atacante",
++      initiative: 20,
++      characterId: "char-actor",
++      position: { x: 0, y: 0 },
++    },
++  }).state;
++  state = applyEncounterEvent(state, {
++    type: "add-participant",
++    participant: {
++      id: "target",
++      label: "Alvo",
++      initiative: 10,
++      characterId: "char-target",
++      position: { x: 3, y: 4 },
++    },
++  }).state;
++  return applyEncounterEvent(state, { type: "start-encounter" }).state;
++}
++
++function session() {
++  let state = createSessionState();
++  for (const id of ["actor", "target"]) {
++    state = applySessionEvent(state, {
++      type: "register-participant",
++      participantId: id,
++      kind: "character",
++    }).state;
++  }
++  return state;
++}
++
++function request(power = areaPower()) {
++  return {
++    power,
++    actorId: "actor",
++    rule: { effectId: "dano", actionType: "standard" as const },
++    modifiers: [],
++    targets: [
++      {
++        targetId: "target",
++        selected: true,
++        targetCharacter: character("target"),
++      },
++    ],
++  };
++}
++
++describe("Power Damage Area", () => {
++  it("resolves Dodge before Toughness without executing an attack", () => {
++    const roll = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(1);
++    const result = executePowerSavingThrowWithDamageArea(
++      startedEncounter(),
++      session(),
++      request(),
++      roll,
++    );
++    const target = result.targets[0];
++
++    expect(roll).toHaveBeenCalledTimes(2);
++    expect(result).not.toHaveProperty("attack");
++    expect(target).toMatchObject({
++      kind: "resolved",
++      dodge: {
++        outcome: "dodged",
++        total: 15,
++        dc: 15,
++        effectiveDamageRank: 2,
++      },
++      resistance: {
++        outcome: "failed",
++        check: { total: 3 },
++        request: { difficulty: { value: 17 } },
++      },
++    });
++    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
++  });
++
++  it("keeps full rank after a failed Dodge and applies the minimum halved rank", () => {
++    const failedDodge = executePowerSavingThrowWithDamageArea(
++      startedEncounter(),
++      session(),
++      request(),
++      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
++    );
++    expect(failedDodge.targets[0]).toMatchObject({
++      dodge: { outcome: "failed", effectiveDamageRank: 5 },
++      resistance: { request: { difficulty: { value: 20 } } },
++    });
++
++    const rankOne = executePowerSavingThrowWithDamageArea(
++      startedEncounter(),
++      session(),
++      request(areaPower(1)),
++      vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1),
++    );
++    expect(rankOne.targets[0]).toMatchObject({
++      dodge: { outcome: "dodged", effectiveDamageRank: 1 },
++      resistance: { request: { difficulty: { value: 16 } } },
++    });
++  });
++});

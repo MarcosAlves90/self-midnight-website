@@ -39,4 +39,13 @@ describe("EncounterDamageAction", () => {
     expect(source).toContain("se acumulam");
     expect(source).toContain("encounter-damage-secondary");
   });
+
+  it("exposes server-derived Close Burst Area Damage without client target selection", () => {
+    expect(source).toContain("Dano em Área");
+    expect(source).toContain('mode: "area-burst"');
+    expect(source).toContain("30 pés");
+    expect(source).toContain("Dodge");
+    expect(source).toContain("Toughness");
+    expect(source).not.toContain("selectedAreaTargetIds");
+  });
 });
