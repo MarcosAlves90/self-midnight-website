@@ -48,7 +48,7 @@
       "src/modules/powers/ui/effect-modifier-manager.test.tsx"
     ]
   },
-  "development_method": "strict_sdd_tdd_v2",
+  "development_method": "strict_sdd_tdd_v1",
   "specification": {
     "objective": "Implement the canonical Cloud Area shape for character-backed Area Nullify in the encounter's existing two-dimensional spatial model. The immutable Google Drive PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, pages 190-191, defines Cloud as a 15-foot-radius sphere at distance rank -1 that lingers in the area for one round after its duration expires and affects targets in the area normally during that additional round. The current site stores only integer x and y positions, so this slice must expose a deliberate planar disk projection and must not claim the PDF's level-surface hemisphere or full three-dimensional volume.",
     "requirements": [
