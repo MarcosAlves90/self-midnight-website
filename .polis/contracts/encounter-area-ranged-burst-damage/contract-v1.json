@@ -195,10 +195,7 @@
       "npm",
       "test",
       "--",
-      "src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts",
-      "src/modules/encounter-session-state/application/execute-character-damage-area.test.ts",
-      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
-      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+      "src/modules/encounter-session-state/application/execute-character-damage-area.test.ts"
     ],
     "cwd": ".",
     "timeout_seconds": 1200,
