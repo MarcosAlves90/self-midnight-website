@@ -2,7 +2,7 @@ import type { EncounterLineOfEffectBlocker, EncounterPosition } from "./types";
 
 export const BURST_AREA_RADIUS_FEET = 30;
 export const BURST_AREA_DISTANCE_BASE_FEET = BURST_AREA_RADIUS_FEET;
-export const CONE_AREA_DISTANCE_BASE_FEET = 60;
+const CONE_AREA_DISTANCE_BASE_FEET = 60;
 export const LINE_AREA_WIDTH_FEET = 6;
 const LINE_AREA_LENGTH_BASE_FEET = 30;
 export const RANGED_SHORT_FEET_PER_RANK = 25;

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   BURST_AREA_RADIUS_FEET,
-  CONE_AREA_DISTANCE_BASE_FEET,
   LINE_AREA_WIDTH_FEET,
   RANGED_SHORT_FEET_PER_RANK,
   getBurstAreaDistanceFeet,
@@ -31,7 +30,6 @@ describe("encounter area geometry", () => {
   });
 
   it("maps extra Area applications to canonical planar Cone dimensions", () => {
-    expect(CONE_AREA_DISTANCE_BASE_FEET).toBe(60);
     expect(getConeAreaDistanceFeet(0)).toBe(60);
     expect(getConeAreaDistanceFeet(1)).toBe(120);
     expect(getConeAreaDistanceFeet(2)).toBe(240);
