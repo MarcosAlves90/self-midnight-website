@@ -2,6 +2,7 @@ import type { EncounterLineOfEffectBlocker, EncounterPosition } from "./types";
 
 export const BURST_AREA_RADIUS_FEET = 30;
 export const BURST_AREA_DISTANCE_BASE_FEET = BURST_AREA_RADIUS_FEET;
+export const CLOUD_AREA_RADIUS_FEET = 15;
 const CONE_AREA_DISTANCE_BASE_FEET = 60;
 const CYLINDER_AREA_DISTANCE_BASE_FEET = BURST_AREA_RADIUS_FEET;
 export const LINE_AREA_WIDTH_FEET = 6;
@@ -107,7 +108,27 @@ export function getCylinderAreaDistanceFeet(distanceRank: number): number {
   }
   const distance = CYLINDER_AREA_DISTANCE_BASE_FEET * 2 ** distanceRank;
   if (!Number.isSafeInteger(distance)) {
-    throw new Error("encounter geometry Cylinder distance is outside safe range");
+    throw new Error(
+      "encounter geometry Cylinder distance is outside safe range",
+    );
+  }
+  return distance;
+}
+
+export function getCloudAreaDistanceRank(areaApplications: number): number {
+  if (!Number.isSafeInteger(areaApplications) || areaApplications < 1) {
+    throw new Error(
+      "encounter geometry Cloud Area applications must be a positive safe integer",
+    );
+  }
+  return areaApplications - 2;
+}
+
+export function getCloudAreaDistanceFeet(areaApplications: number): number {
+  getCloudAreaDistanceRank(areaApplications);
+  const distance = CLOUD_AREA_RADIUS_FEET * 2 ** (areaApplications - 1);
+  if (!Number.isSafeInteger(distance)) {
+    throw new Error("encounter geometry Cloud distance is outside safe range");
   }
   return distance;
 }
@@ -163,10 +184,30 @@ export function isWithinCylinderArea(
   radiusFeet: number,
 ): boolean {
   if (!isValidEncounterPosition(origin) || !isValidEncounterPosition(target)) {
-    throw new Error("Cylinder area positions must contain safe integer x and y");
+    throw new Error(
+      "Cylinder area positions must contain safe integer x and y",
+    );
   }
   if (!Number.isSafeInteger(radiusFeet) || radiusFeet < 0) {
     throw new Error("Cylinder area radius must be a non-negative safe integer");
+  }
+
+  const deltaX = BigInt(target.x) - BigInt(origin.x);
+  const deltaY = BigInt(target.y) - BigInt(origin.y);
+  const radius = BigInt(radiusFeet);
+  return deltaX * deltaX + deltaY * deltaY <= radius * radius;
+}
+
+export function isWithinCloudArea(
+  origin: EncounterPosition,
+  target: EncounterPosition,
+  radiusFeet: number,
+): boolean {
+  if (!isValidEncounterPosition(origin) || !isValidEncounterPosition(target)) {
+    throw new Error("Cloud area positions must contain safe integer x and y");
+  }
+  if (!Number.isSafeInteger(radiusFeet) || radiusFeet < 0) {
+    throw new Error("Cloud area radius must be a non-negative safe integer");
   }
 
   const deltaX = BigInt(target.x) - BigInt(origin.x);

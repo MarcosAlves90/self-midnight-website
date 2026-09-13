@@ -1,6 +1,14 @@
 "use client";
 
-import { FC, memo, useState, useMemo, useCallback, useDeferredValue, useEffect } from "react";
+import {
+  FC,
+  memo,
+  useState,
+  useMemo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+} from "react";
 import {
   ActionType,
   Effect,
@@ -93,13 +101,15 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
       setIsAdding(false);
     }, []);
 
-    const effectModifiers = useMemo(() =>
-      selectedModifierInstances.filter((inst) => {
-        const targets = inst.appliesTo || inst.modifier.appliesTo;
-        if (!targets || targets.length === 0) return false; // Modificadores gerais ficam no Step 3
-        return targets.includes(effectId);
-      }),
-    [selectedModifierInstances, effectId]);
+    const effectModifiers = useMemo(
+      () =>
+        selectedModifierInstances.filter((inst) => {
+          const targets = inst.appliesTo || inst.modifier.appliesTo;
+          if (!targets || targets.length === 0) return false; // Modificadores gerais ficam no Step 3
+          return targets.includes(effectId);
+        }),
+      [selectedModifierInstances, effectId],
+    );
 
     const searchQuery = useMemo(
       () => deferredSearch.trim().toLowerCase(),
@@ -145,10 +155,13 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
       setSearch(value);
     }, []);
 
-    const handlePickModifier = useCallback((modifier: Modifier) => {
-      onAddModifier(modifier, effectId);
-      setSearch("");
-    }, [onAddModifier, effectId]);
+    const handlePickModifier = useCallback(
+      (modifier: Modifier) => {
+        onAddModifier(modifier, effectId);
+        setSearch("");
+      },
+      [onAddModifier, effectId],
+    );
 
     return (
       <div className="space-y-2.5">
@@ -266,9 +279,7 @@ const ModifierPickButton = memo(
   ({ modifier, onPick, tone, variant }: ModifierPickButtonProps) => (
     <Tip
       content={
-        <div className="max-w-xs text-[10px]">
-          {modifier.description}
-        </div>
+        <div className="max-w-xs text-[10px]">{modifier.description}</div>
       }
       side="right"
     >
@@ -332,7 +343,8 @@ const ModifierPickerPanel = memo(
           Catálogo de Modificadores
         </h5>
         <p className="text-[10px] text-emerald-200/60 leading-relaxed max-w-2xl pl-3 border-l border-emerald-500/20">
-          Selecione extras para melhorar o efeito ou falhas para reduzir seu custo.
+          Selecione extras para melhorar o efeito ou falhas para reduzir seu
+          custo.
         </p>
       </div>
 
@@ -452,7 +464,8 @@ const SelectedModifierRow = memo(
     const areaShape =
       inst.options?.areaShape === "line" ||
       inst.options?.areaShape === "cone" ||
-      inst.options?.areaShape === "cylinder"
+      inst.options?.areaShape === "cylinder" ||
+      inst.options?.areaShape === "cloud"
         ? inst.options.areaShape
         : "burst";
     const lineWidthRankBudget = Number.isSafeInteger(modifierRank)
@@ -516,9 +529,7 @@ const SelectedModifierRow = memo(
               {inst.modifier.name}
             </span>
             <span className="text-[8px] text-zinc-500 font-medium truncate uppercase">
-              {inst.modifier.isFlat
-                ? "PF (Ponto Fixo)"
-                : "PP (Por Graduação)"}
+              {inst.modifier.isFlat ? "PF (Ponto Fixo)" : "PP (Por Graduação)"}
             </span>
             {inst.modifierId === "area" && (
               <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
@@ -533,7 +544,8 @@ const SelectedModifierRow = memo(
                       areaShape:
                         event.target.value === "line" ||
                         event.target.value === "cone" ||
-                        event.target.value === "cylinder"
+                        event.target.value === "cylinder" ||
+                        event.target.value === "cloud"
                           ? event.target.value
                           : "burst",
                     });
@@ -543,6 +555,7 @@ const SelectedModifierRow = memo(
                   <option value="line">Line</option>
                   <option value="cone">Cone</option>
                   <option value="cylinder">Cylinder</option>
+                  <option value="cloud">Cloud</option>
                 </select>
               </label>
             )}

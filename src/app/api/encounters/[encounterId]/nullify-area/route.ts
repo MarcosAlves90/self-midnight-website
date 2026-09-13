@@ -142,7 +142,12 @@ function parseGeometry(
       "A origem de Nulificar em Área deve conter x e y inteiros seguros",
     );
   }
-  if (geometry.shape === "burst" || geometry.shape === "cylinder") {
+  if (
+    geometry.shape === "burst" ||
+    geometry.shape === "cylinder" ||
+    geometry.shape === "cloud"
+  ) {
+    // Cloud is planar in this slice; the domain persists its uma rodada linger.
     return {
       shape: geometry.shape,
       origin: { x: geometry.origin.x, y: geometry.origin.y },
@@ -151,10 +156,11 @@ function parseGeometry(
   if (
     geometry.shape !== "line" &&
     geometry.shape !== "cone" &&
-    geometry.shape !== "cylinder"
+    geometry.shape !== "cylinder" &&
+    geometry.shape !== "cloud"
   ) {
     throw new Error(
-      "A geometria de Nulificar em Área deve ser Burst, Line, Cone ou Cylinder",
+      "A geometria de Nulificar em Área deve ser Burst, Line, Cone, Cylinder ou Cloud",
     );
   }
   if (!isValidEncounterDirection(geometry.direction)) {

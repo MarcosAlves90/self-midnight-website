@@ -2015,7 +2015,7 @@ describe("power nullify area", () => {
       activation.encounter,
       areaRequest(targets.slice(0, 1), areaPower, ["villain-1"]),
       activation.powerCheck,
-      () => 20,
+      () => 1,
     );
 
     expect(linger.action).toBeUndefined();

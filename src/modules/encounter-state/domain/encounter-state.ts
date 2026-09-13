@@ -23,6 +23,12 @@ import type {
 } from "./types";
 import { validateLineOfEffectBlocker } from "./area-geometry";
 import {
+  consumeCloudAreaSchedules,
+  createCloudAreaScheduleState,
+  validateCloudAreaResolutionRecord,
+  validateCloudAreaScheduleState,
+} from "../../power-uses/domain/cloud-area-schedule";
+import {
   consumeSecondaryEffectSchedules,
   enqueueSecondaryEffectSchedules,
   validateSecondaryEffectScheduleState,
@@ -1044,6 +1050,61 @@ function cloneConcentrationAfflictions(
   return clonePowerConcentrationAfflictions(concentrations);
 }
 
+function cloneCloudAreaScheduleState(
+  schedule: EncounterState["cloudAreaSchedule"],
+): NonNullable<EncounterState["cloudAreaSchedule"]> | undefined {
+  if (schedule === undefined) {
+    return undefined;
+  }
+  validateCloudAreaScheduleState(schedule);
+  return {
+    version: schedule.version,
+    pending: [...schedule.pending],
+  };
+}
+
+function validateCloudAreaScheduleParticipants(
+  state: EncounterState,
+  schedule: NonNullable<EncounterState["cloudAreaSchedule"]>,
+): void {
+  for (const item of schedule.pending) {
+    if (!hasOwnParticipant(state.participants, item.actorId)) {
+      throw new Error("Cloud schedule actor was not found");
+    }
+    if (!hasOwnParticipant(state.participants, item.target.targetId)) {
+      throw new Error("Cloud schedule target was not found");
+    }
+  }
+}
+
+function cloneCloudAreaResolutions(
+  resolutions: EncounterState["cloudAreaResolutions"],
+): EncounterState["cloudAreaResolutions"] {
+  if (resolutions === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(resolutions)) {
+    throw new Error("Cloud resolution ledger must be a list");
+  }
+  const ids = new Set<string>();
+  return resolutions.map((resolution) => {
+    validateCloudAreaResolutionRecord(resolution);
+    if (ids.has(resolution.id)) {
+      throw new Error("Cloud resolution ids must be unique");
+    }
+    ids.add(resolution.id);
+    return {
+      ...resolution,
+      ...(resolution.counter === null
+        ? { counter: null }
+        : { counter: { ...resolution.counter } }),
+      ...(resolution.dodge === undefined
+        ? {}
+        : { dodge: { ...resolution.dodge } }),
+    };
+  });
+}
+
 function validateConcentrationAfflictionParticipants(
   state: EncounterState,
   concentrations: NonNullable<EncounterState["concentrationAfflictions"]>,
@@ -1173,6 +1234,20 @@ function cloneState(state: EncounterState): EncounterState {
             cloneProgressiveSimultaneousWeakenScheduleState(
               state.progressiveSimultaneousWeakenSchedule,
             ),
+        }),
+    ...(state.cloudAreaSchedule === undefined
+      ? {}
+      : {
+          cloudAreaSchedule: cloneCloudAreaScheduleState(
+            state.cloudAreaSchedule,
+          ),
+        }),
+    ...(state.cloudAreaResolutions === undefined
+      ? {}
+      : {
+          cloudAreaResolutions: cloneCloudAreaResolutions(
+            state.cloudAreaResolutions,
+          ),
         }),
   };
 }
@@ -2834,6 +2909,110 @@ export function applyEncounterEvent(
           ...state,
           progressiveSimultaneousWeakenSchedule:
             cloneProgressiveSimultaneousWeakenScheduleState(consumption.state),
+        },
+        changed: true,
+      };
+    }
+
+    case "replace-cloud-area-schedule": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before replacing a Cloud area schedule",
+        );
+      }
+      validateCloudAreaScheduleState(event.schedule);
+      validateCloudAreaScheduleParticipants(state, event.schedule);
+      const current = state.cloudAreaSchedule;
+      if (current?.pending === event.schedule.pending) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          cloudAreaSchedule: cloneCloudAreaScheduleState(event.schedule),
+        },
+        changed: true,
+      };
+    }
+
+    case "enqueue-cloud-area-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before enqueueing a Cloud area schedule",
+        );
+      }
+      if (!Array.isArray(event.schedules)) {
+        throw new Error("Cloud area schedules must be a list");
+      }
+      const incoming = createCloudAreaScheduleState(event.schedules);
+      validateCloudAreaScheduleParticipants(state, incoming);
+      if (event.schedules.length === 0) {
+        return { state, changed: false };
+      }
+
+      const current = state.cloudAreaSchedule ?? createCloudAreaScheduleState();
+      const next = createCloudAreaScheduleState([
+        ...current.pending,
+        ...event.schedules,
+      ]);
+      return {
+        state: {
+          ...state,
+          cloudAreaSchedule: cloneCloudAreaScheduleState(next),
+        },
+        changed: true,
+      };
+    }
+
+    case "consume-cloud-area-schedules": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before consuming a Cloud area schedule",
+        );
+      }
+      const current = state.cloudAreaSchedule ?? createCloudAreaScheduleState();
+      const consumption = consumeCloudAreaSchedules(current, event.dueTurnKey);
+      if (consumption.due.length === 0) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          cloudAreaSchedule: cloneCloudAreaScheduleState(consumption.state),
+        },
+        changed: true,
+      };
+    }
+
+    case "record-cloud-area-resolutions": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before recording Cloud area resolutions",
+        );
+      }
+      if (!Array.isArray(event.resolutions)) {
+        throw new Error("Cloud area resolutions must be a list");
+      }
+      const current = state.cloudAreaResolutions ?? [];
+      const knownIds = new Set(current.map((resolution) => resolution.id));
+      const incomingIds = new Set<string>();
+      for (const resolution of event.resolutions) {
+        validateCloudAreaResolutionRecord(resolution);
+        if (knownIds.has(resolution.id) || incomingIds.has(resolution.id)) {
+          throw new Error("Cloud resolution ids must be unique");
+        }
+        incomingIds.add(resolution.id);
+      }
+      if (event.resolutions.length === 0) {
+        return { state, changed: false };
+      }
+      return {
+        state: {
+          ...state,
+          cloudAreaResolutions: cloneCloudAreaResolutions([
+            ...current,
+            ...event.resolutions,
+          ]),
         },
         changed: true,
       };

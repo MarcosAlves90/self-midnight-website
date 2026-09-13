@@ -70,9 +70,9 @@ describe("Cloud Area schedule", () => {
     expect(first.due.map((schedule) => schedule.target.targetId)).toEqual([
       "target-a",
     ]);
-    expect(first.state.pending.map((schedule) => schedule.target.targetId)).toEqual([
-      "target-b",
-    ]);
+    expect(
+      first.state.pending.map((schedule) => schedule.target.targetId),
+    ).toEqual(["target-b"]);
     expect(consumeCloudAreaSchedules(first.state, "5:target-a").due).toEqual(
       [],
     );
@@ -88,5 +88,25 @@ describe("Cloud Area schedule", () => {
     expect(() =>
       validateCloudAreaScheduleState({ version: 1, pending: [{ id: "" }] }),
     ).toThrow(/schedule|id/i);
+  });
+
+  it("rejects a schedule whose due turn key is not the next target turn", () => {
+    const [schedule] = createCloudAreaSchedules({
+      activationRound: 4,
+      actorId: "actor",
+      power,
+      effectId: "nulificar",
+      targets: [targets[0]],
+      origin: { x: 0, y: 0 },
+      radiusFeet: 15,
+      powerCheck,
+    });
+
+    expect(() =>
+      validateCloudAreaScheduleState({
+        version: CLOUD_AREA_SCHEDULE_VERSION,
+        pending: [{ ...schedule, dueTurnKey: "7:target-a" }],
+      }),
+    ).toThrow(/canonical/i);
   });
 });

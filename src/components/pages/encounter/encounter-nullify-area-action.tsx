@@ -70,7 +70,7 @@ export function EncounterNullifyAreaAction({
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
   const [areaMode, setAreaMode] = useState<
-    "manual" | "burst" | "line" | "cone" | "cylinder"
+    "manual" | "burst" | "line" | "cone" | "cylinder" | "cloud"
   >("manual");
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
   const [originX, setOriginX] = useState("");
@@ -183,6 +183,8 @@ export function EncounterNullifyAreaAction({
     selectedAttack?.areaShape === "cone" && positionsAvailable;
   const cylinderAvailable =
     selectedAttack?.areaShape === "cylinder" && positionsAvailable;
+  const cloudAvailable =
+    selectedAttack?.areaShape === "cloud" && positionsAvailable;
   const burstOrigin = {
     x: safeInteger(originX),
     y: safeInteger(originY),
@@ -207,7 +209,8 @@ export function EncounterNullifyAreaAction({
       (areaMode === "burst" && !burstAvailable) ||
       (areaMode === "line" && !lineAvailable) ||
       (areaMode === "cone" && !coneAvailable) ||
-      (areaMode === "cylinder" && !cylinderAvailable)
+      (areaMode === "cylinder" && !cylinderAvailable) ||
+      (areaMode === "cloud" && !cloudAvailable)
     ) {
       setAreaMode("manual");
     }
@@ -216,6 +219,7 @@ export function EncounterNullifyAreaAction({
     burstAvailable,
     coneAvailable,
     cylinderAvailable,
+    cloudAvailable,
     lineAvailable,
   ]);
 
@@ -224,7 +228,8 @@ export function EncounterNullifyAreaAction({
       (areaMode === "burst" && burstAvailable) ||
       (areaMode === "line" && lineAvailable) ||
       (areaMode === "cone" && coneAvailable) ||
-      (areaMode === "cylinder" && cylinderAvailable)
+      (areaMode === "cylinder" && cylinderAvailable) ||
+      (areaMode === "cloud" && cloudAvailable)
         ? geometryTargetIds
         : selectedTargetIds,
     [
@@ -232,6 +237,7 @@ export function EncounterNullifyAreaAction({
       burstAvailable,
       coneAvailable,
       cylinderAvailable,
+      cloudAvailable,
       geometryTargetIds,
       lineAvailable,
       selectedTargetIds,
@@ -308,9 +314,8 @@ export function EncounterNullifyAreaAction({
         lineDirectionReady &&
         burstOrigin.x !== null &&
         burstOrigin.y !== null) ||
-      (cylinderAvailable &&
-        burstOrigin.x !== null &&
-        burstOrigin.y !== null)) &&
+      (cylinderAvailable && burstOrigin.x !== null && burstOrigin.y !== null) ||
+      (cloudAvailable && burstOrigin.x !== null && burstOrigin.y !== null)) &&
     !isExecuting;
 
   const execute = async () => {
@@ -360,7 +365,17 @@ export function EncounterNullifyAreaAction({
                     },
                   },
                 }
-            : {}),
+              : areaMode === "cloud"
+                ? {
+                    geometry: {
+                      shape: "cloud" as const,
+                      origin: {
+                        x: burstOrigin.x!,
+                        y: burstOrigin.y!,
+                      },
+                    },
+                  }
+                : {}),
       });
       setLastSummary(summary);
     } catch (cause) {
@@ -380,8 +395,8 @@ export function EncounterNullifyAreaAction({
         </CardTitle>
         <p className="text-sm text-muted-foreground">
           Selecione uma Nulificar com o extra Área, use a forma configurada
-          quando as posições estiverem disponíveis ou mantenha a seleção
-          manual. O servidor compartilha o teste de poder e resolve a oposição
+          quando as posições estiverem disponíveis ou mantenha a seleção manual.
+          O servidor compartilha o teste de poder e resolve a oposição
           individualmente.
         </p>
       </CardHeader>
@@ -485,9 +500,13 @@ export function EncounterNullifyAreaAction({
                           ? "Cylinder planar: raio " +
                             selectedAttack.areaRadiusFeet +
                             " pés; "
-                        : "Burst: raio " +
-                          selectedAttack.areaRadiusFeet +
-                          " pés; "}
+                          : selectedAttack.areaShape === "cloud"
+                            ? "Cloud planar: raio " +
+                              selectedAttack.areaRadiusFeet +
+                              " pés; uma rodada adicional; "
+                            : "Burst: raio " +
+                              selectedAttack.areaRadiusFeet +
+                              " pés; "}
                     distância da Área rank {selectedAttack.areaDistanceRank} (
                     {selectedAttack.areaDistanceFeet} pés); alcance curto do
                     efeito {selectedAttack.rangeFeet} pés.
@@ -567,6 +586,21 @@ export function EncounterNullifyAreaAction({
                   <Button
                     type="button"
                     size="sm"
+                    variant={areaMode === "cloud" ? "default" : "outline"}
+                    disabled={isExecuting || !cloudAvailable}
+                    onClick={() => {
+                      setAreaMode("cloud");
+                      setActionError(null);
+                    }}
+                  >
+                    Cloud
+                    {selectedAttack?.areaShape === "cloud"
+                      ? " (" + selectedAttack.areaRadiusFeet + " pés)"
+                      : ""}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
                     variant={areaMode === "manual" ? "default" : "outline"}
                     disabled={isExecuting}
                     onClick={() => {
@@ -580,7 +614,8 @@ export function EncounterNullifyAreaAction({
                 {(areaMode === "burst" ||
                   areaMode === "line" ||
                   areaMode === "cone" ||
-                  areaMode === "cylinder") && (
+                  areaMode === "cylinder" ||
+                  areaMode === "cloud") && (
                   <div className="space-y-3">
                     <p className="text-muted-foreground">
                       {areaMode === "line"
@@ -599,9 +634,13 @@ export function EncounterNullifyAreaAction({
                             ? "Cylinder planar usa um disco de raio " +
                               (selectedAttack?.areaRadiusFeet ?? 30) +
                               " pés; a altura canônica não é representada no plano 2D."
-                          : "Burst usa uma esfera cujo raio é derivado da ficha (" +
-                            (selectedAttack?.areaRadiusFeet ?? 30) +
-                            " pés)."}{" "}
+                            : areaMode === "cloud"
+                              ? "Cloud planar usa um disco de raio " +
+                                (selectedAttack?.areaRadiusFeet ?? 15) +
+                                " pés e permanece ativa por uma rodada adicional após a duração; a esfera/hemisfério canônicos não são representados no plano 2D."
+                              : "Burst usa uma esfera cujo raio é derivado da ficha (" +
+                                (selectedAttack?.areaRadiusFeet ?? 30) +
+                                " pés)."}{" "}
                       O servidor valida se a origem está no alcance curto do
                       efeito e calcula os alvos pelas posições persistidas.
                     </p>
@@ -706,10 +745,17 @@ export function EncounterNullifyAreaAction({
                         compatíveis. Defina as posições ou use a seleção manual.
                       </p>
                     )}
+                    {areaMode === "cloud" && !cloudAvailable && (
+                      <p className="text-muted-foreground">
+                        Cloud exige a posição do ator e de todos os alvos
+                        compatíveis. Defina as posições ou use a seleção manual.
+                      </p>
+                    )}
                     {((areaMode === "burst" && burstAvailable) ||
                       (areaMode === "line" && lineAvailable) ||
                       (areaMode === "cone" && coneAvailable) ||
-                      (areaMode === "cylinder" && cylinderAvailable)) && (
+                      (areaMode === "cylinder" && cylinderAvailable) ||
+                      (areaMode === "cloud" && cloudAvailable)) && (
                       <p className="text-muted-foreground">
                         {geometryTargetIds.length} alvo(s) compatível(is) serão
                         enviados; a inclusão na forma é calculada pelo servidor.
@@ -829,8 +875,9 @@ export function EncounterNullifyAreaAction({
               </Button>
               <p className="text-xs text-muted-foreground">
                 Esta integração aceita apenas Nulificar padrão, à distância e
-                instantânea com Área isolada; resistências, oposição, rolagens e
-                dados das fichas são derivados no servidor.
+                instantânea com Área isolada; Cloud mantém a reavaliação por uma
+                rodada. Resistências, oposição, rolagens e dados das fichas são
+                derivados no servidor.
               </p>
             </div>
           )}
@@ -876,6 +923,12 @@ export function EncounterNullifyAreaAction({
                     Cylinder planar: origem ({lastSummary.geometry.origin.x},{" "}
                     {lastSummary.geometry.origin.y}) · raio{" "}
                     {lastSummary.geometry.radiusFeet} pés
+                  </>
+                ) : lastSummary.geometry.shape === "cloud" ? (
+                  <>
+                    Cloud planar: origem ({lastSummary.geometry.origin.x},{" "}
+                    {lastSummary.geometry.origin.y}) · raio{" "}
+                    {lastSummary.geometry.radiusFeet} pés · uma rodada adicional
                   </>
                 ) : (
                   <>

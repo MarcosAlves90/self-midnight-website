@@ -41,6 +41,17 @@ import type {
 } from "../../power-uses/domain/homing-multi-target-schedule";
 import type { HomingLockBreakObservation } from "../../power-uses/domain/homing-lock";
 import type { PowerConcentrationAffliction } from "../../power-uses/domain/execute-concentration-power-affliction";
+import type {
+  CloudAreaResolutionRecord,
+  CloudAreaSchedule,
+  CloudAreaScheduleState,
+} from "../../power-uses/domain/cloud-area-schedule";
+
+export type {
+  CloudAreaResolutionRecord,
+  CloudAreaSchedule,
+  CloudAreaScheduleState,
+} from "../../power-uses/domain/cloud-area-schedule";
 
 export interface EncounterPosition {
   /** X coordinate in integer feet on the encounter plane. */
@@ -185,6 +196,10 @@ export interface EncounterState {
   progressiveAfflictionSchedule?: ProgressiveAfflictionScheduleState;
   progressiveWeakenSchedule?: ProgressivePowerWeakenScheduleState;
   progressiveSimultaneousWeakenSchedule?: ProgressiveSimultaneousWeakenScheduleState;
+  /** Optional for legacy encounters; stores the server-owned one-round Cloud linger. */
+  cloudAreaSchedule?: CloudAreaScheduleState;
+  /** Optional append-only audit of Cloud re-evaluations. */
+  cloudAreaResolutions?: readonly CloudAreaResolutionRecord[];
   concentrationAfflictions?: readonly PowerConcentrationAffliction[];
 }
 
@@ -370,6 +385,22 @@ export type EncounterEvent =
   | {
       type: "consume-progressive-simultaneous-weaken-schedules";
       dueTurnKey: string;
+    }
+  | {
+      type: "replace-cloud-area-schedule";
+      schedule: CloudAreaScheduleState;
+    }
+  | {
+      type: "enqueue-cloud-area-schedules";
+      schedules: readonly CloudAreaSchedule[];
+    }
+  | {
+      type: "consume-cloud-area-schedules";
+      dueTurnKey: string;
+    }
+  | {
+      type: "record-cloud-area-resolutions";
+      resolutions: readonly CloudAreaResolutionRecord[];
     }
   | {
       type: "replace-concentration-afflictions";

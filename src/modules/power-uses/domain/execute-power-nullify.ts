@@ -251,7 +251,7 @@ export interface PowerNullifyAreaUseResult {
   powerCheck: PowerNullifyAreaPowerCheck;
   targets: readonly PowerNullifyAreaTargetResult[];
   encounter: EncounterState;
-  action: EncounterEvent;
+  action?: EncounterEvent;
   durationMode?: PowerNullifyAreaDurationMode;
   sideEffect?: PowerNullifySideEffectHandoff;
 }
@@ -1495,11 +1495,41 @@ function createAreaCounterRoller(
   };
 }
 
+interface ExecutePowerNullifyAreaOptions {
+  consumeAction: boolean;
+  powerCheck?: PowerNullifyAreaPowerCheck;
+}
+
 export function executePowerNullifyArea(
   encounter: EncounterState,
   request: PowerNullifyAreaUseRequest,
   rollD20?: D20Roller,
   session?: SessionState,
+): PowerNullifyAreaUseResult {
+  return executePowerNullifyAreaInternal(encounter, request, rollD20, session, {
+    consumeAction: true,
+  });
+}
+
+export function executePowerNullifyAreaLinger(
+  encounter: EncounterState,
+  request: PowerNullifyAreaUseRequest,
+  powerCheck: PowerNullifyAreaPowerCheck,
+  rollD20?: D20Roller,
+  session?: SessionState,
+): PowerNullifyAreaUseResult {
+  return executePowerNullifyAreaInternal(encounter, request, rollD20, session, {
+    consumeAction: false,
+    powerCheck,
+  });
+}
+
+function executePowerNullifyAreaInternal(
+  encounter: EncounterState,
+  request: PowerNullifyAreaUseRequest,
+  rollD20: D20Roller | undefined,
+  session: SessionState | undefined,
+  options: ExecutePowerNullifyAreaOptions,
 ): PowerNullifyAreaUseResult {
   const selectedTargetIds = validateAreaRequest(request);
   const effect = getValidatedNullifyEffectForRule(
@@ -1541,15 +1571,13 @@ export function executePowerNullifyArea(
     assertTargetCanBeNullified(targetRequest);
   }
 
-  const consumed = consumeEncounterAction(
-    encounter,
-    request.actorId,
-    "standard",
-    session,
-  );
+  const consumed = options.consumeAction
+    ? consumeEncounterAction(encounter, request.actorId, "standard", session)
+    : { encounter, action: undefined };
   const roller: D20Roller =
     rollD20 ?? (() => Math.floor(Math.random() * 20) + 1);
-  const powerCheck = resolveAreaPowerCheck(effect.rank, request, roller);
+  const powerCheck =
+    options.powerCheck ?? resolveAreaPowerCheck(effect.rank, request, roller);
   const randomize = hasRandomizeModifier(request.power, request.rule.effectId);
   const targets = request.targets.map((target) => {
     const selected = selectedTargetIds.has(target.targetId);

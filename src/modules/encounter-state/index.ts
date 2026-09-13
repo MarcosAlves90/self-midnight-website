@@ -8,11 +8,14 @@ export {
 export {
   BURST_AREA_DISTANCE_BASE_FEET,
   BURST_AREA_RADIUS_FEET,
+  CLOUD_AREA_RADIUS_FEET,
   LINE_AREA_WIDTH_FEET,
   RANGED_SHORT_FEET_PER_RANK,
   getBurstAreaDistanceFeet,
   getConeAreaDistanceFeet,
   getCylinderAreaDistanceFeet,
+  getCloudAreaDistanceFeet,
+  getCloudAreaDistanceRank,
   getLineAreaWidthFeet,
   getLineAreaLengthFeet,
   getRangedShortRangeFeet,
@@ -21,6 +24,7 @@ export {
   isValidEncounterPosition,
   isWithinConeArea,
   isWithinCylinderArea,
+  isWithinCloudArea,
   isWithinLineArea,
   isWithinDistance,
   validateLineOfEffectBlocker,
@@ -88,6 +92,9 @@ export type {
 } from "./domain/encounter-event-journal";
 export type {
   ActionBudget,
+  CloudAreaResolutionRecord,
+  CloudAreaSchedule,
+  CloudAreaScheduleState,
   DelayedTurn,
   EncounterActionConversion,
   EncounterActionNature,

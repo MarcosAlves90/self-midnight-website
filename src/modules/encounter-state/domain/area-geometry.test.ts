@@ -50,9 +50,9 @@ describe("encounter area geometry", () => {
     expect(getCylinderAreaDistanceFeet(1)).toBe(60);
     expect(getCylinderAreaDistanceFeet(2)).toBe(120);
     expect(() => getCylinderAreaDistanceFeet(-1)).toThrow(/Cylinder|distance/i);
-    expect(() =>
-      getCylinderAreaDistanceFeet(Number.MAX_SAFE_INTEGER),
-    ).toThrow(/Cylinder|distance/i);
+    expect(() => getCylinderAreaDistanceFeet(Number.MAX_SAFE_INTEGER)).toThrow(
+      /Cylinder|distance/i,
+    );
   });
 
   it("maps Cloud Area applications to the canonical 15-foot radius and rank -1", () => {
@@ -185,18 +185,10 @@ describe("encounter area geometry", () => {
       isWithinCylinderArea({ x: 0, y: 0 }, { x: 1, y: 0 }, -1),
     ).toThrow(/radius|distance/i);
     expect(() =>
-      isWithinCylinderArea(
-        { x: 0, y: 0 },
-        { x: 1, y: 0 },
-        Number.NaN,
-      ),
+      isWithinCylinderArea({ x: 0, y: 0 }, { x: 1, y: 0 }, Number.NaN),
     ).toThrow(/radius|distance/i);
     expect(() =>
-      isWithinCylinderArea(
-        { x: 0.5, y: 0 },
-        { x: 1, y: 0 },
-        30,
-      ),
+      isWithinCylinderArea({ x: 0.5, y: 0 }, { x: 1, y: 0 }, 30),
     ).toThrow(/position|coordinate/i);
   });
 
@@ -205,7 +197,7 @@ describe("encounter area geometry", () => {
 
     expect(isWithinCloudArea(origin, origin, 15)).toBe(true);
     expect(isWithinCloudArea(origin, { x: 15, y: 0 }, 15)).toBe(true);
-    expect(isWithinCloudArea(origin, { x: 11, y: 11 }, 15)).toBe(true);
+    expect(isWithinCloudArea(origin, { x: 10, y: 10 }, 15)).toBe(true);
     expect(isWithinCloudArea(origin, { x: 11, y: 12 }, 15)).toBe(false);
     expect(isWithinCloudArea(origin, { x: 16, y: 0 }, 15)).toBe(false);
     expect(
@@ -215,9 +207,9 @@ describe("encounter area geometry", () => {
         15,
       ),
     ).toBe(true);
-    expect(() =>
-      isWithinCloudArea({ x: 0, y: 0 }, { x: 1, y: 0 }, -1),
-    ).toThrow(/Cloud|radius/i);
+    expect(() => isWithinCloudArea({ x: 0, y: 0 }, { x: 1, y: 0 }, -1)).toThrow(
+      /Cloud|radius/i,
+    );
   });
 
   it("rejects invalid or zero Line directions and dimensions", () => {

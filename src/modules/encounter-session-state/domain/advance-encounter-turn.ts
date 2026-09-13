@@ -1,5 +1,8 @@
 import {
   applyEncounterEvent,
+  isLineOfEffectBlocked,
+  isValidEncounterPosition,
+  isWithinCloudArea,
   type EncounterState,
 } from "../../encounter-state";
 import type { CheckModifier } from "../../check-resolution";
@@ -133,8 +136,24 @@ import {
   advanceSessionTurnDurations,
   advanceSessionDurations,
   applySessionEvent,
+  getSessionParticipantKind,
   type SessionState,
 } from "../../session-state";
+import {
+  consumeCloudAreaSchedules,
+  consumeCloudAreaSchedulesForTurn,
+  createCloudAreaResolutionRecord,
+  createCloudAreaScheduleState,
+  createExpiredCloudAreaResolutionRecord,
+  validateCloudAreaScheduleState,
+  type CloudAreaResolutionRecord,
+  type CloudAreaSchedule,
+  type CloudAreaScheduleState,
+} from "../../power-uses/domain/cloud-area-schedule";
+import {
+  executePowerNullifyAreaLinger,
+  type PowerNullifyAreaUseRequest,
+} from "../../power-uses/domain/execute-power-nullify";
 
 export interface HomingMultiTargetDamageResistanceSchedule {
   request: PowerHomingMultiTargetDamageResistanceRequest;
@@ -307,6 +326,9 @@ export interface AdvanceEncounterTurnOptions {
   progressiveWeakenSchedules?: readonly ProgressivePowerWeakenSchedule[];
   progressiveSimultaneousWeakenSchedule?: ProgressiveSimultaneousWeakenScheduleState;
   progressiveSimultaneousWeakenSchedules?: readonly ProgressiveSimultaneousWeakenSchedule[];
+  cloudAreaSchedule?: CloudAreaScheduleState;
+  cloudAreaSchedules?: readonly CloudAreaSchedule[];
+  rollCloudArea?: (schedule: CloudAreaSchedule) => number;
   homingPowerAttacks?: Readonly<
     Record<string, readonly PowerHomingAttackRequest[]>
   >;
@@ -367,6 +389,8 @@ export interface AdvanceEncounterTurnResult {
   progressiveAfflictionSchedule: ProgressiveAfflictionScheduleState;
   progressiveWeakenSchedule: ProgressivePowerWeakenScheduleState;
   progressiveSimultaneousWeakenSchedule: ProgressiveSimultaneousWeakenScheduleState;
+  cloudAreaSchedule: CloudAreaScheduleState;
+  cloudAreaResolutions: readonly CloudAreaResolutionRecord[];
   homingPowerAttacks: readonly PowerAttackUseResult[];
   homingDamageResistances: readonly PowerAttackWithDamageResistanceResult[];
   homingMultiTargetDamageResistances: readonly PowerHomingMultiTargetDamageResistanceResult[];
@@ -663,6 +687,21 @@ function validateOptions(
     typeof options.rollHomingMultiTargetWeaken !== "function"
   ) {
     throw new Error("homing multi-target weaken roller must be a function");
+  }
+  if (options.cloudAreaSchedule !== undefined) {
+    validateCloudAreaScheduleState(options.cloudAreaSchedule);
+  }
+  if (options.cloudAreaSchedules !== undefined) {
+    if (!Array.isArray(options.cloudAreaSchedules)) {
+      throw new Error("persisted Cloud area schedules must be a list");
+    }
+    createCloudAreaScheduleState(options.cloudAreaSchedules);
+  }
+  if (
+    options.rollCloudArea !== undefined &&
+    typeof options.rollCloudArea !== "function"
+  ) {
+    throw new Error("Cloud area roller must be a function");
   }
 
   for (const [participantId, modifiers] of Object.entries(
@@ -1485,6 +1524,39 @@ function hasRecoverableAfflictionCondition(
   return conditions.every((condition) => (condition.stage ?? 1) < 3);
 }
 
+function createCloudAreaLingerRequest(
+  schedule: CloudAreaSchedule,
+  session: SessionState,
+  selectedTargetIds: readonly string[],
+): PowerNullifyAreaUseRequest | null {
+  const targetEffect = schedule.target.targetEffect;
+  if (targetEffect?.targetCharacter === undefined) return null;
+
+  return {
+    power: schedule.power,
+    actorId: schedule.actorId,
+    targets: [
+      {
+        targetId: schedule.target.targetId,
+        targetEffect: {
+          ...targetEffect,
+          targetCharacter: {
+            ...targetEffect.targetCharacter,
+            participantId: schedule.target.targetId,
+            session,
+          },
+        },
+      },
+    ],
+    rule: {
+      effectId: schedule.effectId,
+      actionType: "standard",
+    },
+    selectionMode: "geometry",
+    selectedTargetIds,
+  };
+}
+
 export function advanceEncounterTurn(
   encounter: EncounterState,
   session: SessionState,
@@ -1647,6 +1719,23 @@ export function advanceEncounterTurn(
     }).state;
   }
 
+  if (
+    encounterWithSchedule.cloudAreaSchedule === undefined &&
+    options?.cloudAreaSchedule !== undefined
+  ) {
+    encounterWithSchedule = applyEncounterEvent(encounterWithSchedule, {
+      type: "replace-cloud-area-schedule",
+      schedule: options.cloudAreaSchedule,
+    }).state;
+  }
+  const newCloudAreaSchedules = options?.cloudAreaSchedules ?? [];
+  if (newCloudAreaSchedules.length > 0) {
+    encounterWithSchedule = applyEncounterEvent(encounterWithSchedule, {
+      type: "enqueue-cloud-area-schedules",
+      schedules: newCloudAreaSchedules,
+    }).state;
+  }
+
   const queuedSecondaryEffectSchedule =
     encounterWithSchedule.secondaryEffectSchedule ?? { pending: [] };
   const queuedHomingAttackSchedule =
@@ -1671,6 +1760,8 @@ export function advanceEncounterTurn(
     encounterWithSchedule.progressiveSimultaneousWeakenSchedule ?? {
       pending: [],
     };
+  const queuedCloudAreaSchedule =
+    encounterWithSchedule.cloudAreaSchedule ?? createCloudAreaScheduleState();
   const encounterTransition = applyEncounterEvent(encounterWithSchedule, {
     type: "advance-turn",
   });
@@ -1679,6 +1770,31 @@ export function advanceEncounterTurn(
 
   if (activeParticipantId === null) {
     throw new Error("encounter turn must have an active participant");
+  }
+
+  const cloudAreaTurnKey = `${nextEncounter.round}:${activeParticipantId}`;
+  const availableCloudTargetIds = new Set(
+    Object.keys(nextEncounter.participants).filter(
+      (participantId) => session.participants[participantId] !== undefined,
+    ),
+  );
+  const cloudAreaConsumption = consumeCloudAreaSchedulesForTurn(
+    queuedCloudAreaSchedule,
+    cloudAreaTurnKey,
+    nextEncounter.round,
+    availableCloudTargetIds,
+  );
+  let cloudAreaSchedule = cloudAreaConsumption.state;
+  if (cloudAreaConsumption.due.length > 0) {
+    const cloudAreaDueTurnKeys = new Set(
+      cloudAreaConsumption.due.map((schedule) => schedule.dueTurnKey),
+    );
+    for (const dueTurnKey of cloudAreaDueTurnKeys) {
+      nextEncounter = applyEncounterEvent(nextEncounter, {
+        type: "consume-cloud-area-schedules",
+        dueTurnKey,
+      }).state;
+    }
   }
 
   const homingAttackTurnKey = `${nextEncounter.round}:${activeParticipantId}`;
@@ -1821,6 +1937,87 @@ export function advanceEncounterTurn(
   const roundAdvanced = nextEncounter.round > encounter.round;
   if (roundAdvanced) {
     nextSession = advanceSessionDurations(nextSession);
+  }
+
+  const cloudAreaResolutions: CloudAreaResolutionRecord[] = [];
+  for (const schedule of cloudAreaConsumption.due) {
+    const actorParticipant = nextEncounter.participants[schedule.actorId];
+    const targetParticipant =
+      nextEncounter.participants[schedule.target.targetId];
+    const actorSessionParticipant = nextSession.participants[schedule.actorId];
+    const targetSessionParticipant =
+      nextSession.participants[schedule.target.targetId];
+    const targetEffect = schedule.target.targetEffect;
+
+    if (
+      actorParticipant === undefined ||
+      targetParticipant === undefined ||
+      actorSessionParticipant === undefined ||
+      targetSessionParticipant === undefined ||
+      actorParticipant.characterId === undefined ||
+      targetParticipant.characterId === undefined ||
+      getSessionParticipantKind(nextSession, schedule.actorId) !==
+        "character" ||
+      getSessionParticipantKind(nextSession, schedule.target.targetId) !==
+        "character" ||
+      targetEffect?.targetCharacter === undefined
+    ) {
+      cloudAreaResolutions.push(
+        createExpiredCloudAreaResolutionRecord(schedule, cloudAreaTurnKey),
+      );
+      continue;
+    }
+
+    const targetPosition = targetParticipant.position;
+    if (!isValidEncounterPosition(targetPosition)) {
+      cloudAreaResolutions.push(
+        createExpiredCloudAreaResolutionRecord(schedule, cloudAreaTurnKey),
+      );
+      continue;
+    }
+
+    const selected =
+      isWithinCloudArea(schedule.origin, targetPosition, schedule.radiusFeet) &&
+      !isLineOfEffectBlocked(
+        schedule.origin,
+        targetPosition,
+        nextEncounter.lineOfEffectBlockers,
+      );
+    const request = createCloudAreaLingerRequest(
+      schedule,
+      nextSession,
+      selected ? [schedule.target.targetId] : [],
+    );
+    if (request === null) {
+      cloudAreaResolutions.push(
+        createExpiredCloudAreaResolutionRecord(schedule, cloudAreaTurnKey),
+      );
+      continue;
+    }
+
+    const result = executePowerNullifyAreaLinger(
+      nextEncounter,
+      request,
+      schedule.powerCheck,
+      options?.rollCloudArea === undefined
+        ? undefined
+        : () => options.rollCloudArea?.(schedule) ?? 1,
+      nextSession,
+    );
+    nextEncounter = result.encounter;
+    const targetResult = result.targets[0];
+    if (targetResult === undefined) {
+      throw new Error("Cloud linger resolution must return its target result");
+    }
+    cloudAreaResolutions.push(
+      createCloudAreaResolutionRecord(schedule, cloudAreaTurnKey, targetResult),
+    );
+  }
+  if (cloudAreaResolutions.length > 0) {
+    nextEncounter = applyEncounterEvent(nextEncounter, {
+      type: "record-cloud-area-resolutions",
+      resolutions: cloudAreaResolutions,
+    }).state;
   }
 
   const homingPowerAttacks: PowerAttackUseResult[] = [];
@@ -2214,8 +2411,9 @@ export function advanceEncounterTurn(
         type: "remove-affliction-recovery-schedules",
         scheduleIds: completedScheduleIds,
       }).state;
-      afflictionRecoverySchedule =
-        nextEncounter.afflictionRecoverySchedule ?? { pending: [] };
+      afflictionRecoverySchedule = nextEncounter.afflictionRecoverySchedule ?? {
+        pending: [],
+      };
     }
 
     for (const request of options?.afflictionRecoverySaves?.[
@@ -2528,6 +2726,8 @@ export function advanceEncounterTurn(
     progressiveAfflictionSchedule,
     progressiveWeakenSchedule,
     progressiveSimultaneousWeakenSchedule,
+    cloudAreaSchedule,
+    cloudAreaResolutions,
     homingPowerAttacks,
     homingDamageResistances,
     homingMultiTargetDamageResistances,

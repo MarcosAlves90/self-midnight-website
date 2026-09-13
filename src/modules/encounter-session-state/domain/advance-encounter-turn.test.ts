@@ -20,6 +20,11 @@ import type { SecondaryWeakenRequest } from "../../power-uses/domain/execute-sec
 import type { PowerHomingWeakenRequest } from "../../power-uses/domain/execute-power-attack-weaken";
 import type { ProgressivePowerWeakenRequest } from "../../power-uses/domain/execute-power-attack-weaken";
 import type { ProgressiveSimultaneousPowerWeakenRequest } from "../../power-uses/domain/execute-progressive-simultaneous-weaken";
+import type { CharacterSavingThrowCharacter } from "../../combat-resolution";
+import {
+  createCloudAreaSchedules,
+  type CloudAreaSchedule,
+} from "../../power-uses/domain/cloud-area-schedule";
 import {
   createSecondaryEffectSchedule,
   type SecondaryEffectScheduleState,
@@ -133,6 +138,53 @@ const secondaryDamagePower: Power = {
       },
     } satisfies ModifierInstance,
   ],
+};
+
+const cloudNullifyPower: Power = {
+  id: "cloud-nullify-power",
+  name: "Nuvem nula",
+  effects: [
+    {
+      id: "nulificar",
+      name: "Nulificar",
+      baseCost: 1,
+      description: "Nulifica um efeito",
+      category: "controle",
+      action: "padrao",
+      range: "distancia",
+      duration: "instantaneo",
+    },
+  ],
+  rank: 5,
+  descriptors: ["energia"],
+  modifiers: [
+    {
+      id: "cloud-area-1",
+      modifierId: "area",
+      modifier: {
+        id: "area",
+        name: "Área",
+        type: "extra",
+        costPerRank: 1,
+        description: "Afeta uma área",
+      },
+    } satisfies ModifierInstance,
+  ],
+};
+
+const cloudTargetCharacter: CharacterSavingThrowCharacter = {
+  attributes: [
+    { id: "AGI", value: 0 },
+    { id: "VIG", value: 0 },
+    { id: "PRO", value: 0 },
+  ],
+  defenses: {
+    aparar: 0,
+    esquiva: 0,
+    fortitude: 0,
+    resistencia: 0,
+    vontade: 0,
+  },
 };
 
 const progressiveWeakenEffect: Effect = {
@@ -382,6 +434,79 @@ function createStartedEncounterWithSecondTarget() {
     }).state;
   }
   return applyEncounterEvent(encounter, { type: "start-encounter" }).state;
+}
+
+function createStartedCloudEncounter() {
+  let encounter = createEncounterState("cloud-encounter");
+  for (const participant of [
+    {
+      id: "alice",
+      label: "Alice",
+      initiative: 20,
+      characterId: "char-alice",
+    },
+    {
+      id: "bob",
+      label: "Bob",
+      initiative: 10,
+      characterId: "char-bob",
+    },
+  ]) {
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-participant",
+      participant,
+    }).state;
+  }
+  encounter = applyEncounterEvent(encounter, {
+    type: "start-encounter",
+  }).state;
+  encounter = applyEncounterEvent(encounter, {
+    type: "set-position",
+    participantId: "alice",
+    position: { x: 0, y: 0 },
+  }).state;
+  return applyEncounterEvent(encounter, {
+    type: "set-position",
+    participantId: "bob",
+    position: { x: 15, y: 0 },
+  }).state;
+}
+
+function createCloudSchedule(
+  encounter: ReturnType<typeof createStartedCloudEncounter>,
+  session: ReturnType<typeof createSessionWithParticipants>,
+): CloudAreaSchedule {
+  return createCloudAreaSchedules({
+    activationRound: encounter.round,
+    actorId: "alice",
+    power: cloudNullifyPower,
+    effectId: "nulificar",
+    targets: [
+      {
+        targetId: "bob",
+        targetEffect: {
+          effectId: "target-effect",
+          effectRank: 5,
+          descriptors: ["energia"],
+          innate: false,
+          targetRole: "user",
+          targetCharacter: {
+            character: cloudTargetCharacter,
+            session,
+            participantId: "bob",
+          },
+        },
+      },
+    ],
+    origin: { x: 0, y: 0 },
+    radiusFeet: 15,
+    powerCheck: {
+      d20: 20,
+      modifiers: [{ label: "Graduação de Nulificar", value: 5 }],
+      modifierTotal: 5,
+      total: 25,
+    },
+  })[0]!;
 }
 
 function createSessionWithExtraEffort() {
@@ -1605,7 +1730,9 @@ describe("advanceEncounterTurn", () => {
   });
 
   it("runs persisted normal Affliction recovery at the end of the target turn and removes the schedule on success", () => {
-    const schedule = createAfflictionRecoverySchedule(afflictionRecoveryRequest());
+    const schedule = createAfflictionRecoverySchedule(
+      afflictionRecoveryRequest(),
+    );
     const encounter = applyEncounterEvent(createStartedEncounter(), {
       type: "enqueue-affliction-recovery-schedules",
       schedules: [schedule],
@@ -1627,7 +1754,9 @@ describe("advanceEncounterTurn", () => {
   });
 
   it("keeps persisted normal Affliction recovery scheduled after a failed end-of-turn save", () => {
-    const schedule = createAfflictionRecoverySchedule(afflictionRecoveryRequest());
+    const schedule = createAfflictionRecoverySchedule(
+      afflictionRecoveryRequest(),
+    );
     const encounter = applyEncounterEvent(createStartedEncounter(), {
       type: "enqueue-affliction-recovery-schedules",
       schedules: [schedule],
@@ -1648,7 +1777,9 @@ describe("advanceEncounterTurn", () => {
   });
 
   it("drops a stale persisted Affliction recovery without rolling when its condition is already gone", () => {
-    const schedule = createAfflictionRecoverySchedule(afflictionRecoveryRequest());
+    const schedule = createAfflictionRecoverySchedule(
+      afflictionRecoveryRequest(),
+    );
     const encounter = applyEncounterEvent(createStartedEncounter(), {
       type: "enqueue-affliction-recovery-schedules",
       schedules: [schedule],
@@ -2721,5 +2852,120 @@ describe("advanceEncounterTurn", () => {
     );
     expect(result.homingMultiTargetWeakens).toEqual([]);
     expect(result.homingMultiTargetSchedule.pending).toEqual([]);
+  });
+
+  it("re-evaluates a Cloud target on its next turn without spending an action", () => {
+    const initialEncounter = createStartedCloudEncounter();
+    const initialSession = createSessionWithParticipants();
+    const schedule = createCloudSchedule(initialEncounter, initialSession);
+    let encounter = applyEncounterEvent(initialEncounter, {
+      type: "enqueue-cloud-area-schedules",
+      schedules: [schedule],
+    }).state;
+    let session = initialSession;
+    const roller = vi.fn(() => 1);
+
+    let result = advanceEncounterTurn(encounter, session, {
+      rollCloudArea: roller,
+    });
+    encounter = result.encounter;
+    session = result.session;
+    result = advanceEncounterTurn(encounter, session, {
+      rollCloudArea: roller,
+    });
+    encounter = result.encounter;
+    session = result.session;
+    result = advanceEncounterTurn(encounter, session, {
+      rollCloudArea: roller,
+    });
+
+    expect(result.activeParticipantId).toBe("bob");
+    expect(result.cloudAreaSchedule.pending).toEqual([]);
+    expect(result.cloudAreaResolutions).toHaveLength(1);
+    expect(result.cloudAreaResolutions[0]).toMatchObject({
+      status: "resolved",
+      scheduleId: schedule.id,
+      targetId: "bob",
+      turnKey: "2:bob",
+      selected: true,
+    });
+    expect(result.encounter.cloudAreaResolutions).toHaveLength(1);
+    expect(result.encounter.actionsByParticipant.bob?.standard).toBe(1);
+    expect(roller).toHaveBeenCalledTimes(2);
+
+    const afterConsumption = advanceEncounterTurn(
+      result.encounter,
+      result.session,
+      { rollCloudArea: roller },
+    );
+    expect(afterConsumption.cloudAreaResolutions).toEqual([]);
+    expect(afterConsumption.encounter.cloudAreaResolutions).toHaveLength(1);
+    expect(roller).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the current target position and records an in-area miss without rerolling", () => {
+    const initialEncounter = createStartedCloudEncounter();
+    const initialSession = createSessionWithParticipants();
+    const schedule = createCloudSchedule(initialEncounter, initialSession);
+    let encounter = applyEncounterEvent(initialEncounter, {
+      type: "enqueue-cloud-area-schedules",
+      schedules: [schedule],
+    }).state;
+    let session = initialSession;
+    const roller = vi.fn(() => 1);
+
+    let result = advanceEncounterTurn(encounter, session);
+    encounter = applyEncounterEvent(result.encounter, {
+      type: "set-position",
+      participantId: "bob",
+      position: { x: 100, y: 0 },
+    }).state;
+    session = result.session;
+    result = advanceEncounterTurn(encounter, session);
+    result = advanceEncounterTurn(result.encounter, result.session, {
+      rollCloudArea: roller,
+    });
+
+    expect(result.cloudAreaResolutions).toHaveLength(1);
+    expect(result.cloudAreaResolutions[0]).toMatchObject({
+      status: "resolved",
+      selected: false,
+      outcome: "not-selected",
+      targetId: "bob",
+    });
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("expires a Cloud entry when its target is removed before the due round", () => {
+    const initialEncounter = createStartedCloudEncounter();
+    const initialSession = createSessionWithParticipants();
+    const schedule = createCloudSchedule(initialEncounter, initialSession);
+    let encounter = applyEncounterEvent(initialEncounter, {
+      type: "enqueue-cloud-area-schedules",
+      schedules: [schedule],
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "set-position",
+      participantId: "bob",
+      position: { x: 15, y: 0 },
+    }).state;
+    const sessionWithoutBob = {
+      participants: {
+        alice: initialSession.participants.alice!,
+      },
+    };
+
+    let result = advanceEncounterTurn(encounter, sessionWithoutBob);
+    result = advanceEncounterTurn(result.encounter, result.session);
+
+    expect(result.cloudAreaSchedule.pending).toEqual([]);
+    expect(result.cloudAreaResolutions).toMatchObject([
+      {
+        status: "expired",
+        targetId: "bob",
+        selected: false,
+        outcome: "not-selected",
+      },
+    ]);
   });
 });

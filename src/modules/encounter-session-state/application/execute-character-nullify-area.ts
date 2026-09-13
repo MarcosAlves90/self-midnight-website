@@ -1,8 +1,11 @@
 import type { CharacterDocument } from "@/lib/types/character";
 import {
+  applyEncounterEvent,
   getBurstAreaDistanceFeet,
   getConeAreaDistanceFeet,
   getCylinderAreaDistanceFeet,
+  getCloudAreaDistanceFeet,
+  getCloudAreaDistanceRank,
   getLineAreaWidthFeet,
   getLineAreaLengthFeet,
   getRangedShortRangeFeet,
@@ -11,6 +14,7 @@ import {
   isValidEncounterPosition,
   isWithinConeArea,
   isWithinCylinderArea,
+  isWithinCloudArea,
   isWithinLineArea,
   isWithinDistance,
   type EncounterPosition,
@@ -24,6 +28,7 @@ import {
   type PowerEffectProfile,
 } from "@/modules/powers";
 import {
+  createCloudAreaSchedules,
   executePowerNullifyArea,
   type PowerNullifyAreaTargetOutcome,
   type PowerNullifyAreaTargetResult,
@@ -41,7 +46,12 @@ const NULLIFY_EFFECT_ID = "nulificar";
 const AREA_MODIFIER_ID = "area";
 const ALTERNATE_RESISTANCE_MODIFIER_ID = "resistencia-alternativa";
 
-export type EncounterNullifyAreaShape = "burst" | "line" | "cone" | "cylinder";
+export type EncounterNullifyAreaShape =
+  | "burst"
+  | "line"
+  | "cone"
+  | "cylinder"
+  | "cloud";
 
 export interface EncounterNullifyAreaAttackOption {
   powerId: string;
@@ -57,6 +67,7 @@ export interface EncounterNullifyAreaAttackOption {
   areaLengthRank?: number;
   areaWidthFeet?: number;
   areaLengthFeet?: number;
+  lingerRounds?: 1;
   areaDistanceRank: number;
   areaDistanceFeet: number;
   rangeFeet: number;
@@ -107,6 +118,10 @@ export type EncounterNullifyAreaGeometryInput =
     }
   | {
       shape: "cylinder";
+      origin: EncounterPosition;
+    }
+  | {
+      shape: "cloud";
       origin: EncounterPosition;
     };
 
@@ -176,6 +191,17 @@ export type EncounterNullifyAreaGeometrySummary =
       areaDistanceRank: number;
       areaDistanceFeet: number;
       rangeFeet: number;
+    }
+  | {
+      shape: "cloud";
+      projection: "planar";
+      persistence: "one-round-linger";
+      origin: EncounterPosition;
+      radiusFeet: number;
+      areaDistanceRank: number;
+      areaDistanceFeet: number;
+      rangeFeet: number;
+      lingerRounds: 1;
     };
 
 export interface EncounterNullifyAreaSummary {
@@ -260,7 +286,11 @@ function normalizeGeometry(
       "Nullify area Burst origin must contain safe integer x and y",
     );
   }
-  if (geometry.shape === "burst" || geometry.shape === "cylinder") {
+  if (
+    geometry.shape === "burst" ||
+    geometry.shape === "cylinder" ||
+    geometry.shape === "cloud"
+  ) {
     return {
       shape: geometry.shape,
       origin: { x: geometry.origin.x, y: geometry.origin.y },
@@ -268,7 +298,7 @@ function normalizeGeometry(
   }
   if (geometry.shape !== "line" && geometry.shape !== "cone") {
     throw new Error(
-      "Nullify area geometry shape must be burst, line, cone, or cylinder",
+      "Nullify area geometry shape must be burst, line, cone, cylinder, or cloud",
     );
   }
   if (!isValidEncounterDirection(geometry.direction)) {
@@ -358,6 +388,27 @@ function getCylinderAreaDistance(
   };
 }
 
+function getCloudAreaDistance(
+  power: Power,
+  effectId: string,
+): { areaDistanceRank: number; areaDistanceFeet: number; radiusFeet: number } {
+  const areaApplications = countModifierApplications(
+    power.modifiers,
+    effectId,
+    AREA_MODIFIER_ID,
+  );
+  if (!Number.isSafeInteger(areaApplications) || areaApplications < 1) {
+    throw new Error("Nullify area requires a representable Area rank");
+  }
+  const areaDistanceRank = getCloudAreaDistanceRank(areaApplications);
+  const areaDistanceFeet = getCloudAreaDistanceFeet(areaApplications);
+  return {
+    areaDistanceRank,
+    areaDistanceFeet,
+    radiusFeet: areaDistanceFeet,
+  };
+}
+
 function getLineAreaDistance(
   power: Power,
   effectId: string,
@@ -430,10 +481,11 @@ function getConfiguredAreaShape(
     configured !== "burst" &&
     configured !== "line" &&
     configured !== "cone" &&
-    configured !== "cylinder"
+    configured !== "cylinder" &&
+    configured !== "cloud"
   ) {
     throw new Error(
-      "Nullify area shape must be burst, line, cone, or cylinder",
+      "Nullify area shape must be burst, line, cone, cylinder, or cloud",
     );
   }
   return configured;
@@ -594,6 +646,10 @@ export function listCharacterNullifyAreaOptions(
         areaShape === "cylinder"
           ? getCylinderAreaDistance(power, profile.effectId)
           : undefined;
+      const cloudAreaDistance =
+        areaShape === "cloud"
+          ? getCloudAreaDistance(power, profile.effectId)
+          : undefined;
       const burstAreaDistance =
         areaShape === "burst"
           ? getBurstAreaDistance(power, profile.effectId)
@@ -602,6 +658,7 @@ export function listCharacterNullifyAreaOptions(
         lineAreaDistance ??
         coneAreaDistance ??
         cylinderAreaDistance ??
+        cloudAreaDistance ??
         burstAreaDistance!;
       return {
         powerId: power.id,
@@ -626,7 +683,12 @@ export function listCharacterNullifyAreaOptions(
               }
             : cylinderAreaDistance
               ? { areaRadiusFeet: cylinderAreaDistance.radiusFeet }
-              : { areaRadiusFeet: burstAreaDistance!.areaDistanceFeet }),
+              : cloudAreaDistance
+                ? {
+                    areaRadiusFeet: cloudAreaDistance.radiusFeet,
+                    lingerRounds: 1 as const,
+                  }
+                : { areaRadiusFeet: burstAreaDistance!.areaDistanceFeet }),
         areaDistanceRank: areaDistance.areaDistanceRank,
         areaDistanceFeet: areaDistance.areaDistanceFeet,
         rangeFeet: getRangedShortRangeFeet(profile.rank),
@@ -878,6 +940,10 @@ export function executeCharacterNullifyArea(
     geometry !== undefined && areaShape === "cylinder"
       ? getCylinderAreaDistance(power, profile.effectId)
       : undefined;
+  const cloudAreaDistance =
+    geometry !== undefined && areaShape === "cloud"
+      ? getCloudAreaDistance(power, profile.effectId)
+      : undefined;
   const burstAreaDistance =
     geometry !== undefined && areaShape === "burst"
       ? getBurstAreaDistance(power, profile.effectId)
@@ -886,16 +952,23 @@ export function executeCharacterNullifyArea(
     lineAreaDistance ??
     coneAreaDistance ??
     cylinderAreaDistance ??
+    cloudAreaDistance ??
     burstAreaDistance;
   const rangeFeet =
     geometry === undefined ? undefined : getRangedShortRangeFeet(profile.rank);
   const areaRadiusFeet =
-    burstAreaDistance?.areaDistanceFeet ?? cylinderAreaDistance?.radiusFeet;
+    burstAreaDistance?.areaDistanceFeet ??
+    cylinderAreaDistance?.radiusFeet ??
+    cloudAreaDistance?.radiusFeet;
   const areaWidthFeet =
     lineAreaDistance?.widthFeet ?? coneAreaDistance?.widthFeet;
   const areaLengthFeet =
     lineAreaDistance?.lengthFeet ?? coneAreaDistance?.lengthFeet;
   let selectedTargetIds: readonly string[] | undefined;
+
+  if (areaShape === "cloud" && geometry === undefined) {
+    throw new Error("Nullify area Cloud requires geometry");
+  }
 
   if (geometry !== undefined) {
     if (areaDistance === undefined) {
@@ -906,9 +979,7 @@ export function executeCharacterNullifyArea(
       throw new Error("Nullify area geometry requires a valid actor position");
     }
     if (!isWithinDistance(actorPosition, geometry.origin, rangeFeet!)) {
-      throw new Error(
-        "Nullify area origin is outside ranged short distance",
-      );
+      throw new Error("Nullify area origin is outside ranged short distance");
     }
 
     const geometryTargets = encounter.initiativeOrder.flatMap(
@@ -991,7 +1062,13 @@ export function executeCharacterNullifyArea(
                   position,
                   cylinderAreaDistance!.radiusFeet,
                 )
-              : isWithinDistance(geometry.origin, position, areaRadiusFeet!);
+              : geometry.shape === "cloud"
+                ? isWithinCloudArea(
+                    geometry.origin,
+                    position,
+                    cloudAreaDistance!.radiusFeet,
+                  )
+                : isWithinDistance(geometry.origin, position, areaRadiusFeet!);
       const lineOfEffectBlocked = isLineOfEffectBlocked(
         geometry.origin,
         position,
@@ -1059,9 +1136,25 @@ export function executeCharacterNullifyArea(
     rollD20,
     session,
   );
+  let nextEncounter = engine.encounter;
+  if (areaShape === "cloud" && geometry?.shape === "cloud") {
+    nextEncounter = applyEncounterEvent(nextEncounter, {
+      type: "enqueue-cloud-area-schedules",
+      schedules: createCloudAreaSchedules({
+        activationRound: encounter.round,
+        actorId,
+        power,
+        effectId: profile.effectId,
+        targets: engine.request.targets,
+        origin: geometry.origin,
+        radiusFeet: cloudAreaDistance!.radiusFeet,
+        powerCheck: engine.powerCheck,
+      }),
+    }).state;
+  }
 
   return {
-    encounter: engine.encounter,
+    encounter: nextEncounter,
     session,
     summary: createSummary(
       engine,
@@ -1105,14 +1198,26 @@ export function executeCharacterNullifyArea(
                       areaDistanceFeet: areaDistance!.areaDistanceFeet,
                       rangeFeet: rangeFeet!,
                     }
-                  : {
-                      shape: "burst" as const,
-                      origin: geometry.origin,
-                      radiusFeet: areaRadiusFeet!,
-                      areaDistanceRank: areaDistance!.areaDistanceRank,
-                      areaDistanceFeet: areaDistance!.areaDistanceFeet,
-                      rangeFeet: rangeFeet!,
-                    }),
+                  : geometry.shape === "cloud"
+                    ? {
+                        shape: "cloud" as const,
+                        projection: "planar" as const,
+                        persistence: "one-round-linger" as const,
+                        origin: geometry.origin,
+                        radiusFeet: cloudAreaDistance!.radiusFeet,
+                        areaDistanceRank: areaDistance!.areaDistanceRank,
+                        areaDistanceFeet: areaDistance!.areaDistanceFeet,
+                        rangeFeet: rangeFeet!,
+                        lingerRounds: 1 as const,
+                      }
+                    : {
+                        shape: "burst" as const,
+                        origin: geometry.origin,
+                        radiusFeet: areaRadiusFeet!,
+                        areaDistanceRank: areaDistance!.areaDistanceRank,
+                        areaDistanceFeet: areaDistance!.areaDistanceFeet,
+                        rangeFeet: rangeFeet!,
+                      }),
           },
     ),
     engine,

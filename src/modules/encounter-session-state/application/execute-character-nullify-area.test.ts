@@ -1095,7 +1095,7 @@ describe("character Nullify Area", () => {
           id: "area-invalid-shape",
           modifierId: "area",
           modifier: areaModifier,
-          options: { areaShape: "cloud" },
+          options: { areaShape: "invalid-shape" },
         },
       ],
     );

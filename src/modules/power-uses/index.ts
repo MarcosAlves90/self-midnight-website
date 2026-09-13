@@ -40,6 +40,7 @@ export type {
 } from "./domain/homing-attack-schedule";
 export {
   executePowerNullify,
+  executePowerNullifyAreaLinger,
   executePowerNullifyConcentrationMaintenance,
   executePowerNullifyConcentrationReactivation,
   executePowerNullifyArea,
@@ -79,6 +80,23 @@ export type {
   PowerNullifySimultaneousTargetOutcome,
   PowerNullifySimultaneousTargetResult,
 } from "./domain/execute-power-nullify";
+export {
+  consumeCloudAreaSchedules,
+  consumeCloudAreaSchedulesForTurn,
+  createCloudAreaResolutionRecord,
+  createExpiredCloudAreaResolutionRecord,
+  createCloudAreaScheduleState,
+  createCloudAreaSchedules,
+  validateCloudAreaResolutionRecord,
+  validateCloudAreaScheduleState,
+  CLOUD_AREA_SCHEDULE_VERSION,
+} from "./domain/cloud-area-schedule";
+export type {
+  CloudAreaResolutionRecord,
+  CloudAreaSchedule,
+  CloudAreaScheduleState,
+  CreateCloudAreaSchedulesInput,
+} from "./domain/cloud-area-schedule";
 export {
   CONCENTRATION_NULLIFY_MODIFIER_ID,
   AREA_NULLIFY_MODIFIER_ID,

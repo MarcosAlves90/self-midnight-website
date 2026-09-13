@@ -7,7 +7,10 @@ import {
   type EncounterState,
 } from "@/modules/encounter-state";
 import { advanceEncounterTurn } from "@/modules/encounter-session-state";
-import type { AfflictionRecoverySaveRequest } from "@/modules/power-uses";
+import type {
+  AfflictionRecoverySaveRequest,
+  CloudAreaSchedule,
+} from "@/modules/power-uses";
 import type { SessionState } from "@/modules/session-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { parseEncounterEvent } from "../../encounter-api";
@@ -88,6 +91,13 @@ function createEncounterRecoveryRoller(seed: number) {
   };
 }
 
+function createEncounterCloudRoller(seed: number) {
+  return (schedule: CloudAreaSchedule): number => {
+    const key = [seed, schedule.id, schedule.dueTurnKey].join(":");
+    return (hashText(key) % 20) + 1;
+  };
+}
+
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ encounterId: string }> },
@@ -120,7 +130,7 @@ export async function POST(
       event.type === "advance-turn"
         ? Math.floor(Math.random() * 0x1_0000_0000)
         : 0;
-    const updated = await db.runTransaction(async (transaction) => {
+    const execution = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(reference);
       if (!snapshot.exists)
         throw new EncounterHttpError(404, "Encontro não encontrado");
@@ -151,6 +161,8 @@ export async function POST(
           ? advanceEncounterTurn(current.state, current.session, {
               rollAfflictionRecovery:
                 createEncounterRecoveryRoller(recoveryRollSeed),
+              cloudAreaSchedule: current.state.cloudAreaSchedule,
+              rollCloudArea: createEncounterCloudRoller(recoveryRollSeed),
             })
           : undefined;
       const nextState =
@@ -168,10 +180,16 @@ export async function POST(
         version: nextDocument.version,
         updatedAt: nextDocument.updatedAt,
       });
-      return nextDocument;
+      return {
+        document: nextDocument,
+        cloudAreaResolutions: advanced?.cloudAreaResolutions ?? [],
+      };
     });
 
-    return NextResponse.json({ encounter: serializeEncounter(updated) });
+    return NextResponse.json({
+      encounter: serializeEncounter(execution.document),
+      cloudAreaResolutions: execution.cloudAreaResolutions,
+    });
   } catch (cause) {
     if (cause instanceof EncounterHttpError) {
       return NextResponse.json(
