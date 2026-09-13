@@ -1,5 +1,5 @@
 {
-  "schema_version": 4,
+  "schema_version": 3,
   "kind": "feature",
   "scope": {
     "allowed_paths": [
@@ -27,7 +27,7 @@
       "src/components/pages/encounter/encounter-damage-action.test.tsx"
     ]
   },
-  "development_method": "strict_sdd_tdd_v2",
+  "development_method": "strict_sdd_tdd_v1",
   "specification": {
     "objective": "Expose the first character-backed Damage Area slice as Close Burst Area Damage. The immutable Google Drive Manual Deluxe de Mutantes & Malfeitores PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0 defines Damage as a standard-action instantaneous effect resisted by Toughness, and Area as requiring no attack check, granting each target a Dodge resistance against DC 10 plus effect rank, halving the effect rank after a successful Dodge resistance with a minimum of 1, and then applying the normal effect resistance. This contract deliberately implements one server-authoritative 30-foot Burst form without claiming the complete Area catalog.",
     "requirements": [
