@@ -28,6 +28,8 @@ describe("character card primary interaction", () => {
 
   it("keeps the card-actions control in its independent layer", () => {
     expect(characterCardSource).toContain('className="absolute top-2 left-2 right-2 z-20');
-    expect(characterCardSource).toContain("data-card-actions-trigger=\"true\"");
+    expect(characterCardSource).toContain("<CardActionsButton");
+    expect(characterCardSource).toContain("actions={actions}");
+    expect(characterCardSource).toContain("isBusy={isDeleting}");
   });
 });

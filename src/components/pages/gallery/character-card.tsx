@@ -155,12 +155,12 @@ export function CharacterCard({
           )}
         >
           {/* Decorative background gradient */}
-          <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+          <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
 
           <div className="absolute top-2 left-2 right-2 z-20 flex items-start justify-between gap-2">
             <div
               className={cn(
-                "inline-flex max-w-[calc(100%-2.75rem)] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider shadow-sm backdrop-blur-md",
+                "inline-flex max-w-[calc(100%-2.75rem)] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider shadow-sm backdrop-blur-md pointer-events-none",
                 isHiddenEffective
                   ? "border-destructive/30 bg-destructive/20 text-destructive"
                   : "border-emerald-500/30 bg-emerald-500/20 text-emerald-500",
@@ -185,7 +185,7 @@ export function CharacterCard({
 
           <MugshotArea character={character} heroName={heroName} />
 
-          <div className="p-3 sm:p-4 flex flex-col flex-1 gap-3 sm:gap-4 relative z-10">
+          <div className="p-3 sm:p-4 flex flex-col flex-1 gap-3 sm:gap-4 relative z-10 pointer-events-none">
             <CharacterInfo
               heroName={heroName}
               fileId={fileId}
@@ -199,10 +199,11 @@ export function CharacterCard({
           <a
             href={`/dashboard/personagem/individual/${character.id}`}
             onClick={(e) => {
+              e.stopPropagation();
               e.preventDefault();
               onSelect();
             }}
-            className="absolute inset-0 z-0"
+            className="absolute inset-0 z-10"
             aria-label={`Acessar ficha de ${heroName}`}
           />
         </div>
@@ -229,7 +230,7 @@ function MugshotArea({
   heroName: string;
 }) {
   return (
-    <div className="h-48 w-full bg-muted/20 overflow-hidden relative border-b border-border/50">
+    <div className="h-48 w-full bg-muted/20 overflow-hidden relative border-b border-border/50 pointer-events-none">
       {/* Height Scale Visual Effect */}
       <div className="absolute inset-0 opacity-10 pointer-events-none flex flex-col justify-between py-2 px-1 font-mono z-10">
         {[...Array(8)].map((_, i) => (
@@ -261,7 +262,7 @@ function MugshotArea({
       />
 
       {/* Gradient Overlay */}
-      <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-background/20 to-transparent z-10" />
+      <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-background/20 to-transparent z-10 pointer-events-none" />
 
       <div className="absolute bottom-0 left-0 right-0 py-2 px-3 z-20">
         <p className="text-[8px] text-center tracking-[0.3em] text-muted-foreground/80 font-bold uppercase">
