@@ -42,4 +42,12 @@ describe("Area modifier shape control", () => {
     expect(source).toContain("Sentido da Range Perception");
     expect(source).toContain("perceptionSense");
   });
+
+  it("configures the canonical Range Perception blocking mode", () => {
+    expect(source).toContain("perceptionBlockMode");
+    expect(source).toContain("Bloqueio da Range Perception");
+    expect(source).toContain('value="concealment"');
+    expect(source).toContain('value="cover"');
+    expect(source).toContain("Cobertura total");
+  });
 });

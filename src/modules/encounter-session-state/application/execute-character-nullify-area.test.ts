@@ -135,6 +135,7 @@ function shapeableAreaPower(id = "shapeable-nullify", applications = 1): Power {
 function rangePerceptionAreaPower(
   id = "range-perception-nullify",
   sense = "visual",
+  perceptionBlockMode?: "concealment" | "cover" | "invalid",
 ): Power {
   const base = areaPower(
     id,
@@ -144,7 +145,14 @@ function rangePerceptionAreaPower(
         id: `area-${id}`,
         modifierId: "area",
         modifier: areaModifier,
-        options: { rank: 1, areaShape: "burst", perceptionSense: sense },
+        options: {
+          rank: 1,
+          areaShape: "burst",
+          perceptionSense: sense,
+          ...(perceptionBlockMode === undefined
+            ? {}
+            : { perceptionBlockMode }),
+        },
       },
     ],
   );
@@ -628,6 +636,97 @@ describe("character Nullify Area", () => {
       result.summary.targets.every((target) => target.dodge === undefined),
     ).toBe(true);
     expect(roller).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses server-derived cover mode, ignores concealment and blocks total cover", () => {
+    let { encounter, session } = positionedSetup();
+    encounter = applyEncounterEvent(encounter, {
+      type: "set-position",
+      participantId: "target-a",
+      position: { x: 20, y: 0 },
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "set-position",
+      participantId: "target-b",
+      position: { x: 20, y: 10 },
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-perception-blocker",
+      participantId: "target-a",
+      sense: "visual",
+    } as unknown as import("@/modules/encounter-state").EncounterEvent).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-line-of-effect-blocker",
+      blocker: {
+        id: "total-cover-a",
+        start: { x: 10, y: -1 },
+        end: { x: 10, y: 1 },
+      },
+    }).state;
+    const roller = vi.fn(() => 20);
+
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        actorId: "actor",
+        powerId: "range-perception-cover-nullify",
+        effectId: "nulificar",
+        geometry: { shape: "burst", origin: { x: 0, y: 0 } },
+        perception: {
+          sense: "visual",
+          originPerceived: true,
+          targetEvidence: targetInputs().map((target) => ({
+            targetId: target.targetId,
+            sense: "visual",
+            targetPointPerceived: true as const,
+          })),
+        },
+        targets: targetInputs(),
+        actorCharacter: character("actor", [
+          rangePerceptionAreaPower(
+            "range-perception-cover-nullify",
+            "visual",
+            "cover",
+          ),
+        ]),
+        targetCharacters: targetCharacters(),
+      },
+      roller,
+    );
+
+    expect(result.summary.geometry).toMatchObject({
+      shape: "burst",
+      range: "perception",
+      perceptionSense: "visual",
+      perceptionBlockMode: "cover",
+    });
+    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
+      "not-selected",
+      "nullified",
+    ]);
+    expect(result.summary.targets[0]?.dodge).toBeUndefined();
+    expect(roller).toHaveBeenCalledTimes(2);
+  });
+
+  it("defaults Range Perception to concealment and rejects an invalid blocking mode", () => {
+    expect(
+      listCharacterNullifyAreaOptions(
+        character("actor", [rangePerceptionAreaPower()]),
+      ).attacks[0],
+    ).toMatchObject({ perceptionBlockMode: "concealment" });
+
+    expect(() =>
+      listCharacterNullifyAreaOptions(
+        character("actor", [
+          rangePerceptionAreaPower(
+            "range-perception-invalid-nullify",
+            "visual",
+            "invalid",
+          ),
+        ]),
+      ),
+    ).toThrow(/blocking mode|perceptionBlockMode|bloqueio/i);
   });
 
   it("rejects mismatched Range Perception evidence before rolling or spending action", () => {

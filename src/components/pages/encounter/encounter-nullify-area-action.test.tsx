@@ -72,4 +72,10 @@ describe("EncounterNullifyAreaAction", () => {
     expect(source).toContain("qualquer distância");
     expect(source).toContain("perceptionSense");
   });
+
+  it("reports the server-derived Range Perception blocking mode", () => {
+    expect(source).toContain("perceptionBlockMode");
+    expect(source).toContain("Cobertura total");
+    expect(source).toContain("ocultação");
+  });
 });
