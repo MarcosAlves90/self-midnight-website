@@ -4,6 +4,7 @@ import {
   LINE_AREA_WIDTH_FEET,
   RANGED_SHORT_FEET_PER_RANK,
   getBurstAreaDistanceFeet,
+  getLineAreaWidthFeet,
   getLineAreaLengthFeet,
   getRangedShortRangeFeet,
   isLineOfEffectBlocked,
@@ -24,6 +25,16 @@ describe("encounter area geometry", () => {
     expect(getBurstAreaDistanceFeet(0)).toBe(30);
     expect(getBurstAreaDistanceFeet(1)).toBe(60);
     expect(getBurstAreaDistanceFeet(2)).toBe(120);
+  });
+
+  it("maps separately purchased Line width ranks to canonical widths", () => {
+    expect(getLineAreaWidthFeet(0)).toBe(6);
+    expect(getLineAreaWidthFeet(1)).toBe(12);
+    expect(getLineAreaWidthFeet(2)).toBe(24);
+    expect(() => getLineAreaWidthFeet(-1)).toThrow(/width/i);
+    expect(() => getLineAreaWidthFeet(Number.MAX_SAFE_INTEGER)).toThrow(
+      /width/i,
+    );
   });
 
   it("resolves finite canonical Line membership with inclusive boundaries", () => {

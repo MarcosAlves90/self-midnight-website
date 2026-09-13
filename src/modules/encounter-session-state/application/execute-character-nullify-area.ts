@@ -1,6 +1,7 @@
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   getBurstAreaDistanceFeet,
+  getLineAreaWidthFeet,
   getLineAreaLengthFeet,
   getRangedShortRangeFeet,
   isLineOfEffectBlocked,
@@ -8,7 +9,6 @@ import {
   isValidEncounterPosition,
   isWithinLineArea,
   isWithinDistance,
-  LINE_AREA_WIDTH_FEET,
   type EncounterPosition,
   type EncounterState,
 } from "@/modules/encounter-state";
@@ -49,6 +49,8 @@ export interface EncounterNullifyAreaAttackOption {
   descriptors: readonly string[];
   areaShape: EncounterNullifyAreaShape;
   areaRadiusFeet?: number;
+  areaWidthRank?: number;
+  areaLengthRank?: number;
   areaWidthFeet?: number;
   areaLengthFeet?: number;
   areaDistanceRank: number;
@@ -134,6 +136,8 @@ export type EncounterNullifyAreaGeometrySummary =
       shape: "line";
       origin: EncounterPosition;
       direction: EncounterPosition;
+      widthRank: number;
+      lengthRank: number;
       widthFeet: number;
       lengthFeet: number;
       areaDistanceRank: number;
@@ -274,7 +278,14 @@ function getBurstAreaDistance(
 function getLineAreaDistance(
   power: Power,
   effectId: string,
-): { areaDistanceRank: number; areaDistanceFeet: number } {
+): {
+  areaDistanceRank: number;
+  areaDistanceFeet: number;
+  widthRank: number;
+  lengthRank: number;
+  widthFeet: number;
+  lengthFeet: number;
+} {
   const areaApplications = countModifierApplications(
     power.modifiers,
     effectId,
@@ -283,10 +294,33 @@ function getLineAreaDistance(
   if (!Number.isSafeInteger(areaApplications) || areaApplications < 1) {
     throw new Error("Nullify area requires a representable Area rank");
   }
-  const areaDistanceRank = areaApplications - 1;
+  const areaModifier = power.modifiers.find(
+    (candidate) =>
+      candidate.modifierId === AREA_MODIFIER_ID &&
+      modifierInstanceAppliesToEffect(candidate, effectId),
+  );
+  const configuredWidthRank = areaModifier?.options?.widthRank;
+  const widthRank =
+    configuredWidthRank === undefined
+      ? 0
+      : typeof configuredWidthRank === "number" &&
+          Number.isSafeInteger(configuredWidthRank) &&
+          configuredWidthRank >= 0 &&
+          configuredWidthRank < areaApplications
+        ? configuredWidthRank
+        : (() => {
+            throw new Error(
+              "Nullify area Line width rank must be a safe integer within the purchased Area budget",
+            );
+          })();
+  const lengthRank = areaApplications - 1 - widthRank;
   return {
-    areaDistanceRank,
-    areaDistanceFeet: getLineAreaLengthFeet(areaDistanceRank),
+    areaDistanceRank: lengthRank,
+    areaDistanceFeet: getLineAreaLengthFeet(lengthRank),
+    widthRank,
+    lengthRank,
+    widthFeet: getLineAreaWidthFeet(widthRank),
+    lengthFeet: getLineAreaLengthFeet(lengthRank),
   };
 }
 
@@ -458,10 +492,15 @@ export function listCharacterNullifyAreaOptions(
   const attacks = areaPowers
     .map(({ power, profile }) => {
       const areaShape = getConfiguredAreaShape(power, profile.effectId);
-      const areaDistance =
+      const lineAreaDistance =
         areaShape === "line"
           ? getLineAreaDistance(power, profile.effectId)
-          : getBurstAreaDistance(power, profile.effectId);
+          : undefined;
+      const burstAreaDistance =
+        areaShape === "burst"
+          ? getBurstAreaDistance(power, profile.effectId)
+          : undefined;
+      const areaDistance = lineAreaDistance ?? burstAreaDistance!;
       return {
         powerId: power.id,
         effectId: profile.effectId,
@@ -471,12 +510,14 @@ export function listCharacterNullifyAreaOptions(
         resistance: getNullifyResistance(power, profile.effectId),
         descriptors: [...power.descriptors],
         areaShape,
-        ...(areaShape === "line"
+        ...(lineAreaDistance
           ? {
-              areaWidthFeet: LINE_AREA_WIDTH_FEET,
-              areaLengthFeet: areaDistance.areaDistanceFeet,
+              areaWidthRank: lineAreaDistance.widthRank,
+              areaLengthRank: lineAreaDistance.lengthRank,
+              areaWidthFeet: lineAreaDistance.widthFeet,
+              areaLengthFeet: lineAreaDistance.lengthFeet,
             }
-          : { areaRadiusFeet: areaDistance.areaDistanceFeet }),
+          : { areaRadiusFeet: burstAreaDistance!.areaDistanceFeet }),
         areaDistanceRank: areaDistance.areaDistanceRank,
         areaDistanceFeet: areaDistance.areaDistanceFeet,
         rangeFeet: getRangedShortRangeFeet(profile.rank),
@@ -716,18 +757,19 @@ export function executeCharacterNullifyArea(
       "Nullify area geometry shape does not match the configured Area shape",
     );
   }
-  const areaDistance =
-    geometry === undefined
-      ? undefined
-      : areaShape === "line"
-        ? getLineAreaDistance(power, profile.effectId)
-        : getBurstAreaDistance(power, profile.effectId);
+  const lineAreaDistance =
+    geometry !== undefined && areaShape === "line"
+      ? getLineAreaDistance(power, profile.effectId)
+      : undefined;
+  const burstAreaDistance =
+    geometry !== undefined && areaShape === "burst"
+      ? getBurstAreaDistance(power, profile.effectId)
+      : undefined;
+  const areaDistance = lineAreaDistance ?? burstAreaDistance;
   const rangeFeet =
     geometry === undefined ? undefined : getRangedShortRangeFeet(profile.rank);
-  const areaRadiusFeet =
-    areaShape === "burst" ? areaDistance?.areaDistanceFeet : undefined;
-  const areaLengthFeet =
-    areaShape === "line" ? areaDistance?.areaDistanceFeet : undefined;
+  const areaRadiusFeet = burstAreaDistance?.areaDistanceFeet;
+  const areaLengthFeet = lineAreaDistance?.lengthFeet;
   let selectedTargetIds: readonly string[] | undefined;
 
   if (geometry !== undefined) {
@@ -808,7 +850,7 @@ export function executeCharacterNullifyArea(
               geometry.direction,
               position,
               areaLengthFeet!,
-              LINE_AREA_WIDTH_FEET,
+              lineAreaDistance!.widthFeet,
             )
           : isWithinDistance(geometry.origin, position, areaRadiusFeet!);
       const lineOfEffectBlocked = isLineOfEffectBlocked(
@@ -894,7 +936,9 @@ export function executeCharacterNullifyArea(
                   shape: "line" as const,
                   origin: geometry.origin,
                   direction: geometry.direction,
-                  widthFeet: LINE_AREA_WIDTH_FEET,
+                  widthRank: lineAreaDistance!.widthRank,
+                  lengthRank: lineAreaDistance!.lengthRank,
+                  widthFeet: lineAreaDistance!.widthFeet,
                   lengthFeet: areaLengthFeet!,
                   areaDistanceRank: areaDistance!.areaDistanceRank,
                   areaDistanceFeet: areaDistance!.areaDistanceFeet,

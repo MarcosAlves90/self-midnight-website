@@ -326,6 +326,90 @@ describe("character Nullify Area", () => {
     expect(attack?.areaRadiusFeet).toBeUndefined();
   });
 
+  it("reallocates purchased Area applications between Line width and length", () => {
+    const linePower = areaPower(
+      "line-nullify-wide",
+      ["energia"],
+      [
+        {
+          id: "area-line-3",
+          modifierId: "area",
+          modifier: areaModifier,
+          options: { rank: 3, areaShape: "line", widthRank: 1 },
+        },
+      ],
+    );
+    const attack = listCharacterNullifyAreaOptions(
+      character("actor", [linePower]),
+    ).attacks[0];
+
+    expect(attack).toMatchObject({
+      areaShape: "line",
+      areaWidthRank: 1,
+      areaLengthRank: 1,
+      areaWidthFeet: 12,
+      areaLengthFeet: 60,
+      areaDistanceRank: 1,
+      areaDistanceFeet: 60,
+    });
+  });
+
+  it("uses the server-derived Line width allocation for target membership", () => {
+    const { encounter: positionedEncounter, session } = positionedSetup();
+    let encounter = applyEncounterEvent(positionedEncounter, {
+      type: "set-position",
+      participantId: "target-a",
+      position: { x: 30, y: 6 },
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "set-position",
+      participantId: "target-b",
+      position: { x: 30, y: 7 },
+    }).state;
+    const linePower = areaPower(
+      "line-nullify-wide",
+      ["energia"],
+      [
+        {
+          id: "area-line-2",
+          modifierId: "area",
+          modifier: areaModifier,
+          options: { rank: 2, areaShape: "line", widthRank: 1 },
+        },
+      ],
+    );
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        actorId: "actor",
+        powerId: "line-nullify-wide",
+        effectId: "nulificar",
+        geometry: {
+          shape: "line",
+          origin: { x: 0, y: 0 },
+          direction: { x: 1, y: 0 },
+        },
+        targets: targetInputs(),
+        actorCharacter: character("actor", [linePower]),
+        targetCharacters: targetCharacters(),
+      },
+      vi.fn(() => 20),
+    );
+
+    expect(result.summary.geometry).toMatchObject({
+      shape: "line",
+      widthRank: 1,
+      lengthRank: 0,
+      widthFeet: 12,
+      lengthFeet: 30,
+    });
+    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "not-selected",
+    ]);
+  });
+
   it("uses extra Area distance as the effective inclusive Burst radius", () => {
     const { encounter: positionedEncounter, session } = positionedSetup();
     const encounter = applyEncounterEvent(positionedEncounter, {
@@ -631,6 +715,8 @@ describe("character Nullify Area", () => {
       shape: "line",
       origin: { x: 0, y: 0 },
       direction: { x: 1, y: 0 },
+      widthRank: 0,
+      lengthRank: 0,
       widthFeet: 6,
       lengthFeet: 30,
       areaDistanceRank: 0,
@@ -716,6 +802,53 @@ describe("character Nullify Area", () => {
     expect(roller).not.toHaveBeenCalled();
     expect(encounter.actionsByParticipant.actor.standard).toBe(1);
   });
+
+  it.each([
+    ["negative", -1],
+    ["fractional", 1.5],
+    ["over budget", 2],
+  ])(
+    "rejects %s persisted Line width allocation before rolling or spending action",
+    (_label, widthRank) => {
+      const { encounter, session } = positionedSetup();
+      const roller = vi.fn(() => 20);
+      const linePower = areaPower(
+        "invalid-width-nullify",
+        ["energia"],
+        [
+          {
+            id: "area-invalid-width",
+            modifierId: "area",
+            modifier: areaModifier,
+            options: { rank: 2, areaShape: "line", widthRank },
+          },
+        ],
+      );
+
+      expect(() =>
+        executeCharacterNullifyArea(
+          encounter,
+          session,
+          {
+            actorId: "actor",
+            powerId: "invalid-width-nullify",
+            effectId: "nulificar",
+            geometry: {
+              shape: "line",
+              origin: { x: 0, y: 0 },
+              direction: { x: 1, y: 0 },
+            },
+            targets: targetInputs(),
+            actorCharacter: character("actor", [linePower]),
+            targetCharacters: targetCharacters(),
+          },
+          roller,
+        ),
+      ).toThrow(/width|largura/i);
+      expect(roller).not.toHaveBeenCalled();
+      expect(encounter.actionsByParticipant.actor.standard).toBe(1);
+    },
+  );
 
   it("returns extra Area distance metadata in the geometry summary", () => {
     const { encounter, session } = positionedSetup();

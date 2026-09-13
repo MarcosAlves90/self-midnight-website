@@ -11,6 +11,7 @@ export {
   LINE_AREA_WIDTH_FEET,
   RANGED_SHORT_FEET_PER_RANK,
   getBurstAreaDistanceFeet,
+  getLineAreaWidthFeet,
   getLineAreaLengthFeet,
   getRangedShortRangeFeet,
   isLineOfEffectBlocked,

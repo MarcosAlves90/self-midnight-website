@@ -15,4 +15,13 @@ describe("Area modifier shape control", () => {
     expect(source).toContain("areaShape");
     expect(source).toContain("onUpdateModifierOptions");
   });
+
+  it("persists Line width allocation within the purchased Area rank budget", () => {
+    expect(source).toContain("const lineWidthRank");
+    expect(source).toContain('areaShape === "line"');
+    expect(source).toContain('aria-label="Graduações de largura da Line"');
+    expect(source).toContain("value={lineWidthRank}");
+    expect(source).toContain("widthRank: Number(event.target.value)");
+    expect(source).toContain("modifierRank - 1");
+  });
 });

@@ -97,6 +97,19 @@ export function getLineAreaLengthFeet(distanceRank: number): number {
   return length;
 }
 
+export function getLineAreaWidthFeet(widthRank: number): number {
+  if (!Number.isSafeInteger(widthRank) || widthRank < 0) {
+    throw new Error(
+      "encounter geometry Line width rank must be a safe integer",
+    );
+  }
+  const width = LINE_AREA_WIDTH_FEET * 2 ** widthRank;
+  if (!Number.isSafeInteger(width)) {
+    throw new Error("encounter geometry Line width is outside safe range");
+  }
+  return width;
+}
+
 export function isWithinDistance(
   from: EncounterPosition,
   to: EncounterPosition,

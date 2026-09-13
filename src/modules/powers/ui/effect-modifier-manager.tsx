@@ -450,16 +450,38 @@ const SelectedModifierRow = memo(
     const isPerRank = !inst.modifier.isFlat;
     const modifierRank = Math.max(1, Number(inst.options?.rank ?? 1) || 1);
     const areaShape = inst.options?.areaShape === "line" ? "line" : "burst";
+    const lineWidthRankBudget = Number.isSafeInteger(modifierRank)
+      ? Math.max(0, modifierRank - 1)
+      : 0;
+    const configuredLineWidthRank = Number(inst.options?.widthRank ?? 0);
+    const lineWidthRank =
+      Number.isSafeInteger(configuredLineWidthRank) &&
+      configuredLineWidthRank >= 0 &&
+      configuredLineWidthRank <= lineWidthRankBudget
+        ? configuredLineWidthRank
+        : 0;
     const displayedCost =
       getPowerModifierCostPerRankDomain(effect, effectOptions, inst) *
       modifierRank;
 
     const handleDecrease = useCallback(() => {
+      const nextRank = Math.max(1, modifierRank - 1);
       onUpdateModifierOptions(inst.id, {
         ...(inst.options || {}),
-        rank: Math.max(1, modifierRank - 1),
+        rank: nextRank,
+        ...(inst.modifierId === "area" && areaShape === "line"
+          ? { widthRank: Math.min(lineWidthRank, Math.max(0, nextRank - 1)) }
+          : {}),
       });
-    }, [inst.id, inst.options, modifierRank, onUpdateModifierOptions]);
+    }, [
+      areaShape,
+      inst.id,
+      inst.modifierId,
+      inst.options,
+      lineWidthRank,
+      modifierRank,
+      onUpdateModifierOptions,
+    ]);
 
     const handleIncrease = useCallback(() => {
       onUpdateModifierOptions(inst.id, {
@@ -510,6 +532,32 @@ const SelectedModifierRow = memo(
                 >
                   <option value="burst">Burst</option>
                   <option value="line">Line</option>
+                </select>
+              </label>
+            )}
+            {inst.modifierId === "area" && areaShape === "line" && (
+              <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
+                Largura
+                <select
+                  aria-label="Graduações de largura da Line"
+                  className="h-6 border border-emerald-500/20 bg-black/30 px-1.5 text-[8px] font-bold uppercase tracking-widest text-emerald-200"
+                  value={lineWidthRank}
+                  disabled={lineWidthRankBudget === 0}
+                  onChange={(event) => {
+                    onUpdateModifierOptions(inst.id, {
+                      ...(inst.options || {}),
+                      widthRank: Number(event.target.value),
+                    });
+                  }}
+                >
+                  {Array.from(
+                    { length: lineWidthRankBudget + 1 },
+                    (_, rank) => (
+                      <option key={rank} value={rank}>
+                        G {rank}
+                      </option>
+                    ),
+                  )}
                 </select>
               </label>
             )}
