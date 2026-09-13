@@ -15,6 +15,21 @@ const dashboardHookSource = readFileSync(
   ),
   "utf8",
 );
+const operationsBulletinSource = readFileSync(
+  fileURLToPath(
+    new URL(
+      "../../components/pages/dashboard/operations-bulletin.tsx",
+      import.meta.url,
+    ),
+  ),
+  "utf8",
+);
+const glitchTextSource = readFileSync(
+  fileURLToPath(
+    new URL("../../components/ui/custom/glitch-text.tsx", import.meta.url),
+  ),
+  "utf8",
+);
 
 describe("dashboard home performance contract", () => {
   it("uses the lightweight recent-character data path", () => {
@@ -22,5 +37,14 @@ describe("dashboard home performance contract", () => {
     expect(dashboardSource).not.toContain("useGallery");
     expect(dashboardHookSource).toContain("listenToRecentCharacters");
     expect(dashboardHookSource).toContain("RECENT_DOSSIERS_LIMIT");
+  });
+
+  it("pauses decorative timers when the page is hidden", () => {
+    expect(dashboardSource).toContain("usePageVisibility");
+    expect(dashboardSource).toContain("if (!isPageVisible) return;");
+    expect(operationsBulletinSource).toContain("usePageVisibility");
+    expect(operationsBulletinSource).toContain("if (!isPageVisible) return;");
+    expect(glitchTextSource).toContain("usePageVisibility");
+    expect(glitchTextSource).toContain("!isPageVisible");
   });
 });
