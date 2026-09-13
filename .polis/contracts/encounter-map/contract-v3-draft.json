@@ -18,13 +18,6 @@
       "src/components/pages/encounter/encounter-console.test.tsx",
       "src/components/pages/encounter/encounter-live-console.test.tsx",
       "src/components/pages/encounter/encounter-spatial-position.test.tsx"
-    ],
-    "coverage_expectations": [
-      "square grid cells and square character tokens are rendered without changing persisted coordinates",
-      "character details are hidden by default and exposed on token hover/focus",
-      "dragging a token directly onto a map cell emits the existing set-position event for the dragged participant",
-      "turn action controls can be expanded and collapsed without changing action authorization",
-      "the live console does not render a second permanent contextual-actions section"
     ]
   },
   "development_method": "strict_sdd_tdd_v2",
