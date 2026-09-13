@@ -44,14 +44,70 @@ function character(userId: string, id: string): CharacterDocument {
       complications: [],
     },
     attributes: [
-      { id: "FOR", name: "Força", abbreviation: "FOR", color: "#000", value: 0, type: "attribute" },
-      { id: "VIG", name: "Vigor", abbreviation: "VIG", color: "#000", value: 0, type: "attribute" },
-      { id: "AGI", name: "Agilidade", abbreviation: "AGI", color: "#000", value: id === "character-a" ? 3 : 2, type: "attribute" },
-      { id: "DES", name: "Destreza", abbreviation: "DES", color: "#000", value: 0, type: "attribute" },
-      { id: "LUT", name: "Luta", abbreviation: "LUT", color: "#000", value: 0, type: "attribute" },
-      { id: "INT", name: "Intelecto", abbreviation: "INT", color: "#000", value: 0, type: "attribute" },
-      { id: "PRO", name: "Presença", abbreviation: "PRO", color: "#000", value: 2, type: "attribute" },
-      { id: "PRE", name: "Presença", abbreviation: "PRE", color: "#000", value: 0, type: "attribute" },
+      {
+        id: "FOR",
+        name: "Força",
+        abbreviation: "FOR",
+        color: "#000",
+        value: 0,
+        type: "attribute",
+      },
+      {
+        id: "VIG",
+        name: "Vigor",
+        abbreviation: "VIG",
+        color: "#000",
+        value: 0,
+        type: "attribute",
+      },
+      {
+        id: "AGI",
+        name: "Agilidade",
+        abbreviation: "AGI",
+        color: "#000",
+        value: id === "character-a" ? 3 : 2,
+        type: "attribute",
+      },
+      {
+        id: "DES",
+        name: "Destreza",
+        abbreviation: "DES",
+        color: "#000",
+        value: 0,
+        type: "attribute",
+      },
+      {
+        id: "LUT",
+        name: "Luta",
+        abbreviation: "LUT",
+        color: "#000",
+        value: 0,
+        type: "attribute",
+      },
+      {
+        id: "INT",
+        name: "Intelecto",
+        abbreviation: "INT",
+        color: "#000",
+        value: 0,
+        type: "attribute",
+      },
+      {
+        id: "PRO",
+        name: "Presença",
+        abbreviation: "PRO",
+        color: "#000",
+        value: 2,
+        type: "attribute",
+      },
+      {
+        id: "PRE",
+        name: "Presença",
+        abbreviation: "PRE",
+        color: "#000",
+        value: 0,
+        type: "attribute",
+      },
     ],
     skills: [],
     powers: [],
@@ -80,7 +136,7 @@ describe("LocalEncounterRepository", () => {
         { userId: "user-1", characterId: "character-b" },
       ],
       async (userId, characterId) => character(userId, characterId),
-      (_userId, characterId) => (characterId === "character-a" ? 10 : 5),
+      () => 10,
     );
 
     const document = createEncounterDocument(
@@ -93,9 +149,9 @@ describe("LocalEncounterRepository", () => {
     expect(new Set(ids).size).toBe(2);
     expect(document.participantUserIds).toEqual(["user-1"]);
     expect(document.state.initiativeOrder).toEqual(ids);
-    expect(document.session && Object.keys(document.session.participants)).toEqual(
-      ids,
-    );
+    expect(
+      document.session && Object.keys(document.session.participants),
+    ).toEqual(ids);
     expect(document.state.participants[ids[0]].userId).toBe("user-1");
     expect(document.state.participants[ids[1]].userId).toBe("user-1");
   });
@@ -215,8 +271,6 @@ describe("LocalEncounterRepository", () => {
       participantId: "user-1",
       position: null,
     });
-    expect(cleared.state.participants["user-1"]).not.toHaveProperty(
-      "position",
-    );
+    expect(cleared.state.participants["user-1"]).not.toHaveProperty("position");
   });
 });
