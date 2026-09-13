@@ -1,0 +1,276 @@
+diff --git a/src/app/api/encounters/[encounterId]/nullify-area/route.test.ts b/src/app/api/encounters/[encounterId]/nullify-area/route.test.ts
+index 2437953d52392ee36e42c5026a345c621a887fd4..b7a09b9ea9329c3c8b5fc851f5c579f911a5c908 100644
+--- a/src/app/api/encounters/[encounterId]/nullify-area/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/nullify-area/route.test.ts
+@@ -87,6 +87,17 @@ describe("character Area Nullify route", () => {
+     expect(source).not.toContain("selectedTargetIds:");
+   });
+ 
++  it("parses Range Perception evidence separately from Shape Perception", () => {
++    expect(source).toContain(
++      'new Set(["powerId", "effectId", "targets", "geometry", "perception"])',
++    );
++    expect(source).toContain("originPerceived");
++    expect(source).toContain("targetEvidence");
++    expect(source).toContain('range === "percepcao"');
++    expect(source).toContain('selectionMode: "range-perception"');
++    expect(source).not.toContain("rangeFeet:");
++  });
++
+   it("loads every linked sheet before invoking the canonical Area boundary", () => {
+     expect(source).toContain("mapFirestoreToCharacter");
+     expect(source).toContain("executeCharacterNullifyArea(");
+diff --git a/src/components/pages/encounter/encounter-nullify-area-action.test.tsx b/src/components/pages/encounter/encounter-nullify-area-action.test.tsx
+index ab9ea2b7fd4835c67655ca0642eb12f4734f5997..f24397cb6fe35b92f6681b77ddf220b2d1ae0e15 100644
+--- a/src/components/pages/encounter/encounter-nullify-area-action.test.tsx
++++ b/src/components/pages/encounter/encounter-nullify-area-action.test.tsx
+@@ -62,4 +62,14 @@ describe("EncounterNullifyAreaAction", () => {
+     expect(source).not.toContain("Math.random");
+     expect(source).not.toContain("targetEffectRank + 10");
+   });
++
++  it("keeps Range Perception Burst distinct from Shape Perception", () => {
++    expect(source).toContain('selectedAttack.range === "perception"');
++    expect(source).toContain('selectionMode: "range-perception"');
++    expect(source).toContain("originPerceived");
++    expect(source).toContain("targetEvidence");
++    expect(source).toContain("sem Dodge");
++    expect(source).toContain("qualquer distância");
++    expect(source).toContain("perceptionSense");
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts b/src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts
+index a8b8ea39f86cc3d828f0468d90c5bb51d1cffa61..b717dd32bd69354254cba551963e094d95c7aa31 100644
+--- a/src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts
+@@ -132,6 +132,31 @@ function shapeableAreaPower(id = "shapeable-nullify", applications = 1): Power {
+   );
+ }
+ 
++function rangePerceptionAreaPower(
++  id = "range-perception-nullify",
++  sense = "visual",
++): Power {
++  const base = areaPower(
++    id,
++    ["energia"],
++    [
++      {
++        id: `area-${id}`,
++        modifierId: "area",
++        modifier: areaModifier,
++        options: { rank: 1, areaShape: "burst", perceptionSense: sense },
++      },
++    ],
++  );
++  return {
++    ...base,
++    effects: base.effects.map((candidate) => ({
++      ...candidate,
++      range: "percepcao" as const,
++    })),
++  };
++}
++
+ function character(
+   id: string,
+   powers: Power[],
+@@ -491,6 +516,120 @@ describe("character Nullify Area", () => {
+     ).toHaveLength(0);
+   });
+ 
++  it("exposes Range Perception Burst without inventing a finite range", () => {
++    const attack = listCharacterNullifyAreaOptions(
++      character("actor", [rangePerceptionAreaPower()]),
++    ).attacks[0];
++
++    expect(attack).toMatchObject({
++      areaShape: "burst",
++      range: "perception",
++      perceptionSense: "visual",
++      areaDistanceRank: 0,
++      areaDistanceFeet: 30,
++      areaRadiusFeet: 30,
++    });
++    expect(attack?.rangeFeet).toBeUndefined();
++  });
++
++  it("places Range Perception Burst at any distance and skips Dodge", () => {
++    let { encounter, session } = setup();
++    encounter = applyEncounterEvent(encounter, {
++      type: "set-position",
++      participantId: "target-a",
++      position: { x: 1000, y: 0 },
++    }).state;
++    encounter = applyEncounterEvent(encounter, {
++      type: "set-position",
++      participantId: "target-b",
++      position: { x: 1031, y: 0 },
++    }).state;
++    const roller = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(15);
++
++    const result = executeCharacterNullifyArea(
++      encounter,
++      session,
++      {
++        actorId: "actor",
++        powerId: "range-perception-nullify",
++        effectId: "nulificar",
++        geometry: { shape: "burst", origin: { x: 1000, y: 0 } },
++        perception: {
++          sense: "visual",
++          originPerceived: true,
++          targetEvidence: targetInputs().map((target) => ({
++            targetId: target.targetId,
++            sense: "visual",
++            targetPointPerceived: true as const,
++          })),
++        },
++        targets: targetInputs(),
++        actorCharacter: character("actor", [rangePerceptionAreaPower()]),
++        targetCharacters: targetCharacters(),
++      },
++      roller,
++    );
++
++    expect(result.summary.geometry).toMatchObject({
++      shape: "burst",
++      range: "perception",
++      perceptionSense: "visual",
++      origin: { x: 1000, y: 0 },
++      areaRadiusFeet: 30,
++    });
++    expect(result.summary.geometry).not.toHaveProperty("rangeFeet");
++    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
++      "nullified",
++      "not-selected",
++    ]);
++    expect(result.summary.targets[0]?.dodge).toBeUndefined();
++    expect(roller).toHaveBeenCalledTimes(2);
++    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
++  });
++
++  it("excludes a Range Perception target blocked for the configured sense", () => {
++    let { encounter, session } = positionedSetup();
++    encounter = applyEncounterEvent(encounter, {
++      type: "add-perception-blocker",
++      participantId: "target-a",
++      sense: "visual",
++    } as unknown as import("@/modules/encounter-state").EncounterEvent).state;
++    const roller = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(15);
++
++    const result = executeCharacterNullifyArea(
++      encounter,
++      session,
++      {
++        actorId: "actor",
++        powerId: "range-perception-nullify",
++        effectId: "nulificar",
++        geometry: { shape: "burst", origin: { x: 0, y: 0 } },
++        perception: {
++          sense: "visual",
++          originPerceived: true,
++          targetEvidence: targetInputs().map((target) => ({
++            targetId: target.targetId,
++            sense: "visual",
++            targetPointPerceived: true as const,
++          })),
++        },
++        targets: targetInputs(),
++        actorCharacter: character("actor", [rangePerceptionAreaPower()]),
++        targetCharacters: targetCharacters(),
++      },
++      roller,
++    );
++
++    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
++      "not-selected",
++      "not-selected",
++    ]);
++    expect(result.summary.targets.every((target) => target.dodge === undefined)).toBe(
++      true,
++    );
++    expect(roller).toHaveBeenCalledTimes(1);
++  });
++
+   it("selects only Shapeable ground-level cells and preserves shared resolution", () => {
+     const { encounter: positionedEncounter, session } = positionedSetup();
+     let encounter = applyEncounterEvent(positionedEncounter, {
+diff --git a/src/modules/power-uses/domain/execute-power-nullify.test.ts b/src/modules/power-uses/domain/execute-power-nullify.test.ts
+index 17508187a2331cfa24cf1774f18e1d69acae0d2c..4e90624d01447648e51152751a3e4dd570e28cbc 100644
+--- a/src/modules/power-uses/domain/execute-power-nullify.test.ts
++++ b/src/modules/power-uses/domain/execute-power-nullify.test.ts
+@@ -121,6 +121,12 @@ const areaPower: Power = {
+   ],
+ };
+ 
++const rangePerceptionAreaPower: Power = {
++  ...areaPower,
++  id: "nullify-area-perception-range-power-1",
++  effects: [{ ...nullifyEffect, range: "percepcao" }],
++};
++
+ const nonInstantAreaPower: Power = {
+   ...areaPower,
+   id: "nullify-area-duration-power-1",
+@@ -2599,6 +2605,43 @@ describe("power nullify area", () => {
+     expect(roller).not.toHaveBeenCalled();
+   });
+ 
++  it("resolves Range Perception Area without an attack or Dodge check", () => {
++    const roller = vi
++      .fn()
++      .mockReturnValueOnce(10)
++      .mockReturnValueOnce(20);
++
++    const result = executePowerNullifyArea(
++      createStartedEncounter(),
++      {
++        ...areaRequest(
++          [
++            {
++              targetId: "villain-1",
++              targetEffect: {
++                effectId: "barreira-1",
++                effectRank: 8,
++                descriptors: ["energia"],
++                innate: false,
++                targetRole: "user",
++                targetWill: 10,
++              },
++            },
++          ],
++          rangePerceptionAreaPower,
++          ["villain-1"],
++        ),
++        selectionMode: "range-perception" as const,
++      },
++      roller,
++    );
++
++    expect(result.targets[0]?.dodge).toBeUndefined();
++    expect(result.targets[0]?.targetResistance).toBe(10);
++    expect(roller).toHaveBeenCalledTimes(2);
++    expect(result.encounter.actionsByParticipant["hero-1"]?.standard).toBe(0);
++  });
++
+   it.each([
+     [
+       "an empty target list",
+diff --git a/src/modules/powers/ui/effect-modifier-manager.test.tsx b/src/modules/powers/ui/effect-modifier-manager.test.tsx
+index 907b48a13560467a7205cbf43542b29e6bdcd267..2cda552cdd340727a23c54d9a2f20e653a7c32e2 100644
+--- a/src/modules/powers/ui/effect-modifier-manager.test.tsx
++++ b/src/modules/powers/ui/effect-modifier-manager.test.tsx
+@@ -34,4 +34,12 @@ describe("Area modifier shape control", () => {
+     expect(source).toContain("widthRank: Number(event.target.value)");
+     expect(source).toContain("modifierRank - 1");
+   });
++
++  it("configures the textual sense used by Range Perception", () => {
++    expect(source).toContain("effectOptions");
++    expect(source).toContain('effectOptions?.range === "percepcao"');
++    expect(source).toContain('areaShape === "burst"');
++    expect(source).toContain('aria-label="Sentido da Range Perception"');
++    expect(source).toContain("perceptionSense");
++  });
+ });

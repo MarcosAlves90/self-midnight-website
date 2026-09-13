@@ -132,6 +132,31 @@ function shapeableAreaPower(id = "shapeable-nullify", applications = 1): Power {
   );
 }
 
+function rangePerceptionAreaPower(
+  id = "range-perception-nullify",
+  sense = "visual",
+): Power {
+  const base = areaPower(
+    id,
+    ["energia"],
+    [
+      {
+        id: `area-${id}`,
+        modifierId: "area",
+        modifier: areaModifier,
+        options: { rank: 1, areaShape: "burst", perceptionSense: sense },
+      },
+    ],
+  );
+  return {
+    ...base,
+    effects: base.effects.map((candidate) => ({
+      ...candidate,
+      range: "percepcao" as const,
+    })),
+  };
+}
+
 function character(
   id: string,
   powers: Power[],
@@ -489,6 +514,120 @@ describe("character Nullify Area", () => {
         character("actor", [shapeableAreaPower("shapeable-rank-2", 2)]),
       ).attacks,
     ).toHaveLength(0);
+  });
+
+  it("exposes Range Perception Burst without inventing a finite range", () => {
+    const attack = listCharacterNullifyAreaOptions(
+      character("actor", [rangePerceptionAreaPower()]),
+    ).attacks[0];
+
+    expect(attack).toMatchObject({
+      areaShape: "burst",
+      range: "perception",
+      perceptionSense: "visual",
+      areaDistanceRank: 0,
+      areaDistanceFeet: 30,
+      areaRadiusFeet: 30,
+    });
+    expect(attack?.rangeFeet).toBeUndefined();
+  });
+
+  it("places Range Perception Burst at any distance and skips Dodge", () => {
+    let { encounter, session } = setup();
+    encounter = applyEncounterEvent(encounter, {
+      type: "set-position",
+      participantId: "target-a",
+      position: { x: 1000, y: 0 },
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "set-position",
+      participantId: "target-b",
+      position: { x: 1031, y: 0 },
+    }).state;
+    const roller = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(15);
+
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        actorId: "actor",
+        powerId: "range-perception-nullify",
+        effectId: "nulificar",
+        geometry: { shape: "burst", origin: { x: 1000, y: 0 } },
+        perception: {
+          sense: "visual",
+          originPerceived: true,
+          targetEvidence: targetInputs().map((target) => ({
+            targetId: target.targetId,
+            sense: "visual",
+            targetPointPerceived: true as const,
+          })),
+        },
+        targets: targetInputs(),
+        actorCharacter: character("actor", [rangePerceptionAreaPower()]),
+        targetCharacters: targetCharacters(),
+      },
+      roller,
+    );
+
+    expect(result.summary.geometry).toMatchObject({
+      shape: "burst",
+      range: "perception",
+      perceptionSense: "visual",
+      origin: { x: 1000, y: 0 },
+      areaRadiusFeet: 30,
+    });
+    expect(result.summary.geometry).not.toHaveProperty("rangeFeet");
+    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "not-selected",
+    ]);
+    expect(result.summary.targets[0]?.dodge).toBeUndefined();
+    expect(roller).toHaveBeenCalledTimes(2);
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+  });
+
+  it("excludes a Range Perception target blocked for the configured sense", () => {
+    let { encounter, session } = positionedSetup();
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-perception-blocker",
+      participantId: "target-a",
+      sense: "visual",
+    } as unknown as import("@/modules/encounter-state").EncounterEvent).state;
+    const roller = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(15);
+
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        actorId: "actor",
+        powerId: "range-perception-nullify",
+        effectId: "nulificar",
+        geometry: { shape: "burst", origin: { x: 0, y: 0 } },
+        perception: {
+          sense: "visual",
+          originPerceived: true,
+          targetEvidence: targetInputs().map((target) => ({
+            targetId: target.targetId,
+            sense: "visual",
+            targetPointPerceived: true as const,
+          })),
+        },
+        targets: targetInputs(),
+        actorCharacter: character("actor", [rangePerceptionAreaPower()]),
+        targetCharacters: targetCharacters(),
+      },
+      roller,
+    );
+
+    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
+      "not-selected",
+      "not-selected",
+    ]);
+    expect(result.summary.targets.every((target) => target.dodge === undefined)).toBe(
+      true,
+    );
+    expect(roller).toHaveBeenCalledTimes(1);
   });
 
   it("selects only Shapeable ground-level cells and preserves shared resolution", () => {

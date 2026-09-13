@@ -87,6 +87,17 @@ describe("character Area Nullify route", () => {
     expect(source).not.toContain("selectedTargetIds:");
   });
 
+  it("parses Range Perception evidence separately from Shape Perception", () => {
+    expect(source).toContain(
+      'new Set(["powerId", "effectId", "targets", "geometry", "perception"])',
+    );
+    expect(source).toContain("originPerceived");
+    expect(source).toContain("targetEvidence");
+    expect(source).toContain('range === "percepcao"');
+    expect(source).toContain('selectionMode: "range-perception"');
+    expect(source).not.toContain("rangeFeet:");
+  });
+
   it("loads every linked sheet before invoking the canonical Area boundary", () => {
     expect(source).toContain("mapFirestoreToCharacter");
     expect(source).toContain("executeCharacterNullifyArea(");

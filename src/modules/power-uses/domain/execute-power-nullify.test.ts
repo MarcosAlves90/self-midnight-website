@@ -121,6 +121,12 @@ const areaPower: Power = {
   ],
 };
 
+const rangePerceptionAreaPower: Power = {
+  ...areaPower,
+  id: "nullify-area-perception-range-power-1",
+  effects: [{ ...nullifyEffect, range: "percepcao" }],
+};
+
 const nonInstantAreaPower: Power = {
   ...areaPower,
   id: "nullify-area-duration-power-1",
@@ -2597,6 +2603,43 @@ describe("power nullify area", () => {
       executePowerNullifyArea(spent, areaRequest(targets.slice(0, 1)), roller),
     ).toThrow("standard action");
     expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("resolves Range Perception Area without an attack or Dodge check", () => {
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(10)
+      .mockReturnValueOnce(20);
+
+    const result = executePowerNullifyArea(
+      createStartedEncounter(),
+      {
+        ...areaRequest(
+          [
+            {
+              targetId: "villain-1",
+              targetEffect: {
+                effectId: "barreira-1",
+                effectRank: 8,
+                descriptors: ["energia"],
+                innate: false,
+                targetRole: "user",
+                targetWill: 10,
+              },
+            },
+          ],
+          rangePerceptionAreaPower,
+          ["villain-1"],
+        ),
+        selectionMode: "range-perception" as const,
+      },
+      roller,
+    );
+
+    expect(result.targets[0]?.dodge).toBeUndefined();
+    expect(result.targets[0]?.targetResistance).toBe(10);
+    expect(roller).toHaveBeenCalledTimes(2);
+    expect(result.encounter.actionsByParticipant["hero-1"]?.standard).toBe(0);
   });
 
   it.each([
