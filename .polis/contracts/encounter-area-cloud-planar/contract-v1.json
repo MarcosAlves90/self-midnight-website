@@ -205,5 +205,84 @@
         "statement": "A removed or missing scheduled participant is recorded as expired and consumed without aborting unrelated turn advancement; malformed schedule structure still fails closed."
       }
     ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/modules/encounter-state/domain/area-geometry.test.ts src/modules/encounter-state/domain/encounter-state.test.ts src/modules/power-uses/domain/cloud-area-schedule.test.ts src/modules/power-uses/domain/execute-power-nullify.test.ts src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts src/app/api/encounters/[encounterId]/nullify-area/route.test.ts src/app/api/encounters/[encounterId]/events/route.test.ts src/services/repository/local-encounter-repo.test.ts src/components/pages/encounter/encounter-nullify-area-action.test.tsx src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/encounter-state/domain/area-geometry.ts','src/modules/power-uses/domain/cloud-area-schedule.ts','src/modules/encounter-session-state/application/execute-character-nullify-area.ts','src/modules/encounter-session-state/domain/advance-encounter-turn.ts','src/app/api/encounters/[encounterId]/events/route.ts','src/components/pages/encounter/encounter-nullify-area-action.tsx','src/modules/powers/ui/effect-modifier-manager.tsx']; const s=files.map(p=>fs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); if (s.includes('getCloudAreaDistanceFeet') && s.includes('cloud-area-schedule') && s.includes('one-round')) process.exit(0); console.error('ENCOUNTER_AREA_CLOUD_PLANAR_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_AREA_CLOUD_PLANAR_IMPLEMENTATION_MISSING"
+    ]
   }
 }
