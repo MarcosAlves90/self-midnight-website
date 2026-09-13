@@ -1,5 +1,6 @@
 "use client";
 
+import { getEncounterActorParticipantId } from "./encounter-ui";
 import { useEffect, useMemo, useState } from "react";
 import type {
   EncounterDocument,
@@ -74,11 +75,16 @@ export function EncounterNullifySimultaneousAction({
   const [lastSummary, setLastSummary] =
     useState<EncounterNullifySimultaneousSummary | null>(null);
 
+  const actorParticipantId = getEncounterActorParticipantId(
+    encounter.state,
+    currentUserId,
+  );
   const isActiveUser =
-    encounter.state.activeParticipantId === currentUserId &&
-    encounter.status === "active";
+    actorParticipantId !== null && encounter.status === "active";
   const standardActions =
-    encounter.state.actionsByParticipant[currentUserId]?.standard ?? 0;
+    actorParticipantId === null
+      ? 0
+      : encounter.state.actionsByParticipant[actorParticipantId]?.standard ?? 0;
   const canNullifySimultaneous =
     encounter.session !== undefined && isActiveUser && standardActions > 0;
 

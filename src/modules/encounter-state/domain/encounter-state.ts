@@ -625,6 +625,12 @@ function validateParticipant(participant: EncounterParticipant): void {
   }
 
   assertNonEmpty(participant.id, "participant id must be a non-empty string");
+  if (participant.userId !== undefined) {
+    assertNonEmpty(
+      participant.userId,
+      "participant user id must be a non-empty string",
+    );
+  }
   assertNonEmpty(
     participant.label,
     "participant label must be a non-empty string",

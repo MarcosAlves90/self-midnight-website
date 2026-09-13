@@ -1,4 +1,5 @@
 import type { EncounterEvent, EncounterState } from "../domain/types";
+import { getActiveEncounterParticipantIdForUser } from "../domain/participant-identity";
 
 const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "add-participant",
@@ -66,14 +67,22 @@ export function assertEncounterEventAuthorized({
     throw new Error("participantes não podem configurar o encontro");
   }
 
+  const activeParticipantId = getActiveEncounterParticipantIdForUser(
+    state,
+    actorId,
+  );
+  if (activeParticipantId === null) {
+    throw new Error("participante só pode agir no próprio turno");
+  }
+
   if (
     (event.type === "spend-action" || event.type === "delay-turn") &&
-    event.participantId !== actorId
+    event.participantId !== activeParticipantId
   ) {
     throw new Error("participante só pode agir no próprio turno");
   }
 
-  if (event.type === "advance-turn" && state.activeParticipantId !== actorId) {
+  if (event.type === "advance-turn" && state.activeParticipantId !== activeParticipantId) {
     throw new Error("participante só pode avançar o próprio turno");
   }
 }

@@ -87,6 +87,8 @@ export interface EncounterPerceptionBlocker {
 
 export interface EncounterParticipant {
   id: string;
+  /** Owning account for new character-backed participants; absent in legacy state. */
+  userId?: string;
   label: string;
   initiative: number;
   /** Optional spatial projection retained for legacy encounters when absent. */

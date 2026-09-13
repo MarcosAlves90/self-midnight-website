@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import {
+  getActiveEncounterParticipantIdForUser,
+  getEncounterParticipantUserId,
   isValidEncounterPosition,
   type EncounterState,
 } from "@/modules/encounter-state";
@@ -345,7 +347,11 @@ function assertActionContext(
       "Este encontro legado não possui estado de combate persistido",
     );
   }
-  if (current.state.activeParticipantId !== userId) {
+  const actorId = getActiveEncounterParticipantIdForUser(
+    current.state,
+    userId,
+  );
+  if (!actorId) {
     throw new EncounterAfflictionHttpError(
       403,
       "Somente o participante do turno atual pode executar a Aflição",
@@ -357,14 +363,14 @@ function assertActionContext(
       "Participante fora do encontro",
     );
   }
-  const actor = current.state.participants[userId];
+  const actor = current.state.participants[actorId];
   if (!actor?.characterId) {
     throw new EncounterAfflictionHttpError(
       409,
       "O participante ativo não possui uma ficha vinculada",
     );
   }
-  if (!current.session.participants[userId]) {
+  if (!current.session.participants[actorId]) {
     throw new EncounterAfflictionHttpError(
       409,
       "O participante ativo não possui estado de sessão",
@@ -443,7 +449,17 @@ export async function GET(
       encounterSnapshot.data() ?? {},
     );
     assertActionContext(current, user.uid);
-    const actor = current.state.participants[user.uid];
+    const actorId = getActiveEncounterParticipantIdForUser(
+      current.state,
+      user.uid,
+    );
+    if (!actorId) {
+      throw new EncounterAfflictionHttpError(
+        403,
+        "Participante fora do encontro",
+      );
+    }
+    const actor = current.state.participants[actorId];
     const characterId = actor.characterId!;
     const characterSnapshot = await db
       .collection("users")
@@ -469,12 +485,12 @@ export async function GET(
     }
 
     const options: EncounterAfflictionAttackOptions = {
-      actorId: user.uid,
+      actorId,
       attacks: listCharacterAfflictionAttackOptions(character),
       secondaries: listCharacterAfflictionSecondaryOptions(character),
       multiattacks: listCharacterAfflictionMultiattackOptions(character),
       splits: listCharacterAfflictionSplitOptions(character),
-      targets: getTargetOptions(current, user.uid),
+      targets: getTargetOptions(current, actorId),
       areaPerceptions: listCharacterAfflictionAreaOptions(character),
       areaTargets: getAreaTargetOptions(current),
     };
@@ -545,9 +561,19 @@ export async function POST(
         encounterSnapshot.data() ?? {},
       );
       assertActionContext(current, user.uid);
+      const actorId = getActiveEncounterParticipantIdForUser(
+        current.state,
+        user.uid,
+      );
+      if (!actorId) {
+        throw new EncounterAfflictionHttpError(
+          403,
+          "Participante fora do encontro",
+        );
+      }
+      const actor = current.state.participants[actorId];
 
       if (input.mode === "area-perception") {
-        const actor = current.state.participants[user.uid];
         const areaTargetIds = getAreaTargetOptions(current).map(
           (target) => target.participantId,
         );
@@ -567,7 +593,7 @@ export async function POST(
           .collection("characters")
           .doc(actor.characterId!);
         const nonActorTargets = areaTargetParticipants.filter(
-          (_target, index) => areaTargetIds[index] !== user.uid,
+          (_target, index) => areaTargetIds[index] !== actorId,
         );
         const [actorCharacterSnapshot, ...targetCharacterSnapshots] =
           await Promise.all([
@@ -576,7 +602,7 @@ export async function POST(
               transaction.get(
                 db
                   .collection("users")
-                  .doc(target.id)
+                  .doc(getEncounterParticipantUserId(target))
                   .collection("characters")
                   .doc(target.characterId!),
               ),
@@ -624,7 +650,9 @@ export async function POST(
               "Uma das fichas vinculadas à Aflição em Área é inválida",
             );
           }
-          if (targetCharacter.userId !== target.id) {
+          if (
+            targetCharacter.userId !== getEncounterParticipantUserId(target)
+          ) {
             throw new EncounterAfflictionHttpError(
               409,
               "Uma das fichas vinculadas à Aflição em Área é inválida",
@@ -638,7 +666,7 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               powerId: input.powerId,
               effectId: input.effectId,
               origin: input.geometry.origin,
@@ -671,7 +699,6 @@ export async function POST(
         return { encounter: updated, summary: result.summary };
       }
 
-      const actor = current.state.participants[user.uid];
       const targetIds =
         input.mode === "multiattack" || input.mode === "split"
           ? input.targetIds
@@ -688,7 +715,7 @@ export async function POST(
       }
       const targetParticipants = targetIds.map((targetId) => {
         const target = current.state.participants[targetId];
-        if (targetId === user.uid || !target?.characterId) {
+        if (targetId === actorId || !target?.characterId) {
           throw new EncounterAfflictionHttpError(
             400,
             "Alvo da Aflição inválido",
@@ -715,7 +742,7 @@ export async function POST(
             transaction.get(
               db
                 .collection("users")
-                .doc(targetIds[index])
+                .doc(getEncounterParticipantUserId(target))
                 .collection("characters")
                 .doc(target.characterId!),
             ),
@@ -751,7 +778,8 @@ export async function POST(
         const target = targetParticipants[index];
         if (
           targetCharacter.id !== target.characterId ||
-          targetCharacter.userId !== targetIds[index]
+          targetCharacter.userId !==
+            getEncounterParticipantUserId(target)
         ) {
           throw new EncounterAfflictionHttpError(
             409,
@@ -771,11 +799,11 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               targetId: targetIds[0],
               powerId: input.powerId,
               effectId: input.effectId,
-              conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:secondary-affliction:${user.uid}:${targetIds[0]}`,
+              conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:secondary-affliction:${actorId}:${targetIds[0]}`,
               actorCharacter,
               targetCharacter: targetCharacters[0],
             },
@@ -786,12 +814,12 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               targetIds,
               targetRanks: input.targetRanks,
               powerId: input.powerId,
               effectId: input.effectId,
-              conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:split-affliction:${user.uid}`,
+              conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:split-affliction:${actorId}`,
               actorCharacter,
               targetCharacters: Object.fromEntries(
                 targetCharacters.map((character, index) => [
@@ -807,11 +835,11 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               targetIds,
               powerId: input.powerId,
               effectId: input.effectId,
-              conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:multiattack-affliction:${user.uid}`,
+              conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:multiattack-affliction:${actorId}`,
               actorCharacter,
               targetCharacters: Object.fromEntries(
                 targetCharacters.map((character, index) => [
@@ -827,11 +855,11 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               targetId: targetIds[0],
               powerId: input.powerId,
               effectId: input.effectId,
-              conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:affliction:${user.uid}:${targetIds[0]}`,
+              conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:affliction:${actorId}:${targetIds[0]}`,
               actorCharacter,
               targetCharacter: targetCharacters[0],
             },

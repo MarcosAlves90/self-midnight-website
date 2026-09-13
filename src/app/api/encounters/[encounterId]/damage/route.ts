@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
-import type { EncounterState } from "@/modules/encounter-state";
+import {
+  getActiveEncounterParticipantIdForUser,
+  getEncounterParticipantUserId,
+  type EncounterState,
+} from "@/modules/encounter-state";
 import {
   executeCharacterDamageAttack,
   executeCharacterDamageArea,
@@ -763,7 +767,11 @@ function assertActionContext(
       "Este encontro legado não possui estado de combate persistido",
     );
   }
-  if (current.state.activeParticipantId !== userId) {
+  const actorId = getActiveEncounterParticipantIdForUser(
+    current.state,
+    userId,
+  );
+  if (!actorId) {
     throw new EncounterDamageHttpError(
       403,
       "Somente o participante do turno atual pode executar o ataque",
@@ -772,14 +780,14 @@ function assertActionContext(
   if (!current.participantUserIds.includes(userId)) {
     throw new EncounterDamageHttpError(403, "Participante fora do encontro");
   }
-  const actor = current.state.participants[userId];
+  const actor = current.state.participants[actorId];
   if (!actor?.characterId) {
     throw new EncounterDamageHttpError(
       409,
       "O participante ativo não possui uma ficha vinculada",
     );
   }
-  if (!current.session.participants[userId]) {
+  if (!current.session.participants[actorId]) {
     throw new EncounterDamageHttpError(
       409,
       "O participante ativo não possui estado de sessão",
@@ -909,7 +917,14 @@ export async function GET(
       encounterSnapshot.data() ?? {},
     );
     assertActionContext(current, user.uid);
-    const actor = current.state.participants[user.uid];
+    const actorId = getActiveEncounterParticipantIdForUser(
+      current.state,
+      user.uid,
+    );
+    if (!actorId) {
+      throw new EncounterDamageHttpError(403, "Participante fora do encontro");
+    }
+    const actor = current.state.participants[actorId];
     const characterId = actor.characterId!;
     const characterSnapshot = await db
       .collection("users")
@@ -935,7 +950,7 @@ export async function GET(
     }
 
     const options: EncounterDamageAttackOptions = {
-      actorId: user.uid,
+      actorId,
       attacks: listCharacterDamageAttackOptions(character),
       areaBursts: listCharacterDamageAreaOptions(character),
       areaCloseCones: listCharacterDamageCloseConeAreaOptions(character),
@@ -948,7 +963,7 @@ export async function GET(
       multiattacks: listCharacterDamageMultiattackOptions(character),
       secondaries: listCharacterDamageSecondaryOptions(character),
       splits: listCharacterDamageSplitOptions(character),
-      targets: getTargetOptions(current, user.uid),
+      targets: getTargetOptions(current, actorId),
       areaPerceptionTargets: getAreaPerceptionTargetOptions(current),
     };
     return NextResponse.json({ options });
@@ -1024,12 +1039,22 @@ export async function POST(
       );
       assertActionContext(current, user.uid);
 
-      const actor = current.state.participants[user.uid];
+      const actorId = getActiveEncounterParticipantIdForUser(
+        current.state,
+        user.uid,
+      );
+      if (!actorId) {
+        throw new EncounterDamageHttpError(
+          403,
+          "Participante fora do encontro",
+        );
+      }
+      const actor = current.state.participants[actorId];
       const targetIds =
         isAreaInput(input) ||
         isAreaCloseConeInput(input) ||
         isAreaCloseLineInput(input)
-          ? getAreaTargetIds(current, user.uid)
+          ? getAreaTargetIds(current, actorId)
           : isAreaPerceptionInput(input) ||
               isAreaPerceptionLineInput(input) ||
               isAreaRangedInput(input) ||
@@ -1048,7 +1073,7 @@ export async function POST(
               !isAreaPerceptionLineInput(input) &&
               !isAreaRangedInput(input) &&
               !isAreaRangedLineInput(input) &&
-              targetIds[index] === user.uid) ||
+              targetIds[index] === actorId) ||
             !target?.characterId,
         )
       ) {
@@ -1073,15 +1098,16 @@ export async function POST(
         isAreaPerceptionLineInput(input) ||
         isAreaRangedInput(input) ||
         isAreaRangedLineInput(input)
-          ? targetIds.filter((targetId) => targetId !== user.uid)
+          ? targetIds.filter((targetId) => targetId !== actorId)
           : targetIds;
-      const targetCharacterReferences = targetCharacterIds.map((targetId) =>
-        db
+      const targetCharacterReferences = targetCharacterIds.map((targetId) => {
+        const target = current.state.participants[targetId]!;
+        return db
           .collection("users")
-          .doc(targetId)
+          .doc(getEncounterParticipantUserId(target))
           .collection("characters")
-          .doc(current.state.participants[targetId]!.characterId!),
-      );
+          .doc(target.characterId!);
+      });
       const [actorCharacterSnapshot, ...targetCharacterSnapshots] =
         await Promise.all([
           transaction.get(actorCharacterReference),
@@ -1120,7 +1146,7 @@ export async function POST(
         const target = current.state.participants[targetId]!;
         if (
           targetCharacter.id !== target.characterId ||
-          targetCharacter.userId !== targetId
+          targetCharacter.userId !== getEncounterParticipantUserId(target)
         ) {
           throw new EncounterDamageHttpError(
             409,
@@ -1136,7 +1162,7 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               powerId: input.powerId,
               effectId: input.effectId,
               origin: input.geometry.origin,
@@ -1158,7 +1184,7 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               powerId: input.powerId,
               effectId: input.effectId,
               origin: input.geometry.origin,
@@ -1179,7 +1205,7 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               powerId: input.powerId,
               effectId: input.effectId,
               direction: input.geometry.direction,
@@ -1198,7 +1224,7 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               powerId: input.powerId,
               effectId: input.effectId,
               direction: input.geometry.direction,
@@ -1217,7 +1243,7 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               powerId: input.powerId,
               effectId: input.effectId,
               origin: input.geometry.origin,
@@ -1236,7 +1262,7 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               powerId: input.powerId,
               effectId: input.effectId,
               origin: input.geometry.origin,
@@ -1256,7 +1282,7 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               powerId: input.powerId,
               effectId: input.effectId,
               actorCharacter,
@@ -1274,7 +1300,7 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               targetId: input.targetId,
               powerId: input.powerId,
               effectId: input.effectId,
@@ -1288,7 +1314,7 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               targetIds,
               targetRanks: input.targetRanks,
               powerId: input.powerId,
@@ -1308,7 +1334,7 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               targetIds,
               powerId: input.powerId,
               effectId: input.effectId,
@@ -1327,7 +1353,7 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               targetId: input.targetId,
               powerId: input.powerId,
               effectId: input.effectId,

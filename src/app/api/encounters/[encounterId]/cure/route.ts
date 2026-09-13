@@ -2,7 +2,12 @@ import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import type { CharacterDocument } from "@/lib/types/character";
-import type { EncounterState } from "@/modules/encounter-state";
+import {
+  getActiveEncounterParticipantIdForUser,
+  getEncounterParticipantUserId,
+  hasEncounterParticipant,
+  type EncounterState,
+} from "@/modules/encounter-state";
 import {
   executeCharacterCure,
   executeCharacterCureEmpathetic,
@@ -320,28 +325,40 @@ function assertActionContext(
       "Este encontro legado não possui estado de combate persistido",
     );
   }
-  if (current.state.activeParticipantId !== userId) {
-    throw new EncounterCureHttpError(
-      403,
-      "Somente o participante do turno atual pode executar Cura",
-    );
-  }
+  const actorId = getRequiredActorParticipantId(current, userId);
   if (!current.participantUserIds.includes(userId)) {
     throw new EncounterCureHttpError(403, "Participante fora do encontro");
   }
-  const actor = current.state.participants[userId];
+  const actor = current.state.participants[actorId];
   if (!actor?.characterId) {
     throw new EncounterCureHttpError(
       409,
       "O participante ativo não possui uma ficha vinculada",
     );
   }
-  if (!current.session.participants[userId]) {
+  if (!current.session.participants[actorId]) {
     throw new EncounterCureHttpError(
       409,
       "O participante ativo não possui estado de sessão",
     );
   }
+}
+
+function getRequiredActorParticipantId(
+  current: EncounterDocument,
+  userId: string,
+): string {
+  const actorId = getActiveEncounterParticipantIdForUser(
+    current.state,
+    userId,
+  );
+  if (!actorId) {
+    throw new EncounterCureHttpError(
+      403,
+      "Somente o participante do turno atual pode executar Cura",
+    );
+  }
+  return actorId;
 }
 
 function getTargetParticipants(
@@ -350,7 +367,7 @@ function getTargetParticipants(
   return current.state.initiativeOrder.flatMap((participantId) => {
     const participant = current.state.participants[participantId];
     if (!participant?.characterId) return [];
-    if (!current.participantUserIds.includes(participantId)) return [];
+    if (!hasEncounterParticipant(current.state, participantId)) return [];
     if (!current.session.participants[participantId]) return [];
     return [{ participantId, label: participant.label }];
   });
@@ -393,12 +410,12 @@ function mapCharacterSnapshot(
 
 async function loadCharacter(
   db: FirebaseFirestore.Firestore,
-  participantId: string,
+  ownerId: string,
   characterId: string,
 ): Promise<CharacterDocument> {
   const snapshot = await db
     .collection("users")
-    .doc(participantId)
+    .doc(ownerId)
     .collection("characters")
     .doc(characterId)
     .get();
@@ -409,7 +426,7 @@ async function loadCharacter(
     );
   }
   const character = mapCharacterSnapshot(snapshot.id, snapshot.data()!);
-  if (character.id !== characterId || character.userId !== participantId) {
+  if (character.id !== characterId || character.userId !== ownerId) {
     throw new EncounterCureHttpError(
       409,
       "A ficha vinculada ao encontro é inválida",
@@ -431,9 +448,10 @@ async function loadAfflictionSourceCharacters(
       const participant = current.state.participants[participantId];
       if (!participant?.characterId) return null;
       try {
+        const ownerId = getEncounterParticipantUserId(participant);
         return [
           participantId,
-          await loadCharacter(db, participantId, participant.characterId),
+          await loadCharacter(db, ownerId, participant.characterId),
         ] as const;
       } catch {
         return null;
@@ -493,7 +511,8 @@ export async function GET(
       encounterSnapshot.data() ?? {},
     );
     assertActionContext(current, user.uid);
-    const actor = current.state.participants[user.uid];
+    const actorId = getRequiredActorParticipantId(current, user.uid);
+    const actor = current.state.participants[actorId];
     const actorCharacter = await loadCharacter(
       db,
       user.uid,
@@ -543,7 +562,7 @@ export async function GET(
       current.session,
       getTargetParticipants(current).filter(
         ({ participantId }) =>
-          participantId !== user.uid &&
+          participantId !== actorId &&
           current.session.participants[participantId]?.kind === "character",
       ),
       await loadAfflictionSourceCharacters(db, current),
@@ -553,7 +572,7 @@ export async function GET(
       current.session,
       getTargetParticipants(current).filter(
         ({ participantId }) =>
-          participantId !== user.uid &&
+          participantId !== actorId &&
           current.session.participants[participantId]?.kind === "character",
       ),
     );
@@ -565,7 +584,7 @@ export async function GET(
       actorCharacter,
       getTargetParticipants(current).filter(
         ({ participantId }) =>
-          participantId !== user.uid &&
+          participantId !== actorId &&
           current.session.participants[participantId]?.kind === "character",
       ),
     );
@@ -573,7 +592,7 @@ export async function GET(
       actorCharacter,
       getTargetParticipants(current).filter(
         ({ participantId }) =>
-          participantId !== user.uid &&
+          participantId !== actorId &&
           current.session.participants[participantId]?.kind === "character",
       ),
     );
@@ -590,7 +609,7 @@ export async function GET(
       getRestorativeTargetParticipants(current),
     );
     const options: EncounterCureOptions = {
-      actorId: user.uid,
+      actorId,
       cures: derived.cures,
       empatheticCures: empathetic.empatheticCures,
       energizingCures: energizing.energizingCures,
@@ -694,11 +713,13 @@ export async function POST(
         encounterSnapshot.data() ?? {},
       );
       assertActionContext(current, user.uid);
+      const actorId = getRequiredActorParticipantId(current, user.uid);
+      const actor = current.state.participants[actorId];
 
       if (input.mode === "affliction-recovery") {
         const targetId = input.targetId;
         const sourceParticipantId = input.afflictionSourceParticipantId;
-        if (targetId === user.uid) {
+        if (targetId === actorId) {
           throw new EncounterCureHttpError(
             400,
             "A recuperação de Aflição exige ajuda externa",
@@ -712,9 +733,9 @@ export async function POST(
         const sourceSessionParticipant =
           current.session.participants[sourceParticipantId];
         if (
-          !current.participantUserIds.includes(targetId) ||
+          !hasEncounterParticipant(current.state, targetId) ||
           !targetParticipant?.characterId ||
-          !current.participantUserIds.includes(sourceParticipantId) ||
+          !hasEncounterParticipant(current.state, sourceParticipantId) ||
           !sourceParticipant?.characterId
         ) {
           throw new EncounterCureHttpError(
@@ -739,7 +760,7 @@ export async function POST(
         }
 
         const participantIds = [
-          ...new Set([user.uid, targetId, sourceParticipantId]),
+          ...new Set([actorId, targetId, sourceParticipantId]),
         ];
         const references = new Map(
           participantIds.map((participantId) => {
@@ -750,11 +771,12 @@ export async function POST(
                 "Uma ficha da recuperação de Aflição é inválida",
               );
             }
+            const ownerId = getEncounterParticipantUserId(participant);
             return [
               participantId,
               db
                 .collection("users")
-                .doc(participantId)
+                .doc(ownerId)
                 .collection("characters")
                 .doc(participant.characterId),
             ] as const;
@@ -782,7 +804,7 @@ export async function POST(
             const participant = current.state.participants[participantId];
             if (
               !participant?.characterId ||
-              character.userId !== participantId ||
+              character.userId !== getEncounterParticipantUserId(participant) ||
               character.id !== participant.characterId
             ) {
               throw new EncounterCureHttpError(
@@ -793,7 +815,7 @@ export async function POST(
             return [participantId, character] as const;
           }),
         );
-        const actorCharacter = characters.get(user.uid);
+        const actorCharacter = characters.get(actorId);
         const targetCharacter = characters.get(targetId);
         const afflictionSourceCharacter = characters.get(sourceParticipantId);
         if (!actorCharacter || !targetCharacter || !afflictionSourceCharacter) {
@@ -809,7 +831,7 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               targetId,
               powerId: input.powerId,
               effectId: input.effectId,
@@ -848,9 +870,9 @@ export async function POST(
       if (input.mode === "area") {
         const targetParticipants = input.targetIds.map((targetId) => {
           const participant = current.state.participants[targetId];
-          const sessionParticipant = current.session.participants[targetId];
-          if (
-            !current.participantUserIds.includes(targetId) ||
+        const sessionParticipant = current.session.participants[targetId];
+        if (
+            !hasEncounterParticipant(current.state, targetId) ||
             !participant?.characterId
           ) {
             throw new EncounterCureHttpError(
@@ -872,7 +894,7 @@ export async function POST(
           }
           return [targetId, participant] as const;
         });
-        const participantIds = [...new Set([user.uid, ...input.targetIds])];
+        const participantIds = [...new Set([actorId, ...input.targetIds])];
         const references = new Map(
           participantIds.map((participantId) => {
             const participant = current.state.participants[participantId];
@@ -882,11 +904,12 @@ export async function POST(
                 "Uma ficha de Cura em Área é inválida",
               );
             }
+            const ownerId = getEncounterParticipantUserId(participant);
             return [
               participantId,
               db
                 .collection("users")
-                .doc(participantId)
+                .doc(ownerId)
                 .collection("characters")
                 .doc(participant.characterId),
             ] as const;
@@ -913,7 +936,7 @@ export async function POST(
             const participant = current.state.participants[participantId];
             if (
               !participant?.characterId ||
-              character.userId !== participantId ||
+              character.userId !== getEncounterParticipantUserId(participant) ||
               character.id !== participant.characterId
             ) {
               throw new EncounterCureHttpError(
@@ -924,7 +947,7 @@ export async function POST(
             return [participantId, character] as const;
           }),
         );
-        const actorCharacter = characters.get(user.uid);
+        const actorCharacter = characters.get(actorId);
         if (!actorCharacter) {
           throw new EncounterCureHttpError(
             409,
@@ -949,7 +972,7 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               targetIds: input.targetIds,
               powerId: input.powerId,
               effectId: input.effectId,
@@ -984,9 +1007,9 @@ export async function POST(
       if (input.mode === "disease-poison-area") {
         const targetParticipants = input.targetIds.map((targetId) => {
           const participant = current.state.participants[targetId];
-          const sessionParticipant = current.session.participants[targetId];
-          if (
-            !current.participantUserIds.includes(targetId) ||
+        const sessionParticipant = current.session.participants[targetId];
+        if (
+            !hasEncounterParticipant(current.state, targetId) ||
             !participant?.characterId
           ) {
             throw new EncounterCureHttpError(
@@ -1008,7 +1031,7 @@ export async function POST(
           }
           return [targetId, participant] as const;
         });
-        const participantIds = [...new Set([user.uid, ...input.targetIds])];
+        const participantIds = [...new Set([actorId, ...input.targetIds])];
         const references = new Map(
           participantIds.map((participantId) => {
             const participant = current.state.participants[participantId];
@@ -1018,11 +1041,12 @@ export async function POST(
                 "Uma ficha de Cura em Área é inválida",
               );
             }
+            const ownerId = getEncounterParticipantUserId(participant);
             return [
               participantId,
               db
                 .collection("users")
-                .doc(participantId)
+                .doc(ownerId)
                 .collection("characters")
                 .doc(participant.characterId),
             ] as const;
@@ -1049,7 +1073,7 @@ export async function POST(
             const participant = current.state.participants[participantId];
             if (
               !participant?.characterId ||
-              character.userId !== participantId ||
+              character.userId !== getEncounterParticipantUserId(participant) ||
               character.id !== participant.characterId
             ) {
               throw new EncounterCureHttpError(
@@ -1060,7 +1084,7 @@ export async function POST(
             return [participantId, character] as const;
           }),
         );
-        const actorCharacter = characters.get(user.uid);
+        const actorCharacter = characters.get(actorId);
         if (!actorCharacter) {
           throw new EncounterCureHttpError(
             409,
@@ -1085,7 +1109,7 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               targetIds: input.targetIds,
               powerId: input.powerId,
               effectId: input.effectId,
@@ -1119,9 +1143,9 @@ export async function POST(
       if (input.mode === "stabilize-area") {
         const targetParticipants = input.targetIds.map((targetId) => {
           const participant = current.state.participants[targetId];
-          const sessionParticipant = current.session.participants[targetId];
-          if (
-            !current.participantUserIds.includes(targetId) ||
+        const sessionParticipant = current.session.participants[targetId];
+        if (
+            !hasEncounterParticipant(current.state, targetId) ||
             !participant?.characterId
           ) {
             throw new EncounterCureHttpError(
@@ -1153,7 +1177,7 @@ export async function POST(
           }
           return [targetId, participant] as const;
         });
-        const participantIds = [...new Set([user.uid, ...input.targetIds])];
+        const participantIds = [...new Set([actorId, ...input.targetIds])];
         const references = new Map(
           participantIds.map((participantId) => {
             const participant = current.state.participants[participantId];
@@ -1163,11 +1187,12 @@ export async function POST(
                 "Uma ficha de Estabilizar em Área é inválida",
               );
             }
+            const ownerId = getEncounterParticipantUserId(participant);
             return [
               participantId,
               db
                 .collection("users")
-                .doc(participantId)
+                .doc(ownerId)
                 .collection("characters")
                 .doc(participant.characterId),
             ] as const;
@@ -1194,7 +1219,7 @@ export async function POST(
             const participant = current.state.participants[participantId];
             if (
               !participant?.characterId ||
-              character.userId !== participantId ||
+              character.userId !== getEncounterParticipantUserId(participant) ||
               character.id !== participant.characterId
             ) {
               throw new EncounterCureHttpError(
@@ -1205,7 +1230,7 @@ export async function POST(
             return [participantId, character] as const;
           }),
         );
-        const actorCharacter = characters.get(user.uid);
+        const actorCharacter = characters.get(actorId);
         if (!actorCharacter) {
           throw new EncounterCureHttpError(
             409,
@@ -1230,7 +1255,7 @@ export async function POST(
             current.state,
             current.session,
             {
-              actorId: user.uid,
+              actorId,
               targetIds: input.targetIds,
               powerId: input.powerId,
               effectId: input.effectId,
@@ -1261,10 +1286,9 @@ export async function POST(
         return { encounter: updated, summary: result.summary };
       }
 
-      const actor = current.state.participants[user.uid];
       const target = current.state.participants[input.targetId];
       if (
-        !current.participantUserIds.includes(input.targetId) ||
+        !hasEncounterParticipant(current.state, input.targetId) ||
         !target?.characterId
       ) {
         throw new EncounterCureHttpError(400, "Alvo de Cura inválido");
@@ -1283,11 +1307,11 @@ export async function POST(
         .doc(actor.characterId!);
       const targetCharacterReference = db
         .collection("users")
-        .doc(input.targetId)
+        .doc(getEncounterParticipantUserId(target))
         .collection("characters")
         .doc(target.characterId);
       const references = new Map([
-        [user.uid, actorCharacterReference],
+        [actorId, actorCharacterReference],
         [input.targetId, targetCharacterReference],
       ]);
       const snapshots = await Promise.all(
@@ -1306,12 +1330,16 @@ export async function POST(
       const characters = new Map(
         snapshots.map(({ participantId, snapshot }) => {
           const character = mapCharacterSnapshot(snapshot.id, snapshot.data()!);
+          const participant = current.state.participants[participantId];
+          const expectedCharacterId = participant?.characterId;
+          const ownerId = participant
+            ? getEncounterParticipantUserId(participant)
+            : "";
           if (
-            character.userId !== participantId ||
-            (participantId === user.uid &&
-              character.id !== actor.characterId) ||
-            (participantId === input.targetId &&
-              character.id !== target.characterId)
+            !participant ||
+            !expectedCharacterId ||
+            character.userId !== ownerId ||
+            character.id !== expectedCharacterId
           ) {
             throw new EncounterCureHttpError(
               409,
@@ -1321,7 +1349,7 @@ export async function POST(
           return [participantId, character] as const;
         }),
       );
-      const actorCharacter = characters.get(user.uid);
+      const actorCharacter = characters.get(actorId);
       if (!actorCharacter) {
         throw new EncounterCureHttpError(
           409,
@@ -1344,7 +1372,7 @@ export async function POST(
                 current.state,
                 current.session,
                 {
-                  actorId: user.uid,
+                  actorId,
                   targetId: input.targetId,
                   powerId: input.powerId,
                   effectId: input.effectId,
@@ -1359,7 +1387,7 @@ export async function POST(
                   current.state,
                   current.session,
                   {
-                    actorId: user.uid,
+                    actorId,
                     targetId: input.targetId,
                     powerId: input.powerId,
                     effectId: input.effectId,
@@ -1372,7 +1400,7 @@ export async function POST(
                     current.state,
                     current.session,
                     {
-                      actorId: user.uid,
+                      actorId,
                       targetId: input.targetId,
                       powerId: input.powerId,
                       effectId: input.effectId,
@@ -1386,7 +1414,7 @@ export async function POST(
                       current.state,
                       current.session,
                       {
-                        actorId: user.uid,
+                        actorId,
                         targetId: input.targetId,
                         powerId: input.powerId,
                         effectId: input.effectId,
@@ -1400,7 +1428,7 @@ export async function POST(
                         current.state,
                         current.session,
                         {
-                          actorId: user.uid,
+                          actorId,
                           targetId: input.targetId,
                           powerId: input.powerId,
                           effectId: input.effectId,
@@ -1414,7 +1442,7 @@ export async function POST(
                           current.state,
                           current.session,
                           {
-                            actorId: user.uid,
+                            actorId,
                             targetId: input.targetId,
                             powerId: input.powerId,
                             effectId: input.effectId,
@@ -1428,7 +1456,7 @@ export async function POST(
                             current.state,
                             current.session,
                             {
-                              actorId: user.uid,
+                              actorId,
                               targetId: input.targetId,
                               powerId: input.powerId,
                               effectId: input.effectId,
@@ -1440,7 +1468,7 @@ export async function POST(
                               current.state,
                               current.session,
                               {
-                                actorId: user.uid,
+                                actorId,
                                 targetId: input.targetId,
                                 powerId: input.powerId,
                                 effectId: input.effectId,
@@ -1453,7 +1481,7 @@ export async function POST(
                                 current.state,
                                 current.session,
                                 {
-                                  actorId: user.uid,
+                                  actorId,
                                   targetId: input.targetId,
                                   powerId: input.powerId,
                                   effectId: input.effectId,
@@ -1465,7 +1493,7 @@ export async function POST(
                                 current.state,
                                 current.session,
                                 {
-                                  actorId: user.uid,
+                                  actorId,
                                   targetId: input.targetId,
                                   powerId: input.powerId,
                                   effectId: input.effectId,

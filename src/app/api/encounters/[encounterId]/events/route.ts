@@ -3,6 +3,7 @@ import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import {
   applyEncounterEvent,
   assertEncounterEventAuthorized,
+  getActiveEncounterParticipantIdForUser,
   type EncounterEvent,
   type EncounterState,
 } from "@/modules/encounter-state";
@@ -141,8 +142,12 @@ export async function POST(
       }
 
       try {
+        const actorId = user.isAdministrator
+          ? user.uid
+          : (getActiveEncounterParticipantIdForUser(current.state, user.uid) ??
+            user.uid);
         assertEncounterEventAuthorized({
-          actorId: user.uid,
+          actorId,
           isAdministrator: user.isAdministrator,
           adminId: current.adminId,
           participantUserIds: current.participantUserIds,

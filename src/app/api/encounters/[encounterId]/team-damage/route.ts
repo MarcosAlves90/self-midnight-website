@@ -2,7 +2,12 @@ import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import type { CharacterDocument } from "@/lib/types/character";
-import type { EncounterState } from "@/modules/encounter-state";
+import {
+  getActiveEncounterParticipantIdForUser,
+  getEncounterParticipantUserId,
+  hasEncounterParticipant,
+  type EncounterState,
+} from "@/modules/encounter-state";
 import {
   executeCharacterTeamDamageAttack,
   listCharacterTeamDamageOptions,
@@ -152,7 +157,11 @@ function assertActionContext(
       "Este encontro legado não possui estado de combate persistido",
     );
   }
-  if (current.state.activeParticipantId !== userId) {
+  const actorId = getActiveEncounterParticipantIdForUser(
+    current.state,
+    userId,
+  );
+  if (!actorId) {
     throw new EncounterTeamDamageHttpError(
       403,
       "Somente o participante do turno atual pode executar o Team Attack",
@@ -164,14 +173,14 @@ function assertActionContext(
       "Participante fora do encontro",
     );
   }
-  const actor = current.state.participants[userId];
+  const actor = current.state.participants[actorId];
   if (!actor?.characterId) {
     throw new EncounterTeamDamageHttpError(
       409,
       "O participante ativo não possui uma ficha vinculada",
     );
   }
-  if (!current.session.participants[userId]) {
+  if (!current.session.participants[actorId]) {
     throw new EncounterTeamDamageHttpError(
       409,
       "O participante ativo não possui estado de sessão",
@@ -192,14 +201,14 @@ function characterReference(
   }
   return db
     .collection("users")
-    .doc(participantId)
+    .doc(getEncounterParticipantUserId(participant))
     .collection("characters")
     .doc(participant.characterId);
 }
 
 function mapCharacterSnapshot(
   snapshot: FirebaseFirestore.DocumentSnapshot,
-  participantId: string,
+  ownerId: string,
   characterId: string,
 ): CharacterDocument {
   if (!snapshot.exists) {
@@ -209,7 +218,7 @@ function mapCharacterSnapshot(
     );
   }
   const character = mapFirestoreToCharacter(snapshot.id, snapshot.data()!);
-  if (character.id !== characterId || character.userId !== participantId) {
+  if (character.id !== characterId || character.userId !== ownerId) {
     throw new EncounterTeamDamageHttpError(
       409,
       "Uma das fichas vinculadas ao Team Attack é inválida",
@@ -263,6 +272,15 @@ export async function GET(
       encounterSnapshot.data() ?? {},
     );
     assertActionContext(current, user.uid);
+    const actorId = getActiveEncounterParticipantIdForUser(
+      current.state,
+      user.uid,
+    );
+    if (!actorId)
+      throw new EncounterTeamDamageHttpError(
+        403,
+        "Participante fora do encontro",
+      );
 
     const participantIds = current.state.initiativeOrder.filter(
       (participantId) => {
@@ -284,7 +302,7 @@ export async function GET(
         const participant = current.state.participants[participantId]!;
         const character = mapCharacterSnapshot(
           snapshots[index],
-          participantId,
+          getEncounterParticipantUserId(participant),
           participant.characterId!,
         );
         return [participantId, character] as const;
@@ -292,7 +310,7 @@ export async function GET(
     );
     const options = listCharacterTeamDamageOptions(current.state, characters);
     const response: EncounterTeamDamageAttackOptions = {
-      actorId: user.uid,
+      actorId,
       ...options,
     };
     return NextResponse.json({ options: response });
@@ -352,10 +370,19 @@ export async function POST(
         encounterSnapshot.data() ?? {},
       );
       assertActionContext(current, user.uid);
+      const actorId = getActiveEncounterParticipantIdForUser(
+        current.state,
+        user.uid,
+      );
+      if (!actorId)
+        throw new EncounterTeamDamageHttpError(
+          403,
+          "Participante fora do encontro",
+        );
 
       const target = current.state.participants[input.targetId];
       if (
-        input.targetId === user.uid ||
+        input.targetId === actorId ||
         !target?.characterId ||
         !current.session.participants[input.targetId]
       ) {
@@ -379,7 +406,7 @@ export async function POST(
           );
         }
         memberIds.add(member.participantId);
-        if (!current.participantUserIds.includes(member.participantId)) {
+        if (!hasEncounterParticipant(current.state, member.participantId)) {
           throw new EncounterTeamDamageHttpError(
             403,
             "Participante do Team Attack está fora do encontro",
@@ -411,7 +438,7 @@ export async function POST(
       ]);
       const targetCharacter = mapCharacterSnapshot(
         targetSnapshot,
-        input.targetId,
+        getEncounterParticipantUserId(target),
         target.characterId,
       );
       const members = input.members.map((member, index) => {
@@ -420,7 +447,7 @@ export async function POST(
           ...member,
           character: mapCharacterSnapshot(
             memberSnapshots[index],
-            member.participantId,
+            getEncounterParticipantUserId(participant),
             participant.characterId!,
           ),
         };

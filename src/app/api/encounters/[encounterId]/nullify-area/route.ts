@@ -3,6 +3,8 @@ import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
+  getActiveEncounterParticipantIdForUser,
+  getEncounterParticipantUserId,
   isValidEncounterDirection,
   isValidEncounterPosition,
   validateShapeableArea,
@@ -344,7 +346,11 @@ function assertActionContext(
       "Este encontro legado não possui estado de combate persistido",
     );
   }
-  if (current.state.activeParticipantId !== userId) {
+  const actorId = getActiveEncounterParticipantIdForUser(
+    current.state,
+    userId,
+  );
+  if (!actorId) {
     throw new EncounterNullifyAreaHttpError(
       403,
       "Somente o participante do turno atual pode executar Nulificar em Área",
@@ -356,14 +362,14 @@ function assertActionContext(
       "Participante fora do encontro",
     );
   }
-  const actor = current.state.participants[userId];
+  const actor = current.state.participants[actorId];
   if (!actor?.characterId) {
     throw new EncounterNullifyAreaHttpError(
       409,
       "O participante ativo não possui uma ficha vinculada",
     );
   }
-  if (!current.session.participants[userId]) {
+  if (!current.session.participants[actorId]) {
     throw new EncounterNullifyAreaHttpError(
       409,
       "O participante ativo não possui estado de sessão",
@@ -386,12 +392,12 @@ function getTargetParticipants(
 
 async function loadCharacter(
   db: FirebaseFirestore.Firestore,
-  participantId: string,
+  ownerId: string,
   characterId: string,
 ): Promise<CharacterDocument> {
   const snapshot = await db
     .collection("users")
-    .doc(participantId)
+    .doc(ownerId)
     .collection("characters")
     .doc(characterId)
     .get();
@@ -402,7 +408,7 @@ async function loadCharacter(
     );
   }
   const character = mapFirestoreToCharacter(snapshot.id, snapshot.data()!);
-  if (character.id !== characterId || character.userId !== participantId) {
+  if (character.id !== characterId || character.userId !== ownerId) {
     throw new EncounterNullifyAreaHttpError(
       409,
       "A ficha vinculada ao encontro é inválida",
@@ -457,20 +463,29 @@ export async function GET(
       encounterSnapshot.data() ?? {},
     );
     assertActionContext(current, user.uid);
-    const actor = current.state.participants[user.uid];
+    const actorId = getActiveEncounterParticipantIdForUser(
+      current.state,
+      user.uid,
+    );
+    if (!actorId)
+      throw new EncounterNullifyAreaHttpError(
+        403,
+        "Participante fora do encontro",
+      );
+    const actor = current.state.participants[actorId];
     const actorCharacter = await loadCharacter(
       db,
       user.uid,
       actor.characterId!,
     );
     const targets = await Promise.all(
-      getTargetParticipants(current, user.uid).map(async (target) => {
+      getTargetParticipants(current, actorId).map(async (target) => {
         const participant = current.state.participants[target.participantId]!;
         return {
           ...target,
           character: await loadCharacter(
             db,
-            target.participantId,
+            getEncounterParticipantUserId(participant),
             participant.characterId!,
           ),
         };
@@ -478,7 +493,7 @@ export async function GET(
     );
     const derived = listCharacterNullifyAreaOptions(actorCharacter, targets);
     const options: EncounterNullifyAreaOptions = {
-      actorId: user.uid,
+      actorId,
       attacks: derived.attacks,
       targets: derived.targets,
     };
@@ -540,16 +555,25 @@ export async function POST(
       );
       assertActionContext(current, user.uid);
 
-      const actor = current.state.participants[user.uid];
+      const actorId = getActiveEncounterParticipantIdForUser(
+        current.state,
+        user.uid,
+      );
+      if (!actorId)
+        throw new EncounterNullifyAreaHttpError(
+          403,
+          "Participante fora do encontro",
+        );
+      const actor = current.state.participants[actorId];
       const targetParticipantIds = input.geometry
-        ? getTargetParticipants(current, user.uid).map(
+        ? getTargetParticipants(current, actorId).map(
             (target) => target.participantId,
           )
         : input.targets.map((target) => target.targetId);
       const targetParticipants = targetParticipantIds.map((targetId) => {
         const participant = current.state.participants[targetId];
         if (
-          targetId === user.uid ||
+          targetId === actorId ||
           !participant?.characterId ||
           !current.session.participants[targetId]
         ) {
@@ -569,7 +593,7 @@ export async function POST(
       const targetCharacterReferences = targetParticipants.map((participant) =>
         db
           .collection("users")
-          .doc(participant.id)
+          .doc(getEncounterParticipantUserId(participant))
           .collection("characters")
           .doc(participant.characterId!),
       );
@@ -599,7 +623,7 @@ export async function POST(
           );
           if (
             character.id !== participant.characterId ||
-            character.userId !== participant.id
+            character.userId !== getEncounterParticipantUserId(participant)
           ) {
             throw new EncounterNullifyAreaHttpError(
               409,
@@ -625,7 +649,7 @@ export async function POST(
           current.state,
           current.session,
           {
-            actorId: user.uid,
+            actorId,
             powerId: input.powerId,
             effectId: input.effectId,
             targets: input.targets,

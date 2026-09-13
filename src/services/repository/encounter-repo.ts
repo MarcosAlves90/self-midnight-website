@@ -84,6 +84,7 @@ import type { SessionState } from "@/modules/session-state";
 import {
   applyEncounterEvent,
   assertEncounterCreationAuthorized,
+  createCharacterEncounterParticipantId,
   resolveInitiativeCheck,
   resolveInitiativeTies,
   type EncounterEvent,
@@ -125,6 +126,18 @@ export interface ResolvedEncounterParticipant {
     rolls: readonly number[];
   };
   tiebreaker?: number;
+}
+
+export function getResolvedEncounterParticipantId(
+  participant: Pick<ResolvedEncounterParticipant, "userId" | "characterId">,
+): string {
+  if (participant.characterId !== undefined) {
+    return createCharacterEncounterParticipantId(
+      participant.userId,
+      participant.characterId,
+    );
+  }
+  return participant.userId.trim();
 }
 
 export interface EncounterCharacterOption {
@@ -903,9 +916,10 @@ export async function resolveEncounterParticipantDrafts(
 ): Promise<ResolvedEncounterParticipant[]> {
   const resolvedByIndex: Array<ResolvedEncounterParticipant | undefined> =
     new Array(participants.length);
-  const participantUserIds = new Set<string>();
+  const participantIds = new Set<string>();
   const characterEntries: Array<{
     index: number;
+    participantId: string;
     userId: string;
     characterId: string;
     label: string;
@@ -919,12 +933,11 @@ export async function resolveEncounterParticipantDrafts(
       participant.userId,
       "o participante exige um usuário",
     );
-    if (participantUserIds.has(userId)) {
-      throw new Error("os participantes devem ser únicos");
-    }
-    participantUserIds.add(userId);
-
     if (!isCharacterEncounterParticipantDraft(participant)) {
+      if (participantIds.has(userId)) {
+        throw new Error("os participantes devem ser únicos");
+      }
+      participantIds.add(userId);
       resolvedByIndex[index] = {
         userId,
         label: assertNonEmptyString(
@@ -957,6 +970,14 @@ export async function resolveEncounterParticipantDrafts(
       participant.characterId,
       "o participante exige uma ficha",
     );
+    const participantId = getResolvedEncounterParticipantId({
+      userId,
+      characterId,
+    });
+    if (participantIds.has(participantId)) {
+      throw new Error("os participantes devem ser únicos");
+    }
+    participantIds.add(participantId);
     const character = await characterResolver(userId, characterId);
     if (
       !character ||
@@ -980,7 +1001,7 @@ export async function resolveEncounterParticipantDrafts(
     );
     const initiative = resolveInitiativeCheck(
       {
-        id: userId,
+        id: participantId,
         agility,
         dodge,
         awareness,
@@ -994,12 +1015,13 @@ export async function resolveEncounterParticipantDrafts(
 
     characterEntries.push({
       index,
+      participantId,
       userId,
       characterId,
       label: getEncounterCharacterLabel(character),
       initiative,
       sessionRegistration: createCharacterEncounterSessionRegistration(
-        userId,
+        participantId,
         character,
       ),
     });
@@ -1013,7 +1035,7 @@ export async function resolveEncounterParticipantDrafts(
   );
 
   for (const entry of characterEntries) {
-    const initiative = initiativeById.get(entry.userId);
+    const initiative = initiativeById.get(entry.participantId);
     if (!initiative) {
       throw new Error("não foi possível resolver a iniciativa do participante");
     }
@@ -1053,20 +1075,24 @@ export function createPublishedEncounterState(
     if (!participant.label.trim()) {
       throw new Error("o participante exige um nome");
     }
-    if (participantIds.has(participant.userId)) {
+    const participantId = getResolvedEncounterParticipantId(participant);
+    if (participantIds.has(participantId)) {
       throw new Error("os participantes devem ser únicos");
     }
 
-    participantIds.add(participant.userId);
+    participantIds.add(participantId);
     state = applyEncounterEvent(state, {
       type: "add-participant",
       participant: {
-        id: participant.userId,
+        id: participantId,
         label: participant.label.trim(),
         initiative: participant.initiative,
         ...(participant.characterId === undefined
           ? {}
           : { characterId: participant.characterId }),
+        ...(participant.characterId === undefined
+          ? {}
+          : { userId: participant.userId }),
         ...(participant.initiativeTieBreak === undefined
           ? {}
           : { initiativeTieBreak: participant.initiativeTieBreak }),
@@ -1097,12 +1123,12 @@ export function createEncounterDocument(
 ): EncounterDocument {
   const title = assertEncounterTitle(input.title);
   const state = createPublishedEncounterState(id, input.participants);
-  const participantUserIds = input.participants.map(
-    (participant) => participant.userId,
-  );
+  const participantUserIds = [
+    ...new Set(input.participants.map((participant) => participant.userId)),
+  ];
   const session = createEncounterSession(
     input.participants.map((participant) => ({
-      participantId: participant.userId,
+      participantId: getResolvedEncounterParticipantId(participant),
       ...(participant.sessionRegistration === undefined
         ? {}
         : { registration: participant.sessionRegistration }),

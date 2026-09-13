@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import type { CharacterDocument } from "@/lib/types/character";
-import type { EncounterState } from "@/modules/encounter-state";
+import {
+  getActiveEncounterParticipantIdForUser,
+  getEncounterParticipantUserId,
+  type EncounterState,
+} from "@/modules/encounter-state";
 import {
   createCharacterNullifyBroadAuthorization,
   executeCharacterNullify,
@@ -125,7 +129,11 @@ function assertActionContext(
       "Este encontro legado não possui estado de combate persistido",
     );
   }
-  if (current.state.activeParticipantId !== userId) {
+  const actorId = getActiveEncounterParticipantIdForUser(
+    current.state,
+    userId,
+  );
+  if (!actorId) {
     throw new EncounterNullifyHttpError(
       403,
       "Somente o participante do turno atual pode executar Nulificar",
@@ -134,14 +142,14 @@ function assertActionContext(
   if (!current.participantUserIds.includes(userId)) {
     throw new EncounterNullifyHttpError(403, "Participante fora do encontro");
   }
-  const actor = current.state.participants[userId];
+  const actor = current.state.participants[actorId];
   if (!actor?.characterId) {
     throw new EncounterNullifyHttpError(
       409,
       "O participante ativo não possui uma ficha vinculada",
     );
   }
-  if (!current.session.participants[userId]) {
+  if (!current.session.participants[actorId]) {
     throw new EncounterNullifyHttpError(
       409,
       "O participante ativo não possui estado de sessão",
@@ -171,12 +179,12 @@ function mapCharacterSnapshot(
 
 async function loadCharacter(
   db: FirebaseFirestore.Firestore,
-  participantId: string,
+  ownerId: string,
   characterId: string,
 ): Promise<CharacterDocument> {
   const snapshot = await db
     .collection("users")
-    .doc(participantId)
+    .doc(ownerId)
     .collection("characters")
     .doc(characterId)
     .get();
@@ -187,7 +195,7 @@ async function loadCharacter(
     );
   }
   const character = mapCharacterSnapshot(snapshot.id, snapshot.data()!);
-  if (character.id !== characterId || character.userId !== participantId) {
+  if (character.id !== characterId || character.userId !== ownerId) {
     throw new EncounterNullifyHttpError(
       409,
       "A ficha vinculada ao encontro é inválida",
@@ -242,20 +250,25 @@ export async function GET(
       encounterSnapshot.data() ?? {},
     );
     assertActionContext(current, user.uid);
-    const actor = current.state.participants[user.uid];
+    const actorId = getActiveEncounterParticipantIdForUser(
+      current.state,
+      user.uid,
+    );
+    if (!actorId) throw new EncounterNullifyHttpError(403, "Participante fora do encontro");
+    const actor = current.state.participants[actorId];
     const actorCharacter = await loadCharacter(
       db,
       user.uid,
       actor.characterId!,
     );
     const targets = await Promise.all(
-      getTargetParticipants(current, user.uid).map(async (target) => {
+      getTargetParticipants(current, actorId).map(async (target) => {
         const participant = current.state.participants[target.participantId]!;
         return {
           ...target,
           character: await loadCharacter(
             db,
-            target.participantId,
+            getEncounterParticipantUserId(participant),
             participant.characterId!,
           ),
         };
@@ -265,7 +278,7 @@ export async function GET(
       allowBroad: current.adminId.trim() !== "",
     });
     const options: EncounterNullifyAttackOptions = {
-      actorId: user.uid,
+      actorId,
       attacks: derived.attacks,
       targets: derived.targets,
     };
@@ -324,9 +337,14 @@ export async function POST(
       );
       assertActionContext(current, user.uid);
 
-      const actor = current.state.participants[user.uid];
+      const actorId = getActiveEncounterParticipantIdForUser(
+        current.state,
+        user.uid,
+      );
+      if (!actorId) throw new EncounterNullifyHttpError(403, "Participante fora do encontro");
+      const actor = current.state.participants[actorId];
       const target = current.state.participants[input.targetId];
-      if (input.targetId === user.uid || !target?.characterId) {
+      if (input.targetId === actorId || !target?.characterId) {
         throw new EncounterNullifyHttpError(400, "Alvo de Nulificar inválido");
       }
       if (!current.session.participants[input.targetId]) {
@@ -343,7 +361,7 @@ export async function POST(
         .doc(actor.characterId!);
       const targetCharacterReference = db
         .collection("users")
-        .doc(input.targetId)
+        .doc(getEncounterParticipantUserId(target))
         .collection("characters")
         .doc(target.characterId);
       const [actorCharacterSnapshot, targetCharacterSnapshot] =
@@ -370,7 +388,7 @@ export async function POST(
         actorCharacter.id !== actor.characterId ||
         actorCharacter.userId !== user.uid ||
         targetCharacter.id !== target.characterId ||
-        targetCharacter.userId !== input.targetId
+        targetCharacter.userId !== getEncounterParticipantUserId(target)
       ) {
         throw new EncounterNullifyHttpError(
           409,
@@ -399,7 +417,7 @@ export async function POST(
           current.state,
           current.session,
           {
-            actorId: user.uid,
+            actorId,
             targetId: input.targetId,
             powerId: input.powerId,
             effectId: input.effectId,

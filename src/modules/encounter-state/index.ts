@@ -6,6 +6,13 @@ export {
   validateInitiativeTieBreak,
 } from "./domain/initiative";
 export {
+  createCharacterEncounterParticipantId,
+  getActiveEncounterParticipantIdForUser,
+  getEncounterParticipantUserId,
+  hasEncounterParticipant,
+  isEncounterParticipantOwnedBy,
+} from "./domain/participant-identity";
+export {
   BURST_AREA_DISTANCE_BASE_FEET,
   BURST_AREA_RADIUS_FEET,
   CLOUD_AREA_RADIUS_FEET,

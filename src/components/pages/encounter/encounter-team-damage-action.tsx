@@ -1,5 +1,6 @@
 "use client";
 
+import { getEncounterActorParticipantId } from "./encounter-ui";
 import { useEffect, useMemo, useState } from "react";
 import type { TeamAttackMemberRole } from "@/modules/combat-resolution";
 import type { EncounterTeamDamageSummary } from "@/modules/encounter-session-state";
@@ -68,11 +69,16 @@ export function EncounterTeamDamageAction({
   const [lastSummary, setLastSummary] =
     useState<EncounterTeamDamageSummary | null>(null);
 
+  const actorParticipantId = getEncounterActorParticipantId(
+    encounter.state,
+    currentUserId,
+  );
   const isActiveUser =
-    encounter.state.activeParticipantId === currentUserId &&
-    encounter.status === "active";
+    actorParticipantId !== null && encounter.status === "active";
   const standardActions =
-    encounter.state.actionsByParticipant[currentUserId]?.standard ?? 0;
+    actorParticipantId === null
+      ? 0
+      : encounter.state.actionsByParticipant[actorParticipantId]?.standard ?? 0;
   const canAttack =
     encounter.session !== undefined && isActiveUser && standardActions > 0;
 

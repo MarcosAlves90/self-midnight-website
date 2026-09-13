@@ -1,6 +1,8 @@
 import {
   applyEncounterEvent,
   assertEncounterEventAuthorized,
+  getActiveEncounterParticipantIdForUser,
+  getEncounterParticipantUserId,
   type EncounterEvent,
 } from "@/modules/encounter-state";
 import {
@@ -305,8 +307,11 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (document.session === undefined) {
       throw new Error("o encontro ainda não possui estado de combate");
     }
-    const actorId = document.state.activeParticipantId;
-    if (!actorId || actorId !== this.userId) {
+    const actorId = getActiveEncounterParticipantIdForUser(
+      document.state,
+      this.userId,
+    );
+    if (!actorId) {
       throw new Error(
         "somente o participante ativo pode executar ações de combate",
       );
@@ -326,13 +331,14 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (!participant?.characterId) {
       throw new Error("o alvo não possui uma ficha vinculada");
     }
-    const character = await new LocalCharacterRepository(
-      participantId,
-    ).getCharacter(participant.characterId);
+    const ownerId = getEncounterParticipantUserId(participant);
+    const character = await new LocalCharacterRepository(ownerId).getCharacter(
+      participant.characterId,
+    );
     if (
       !character ||
       character.id !== participant.characterId ||
-      character.userId !== participantId
+      character.userId !== ownerId
     ) {
       throw new Error("a ficha vinculada ao encontro não pôde ser carregada");
     }
@@ -420,7 +426,9 @@ export class LocalEncounterRepository implements EncounterRepository {
       const sessionParticipant = current.session?.participants[participantId];
       if (
         !participant?.characterId ||
-        !current.participantUserIds.includes(participantId) ||
+        !current.participantUserIds.includes(
+          getEncounterParticipantUserId(participant),
+        ) ||
         !sessionParticipant ||
         sessionParticipant.kind === "object"
       ) {
@@ -2284,8 +2292,12 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
 
+    const actorId = this.isAdministrator
+      ? this.userId
+      : (getActiveEncounterParticipantIdForUser(current.state, this.userId) ??
+        this.userId);
     assertEncounterEventAuthorized({
-      actorId: this.userId,
+      actorId,
       isAdministrator: this.isAdministrator,
       adminId: current.adminId,
       participantUserIds: current.participantUserIds,
