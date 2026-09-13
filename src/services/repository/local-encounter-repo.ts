@@ -26,6 +26,7 @@ import {
   executeCharacterAfflictionSplit,
   executeCharacterDamageAttack,
   executeCharacterDamageArea,
+  executeCharacterDamageRangedArea,
   executeCharacterDamagePerceptionArea,
   executeCharacterDamageMultiattack,
   executeCharacterDamageSecondary,
@@ -61,6 +62,7 @@ import {
   listCharacterCureStabilizeOptions,
   listCharacterDamageAttackOptions,
   listCharacterDamageAreaOptions,
+  listCharacterDamageRangedAreaOptions,
   listCharacterDamagePerceptionAreaOptions,
   listCharacterDamageMultiattackOptions,
   listCharacterDamageSecondaryOptions,
@@ -438,6 +440,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       actorId,
       attacks: listCharacterDamageAttackOptions(actorCharacter),
       areaBursts: listCharacterDamageAreaOptions(actorCharacter),
+      areaRangedBursts: listCharacterDamageRangedAreaOptions(actorCharacter),
       areaPerceptions: listCharacterDamagePerceptionAreaOptions(actorCharacter),
       multiattacks: listCharacterDamageMultiattackOptions(actorCharacter),
       splits: listCharacterDamageSplitOptions(actorCharacter),
@@ -487,6 +490,44 @@ export class LocalEncounterRepository implements EncounterRepository {
           targetCharacters: Object.fromEntries(targetEntriesWithCharacters),
         },
       );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "area-ranged-burst") {
+      const targetEntries = this.listAfflictionAreaTargets(current).filter(
+        ({ participantId }) => participantId !== actorId,
+      );
+      const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetEntries.map(
+            async (entry) =>
+              [
+                entry.participantId,
+                await this.loadEncounterCharacter(current, entry.participantId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterDamageRangedArea(current.state, session, {
+        actorId,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        origin: input.geometry.origin,
+        actorCharacter,
+        targetCharacters: Object.fromEntries(targetEntriesWithCharacters),
+      });
 
       const updated: EncounterDocument = {
         ...current,

@@ -5,12 +5,14 @@ import type { EncounterState } from "@/modules/encounter-state";
 import {
   executeCharacterDamageAttack,
   executeCharacterDamageArea,
+  executeCharacterDamageRangedArea,
   executeCharacterDamagePerceptionArea,
   executeCharacterDamageMultiattack,
   executeCharacterDamageSecondary,
   executeCharacterDamageSplit,
   listCharacterDamageAttackOptions,
   listCharacterDamageAreaOptions,
+  listCharacterDamageRangedAreaOptions,
   listCharacterDamagePerceptionAreaOptions,
   listCharacterDamageMultiattackOptions,
   listCharacterDamageSecondaryOptions,
@@ -21,6 +23,7 @@ import type {
   EncounterDamageAttackOptions,
   EncounterDocument,
   ExecuteEncounterDamageAreaInput,
+  ExecuteEncounterDamageRangedAreaInput,
   ExecuteEncounterDamagePerceptionAreaInput,
   ExecuteEncounterDamageInput,
   ExecuteEncounterDamageMultiattackInput,
@@ -259,6 +262,39 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
       mode: "area-burst",
     } satisfies ExecuteEncounterDamageAreaInput;
   }
+  if (input.mode === "area-ranged-burst") {
+    const allowedFields = new Set(["powerId", "effectId", "mode", "geometry"]);
+    if (!hasExactFields(input, [...allowedFields])) {
+      throw new Error("O Dano Ranged em Área contém campos não permitidos");
+    }
+    if (
+      !input.geometry ||
+      typeof input.geometry !== "object" ||
+      Array.isArray(input.geometry) ||
+      !hasExactFields(input.geometry, ["shape", "origin"])
+    ) {
+      throw new Error("A geometria do Dano Ranged em Área é inválida");
+    }
+    const geometry = input.geometry as {
+      shape: unknown;
+      origin: unknown;
+    };
+    if (geometry.shape !== "burst") {
+      throw new Error("A forma do Dano Ranged em Área é inválida");
+    }
+    return {
+      powerId,
+      effectId,
+      mode: "area-ranged-burst",
+      geometry: {
+        shape: "burst",
+        origin: parseDamageAreaPosition(
+          geometry.origin,
+          "A origem do Dano Ranged em Área é inválida",
+        ),
+      },
+    } satisfies ExecuteEncounterDamageRangedAreaInput;
+  }
   if (input.mode === "secondary") {
     const allowedFields = new Set(["powerId", "effectId", "targetId", "mode"]);
     if (Object.keys(input).some((field) => !allowedFields.has(field))) {
@@ -370,6 +406,12 @@ function isAreaInput(
   input: ExecuteEncounterDamageInput,
 ): input is ExecuteEncounterDamageAreaInput {
   return "mode" in input && input.mode === "area-burst";
+}
+
+function isAreaRangedInput(
+  input: ExecuteEncounterDamageInput,
+): input is ExecuteEncounterDamageRangedAreaInput {
+  return "mode" in input && input.mode === "area-ranged-burst";
 }
 
 function isAreaPerceptionInput(
@@ -578,6 +620,7 @@ export async function GET(
       actorId: user.uid,
       attacks: listCharacterDamageAttackOptions(character),
       areaBursts: listCharacterDamageAreaOptions(character),
+      areaRangedBursts: listCharacterDamageRangedAreaOptions(character),
       areaPerceptions: listCharacterDamagePerceptionAreaOptions(character),
       multiattacks: listCharacterDamageMultiattackOptions(character),
       secondaries: listCharacterDamageSecondaryOptions(character),
@@ -635,7 +678,9 @@ export async function POST(
         ? input.targetIds.length
         : 1;
     const checkRolls =
-      isAreaInput(input) || isAreaPerceptionInput(input)
+      isAreaInput(input) ||
+      isAreaPerceptionInput(input) ||
+      isAreaRangedInput(input)
         ? []
         : Array.from({ length: Math.max(2, targetCount * 2) }, randomD20);
     const stableAreaRoller = createStableAreaRoller();
@@ -655,7 +700,7 @@ export async function POST(
       const actor = current.state.participants[user.uid];
       const targetIds = isAreaInput(input)
         ? getAreaTargetIds(current, user.uid)
-        : isAreaPerceptionInput(input)
+        : isAreaPerceptionInput(input) || isAreaRangedInput(input)
           ? getAreaPerceptionTargetIds(current)
           : isMultiattackInput(input) || isSplitInput(input)
             ? input.targetIds
@@ -666,7 +711,9 @@ export async function POST(
       if (
         targets.some(
           (target, index) =>
-            (!isAreaPerceptionInput(input) && targetIds[index] === user.uid) ||
+            (!isAreaPerceptionInput(input) &&
+              !isAreaRangedInput(input) &&
+              targetIds[index] === user.uid) ||
             !target?.characterId,
         )
       ) {
@@ -686,9 +733,10 @@ export async function POST(
         .doc(user.uid)
         .collection("characters")
         .doc(actor.characterId!);
-      const targetCharacterIds = isAreaPerceptionInput(input)
-        ? targetIds.filter((targetId) => targetId !== user.uid)
-        : targetIds;
+      const targetCharacterIds =
+        isAreaPerceptionInput(input) || isAreaRangedInput(input)
+          ? targetIds.filter((targetId) => targetId !== user.uid)
+          : targetIds;
       const targetCharacterReferences = targetCharacterIds.map((targetId) =>
         db
           .collection("users")
@@ -764,6 +812,25 @@ export async function POST(
               ),
             },
             stableAreaPerceptionRoller(),
+          );
+        } else if (isAreaRangedInput(input)) {
+          result = executeCharacterDamageRangedArea(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              origin: input.geometry.origin,
+              actorCharacter,
+              targetCharacters: Object.fromEntries(
+                targetCharacterIds.map((targetId, index) => [
+                  targetId,
+                  targetCharacters[index],
+                ]),
+              ),
+            },
+            stableAreaRoller(),
           );
         } else if (isAreaInput(input)) {
           result = executeCharacterDamageArea(

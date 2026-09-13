@@ -33,6 +33,8 @@ import {
   type EncounterDamageAttackSummary,
   type EncounterDamageAreaOption,
   type EncounterDamageAreaSummary,
+  type EncounterDamageRangedAreaOption,
+  type EncounterDamageRangedAreaSummary,
   type EncounterDamagePerceptionAreaOption,
   type EncounterDamagePerceptionAreaSummary,
   type EncounterDamageMultiattackOption,
@@ -157,6 +159,7 @@ export interface EncounterDamageAttackOptions {
   actorId: string;
   attacks: readonly EncounterDamageAttackOption[];
   areaBursts: readonly EncounterDamageAreaOption[];
+  areaRangedBursts: readonly EncounterDamageRangedAreaOption[];
   areaPerceptions: readonly EncounterDamagePerceptionAreaOption[];
   multiattacks: readonly EncounterDamageMultiattackOption[];
   splits: readonly EncounterDamageSplitOption[];
@@ -274,6 +277,16 @@ export interface ExecuteEncounterDamageAreaInput {
   mode: "area-burst";
 }
 
+export interface ExecuteEncounterDamageRangedAreaInput {
+  powerId: string;
+  effectId: string;
+  mode: "area-ranged-burst";
+  geometry: {
+    shape: "burst";
+    origin: { x: number; y: number };
+  };
+}
+
 export interface ExecuteEncounterDamagePerceptionAreaInput {
   powerId: string;
   effectId: string;
@@ -318,6 +331,7 @@ export interface ExecuteEncounterDamageSecondaryInput {
 export type ExecuteEncounterDamageInput =
   | ExecuteEncounterDamageAttackInput
   | ExecuteEncounterDamageAreaInput
+  | ExecuteEncounterDamageRangedAreaInput
   | ExecuteEncounterDamagePerceptionAreaInput
   | ExecuteEncounterDamageMultiattackInput
   | ExecuteEncounterDamageSplitInput
@@ -331,6 +345,11 @@ export interface EncounterDamageAttackExecution {
 export interface EncounterDamageAreaExecution {
   encounter: EncounterDocument;
   summary: EncounterDamageAreaSummary;
+}
+
+export interface EncounterDamageRangedAreaExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageRangedAreaSummary;
 }
 
 export interface EncounterDamagePerceptionAreaExecution {
@@ -358,6 +377,7 @@ export interface EncounterDamageExecution {
   summary:
     | EncounterDamageAttackSummary
     | EncounterDamageAreaSummary
+    | EncounterDamageRangedAreaSummary
     | EncounterDamagePerceptionAreaSummary
     | EncounterDamageMultiattackSummary
     | EncounterDamageSplitSummary

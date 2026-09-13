@@ -236,6 +236,16 @@ export type {
   ExecuteCharacterDamageAreaResult,
 } from "./application/execute-character-damage-area";
 export {
+  executeCharacterDamageRangedArea,
+  listCharacterDamageRangedAreaOptions,
+} from "./application/execute-character-damage-ranged-area";
+export type {
+  EncounterDamageRangedAreaOption,
+  EncounterDamageRangedAreaSummary,
+  ExecuteCharacterDamageRangedAreaRequest,
+  ExecuteCharacterDamageRangedAreaResult,
+} from "./application/execute-character-damage-ranged-area";
+export {
   executeCharacterDamagePerceptionArea,
   listCharacterDamagePerceptionAreaOptions,
 } from "./application/execute-character-damage-perception-area";
@@ -283,6 +293,7 @@ export type {
 export type EncounterDamageSummary =
   | import("./application/execute-character-damage-attack").EncounterDamageAttackSummary
   | import("./application/execute-character-damage-area").EncounterDamageAreaSummary
+  | import("./application/execute-character-damage-ranged-area").EncounterDamageRangedAreaSummary
   | import("./application/execute-character-damage-perception-area").EncounterDamagePerceptionAreaSummary
   | import("./application/execute-character-damage-multiattack").EncounterDamageMultiattackSummary
   | import("./application/execute-character-damage-split").EncounterDamageSplitSummary

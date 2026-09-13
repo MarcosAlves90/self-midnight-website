@@ -322,6 +322,7 @@ export function executeCharacterDamageArea(
       power,
       actorId,
       rule: { effectId, actionType: "standard" },
+      areaRange: "close",
       modifiers: [],
       targets,
     },

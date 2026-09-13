@@ -53,9 +53,12 @@ export interface PowerSavingThrowWithDamageAreaRequest {
     effectId: string;
     actionType: "standard";
   };
+  areaRange: PowerDamageAreaRange;
   modifiers: readonly CheckModifier[];
   targets: readonly PowerDamageAreaTargetRequest[];
 }
+
+export type PowerDamageAreaRange = "close" | "ranged";
 
 export type PowerDamageAreaDodgeOutcome = "dodged" | "failed";
 
@@ -164,6 +167,7 @@ function getAreaOptions(
 function getSupportedProfile(
   power: Power,
   effectId: string,
+  areaRange: PowerDamageAreaRange,
 ): PowerEffectProfile {
   const profile = validateDamageEffect(power, effectId);
   if (profile.action !== "padrao") {
@@ -172,7 +176,8 @@ function getSupportedProfile(
   if (profile.duration !== "instantaneo") {
     throw new Error("Damage Area duration is not supported by this flow");
   }
-  if (profile.range !== "perto") {
+  const expectedRange = areaRange === "close" ? "perto" : "distancia";
+  if (profile.range !== expectedRange) {
     throw new Error("Damage Area range is not supported by this flow");
   }
   if (
@@ -201,10 +206,13 @@ function validateRequest(request: PowerSavingThrowWithDamageAreaRequest): void {
   }
   assertOwnProperties(
     request,
-    ["power", "actorId", "rule", "modifiers", "targets"],
+    ["power", "actorId", "rule", "areaRange", "modifiers", "targets"],
     "power saving damage area request fields must be own properties",
   );
   assertNonEmpty(request.actorId, "power saving damage area actor is required");
+  if (request.areaRange !== "close" && request.areaRange !== "ranged") {
+    throw new Error("power saving damage area range is invalid");
+  }
   if (typeof request.rule !== "object" || request.rule === null) {
     throw new Error("power saving damage area rule must be an object");
   }
@@ -347,7 +355,11 @@ export function executePowerSavingThrowWithDamageArea(
   rollD20?: D20Roller,
 ): PowerSavingThrowWithDamageAreaResult {
   validateRequest(request);
-  const effect = getSupportedProfile(request.power, request.rule.effectId);
+  const effect = getSupportedProfile(
+    request.power,
+    request.rule.effectId,
+    request.areaRange,
+  );
   if (encounter.activeParticipantId !== request.actorId) {
     throw new Error("power saving damage area actor must be active");
   }
@@ -358,7 +370,7 @@ export function executePowerSavingThrowWithDamageArea(
     throw new Error("power saving damage area actor must be in session");
   }
   for (const target of request.targets) {
-    if (target.targetId === request.actorId) {
+    if (request.areaRange === "close" && target.targetId === request.actorId) {
       throw new Error("power saving damage area cannot select the actor");
     }
     if (!encounter.participants[target.targetId]) {

@@ -61,4 +61,17 @@ describe("EncounterDamageAction", () => {
     expect(source).not.toContain("selectedAreaPerceptionTargetIds");
     expect(source).not.toContain("Math.random");
   });
+
+  it("exposes Ranged Burst Area Damage with server-derived selection and origin", () => {
+    expect(source).toContain("areaRangedBursts");
+    expect(source).toContain("Dano em Área à distância");
+    expect(source).toContain('mode: "area-ranged-burst"');
+    expect(source).toContain('shape: "burst"');
+    expect(source).toContain("rangedAreaOriginX");
+    expect(source).toContain("rangedAreaOriginY");
+    expect(source).toContain("rangeFeet");
+    expect(source).toContain("incluindo o usuário");
+    expect(source).not.toContain("selectedRangedAreaTargetIds");
+    expect(source).not.toContain("Math.random");
+  });
 });

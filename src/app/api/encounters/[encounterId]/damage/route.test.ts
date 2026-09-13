@@ -113,3 +113,33 @@ describe("character Range Perception Burst Damage route", () => {
     expect(source).toContain("transaction.update(encounterReference");
   });
 });
+
+describe("character Ranged Burst Area Damage route", () => {
+  it("allowlists only the server-validated power, effect, mode and burst origin", () => {
+    expect(source).toContain('input.mode === "area-ranged-burst"');
+    const rangedParser = source.slice(
+      source.indexOf('if (input.mode === "area-ranged-burst")'),
+      source.indexOf('if (input.mode === "secondary")'),
+    );
+    expect(rangedParser).toContain(
+      'new Set(["powerId", "effectId", "mode", "geometry"])',
+    );
+    expect(rangedParser).toContain(
+      'hasExactFields(input.geometry, ["shape", "origin"])',
+    );
+    expect(rangedParser).toContain('geometry.shape !== "burst"');
+    expect(rangedParser).not.toContain('"targetIds"');
+    expect(rangedParser).not.toContain("radiusFeet");
+    expect(rangedParser).not.toContain("targetCharacters");
+    expect(source).toContain('mode: "area-ranged-burst"');
+  });
+
+  it("derives the ranged roster and invokes the server-side Dodge/Toughness flow", () => {
+    expect(source).toContain("getAreaPerceptionTargetIds");
+    expect(source).toContain("executeCharacterDamageRangedArea(");
+    expect(source).toContain("stableAreaRoller");
+    expect(source).toContain("targetCharacterReferences");
+    expect(source).toContain("transaction.update(encounterReference");
+    expect(source).toContain("actorCharacter");
+  });
+});

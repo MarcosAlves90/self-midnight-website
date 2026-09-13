@@ -226,6 +226,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       typeof options.actorId !== "string" ||
       !Array.isArray(options.attacks) ||
       !Array.isArray(options.areaBursts) ||
+      !Array.isArray(options.areaRangedBursts) ||
       !Array.isArray(options.areaPerceptions) ||
       !Array.isArray(options.secondaries) ||
       !Array.isArray(options.multiattacks) ||

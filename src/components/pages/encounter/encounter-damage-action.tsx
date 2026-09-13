@@ -10,6 +10,7 @@ import {
   getDamageResistancePenalty,
   type EncounterDamageAreaSummary,
   type EncounterDamageAttackSummary,
+  type EncounterDamageRangedAreaSummary,
   type EncounterDamagePerceptionAreaSummary,
   type EncounterDamageSummary,
 } from "@/modules/encounter-session-state";
@@ -71,6 +72,12 @@ function isAreaSummary(
   return "mode" in summary && summary.mode === "area-burst";
 }
 
+function isRangedAreaSummary(
+  summary: EncounterDamageSummary,
+): summary is EncounterDamageRangedAreaSummary {
+  return "mode" in summary && summary.mode === "area-ranged-burst";
+}
+
 function isPerceptionAreaSummary(
   summary: EncounterDamageSummary,
 ): summary is EncounterDamagePerceptionAreaSummary {
@@ -114,8 +121,11 @@ export function EncounterDamageAction({
   >([]);
   const [selectedSecondaryKey, setSelectedSecondaryKey] = useState("");
   const [selectedAreaKey, setSelectedAreaKey] = useState("");
+  const [selectedRangedAreaKey, setSelectedRangedAreaKey] = useState("");
   const [selectedPerceptionAreaKey, setSelectedPerceptionAreaKey] =
     useState("");
+  const [rangedAreaOriginX, setRangedAreaOriginX] = useState(0);
+  const [rangedAreaOriginY, setRangedAreaOriginY] = useState(0);
   const [perceptionOriginX, setPerceptionOriginX] = useState(0);
   const [perceptionOriginY, setPerceptionOriginY] = useState(0);
   const [lastSummary, setLastSummary] = useState<EncounterDamageSummary | null>(
@@ -241,6 +251,21 @@ export function EncounterDamageAction({
       });
       const actorPosition =
         encounter.state.participants[currentUserId]?.position;
+      setSelectedRangedAreaKey((current) => {
+        if (
+          current &&
+          next.areaRangedBursts.some(
+            (area) => `${area.powerId}:${area.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.areaRangedBursts.length === 1
+          ? `${next.areaRangedBursts[0].powerId}:${next.areaRangedBursts[0].effectId}`
+          : "";
+      });
+      setRangedAreaOriginX(actorPosition?.x ?? 0);
+      setRangedAreaOriginY(actorPosition?.y ?? 0);
       setPerceptionOriginX(actorPosition?.x ?? 0);
       setPerceptionOriginY(actorPosition?.y ?? 0);
       setLoadState("ready");
@@ -264,7 +289,10 @@ export function EncounterDamageAction({
       setSelectedSplitTargetRanks([]);
       setSelectedSecondaryKey("");
       setSelectedAreaKey("");
+      setSelectedRangedAreaKey("");
       setSelectedPerceptionAreaKey("");
+      setRangedAreaOriginX(0);
+      setRangedAreaOriginY(0);
       setPerceptionOriginX(0);
       setPerceptionOriginY(0);
       return;
@@ -290,6 +318,9 @@ export function EncounterDamageAction({
   );
   const selectedArea = options?.areaBursts.find(
     (area) => `${area.powerId}:${area.effectId}` === selectedAreaKey,
+  );
+  const selectedRangedArea = options?.areaRangedBursts.find(
+    (area) => `${area.powerId}:${area.effectId}` === selectedRangedAreaKey,
   );
   const selectedPerceptionArea = options?.areaPerceptions.find(
     (area) => `${area.powerId}:${area.effectId}` === selectedPerceptionAreaKey,
@@ -346,6 +377,13 @@ export function EncounterDamageAction({
     canAttack &&
     loadState === "ready" &&
     selectedArea !== undefined &&
+    !isExecuting;
+  const canSubmitRangedArea =
+    canAttack &&
+    loadState === "ready" &&
+    selectedRangedArea !== undefined &&
+    Number.isSafeInteger(rangedAreaOriginX) &&
+    Number.isSafeInteger(rangedAreaOriginY) &&
     !isExecuting;
   const canSubmitPerceptionArea =
     canAttack &&
@@ -452,6 +490,29 @@ export function EncounterDamageAction({
         cause instanceof Error && cause.message
           ? cause.message
           : "Não foi possível executar o Dano em Área.",
+      );
+    }
+  };
+
+  const executeRangedArea = async () => {
+    if (!canSubmitRangedArea || !selectedRangedArea) return;
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        powerId: selectedRangedArea.powerId,
+        effectId: selectedRangedArea.effectId,
+        mode: "area-ranged-burst",
+        geometry: {
+          shape: "burst",
+          origin: { x: rangedAreaOriginX, y: rangedAreaOriginY },
+        },
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar o Dano em Área à distância.",
       );
     }
   };
@@ -567,6 +628,7 @@ export function EncounterDamageAction({
           loadState === "ready" &&
           options?.attacks.length === 0 &&
           options.areaBursts.length === 0 &&
+          options.areaRangedBursts.length === 0 &&
           options.areaPerceptions.length === 0 &&
           options.multiattacks.length === 0 &&
           options.splits.length === 0 &&
@@ -579,15 +641,112 @@ export function EncounterDamageAction({
         {canAttack &&
           loadState === "ready" &&
           options &&
+          options.areaRangedBursts.length > 0 && (
+            <div className="space-y-4 rounded-lg border border-primary/20 p-4">
+              <div className="space-y-1">
+                <h3 className="font-medium">Dano em Área à distância</h3>
+                <p className="text-xs text-muted-foreground">
+                  Burst de 30 pés com origem escolhida dentro do alcance curto
+                  do poder. O servidor deriva todos os personagens na área,
+                  incluindo o usuário; cada alvo faz Dodge e, depois, Toughness.
+                  Não há teste de ataque nem IDs de alvo enviados pelo cliente.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="encounter-damage-area-ranged">Efeito</Label>
+                <select
+                  id="encounter-damage-area-ranged"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={selectedRangedAreaKey}
+                  disabled={isExecuting}
+                  onChange={(event) => {
+                    setSelectedRangedAreaKey(event.target.value);
+                    setActionError(null);
+                  }}
+                >
+                  <option value="">
+                    Selecione um Dano em Área à distância
+                  </option>
+                  {options.areaRangedBursts.map((area) => (
+                    <option
+                      key={`${area.powerId}:${area.effectId}`}
+                      value={`${area.powerId}:${area.effectId}`}
+                    >
+                      {area.label} · Dano {area.rank} · Burst {area.radiusFeet}{" "}
+                      pés · alcance {area.rangeFeet} pés
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {selectedRangedArea && (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="encounter-damage-area-ranged-origin-x">
+                        Origem X
+                      </Label>
+                      <input
+                        id="encounter-damage-area-ranged-origin-x"
+                        type="number"
+                        step={1}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={rangedAreaOriginX}
+                        disabled={isExecuting}
+                        onChange={(event) =>
+                          setRangedAreaOriginX(Number(event.target.value))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="encounter-damage-area-ranged-origin-y">
+                        Origem Y
+                      </Label>
+                      <input
+                        id="encounter-damage-area-ranged-origin-y"
+                        type="number"
+                        step={1}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={rangedAreaOriginY}
+                        disabled={isExecuting}
+                        onChange={(event) =>
+                          setRangedAreaOriginY(Number(event.target.value))
+                        }
+                      />
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Raio: {selectedRangedArea.radiusFeet} pés. Alcance curto:{" "}
+                    {selectedRangedArea.rangeFeet} pés. A origem é validada e a
+                    seleção é derivada pelo servidor.
+                  </p>
+                  <Button
+                    type="button"
+                    disabled={!canSubmitRangedArea}
+                    onClick={executeRangedArea}
+                  >
+                    {isExecuting
+                      ? "Resolvendo Dano em Área à distância…"
+                      : "Usar Dano em Área à distância"}
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
+
+        {canAttack &&
+          loadState === "ready" &&
+          options &&
           (options.attacks.length > 0 ||
             options.areaBursts.length > 0 ||
+            options.areaRangedBursts.length > 0 ||
             options.areaPerceptions.length > 0 ||
             options.multiattacks.length > 0 ||
             options.splits.length > 0 ||
             options.secondaries.length > 0) &&
           options.targets.length === 0 &&
           (options.areaPerceptions.length === 0 ||
-            options.areaPerceptionTargets.length === 0) && (
+            options.areaPerceptionTargets.length === 0) &&
+          options.areaRangedBursts.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum alvo com ficha disponível.
             </p>
@@ -1145,6 +1304,7 @@ export function EncounterDamageAction({
         {lastSummary &&
           !isPerceptionAreaSummary(lastSummary) &&
           !isAreaSummary(lastSummary) &&
+          !isRangedAreaSummary(lastSummary) &&
           !isMultiattackSummary(lastSummary) &&
           !isSplitSummary(lastSummary) &&
           !isSecondarySummary(lastSummary) && (
@@ -1215,6 +1375,55 @@ export function EncounterDamageAction({
                   {target.target.damageResistancePenalty}.{" "}
                   {target.target.conditions.length > 0
                     ? `Condições: ${target.target.conditions.join(", ")}.`
+                    : "Sem condições."}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+        {lastSummary && isRangedAreaSummary(lastSummary) && (
+          <div
+            role="status"
+            className="space-y-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
+          >
+            <p className="font-medium">Dano em Área à distância resolvido</p>
+            <p className="text-muted-foreground">
+              Burst de {lastSummary.radiusFeet} pés na origem (
+              {lastSummary.origin.x}, {lastSummary.origin.y}), dentro do alcance
+              curto de {lastSummary.rangeFeet} pés; uma ação padrão foi
+              consumida e não houve teste de ataque.
+            </p>
+            {lastSummary.targets.map((target) => (
+              <div key={target.targetId} className="rounded border px-2 py-2">
+                <p className="font-medium">
+                  {target.target.label}:{" "}
+                  {target.selected ? "selecionado" : "fora da área"}
+                </p>
+                {target.selected && target.dodge && (
+                  <p className="text-muted-foreground">
+                    Dodge {target.dodge.total} contra CD{" "}
+                    {target.dodge.difficultyClass} (
+                    {target.dodge.outcome === "dodged"
+                      ? "Dano reduzido para " + target.dodge.effectiveDamageRank
+                      : "Dano integral " + target.dodge.effectiveDamageRank}
+                    ).
+                  </p>
+                )}
+                {target.selected && target.resistance && (
+                  <p className="text-muted-foreground">
+                    Toughness {target.resistance.total} contra CD{" "}
+                    {target.resistance.difficultyClass}:{" "}
+                    {target.resistance.outcome === "resisted"
+                      ? "resistiu"
+                      : "sofreu as consequências"}
+                    .
+                  </p>
+                )}
+                <p className="text-muted-foreground">
+                  Penalidade em Resistência a Dano:{" "}
+                  {target.target.damageResistancePenalty}.{" "}
+                  {target.target.conditions.length > 0
+                    ? "Condições: " + target.target.conditions.join(", ") + "."
                     : "Sem condições."}
                 </p>
               </div>
