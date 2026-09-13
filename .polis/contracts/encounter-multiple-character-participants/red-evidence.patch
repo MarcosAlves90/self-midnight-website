@@ -270,7 +270,7 @@ index 0000000000000000000000000000000000000000..d832303c969ada7ec37f9cfdf0b23df2
 +  });
 +});
 diff --git a/src/services/repository/encounter-repo.test.ts b/src/services/repository/encounter-repo.test.ts
-index f9b8e5456fcf50802146856340dc2e0c139290bc..3f4db5ea88b30f464472c2fd1b572a0dd31d202a 100644
+index f9b8e5456fcf50802146856340dc2e0c139290bc..53b0287056c9aeabf60eecdf4be078be0cbb4089 100644
 --- a/src/services/repository/encounter-repo.test.ts
 +++ b/src/services/repository/encounter-repo.test.ts
 @@ -1,5 +1,11 @@
@@ -285,7 +285,7 @@ index f9b8e5456fcf50802146856340dc2e0c139290bc..3f4db5ea88b30f464472c2fd1b572a0d
  import {
    LocalEncounterRepository,
    resetLocalEncounterRepositoryForTests,
-@@ -10,11 +16,103 @@ const participants = [
+@@ -10,11 +16,159 @@ const participants = [
    { userId: "user-2", label: "Dois", initiative: 5 },
  ];
  
@@ -317,14 +317,70 @@ index f9b8e5456fcf50802146856340dc2e0c139290bc..3f4db5ea88b30f464472c2fd1b572a0d
 +      complications: [],
 +    },
 +    attributes: [
-+      { id: "FOR", name: "Força", abbreviation: "FOR", color: "#000", value: 0, type: "attribute" },
-+      { id: "VIG", name: "Vigor", abbreviation: "VIG", color: "#000", value: 0, type: "attribute" },
-+      { id: "AGI", name: "Agilidade", abbreviation: "AGI", color: "#000", value: id === "character-a" ? 3 : 2, type: "attribute" },
-+      { id: "DES", name: "Destreza", abbreviation: "DES", color: "#000", value: 0, type: "attribute" },
-+      { id: "LUT", name: "Luta", abbreviation: "LUT", color: "#000", value: 0, type: "attribute" },
-+      { id: "INT", name: "Intelecto", abbreviation: "INT", color: "#000", value: 0, type: "attribute" },
-+      { id: "PRO", name: "Presença", abbreviation: "PRO", color: "#000", value: 2, type: "attribute" },
-+      { id: "PRE", name: "Presença", abbreviation: "PRE", color: "#000", value: 0, type: "attribute" },
++      {
++        id: "FOR",
++        name: "Força",
++        abbreviation: "FOR",
++        color: "#000",
++        value: 0,
++        type: "attribute",
++      },
++      {
++        id: "VIG",
++        name: "Vigor",
++        abbreviation: "VIG",
++        color: "#000",
++        value: 0,
++        type: "attribute",
++      },
++      {
++        id: "AGI",
++        name: "Agilidade",
++        abbreviation: "AGI",
++        color: "#000",
++        value: id === "character-a" ? 3 : 2,
++        type: "attribute",
++      },
++      {
++        id: "DES",
++        name: "Destreza",
++        abbreviation: "DES",
++        color: "#000",
++        value: 0,
++        type: "attribute",
++      },
++      {
++        id: "LUT",
++        name: "Luta",
++        abbreviation: "LUT",
++        color: "#000",
++        value: 0,
++        type: "attribute",
++      },
++      {
++        id: "INT",
++        name: "Intelecto",
++        abbreviation: "INT",
++        color: "#000",
++        value: 0,
++        type: "attribute",
++      },
++      {
++        id: "PRO",
++        name: "Presença",
++        abbreviation: "PRO",
++        color: "#000",
++        value: 2,
++        type: "attribute",
++      },
++      {
++        id: "PRE",
++        name: "Presença",
++        abbreviation: "PRE",
++        color: "#000",
++        value: 0,
++        type: "attribute",
++      },
 +    ],
 +    skills: [],
 +    powers: [],
@@ -353,7 +409,7 @@ index f9b8e5456fcf50802146856340dc2e0c139290bc..3f4db5ea88b30f464472c2fd1b572a0d
 +        { userId: "user-1", characterId: "character-b" },
 +      ],
 +      async (userId, characterId) => character(userId, characterId),
-+      (_userId, characterId) => (characterId === "character-a" ? 10 : 5),
++      () => 10,
 +    );
 +
 +    const document = createEncounterDocument(
@@ -366,9 +422,9 @@ index f9b8e5456fcf50802146856340dc2e0c139290bc..3f4db5ea88b30f464472c2fd1b572a0d
 +    expect(new Set(ids).size).toBe(2);
 +    expect(document.participantUserIds).toEqual(["user-1"]);
 +    expect(document.state.initiativeOrder).toEqual(ids);
-+    expect(document.session && Object.keys(document.session.participants)).toEqual(
-+      ids,
-+    );
++    expect(
++      document.session && Object.keys(document.session.participants),
++    ).toEqual(ids);
 +    expect(document.state.participants[ids[0]].userId).toBe("user-1");
 +    expect(document.state.participants[ids[1]].userId).toBe("user-1");
 +  });
@@ -389,3 +445,13 @@ index f9b8e5456fcf50802146856340dc2e0c139290bc..3f4db5ea88b30f464472c2fd1b572a0d
    it("permite criação apenas ao administrador e publica um estado iniciado", async () => {
      const admin = new LocalEncounterRepository("admin-1", true);
      const participant = new LocalEncounterRepository("user-1", false);
+@@ -117,8 +271,6 @@ describe("LocalEncounterRepository", () => {
+       participantId: "user-1",
+       position: null,
+     });
+-    expect(cleared.state.participants["user-1"]).not.toHaveProperty(
+-      "position",
+-    );
++    expect(cleared.state.participants["user-1"]).not.toHaveProperty("position");
+   });
+ });
