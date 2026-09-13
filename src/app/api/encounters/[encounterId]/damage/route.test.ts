@@ -98,7 +98,8 @@ describe("character Range Perception Burst Damage route", () => {
     ]) {
       expect(perceptionParser).toContain(field);
     }
-    expect(perceptionParser).not.toContain('"targetIds"');
+    expect(perceptionParser).toContain('"selection"');
+    expect(perceptionParser).toContain("parseDamagePerceptionSelection");
     expect(source).toContain('mode: "area-perception"');
     expect(source).toContain("targetEvidence");
     expect(source).toContain("geometry");
@@ -260,7 +261,8 @@ describe("character Perception Line Area Damage route", () => {
     expect(lineParser).toContain("parseDamageAreaPosition");
     expect(lineParser).toContain("parseDamageAreaDirection");
     expect(lineParser).toContain("targetEvidence");
-    expect(lineParser).not.toContain('"targetIds"');
+    expect(lineParser).toContain('"selection"');
+    expect(lineParser).toContain("parseDamagePerceptionSelection");
     expect(lineParser).not.toContain("widthFeet");
     expect(lineParser).not.toContain("lengthFeet");
     expect(source).toContain('mode: "area-perception-line"');

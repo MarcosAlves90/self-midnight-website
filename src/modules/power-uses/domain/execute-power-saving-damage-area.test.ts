@@ -26,7 +26,7 @@ const attributes = [
   type: "attribute" as const,
 }));
 
-function areaPower(rank = 5): Power {
+function areaPower(rank = 5, selective = false): Power {
   return {
     id: "burst-damage",
     name: "Explosão",
@@ -44,6 +44,21 @@ function areaPower(rank = 5): Power {
           description: "",
         },
       },
+      ...(selective
+        ? [
+            {
+              id: "selective-1",
+              modifierId: "seletivo",
+              modifier: {
+                id: "seletivo",
+                name: "Seletivo",
+                type: "extra" as const,
+                costPerRank: 1,
+                description: "",
+              },
+            },
+          ]
+        : []),
     ],
     effects: [
       {
@@ -272,5 +287,16 @@ describe("Power Damage Area", () => {
         vi.fn().mockReturnValue(1),
       ),
     ).toThrow(/exactly one Area/i);
+  });
+
+  it("rejects Selective in the generic Close Damage Area engine", () => {
+    expect(() =>
+      executePowerSavingThrowWithDamageArea(
+        startedEncounter(),
+        session(),
+        request(areaPower(5, true)),
+        vi.fn().mockReturnValue(1),
+      ),
+    ).toThrow(/seletivo|selective/i);
   });
 });

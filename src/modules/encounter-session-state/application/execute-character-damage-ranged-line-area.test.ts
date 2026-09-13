@@ -38,6 +38,7 @@ function rangedLineDamagePower(
   areaApplications = 1,
   widthRank?: number,
   overrides: Partial<Power> = {},
+  selective = false,
 ): Power {
   return {
     id: "ranged-line-damage",
@@ -61,6 +62,21 @@ function rangedLineDamagePower(
           ...(widthRank === undefined ? {} : { widthRank }),
         },
       },
+      ...(selective
+        ? [
+            {
+              id: "selective-1",
+              modifierId: "seletivo",
+              modifier: {
+                id: "seletivo",
+                name: "Seletivo",
+                type: "extra" as const,
+                costPerRank: 1,
+                description: "",
+              },
+            },
+          ]
+        : []),
     ],
     effects: [
       {
@@ -362,5 +378,13 @@ describe("character Ranged Line Damage Area", () => {
     expect(() =>
       execute(baseEntries, power, { x: 0, y: 0 }, { x: 1, y: 0 }),
     ).toThrow(/width|budget/i);
+  });
+
+  it("does not expose Selective in the unsupported Ranged Line profile", () => {
+    expect(
+      listCharacterDamageRangedLineAreaOptions(
+        character("actor", [rangedLineDamagePower(1, undefined, {}, true)]),
+      ),
+    ).toEqual([]);
   });
 });

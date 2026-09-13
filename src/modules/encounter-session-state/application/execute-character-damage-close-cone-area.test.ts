@@ -29,7 +29,7 @@ const attributes = [
   type: "attribute" as const,
 }));
 
-function coneDamagePower(): Power {
+function coneDamagePower(selective = false): Power {
   return {
     id: "close-cone-damage",
     name: "Sopro Ígneo",
@@ -48,6 +48,21 @@ function coneDamagePower(): Power {
         },
         options: { areaShape: "cone" },
       },
+      ...(selective
+        ? [
+            {
+              id: "selective-1",
+              modifierId: "seletivo",
+              modifier: {
+                id: "seletivo",
+                name: "Seletivo",
+                type: "extra" as const,
+                costPerRank: 1,
+                description: "",
+              },
+            },
+          ]
+        : []),
     ],
     effects: [
       {
@@ -64,7 +79,10 @@ function coneDamagePower(): Power {
   };
 }
 
-function character(id: string, powers: readonly Power[] = []): CharacterDocument {
+function character(
+  id: string,
+  powers: readonly Power[] = [],
+): CharacterDocument {
   return {
     id: "char-" + id,
     userId: id,
@@ -144,7 +162,9 @@ describe("character Close Cone Damage Area", () => {
       roll,
     );
 
-    expect(listCharacterDamageCloseConeAreaOptions(character("actor", [power]))).toEqual([
+    expect(
+      listCharacterDamageCloseConeAreaOptions(character("actor", [power])),
+    ).toEqual([
       {
         powerId: power.id,
         effectId: "dano",
@@ -163,12 +183,19 @@ describe("character Close Cone Damage Area", () => {
       widthFeet: 60,
       lengthFeet: 60,
     });
-    expect(result.summary.targets.map((target) => [target.targetId, target.selected])).toEqual([
+    expect(
+      result.summary.targets.map((target) => [
+        target.targetId,
+        target.selected,
+      ]),
+    ).toEqual([
       ["near", true],
       ["edge", true],
       ["outside", false],
     ]);
-    expect(result.summary.targets.some((target) => target.targetId === "actor")).toBe(false);
+    expect(
+      result.summary.targets.some((target) => target.targetId === "actor"),
+    ).toBe(false);
     expect(roll).toHaveBeenCalledTimes(4);
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
   });
@@ -199,5 +226,13 @@ describe("character Close Cone Damage Area", () => {
     ).toThrow(/direction/i);
     expect(roll).not.toHaveBeenCalled();
     expect(encounter.actionsByParticipant.actor.standard).toBe(1);
+  });
+
+  it("does not expose Selective in the unsupported Close Cone profile", () => {
+    expect(
+      listCharacterDamageCloseConeAreaOptions(
+        character("actor", [coneDamagePower(true)]),
+      ),
+    ).toEqual([]);
   });
 });

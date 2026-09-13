@@ -39,6 +39,7 @@ function perceptionLinePower(
   widthRank?: number,
   blockMode: "concealment" | "cover" = "concealment",
   overrides: Partial<Power> = {},
+  selective = false,
 ): Power {
   return {
     id: "perception-line-damage",
@@ -64,6 +65,21 @@ function perceptionLinePower(
           perceptionBlockMode: blockMode,
         },
       },
+      ...(selective
+        ? [
+            {
+              id: "selective-1",
+              modifierId: "seletivo",
+              modifier: {
+                id: "seletivo",
+                name: "Seletivo",
+                type: "extra" as const,
+                costPerRank: 1,
+                description: "",
+              },
+            },
+          ]
+        : []),
     ],
     effects: [
       {
@@ -246,6 +262,7 @@ describe("character Damage Perception Line Area integration", () => {
         lengthFeet: 60,
         perceptionSense: "visual",
         perceptionBlockMode: "concealment",
+        selective: false,
       },
     ]);
     expect(result.summary).toMatchObject({
@@ -298,6 +315,42 @@ describe("character Damage Perception Line Area integration", () => {
     expect(
       result.summary.targets.find((target) => target.targetId === "actor"),
     ).toMatchObject({ selected: true });
+  });
+
+  it("requires and applies a Selective choice to the derived Line without Dodge", () => {
+    const power = perceptionLinePower(3, 1, "concealment", {}, true);
+    const roll = vi.fn<() => number>().mockReturnValue(1);
+    const selectiveRequest = {
+      ...request(power, entries),
+      selection: { mode: "selective", targetIds: ["actor", "endpoint"] },
+    } as Parameters<typeof executeCharacterDamagePerceptionLineArea>[2];
+    const result = executeCharacterDamagePerceptionLineArea(
+      encounterWithEntries(entries, "blocked"),
+      sessionWithEntries(entries),
+      selectiveRequest,
+      roll,
+    );
+    const byTarget = new Map(
+      result.summary.targets.map((target) => [target.targetId, target]),
+    );
+
+    expect(
+      listCharacterDamagePerceptionLineAreaOptions(character("actor", [power])),
+    ).toMatchObject([{ selective: true }]);
+    expect(
+      ["actor", "endpoint", "outside-width", "blocked", "behind"].map((id) => [
+        id,
+        byTarget.get(id)?.selected,
+      ]),
+    ).toEqual([
+      ["actor", true],
+      ["endpoint", true],
+      ["outside-width", false],
+      ["blocked", false],
+      ["behind", false],
+    ]);
+    expect(roll).toHaveBeenCalledTimes(2);
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
   });
 
   it("rejects invalid evidence, direction and width allocation before rolling", () => {

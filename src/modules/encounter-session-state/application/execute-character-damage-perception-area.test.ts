@@ -29,7 +29,10 @@ const attributes = [
   type: "attribute" as const,
 }));
 
-function perceptionPower(blockMode: "concealment" | "cover" = "cover"): Power {
+function perceptionPower(
+  blockMode: "concealment" | "cover" = "cover",
+  selective = false,
+): Power {
   return {
     id: "perception-damage",
     name: "Pulso Percebido",
@@ -52,6 +55,21 @@ function perceptionPower(blockMode: "concealment" | "cover" = "cover"): Power {
           perceptionBlockMode: blockMode,
         },
       },
+      ...(selective
+        ? [
+            {
+              id: "selective-1",
+              modifierId: "seletivo",
+              modifier: {
+                id: "seletivo",
+                name: "Seletivo",
+                type: "extra" as const,
+                costPerRank: 1,
+                description: "",
+              },
+            },
+          ]
+        : []),
     ],
     effects: [
       {
@@ -223,6 +241,7 @@ describe("character Damage Range Perception Area integration", () => {
         radiusFeet: 30,
         perceptionSense: "visual",
         perceptionBlockMode: "cover",
+        selective: false,
       },
     ]);
     expect(roll).toHaveBeenCalledTimes(3);
@@ -268,6 +287,111 @@ describe("character Damage Range Perception Area integration", () => {
     expect(
       result.summary.targets.find((target) => target.targetId === "near"),
     ).toMatchObject({ selected: true });
+  });
+
+  it("requires and applies a Selective choice without adding Dodge", () => {
+    const power = perceptionPower("cover", true);
+    const roll = vi.fn<() => number>().mockReturnValue(1);
+    const selectiveRequest = {
+      ...request(power),
+      selection: { mode: "selective", targetIds: ["actor", "near"] },
+    } as Parameters<typeof executeCharacterDamagePerceptionArea>[2];
+    const result = executeCharacterDamagePerceptionArea(
+      encounter("cover"),
+      session(),
+      selectiveRequest,
+      roll,
+    );
+    const byTarget = new Map(
+      result.summary.targets.map((target) => [target.targetId, target]),
+    );
+
+    expect(
+      listCharacterDamagePerceptionAreaOptions(character("actor", [power])),
+    ).toMatchObject([{ selective: true }]);
+    expect(
+      ["actor", "near", "boundary", "blocked", "far"].map((id) => [
+        id,
+        byTarget.get(id)?.selected,
+      ]),
+    ).toEqual([
+      ["actor", true],
+      ["near", true],
+      ["boundary", false],
+      ["blocked", false],
+      ["far", false],
+    ]);
+    expect(roll).toHaveBeenCalledTimes(2);
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+  });
+
+  it("allows a selective activation with an empty choice without rolling", () => {
+    const power = perceptionPower("cover", true);
+    const roll = vi.fn().mockReturnValue(1);
+    const result = executeCharacterDamagePerceptionArea(
+      encounter("cover"),
+      session(),
+      {
+        ...request(power),
+        selection: { mode: "selective", targetIds: [] },
+      } as Parameters<typeof executeCharacterDamagePerceptionArea>[2],
+      roll,
+    );
+
+    expect(
+      result.summary.targets.filter((target) => target.selected),
+    ).toHaveLength(0);
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(roll).not.toHaveBeenCalled();
+  });
+
+  it("rejects missing, duplicate, unknown and non-selective choices before rolling", () => {
+    const selectivePower = perceptionPower("cover", true);
+    const nonSelectivePower = perceptionPower("cover");
+    const roll = vi.fn().mockReturnValue(1);
+
+    expect(() =>
+      executeCharacterDamagePerceptionArea(
+        encounter(),
+        session(),
+        request(selectivePower),
+        roll,
+      ),
+    ).toThrow(/selection|seleção/i);
+    expect(() =>
+      executeCharacterDamagePerceptionArea(
+        encounter(),
+        session(),
+        {
+          ...request(selectivePower),
+          selection: { mode: "selective", targetIds: ["near", "near"] },
+        } as Parameters<typeof executeCharacterDamagePerceptionArea>[2],
+        roll,
+      ),
+    ).toThrow(/selection|seleção/i);
+    expect(() =>
+      executeCharacterDamagePerceptionArea(
+        encounter(),
+        session(),
+        {
+          ...request(selectivePower),
+          selection: { mode: "selective", targetIds: ["unknown"] },
+        } as Parameters<typeof executeCharacterDamagePerceptionArea>[2],
+        roll,
+      ),
+    ).toThrow(/selection|seleção/i);
+    expect(() =>
+      executeCharacterDamagePerceptionArea(
+        encounter(),
+        session(),
+        {
+          ...request(nonSelectivePower),
+          selection: { mode: "selective", targetIds: ["near"] },
+        } as Parameters<typeof executeCharacterDamagePerceptionArea>[2],
+        roll,
+      ),
+    ).toThrow(/selection|seleção/i);
+    expect(roll).not.toHaveBeenCalled();
   });
 
   it("rejects incomplete evidence or a missing derived position before consuming or rolling", () => {

@@ -29,7 +29,10 @@ const attributes = [
   type: "attribute" as const,
 }));
 
-function damageAreaPower(overrides: Partial<Power> = {}): Power {
+function damageAreaPower(
+  overrides: Partial<Power> = {},
+  selective = false,
+): Power {
   return {
     id: "burst-damage",
     name: "Explosão",
@@ -47,6 +50,21 @@ function damageAreaPower(overrides: Partial<Power> = {}): Power {
           description: "",
         },
       },
+      ...(selective
+        ? [
+            {
+              id: "selective-1",
+              modifierId: "seletivo",
+              modifier: {
+                id: "seletivo",
+                name: "Seletivo",
+                type: "extra" as const,
+                costPerRank: 1,
+                description: "",
+              },
+            },
+          ]
+        : []),
     ],
     effects: [
       {
@@ -216,5 +234,13 @@ describe("character Damage Area encounter integration", () => {
       ),
     ).toThrow(/origin|position/i);
     expect(roll).not.toHaveBeenCalled();
+  });
+
+  it("does not expose Selective in the unsupported Close Burst profile", () => {
+    expect(
+      listCharacterDamageAreaOptions(
+        character("actor", [damageAreaPower({}, true)]),
+      ),
+    ).toEqual([]);
   });
 });

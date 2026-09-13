@@ -29,7 +29,10 @@ const attributes = [
   type: "attribute" as const,
 }));
 
-function rangedDamageAreaPower(overrides: Partial<Power> = {}): Power {
+function rangedDamageAreaPower(
+  overrides: Partial<Power> = {},
+  selective = false,
+): Power {
   return {
     id: "ranged-burst-damage",
     name: "Explosão Distante",
@@ -47,6 +50,21 @@ function rangedDamageAreaPower(overrides: Partial<Power> = {}): Power {
           description: "",
         },
       },
+      ...(selective
+        ? [
+            {
+              id: "selective-1",
+              modifierId: "seletivo",
+              modifier: {
+                id: "seletivo",
+                name: "Seletivo",
+                type: "extra" as const,
+                costPerRank: 1,
+                description: "",
+              },
+            },
+          ]
+        : []),
     ],
     effects: [
       {
@@ -155,7 +173,11 @@ describe("character Ranged Burst Damage Area", () => {
   it("validates the ranged origin and includes the actor in the server-derived Burst", () => {
     const { result, rollD20 } = execute({ x: 25, y: 0 });
 
-    expect(listCharacterDamageRangedAreaOptions(character("actor", [result.engine.request.power]))).toEqual([
+    expect(
+      listCharacterDamageRangedAreaOptions(
+        character("actor", [result.engine.request.power]),
+      ),
+    ).toEqual([
       {
         powerId: "ranged-burst-damage",
         effectId: "dano",
@@ -174,7 +196,10 @@ describe("character Ranged Burst Damage Area", () => {
       radiusFeet: 30,
     });
     expect(
-      result.summary.targets.map((target) => [target.targetId, target.selected]),
+      result.summary.targets.map((target) => [
+        target.targetId,
+        target.selected,
+      ]),
     ).toEqual([
       ["actor", true],
       ["near", true],
@@ -189,5 +214,13 @@ describe("character Ranged Burst Damage Area", () => {
 
     expect(() => execute({ x: 101, y: 0 }, rollD20)).toThrow(/range/i);
     expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("does not expose Selective in the unsupported Ranged Burst profile", () => {
+    expect(
+      listCharacterDamageRangedAreaOptions(
+        character("actor", [rangedDamageAreaPower({}, true)]),
+      ),
+    ).toEqual([]);
   });
 });

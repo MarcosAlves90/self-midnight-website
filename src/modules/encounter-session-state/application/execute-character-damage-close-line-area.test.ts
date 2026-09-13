@@ -32,6 +32,7 @@ const attributes = [
 function lineDamagePower(
   areaApplications = 1,
   widthRank?: number,
+  selective = false,
 ): Power {
   return {
     id: "close-line-damage",
@@ -55,6 +56,21 @@ function lineDamagePower(
           ...(widthRank === undefined ? {} : { widthRank }),
         },
       },
+      ...(selective
+        ? [
+            {
+              id: "selective-1",
+              modifierId: "seletivo",
+              modifier: {
+                id: "seletivo",
+                name: "Seletivo",
+                type: "extra" as const,
+                costPerRank: 1,
+                description: "",
+              },
+            },
+          ]
+        : []),
     ],
     effects: [
       {
@@ -71,7 +87,10 @@ function lineDamagePower(
   };
 }
 
-function character(id: string, powers: readonly Power[] = []): CharacterDocument {
+function character(
+  id: string,
+  powers: readonly Power[] = [],
+): CharacterDocument {
   return {
     id: "char-" + id,
     userId: id,
@@ -153,7 +172,12 @@ function session() {
 
 function scaledLineSession() {
   let state = createSessionState();
-  for (const id of ["actor", "length-edge", "length-outside", "width-outside"]) {
+  for (const id of [
+    "actor",
+    "length-edge",
+    "length-outside",
+    "width-outside",
+  ]) {
     state = applySessionEvent(state, {
       type: "register-participant",
       participantId: id,
@@ -185,7 +209,9 @@ describe("character Close Line Damage Area", () => {
       roll,
     );
 
-    expect(listCharacterDamageCloseLineAreaOptions(character("actor", [power]))).toEqual([
+    expect(
+      listCharacterDamageCloseLineAreaOptions(character("actor", [power])),
+    ).toEqual([
       {
         powerId: power.id,
         effectId: "dano",
@@ -208,15 +234,18 @@ describe("character Close Line Damage Area", () => {
       lengthFeet: 30,
     });
     expect(
-      result.summary.targets.map((target) => [target.targetId, target.selected]),
+      result.summary.targets.map((target) => [
+        target.targetId,
+        target.selected,
+      ]),
     ).toEqual([
       ["endpoint", true],
       ["outside-width", false],
       ["behind", false],
     ]);
-    expect(result.summary.targets.some((target) => target.targetId === "actor")).toBe(
-      false,
-    );
+    expect(
+      result.summary.targets.some((target) => target.targetId === "actor"),
+    ).toBe(false);
     expect(roll).toHaveBeenCalledTimes(2);
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
   });
@@ -332,5 +361,13 @@ describe("character Close Line Damage Area", () => {
     ).toThrow(/direction/i);
     expect(roll).not.toHaveBeenCalled();
     expect(encounter.actionsByParticipant.actor.standard).toBe(1);
+  });
+
+  it("does not expose Selective in the unsupported Close Line profile", () => {
+    expect(
+      listCharacterDamageCloseLineAreaOptions(
+        character("actor", [lineDamagePower(1, undefined, true)]),
+      ),
+    ).toEqual([]);
   });
 });
