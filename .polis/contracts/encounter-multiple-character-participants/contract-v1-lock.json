@@ -5,6 +5,7 @@
     "allowed_paths": [
       ".polis/contracts/encounter-multiple-character-participants/",
       "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/encounter-state.ts",
       "src/modules/encounter-state/domain/participant-identity.ts",
       "src/modules/encounter-state/domain/participant-identity.test.ts",
       "src/modules/encounter-state/application/encounter-event-policy.ts",
