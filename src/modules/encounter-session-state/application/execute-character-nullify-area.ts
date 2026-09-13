@@ -9,6 +9,7 @@ import {
   getLineAreaWidthFeet,
   getLineAreaLengthFeet,
   getRangedShortRangeFeet,
+  isEncounterPerceptionBlocked,
   isLineOfEffectBlocked,
   isValidEncounterDirection,
   isValidEncounterPosition,
@@ -1167,7 +1168,16 @@ export function executeCharacterNullifyArea(
           "Nullify area Perception targets must be eligible linked effects",
         );
       }
-      selectedTargetIds = targets.map((target) => target.targetId);
+      selectedTargetIds = targets
+        .filter(
+          (target) =>
+            !isEncounterPerceptionBlocked(
+              encounter,
+              target.targetId,
+              perceptionSense!,
+            ),
+        )
+        .map((target) => target.targetId);
     } else {
       if (
         availableTargetIds.size !== targets.length ||

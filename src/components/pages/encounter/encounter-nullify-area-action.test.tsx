@@ -42,6 +42,8 @@ describe("EncounterNullifyAreaAction", () => {
     expect(source).toContain('areaMode === "perception"');
     expect(source).toContain("targetPointPerceived");
     expect(source).toContain("perceptionSense");
+    expect(source).toContain("perceptionBlockers");
+    expect(source).toContain("ocultado");
     expect(source).toContain('areaMode === "cone"');
     expect(source).toContain("coneAvailable");
     expect(source).toContain('areaMode === "cylinder"');

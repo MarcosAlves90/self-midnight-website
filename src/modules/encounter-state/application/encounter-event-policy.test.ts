@@ -152,4 +152,34 @@ describe("encounter event authorization policy", () => {
       }),
     ).toThrow("configurar");
   });
+
+  it("allows administrators to configure perception blockers but not participants", () => {
+    const event = {
+      type: "add-perception-blocker",
+      participantId: "user-2",
+      sense: "visual",
+    } as unknown as EncounterEvent;
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("configurar");
+  });
 });

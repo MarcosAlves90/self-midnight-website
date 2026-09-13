@@ -69,6 +69,13 @@ export interface EncounterLineOfEffectBlocker {
   end: EncounterPosition;
 }
 
+export interface EncounterPerceptionBlocker {
+  /** Participant whose perception is blocked for the configured sense. */
+  participantId: string;
+  /** Exact textual sense selected for the Shape Perception effect. */
+  sense: string;
+}
+
 export interface EncounterParticipant {
   id: string;
   label: string;
@@ -183,6 +190,8 @@ export interface EncounterState {
   actionsByParticipant: Readonly<Record<string, ActionBudget>>;
   /** Optional for legacy encounters; absent is equivalent to no blockers. */
   lineOfEffectBlockers?: readonly EncounterLineOfEffectBlocker[];
+  /** Optional for legacy encounters; absent is equivalent to no sensory blockers. */
+  perceptionBlockers?: readonly EncounterPerceptionBlocker[];
   delayedTurnsByParticipant?: Readonly<Record<string, DelayedTurn>>;
   cureUseTurnByParticipant?: Readonly<Record<string, string>>;
   reactionTriggersById?: Readonly<Record<string, EncounterReactionTrigger>>;
@@ -224,6 +233,16 @@ export type EncounterEvent =
   | {
       type: "remove-line-of-effect-blocker";
       blockerId: string;
+    }
+  | {
+      type: "add-perception-blocker";
+      participantId: string;
+      sense: string;
+    }
+  | {
+      type: "remove-perception-blocker";
+      participantId: string;
+      sense: string;
     }
   | { type: "start-encounter" }
   | {

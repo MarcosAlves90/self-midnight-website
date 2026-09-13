@@ -544,6 +544,60 @@ describe("character Nullify Area", () => {
     expect(encounter.actionsByParticipant.actor.standard).toBe(1);
   });
 
+  it("suppresses only Shape Perception targets blocked for the configured sense", () => {
+    const { encounter: initialEncounter, session } = setup();
+    let encounter = applyEncounterEvent(initialEncounter, {
+      type: "add-perception-blocker",
+      participantId: "target-a",
+      sense: "visual",
+    } as unknown as import("@/modules/encounter-state").EncounterEvent).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "set-position",
+      participantId: "actor",
+      position: { x: 0, y: 0 },
+    }).state;
+    const roller = vi.fn(() => 20);
+
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        actorId: "actor",
+        powerId: "perception-nullify",
+        effectId: "nulificar",
+        geometry: {
+          shape: "perception",
+          origin: { x: 30, y: 0 },
+          evidence: [
+            {
+              targetId: "target-a",
+              sense: "visual",
+              targetPointPerceived: true,
+            },
+            {
+              targetId: "target-b",
+              sense: "visual",
+              targetPointPerceived: true,
+            },
+          ],
+        },
+        targets: targetInputs(),
+        actorCharacter: character("actor", [perceptionAreaPower()]),
+        targetCharacters: targetCharacters(),
+      },
+      roller,
+    );
+
+    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
+      "not-selected",
+      "unaffected",
+    ]);
+    expect(result.summary.targets[0]?.dodge).toBeUndefined();
+    expect(result.summary.targets[1]?.dodge?.outcome).toBe("dodged");
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(roller).toHaveBeenCalledTimes(2);
+  });
+
   it("uses the server-derived planar Cone projection for target membership", () => {
     const { encounter: positionedEncounter, session } = positionedSetup();
     let encounter = applyEncounterEvent(positionedEncounter, {

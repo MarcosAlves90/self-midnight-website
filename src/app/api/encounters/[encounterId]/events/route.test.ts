@@ -10,4 +10,11 @@ describe("encounter event Cloud advancement", () => {
     expect(source).toContain("cloudAreaResolutions");
     expect(source).toContain("advanceEncounterTurn(");
   });
+
+  it("keeps sensory blocker events inside the parsed server event boundary", () => {
+    expect(source).toContain("parseEncounterEvent");
+    expect(source).toContain("assertEncounterEventAuthorized");
+    expect(source).toContain("applyEncounterEvent");
+    expect(source).toContain("serializeEncounter(execution.document)");
+  });
 });

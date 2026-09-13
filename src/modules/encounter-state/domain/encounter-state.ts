@@ -9,6 +9,7 @@ import type {
   EncounterActionType,
   EncounterActionNature,
   EncounterLineOfEffectBlocker,
+  EncounterPerceptionBlocker,
   EncounterParticipant,
   EncounterPosition,
   EncounterReactionDispatch,
@@ -540,6 +541,74 @@ function cloneLineOfEffectBlockers(
       end: clonePosition(blocker.end),
     } satisfies EncounterLineOfEffectBlocker;
   });
+}
+
+function clonePerceptionBlockers(
+  blockers: EncounterState["perceptionBlockers"],
+): EncounterState["perceptionBlockers"] {
+  if (blockers === undefined) return undefined;
+  if (!Array.isArray(blockers)) {
+    throw new Error("perception blockers must be a list");
+  }
+
+  const cloned: EncounterPerceptionBlocker[] = [];
+  for (const blocker of blockers) {
+    validatePerceptionBlocker(blocker);
+    if (
+      cloned.some(
+        (candidate) =>
+          candidate.participantId === blocker.participantId &&
+          candidate.sense === blocker.sense,
+      )
+    ) {
+      throw new Error(
+        "perception blocker participant/sense pair must be unique",
+      );
+    }
+    cloned.push({
+      participantId: blocker.participantId,
+      sense: blocker.sense,
+    });
+  }
+  return cloned;
+}
+
+function validatePerceptionBlocker(
+  value: unknown,
+): asserts value is EncounterPerceptionBlocker {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("perception blocker must be an object");
+  }
+  const candidate = value as Record<string, unknown>;
+  const fields = Object.keys(candidate);
+  if (
+    fields.length !== 2 ||
+    !fields.includes("participantId") ||
+    !fields.includes("sense")
+  ) {
+    throw new Error("perception blocker contains unsupported fields");
+  }
+  assertNonEmpty(
+    candidate.participantId,
+    "perception blocker participant id must be a non-empty string",
+  );
+  assertNonEmpty(
+    candidate.sense,
+    "perception blocker sense must be a non-empty string",
+  );
+}
+
+export function isEncounterPerceptionBlocked(
+  state: EncounterState,
+  participantId: string,
+  sense: string,
+): boolean {
+  return (
+    state.perceptionBlockers?.some(
+      (blocker) =>
+        blocker.participantId === participantId && blocker.sense === sense,
+    ) ?? false
+  );
 }
 
 function validateParticipant(participant: EncounterParticipant): void {
@@ -1132,6 +1201,11 @@ function cloneState(state: EncounterState): EncounterState {
             state.lineOfEffectBlockers,
           ),
         }),
+    ...(state.perceptionBlockers === undefined
+      ? {}
+      : {
+          perceptionBlockers: clonePerceptionBlockers(state.perceptionBlockers),
+        }),
     ...(state.delayedTurnsByParticipant === undefined
       ? {}
       : {
@@ -1553,13 +1627,27 @@ export function applyEncounterEvent(
             cloneParticipant(participant),
           ]),
       );
+      const remainingPerceptionBlockers = state.perceptionBlockers?.filter(
+        (blocker) => blocker.participantId !== event.participantId,
+      );
+      const nextState: EncounterState = {
+        ...state,
+        participants,
+        initiativeOrder: sortParticipantIds(participants),
+        actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
+      };
+      if (
+        remainingPerceptionBlockers === undefined ||
+        remainingPerceptionBlockers.length === 0
+      ) {
+        delete nextState.perceptionBlockers;
+      } else {
+        nextState.perceptionBlockers = clonePerceptionBlockers(
+          remainingPerceptionBlockers,
+        );
+      }
       return {
-        state: {
-          ...state,
-          participants,
-          initiativeOrder: sortParticipantIds(participants),
-          actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
-        },
+        state: nextState,
         changed: true,
       };
     }
@@ -1698,6 +1786,81 @@ export function applyEncounterEvent(
         delete nextState.lineOfEffectBlockers;
       } else {
         nextState.lineOfEffectBlockers = remaining;
+      }
+      return { state: nextState, changed: true };
+    }
+
+    case "add-perception-blocker": {
+      assertNonEmpty(
+        event.participantId,
+        "perception blocker participant id must be a non-empty string",
+      );
+      assertNonEmpty(
+        event.sense,
+        "perception blocker sense must be a non-empty string",
+      );
+      if (!hasOwnParticipant(state.participants, event.participantId)) {
+        throw new Error("perception blocker participant was not found");
+      }
+
+      const blockers = clonePerceptionBlockers(state.perceptionBlockers) ?? [];
+      if (
+        blockers.some(
+          (blocker) =>
+            blocker.participantId === event.participantId &&
+            blocker.sense === event.sense,
+        )
+      ) {
+        throw new Error(
+          "perception blocker participant/sense pair must be unique",
+        );
+      }
+
+      return {
+        state: {
+          ...state,
+          perceptionBlockers: [
+            ...blockers,
+            {
+              participantId: event.participantId,
+              sense: event.sense,
+            },
+          ],
+          actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
+        },
+        changed: true,
+      };
+    }
+
+    case "remove-perception-blocker": {
+      assertNonEmpty(
+        event.participantId,
+        "perception blocker participant id must be a non-empty string",
+      );
+      assertNonEmpty(
+        event.sense,
+        "perception blocker sense must be a non-empty string",
+      );
+      const blockers = clonePerceptionBlockers(state.perceptionBlockers) ?? [];
+      const remaining = blockers.filter(
+        (blocker) =>
+          !(
+            blocker.participantId === event.participantId &&
+            blocker.sense === event.sense
+          ),
+      );
+      if (remaining.length === blockers.length) {
+        throw new Error("perception blocker was not found");
+      }
+
+      const nextState: EncounterState = {
+        ...state,
+        actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
+      };
+      if (remaining.length === 0) {
+        delete nextState.perceptionBlockers;
+      } else {
+        nextState.perceptionBlockers = remaining;
       }
       return { state: nextState, changed: true };
     }

@@ -6,6 +6,7 @@ import type {
   EncounterNullifyAreaOptions,
   ExecuteEncounterNullifyAreaInput,
 } from "@/services/repository/encounter-repo";
+import { isEncounterPerceptionBlocked } from "@/modules/encounter-state";
 import type { EncounterNullifyAreaSummary } from "@/modules/encounter-session-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -93,6 +94,7 @@ export function EncounterNullifyAreaAction({
   const actorPosition = encounter.state.participants[currentUserId]?.position;
   const actorPositionX = actorPosition?.x;
   const actorPositionY = actorPosition?.y;
+  const perceptionBlockers = encounter.state.perceptionBlockers ?? [];
 
   const load = async () => {
     setLoadState("loading");
@@ -816,7 +818,9 @@ export function EncounterNullifyAreaAction({
                       <p className="text-muted-foreground">
                         {selectedTargetIds.length} alvo(s) percebido(s) serão
                         enviados como evidência do sentido configurado; o
-                        servidor valida a elegibilidade e aplica Dodge.
+                        servidor valida a elegibilidade, respeita os{" "}
+                        {perceptionBlockers.length} bloqueio(s) configurado(s) e
+                        aplica Dodge.
                       </p>
                     )}
                     {((areaMode === "burst" && burstAvailable) ||
@@ -845,6 +849,14 @@ export function EncounterNullifyAreaAction({
                       const checked = selectedTargetIds.includes(
                         target.participantId,
                       );
+                      const perceptionBlocked =
+                        areaMode === "perception" &&
+                        selectedAttack?.perceptionSense !== undefined &&
+                        isEncounterPerceptionBlocked(
+                          encounter.state,
+                          target.participantId,
+                          selectedAttack.perceptionSense,
+                        );
                       return (
                         <label
                           key={target.participantId}
@@ -854,7 +866,7 @@ export function EncounterNullifyAreaAction({
                             type="checkbox"
                             className="mt-1"
                             checked={checked}
-                            disabled={isExecuting}
+                            disabled={isExecuting || perceptionBlocked}
                             onChange={(event) => {
                               setSelectedTargetIds((current) =>
                                 event.target.checked
@@ -870,6 +882,10 @@ export function EncounterNullifyAreaAction({
                           />
                           <span>
                             {target.label} · {target.effects.length} efeito(s)
+                            {perceptionBlocked
+                              ? " · ocultado para " +
+                                selectedAttack?.perceptionSense
+                              : ""}
                           </span>
                         </label>
                       );

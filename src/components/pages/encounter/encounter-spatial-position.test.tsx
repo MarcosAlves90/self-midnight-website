@@ -35,4 +35,13 @@ describe("EncounterSpatialPosition", () => {
     expect(source).toContain("Ponto final Y (pés)");
     expect(source).toContain("linha de efeito");
   });
+
+  it("exposes administrator per-sense concealment controls", () => {
+    expect(source).toContain("Ocultação por sentido");
+    expect(source).toContain("perceptionBlockers");
+    expect(source).toContain('type: "add-perception-blocker"');
+    expect(source).toContain('type: "remove-perception-blocker"');
+    expect(source).toContain("sentido");
+    expect(source).toContain("participantId");
+  });
 });

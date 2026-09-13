@@ -8,6 +8,8 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEvent["type"]>([
   "set-position",
   "add-line-of-effect-blocker",
   "remove-line-of-effect-blocker",
+  "add-perception-blocker",
+  "remove-perception-blocker",
   "start-encounter",
   "spend-action",
   "delay-turn",
@@ -211,6 +213,31 @@ export function parseEncounterEvent(body: unknown): EncounterEvent {
     return {
       type: "remove-line-of-effect-blocker",
       blockerId: requiredString(event.blockerId, "id do bloqueador"),
+    };
+  }
+
+  if (
+    eventType === "add-perception-blocker" ||
+    eventType === "remove-perception-blocker"
+  ) {
+    const event = body.event;
+    const allowedFields = new Set(["type", "participantId", "sense"]);
+    const fields = Object.keys(event);
+    if (
+      fields.length !== allowedFields.size ||
+      fields.some((field) => !allowedFields.has(field))
+    ) {
+      throw new Error(
+        "evento de bloqueador de percepção contém campos inválidos",
+      );
+    }
+    return {
+      type: eventType,
+      participantId: requiredString(
+        event.participantId,
+        "participante do bloqueador de percepção",
+      ),
+      sense: requiredString(event.sense, "sentido do bloqueador de percepção"),
     };
   }
 

@@ -2308,6 +2308,85 @@ describe("encounter state", () => {
     expect(state).toEqual(before);
   });
 
+  it("stores and removes explicit perception blockers without changing turn state", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    const before = structuredClone(state);
+
+    const added = apply(state, {
+      type: "add-perception-blocker",
+      participantId: "bob",
+      sense: "visual",
+    } as unknown as EncounterEvent);
+
+    expect(added.changed).toBe(true);
+    expect(added.state.perceptionBlockers).toEqual([
+      { participantId: "bob", sense: "visual" },
+    ]);
+    expect(added.state.activeParticipantId).toBe(before.activeParticipantId);
+    expect(added.state.actionsByParticipant).toEqual(
+      before.actionsByParticipant,
+    );
+    expect(state).toEqual(before);
+
+    const removed = apply(added.state, {
+      type: "remove-perception-blocker",
+      participantId: "bob",
+      sense: "visual",
+    } as unknown as EncounterEvent);
+
+    expect(removed.changed).toBe(true);
+    expect(removed.state.perceptionBlockers).toBeUndefined();
+    expect(added.state.perceptionBlockers).toEqual([
+      { participantId: "bob", sense: "visual" },
+    ]);
+  });
+
+  it("rejects invalid perception blockers before mutating the state", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    state = apply(state, {
+      type: "add-perception-blocker",
+      participantId: "bob",
+      sense: "visual",
+    } as unknown as EncounterEvent).state;
+    const before = structuredClone(state);
+
+    expect(() =>
+      apply(state, {
+        type: "add-perception-blocker",
+        participantId: "bob",
+        sense: "visual",
+      } as unknown as EncounterEvent),
+    ).toThrow(/unique|duplicate/i);
+    expect(() =>
+      apply(state, {
+        type: "add-perception-blocker",
+        participantId: "bob",
+        sense: " ",
+      } as unknown as EncounterEvent),
+    ).toThrow(/sense|sentido/i);
+    expect(() =>
+      apply(state, {
+        type: "add-perception-blocker",
+        participantId: "missing",
+        sense: "auditory",
+      } as unknown as EncounterEvent),
+    ).toThrow(/participant/i);
+    expect(() =>
+      apply(state, {
+        type: "remove-perception-blocker",
+        participantId: "bob",
+        sense: "auditory",
+      } as unknown as EncounterEvent),
+    ).toThrow(/perception|blocker|sentido/i);
+    expect(state).toEqual(before);
+  });
+
   it("persists and consumes the optional versioned Cloud schedule without changing legacy fields", () => {
     let state = createEncounterState("scene-1");
     state = apply(state, { type: "add-participant", participant: alice }).state;

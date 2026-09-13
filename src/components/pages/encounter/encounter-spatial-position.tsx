@@ -32,12 +32,22 @@ interface LineOfEffectBlockerDraft {
   endY: string;
 }
 
+interface PerceptionBlockerDraft {
+  participantId: string;
+  sense: string;
+}
+
 const EMPTY_BLOCKER_DRAFT: LineOfEffectBlockerDraft = {
   id: "",
   startX: "",
   startY: "",
   endX: "",
   endY: "",
+};
+
+const EMPTY_PERCEPTION_BLOCKER_DRAFT: PerceptionBlockerDraft = {
+  participantId: "",
+  sense: "",
 };
 
 function draftsFromEncounter(
@@ -96,7 +106,10 @@ export function EncounterSpatialPosition({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [blockerDraft, setBlockerDraft] =
     useState<LineOfEffectBlockerDraft>(EMPTY_BLOCKER_DRAFT);
+  const [perceptionBlockerDraft, setPerceptionBlockerDraft] =
+    useState<PerceptionBlockerDraft>(EMPTY_PERCEPTION_BLOCKER_DRAFT);
   const lineOfEffectBlockers = encounter.state.lineOfEffectBlockers ?? [];
+  const perceptionBlockers = encounter.state.perceptionBlockers ?? [];
 
   const participantIds =
     encounter.state.initiativeOrder.length > 0
@@ -197,6 +210,41 @@ export function EncounterSpatialPosition({
     void onApplyEvent({
       type: "remove-line-of-effect-blocker",
       blockerId,
+    });
+  };
+
+  const updatePerceptionBlockerDraft = (
+    field: keyof PerceptionBlockerDraft,
+    value: string,
+  ) => {
+    setPerceptionBlockerDraft((current) => ({ ...current, [field]: value }));
+  };
+
+  const savePerceptionBlocker = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const participantId = perceptionBlockerDraft.participantId.trim();
+    const sense = perceptionBlockerDraft.sense.trim();
+    if (!participantId || !sense) {
+      setValidationError(
+        "Selecione um participante e informe um sentido não vazio para bloquear a percepção.",
+      );
+      return;
+    }
+    setValidationError(null);
+    void onApplyEvent({
+      type: "add-perception-blocker",
+      participantId,
+      sense,
+    });
+    setPerceptionBlockerDraft(EMPTY_PERCEPTION_BLOCKER_DRAFT);
+  };
+
+  const clearPerceptionBlocker = (participantId: string, sense: string) => {
+    setValidationError(null);
+    void onApplyEvent({
+      type: "remove-perception-blocker",
+      participantId,
+      sense,
     });
   };
 
@@ -408,6 +456,109 @@ export function EncounterSpatialPosition({
                 className="sm:col-span-2 lg:col-span-5 lg:justify-self-start"
               >
                 Adicionar barreira
+              </Button>
+            </form>
+          )}
+        </div>
+        <div
+          className="space-y-3 border-t border-border/60 pt-3"
+          aria-labelledby="encounter-perception-blocker-title"
+        >
+          <div>
+            <p id="encounter-perception-blocker-title" className="font-medium">
+              Ocultação por sentido
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Estado manual do encontro: um participante bloqueado para o
+              sentido configurado não é selecionado pela Shape Perception.
+            </p>
+          </div>
+          {perceptionBlockers.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhum bloqueio de percepção configurado.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {perceptionBlockers.map((blocker) => (
+                <div
+                  key={blocker.participantId + ":" + blocker.sense}
+                  className="flex flex-col gap-2 rounded-lg border border-border/60 p-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <p className="font-medium">
+                      {encounter.state.participants[blocker.participantId]
+                        ?.label ?? blocker.participantId}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      Sentido bloqueado: {blocker.sense}
+                    </p>
+                  </div>
+                  {isAdministrator && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={isApplying}
+                      onClick={() =>
+                        clearPerceptionBlocker(
+                          blocker.participantId,
+                          blocker.sense,
+                        )
+                      }
+                    >
+                      Remover bloqueio
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          {isAdministrator && (
+            <form
+              className="grid gap-3 rounded-lg border border-border/60 p-3 sm:grid-cols-2 lg:grid-cols-3"
+              onSubmit={savePerceptionBlocker}
+            >
+              <div className="space-y-1">
+                <Label htmlFor="perception-blocker-participant">
+                  Participante
+                </Label>
+                <select
+                  id="perception-blocker-participant"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={perceptionBlockerDraft.participantId}
+                  onChange={(event) =>
+                    updatePerceptionBlockerDraft(
+                      "participantId",
+                      event.target.value,
+                    )
+                  }
+                  disabled={isApplying}
+                >
+                  <option value="">Selecione um participante</option>
+                  {participantIds.map((participantId) => (
+                    <option key={participantId} value={participantId}>
+                      {encounter.state.participants[participantId]?.label ??
+                        participantId}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="perception-blocker-sense">Sentido</Label>
+                <Input
+                  id="perception-blocker-sense"
+                  value={perceptionBlockerDraft.sense}
+                  onChange={(event) =>
+                    updatePerceptionBlockerDraft("sense", event.target.value)
+                  }
+                  disabled={isApplying}
+                />
+              </div>
+              <Button
+                type="submit"
+                disabled={isApplying}
+                className="lg:self-end"
+              >
+                Bloquear percepção
               </Button>
             </form>
           )}

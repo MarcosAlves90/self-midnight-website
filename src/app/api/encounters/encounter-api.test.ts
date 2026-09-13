@@ -146,4 +146,52 @@ describe("encounter API input", () => {
       }),
     ).toThrow(/blocker|campos/i);
   });
+
+  it("strictly parses and normalizes perception blocker events", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "add-perception-blocker",
+          participantId: " user-2 ",
+          sense: " visual ",
+        },
+      }),
+    ).toEqual({
+      type: "add-perception-blocker",
+      participantId: "user-2",
+      sense: "visual",
+    });
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "remove-perception-blocker",
+          participantId: " user-2 ",
+          sense: " visual ",
+        },
+      }),
+    ).toEqual({
+      type: "remove-perception-blocker",
+      participantId: "user-2",
+      sense: "visual",
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "add-perception-blocker",
+          participantId: "user-2",
+          sense: "visual",
+          blocked: true,
+        },
+      }),
+    ).toThrow(/perception|campos/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "remove-perception-blocker",
+          participantId: "user-2",
+          sense: " ",
+        },
+      }),
+    ).toThrow(/sense|sentido/i);
+  });
 });
