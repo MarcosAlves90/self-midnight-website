@@ -24,7 +24,7 @@ index 26006d816aebfb63c28507c23e22f234ae5f0737..f96ecc00b7fd665d6d37e6284c159d35
 +  });
  });
 diff --git a/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts
-index 06202e78b0cf66a199bee0c8b2c0b165d1e50ee9..8196560692042dfce5b46c16e5b5723d19679cdb 100644
+index 06202e78b0cf66a199bee0c8b2c0b165d1e50ee9..eefe20e1784c552aa916ef870d5c89c0289d4581 100644
 --- a/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts
 +++ b/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts
 @@ -29,7 +29,10 @@ const attributes = [
@@ -110,15 +110,15 @@ index 06202e78b0cf66a199bee0c8b2c0b165d1e50ee9..8196560692042dfce5b46c16e5b5723d
          widthFeet: 6,
          lengthFeet: 30,
        },
-@@ -177,6 +221,87 @@ describe("character Close Line Damage Area", () => {
+@@ -177,6 +221,91 @@ describe("character Close Line Damage Area", () => {
      expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
    });
  
 +  it.each([
-+    [1, undefined, 0, 0, 6, 30],
-+    [3, undefined, 0, 2, 6, 120],
-+    [3, 1, 1, 1, 12, 60],
-+    [3, 2, 2, 0, 24, 30],
++    [1, undefined, 0, 0, 6, 30, [false, false, false]],
++    [3, undefined, 0, 2, 6, 120, [false, true, false]],
++    [3, 1, 1, 1, 12, 60, [true, false, false]],
++    [3, 2, 2, 0, 24, 30, [false, false, true]],
 +  ] as const)(
 +    "derives Line dimensions from %s Area applications and width rank %s",
 +    (
@@ -128,6 +128,7 @@ index 06202e78b0cf66a199bee0c8b2c0b165d1e50ee9..8196560692042dfce5b46c16e5b5723d
 +      expectedLengthRank,
 +      widthFeet,
 +      lengthFeet,
++      expectedSelected,
 +    ) => {
 +      const power = lineDamagePower(areaApplications, widthRank);
 +      const result = executeCharacterDamageCloseLineArea(
@@ -164,6 +165,9 @@ index 06202e78b0cf66a199bee0c8b2c0b165d1e50ee9..8196560692042dfce5b46c16e5b5723d
 +        widthFeet,
 +        lengthFeet,
 +      });
++      expect(result.summary.targets.map((target) => target.selected)).toEqual(
++        expectedSelected,
++      );
 +    },
 +  );
 +

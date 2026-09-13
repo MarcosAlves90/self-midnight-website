@@ -222,10 +222,10 @@ describe("character Close Line Damage Area", () => {
   });
 
   it.each([
-    [1, undefined, 0, 0, 6, 30],
-    [3, undefined, 0, 2, 6, 120],
-    [3, 1, 1, 1, 12, 60],
-    [3, 2, 2, 0, 24, 30],
+    [1, undefined, 0, 0, 6, 30, [false, false, false]],
+    [3, undefined, 0, 2, 6, 120, [false, true, false]],
+    [3, 1, 1, 1, 12, 60, [true, false, false]],
+    [3, 2, 2, 0, 24, 30, [false, false, true]],
   ] as const)(
     "derives Line dimensions from %s Area applications and width rank %s",
     (
@@ -235,6 +235,7 @@ describe("character Close Line Damage Area", () => {
       expectedLengthRank,
       widthFeet,
       lengthFeet,
+      expectedSelected,
     ) => {
       const power = lineDamagePower(areaApplications, widthRank);
       const result = executeCharacterDamageCloseLineArea(
@@ -271,6 +272,9 @@ describe("character Close Line Damage Area", () => {
         widthFeet,
         lengthFeet,
       });
+      expect(result.summary.targets.map((target) => target.selected)).toEqual(
+        expectedSelected,
+      );
     },
   );
 
