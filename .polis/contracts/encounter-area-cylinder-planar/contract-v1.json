@@ -1,0 +1,254 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-cylinder-planar/",
+      "src/modules/encounter-state/domain/area-geometry.ts",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-cylinder-planar/",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Implement the canonical Cylinder Area shape for character-backed Area Nullify in the encounter's existing two-dimensional spatial model. The immutable Google Drive PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, pages 190-191, defines Cylinder as radius and height of 30 feet at distance rank 0. This slice deliberately implements and reports only the planar disk projection because persisted encounter positions currently contain x and y only; it must not claim full three-dimensional volume.",
+    "requirements": [
+      {
+        "id": "REQ-CYLINDER-SHAPE-CONFIGURATION",
+        "statement": "The authorized Area modifier accepts the persisted areaShape value cylinder alongside the existing burst, line, and cone values, while absent legacy areaShape continues to resolve to burst. The power builder exposes and persists the Cylinder choice through the existing modifier options without changing modifier cost."
+      },
+      {
+        "id": "REQ-CYLINDER-PLANAR-DIMENSIONS",
+        "statement": "For N purchased Area applications, the planar Cylinder uses distance rank N - 1 and derives its radius as 30 feet doubled N - 1 times; one Area application therefore yields the canonical 30-foot radius. Height is deliberately omitted from the current 2D projection and is not accepted from the client."
+      },
+      {
+        "id": "REQ-CYLINDER-PLANAR-MEMBERSHIP",
+        "statement": "A Cylinder geometry contains an origin and no direction. Target membership is the closed circular projection centered at the origin with the derived radius; origin, axial, and circumference boundary points are included. The predicate uses exact integer-safe comparisons and does not depend on floating-point rounding."
+      },
+      {
+        "id": "REQ-CYLINDER-SERVER-AUTHORITY",
+        "statement": "The server derives the configured shape, Area rank, radius, and eligible target set from authorized persisted power, encounter, session, and character data. Client requests may provide only the strict geometry shape, origin, and target identifiers; they cannot provide radius, height, elevation, ranks, rolls, resistance values, outcomes, direction, or selected-target overrides."
+      },
+      {
+        "id": "REQ-CYLINDER-FULL-STACK-FLOW",
+        "statement": "The character-backed Nullify Area options, encounter application, API parser, local repository path, and encounter action UI support selecting and executing Cylinder geometry end to end, including shared range validation, line-of-effect blockers, Dodge, action consumption, persisted encounter state, and existing target outcome reporting."
+      },
+      {
+        "id": "REQ-CYLINDER-FAILURE",
+        "statement": "Malformed or unsupported Cylinder shape, missing or invalid origin, client shape-specific fields, invalid derived radius, out-of-range origin, incomplete eligible target set, or missing target positions fails before rolls, action consumption, or persistence."
+      },
+      {
+        "id": "REQ-CYLINDER-HEIGHT-BOUNDARY",
+        "statement": "Because the current encounter spatial model has no elevation coordinate, this slice explicitly omits height from membership and output. It must identify itself as a planar projection in user-facing metadata and leave full 3D height, level-surface handling, and volume as a separate future feature rather than silently approximating them."
+      },
+      {
+        "id": "REQ-CYLINDER-COMPATIBILITY",
+        "statement": "Existing Burst, Line and width allocation, Cone planar behavior, legacy powers, manual selection, strict API parsing, blockers, target Dodge, Nullify resolution, persistence, action consumption, and character immutability remain compatible."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CYLINDER-GEOMETRY",
+        "statement": "Domain tests cover canonical Cylinder dimensions for ranks 0, 1, and 2, origin and inside inclusion, circumference boundaries, points outside the disk, negative and unsafe radius rejection, and safe-integer coordinates without floating-point rounding.",
+        "requirements": [
+          "REQ-CYLINDER-PLANAR-DIMENSIONS",
+          "REQ-CYLINDER-PLANAR-MEMBERSHIP",
+          "REQ-CYLINDER-FAILURE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CYLINDER-APPLICATION",
+        "statement": "Application tests cover Cylinder options derived from persisted Area applications, server-derived planar radius and summary metadata, geometry target selection and line-of-effect blocking, boundary outcomes, invalid geometry before the roller, and unchanged Burst, Line, and Cone behavior.",
+        "requirements": [
+          "REQ-CYLINDER-FULL-STACK-FLOW",
+          "REQ-CYLINDER-SERVER-AUTHORITY",
+          "REQ-CYLINDER-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CYLINDER-API-UI",
+        "statement": "API and UI tests cover strict Cylinder geometry parsing, rejection of client radius, height, elevation, direction, and other shape-specific fields, persisted Cylinder shape selection, origin controls, derived planar radius messaging, and absence of client-side target or outcome authority.",
+        "requirements": [
+          "REQ-CYLINDER-SHAPE-CONFIGURATION",
+          "REQ-CYLINDER-SERVER-AUTHORITY",
+          "REQ-CYLINDER-HEIGHT-BOUNDARY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CYLINDER-COST",
+        "statement": "Power builder tests prove Cylinder selection does not add a free Area rank and that the existing total modifier rank remains the displayed cost basis.",
+        "requirements": [
+          "REQ-CYLINDER-SHAPE-CONFIGURATION",
+          "REQ-CYLINDER-PLANAR-DIMENSIONS"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CYLINDER-AREA-RANK",
+        "statement": "For N purchased Area applications, the derived Cylinder distance rank is N - 1 and the planar radius equals 30 * 2^(N - 1) feet."
+      },
+      {
+        "id": "INV-CYLINDER-CLOSED-DISK",
+        "statement": "Cylinder membership is deterministic, inclusive on the planar circumference, and independent of any direction vector; it uses exact integer-safe comparisons rather than floating-point normalization."
+      },
+      {
+        "id": "INV-CYLINDER-PLANAR-DECLARATION",
+        "statement": "No Cylinder result or request represents height, elevation, volume, or level-surface handling until a separately contracted 3D encounter model exists."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CYLINDER-CLIENT-AUTHORITY",
+        "statement": "Requests cannot contain client-provided radius, height, elevation, ranks, dimensions, direction, selected-target overrides, rolls, resistance values, or outcomes."
+      },
+      {
+        "id": "FORBID-CYLINDER-UNMODELED-3D",
+        "statement": "This slice excludes full 3D elevation or volume, level-surface height handling, Cloud, Perception, Shapeable, partial cover, concealment senses, movement collision, and medium or long range."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CYLINDER-POWER",
+        "statement": "The authorized power contains a character-backed Nullify effect and an Area modifier with existing total application count and persisted areaShape cylinder."
+      },
+      {
+        "id": "IN-CYLINDER-GEOMETRY",
+        "statement": "Cylinder geometry contains exactly shape and origin, with no direction or dimensions supplied by the client."
+      },
+      {
+        "id": "IN-CYLINDER-TARGETS",
+        "statement": "Targets contain only participant, power, and effect identifiers; positions and linked characters are loaded and authorized server-side."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CYLINDER-OPTIONS",
+        "statement": "Area options expose Cylinder shape, planar radius, Area distance metadata, and effect short range derived from the authorized power."
+      },
+      {
+        "id": "OUT-CYLINDER-SUMMARY",
+        "statement": "The execution summary exposes Cylinder planar projection, origin, derived radius, Area distance metadata, short range, an explicit planar indicator, and existing target outcomes."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CYLINDER-CONFIGURATION",
+        "statement": "Invalid persisted Cylinder configuration or unrepresentable derived radius fails before any attack roll, action consumption, or state persistence."
+      },
+      {
+        "id": "FAIL-CYLINDER-REQUEST",
+        "statement": "Client-supplied radius, height, elevation, direction, or shape-specific fields are rejected as unsupported fields; strict geometry validation remains the single request boundary."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "fd1a95a80514f4b651d942616c05dacf5a847ce9",
+    "base_tree": "f0c9a59dbcd641983db4201eed6b0344a703d774",
+    "policy_sha256": "7b37f9523aa5dc76d28d0d9d372d44336a89f63180910dcebded1f9f9fc36236",
+    "specification_sha256": "d92d0b03b0616ea40ed169dad13fa8feeafa618e9b3298bc6e9c6003ff961bae"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/encounter-state/domain/area-geometry.test.ts src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts src/app/api/encounters/[encounterId]/nullify-area/route.test.ts src/components/pages/encounter/encounter-nullify-area-action.test.tsx src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/encounter-state/domain/area-geometry.ts','src/modules/encounter-session-state/application/execute-character-nullify-area.ts','src/app/api/encounters/[encounterId]/nullify-area/route.ts','src/components/pages/encounter/encounter-nullify-area-action.tsx','src/modules/powers/ui/effect-modifier-manager.tsx']; const s=files.map(p=\u003efs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); if (s.includes('getCylinderAreaDistanceFeet') \u0026\u0026 s.includes('isWithinCylinderArea') \u0026\u0026 s.includes('cylinder')) process.exit(0); console.error('ENCOUNTER_AREA_CYLINDER_PLANAR_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_AREA_CYLINDER_PLANAR_IMPLEMENTATION_MISSING"
+    ]
+  }
+}
