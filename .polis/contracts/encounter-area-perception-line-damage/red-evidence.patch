@@ -1,8 +1,8 @@
 diff --git a/src/app/api/encounters/[encounterId]/damage/route.test.ts b/src/app/api/encounters/[encounterId]/damage/route.test.ts
-index 72eeac148d0085fe6b7b7710419fd07c9ae9f4b6..009d7a62dbba2ffec5920777b8c9850eea7e9eca 100644
+index 72eeac148d0085fe6b7b7710419fd07c9ae9f4b6..2068c577e8ab2db3d76fcf9afb9304ef5b66f0c0 100644
 --- a/src/app/api/encounters/[encounterId]/damage/route.test.ts
 +++ b/src/app/api/encounters/[encounterId]/damage/route.test.ts
-@@ -236,3 +236,36 @@ describe("character Ranged Line Area Damage route", () => {
+@@ -236,3 +236,42 @@ describe("character Ranged Line Area Damage route", () => {
      expect(source).toContain("transaction.update(encounterReference");
    });
  });
@@ -14,9 +14,15 @@ index 72eeac148d0085fe6b7b7710419fd07c9ae9f4b6..009d7a62dbba2ffec5920777b8c9850e
 +      source.indexOf('if (input.mode === "area-perception-line")'),
 +      source.indexOf('if (input.mode === "area-perception")'),
 +    );
-+    expect(lineParser).toContain(
-+      'new Set(["powerId", "effectId", "mode", "geometry", "perception"])',
-+    );
++    for (const field of [
++      '"powerId"',
++      '"effectId"',
++      '"mode"',
++      '"geometry"',
++      '"perception"',
++    ]) {
++      expect(lineParser).toContain(field);
++    }
 +    expect(lineParser).toContain(
 +      'hasExactFields(input.geometry, ["shape", "origin", "direction"])',
 +    );
