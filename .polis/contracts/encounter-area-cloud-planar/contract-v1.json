@@ -1,5 +1,5 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "kind": "feature",
   "scope": {
     "allowed_paths": [
@@ -48,7 +48,7 @@
       "src/modules/powers/ui/effect-modifier-manager.test.tsx"
     ]
   },
-  "development_method": "strict_sdd_tdd_v1",
+  "development_method": "strict_sdd_tdd_v2",
   "specification": {
     "objective": "Implement the canonical Cloud Area shape for character-backed Area Nullify in the encounter's existing two-dimensional spatial model. The immutable Google Drive PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, pages 190-191, defines Cloud as a 15-foot-radius sphere at distance rank -1 that lingers in the area for one round after its duration expires and affects targets in the area normally during that additional round. The current site stores only integer x and y positions, so this slice must expose a deliberate planar disk projection and must not claim the PDF's level-surface hemisphere or full three-dimensional volume.",
     "requirements": [
@@ -245,11 +245,18 @@
       }
     ]
   },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "4058d17641d089425f40753a76aa4b2984669bf9",
+    "base_tree": "efc81c20a593819c6e1f1a9ddaa10b28758aaf43",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "78a27909317fcb625b95c6eb7806bc9c5eda4f416af6efb9b103d41e9583962f"
+  },
   "behavior": {
     "argv": [
       "sh",
       "-c",
-      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/modules/encounter-state/domain/area-geometry.test.ts src/modules/encounter-state/domain/encounter-state.test.ts src/modules/power-uses/domain/cloud-area-schedule.test.ts src/modules/power-uses/domain/execute-power-nullify.test.ts src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts src/app/api/encounters/[encounterId]/nullify-area/route.test.ts src/app/api/encounters/[encounterId]/events/route.test.ts src/services/repository/local-encounter-repo.test.ts src/components/pages/encounter/encounter-nullify-area-action.test.tsx src/modules/powers/ui/effect-modifier-manager.test.tsx"
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/encounter-state/domain/area-geometry.test.ts src/modules/encounter-state/domain/encounter-state.test.ts src/modules/power-uses/domain/cloud-area-schedule.test.ts src/modules/power-uses/domain/execute-power-nullify.test.ts src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts src/app/api/encounters/[encounterId]/nullify-area/route.test.ts src/app/api/encounters/[encounterId]/events/route.test.ts src/services/repository/local-encounter-repo.test.ts src/components/pages/encounter/encounter-nullify-area-action.test.tsx src/modules/powers/ui/effect-modifier-manager.test.tsx"
     ],
     "cwd": ".",
     "timeout_seconds": 1200,
@@ -299,7 +306,7 @@
       "argv": [
         "node",
         "-e",
-        "const fs=require('node:fs'); const files=['src/modules/encounter-state/domain/area-geometry.ts','src/modules/power-uses/domain/cloud-area-schedule.ts','src/modules/encounter-session-state/application/execute-character-nullify-area.ts','src/modules/encounter-session-state/domain/advance-encounter-turn.ts','src/app/api/encounters/[encounterId]/events/route.ts','src/components/pages/encounter/encounter-nullify-area-action.tsx','src/modules/powers/ui/effect-modifier-manager.tsx']; const s=files.map(p=>fs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); if (s.includes('getCloudAreaDistanceFeet') && s.includes('cloud-area-schedule') && s.includes('one-round')) process.exit(0); console.error('ENCOUNTER_AREA_CLOUD_PLANAR_IMPLEMENTATION_MISSING'); process.exit(1)"
+        "const fs=require('node:fs'); const files=['src/modules/encounter-state/domain/area-geometry.ts','src/modules/power-uses/domain/cloud-area-schedule.ts','src/modules/encounter-session-state/application/execute-character-nullify-area.ts','src/modules/encounter-session-state/domain/advance-encounter-turn.ts','src/app/api/encounters/[encounterId]/events/route.ts','src/components/pages/encounter/encounter-nullify-area-action.tsx','src/modules/powers/ui/effect-modifier-manager.tsx']; const s=files.map(p=\u003efs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); if (s.includes('getCloudAreaDistanceFeet') \u0026\u0026 s.includes('cloud-area-schedule') \u0026\u0026 s.includes('one-round')) process.exit(0); console.error('ENCOUNTER_AREA_CLOUD_PLANAR_IMPLEMENTATION_MISSING'); process.exit(1)"
       ],
       "cwd": ".",
       "timeout_seconds": 1200,
