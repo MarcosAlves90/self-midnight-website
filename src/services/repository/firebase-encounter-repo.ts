@@ -231,6 +231,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       !Array.isArray(options.areaRangedBursts) ||
       !Array.isArray(options.areaRangedLines) ||
       !Array.isArray(options.areaPerceptions) ||
+      !Array.isArray(options.areaPerceptionLines) ||
       !Array.isArray(options.secondaries) ||
       !Array.isArray(options.multiattacks) ||
       !Array.isArray(options.splits) ||

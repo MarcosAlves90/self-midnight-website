@@ -15,6 +15,7 @@ import {
   type EncounterDamageRangedAreaSummary,
   type EncounterDamageRangedLineAreaSummary,
   type EncounterDamagePerceptionAreaSummary,
+  type EncounterDamagePerceptionLineAreaSummary,
   type EncounterDamageSummary,
 } from "@/modules/encounter-session-state";
 import { Button } from "@/components/ui/button";
@@ -105,6 +106,12 @@ function isPerceptionAreaSummary(
   return "mode" in summary && summary.mode === "area-perception";
 }
 
+function isPerceptionLineAreaSummary(
+  summary: EncounterDamageSummary,
+): summary is EncounterDamagePerceptionLineAreaSummary {
+  return "mode" in summary && summary.mode === "area-perception-line";
+}
+
 function splitRanksFor(rank: number, targetCount: number): number[] {
   if (targetCount < 1) return [];
   const base = Math.floor(rank / targetCount);
@@ -149,6 +156,8 @@ export function EncounterDamageAction({
     useState("");
   const [selectedPerceptionAreaKey, setSelectedPerceptionAreaKey] =
     useState("");
+  const [selectedPerceptionLineAreaKey, setSelectedPerceptionLineAreaKey] =
+    useState("");
   const [rangedAreaOriginX, setRangedAreaOriginX] = useState(0);
   const [rangedAreaOriginY, setRangedAreaOriginY] = useState(0);
   const [rangedLineAreaOriginX, setRangedLineAreaOriginX] = useState(0);
@@ -157,6 +166,10 @@ export function EncounterDamageAction({
   const [rangedLineDirectionY, setRangedLineDirectionY] = useState(0);
   const [perceptionOriginX, setPerceptionOriginX] = useState(0);
   const [perceptionOriginY, setPerceptionOriginY] = useState(0);
+  const [perceptionLineAreaOriginX, setPerceptionLineAreaOriginX] = useState(0);
+  const [perceptionLineAreaOriginY, setPerceptionLineAreaOriginY] = useState(0);
+  const [perceptionLineDirectionX, setPerceptionLineDirectionX] = useState(1);
+  const [perceptionLineDirectionY, setPerceptionLineDirectionY] = useState(0);
   const [closeConeDirectionX, setCloseConeDirectionX] = useState(1);
   const [closeConeDirectionY, setCloseConeDirectionY] = useState(0);
   const [closeLineDirectionX, setCloseLineDirectionX] = useState(1);
@@ -310,6 +323,19 @@ export function EncounterDamageAction({
           ? `${next.areaPerceptions[0].powerId}:${next.areaPerceptions[0].effectId}`
           : "";
       });
+      setSelectedPerceptionLineAreaKey((current) => {
+        if (
+          current &&
+          next.areaPerceptionLines.some(
+            (area) => `${area.powerId}:${area.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.areaPerceptionLines.length === 1
+          ? `${next.areaPerceptionLines[0].powerId}:${next.areaPerceptionLines[0].effectId}`
+          : "";
+      });
       const actorPosition =
         encounter.state.participants[currentUserId]?.position;
       setSelectedRangedAreaKey((current) => {
@@ -348,6 +374,10 @@ export function EncounterDamageAction({
       setRangedLineDirectionY(0);
       setPerceptionOriginX(actorPosition?.x ?? 0);
       setPerceptionOriginY(actorPosition?.y ?? 0);
+      setPerceptionLineAreaOriginX(actorPosition?.x ?? 0);
+      setPerceptionLineAreaOriginY(actorPosition?.y ?? 0);
+      setPerceptionLineDirectionX(1);
+      setPerceptionLineDirectionY(0);
       setCloseConeDirectionX(1);
       setCloseConeDirectionY(0);
       setCloseLineDirectionX(1);
@@ -378,6 +408,7 @@ export function EncounterDamageAction({
       setSelectedRangedAreaKey("");
       setSelectedRangedLineAreaKey("");
       setSelectedPerceptionAreaKey("");
+      setSelectedPerceptionLineAreaKey("");
       setRangedAreaOriginX(0);
       setRangedAreaOriginY(0);
       setRangedLineAreaOriginX(0);
@@ -386,6 +417,10 @@ export function EncounterDamageAction({
       setRangedLineDirectionY(0);
       setPerceptionOriginX(0);
       setPerceptionOriginY(0);
+      setPerceptionLineAreaOriginX(0);
+      setPerceptionLineAreaOriginY(0);
+      setPerceptionLineDirectionX(1);
+      setPerceptionLineDirectionY(0);
       setCloseConeDirectionX(1);
       setCloseConeDirectionY(0);
       setCloseLineDirectionX(1);
@@ -428,6 +463,10 @@ export function EncounterDamageAction({
   );
   const selectedPerceptionArea = options?.areaPerceptions.find(
     (area) => `${area.powerId}:${area.effectId}` === selectedPerceptionAreaKey,
+  );
+  const selectedPerceptionLineArea = options?.areaPerceptionLines.find(
+    (area) =>
+      `${area.powerId}:${area.effectId}` === selectedPerceptionLineAreaKey,
   );
   const orderedSplitTargetIds = selectedSplitTargetIds.filter((targetId) =>
     options?.targets.some((target) => target.participantId === targetId),
@@ -523,6 +562,18 @@ export function EncounterDamageAction({
     options.areaPerceptionTargets.length > 0 &&
     Number.isSafeInteger(perceptionOriginX) &&
     Number.isSafeInteger(perceptionOriginY) &&
+    !isExecuting;
+  const canSubmitPerceptionLineArea =
+    canAttack &&
+    loadState === "ready" &&
+    selectedPerceptionLineArea !== undefined &&
+    options !== null &&
+    options.areaPerceptionTargets.length > 0 &&
+    Number.isSafeInteger(perceptionLineAreaOriginX) &&
+    Number.isSafeInteger(perceptionLineAreaOriginY) &&
+    Number.isSafeInteger(perceptionLineDirectionX) &&
+    Number.isSafeInteger(perceptionLineDirectionY) &&
+    (perceptionLineDirectionX !== 0 || perceptionLineDirectionY !== 0) &&
     !isExecuting;
 
   const execute = async () => {
@@ -755,6 +806,46 @@ export function EncounterDamageAction({
     }
   };
 
+  const executePerceptionLineArea = async () => {
+    if (!canSubmitPerceptionLineArea || !selectedPerceptionLineArea || !options)
+      return;
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        powerId: selectedPerceptionLineArea.powerId,
+        effectId: selectedPerceptionLineArea.effectId,
+        mode: "area-perception-line",
+        geometry: {
+          shape: "line",
+          origin: {
+            x: perceptionLineAreaOriginX,
+            y: perceptionLineAreaOriginY,
+          },
+          direction: {
+            x: perceptionLineDirectionX,
+            y: perceptionLineDirectionY,
+          },
+        },
+        perception: {
+          sense: selectedPerceptionLineArea.perceptionSense,
+          originPerceived: true,
+          targetEvidence: options.areaPerceptionTargets.map((target) => ({
+            targetId: target.participantId,
+            sense: selectedPerceptionLineArea.perceptionSense,
+            targetPointPerceived: true as const,
+          })),
+        },
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar o Dano em Área Line por Percepção.",
+      );
+    }
+  };
+
   return (
     <Card aria-labelledby="encounter-damage-title">
       <CardHeader className="space-y-1">
@@ -839,12 +930,160 @@ export function EncounterDamageAction({
           options.areaRangedBursts.length === 0 &&
           options.areaRangedLines.length === 0 &&
           options.areaPerceptions.length === 0 &&
+          options.areaPerceptionLines.length === 0 &&
           options.multiattacks.length === 0 &&
           options.splits.length === 0 &&
           options.secondaries.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum ataque de Dano compatível
             </p>
+          )}
+
+        {canAttack &&
+          loadState === "ready" &&
+          options &&
+          options.areaPerceptionLines.length > 0 &&
+          options.areaPerceptionTargets.length > 0 && (
+            <div className="space-y-4 rounded-lg border border-primary/20 p-4">
+              <div className="space-y-1">
+                <h3 className="font-medium">Dano em Área Line por Percepção</h3>
+                <p className="text-xs text-muted-foreground">
+                  Line de Perception Range. Declare a origem e a direção de um
+                  ponto percebido; o servidor deriva comprimento, largura,
+                  seleção e bloqueios. Sem teste de ataque ou Dodge, somente
+                  Toughness normal.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="encounter-damage-area-perception-line">
+                  Efeito
+                </Label>
+                <select
+                  id="encounter-damage-area-perception-line"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={selectedPerceptionLineAreaKey}
+                  disabled={isExecuting}
+                  onChange={(event) => {
+                    setSelectedPerceptionLineAreaKey(event.target.value);
+                    setActionError(null);
+                  }}
+                >
+                  <option value="">
+                    Selecione um Dano em Área Line por Percepção
+                  </option>
+                  {options.areaPerceptionLines.map((area) => (
+                    <option
+                      key={area.powerId + ":" + area.effectId}
+                      value={area.powerId + ":" + area.effectId}
+                    >
+                      {area.label} · Dano {area.rank} · Line {area.lengthFeet} ×{" "}
+                      {area.widthFeet} pés · Range Perception
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {selectedPerceptionLineArea && (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="encounter-damage-area-perception-line-origin-x">
+                        Origem X
+                      </Label>
+                      <input
+                        id="encounter-damage-area-perception-line-origin-x"
+                        type="number"
+                        step={1}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={perceptionLineAreaOriginX}
+                        disabled={isExecuting}
+                        onChange={(event) =>
+                          setPerceptionLineAreaOriginX(
+                            Number(event.target.value),
+                          )
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="encounter-damage-area-perception-line-origin-y">
+                        Origem Y
+                      </Label>
+                      <input
+                        id="encounter-damage-area-perception-line-origin-y"
+                        type="number"
+                        step={1}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={perceptionLineAreaOriginY}
+                        disabled={isExecuting}
+                        onChange={(event) =>
+                          setPerceptionLineAreaOriginY(
+                            Number(event.target.value),
+                          )
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="encounter-damage-area-perception-line-direction-x">
+                        Direção X
+                      </Label>
+                      <input
+                        id="encounter-damage-area-perception-line-direction-x"
+                        type="number"
+                        step={1}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={perceptionLineDirectionX}
+                        disabled={isExecuting}
+                        onChange={(event) =>
+                          setPerceptionLineDirectionX(
+                            Number(event.target.value),
+                          )
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="encounter-damage-area-perception-line-direction-y">
+                        Direção Y
+                      </Label>
+                      <input
+                        id="encounter-damage-area-perception-line-direction-y"
+                        type="number"
+                        step={1}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={perceptionLineDirectionY}
+                        disabled={isExecuting}
+                        onChange={(event) =>
+                          setPerceptionLineDirectionY(
+                            Number(event.target.value),
+                          )
+                        }
+                      />
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Sentido: {selectedPerceptionLineArea.perceptionSense}.{" "}
+                    {selectedPerceptionLineArea.perceptionBlockMode === "cover"
+                      ? "Cobertura total"
+                      : "Ocultação"}{" "}
+                    · {selectedPerceptionLineArea.areaApplications} graduações
+                    de Área · comprimento G{" "}
+                    {selectedPerceptionLineArea.lengthRank} (
+                    {selectedPerceptionLineArea.lengthFeet} pés) · largura G{" "}
+                    {selectedPerceptionLineArea.widthRank} (
+                    {selectedPerceptionLineArea.widthFeet} pés). A origem e a
+                    direção são declaradas pelo usuário; a seleção e os
+                    resultados são resolvidos no servidor.
+                  </p>
+                  <Button
+                    type="button"
+                    disabled={!canSubmitPerceptionLineArea}
+                    onClick={executePerceptionLineArea}
+                  >
+                    {isExecuting
+                      ? "Resolvendo Dano em Área Line por Percepção…"
+                      : "Usar Dano em Área Line por Percepção"}
+                  </Button>
+                </>
+              )}
+            </div>
           )}
 
         {canAttack &&
@@ -1846,6 +2085,7 @@ export function EncounterDamageAction({
 
         {lastSummary &&
           !isPerceptionAreaSummary(lastSummary) &&
+          !isPerceptionLineAreaSummary(lastSummary) &&
           !isAreaSummary(lastSummary) &&
           !isCloseConeAreaSummary(lastSummary) &&
           !isCloseLineAreaSummary(lastSummary) &&
@@ -2171,6 +2411,58 @@ export function EncounterDamageAction({
                   {target.target.damageResistancePenalty}.{" "}
                   {target.target.conditions.length > 0
                     ? `Condições: ${target.target.conditions.join(", ")}.`
+                    : "Sem condições."}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+        {lastSummary && isPerceptionLineAreaSummary(lastSummary) && (
+          <div
+            role="status"
+            className="space-y-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
+          >
+            <p className="font-medium">
+              Dano em Área Line por Percepção resolvido
+            </p>
+            <p className="text-muted-foreground">
+              Line de {lastSummary.lengthFeet} × {lastSummary.widthFeet} pés na
+              origem ({lastSummary.origin.x}, {lastSummary.origin.y}), direção (
+              {lastSummary.direction.x}, {lastSummary.direction.y}), sentido{" "}
+              {lastSummary.perceptionSense} e{" "}
+              {lastSummary.perceptionBlockMode === "cover"
+                ? "Cobertura total"
+                : "Ocultação"}
+              ; Área {lastSummary.areaApplications} graduações, comprimento G{" "}
+              {lastSummary.lengthRank}, largura G {lastSummary.widthRank}; sem
+              teste de ataque ou Dodge. Uma ação padrão foi consumida.
+            </p>
+            {lastSummary.targets.map((target) => (
+              <div key={target.targetId} className="rounded border px-2 py-2">
+                <p className="font-medium">
+                  {target.target.label}:{" "}
+                  {target.selected
+                    ? "selecionado"
+                    : "fora da Line ou bloqueado"}
+                </p>
+                <p className="text-muted-foreground">
+                  {target.outcome === "not-selected"
+                    ? "Nenhuma resistência foi rolada."
+                    : target.outcome === "impervious"
+                      ? "Impervious: nenhuma resistência foi rolada."
+                      : target.outcome === "resisted"
+                        ? "Resistiu ao Dano."
+                        : "Sofreu as consequências do Dano."}{" "}
+                  {target.resistance && (
+                    <>
+                      Toughness {target.resistance.total} contra CD{" "}
+                      {target.resistance.difficultyClass}.{" "}
+                    </>
+                  )}
+                  Penalidade em Resistência a Dano:{" "}
+                  {target.target.damageResistancePenalty}.{" "}
+                  {target.target.conditions.length > 0
+                    ? "Condições: " + target.target.conditions.join(", ") + "."
                     : "Sem condições."}
                 </p>
               </div>

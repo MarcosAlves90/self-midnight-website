@@ -30,9 +30,11 @@ const UNSUPPORTED_DAMAGE_PERCEPTION_AREA_MODIFIER_IDS = [
 ] as const;
 
 export type PowerDamagePerceptionAreaBlockMode = "concealment" | "cover";
+export type PowerDamagePerceptionAreaShape = "burst" | "line";
 
 export interface PowerDamagePerceptionAreaProfile {
   profile: PowerEffectProfile;
+  areaShape: PowerDamagePerceptionAreaShape;
   perceptionSense: string;
   perceptionBlockMode: PowerDamagePerceptionAreaBlockMode;
 }
@@ -144,17 +146,27 @@ export function getDamagePerceptionAreaProfile(
       "Damage Perception Area profile is not supported by this flow",
     );
   }
-  if (
-    countModifierApplications(power.modifiers, effectId, AREA_MODIFIER_ID) !== 1
-  ) {
+  const options = getAreaOptions(power, effectId);
+  const areaShape =
+    options.areaShape === undefined ? "burst" : options.areaShape;
+  if (areaShape !== "burst" && areaShape !== "line") {
+    throw new Error(
+      "Damage Perception Area shape is not supported by this flow",
+    );
+  }
+  const areaApplications = countModifierApplications(
+    power.modifiers,
+    effectId,
+    AREA_MODIFIER_ID,
+  );
+  if (areaShape === "burst" && areaApplications !== 1) {
     throw new Error(
       "Damage Perception Area requires exactly one Area application",
     );
   }
-  const options = getAreaOptions(power, effectId);
-  if (options.areaShape !== undefined && options.areaShape !== "burst") {
+  if (areaShape === "line" && areaApplications < 1) {
     throw new Error(
-      "Damage Perception Area shape is not supported by this flow",
+      "Damage Perception Line Area requires at least one Area application",
     );
   }
   const unsupportedModifier =
@@ -184,6 +196,7 @@ export function getDamagePerceptionAreaProfile(
   }
   return {
     profile,
+    areaShape,
     perceptionSense: options.perceptionSense.trim(),
     perceptionBlockMode,
   };

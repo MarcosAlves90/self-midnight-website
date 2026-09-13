@@ -31,6 +31,7 @@ import {
   executeCharacterDamageRangedArea,
   executeCharacterDamageRangedLineArea,
   executeCharacterDamagePerceptionArea,
+  executeCharacterDamagePerceptionLineArea,
   executeCharacterDamageMultiattack,
   executeCharacterDamageSecondary,
   executeCharacterDamageSplit,
@@ -70,6 +71,7 @@ import {
   listCharacterDamageRangedAreaOptions,
   listCharacterDamageRangedLineAreaOptions,
   listCharacterDamagePerceptionAreaOptions,
+  listCharacterDamagePerceptionLineAreaOptions,
   listCharacterDamageMultiattackOptions,
   listCharacterDamageSecondaryOptions,
   listCharacterDamageSplitOptions,
@@ -451,6 +453,8 @@ export class LocalEncounterRepository implements EncounterRepository {
       areaRangedBursts: listCharacterDamageRangedAreaOptions(actorCharacter),
       areaRangedLines: listCharacterDamageRangedLineAreaOptions(actorCharacter),
       areaPerceptions: listCharacterDamagePerceptionAreaOptions(actorCharacter),
+      areaPerceptionLines:
+        listCharacterDamagePerceptionLineAreaOptions(actorCharacter),
       multiattacks: listCharacterDamageMultiattackOptions(actorCharacter),
       splits: listCharacterDamageSplitOptions(actorCharacter),
       secondaries: listCharacterDamageSecondaryOptions(actorCharacter),
@@ -494,6 +498,53 @@ export class LocalEncounterRepository implements EncounterRepository {
           powerId: input.powerId,
           effectId: input.effectId,
           origin: input.geometry.origin,
+          perception: input.perception,
+          actorCharacter,
+          targetCharacters: Object.fromEntries(targetEntriesWithCharacters),
+        },
+      );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "area-perception-line") {
+      const targetEntries = this.listAfflictionAreaTargets(current);
+      const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetEntries
+            .filter(({ participantId }) => participantId !== actorId)
+            .map(
+              async (entry) =>
+                [
+                  entry.participantId,
+                  await this.loadEncounterCharacter(
+                    current,
+                    entry.participantId,
+                  ),
+                ] as const,
+            ),
+        ),
+      ]);
+      const result = executeCharacterDamagePerceptionLineArea(
+        current.state,
+        session,
+        {
+          actorId,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          origin: input.geometry.origin,
+          direction: input.geometry.direction,
           perception: input.perception,
           actorCharacter,
           targetCharacters: Object.fromEntries(targetEntriesWithCharacters),

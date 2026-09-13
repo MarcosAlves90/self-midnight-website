@@ -10,6 +10,7 @@ import {
   executeCharacterDamageRangedArea,
   executeCharacterDamageRangedLineArea,
   executeCharacterDamagePerceptionArea,
+  executeCharacterDamagePerceptionLineArea,
   executeCharacterDamageMultiattack,
   executeCharacterDamageSecondary,
   executeCharacterDamageSplit,
@@ -20,6 +21,7 @@ import {
   listCharacterDamageRangedAreaOptions,
   listCharacterDamageRangedLineAreaOptions,
   listCharacterDamagePerceptionAreaOptions,
+  listCharacterDamagePerceptionLineAreaOptions,
   listCharacterDamageMultiattackOptions,
   listCharacterDamageSecondaryOptions,
   listCharacterDamageSplitOptions,
@@ -34,6 +36,7 @@ import type {
   ExecuteEncounterDamageRangedAreaInput,
   ExecuteEncounterDamageRangedLineAreaInput,
   ExecuteEncounterDamagePerceptionAreaInput,
+  ExecuteEncounterDamagePerceptionLineAreaInput,
   ExecuteEncounterDamageInput,
   ExecuteEncounterDamageMultiattackInput,
   ExecuteEncounterDamageSecondaryInput,
@@ -160,6 +163,123 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     input.effectId,
     "O efeito do ataque é obrigatório",
   );
+  if (input.mode === "area-perception-line") {
+    const allowedFields = new Set([
+      "powerId",
+      "effectId",
+      "mode",
+      "geometry",
+      "perception",
+    ]);
+    if (!hasExactFields(input, [...allowedFields])) {
+      throw new Error(
+        "O Dano em Área Line por Percepção contém campos não permitidos",
+      );
+    }
+    if (
+      !input.geometry ||
+      typeof input.geometry !== "object" ||
+      Array.isArray(input.geometry) ||
+      !hasExactFields(input.geometry, ["shape", "origin", "direction"])
+    ) {
+      throw new Error(
+        "A geometria do Dano em Área Line por Percepção é inválida",
+      );
+    }
+    const geometry = input.geometry as {
+      shape: unknown;
+      origin: unknown;
+      direction: unknown;
+    };
+    if (geometry.shape !== "line") {
+      throw new Error("A forma do Dano em Área Line por Percepção é inválida");
+    }
+    const origin = parseDamageAreaPosition(
+      geometry.origin,
+      "A origem do Dano em Área Line por Percepção é inválida",
+    );
+    const direction = parseDamageAreaDirection(
+      geometry.direction,
+      "A direção do Dano em Área Line por Percepção é inválida",
+    );
+    if (
+      !input.perception ||
+      typeof input.perception !== "object" ||
+      Array.isArray(input.perception) ||
+      !hasExactFields(input.perception, [
+        "sense",
+        "originPerceived",
+        "targetEvidence",
+      ])
+    ) {
+      throw new Error(
+        "A evidência do Dano em Área Line por Percepção é inválida",
+      );
+    }
+    const perception = input.perception as {
+      sense: unknown;
+      originPerceived: unknown;
+      targetEvidence: unknown;
+    };
+    if (perception.originPerceived !== true) {
+      throw new Error(
+        "A origem do Dano em Área Line por Percepção deve ser percebida",
+      );
+    }
+    if (!Array.isArray(perception.targetEvidence)) {
+      throw new Error(
+        "A evidência de alvos do Dano em Área Line por Percepção é inválida",
+      );
+    }
+    const sense = requiredText(
+      perception.sense,
+      "O sentido do Dano em Área Line por Percepção é obrigatório",
+    );
+    const targetEvidence = perception.targetEvidence.map((value) => {
+      if (
+        !value ||
+        typeof value !== "object" ||
+        Array.isArray(value) ||
+        !hasExactFields(value, ["targetId", "sense", "targetPointPerceived"])
+      ) {
+        throw new Error(
+          "A evidência de alvo do Dano em Área Line por Percepção é inválida",
+        );
+      }
+      const evidence = value as {
+        targetId: unknown;
+        sense: unknown;
+        targetPointPerceived: unknown;
+      };
+      if (evidence.targetPointPerceived !== true) {
+        throw new Error(
+          "A evidência de alvo do Dano em Área Line por Percepção é inválida",
+        );
+      }
+      return {
+        targetId: requiredText(
+          evidence.targetId,
+          "O alvo da evidência do Dano em Área Line por Percepção é obrigatório",
+        ),
+        sense: requiredText(
+          evidence.sense,
+          "O sentido da evidência do Dano em Área Line por Percepção é obrigatório",
+        ),
+        targetPointPerceived: true as const,
+      };
+    });
+    return {
+      powerId,
+      effectId,
+      mode: "area-perception-line",
+      geometry: { shape: "line", origin, direction },
+      perception: {
+        sense,
+        originPerceived: true,
+        targetEvidence,
+      },
+    } satisfies ExecuteEncounterDamagePerceptionLineAreaInput;
+  }
   if (input.mode === "area-perception") {
     const allowedFields = new Set([
       "powerId",
@@ -558,6 +678,12 @@ function isAreaRangedLineInput(
   return "mode" in input && input.mode === "area-ranged-line";
 }
 
+function isAreaPerceptionLineInput(
+  input: ExecuteEncounterDamageInput,
+): input is ExecuteEncounterDamagePerceptionLineAreaInput {
+  return "mode" in input && input.mode === "area-perception-line";
+}
+
 function isAreaPerceptionInput(
   input: ExecuteEncounterDamageInput,
 ): input is ExecuteEncounterDamagePerceptionAreaInput {
@@ -769,6 +895,8 @@ export async function GET(
       areaRangedBursts: listCharacterDamageRangedAreaOptions(character),
       areaRangedLines: listCharacterDamageRangedLineAreaOptions(character),
       areaPerceptions: listCharacterDamagePerceptionAreaOptions(character),
+      areaPerceptionLines:
+        listCharacterDamagePerceptionLineAreaOptions(character),
       multiattacks: listCharacterDamageMultiattackOptions(character),
       secondaries: listCharacterDamageSecondaryOptions(character),
       splits: listCharacterDamageSplitOptions(character),
@@ -829,6 +957,7 @@ export async function POST(
       isAreaCloseConeInput(input) ||
       isAreaCloseLineInput(input) ||
       isAreaPerceptionInput(input) ||
+      isAreaPerceptionLineInput(input) ||
       isAreaRangedInput(input) ||
       isAreaRangedLineInput(input)
         ? []
@@ -854,6 +983,7 @@ export async function POST(
         isAreaCloseLineInput(input)
           ? getAreaTargetIds(current, user.uid)
           : isAreaPerceptionInput(input) ||
+              isAreaPerceptionLineInput(input) ||
               isAreaRangedInput(input) ||
               isAreaRangedLineInput(input)
             ? getAreaPerceptionTargetIds(current)
@@ -867,6 +997,7 @@ export async function POST(
         targets.some(
           (target, index) =>
             (!isAreaPerceptionInput(input) &&
+              !isAreaPerceptionLineInput(input) &&
               !isAreaRangedInput(input) &&
               !isAreaRangedLineInput(input) &&
               targetIds[index] === user.uid) ||
@@ -891,6 +1022,7 @@ export async function POST(
         .doc(actor.characterId!);
       const targetCharacterIds =
         isAreaPerceptionInput(input) ||
+        isAreaPerceptionLineInput(input) ||
         isAreaRangedInput(input) ||
         isAreaRangedLineInput(input)
           ? targetIds.filter((targetId) => targetId !== user.uid)
@@ -951,7 +1083,28 @@ export async function POST(
 
       let result;
       try {
-        if (isAreaPerceptionInput(input)) {
+        if (isAreaPerceptionLineInput(input)) {
+          result = executeCharacterDamagePerceptionLineArea(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              origin: input.geometry.origin,
+              direction: input.geometry.direction,
+              perception: input.perception,
+              actorCharacter,
+              targetCharacters: Object.fromEntries(
+                targetCharacterIds.map((targetId, index) => [
+                  targetId,
+                  targetCharacters[index],
+                ]),
+              ),
+            },
+            stableAreaPerceptionRoller(),
+          );
+        } else if (isAreaPerceptionInput(input)) {
           result = executeCharacterDamagePerceptionArea(
             current.state,
             current.session,

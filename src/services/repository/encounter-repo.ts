@@ -43,6 +43,8 @@ import {
   type EncounterDamageCloseLineAreaSummary,
   type EncounterDamagePerceptionAreaOption,
   type EncounterDamagePerceptionAreaSummary,
+  type EncounterDamagePerceptionLineAreaOption,
+  type EncounterDamagePerceptionLineAreaSummary,
   type EncounterDamageMultiattackOption,
   type EncounterDamageMultiattackSummary,
   type EncounterDamageSplitOption,
@@ -170,6 +172,7 @@ export interface EncounterDamageAttackOptions {
   areaRangedBursts: readonly EncounterDamageRangedAreaOption[];
   areaRangedLines: readonly EncounterDamageRangedLineAreaOption[];
   areaPerceptions: readonly EncounterDamagePerceptionAreaOption[];
+  areaPerceptionLines: readonly EncounterDamagePerceptionLineAreaOption[];
   multiattacks: readonly EncounterDamageMultiattackOption[];
   splits: readonly EncounterDamageSplitOption[];
   secondaries: readonly EncounterDamageSecondaryOption[];
@@ -346,6 +349,26 @@ export interface ExecuteEncounterDamagePerceptionAreaInput {
   };
 }
 
+export interface ExecuteEncounterDamagePerceptionLineAreaInput {
+  powerId: string;
+  effectId: string;
+  mode: "area-perception-line";
+  geometry: {
+    shape: "line";
+    origin: { x: number; y: number };
+    direction: { x: number; y: number };
+  };
+  perception: {
+    sense: string;
+    originPerceived: true;
+    targetEvidence: readonly {
+      targetId: string;
+      sense: string;
+      targetPointPerceived: true;
+    }[];
+  };
+}
+
 export interface ExecuteEncounterDamageMultiattackInput {
   powerId: string;
   effectId: string;
@@ -376,6 +399,7 @@ export type ExecuteEncounterDamageInput =
   | ExecuteEncounterDamageRangedAreaInput
   | ExecuteEncounterDamageRangedLineAreaInput
   | ExecuteEncounterDamagePerceptionAreaInput
+  | ExecuteEncounterDamagePerceptionLineAreaInput
   | ExecuteEncounterDamageMultiattackInput
   | ExecuteEncounterDamageSplitInput
   | ExecuteEncounterDamageSecondaryInput;
@@ -415,6 +439,11 @@ export interface EncounterDamagePerceptionAreaExecution {
   summary: EncounterDamagePerceptionAreaSummary;
 }
 
+export interface EncounterDamagePerceptionLineAreaExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamagePerceptionLineAreaSummary;
+}
+
 export interface EncounterDamageMultiattackExecution {
   encounter: EncounterDocument;
   summary: EncounterDamageMultiattackSummary;
@@ -440,6 +469,7 @@ export interface EncounterDamageExecution {
     | EncounterDamageRangedAreaSummary
     | EncounterDamageRangedLineAreaSummary
     | EncounterDamagePerceptionAreaSummary
+    | EncounterDamagePerceptionLineAreaSummary
     | EncounterDamageMultiattackSummary
     | EncounterDamageSplitSummary
     | EncounterDamageSecondarySummary;
