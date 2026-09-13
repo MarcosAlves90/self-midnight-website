@@ -1,0 +1,166 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/dashboard-visibility-timer-suspension/",
+      "src/hooks/use-page-visibility.ts",
+      "src/hooks/use-page-visibility.test.ts",
+      "src/app/dashboard/page.tsx",
+      "src/app/dashboard/dashboard-performance.test.ts",
+      "src/components/pages/dashboard/operations-bulletin.tsx",
+      "src/components/ui/custom/glitch-text.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/dashboard-visibility-timer-suspension/",
+      "src/hooks/use-page-visibility.test.ts",
+      "src/app/dashboard/dashboard-performance.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Suspend non-essential dashboard and glitch timers while the document is hidden, reducing background-tab work without changing visible behavior, local Infinity/admin data loading, navigation or persistence.",
+    "requirements": [
+      {
+        "id": "REQ-VISIBILITY-SNAPSHOT",
+        "statement": "A client-safe page-visibility source exposes a visible boolean snapshot, subscribes to document visibilitychange, and uses a visible server snapshot for SSR hydration."
+      },
+      {
+        "id": "REQ-VISIBILITY-SUSPEND",
+        "statement": "useBackgroundRotation, useTerminalStatus, OperationsBulletin and GlitchText do not register or retain their decorative intervals while document.visibilityState is hidden; pending decorative timeouts are cleaned up."
+      },
+      {
+        "id": "REQ-VISIBILITY-RESUME",
+        "statement": "When visibility returns to visible, each affected decorative effect is recreated through its existing lifecycle and resumes its prior visible behavior without duplicate intervals."
+      },
+      {
+        "id": "REQ-VISIBILITY-COMPATIBILITY",
+        "statement": "Visible dashboard content, Issue-character navigation, local repository behavior, admin-mode user-loading guard and existing business timers remain unchanged."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-VISIBILITY-SOURCE",
+        "statement": "Unit tests prove SSR defaults to visible, a hidden snapshot is false, a visible snapshot is true, and a subscribed listener is attached, notified and detached through visibilitychange.",
+        "requirements": ["REQ-VISIBILITY-SNAPSHOT"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-VISIBILITY-WIRING",
+        "statement": "Dashboard performance tests prove the four decorative timer consumers import and use the shared page-visibility hook, while the existing recent-character lightweight path remains present.",
+        "requirements": ["REQ-VISIBILITY-SUSPEND", "REQ-VISIBILITY-COMPATIBILITY"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-VISIBILITY-LIFECYCLE",
+        "statement": "The implementation uses effect cleanup on hidden and effect recreation on visible, with no duplicate registration path and no change to navigation or data callbacks.",
+        "requirements": ["REQ-VISIBILITY-SUSPEND", "REQ-VISIBILITY-RESUME"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-VISIBILITY-SSR",
+        "statement": "The server snapshot is visible and the hook is safe when document is unavailable."
+      },
+      {
+        "id": "INV-VISIBILITY-ONE-EFFECT",
+        "statement": "Each consumer has at most one active decorative interval for a visible mounted page and zero active interval after hidden cleanup."
+      },
+      {
+        "id": "INV-VISIBILITY-RESTORE",
+        "statement": "Returning to visible restores the same timer cadence and cleanup behavior without replaying business actions or mutating persisted character/session data."
+      },
+      {
+        "id": "INV-VISIBILITY-ADMIN",
+        "statement": "The existing local Infinity/admin rule remains unchanged: local mode does not auto-load Firebase users."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-VISIBILITY-LEAK",
+        "statement": "Hidden pages must not retain the four decorative intervals or pending bulletin/glitch timeout work."
+      },
+      {
+        "id": "FORBID-VISIBILITY-DUPLICATE",
+        "statement": "A visibility transition must not create duplicate intervals, listeners or effects."
+      },
+      {
+        "id": "FORBID-VISIBILITY-SCOPE",
+        "statement": "This slice does not alter admin authorization, Firebase/local repositories, character payloads, route behavior, business timers, combat rules, CSS design, or the selected Ranged Line feature."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-VISIBILITY-DOCUMENT",
+        "statement": "The browser supplies document.visibilityState and the visibilitychange event."
+      },
+      {
+        "id": "IN-VISIBILITY-CONSUMERS",
+        "statement": "The dashboard and shared GlitchText components already own the decorative effects and their cleanup lifecycles."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-VISIBILITY-HOOK",
+        "statement": "A reusable usePageVisibility hook reports whether the page is visible and remains SSR-safe."
+      },
+      {
+        "id": "OUT-VISIBILITY-STABLE-DASHBOARD",
+        "statement": "Hidden dashboard tabs suspend decorative timer work; visible dashboard tabs retain existing animation/news/status behavior."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-VISIBILITY-NO-DOCUMENT",
+        "statement": "When document is unavailable, the source behaves as visible for SSR and does not attempt DOM subscription."
+      },
+      {
+        "id": "FAIL-VISIBILITY-TRANSITION",
+        "statement": "If a visibility transition occurs during cleanup, the current effect is torn down and the next visible effect starts once; no timer result is persisted or replayed."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/hooks/use-page-visibility.test.ts src/app/dashboard/dashboard-performance.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+    }
+  },
+  "affected": {
+    "argv": ["npm", "run", "type"],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "baseline_exit_code": 1,
+    "baseline_output_contains": ["DASHBOARD_VISIBILITY_TIMER_SUSPENSION_MISSING"],
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/hooks/use-page-visibility.ts','src/app/dashboard/page.tsx','src/components/pages/dashboard/operations-bulletin.tsx','src/components/ui/custom/glitch-text.tsx']; const s=files.map(p=>fs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); if (s.includes('usePageVisibility') && s.includes('visibilityState')) process.exit(0); console.error('DASHBOARD_VISIBILITY_TIMER_SUSPENSION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+      }
+    }
+  }
+}
