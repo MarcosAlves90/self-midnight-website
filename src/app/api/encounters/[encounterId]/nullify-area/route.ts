@@ -3,6 +3,7 @@ import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
+  isValidEncounterDirection,
   isValidEncounterPosition,
   type EncounterState,
 } from "@/modules/encounter-state";
@@ -117,15 +118,15 @@ function parseTarget(value: unknown): {
   };
 }
 
-function parseGeometry(value: unknown): {
-  shape: "burst";
-  origin: { x: number; y: number };
-} {
+function parseGeometry(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("A geometria de Nulificar em Área é inválida");
   }
   const geometry = value as Record<string, unknown>;
-  const allowedFields = new Set(["shape", "origin"]);
+  const allowedFields =
+    geometry.shape === "line"
+      ? new Set(["shape", "origin", "direction"])
+      : new Set(["shape", "origin"]);
   if (
     Object.keys(geometry).length !== allowedFields.size ||
     Object.keys(geometry).some((field) => !allowedFields.has(field))
@@ -134,17 +135,29 @@ function parseGeometry(value: unknown): {
       "A geometria de Nulificar em Área contém campos não permitidos",
     );
   }
-  if (geometry.shape !== "burst") {
-    throw new Error("A geometria de Nulificar em Área deve ser Burst");
-  }
   if (!isValidEncounterPosition(geometry.origin)) {
     throw new Error(
       "A origem de Nulificar em Área deve conter x e y inteiros seguros",
     );
   }
+  if (geometry.shape === "burst") {
+    return {
+      shape: "burst" as const,
+      origin: { x: geometry.origin.x, y: geometry.origin.y },
+    };
+  }
+  if (geometry.shape !== "line") {
+    throw new Error("A geometria de Nulificar em Área deve ser Burst ou Line");
+  }
+  if (!isValidEncounterDirection(geometry.direction)) {
+    throw new Error(
+      "A direção de Nulificar em Área deve conter x e y inteiros seguros não nulos",
+    );
+  }
   return {
-    shape: "burst",
+    shape: "line" as const,
     origin: { x: geometry.origin.x, y: geometry.origin.y },
+    direction: { x: geometry.direction.x, y: geometry.direction.y },
   };
 }
 

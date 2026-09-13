@@ -20,6 +20,18 @@ describe("character Area Nullify route", () => {
     expect(source).toContain("transaction.update(encounterReference");
   });
 
+  it("parses strict Line geometry without accepting client dimensions", () => {
+    expect(source).toContain('geometry.shape === "line"');
+    expect(source).toContain("direction");
+    expect(source).toContain("isValidEncounterDirection");
+    expect(source).toContain('new Set(["shape", "origin", "direction"])');
+    expect(source).toContain('geometry.shape !== "line"');
+    expect(source).toContain("Line");
+    expect(source).toContain("executeCharacterNullifyArea(");
+    expect(source).not.toContain("lineLengthFeet:");
+    expect(source).not.toContain("selectedTargetIds:");
+  });
+
   it("loads every linked sheet before invoking the canonical Area boundary", () => {
     expect(source).toContain("mapFirestoreToCharacter");
     expect(source).toContain("executeCharacterNullifyArea(");

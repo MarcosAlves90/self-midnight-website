@@ -266,6 +266,7 @@ describe("character Nullify Area", () => {
     expect(options.targets[0]?.effects[0]?.compatiblePowerIds).toEqual([
       "area-nullify",
     ]);
+    expect(options.attacks[0]?.areaShape).toBe("burst");
   });
 
   it("derives the canonical Burst area distance from configured Area applications", () => {
@@ -295,6 +296,34 @@ describe("character Nullify Area", () => {
       areaDistanceFeet: 120,
       areaRadiusFeet: 120,
     });
+  });
+
+  it("exposes configured Line shape and server-derived dimensions", () => {
+    const linePower = areaPower(
+      "line-nullify",
+      ["energia"],
+      [
+        {
+          id: "area-line-2",
+          modifierId: "area",
+          modifier: areaModifier,
+          options: { rank: 2, areaShape: "line" },
+        },
+      ],
+    );
+    const attack = listCharacterNullifyAreaOptions(
+      character("actor", [linePower]),
+    ).attacks[0];
+
+    expect(attack).toMatchObject({
+      areaShape: "line",
+      areaWidthFeet: 6,
+      areaLengthFeet: 60,
+      areaDistanceRank: 1,
+      areaDistanceFeet: 60,
+      rangeFeet: 125,
+    });
+    expect(attack?.areaRadiusFeet).toBeUndefined();
   });
 
   it("uses extra Area distance as the effective inclusive Burst radius", () => {
@@ -544,6 +573,148 @@ describe("character Nullify Area", () => {
     expect(result.summary.targets[1]?.dodge).toBeDefined();
     expect(roller).toHaveBeenCalledTimes(3);
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+  });
+
+  it("resolves Line targets from persisted positions and configured blockers", () => {
+    const { encounter: positionedEncounter, session } = positionedSetup();
+    let encounter = applyEncounterEvent(positionedEncounter, {
+      type: "set-position",
+      participantId: "target-b",
+      position: { x: 0, y: 3 },
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-line-of-effect-blocker",
+      blocker: {
+        id: "line-wall",
+        start: { x: 15, y: -10 },
+        end: { x: 15, y: 10 },
+      },
+    }).state;
+    const linePower = areaPower(
+      "line-nullify",
+      ["energia"],
+      [
+        {
+          id: "area-line",
+          modifierId: "area",
+          modifier: areaModifier,
+          options: { areaShape: "line" },
+        },
+      ],
+    );
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(10)
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(1);
+
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        actorId: "actor",
+        powerId: "line-nullify",
+        effectId: "nulificar",
+        geometry: {
+          shape: "line",
+          origin: { x: 0, y: 0 },
+          direction: { x: 1, y: 0 },
+        },
+        targets: targetInputs(),
+        actorCharacter: character("actor", [linePower]),
+        targetCharacters: targetCharacters(),
+      },
+      roller,
+    );
+
+    expect(result.summary.geometry).toEqual({
+      shape: "line",
+      origin: { x: 0, y: 0 },
+      direction: { x: 1, y: 0 },
+      widthFeet: 6,
+      lengthFeet: 30,
+      areaDistanceRank: 0,
+      areaDistanceFeet: 30,
+      rangeFeet: 125,
+    });
+    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
+      "not-selected",
+      "nullified",
+    ]);
+    expect(result.summary.targets[0]?.dodge).toBeUndefined();
+    expect(result.summary.targets[1]?.dodge).toBeDefined();
+    expect(roller).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects Line geometry whose shape does not match the configured power", () => {
+    const { encounter, session } = positionedSetup();
+    const roller = vi.fn(() => 20);
+    const linePower = areaPower(
+      "line-nullify",
+      ["energia"],
+      [
+        {
+          id: "area-line",
+          modifierId: "area",
+          modifier: areaModifier,
+          options: { areaShape: "line" },
+        },
+      ],
+    );
+
+    expect(() =>
+      executeCharacterNullifyArea(
+        encounter,
+        session,
+        {
+          actorId: "actor",
+          powerId: "line-nullify",
+          effectId: "nulificar",
+          geometry: { shape: "burst", origin: { x: 0, y: 0 } },
+          targets: targetInputs(),
+          actorCharacter: character("actor", [linePower]),
+          targetCharacters: targetCharacters(),
+        },
+        roller,
+      ),
+    ).toThrow(/shape|forma/i);
+    expect(roller).not.toHaveBeenCalled();
+    expect(encounter.actionsByParticipant.actor.standard).toBe(1);
+  });
+
+  it("rejects unsupported persisted Area shapes before rolling or spending action", () => {
+    const { encounter, session } = setup();
+    const roller = vi.fn(() => 20);
+    const unsupportedShapePower = areaPower(
+      "invalid-shape-nullify",
+      ["energia"],
+      [
+        {
+          id: "area-invalid-shape",
+          modifierId: "area",
+          modifier: areaModifier,
+          options: { areaShape: "cone" },
+        },
+      ],
+    );
+
+    expect(() =>
+      executeCharacterNullifyArea(
+        encounter,
+        session,
+        {
+          actorId: "actor",
+          powerId: "invalid-shape-nullify",
+          effectId: "nulificar",
+          targets: targetInputs(),
+          actorCharacter: character("actor", [unsupportedShapePower]),
+          targetCharacters: targetCharacters(),
+        },
+        roller,
+      ),
+    ).toThrow(/shape|forma/i);
+    expect(roller).not.toHaveBeenCalled();
+    expect(encounter.actionsByParticipant.actor.standard).toBe(1);
   });
 
   it("returns extra Area distance metadata in the geometry summary", () => {

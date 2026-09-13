@@ -32,6 +32,10 @@ describe("EncounterNullifyAreaAction", () => {
     expect(source).toContain("areaDistanceRank");
     expect(source).toContain("areaDistanceFeet");
     expect(source).toContain("areaRadiusFeet");
+    expect(source).toContain("Line");
+    expect(source).toContain("areaLengthFeet");
+    expect(source).toContain("directionX");
+    expect(source).toContain("directionY");
     expect(source).not.toContain("Math.random");
     expect(source).not.toContain("targetEffectRank + 10");
   });

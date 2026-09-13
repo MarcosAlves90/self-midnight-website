@@ -449,6 +449,7 @@ const SelectedModifierRow = memo(
     const isExtra = inst.modifier.type === "extra";
     const isPerRank = !inst.modifier.isFlat;
     const modifierRank = Math.max(1, Number(inst.options?.rank ?? 1) || 1);
+    const areaShape = inst.options?.areaShape === "line" ? "line" : "burst";
     const displayedCost =
       getPowerModifierCostPerRankDomain(effect, effectOptions, inst) *
       modifierRank;
@@ -492,6 +493,26 @@ const SelectedModifierRow = memo(
                 ? "PF (Ponto Fixo)"
                 : "PP (Por Graduação)"}
             </span>
+            {inst.modifierId === "area" && (
+              <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
+                Forma
+                <select
+                  aria-label="Forma da Área"
+                  className="h-6 border border-emerald-500/20 bg-black/30 px-1.5 text-[8px] font-bold uppercase tracking-widest text-emerald-200"
+                  value={areaShape}
+                  onChange={(event) => {
+                    onUpdateModifierOptions(inst.id, {
+                      ...(inst.options || {}),
+                      areaShape:
+                        event.target.value === "line" ? "line" : "burst",
+                    });
+                  }}
+                >
+                  <option value="burst">Burst</option>
+                  <option value="line">Line</option>
+                </select>
+              </label>
+            )}
           </div>
         </div>
 

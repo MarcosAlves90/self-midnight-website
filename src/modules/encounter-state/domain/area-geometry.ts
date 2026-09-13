@@ -2,6 +2,8 @@ import type { EncounterLineOfEffectBlocker, EncounterPosition } from "./types";
 
 export const BURST_AREA_RADIUS_FEET = 30;
 export const BURST_AREA_DISTANCE_BASE_FEET = BURST_AREA_RADIUS_FEET;
+export const LINE_AREA_WIDTH_FEET = 6;
+export const LINE_AREA_LENGTH_BASE_FEET = 30;
 export const RANGED_SHORT_FEET_PER_RANK = 25;
 
 export function isValidEncounterPosition(
@@ -18,6 +20,12 @@ export function isValidEncounterPosition(
     Number.isSafeInteger(candidate.x) &&
     Number.isSafeInteger(candidate.y)
   );
+}
+
+export function isValidEncounterDirection(
+  value: unknown,
+): value is EncounterPosition {
+  return isValidEncounterPosition(value) && (value.x !== 0 || value.y !== 0);
 }
 
 export function validateLineOfEffectBlocker(
@@ -76,6 +84,19 @@ export function getBurstAreaDistanceFeet(distanceRank: number): number {
   return distance;
 }
 
+export function getLineAreaLengthFeet(distanceRank: number): number {
+  if (!Number.isSafeInteger(distanceRank) || distanceRank < 0) {
+    throw new Error(
+      "encounter geometry Area distance rank must be a safe integer",
+    );
+  }
+  const length = LINE_AREA_LENGTH_BASE_FEET * 2 ** distanceRank;
+  if (!Number.isSafeInteger(length)) {
+    throw new Error("encounter geometry Line length is outside safe range");
+  }
+  return length;
+}
+
 export function isWithinDistance(
   from: EncounterPosition,
   to: EncounterPosition,
@@ -93,6 +114,53 @@ export function isWithinDistance(
   const deltaX = from.x - to.x;
   const deltaY = from.y - to.y;
   return deltaX * deltaX + deltaY * deltaY <= distanceFeet * distanceFeet;
+}
+
+export function isWithinLineArea(
+  origin: EncounterPosition,
+  direction: EncounterPosition,
+  target: EncounterPosition,
+  lengthFeet: number,
+  widthFeet = LINE_AREA_WIDTH_FEET,
+): boolean {
+  if (!isValidEncounterPosition(origin) || !isValidEncounterPosition(target)) {
+    throw new Error("Line area positions must contain safe integer x and y");
+  }
+  if (!isValidEncounterDirection(direction)) {
+    throw new Error(
+      "Line area direction must contain non-zero safe integer x and y",
+    );
+  }
+  if (!Number.isSafeInteger(lengthFeet) || lengthFeet < 0) {
+    throw new Error("Line area length must be a non-negative safe integer");
+  }
+  if (!Number.isSafeInteger(widthFeet) || widthFeet <= 0) {
+    throw new Error("Line area width must be a positive safe integer");
+  }
+
+  const directionX = BigInt(direction.x);
+  const directionY = BigInt(direction.y);
+  const relativeX = BigInt(target.x) - BigInt(origin.x);
+  const relativeY = BigInt(target.y) - BigInt(origin.y);
+  const directionLengthSquared =
+    directionX * directionX + directionY * directionY;
+  const projection = directionX * relativeX + directionY * relativeY;
+
+  if (projection < BigInt(0)) return false;
+
+  const length = BigInt(lengthFeet);
+  if (projection * projection > length * length * directionLengthSquared) {
+    return false;
+  }
+
+  const crossProduct = directionX * relativeY - directionY * relativeX;
+  const absoluteTwiceCrossProduct =
+    (crossProduct < BigInt(0) ? -crossProduct : crossProduct) * BigInt(2);
+  const width = BigInt(widthFeet);
+  return (
+    absoluteTwiceCrossProduct * absoluteTwiceCrossProduct <=
+    width * width * directionLengthSquared
+  );
 }
 
 function orientation(

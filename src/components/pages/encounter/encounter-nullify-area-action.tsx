@@ -69,10 +69,14 @@ export function EncounterNullifyAreaAction({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
-  const [areaMode, setAreaMode] = useState<"manual" | "burst">("manual");
+  const [areaMode, setAreaMode] = useState<"manual" | "burst" | "line">(
+    "manual",
+  );
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
   const [originX, setOriginX] = useState("");
   const [originY, setOriginY] = useState("");
+  const [directionX, setDirectionX] = useState("1");
+  const [directionY, setDirectionY] = useState("0");
   const [selectedEffects, setSelectedEffects] = useState<
     Record<string, SelectedTargetEffect>
   >({});
@@ -87,6 +91,8 @@ export function EncounterNullifyAreaAction({
   const canNullifyArea =
     encounter.session !== undefined && isActiveUser && standardActions > 0;
   const actorPosition = encounter.state.participants[currentUserId]?.position;
+  const actorPositionX = actorPosition?.x;
+  const actorPositionY = actorPosition?.y;
 
   const load = async () => {
     setLoadState("loading");
@@ -117,8 +123,10 @@ export function EncounterNullifyAreaAction({
       });
       setSelectedEffects({});
       setAreaMode("manual");
-      setOriginX(actorPosition === undefined ? "" : String(actorPosition.x));
-      setOriginY(actorPosition === undefined ? "" : String(actorPosition.y));
+      setOriginX(actorPositionX === undefined ? "" : String(actorPositionX));
+      setOriginY(actorPositionY === undefined ? "" : String(actorPositionY));
+      setDirectionX("1");
+      setDirectionY("0");
       setLastSummary(null);
       setLoadState("ready");
     } catch (cause) {
@@ -149,7 +157,7 @@ export function EncounterNullifyAreaAction({
       attackKey(attack.powerId, attack.effectId) === selectedAttackKey,
   );
 
-  const burstTargetIds = useMemo(
+  const geometryTargetIds = useMemo(
     () =>
       options?.targets
         .filter((target) =>
@@ -160,36 +168,58 @@ export function EncounterNullifyAreaAction({
         .map((target) => target.participantId) ?? [],
     [options, selectedAttack],
   );
-  const burstAvailable =
-    selectedAttack?.areaShape === "burst" &&
-    actorPosition !== undefined &&
-    burstTargetIds.every(
+  const positionsAvailable =
+    actorPositionX !== undefined &&
+    actorPositionY !== undefined &&
+    geometryTargetIds.every(
       (participantId) =>
         encounter.state.participants[participantId]?.position !== undefined,
     );
+  const burstAvailable =
+    selectedAttack?.areaShape === "burst" && positionsAvailable;
+  const lineAvailable =
+    selectedAttack?.areaShape === "line" && positionsAvailable;
   const burstOrigin = {
     x: safeInteger(originX),
     y: safeInteger(originY),
   };
+  const lineDirection = {
+    x: safeInteger(directionX),
+    y: safeInteger(directionY),
+  };
+  const lineDirectionReady =
+    lineDirection.x !== null &&
+    lineDirection.y !== null &&
+    (lineDirection.x !== 0 || lineDirection.y !== 0);
 
   useEffect(() => {
-    if (actorPosition === undefined) return;
-    setOriginX((current) => (current ? current : String(actorPosition.x)));
-    setOriginY((current) => (current ? current : String(actorPosition.y)));
-  }, [actorPosition?.x, actorPosition?.y]);
+    if (actorPositionX === undefined || actorPositionY === undefined) return;
+    setOriginX((current) => (current ? current : String(actorPositionX)));
+    setOriginY((current) => (current ? current : String(actorPositionY)));
+  }, [actorPositionX, actorPositionY]);
 
   useEffect(() => {
-    if (areaMode === "burst" && !burstAvailable) {
+    if (
+      (areaMode === "burst" && !burstAvailable) ||
+      (areaMode === "line" && !lineAvailable)
+    ) {
       setAreaMode("manual");
     }
-  }, [areaMode, burstAvailable]);
+  }, [areaMode, burstAvailable, lineAvailable]);
 
   const resolvedTargetIds = useMemo(
     () =>
-      areaMode === "burst" && burstAvailable
-        ? burstTargetIds
+      (areaMode === "burst" && burstAvailable) ||
+      (areaMode === "line" && lineAvailable)
+        ? geometryTargetIds
         : selectedTargetIds,
-    [areaMode, burstAvailable, burstTargetIds, selectedTargetIds],
+    [
+      areaMode,
+      burstAvailable,
+      geometryTargetIds,
+      lineAvailable,
+      selectedTargetIds,
+    ],
   );
   const selectedTargets = useMemo(
     () =>
@@ -253,7 +283,11 @@ export function EncounterNullifyAreaAction({
     selectedTargets.length > 0 &&
     selectedEffectsReady &&
     (areaMode === "manual" ||
-      (burstAvailable && burstOrigin.x !== null && burstOrigin.y !== null)) &&
+      (burstAvailable && burstOrigin.x !== null && burstOrigin.y !== null) ||
+      (lineAvailable &&
+        lineDirectionReady &&
+        burstOrigin.x !== null &&
+        burstOrigin.y !== null)) &&
     !isExecuting;
 
   const execute = async () => {
@@ -279,7 +313,21 @@ export function EncounterNullifyAreaAction({
                 },
               },
             }
-          : {}),
+          : areaMode === "line"
+            ? {
+                geometry: {
+                  shape: "line" as const,
+                  origin: {
+                    x: burstOrigin.x!,
+                    y: burstOrigin.y!,
+                  },
+                  direction: {
+                    x: lineDirection.x!,
+                    y: lineDirection.y!,
+                  },
+                },
+              }
+            : {}),
       });
       setLastSummary(summary);
     } catch (cause) {
@@ -298,9 +346,10 @@ export function EncounterNullifyAreaAction({
           Nulificar em Área
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          Selecione uma Nulificar com o extra Área, use Burst quando as posições
-          estiverem disponíveis ou mantenha a seleção manual. O servidor
-          compartilha o teste de poder e resolve a oposição individualmente.
+          Selecione uma Nulificar com o extra Área, use a forma configurada
+          quando as posições estiverem disponíveis ou mantenha a seleção
+          manual. O servidor compartilha o teste de poder e resolve a oposição
+          individualmente.
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -387,8 +436,16 @@ export function EncounterNullifyAreaAction({
                 </select>
                 {selectedAttack && (
                   <p className="text-xs text-muted-foreground">
-                    Burst: raio {selectedAttack.areaRadiusFeet} pés; distância
-                    da Área rank {selectedAttack.areaDistanceRank} ({" "}
+                    {selectedAttack.areaShape === "line"
+                      ? "Line: largura " +
+                        selectedAttack.areaWidthFeet +
+                        " pés; comprimento " +
+                        selectedAttack.areaLengthFeet +
+                        " pés; "
+                      : "Burst: raio " +
+                        selectedAttack.areaRadiusFeet +
+                        " pés; "}
+                    distância da Área rank {selectedAttack.areaDistanceRank} (
                     {selectedAttack.areaDistanceFeet} pés); alcance curto do
                     efeito {selectedAttack.rangeFeet} pés.
                   </p>
@@ -414,7 +471,24 @@ export function EncounterNullifyAreaAction({
                   >
                     Burst
                     {selectedAttack
-                      ? ` (${selectedAttack.areaRadiusFeet} pés)`
+                      ? selectedAttack.areaShape === "burst"
+                        ? " (" + selectedAttack.areaRadiusFeet + " pés)"
+                        : ""
+                      : ""}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={areaMode === "line" ? "default" : "outline"}
+                    disabled={isExecuting || !lineAvailable}
+                    onClick={() => {
+                      setAreaMode("line");
+                      setActionError(null);
+                    }}
+                  >
+                    Line
+                    {selectedAttack?.areaShape === "line"
+                      ? " (" + selectedAttack.areaLengthFeet + " pés)"
                       : ""}
                   </Button>
                   <Button
@@ -430,15 +504,20 @@ export function EncounterNullifyAreaAction({
                     Seleção manual
                   </Button>
                 </div>
-                {areaMode === "burst" && (
+                {(areaMode === "burst" || areaMode === "line") && (
                   <div className="space-y-3">
                     <p className="text-muted-foreground">
-                      Burst usa uma esfera cujo raio é derivado da ficha{" "}
-                      {selectedAttack
-                        ? `(${selectedAttack.areaRadiusFeet} pés)`
-                        : "(selecione um poder)"}
-                      . O servidor valida se a origem está no alcance curto do
-                      efeito; os alvos são calculados pela posição persistida.
+                      {areaMode === "line"
+                        ? "Line usa um caminho de " +
+                          (selectedAttack?.areaWidthFeet ?? 6) +
+                          " pés de largura por " +
+                          (selectedAttack?.areaLengthFeet ?? 30) +
+                          " pés de comprimento, orientado pelo vetor informado."
+                        : "Burst usa uma esfera cujo raio é derivado da ficha (" +
+                          (selectedAttack?.areaRadiusFeet ?? 30) +
+                          " pés)."}{" "}
+                      O servidor valida se a origem está no alcance curto do
+                      efeito e calcula os alvos pelas posições persistidas.
                     </p>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
@@ -472,16 +551,67 @@ export function EncounterNullifyAreaAction({
                         />
                       </div>
                     </div>
-                    {!burstAvailable && (
+                    {areaMode === "line" && (
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="space-y-1">
+                          <Label htmlFor="encounter-nullify-area-direction-x">
+                            Direção X
+                          </Label>
+                          <input
+                            id="encounter-nullify-area-direction-x"
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                            inputMode="numeric"
+                            type="number"
+                            step="1"
+                            value={directionX}
+                            disabled={isExecuting}
+                            onChange={(event) =>
+                              setDirectionX(event.target.value)
+                            }
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor="encounter-nullify-area-direction-y">
+                            Direção Y
+                          </Label>
+                          <input
+                            id="encounter-nullify-area-direction-y"
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                            inputMode="numeric"
+                            type="number"
+                            step="1"
+                            value={directionY}
+                            disabled={isExecuting}
+                            onChange={(event) =>
+                              setDirectionY(event.target.value)
+                            }
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {areaMode === "line" && !lineDirectionReady && (
+                      <p className="text-muted-foreground">
+                        A direção precisa conter pelo menos um componente
+                        inteiro diferente de zero.
+                      </p>
+                    )}
+                    {areaMode === "burst" && !burstAvailable && (
                       <p className="text-muted-foreground">
                         Burst exige a posição do ator e de todos os alvos
                         compatíveis. Defina as posições ou use a seleção manual.
                       </p>
                     )}
-                    {burstAvailable && (
+                    {areaMode === "line" && !lineAvailable && (
                       <p className="text-muted-foreground">
-                        {burstTargetIds.length} alvo(s) compatível(is) serão
-                        enviados; a inclusão no raio é calculada pelo servidor.
+                        Line exige a posição do ator e de todos os alvos
+                        compatíveis. Defina as posições ou use a seleção manual.
+                      </p>
+                    )}
+                    {((areaMode === "burst" && burstAvailable) ||
+                      (areaMode === "line" && lineAvailable)) && (
+                      <p className="text-muted-foreground">
+                        {geometryTargetIds.length} alvo(s) compatível(is) serão
+                        enviados; a inclusão na forma é calculada pelo servidor.
                       </p>
                     )}
                   </div>
@@ -622,11 +752,24 @@ export function EncounterNullifyAreaAction({
             </p>
             {lastSummary.geometry && (
               <p className="text-muted-foreground">
-                Burst: origem ({lastSummary.geometry.origin.x},{" "}
-                {lastSummary.geometry.origin.y}) · raio{" "}
-                {lastSummary.geometry.radiusFeet} pés · distância da Área rank{" "}
-                {lastSummary.geometry.areaDistanceRank} ({" "}
-                {lastSummary.geometry.areaDistanceFeet} pés) · alcance curto{" "}
+                {lastSummary.geometry.shape === "line" ? (
+                  <>
+                    Line: origem ({lastSummary.geometry.origin.x},{" "}
+                    {lastSummary.geometry.origin.y}) · direção (
+                    {lastSummary.geometry.direction.x},{" "}
+                    {lastSummary.geometry.direction.y}) · largura{" "}
+                    {lastSummary.geometry.widthFeet} pés · comprimento{" "}
+                    {lastSummary.geometry.lengthFeet} pés
+                  </>
+                ) : (
+                  <>
+                    Burst: origem ({lastSummary.geometry.origin.x},{" "}
+                    {lastSummary.geometry.origin.y}) · raio{" "}
+                    {lastSummary.geometry.radiusFeet} pés
+                  </>
+                )}{" "}
+                · distância da Área rank {lastSummary.geometry.areaDistanceRank}{" "}
+                ({lastSummary.geometry.areaDistanceFeet} pés) · alcance curto{" "}
                 {lastSummary.geometry.rangeFeet} pés.
               </p>
             )}

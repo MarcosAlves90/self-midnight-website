@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   BURST_AREA_RADIUS_FEET,
+  LINE_AREA_WIDTH_FEET,
   RANGED_SHORT_FEET_PER_RANK,
   getBurstAreaDistanceFeet,
+  getLineAreaLengthFeet,
   getRangedShortRangeFeet,
   isLineOfEffectBlocked,
   isValidEncounterPosition,
+  isWithinLineArea,
   isWithinDistance,
 } from "./area-geometry";
 import type { EncounterLineOfEffectBlocker } from "./types";
@@ -21,6 +24,55 @@ describe("encounter area geometry", () => {
     expect(getBurstAreaDistanceFeet(0)).toBe(30);
     expect(getBurstAreaDistanceFeet(1)).toBe(60);
     expect(getBurstAreaDistanceFeet(2)).toBe(120);
+  });
+
+  it("resolves finite canonical Line membership with inclusive boundaries", () => {
+    const origin = { x: 0, y: 0 };
+    const direction = { x: 1, y: 0 };
+
+    expect(LINE_AREA_WIDTH_FEET).toBe(6);
+    expect(getLineAreaLengthFeet(0)).toBe(30);
+    expect(getLineAreaLengthFeet(1)).toBe(60);
+    expect(isWithinLineArea(origin, direction, { x: 0, y: 0 }, 30)).toBe(true);
+    expect(isWithinLineArea(origin, direction, { x: 30, y: 3 }, 30)).toBe(true);
+    expect(isWithinLineArea(origin, direction, { x: 30, y: 4 }, 30)).toBe(
+      false,
+    );
+    expect(isWithinLineArea(origin, direction, { x: 31, y: 0 }, 30)).toBe(
+      false,
+    );
+    expect(isWithinLineArea(origin, direction, { x: -1, y: 0 }, 30)).toBe(
+      false,
+    );
+  });
+
+  it("supports diagonal directions and safe integer coordinates without rounding", () => {
+    expect(
+      isWithinLineArea({ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 21, y: 21 }, 30),
+    ).toBe(true);
+    expect(
+      isWithinLineArea({ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 22, y: 22 }, 30),
+    ).toBe(false);
+    expect(
+      isWithinLineArea(
+        { x: Number.MAX_SAFE_INTEGER - 30, y: 0 },
+        { x: 1, y: 0 },
+        { x: Number.MAX_SAFE_INTEGER, y: 0 },
+        30,
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects invalid or zero Line directions and dimensions", () => {
+    expect(() =>
+      isWithinLineArea({ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 1, y: 0 }, 30),
+    ).toThrow(/direction/i);
+    expect(() =>
+      isWithinLineArea({ x: 0.5, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 0 }, 30),
+    ).toThrow(/position|coordinate/i);
+    expect(() =>
+      isWithinLineArea({ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 0 }, -1),
+    ).toThrow(/length|distance/i);
   });
 
   it("accepts only exact safe-integer positions", () => {
