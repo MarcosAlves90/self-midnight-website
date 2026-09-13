@@ -1,0 +1,261 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-range-perception/",
+      "src/modules/power-uses/domain/execute-power-nullify.ts",
+      "src/modules/power-uses/domain/execute-power-nullify.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-range-perception/",
+      "src/modules/power-uses/domain/execute-power-nullify.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Expose the first bounded Range Perception Area slice in the character-backed Nullify Area flow. The immutable Google Drive PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0 defines Perception as an effect range that works at any distance where the user can accurately perceive the subject; the Area rules state that a Perception area can be placed anywhere the user can accurately perceive, does not require an attack check or allow a Dodge resistance check, and is blocked by the selected concealment or cover mode. The current product has explicit textual senses and perception blockers but no complete sense, cover or elevation model, so this contract deliberately implements only a server-validated one-Area Burst/concealment slice.",
+    "requirements": [
+      {
+        "id": "REQ-RANGE-PERCEPTION-PROFILE",
+        "statement": "The character-backed Nullify Area option list may expose range perception only when the effect's effective range is percepcao, the Area modifier has exactly one application, the configured Area shape is burst, and a non-empty textual perceptionSense is configured. Existing distance-range shapes, Shape Perception, Shapeable and legacy Burst behavior remain unchanged."
+      },
+      {
+        "id": "REQ-RANGE-PERCEPTION-EVIDENCE",
+        "statement": "A Range Perception request contains exactly sense, originPerceived true and targetEvidence; every target evidence entry contains exactly targetId, sense and targetPointPerceived true. The server requires a non-empty configured sense, exact evidence coverage for the server-derived eligible target roster and matching senses, and applies the persisted perception blocker for that sense."
+      },
+      {
+        "id": "REQ-RANGE-PERCEPTION-SELECTION",
+        "statement": "The first slice accepts only burst geometry with origin, derives the Burst radius from the single Area application, does not require the actor to have a position or apply a finite ranged short limit, and requires server-validated positions for eligible target points. The server selects targets inside the Burst and not blocked by the configured concealment model; it does not infer perception, cover or line of effect from coordinates."
+      },
+      {
+        "id": "REQ-RANGE-PERCEPTION-RESOLUTION",
+        "statement": "Range Perception Area uses the existing shared Area power check, standard-action consumption, target resistance, Nullify opposition and persistence boundary, but has no attack check and no Dodge check. A target outside the Burst or blocked for the configured sense is returned as not-selected without a target-side roll."
+      },
+      {
+        "id": "REQ-RANGE-PERCEPTION-API",
+        "statement": "The authenticated nullify-area route accepts only the declared top-level perception object and Burst geometry fields, rejects unknown or malformed fields before execution, and never accepts client range, Area rank/radius, roster, rolls, resistance, Dodge or outcomes as authoritative input. Local and Firebase repositories transport the same normalized contract."
+      },
+      {
+        "id": "REQ-RANGE-PERCEPTION-UI",
+        "statement": "The power UI exposes the textual sense option used by Range Perception, and the encounter action identifies Range Perception Burst separately from Shape Perception, sends normalized origin/evidence, explains that no Dodge or finite range applies, and preserves the existing manual and geometric controls."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-RANGE-PERCEPTION-CONTRACT",
+        "statement": "Domain and route tests prove strict Range Perception payload validation, configured-range/shape/sense gating, exact evidence coverage, rejection before rolls and action mutation, and preservation of existing Shape Perception and distance-range paths.",
+        "requirements": [
+          "REQ-RANGE-PERCEPTION-PROFILE",
+          "REQ-RANGE-PERCEPTION-EVIDENCE",
+          "REQ-RANGE-PERCEPTION-API"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-RANGE-PERCEPTION-SEMANTICS",
+        "statement": "Application and power-use tests prove any-distance origin placement, server-derived Burst membership, concealment-blocked exclusion, one shared power roll, no Dodge roll, normal resistance/opposition for selected targets and not-selected outcomes without target-side rolls.",
+        "requirements": [
+          "REQ-RANGE-PERCEPTION-SELECTION",
+          "REQ-RANGE-PERCEPTION-RESOLUTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-RANGE-PERCEPTION-FULL-STACK",
+        "statement": "Modifier and encounter component tests prove the textual sense is configurable and Range Perception dispatches the distinct perception payload without conflating it with Shape Perception; existing area shapes and manual selection remain compatible.",
+        "requirements": [
+          "REQ-RANGE-PERCEPTION-UI",
+          "REQ-RANGE-PERCEPTION-API"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-RANGE-PERCEPTION-CANONICAL",
+        "statement": "Range Perception never falls back to a finite ranged distance, attack check or Dodge check; selected targets still resolve their normal resistance/opposition against the shared Area power check."
+      },
+      {
+        "id": "INV-RANGE-PERCEPTION-EVIDENCE",
+        "statement": "An accepted activation has positive origin and target-point perception evidence using one configured non-empty sense, and blocked targets cannot be selected merely because their coordinates are inside the Burst."
+      },
+      {
+        "id": "INV-RANGE-PERCEPTION-SERVER-AUTHORITY",
+        "statement": "The server derives the effect range, one-Area Burst radius, eligible roster, target positions, blocker result, rolls, outcomes and state transitions; client evidence expresses an observation but does not authorize participants or outcomes."
+      },
+      {
+        "id": "INV-RANGE-PERCEPTION-SEPARATION",
+        "statement": "areaShape perception remains Shape Perception with its existing Dodge semantics, while range percepcao is represented by a distinct selection mode and payload."
+      },
+      {
+        "id": "INV-RANGE-PERCEPTION-LEGACY",
+        "statement": "Distance-range Burst, Line, Cone, Cylinder, Cloud, Shapeable, manual selection, existing perception blockers and persistence behavior retain their current contracts."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-RANGE-PERCEPTION-CLIENT-RANGE",
+        "statement": "The client cannot provide or override range, rangeFeet, Area rank, radius, target roster, line-of-effect/cover result, rolls, resistance, Dodge or target outcomes."
+      },
+      {
+        "id": "FORBID-RANGE-PERCEPTION-DODGE",
+        "statement": "Range Perception Area cannot create or consume a Dodge check; the existing Shape Perception Dodge path cannot be reused for this range."
+      },
+      {
+        "id": "FORBID-RANGE-PERCEPTION-UNPROVEN-SENSE",
+        "statement": "A missing, empty or mismatched sense/evidence set, an evidence set with unknown or duplicate target IDs, or a blocked target cannot be treated as perceived."
+      },
+      {
+        "id": "FORBID-RANGE-PERCEPTION-SCOPE",
+        "statement": "This change cannot implement Range Perception for non-Area effects, non-Burst Area shapes, cover modeling, partial concealment bonuses, a sense catalog, line-of-sight inference, elevation/volume 3D, medium/long range, Perception Shape changes or unrelated modifiers."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-RANGE-PERCEPTION-POWER",
+        "statement": "An actor power has Nullify with exactly one Area application, effective range percepcao, Area shape burst and a non-empty configured perceptionSense."
+      },
+      {
+        "id": "IN-RANGE-PERCEPTION-GEOMETRY",
+        "statement": "The client submits geometry containing exactly shape burst and a safe-integer x/y origin; no finite range is submitted."
+      },
+      {
+        "id": "IN-RANGE-PERCEPTION-EVIDENCE",
+        "statement": "The client submits perception containing exactly sense, originPerceived true and one positive target evidence entry per server-derived eligible target."
+      },
+      {
+        "id": "IN-RANGE-PERCEPTION-ROSTER",
+        "statement": "The existing character-backed boundary supplies linked actor/target sheets and the server determines the eligible target roster from encounter/session state."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-RANGE-PERCEPTION-OPTIONS",
+        "statement": "The actor option exposes range perception, burst dimensions derived from one Area application and the configured textual perception sense without a finite rangeFeet value."
+      },
+      {
+        "id": "OUT-RANGE-PERCEPTION-RESOLUTION",
+        "statement": "The summary identifies the Burst as Range Perception, reports the configured sense, includes selected/not-selected targets and contains no Dodge result for this selection mode."
+      },
+      {
+        "id": "OUT-RANGE-PERCEPTION-PERSISTENCE",
+        "statement": "Only the current encounter/session repository projection is persisted; no client-provided perception or character authority is stored as a new parallel state."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-RANGE-PERCEPTION-CONTRACT",
+        "statement": "Malformed geometry/evidence, unsupported range/shape/Area count, missing sense or mismatched target evidence is rejected before rolls and action consumption, leaving encounter and session unchanged."
+      },
+      {
+        "id": "FAIL-RANGE-PERCEPTION-POSITION",
+        "statement": "An eligible target without a valid server-side x/y position cannot be evaluated for Burst membership and the activation is rejected rather than inferred from absent data."
+      },
+      {
+        "id": "FAIL-RANGE-PERCEPTION-SELECTION",
+        "statement": "A valid activation may return eligible targets outside the Burst or blocked by explicit concealment as not-selected; selected targets continue through the existing Nullify Area resolution."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/power-uses/domain/execute-power-nullify.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/power-uses/domain/execute-power-nullify.ts','src/modules/encounter-session-state/application/execute-character-nullify-area.ts','src/services/repository/encounter-repo.ts','src/app/api/encounters/[encounterId]/nullify-area/route.ts','src/components/pages/encounter/encounter-nullify-area-action.tsx','src/modules/powers/ui/effect-modifier-manager.tsx']; const s=files.map(p=>fs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); const required=['range-perception','originPerceived','targetEvidence']; if (required.every(token=>s.includes(token))) process.exit(0); console.error('ENCOUNTER_AREA_RANGE_PERCEPTION_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_AREA_RANGE_PERCEPTION_IMPLEMENTATION_MISSING"
+    ]
+  }
+}
