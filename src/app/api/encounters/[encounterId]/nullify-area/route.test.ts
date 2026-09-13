@@ -77,6 +77,17 @@ describe("character Area Nullify route", () => {
     expect(source).not.toContain("selectedTargetIds:");
   });
 
+  it("parses strict Shapeable cells without accepting client volume or participant authority", () => {
+    expect(source).toContain('geometry.shape === "shapeable"');
+    expect(source).toContain('new Set(["shape", "origin", "cells"])');
+    expect(source).toContain("cells");
+    expect(source).toContain("validateShapeableArea");
+    expect(source).toContain("ground-level");
+    expect(source).not.toContain("volumeCubicFeet:");
+    expect(source).not.toContain("participants:");
+    expect(source).not.toContain("selectedTargetIds:");
+  });
+
   it("loads every linked sheet before invoking the canonical Area boundary", () => {
     expect(source).toContain("mapFirestoreToCharacter");
     expect(source).toContain("executeCharacterNullifyArea(");

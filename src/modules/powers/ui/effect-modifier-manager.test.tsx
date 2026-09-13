@@ -16,6 +16,9 @@ describe("Area modifier shape control", () => {
     expect(source).toContain('value="cylinder"');
     expect(source).toContain('value="cloud"');
     expect(source).toContain('value="perception"');
+    expect(source).toContain('value="shapeable"');
+    expect(source).toContain('areaShape === "shapeable"');
+    expect(source).toContain("30 cubic feet");
     expect(source).toContain('areaShape === "cloud"');
     expect(source).toContain('areaShape === "perception"');
     expect(source).toContain("perceptionSense");

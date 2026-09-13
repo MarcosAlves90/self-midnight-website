@@ -117,6 +117,24 @@ function perceptionAreaPower(
   );
 }
 
+function shapeableAreaPower(
+  id = "shapeable-nullify",
+  applications = 1,
+): Power {
+  return areaPower(
+    id,
+    ["energia"],
+    [
+      {
+        id: `area-${id}`,
+        modifierId: "area",
+        modifier: areaModifier,
+        options: { rank: applications, areaShape: "shapeable" },
+      },
+    ],
+  );
+}
+
 function character(
   id: string,
   powers: Power[],
@@ -452,6 +470,120 @@ describe("character Nullify Area", () => {
     );
 
     expect(options.attacks).toHaveLength(0);
+  });
+
+  it("exposes Shapeable as the canonical 30-cubic-foot base volume", () => {
+    const attack = listCharacterNullifyAreaOptions(
+      character("actor", [shapeableAreaPower()]),
+    ).attacks[0];
+
+    expect(attack).toMatchObject({
+      areaShape: "shapeable",
+      volumeCubicFeet: 30,
+      rangeFeet: 125,
+    });
+    expect(attack?.areaDistanceRank).toBeUndefined();
+    expect(attack?.areaDistanceFeet).toBeUndefined();
+  });
+
+  it("rejects Shapeable Area applications beyond the canonical base volume", () => {
+    expect(
+      listCharacterNullifyAreaOptions(
+        character("actor", [shapeableAreaPower("shapeable-rank-2", 2)]),
+      ).attacks,
+    ).toHaveLength(0);
+  });
+
+  it("selects only Shapeable ground-level cells and preserves shared resolution", () => {
+    const { encounter: positionedEncounter, session } = positionedSetup();
+    let encounter = applyEncounterEvent(positionedEncounter, {
+      type: "set-position",
+      participantId: "target-a",
+      position: { x: 1, y: 0 },
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "set-position",
+      participantId: "target-b",
+      position: { x: 2, y: 0 },
+    }).state;
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(10)
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(1);
+
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        actorId: "actor",
+        powerId: "shapeable-nullify",
+        effectId: "nulificar",
+        geometry: {
+          shape: "shapeable",
+          origin: { x: 0, y: 0 },
+          cells: [
+            { x: 0, y: 0, z: 0 },
+            { x: 1, y: 0, z: 0 },
+          ],
+        },
+        targets: targetInputs(),
+        actorCharacter: character("actor", [shapeableAreaPower()]),
+        targetCharacters: targetCharacters(),
+      },
+      roller,
+    );
+
+    expect(result.summary.targetIds).toEqual(["target-a"]);
+    expect(result.summary.geometry).toEqual({
+      shape: "shapeable",
+      projection: "ground-level",
+      origin: { x: 0, y: 0 },
+      cells: [
+        { x: 0, y: 0, z: 0 },
+        { x: 1, y: 0, z: 0 },
+      ],
+      volumeCubicFeet: 30,
+      cellCount: 2,
+      rangeFeet: 125,
+    });
+    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "not-selected",
+    ]);
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(roller).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects disconnected Shapeable geometry before rolling or spending action", () => {
+    const { encounter, session } = positionedSetup();
+    const roller = vi.fn(() => 20);
+
+    expect(() =>
+      executeCharacterNullifyArea(
+        encounter,
+        session,
+        {
+          actorId: "actor",
+          powerId: "shapeable-nullify",
+          effectId: "nulificar",
+          geometry: {
+            shape: "shapeable",
+            origin: { x: 0, y: 0 },
+            cells: [
+              { x: 0, y: 0, z: 0 },
+              { x: 2, y: 0, z: 0 },
+            ],
+          },
+          targets: targetInputs(),
+          actorCharacter: character("actor", [shapeableAreaPower()]),
+          targetCharacters: targetCharacters(),
+        },
+        roller,
+      ),
+    ).toThrow(/connected|contiguous/i);
+    expect(roller).not.toHaveBeenCalled();
+    expect(encounter.actionsByParticipant.actor.standard).toBe(1);
   });
 
   it("uses explicit Shape Perception evidence and does not require target positions", () => {

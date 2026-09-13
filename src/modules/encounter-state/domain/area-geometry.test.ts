@@ -14,11 +14,13 @@ import {
   getRangedShortRangeFeet,
   isLineOfEffectBlocked,
   isValidEncounterPosition,
+  isWithinShapeableArea,
   isWithinConeArea,
   isWithinCylinderArea,
   isWithinCloudArea,
   isWithinLineArea,
   isWithinDistance,
+  validateShapeableArea,
 } from "./area-geometry";
 import type { EncounterLineOfEffectBlocker } from "./types";
 
@@ -322,5 +324,39 @@ describe("encounter area geometry", () => {
     expect(() => isWithinDistance({ x: 0, y: 0 }, { x: 0, y: 0 }, -1)).toThrow(
       /distance/i,
     );
+  });
+
+  it("resolves Shapeable membership from contiguous unit cubic cells at ground level", () => {
+    const origin = { x: 10, y: 20 };
+    const cells = [
+      { x: 10, y: 20, z: 0 },
+      { x: 11, y: 20, z: 0 },
+      { x: 11, y: 20, z: 1 },
+    ];
+
+    expect(isWithinShapeableArea(origin, { x: 10, y: 20 }, cells)).toBe(true);
+    expect(isWithinShapeableArea(origin, { x: 11, y: 20 }, cells)).toBe(true);
+    expect(isWithinShapeableArea(origin, { x: 12, y: 20 }, cells)).toBe(false);
+  });
+
+  it("rejects Shapeable cells that are duplicated, disconnected, unanchored, or over capacity", () => {
+    const origin = { x: 0, y: 0 };
+    const anchor = { x: 0, y: 0, z: 0 };
+
+    expect(() =>
+      validateShapeableArea(origin, [anchor, { x: 2, y: 0, z: 0 }]),
+    ).toThrow(/connected|contiguous/i);
+    expect(() =>
+      validateShapeableArea(origin, [anchor, { x: 0, y: 0, z: 0 }]),
+    ).toThrow(/unique|duplicate/i);
+    expect(() =>
+      validateShapeableArea({ x: 5, y: 5 }, [anchor]),
+    ).toThrow(/anchor|origin/i);
+    expect(() =>
+      validateShapeableArea(
+        origin,
+        Array.from({ length: 31 }, (_, x) => ({ x, y: 0, z: 0 })),
+      ),
+    ).toThrow(/30|volume|capacity/i);
   });
 });
