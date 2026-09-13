@@ -38,6 +38,7 @@ const UNSUPPORTED_DAMAGE_AREA_MODIFIER_IDS = [
   "dividido",
   "teleguiado",
   "efeito-secundario",
+  "seletivo",
 ] as const;
 
 export interface PowerDamageAreaTargetRequest {

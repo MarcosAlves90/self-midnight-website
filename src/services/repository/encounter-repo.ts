@@ -347,6 +347,10 @@ export interface ExecuteEncounterDamagePerceptionAreaInput {
       targetPointPerceived: true;
     }[];
   };
+  selection?: {
+    mode: "selective";
+    targetIds: readonly string[];
+  };
 }
 
 export interface ExecuteEncounterDamagePerceptionLineAreaInput {
@@ -366,6 +370,10 @@ export interface ExecuteEncounterDamagePerceptionLineAreaInput {
       sense: string;
       targetPointPerceived: true;
     }[];
+  };
+  selection?: {
+    mode: "selective";
+    targetIds: readonly string[];
   };
 }
 

@@ -150,6 +150,32 @@ function parseDamageAreaDirection(
   return direction;
 }
 
+function parseDamagePerceptionSelection(
+  value: unknown,
+  message: string,
+): { mode: "selective"; targetIds: string[] } | undefined {
+  if (value === undefined) return undefined;
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    !hasExactFields(value, ["mode", "targetIds"])
+  ) {
+    throw new Error(message);
+  }
+  const selection = value as { mode: unknown; targetIds: unknown };
+  if (selection.mode !== "selective" || !Array.isArray(selection.targetIds)) {
+    throw new Error(message);
+  }
+  const targetIds = selection.targetIds.map((targetId) =>
+    requiredText(targetId, message),
+  );
+  if (new Set(targetIds).size !== targetIds.length) {
+    throw new Error(message);
+  }
+  return { mode: "selective", targetIds };
+}
+
 function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Entrada do ataque de Dano inválida");
@@ -170,8 +196,14 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
       "mode",
       "geometry",
       "perception",
+      "selection",
     ]);
-    if (!hasExactFields(input, [...allowedFields])) {
+    if (
+      Object.keys(input).some((field) => !allowedFields.has(field)) ||
+      ["powerId", "effectId", "mode", "geometry", "perception"].some(
+        (field) => !Object.prototype.hasOwnProperty.call(input, field),
+      )
+    ) {
       throw new Error(
         "O Dano em Área Line por Percepção contém campos não permitidos",
       );
@@ -268,6 +300,10 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
         targetPointPerceived: true as const,
       };
     });
+    const selection = parseDamagePerceptionSelection(
+      input.selection,
+      "A seleção do Dano em Área Line por Percepção é inválida",
+    );
     return {
       powerId,
       effectId,
@@ -278,6 +314,7 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
         originPerceived: true,
         targetEvidence,
       },
+      ...(selection === undefined ? {} : { selection }),
     } satisfies ExecuteEncounterDamagePerceptionLineAreaInput;
   }
   if (input.mode === "area-perception") {
@@ -287,8 +324,14 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
       "mode",
       "geometry",
       "perception",
+      "selection",
     ]);
-    if (!hasExactFields(input, [...allowedFields])) {
+    if (
+      Object.keys(input).some((field) => !allowedFields.has(field)) ||
+      ["powerId", "effectId", "mode", "geometry", "perception"].some(
+        (field) => !Object.prototype.hasOwnProperty.call(input, field),
+      )
+    ) {
       throw new Error(
         "O Dano em Área por Percepção contém campos não permitidos",
       );
@@ -376,6 +419,10 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
         targetPointPerceived: true as const,
       };
     });
+    const selection = parseDamagePerceptionSelection(
+      input.selection,
+      "A seleção do Dano em Área por Percepção é inválida",
+    );
     return {
       powerId,
       effectId,
@@ -386,6 +433,7 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
         originPerceived: true,
         targetEvidence,
       },
+      ...(selection === undefined ? {} : { selection }),
     } satisfies ExecuteEncounterDamagePerceptionAreaInput;
   }
   if (input.mode === "area-close-cone") {
@@ -1094,6 +1142,7 @@ export async function POST(
               origin: input.geometry.origin,
               direction: input.geometry.direction,
               perception: input.perception,
+              selection: input.selection,
               actorCharacter,
               targetCharacters: Object.fromEntries(
                 targetCharacterIds.map((targetId, index) => [
@@ -1114,6 +1163,7 @@ export async function POST(
               effectId: input.effectId,
               origin: input.geometry.origin,
               perception: input.perception,
+              selection: input.selection,
               actorCharacter,
               targetCharacters: Object.fromEntries(
                 targetCharacterIds.map((targetId, index) => [

@@ -156,8 +156,14 @@ export function EncounterDamageAction({
     useState("");
   const [selectedPerceptionAreaKey, setSelectedPerceptionAreaKey] =
     useState("");
+  const [selectedPerceptionAreaTargetIds, setSelectedPerceptionAreaTargetIds] =
+    useState<string[]>([]);
   const [selectedPerceptionLineAreaKey, setSelectedPerceptionLineAreaKey] =
     useState("");
+  const [
+    selectedPerceptionLineAreaTargetIds,
+    setSelectedPerceptionLineAreaTargetIds,
+  ] = useState<string[]>([]);
   const [rangedAreaOriginX, setRangedAreaOriginX] = useState(0);
   const [rangedAreaOriginY, setRangedAreaOriginY] = useState(0);
   const [rangedLineAreaOriginX, setRangedLineAreaOriginX] = useState(0);
@@ -323,6 +329,11 @@ export function EncounterDamageAction({
           ? `${next.areaPerceptions[0].powerId}:${next.areaPerceptions[0].effectId}`
           : "";
       });
+      setSelectedPerceptionAreaTargetIds(
+        next.areaPerceptions.length === 1 && next.areaPerceptions[0].selective
+          ? next.areaPerceptionTargets.map((target) => target.participantId)
+          : [],
+      );
       setSelectedPerceptionLineAreaKey((current) => {
         if (
           current &&
@@ -336,6 +347,12 @@ export function EncounterDamageAction({
           ? `${next.areaPerceptionLines[0].powerId}:${next.areaPerceptionLines[0].effectId}`
           : "";
       });
+      setSelectedPerceptionLineAreaTargetIds(
+        next.areaPerceptionLines.length === 1 &&
+          next.areaPerceptionLines[0].selective
+          ? next.areaPerceptionTargets.map((target) => target.participantId)
+          : [],
+      );
       const actorPosition =
         encounter.state.participants[currentUserId]?.position;
       setSelectedRangedAreaKey((current) => {
@@ -408,7 +425,9 @@ export function EncounterDamageAction({
       setSelectedRangedAreaKey("");
       setSelectedRangedLineAreaKey("");
       setSelectedPerceptionAreaKey("");
+      setSelectedPerceptionAreaTargetIds([]);
       setSelectedPerceptionLineAreaKey("");
+      setSelectedPerceptionLineAreaTargetIds([]);
       setRangedAreaOriginX(0);
       setRangedAreaOriginY(0);
       setRangedLineAreaOriginX(0);
@@ -795,6 +814,14 @@ export function EncounterDamageAction({
             targetPointPerceived: true as const,
           })),
         },
+        ...(selectedPerceptionArea.selective
+          ? {
+              selection: {
+                mode: "selective" as const,
+                targetIds: selectedPerceptionAreaTargetIds,
+              },
+            }
+          : {}),
       });
       setLastSummary(summary);
     } catch (cause) {
@@ -835,6 +862,14 @@ export function EncounterDamageAction({
             targetPointPerceived: true as const,
           })),
         },
+        ...(selectedPerceptionLineArea.selective
+          ? {
+              selection: {
+                mode: "selective" as const,
+                targetIds: selectedPerceptionLineAreaTargetIds,
+              },
+            }
+          : {}),
       });
       setLastSummary(summary);
     } catch (cause) {
@@ -950,7 +985,7 @@ export function EncounterDamageAction({
                 <p className="text-xs text-muted-foreground">
                   Line de Perception Range. Declare a origem e a direção de um
                   ponto percebido; o servidor deriva comprimento, largura,
-                  seleção e bloqueios. Sem teste de ataque ou Dodge, somente
+                  seleção e bloqueios; sem teste de ataque ou Dodge, somente
                   Toughness normal.
                 </p>
               </div>
@@ -964,7 +999,19 @@ export function EncounterDamageAction({
                   value={selectedPerceptionLineAreaKey}
                   disabled={isExecuting}
                   onChange={(event) => {
-                    setSelectedPerceptionLineAreaKey(event.target.value);
+                    const key = event.target.value;
+                    setSelectedPerceptionLineAreaKey(key);
+                    const area = options.areaPerceptionLines.find(
+                      (candidate) =>
+                        `${candidate.powerId}:${candidate.effectId}` === key,
+                    );
+                    setSelectedPerceptionLineAreaTargetIds(
+                      area?.selective
+                        ? options.areaPerceptionTargets.map(
+                            (target) => target.participantId,
+                          )
+                        : [],
+                    );
                     setActionError(null);
                   }}
                 >
@@ -1072,6 +1119,41 @@ export function EncounterDamageAction({
                     direção são declaradas pelo usuário; a seleção e os
                     resultados são resolvidos no servidor.
                   </p>
+                  {selectedPerceptionLineArea.selective && (
+                    <div className="space-y-2 rounded border border-dashed p-3">
+                      <p className="text-xs font-medium">
+                        Seletivo: escolha os alvos percebidos que serão afetados
+                      </p>
+                      {options.areaPerceptionTargets.map((target) => (
+                        <label
+                          key={target.participantId}
+                          className="flex items-center gap-2 text-sm"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedPerceptionLineAreaTargetIds.includes(
+                              target.participantId,
+                            )}
+                            disabled={isExecuting}
+                            onChange={(event) =>
+                              setSelectedPerceptionLineAreaTargetIds(
+                                (current) =>
+                                  event.target.checked
+                                    ? current.includes(target.participantId)
+                                      ? current
+                                      : [...current, target.participantId]
+                                    : current.filter(
+                                        (targetId) =>
+                                          targetId !== target.participantId,
+                                      ),
+                              )
+                            }
+                          />
+                          {target.label}
+                        </label>
+                      ))}
+                    </div>
+                  )}
                   <Button
                     type="button"
                     disabled={!canSubmitPerceptionLineArea}
@@ -1460,7 +1542,19 @@ export function EncounterDamageAction({
                   value={selectedPerceptionAreaKey}
                   disabled={isExecuting}
                   onChange={(event) => {
-                    setSelectedPerceptionAreaKey(event.target.value);
+                    const key = event.target.value;
+                    setSelectedPerceptionAreaKey(key);
+                    const area = options.areaPerceptions.find(
+                      (candidate) =>
+                        `${candidate.powerId}:${candidate.effectId}` === key,
+                    );
+                    setSelectedPerceptionAreaTargetIds(
+                      area?.selective
+                        ? options.areaPerceptionTargets.map(
+                            (target) => target.participantId,
+                          )
+                        : [],
+                    );
                     setActionError(null);
                   }}
                 >
@@ -1521,6 +1615,40 @@ export function EncounterDamageAction({
                       : "Ocultação"}{" "}
                     é avaliada pelo servidor para cada participante com ficha.
                   </p>
+                  {selectedPerceptionArea.selective && (
+                    <div className="space-y-2 rounded border border-dashed p-3">
+                      <p className="text-xs font-medium">
+                        Seletivo: escolha os alvos percebidos que serão afetados
+                      </p>
+                      {options.areaPerceptionTargets.map((target) => (
+                        <label
+                          key={target.participantId}
+                          className="flex items-center gap-2 text-sm"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedPerceptionAreaTargetIds.includes(
+                              target.participantId,
+                            )}
+                            disabled={isExecuting}
+                            onChange={(event) =>
+                              setSelectedPerceptionAreaTargetIds((current) =>
+                                event.target.checked
+                                  ? current.includes(target.participantId)
+                                    ? current
+                                    : [...current, target.participantId]
+                                  : current.filter(
+                                      (targetId) =>
+                                        targetId !== target.participantId,
+                                    ),
+                              )
+                            }
+                          />
+                          {target.label}
+                        </label>
+                      ))}
+                    </div>
+                  )}
                   <Button
                     type="button"
                     disabled={!canSubmitPerceptionArea}
@@ -2383,7 +2511,8 @@ export function EncounterDamageAction({
               {lastSummary.perceptionBlockMode === "cover"
                 ? "Cobertura total"
                 : "Ocultação"}
-              ; sem teste de ataque ou Dodge. Uma ação padrão foi consumida.
+              ; {lastSummary.selective ? "efeito Seletivo; " : ""}sem teste de
+              ataque ou Dodge. Uma ação padrão foi consumida.
             </p>
             {lastSummary.targets.map((target) => (
               <div key={target.targetId} className="rounded border px-2 py-2">
@@ -2433,7 +2562,8 @@ export function EncounterDamageAction({
               {lastSummary.perceptionBlockMode === "cover"
                 ? "Cobertura total"
                 : "Ocultação"}
-              ; Área {lastSummary.areaApplications} graduações, comprimento G{" "}
+              ; {lastSummary.selective ? "efeito Seletivo; " : ""}Área{" "}
+              {lastSummary.areaApplications} graduações, comprimento G{" "}
               {lastSummary.lengthRank}, largura G {lastSummary.widthRank}; sem
               teste de ataque ou Dodge. Uma ação padrão foi consumida.
             </p>

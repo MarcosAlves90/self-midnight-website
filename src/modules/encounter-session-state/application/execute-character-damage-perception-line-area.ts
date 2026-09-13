@@ -24,7 +24,11 @@ import {
   type PowerDamagePerceptionAreaTargetResult,
   type PowerSavingThrowWithDamagePerceptionAreaResult,
 } from "@/modules/power-uses";
-import type { EncounterDamagePerceptionAreaTargetSummary } from "./execute-character-damage-perception-area";
+import {
+  type EncounterDamagePerceptionAreaTargetSummary,
+  type EncounterDamagePerceptionSelection,
+  validateDamagePerceptionSelection,
+} from "./execute-character-damage-perception-area";
 import { getDamageResistancePenalty } from "./execute-character-damage-attack";
 
 const AREA_MODIFIER_ID = "area";
@@ -46,6 +50,7 @@ export interface EncounterDamagePerceptionLineAreaOption {
   lengthFeet: number;
   perceptionSense: string;
   perceptionBlockMode: EncounterDamagePerceptionLineAreaBlockMode;
+  selective: boolean;
 }
 
 export interface EncounterDamagePerceptionLineAreaSummary {
@@ -62,6 +67,7 @@ export interface EncounterDamagePerceptionLineAreaSummary {
   lengthFeet: number;
   perceptionSense: string;
   perceptionBlockMode: EncounterDamagePerceptionLineAreaBlockMode;
+  selective: boolean;
   targets: readonly EncounterDamagePerceptionAreaTargetSummary[];
 }
 
@@ -80,6 +86,7 @@ export interface ExecuteCharacterDamagePerceptionLineAreaRequest {
       targetPointPerceived: true;
     }[];
   };
+  selection?: EncounterDamagePerceptionSelection;
   actorCharacter: CharacterDocument;
   targetCharacters: Readonly<Record<string, CharacterDocument>>;
 }
@@ -194,6 +201,7 @@ export function listCharacterDamagePerceptionLineAreaOptions(
           ...dimensions,
           perceptionSense: area.perceptionSense,
           perceptionBlockMode: area.perceptionBlockMode,
+          selective: modifierAppliesToEffect(power, effect.id, "seletivo"),
         });
       } catch {
         // Unsupported Damage variants remain unavailable until their complete
@@ -403,6 +411,12 @@ export function executeCharacterDamagePerceptionLineArea(
     );
   }
   const targetIds = targetEntries.map((entry) => entry.targetId);
+  const selectedTargetIds = validateDamagePerceptionSelection(
+    power,
+    effectId,
+    targetIds,
+    request.selection,
+  );
   validatePerceptionEvidence(request, targetIds, perception.perceptionSense);
   const targets = targetEntries.map((entry) => {
     const position = encounter.participants[entry.targetId]?.position;
@@ -432,7 +446,7 @@ export function executeCharacterDamagePerceptionLineArea(
           );
     return {
       targetId: entry.targetId,
-      selected: inside && !blocked,
+      selected: inside && !blocked && selectedTargetIds.has(entry.targetId),
       targetCharacter: getTargetCharacter(
         entry.targetId,
         actorId,
@@ -470,6 +484,7 @@ export function executeCharacterDamagePerceptionLineArea(
       ...dimensions,
       perceptionSense: perception.perceptionSense,
       perceptionBlockMode: perception.perceptionBlockMode,
+      selective: modifierAppliesToEffect(power, effectId, "seletivo"),
       targets: engine.targets.map((target) =>
         getTargetSummary(
           target,
