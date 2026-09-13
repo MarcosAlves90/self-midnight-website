@@ -10,6 +10,7 @@ import {
   getDamageResistancePenalty,
   type EncounterDamageAreaSummary,
   type EncounterDamageAttackSummary,
+  type EncounterDamagePerceptionAreaSummary,
   type EncounterDamageSummary,
 } from "@/modules/encounter-session-state";
 import { Button } from "@/components/ui/button";
@@ -70,6 +71,12 @@ function isAreaSummary(
   return "mode" in summary && summary.mode === "area-burst";
 }
 
+function isPerceptionAreaSummary(
+  summary: EncounterDamageSummary,
+): summary is EncounterDamagePerceptionAreaSummary {
+  return "mode" in summary && summary.mode === "area-perception";
+}
+
 function splitRanksFor(rank: number, targetCount: number): number[] {
   if (targetCount < 1) return [];
   const base = Math.floor(rank / targetCount);
@@ -107,6 +114,10 @@ export function EncounterDamageAction({
   >([]);
   const [selectedSecondaryKey, setSelectedSecondaryKey] = useState("");
   const [selectedAreaKey, setSelectedAreaKey] = useState("");
+  const [selectedPerceptionAreaKey, setSelectedPerceptionAreaKey] =
+    useState("");
+  const [perceptionOriginX, setPerceptionOriginX] = useState(0);
+  const [perceptionOriginY, setPerceptionOriginY] = useState(0);
   const [lastSummary, setLastSummary] = useState<EncounterDamageSummary | null>(
     null,
   );
@@ -215,6 +226,23 @@ export function EncounterDamageAction({
           ? `${next.areaBursts[0].powerId}:${next.areaBursts[0].effectId}`
           : "";
       });
+      setSelectedPerceptionAreaKey((current) => {
+        if (
+          current &&
+          next.areaPerceptions.some(
+            (area) => `${area.powerId}:${area.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.areaPerceptions.length === 1
+          ? `${next.areaPerceptions[0].powerId}:${next.areaPerceptions[0].effectId}`
+          : "";
+      });
+      const actorPosition =
+        encounter.state.participants[currentUserId]?.position;
+      setPerceptionOriginX(actorPosition?.x ?? 0);
+      setPerceptionOriginY(actorPosition?.y ?? 0);
       setLoadState("ready");
     } catch (cause) {
       setOptions(null);
@@ -236,6 +264,9 @@ export function EncounterDamageAction({
       setSelectedSplitTargetRanks([]);
       setSelectedSecondaryKey("");
       setSelectedAreaKey("");
+      setSelectedPerceptionAreaKey("");
+      setPerceptionOriginX(0);
+      setPerceptionOriginY(0);
       return;
     }
     void load();
@@ -259,6 +290,9 @@ export function EncounterDamageAction({
   );
   const selectedArea = options?.areaBursts.find(
     (area) => `${area.powerId}:${area.effectId}` === selectedAreaKey,
+  );
+  const selectedPerceptionArea = options?.areaPerceptions.find(
+    (area) => `${area.powerId}:${area.effectId}` === selectedPerceptionAreaKey,
   );
   const orderedSplitTargetIds = selectedSplitTargetIds.filter((targetId) =>
     options?.targets.some((target) => target.participantId === targetId),
@@ -312,6 +346,15 @@ export function EncounterDamageAction({
     canAttack &&
     loadState === "ready" &&
     selectedArea !== undefined &&
+    !isExecuting;
+  const canSubmitPerceptionArea =
+    canAttack &&
+    loadState === "ready" &&
+    selectedPerceptionArea !== undefined &&
+    options !== null &&
+    options.areaPerceptionTargets.length > 0 &&
+    Number.isSafeInteger(perceptionOriginX) &&
+    Number.isSafeInteger(perceptionOriginY) &&
     !isExecuting;
 
   const execute = async () => {
@@ -413,6 +456,38 @@ export function EncounterDamageAction({
     }
   };
 
+  const executePerceptionArea = async () => {
+    if (!canSubmitPerceptionArea || !selectedPerceptionArea || !options) return;
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        powerId: selectedPerceptionArea.powerId,
+        effectId: selectedPerceptionArea.effectId,
+        mode: "area-perception",
+        geometry: {
+          shape: "burst",
+          origin: { x: perceptionOriginX, y: perceptionOriginY },
+        },
+        perception: {
+          sense: selectedPerceptionArea.perceptionSense,
+          originPerceived: true,
+          targetEvidence: options.areaPerceptionTargets.map((target) => ({
+            targetId: target.participantId,
+            sense: selectedPerceptionArea.perceptionSense,
+            targetPointPerceived: true as const,
+          })),
+        },
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar o Dano em Área por Percepção.",
+      );
+    }
+  };
+
   return (
     <Card aria-labelledby="encounter-damage-title">
       <CardHeader className="space-y-1">
@@ -492,6 +567,7 @@ export function EncounterDamageAction({
           loadState === "ready" &&
           options?.attacks.length === 0 &&
           options.areaBursts.length === 0 &&
+          options.areaPerceptions.length === 0 &&
           options.multiattacks.length === 0 &&
           options.splits.length === 0 &&
           options.secondaries.length === 0 && (
@@ -505,13 +581,113 @@ export function EncounterDamageAction({
           options &&
           (options.attacks.length > 0 ||
             options.areaBursts.length > 0 ||
+            options.areaPerceptions.length > 0 ||
             options.multiattacks.length > 0 ||
             options.splits.length > 0 ||
             options.secondaries.length > 0) &&
-          options.targets.length === 0 && (
+          options.targets.length === 0 &&
+          (options.areaPerceptions.length === 0 ||
+            options.areaPerceptionTargets.length === 0) && (
             <p className="text-sm text-muted-foreground">
               Nenhum alvo com ficha disponível.
             </p>
+          )}
+
+        {canAttack &&
+          loadState === "ready" &&
+          options &&
+          options.areaPerceptions.length > 0 &&
+          options.areaPerceptionTargets.length > 0 && (
+            <div className="space-y-4 rounded-lg border border-primary/20 p-4">
+              <div className="space-y-1">
+                <h3 className="font-medium">Dano em Área por Percepção</h3>
+                <p className="text-xs text-muted-foreground">
+                  Burst de Range Perception com raio de 30 pés. Declare um ponto
+                  percebido e o servidor deriva a seleção e os bloqueios; sem
+                  teste de ataque ou Dodge, somente Toughness normal.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="encounter-damage-area-perception">Efeito</Label>
+                <select
+                  id="encounter-damage-area-perception"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={selectedPerceptionAreaKey}
+                  disabled={isExecuting}
+                  onChange={(event) => {
+                    setSelectedPerceptionAreaKey(event.target.value);
+                    setActionError(null);
+                  }}
+                >
+                  <option value="">
+                    Selecione um Dano em Área por Percepção
+                  </option>
+                  {options.areaPerceptions.map((area) => (
+                    <option
+                      key={`${area.powerId}:${area.effectId}`}
+                      value={`${area.powerId}:${area.effectId}`}
+                    >
+                      {area.label} · Dano {area.rank} · Burst {area.radiusFeet}{" "}
+                      pés · Range Perception
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {selectedPerceptionArea && (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="encounter-damage-area-perception-origin-x">
+                        Origem X
+                      </Label>
+                      <input
+                        id="encounter-damage-area-perception-origin-x"
+                        type="number"
+                        step={1}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={perceptionOriginX}
+                        disabled={isExecuting}
+                        onChange={(event) =>
+                          setPerceptionOriginX(Number(event.target.value))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="encounter-damage-area-perception-origin-y">
+                        Origem Y
+                      </Label>
+                      <input
+                        id="encounter-damage-area-perception-origin-y"
+                        type="number"
+                        step={1}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={perceptionOriginY}
+                        disabled={isExecuting}
+                        onChange={(event) =>
+                          setPerceptionOriginY(Number(event.target.value))
+                        }
+                      />
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Sentido: {selectedPerceptionArea.perceptionSense}.{" "}
+                    {selectedPerceptionArea.perceptionBlockMode === "cover"
+                      ? "Cobertura total"
+                      : "Ocultação"}{" "}
+                    é avaliada pelo servidor para cada participante com ficha.
+                  </p>
+                  <Button
+                    type="button"
+                    disabled={!canSubmitPerceptionArea}
+                    onClick={executePerceptionArea}
+                  >
+                    {isExecuting
+                      ? "Resolvendo Dano por Percepção…"
+                      : "Usar Dano por Percepção"}
+                  </Button>
+                </>
+              )}
+            </div>
           )}
 
         {canAttack &&
@@ -967,6 +1143,7 @@ export function EncounterDamageAction({
         )}
 
         {lastSummary &&
+          !isPerceptionAreaSummary(lastSummary) &&
           !isAreaSummary(lastSummary) &&
           !isMultiattackSummary(lastSummary) &&
           !isSplitSummary(lastSummary) &&
@@ -1034,6 +1211,53 @@ export function EncounterDamageAction({
                   </p>
                 )}
                 <p className="text-muted-foreground">
+                  Penalidade em Resistência a Dano:{" "}
+                  {target.target.damageResistancePenalty}.{" "}
+                  {target.target.conditions.length > 0
+                    ? `Condições: ${target.target.conditions.join(", ")}.`
+                    : "Sem condições."}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+        {lastSummary && isPerceptionAreaSummary(lastSummary) && (
+          <div
+            role="status"
+            className="space-y-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
+          >
+            <p className="font-medium">Dano em Área por Percepção resolvido</p>
+            <p className="text-muted-foreground">
+              Burst de {lastSummary.radiusFeet} pés na origem (
+              {lastSummary.origin.x}, {lastSummary.origin.y}), sentido{" "}
+              {lastSummary.perceptionSense} e{" "}
+              {lastSummary.perceptionBlockMode === "cover"
+                ? "Cobertura total"
+                : "Ocultação"}
+              ; sem teste de ataque ou Dodge. Uma ação padrão foi consumida.
+            </p>
+            {lastSummary.targets.map((target) => (
+              <div key={target.targetId} className="rounded border px-2 py-2">
+                <p className="font-medium">
+                  {target.target.label}:{" "}
+                  {target.selected
+                    ? "selecionado"
+                    : "fora da área ou bloqueado"}
+                </p>
+                <p className="text-muted-foreground">
+                  {target.outcome === "not-selected"
+                    ? "Nenhuma resistência foi rolada."
+                    : target.outcome === "impervious"
+                      ? "Impervious: nenhuma resistência foi rolada."
+                      : target.outcome === "resisted"
+                        ? "Resistiu ao Dano."
+                        : "Sofreu as consequências do Dano."}{" "}
+                  {target.resistance && (
+                    <>
+                      Toughness {target.resistance.total} contra CD{" "}
+                      {target.resistance.difficultyClass}.{" "}
+                    </>
+                  )}
                   Penalidade em Resistência a Dano:{" "}
                   {target.target.damageResistancePenalty}.{" "}
                   {target.target.conditions.length > 0

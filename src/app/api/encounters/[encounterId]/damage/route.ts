@@ -5,11 +5,13 @@ import type { EncounterState } from "@/modules/encounter-state";
 import {
   executeCharacterDamageAttack,
   executeCharacterDamageArea,
+  executeCharacterDamagePerceptionArea,
   executeCharacterDamageMultiattack,
   executeCharacterDamageSecondary,
   executeCharacterDamageSplit,
   listCharacterDamageAttackOptions,
   listCharacterDamageAreaOptions,
+  listCharacterDamagePerceptionAreaOptions,
   listCharacterDamageMultiattackOptions,
   listCharacterDamageSecondaryOptions,
   listCharacterDamageSplitOptions,
@@ -19,6 +21,7 @@ import type {
   EncounterDamageAttackOptions,
   EncounterDocument,
   ExecuteEncounterDamageAreaInput,
+  ExecuteEncounterDamagePerceptionAreaInput,
   ExecuteEncounterDamageInput,
   ExecuteEncounterDamageMultiattackInput,
   ExecuteEncounterDamageSecondaryInput,
@@ -89,6 +92,38 @@ function requiredText(value: unknown, message: string): string {
   return value.trim();
 }
 
+function hasExactFields(value: object, fields: readonly string[]): boolean {
+  return (
+    Object.keys(value).length === fields.length &&
+    Object.keys(value).every((field) => fields.includes(field)) &&
+    fields.every((field) => Object.prototype.hasOwnProperty.call(value, field))
+  );
+}
+
+function parseDamageAreaPosition(
+  value: unknown,
+  message: string,
+): { x: number; y: number } {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    !hasExactFields(value, ["x", "y"])
+  ) {
+    throw new Error(message);
+  }
+  const position = value as { x: unknown; y: unknown };
+  if (
+    typeof position.x !== "number" ||
+    typeof position.y !== "number" ||
+    !Number.isSafeInteger(position.x) ||
+    !Number.isSafeInteger(position.y)
+  ) {
+    throw new Error(message);
+  }
+  return { x: position.x, y: position.y };
+}
+
 function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Entrada do ataque de Dano inválida");
@@ -102,6 +137,114 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     input.effectId,
     "O efeito do ataque é obrigatório",
   );
+  if (input.mode === "area-perception") {
+    const allowedFields = new Set([
+      "powerId",
+      "effectId",
+      "mode",
+      "geometry",
+      "perception",
+    ]);
+    if (!hasExactFields(input, [...allowedFields])) {
+      throw new Error(
+        "O Dano em Área por Percepção contém campos não permitidos",
+      );
+    }
+    if (
+      !input.geometry ||
+      typeof input.geometry !== "object" ||
+      Array.isArray(input.geometry) ||
+      !hasExactFields(input.geometry, ["shape", "origin"])
+    ) {
+      throw new Error("A geometria do Dano em Área por Percepção é inválida");
+    }
+    const geometry = input.geometry as {
+      shape: unknown;
+      origin: unknown;
+    };
+    if (geometry.shape !== "burst") {
+      throw new Error("A forma do Dano em Área por Percepção é inválida");
+    }
+    const origin = parseDamageAreaPosition(
+      geometry.origin,
+      "A origem do Dano em Área por Percepção é inválida",
+    );
+    if (
+      !input.perception ||
+      typeof input.perception !== "object" ||
+      Array.isArray(input.perception) ||
+      !hasExactFields(input.perception, [
+        "sense",
+        "originPerceived",
+        "targetEvidence",
+      ])
+    ) {
+      throw new Error("A evidência do Dano em Área por Percepção é inválida");
+    }
+    const perception = input.perception as {
+      sense: unknown;
+      originPerceived: unknown;
+      targetEvidence: unknown;
+    };
+    if (perception.originPerceived !== true) {
+      throw new Error(
+        "A origem do Dano em Área por Percepção deve ser percebida",
+      );
+    }
+    if (!Array.isArray(perception.targetEvidence)) {
+      throw new Error(
+        "A evidência de alvos do Dano em Área por Percepção é inválida",
+      );
+    }
+    const sense = requiredText(
+      perception.sense,
+      "O sentido do Dano em Área por Percepção é obrigatório",
+    );
+    const targetEvidence = perception.targetEvidence.map((value) => {
+      if (
+        !value ||
+        typeof value !== "object" ||
+        Array.isArray(value) ||
+        !hasExactFields(value, ["targetId", "sense", "targetPointPerceived"])
+      ) {
+        throw new Error(
+          "A evidência de alvo do Dano em Área por Percepção é inválida",
+        );
+      }
+      const evidence = value as {
+        targetId: unknown;
+        sense: unknown;
+        targetPointPerceived: unknown;
+      };
+      if (evidence.targetPointPerceived !== true) {
+        throw new Error(
+          "A evidência de alvo do Dano em Área por Percepção é inválida",
+        );
+      }
+      return {
+        targetId: requiredText(
+          evidence.targetId,
+          "O alvo da evidência do Dano em Área por Percepção é obrigatório",
+        ),
+        sense: requiredText(
+          evidence.sense,
+          "O sentido da evidência do Dano em Área por Percepção é obrigatório",
+        ),
+        targetPointPerceived: true as const,
+      };
+    });
+    return {
+      powerId,
+      effectId,
+      mode: "area-perception",
+      geometry: { shape: "burst", origin },
+      perception: {
+        sense,
+        originPerceived: true,
+        targetEvidence,
+      },
+    } satisfies ExecuteEncounterDamagePerceptionAreaInput;
+  }
   if (input.mode === "area-burst") {
     const allowedFields = new Set(["powerId", "effectId", "mode"]);
     if (Object.keys(input).some((field) => !allowedFields.has(field))) {
@@ -229,6 +372,12 @@ function isAreaInput(
   return "mode" in input && input.mode === "area-burst";
 }
 
+function isAreaPerceptionInput(
+  input: ExecuteEncounterDamageInput,
+): input is ExecuteEncounterDamagePerceptionAreaInput {
+  return "mode" in input && input.mode === "area-perception";
+}
+
 function isSecondaryInput(
   input: ExecuteEncounterDamageInput,
 ): input is ExecuteEncounterDamageSecondaryInput {
@@ -307,6 +456,31 @@ function getAreaTargetIds(
   });
 }
 
+function getAreaPerceptionTargetIds(
+  current: EncounterDocument & { session: SessionState },
+): string[] {
+  return current.state.initiativeOrder.filter((participantId) => {
+    const participant = current.state.participants[participantId];
+    const sessionParticipant = current.session.participants[participantId];
+    return (
+      participant?.characterId !== undefined &&
+      sessionParticipant !== undefined &&
+      sessionParticipant.kind !== "object"
+    );
+  });
+}
+
+function getAreaPerceptionTargetOptions(
+  current: EncounterDocument & { session: SessionState },
+): EncounterDamageAttackOptions["areaPerceptionTargets"] {
+  return getAreaPerceptionTargetIds(current).flatMap((participantId) => {
+    const participant = current.state.participants[participantId];
+    return participant === undefined
+      ? []
+      : [{ participantId, label: participant.label }];
+  });
+}
+
 function randomD20(): number {
   return Math.floor(Math.random() * 20) + 1;
 }
@@ -326,6 +500,17 @@ function fixedRoller(values: readonly number[]) {
 }
 
 function createStableAreaRoller() {
+  const values: number[] = [];
+  return () => {
+    let index = 0;
+    return () => {
+      values[index] ??= randomD20();
+      return values[index++]!;
+    };
+  };
+}
+
+function createStableAreaPerceptionRoller() {
   const values: number[] = [];
   return () => {
     let index = 0;
@@ -393,10 +578,12 @@ export async function GET(
       actorId: user.uid,
       attacks: listCharacterDamageAttackOptions(character),
       areaBursts: listCharacterDamageAreaOptions(character),
+      areaPerceptions: listCharacterDamagePerceptionAreaOptions(character),
       multiattacks: listCharacterDamageMultiattackOptions(character),
       secondaries: listCharacterDamageSecondaryOptions(character),
       splits: listCharacterDamageSplitOptions(character),
       targets: getTargetOptions(current, user.uid),
+      areaPerceptionTargets: getAreaPerceptionTargetOptions(current),
     };
     return NextResponse.json({ options });
   } catch (cause) {
@@ -447,13 +634,12 @@ export async function POST(
       isMultiattackInput(input) || isSplitInput(input)
         ? input.targetIds.length
         : 1;
-    const checkRolls = isAreaInput(input)
-      ? []
-      : Array.from(
-          { length: Math.max(2, targetCount * 2) },
-          randomD20,
-        );
+    const checkRolls =
+      isAreaInput(input) || isAreaPerceptionInput(input)
+        ? []
+        : Array.from({ length: Math.max(2, targetCount * 2) }, randomD20);
     const stableAreaRoller = createStableAreaRoller();
+    const stableAreaPerceptionRoller = createStableAreaPerceptionRoller();
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -469,16 +655,19 @@ export async function POST(
       const actor = current.state.participants[user.uid];
       const targetIds = isAreaInput(input)
         ? getAreaTargetIds(current, user.uid)
-        : isMultiattackInput(input) || isSplitInput(input)
-          ? input.targetIds
-          : [input.targetId];
+        : isAreaPerceptionInput(input)
+          ? getAreaPerceptionTargetIds(current)
+          : isMultiattackInput(input) || isSplitInput(input)
+            ? input.targetIds
+            : [input.targetId];
       const targets = targetIds.map(
         (targetId) => current.state.participants[targetId],
       );
       if (
         targets.some(
           (target, index) =>
-            targetIds[index] === user.uid || !target?.characterId,
+            (!isAreaPerceptionInput(input) && targetIds[index] === user.uid) ||
+            !target?.characterId,
         )
       ) {
         throw new EncounterDamageHttpError(400, "Alvo do ataque inválido");
@@ -497,12 +686,15 @@ export async function POST(
         .doc(user.uid)
         .collection("characters")
         .doc(actor.characterId!);
-      const targetCharacterReferences = targetIds.map((targetId, index) =>
+      const targetCharacterIds = isAreaPerceptionInput(input)
+        ? targetIds.filter((targetId) => targetId !== user.uid)
+        : targetIds;
+      const targetCharacterReferences = targetCharacterIds.map((targetId) =>
         db
           .collection("users")
           .doc(targetId)
           .collection("characters")
-          .doc(targets[index]!.characterId!),
+          .doc(current.state.participants[targetId]!.characterId!),
       );
       const [actorCharacterSnapshot, ...targetCharacterSnapshots] =
         await Promise.all([
@@ -538,10 +730,11 @@ export async function POST(
         );
       }
       for (const [index, targetCharacter] of targetCharacters.entries()) {
-        const target = targets[index]!;
+        const targetId = targetCharacterIds[index]!;
+        const target = current.state.participants[targetId]!;
         if (
           targetCharacter.id !== target.characterId ||
-          targetCharacter.userId !== targetIds[index]
+          targetCharacter.userId !== targetId
         ) {
           throw new EncounterDamageHttpError(
             409,
@@ -552,7 +745,27 @@ export async function POST(
 
       let result;
       try {
-        if (isAreaInput(input)) {
+        if (isAreaPerceptionInput(input)) {
+          result = executeCharacterDamagePerceptionArea(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              origin: input.geometry.origin,
+              perception: input.perception,
+              actorCharacter,
+              targetCharacters: Object.fromEntries(
+                targetCharacterIds.map((targetId, index) => [
+                  targetId,
+                  targetCharacters[index],
+                ]),
+              ),
+            },
+            stableAreaPerceptionRoller(),
+          );
+        } else if (isAreaInput(input)) {
           result = executeCharacterDamageArea(
             current.state,
             current.session,
@@ -562,7 +775,7 @@ export async function POST(
               effectId: input.effectId,
               actorCharacter,
               targetCharacters: Object.fromEntries(
-                targetIds.map((targetId, index) => [
+                targetCharacterIds.map((targetId, index) => [
                   targetId,
                   targetCharacters[index],
                 ]),
@@ -596,7 +809,7 @@ export async function POST(
               effectId: input.effectId,
               actorCharacter,
               targetCharacters: Object.fromEntries(
-                targetIds.map((targetId, index) => [
+                targetCharacterIds.map((targetId, index) => [
                   targetId,
                   targetCharacters[index],
                 ]),
@@ -615,7 +828,7 @@ export async function POST(
               effectId: input.effectId,
               actorCharacter,
               targetCharacters: Object.fromEntries(
-                targetIds.map((targetId, index) => [
+                targetCharacterIds.map((targetId, index) => [
                   targetId,
                   targetCharacters[index],
                 ]),

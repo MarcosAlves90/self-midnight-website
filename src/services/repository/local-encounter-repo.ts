@@ -26,6 +26,7 @@ import {
   executeCharacterAfflictionSplit,
   executeCharacterDamageAttack,
   executeCharacterDamageArea,
+  executeCharacterDamagePerceptionArea,
   executeCharacterDamageMultiattack,
   executeCharacterDamageSecondary,
   executeCharacterDamageSplit,
@@ -60,6 +61,7 @@ import {
   listCharacterCureStabilizeOptions,
   listCharacterDamageAttackOptions,
   listCharacterDamageAreaOptions,
+  listCharacterDamagePerceptionAreaOptions,
   listCharacterDamageMultiattackOptions,
   listCharacterDamageSecondaryOptions,
   listCharacterDamageSplitOptions,
@@ -436,10 +438,12 @@ export class LocalEncounterRepository implements EncounterRepository {
       actorId,
       attacks: listCharacterDamageAttackOptions(actorCharacter),
       areaBursts: listCharacterDamageAreaOptions(actorCharacter),
+      areaPerceptions: listCharacterDamagePerceptionAreaOptions(actorCharacter),
       multiattacks: listCharacterDamageMultiattackOptions(actorCharacter),
       splits: listCharacterDamageSplitOptions(actorCharacter),
       secondaries: listCharacterDamageSecondaryOptions(actorCharacter),
       targets: this.listCombatTargets(current, actorId),
+      areaPerceptionTargets: this.listAfflictionAreaTargets(current),
     };
   }
 
@@ -450,6 +454,52 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
+
+    if ("mode" in input && input.mode === "area-perception") {
+      const targetEntries = this.listAfflictionAreaTargets(current);
+      const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetEntries
+            .filter(({ participantId }) => participantId !== actorId)
+            .map(
+              async (entry) =>
+                [
+                  entry.participantId,
+                  await this.loadEncounterCharacter(
+                    current,
+                    entry.participantId,
+                  ),
+                ] as const,
+            ),
+        ),
+      ]);
+      const result = executeCharacterDamagePerceptionArea(
+        current.state,
+        session,
+        {
+          actorId,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          origin: input.geometry.origin,
+          perception: input.perception,
+          actorCharacter,
+          targetCharacters: Object.fromEntries(targetEntriesWithCharacters),
+        },
+      );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
 
     if ("mode" in input && input.mode === "area-burst") {
       const targetEntries = this.listCombatTargets(current, actorId).filter(

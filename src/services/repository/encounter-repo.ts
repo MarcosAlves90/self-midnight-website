@@ -33,6 +33,8 @@ import {
   type EncounterDamageAttackSummary,
   type EncounterDamageAreaOption,
   type EncounterDamageAreaSummary,
+  type EncounterDamagePerceptionAreaOption,
+  type EncounterDamagePerceptionAreaSummary,
   type EncounterDamageMultiattackOption,
   type EncounterDamageMultiattackSummary,
   type EncounterDamageSplitOption,
@@ -155,10 +157,12 @@ export interface EncounterDamageAttackOptions {
   actorId: string;
   attacks: readonly EncounterDamageAttackOption[];
   areaBursts: readonly EncounterDamageAreaOption[];
+  areaPerceptions: readonly EncounterDamagePerceptionAreaOption[];
   multiattacks: readonly EncounterDamageMultiattackOption[];
   splits: readonly EncounterDamageSplitOption[];
   secondaries: readonly EncounterDamageSecondaryOption[];
   targets: readonly EncounterDamageTargetOption[];
+  areaPerceptionTargets: readonly EncounterDamageTargetOption[];
 }
 
 export interface EncounterCureOptions {
@@ -270,6 +274,25 @@ export interface ExecuteEncounterDamageAreaInput {
   mode: "area-burst";
 }
 
+export interface ExecuteEncounterDamagePerceptionAreaInput {
+  powerId: string;
+  effectId: string;
+  mode: "area-perception";
+  geometry: {
+    shape: "burst";
+    origin: { x: number; y: number };
+  };
+  perception: {
+    sense: string;
+    originPerceived: true;
+    targetEvidence: readonly {
+      targetId: string;
+      sense: string;
+      targetPointPerceived: true;
+    }[];
+  };
+}
+
 export interface ExecuteEncounterDamageMultiattackInput {
   powerId: string;
   effectId: string;
@@ -295,6 +318,7 @@ export interface ExecuteEncounterDamageSecondaryInput {
 export type ExecuteEncounterDamageInput =
   | ExecuteEncounterDamageAttackInput
   | ExecuteEncounterDamageAreaInput
+  | ExecuteEncounterDamagePerceptionAreaInput
   | ExecuteEncounterDamageMultiattackInput
   | ExecuteEncounterDamageSplitInput
   | ExecuteEncounterDamageSecondaryInput;
@@ -307,6 +331,11 @@ export interface EncounterDamageAttackExecution {
 export interface EncounterDamageAreaExecution {
   encounter: EncounterDocument;
   summary: EncounterDamageAreaSummary;
+}
+
+export interface EncounterDamagePerceptionAreaExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamagePerceptionAreaSummary;
 }
 
 export interface EncounterDamageMultiattackExecution {
@@ -329,6 +358,7 @@ export interface EncounterDamageExecution {
   summary:
     | EncounterDamageAttackSummary
     | EncounterDamageAreaSummary
+    | EncounterDamagePerceptionAreaSummary
     | EncounterDamageMultiattackSummary
     | EncounterDamageSplitSummary
     | EncounterDamageSecondarySummary;

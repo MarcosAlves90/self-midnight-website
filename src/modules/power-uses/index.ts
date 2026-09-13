@@ -379,6 +379,20 @@ export type {
   PowerSavingThrowWithDamageAreaRequest,
   PowerSavingThrowWithDamageAreaResult,
 } from "./domain/execute-power-saving-damage-area";
+export {
+  executePowerSavingThrowWithDamagePerceptionArea,
+  getDamagePerceptionAreaProfile,
+} from "./domain/execute-power-saving-damage-perception-area";
+export type {
+  PowerDamagePerceptionAreaBlockMode,
+  PowerDamagePerceptionAreaNotSelectedResult,
+  PowerDamagePerceptionAreaProfile,
+  PowerDamagePerceptionAreaResolvedResult,
+  PowerDamagePerceptionAreaTargetRequest,
+  PowerDamagePerceptionAreaTargetResult,
+  PowerSavingThrowWithDamagePerceptionAreaRequest,
+  PowerSavingThrowWithDamagePerceptionAreaResult,
+} from "./domain/execute-power-saving-damage-perception-area";
 export { executeSecondaryPowerAttackWithDamageResistance } from "./domain/execute-secondary-power-attack-damage-resistance";
 export type { SecondaryPowerAttackWithDamageResistanceResult } from "./domain/execute-secondary-power-attack-damage-resistance";
 export {

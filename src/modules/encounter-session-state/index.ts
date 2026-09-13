@@ -236,6 +236,19 @@ export type {
   ExecuteCharacterDamageAreaResult,
 } from "./application/execute-character-damage-area";
 export {
+  executeCharacterDamagePerceptionArea,
+  listCharacterDamagePerceptionAreaOptions,
+} from "./application/execute-character-damage-perception-area";
+export type {
+  EncounterDamagePerceptionAreaBlockMode,
+  EncounterDamagePerceptionAreaOption,
+  EncounterDamagePerceptionAreaSummary,
+  EncounterDamagePerceptionAreaTargetOption,
+  EncounterDamagePerceptionAreaTargetSummary,
+  ExecuteCharacterDamagePerceptionAreaRequest,
+  ExecuteCharacterDamagePerceptionAreaResult,
+} from "./application/execute-character-damage-perception-area";
+export {
   executeCharacterDamageMultiattack,
   listCharacterDamageMultiattackOptions,
 } from "./application/execute-character-damage-multiattack";
@@ -270,6 +283,7 @@ export type {
 export type EncounterDamageSummary =
   | import("./application/execute-character-damage-attack").EncounterDamageAttackSummary
   | import("./application/execute-character-damage-area").EncounterDamageAreaSummary
+  | import("./application/execute-character-damage-perception-area").EncounterDamagePerceptionAreaSummary
   | import("./application/execute-character-damage-multiattack").EncounterDamageMultiattackSummary
   | import("./application/execute-character-damage-split").EncounterDamageSplitSummary
   | import("./application/execute-character-damage-secondary").EncounterDamageSecondarySummary;

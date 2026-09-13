@@ -225,10 +225,13 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     if (
       typeof options.actorId !== "string" ||
       !Array.isArray(options.attacks) ||
+      !Array.isArray(options.areaBursts) ||
+      !Array.isArray(options.areaPerceptions) ||
       !Array.isArray(options.secondaries) ||
       !Array.isArray(options.multiattacks) ||
       !Array.isArray(options.splits) ||
-      !Array.isArray(options.targets)
+      !Array.isArray(options.targets) ||
+      !Array.isArray(options.areaPerceptionTargets)
     ) {
       throw new Error("Resposta de ataques de Dano inválida");
     }
@@ -409,9 +412,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       { method: "GET" },
     );
     if (!body.options || typeof body.options !== "object") {
-      throw new Error(
-        "Resposta de ataques de Nulificar Simultâneo inválida",
-      );
+      throw new Error("Resposta de ataques de Nulificar Simultâneo inválida");
     }
     const options = body.options as Record<string, unknown>;
     if (
@@ -419,9 +420,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       !Array.isArray(options.attacks) ||
       !Array.isArray(options.targets)
     ) {
-      throw new Error(
-        "Resposta de ataques de Nulificar Simultâneo inválida",
-      );
+      throw new Error("Resposta de ataques de Nulificar Simultâneo inválida");
     }
     return options as unknown as EncounterNullifySimultaneousOptions;
   }
@@ -438,14 +437,11 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       },
     );
     if (!body.summary || typeof body.summary !== "object") {
-      throw new Error(
-        "Resultado do ataque de Nulificar Simultâneo inválido",
-      );
+      throw new Error("Resultado do ataque de Nulificar Simultâneo inválido");
     }
     return {
       encounter: mapResponse(body.encounter),
-      summary:
-        body.summary as EncounterNullifySimultaneousExecution["summary"],
+      summary: body.summary as EncounterNullifySimultaneousExecution["summary"],
     };
   }
 
