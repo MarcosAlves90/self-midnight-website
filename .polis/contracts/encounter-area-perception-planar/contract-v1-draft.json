@@ -79,7 +79,7 @@
       ]
     }
   },
-  "development_method": "strict_sdd_tdd_v2",
+  "development_method": "strict_sdd_tdd_v1",
   "specification": {
     "objective": "Implement the canonical Shape Perception option of the Area modifier for character-backed ranged Nullify in the encounter flow. The immutable Google Drive PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, pages 190-191, defines this shape as working on targets able to perceive the target point with a particular sense chosen when the extra is applied; targets receive Dodge resistance and a successful Dodge suffers no effect. The current application has no authoritative senses, concealment, cover, or three-dimensional model, so this slice must use an explicit per-target perception evidence boundary and must not infer perception from planar positions.",
     "requirements": [
