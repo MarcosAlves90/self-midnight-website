@@ -104,27 +104,66 @@
     "acceptance_criteria": [
       {
         "id": "AC-CLOUD-GEOMETRY",
-        "statement": "Domain tests cover Cloud dimensions for one, two, and three Area applications, distance rank -1, origin and inside inclusion, circumference boundaries, points outside the disk, negative and unsafe radius rejection, and safe-integer coordinates without floating-point rounding."
+        "statement": "Domain tests cover Cloud dimensions for one, two, and three Area applications, distance rank -1, origin and inside inclusion, circumference boundaries, points outside the disk, negative and unsafe radius rejection, and safe-integer coordinates without floating-point rounding.",
+        "requirements": [
+          "REQ-CLOUD-PLANAR-DIMENSIONS",
+          "REQ-CLOUD-PLANAR-MEMBERSHIP",
+          "REQ-CLOUD-FAILURE"
+        ],
+        "proof": "regression"
       },
       {
         "id": "AC-CLOUD-SCHEDULE",
-        "statement": "Schedule tests cover deterministic one-round turn keys, one-entry-per-authorized-target creation, strict version and field validation, exact-once consumption, removed participants, and rejection of malformed persisted values."
+        "statement": "Schedule tests cover deterministic one-round turn keys, one-entry-per-authorized-target creation, strict version and field validation, exact-once consumption, removed participants, and rejection of malformed persisted values.",
+        "requirements": [
+          "REQ-CLOUD-LINGER",
+          "REQ-CLOUD-PERSISTENCE",
+          "REQ-CLOUD-ROSTER-BOUNDARY",
+          "REQ-CLOUD-FAILURE"
+        ],
+        "proof": "regression"
       },
       {
         "id": "AC-CLOUD-ENGINE",
-        "statement": "Power-use tests prove normal Area Nullify consumes a standard action, Cloud linger resolution consumes no action, reuses the activation power check, preserves Dodge and opposition outcomes, and rejects client or persisted continuation authority."
+        "statement": "Power-use tests prove normal Area Nullify consumes a standard action, Cloud linger resolution consumes no action, reuses the activation power check, preserves Dodge and opposition outcomes, and rejects client or persisted continuation authority.",
+        "requirements": [
+          "REQ-CLOUD-ACTIVATION",
+          "REQ-CLOUD-LINGER",
+          "REQ-CLOUD-SERVER-AUTHORITY",
+          "REQ-CLOUD-FAILURE"
+        ],
+        "proof": "regression"
       },
       {
         "id": "AC-CLOUD-APPLICATION",
-        "statement": "Application and turn-advance tests cover Cloud activation persistence, current-position re-evaluation on the following round, line-of-effect blocking, out-of-area audit records, target resolution audit records, exact expiration, and unchanged Burst, Line, Cone, and Cylinder behavior."
+        "statement": "Application and turn-advance tests cover Cloud activation persistence, current-position re-evaluation on the following round, line-of-effect blocking, out-of-area audit records, target resolution audit records, exact expiration, and unchanged Burst, Line, Cone, and Cylinder behavior.",
+        "requirements": [
+          "REQ-CLOUD-LINGER",
+          "REQ-CLOUD-RE-EVALUATION-AUDIT",
+          "REQ-CLOUD-COMPATIBILITY"
+        ],
+        "proof": "regression"
       },
       {
         "id": "AC-CLOUD-API-REPOSITORY",
-        "statement": "API and repository tests cover strict Cloud geometry parsing, rejection of client radius, height, elevation, direction, schedule, roll, and outcome fields, Firebase event advancement, local event advancement, persisted schedule state, and observable resolution records."
+        "statement": "API and repository tests cover strict Cloud geometry parsing, rejection of client radius, height, elevation, direction, schedule, roll, and outcome fields, Firebase event advancement, local event advancement, persisted schedule state, and observable resolution records.",
+        "requirements": [
+          "REQ-CLOUD-SERVER-AUTHORITY",
+          "REQ-CLOUD-PERSISTENCE",
+          "REQ-CLOUD-RE-EVALUATION-AUDIT",
+          "REQ-CLOUD-FAILURE"
+        ],
+        "proof": "regression"
       },
       {
         "id": "AC-CLOUD-UI-COST",
-        "statement": "UI and power-builder tests cover Cloud selection, planar radius and one-round linger messaging, origin controls, no client-side schedule or outcome authority, and unchanged displayed Area cost."
+        "statement": "UI and power-builder tests cover Cloud selection, planar radius and one-round linger messaging, origin controls, no client-side schedule or outcome authority, and unchanged displayed Area cost.",
+        "requirements": [
+          "REQ-CLOUD-SHAPE-CONFIGURATION",
+          "REQ-CLOUD-PLANAR-DIMENSIONS",
+          "REQ-CLOUD-3D-BOUNDARY"
+        ],
+        "proof": "regression"
       }
     ],
     "invariants": [
