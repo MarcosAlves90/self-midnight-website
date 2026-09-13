@@ -1,0 +1,268 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-perception-sensory/",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/encounter-state.ts",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/components/pages/encounter/encounter-spatial-position.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/services/repository/local-encounter-repo.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-perception-sensory/",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/services/repository/local-encounter-repo.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Add a minimal, explicit and reversible sensory concealment boundary to the already published Shape Perception Area flow. The immutable Google Drive PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, pages 190-191, states that Shape Perception is blocked when concealment prevents a target from perceiving the effect. The current application has no per-sense state, so this slice must introduce only an administrator-controlled participant/sense blocker and must not infer perception from planar position or invent a complete sense catalogue.",
+    "requirements": [
+      {
+        "id": "REQ-PERCEPTION-BLOCKER-STATE",
+        "statement": "EncounterState may persist an optional perceptionBlockers list. Each entry contains exactly a participantId and a non-empty sense string, and the list cannot contain the same participantId/sense pair more than once. An absent list is equivalent to no sensory blockers for legacy encounters."
+      },
+      {
+        "id": "REQ-PERCEPTION-BLOCKER-EVENTS",
+        "statement": "The encounter event journal/reducer accepts strict add-perception-blocker and remove-perception-blocker events. Adding requires an existing encounter participant and a non-empty sense; removing requires an existing pair and leaves no dangling entry. Replay must clone the state without mutating the input."
+      },
+      {
+        "id": "REQ-PERCEPTION-BLOCKER-AUTHORITY",
+        "statement": "Only an administrator may configure perception blockers through the remote event policy. The API parser accepts only the declared event fields, trims required strings, rejects unknown fields, and the existing local/Firestore state transport persists the optional state without a parallel client authority."
+      },
+      {
+        "id": "REQ-PERCEPTION-SELECTION",
+        "statement": "For a Shape Perception activation, the server compares each submitted target against the configured perceptionSense and the encounter perceptionBlockers state. A matching participant/sense blocker removes that target from the effective perception selection; an unblocked target remains eligible only after the existing roster, character, descriptor, innate and evidence validations."
+      },
+      {
+        "id": "REQ-PERCEPTION-RESOLUTION",
+        "statement": "A target removed by a perception blocker remains in the existing target summary as not-selected and receives no Dodge roll, resistance roll, counter or opposition. Other selected targets preserve the published Shape Perception Dodge and Nullify resolution, and the activation still uses at most the existing single power check and standard action."
+      },
+      {
+        "id": "REQ-PERCEPTION-ADMIN-UI",
+        "statement": "The encounter spatial panel lists configured participant/sense blockers for every viewer and exposes add/remove controls only to administrators. The control uses a participant selected from the encounter and a non-empty textual sense; it does not expose geometry, position or an invented sense catalogue."
+      },
+      {
+        "id": "REQ-PERCEPTION-ACTION-UI",
+        "statement": "The Shape Perception target selector marks a target blocked for the configured sense and prevents a new selection for that target while retaining server-side enforcement for stale or forged requests. Manual selection and all non-Perception Area shapes remain unchanged."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-PERCEPTION-STATE-AND-AUTHORITY",
+        "statement": "Domain, policy and API tests prove optional legacy state, unique add/remove replay, input immutability, existing-participant validation, strict event parsing, administrator-only configuration and rejection of participant configuration.",
+        "requirements": [
+          "REQ-PERCEPTION-BLOCKER-STATE",
+          "REQ-PERCEPTION-BLOCKER-EVENTS",
+          "REQ-PERCEPTION-BLOCKER-AUTHORITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PERCEPTION-SERVER-RESOLUTION",
+        "statement": "Application tests prove that a matching blocker suppresses only the blocked target from Shape Perception selection, produces not-selected without target rolls, and preserves Dodge/opposition/action behavior for unblocked targets and legacy encounters.",
+        "requirements": [
+          "REQ-PERCEPTION-SELECTION",
+          "REQ-PERCEPTION-RESOLUTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PERCEPTION-FULL-STACK-UI",
+        "statement": "Local repository and component tests prove blocker events survive the existing encounter persistence boundary, administrator controls render and dispatch strict events, non-administrators cannot mutate them, and the Perception selector disables and labels blocked targets without changing manual or non-Perception selection.",
+        "requirements": [
+          "REQ-PERCEPTION-BLOCKER-AUTHORITY",
+          "REQ-PERCEPTION-ADMIN-UI",
+          "REQ-PERCEPTION-ACTION-UI"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-PERCEPTION-BLOCKER-PAIR",
+        "statement": "At most one blocker exists for a participantId/sense pair, and every persisted blocker refers to an existing encounter participant."
+      },
+      {
+        "id": "INV-PERCEPTION-SERVER-AUTHORITY",
+        "statement": "Client evidence can request intended targets but cannot override a server-owned matching perception blocker or supply its state."
+      },
+      {
+        "id": "INV-PERCEPTION-EXACT-SENSE",
+        "statement": "A blocker affects only the exact non-empty sense string configured on the Shape Perception Area effect; no case folding, aliasing or catalogue lookup is introduced."
+      },
+      {
+        "id": "INV-PERCEPTION-NO-TARGET-ROLL",
+        "statement": "A target suppressed by concealment is not passed as selected to the Area engine and therefore cannot consume a Dodge, resistance, counter or opposition roll."
+      },
+      {
+        "id": "INV-PERCEPTION-LEGACY",
+        "statement": "Encounters without perceptionBlockers and non-Perception Area modes retain their published behavior and persisted shape."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-PERCEPTION-CLIENT-CONCEALMENT-OVERRIDE",
+        "statement": "A client cannot clear, add, or bypass a perception blocker by changing evidence, target ids, positions, geometry or sense text in an activation request."
+      },
+      {
+        "id": "FORBID-PERCEPTION-DANGLING-BLOCKER",
+        "statement": "The state cannot contain a duplicate pair, an empty sense, or a blocker for a participant that is not in the encounter."
+      },
+      {
+        "id": "FORBID-PERCEPTION-POSITION-INFERENCE",
+        "statement": "Presence, absence, distance or line-of-effect intersection of a planar position cannot create or remove sensory concealment in this slice."
+      },
+      {
+        "id": "FORBID-PERCEPTION-SCOPE-EXPANSION",
+        "statement": "The change cannot implement Range Perception, Shapeable, height/volume 3D, coverage partial, automatic line of sight, conditions, aliases or a complete sense catalogue."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-PERCEPTION-ENCOUNTER",
+        "statement": "An encounter may have an absent or validated perceptionBlockers list, and its existing participants/session/positions remain the source of identity and persistence."
+      },
+      {
+        "id": "IN-PERCEPTION-BLOCKER-EVENT",
+        "statement": "An administrator submits an add or remove event containing only a participant id and a textual sense; no client-generated blocker id or geometry is accepted."
+      },
+      {
+        "id": "IN-PERCEPTION-ACTIVATION",
+        "statement": "Shape Perception continues to receive its existing origin, target effects and explicit target-point evidence. The configured sense is derived from the actor sheet and the blocker state is derived from the encounter."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-PERCEPTION-STATE",
+        "statement": "The encounter document exposes the optional perceptionBlockers state and the existing local/remote repository returns it after an event is applied."
+      },
+      {
+        "id": "OUT-PERCEPTION-RESOLUTION",
+        "statement": "The activation summary preserves the existing target list and marks a blocked target not-selected while leaving unblocked target results and published Shape Perception metadata intact."
+      },
+      {
+        "id": "OUT-PERCEPTION-UI",
+        "statement": "The spatial panel displays configured blockers, and the Perception target selector communicates and enforces the current matching blocker for the selected attack."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-PERCEPTION-EVENT",
+        "statement": "Malformed, extra-field, empty-sense, unknown-participant, duplicate-add or unknown-remove blocker events are rejected before persistence and leave the prior state unchanged."
+      },
+      {
+        "id": "FAIL-PERCEPTION-AUTHORIZATION",
+        "statement": "A non-administrator event attempt is rejected by the existing encounter authorization boundary and cannot mutate perceptionBlockers."
+      },
+      {
+        "id": "FAIL-PERCEPTION-CONCEALMENT",
+        "statement": "A matching blocker causes the target to be not-selected for Shape Perception; it does not fail the entire activation or grant any target-side roll."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/services/repository/local-encounter-repo.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": ["npm", "run", "type"],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/encounter-state/domain/types.ts','src/modules/encounter-state/domain/encounter-state.ts','src/modules/encounter-state/application/encounter-event-policy.ts','src/app/api/encounters/encounter-api.ts','src/modules/encounter-session-state/application/execute-character-nullify-area.ts','src/components/pages/encounter/encounter-spatial-position.tsx','src/components/pages/encounter/encounter-nullify-area-action.tsx']; const s=files.map(p=>fs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); const required=['perceptionBlockers','add-perception-blocker','remove-perception-blocker','selectionMode','perceptionSense']; if (required.every(token=>s.includes(token))) process.exit(0); console.error('ENCOUNTER_PERCEPTION_SENSORY_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_PERCEPTION_SENSORY_IMPLEMENTATION_MISSING"
+    ]
+  }
+}
