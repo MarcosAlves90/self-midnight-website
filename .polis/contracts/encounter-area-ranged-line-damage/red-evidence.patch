@@ -1,0 +1,55 @@
+diff --git a/src/app/api/encounters/[encounterId]/damage/route.test.ts b/src/app/api/encounters/[encounterId]/damage/route.test.ts
+index 15822c16e4d981cdb53a135302849c2fb295640f..c0209a35141b83f519016f077e71d5a5ead9bd21 100644
+--- a/src/app/api/encounters/[encounterId]/damage/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/damage/route.test.ts
+@@ -204,3 +204,15 @@ describe("character Close Line Area Damage route", () => {
+     expect(source).toContain("transaction.update(encounterReference");
+   });
+ });
++
++describe("character Ranged Line Area Damage route", () => {
++  it("allowlists line origin and direction without client targets or dimensions", () => {
++    expect(source).toContain('input.mode === "area-ranged-line"');
++    expect(source).toContain('mode: "area-ranged-line"');
++    expect(source).toContain('hasExactFields(input.geometry, ["shape", "origin", "direction"])');
++    expect(source).toContain("executeCharacterDamageRangedLineArea(");
++    expect(source).not.toContain('"targetIds"');
++    expect(source).not.toContain("widthFeet");
++    expect(source).not.toContain("lengthFeet");
++  });
++});
+diff --git a/src/components/pages/encounter/encounter-damage-action.test.tsx b/src/components/pages/encounter/encounter-damage-action.test.tsx
+index f96ecc00b7fd665d6d37e6284c159d3543c4ec9f..f98cb7c4a3588e19fe3d77d9877e0bde7603f3f6 100644
+--- a/src/components/pages/encounter/encounter-damage-action.test.tsx
++++ b/src/components/pages/encounter/encounter-damage-action.test.tsx
+@@ -119,3 +119,12 @@ describe("EncounterDamageAction", () => {
+     expect(lineExecution).not.toContain("lengthFeet");
+   });
+ });
++
++describe("EncounterDamageAction Ranged Line seam", () => {
++  it("exposes server-derived Ranged Line controls", () => {
++    expect(source).toContain("areaRangedLines");
++    expect(source).toContain('mode: "area-ranged-line"');
++    expect(source).toContain('shape: "line"');
++    expect(source).toContain("ranged-line");
++  });
++});
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f6103460a9ccf319bc806e705aaa8e16904eb5eb
+--- /dev/null
++++ b/src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts
+@@ -0,0 +1,12 @@
++import { describe, expect, it } from "vitest";
++import {
++  executeCharacterDamageRangedLineArea,
++  listCharacterDamageRangedLineAreaOptions,
++} from "./execute-character-damage-ranged-line-area";
++
++describe("character Ranged Line Damage Area", () => {
++  it("exposes the character-backed Ranged Line application seam", () => {
++    expect(executeCharacterDamageRangedLineArea).toBeTypeOf("function");
++    expect(listCharacterDamageRangedLineAreaOptions).toBeTypeOf("function");
++  });
++});

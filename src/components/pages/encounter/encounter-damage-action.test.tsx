@@ -119,3 +119,12 @@ describe("EncounterDamageAction", () => {
     expect(lineExecution).not.toContain("lengthFeet");
   });
 });
+
+describe("EncounterDamageAction Ranged Line seam", () => {
+  it("exposes server-derived Ranged Line controls", () => {
+    expect(source).toContain("areaRangedLines");
+    expect(source).toContain('mode: "area-ranged-line"');
+    expect(source).toContain('shape: "line"');
+    expect(source).toContain("ranged-line");
+  });
+});

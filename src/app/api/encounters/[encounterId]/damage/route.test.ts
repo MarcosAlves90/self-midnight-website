@@ -204,3 +204,15 @@ describe("character Close Line Area Damage route", () => {
     expect(source).toContain("transaction.update(encounterReference");
   });
 });
+
+describe("character Ranged Line Area Damage route", () => {
+  it("allowlists line origin and direction without client targets or dimensions", () => {
+    expect(source).toContain('input.mode === "area-ranged-line"');
+    expect(source).toContain('mode: "area-ranged-line"');
+    expect(source).toContain('hasExactFields(input.geometry, ["shape", "origin", "direction"])');
+    expect(source).toContain("executeCharacterDamageRangedLineArea(");
+    expect(source).not.toContain('"targetIds"');
+    expect(source).not.toContain("widthFeet");
+    expect(source).not.toContain("lengthFeet");
+  });
+});
