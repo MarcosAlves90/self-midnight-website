@@ -1,0 +1,149 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-map/",
+      "src/components/pages/encounter/encounter-console.tsx",
+      "src/components/pages/encounter/encounter-console.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "required": ["unit", "source-regression", "accessibility-contract"],
+    "coverage_expectations": [
+      "square grid cells and square character tokens are rendered without changing persisted coordinates",
+      "character details are hidden by default and exposed on token hover/focus",
+      "dragging a token directly onto a map cell emits the existing set-position event for the dragged participant",
+      "turn action controls can be expanded and collapsed without changing action authorization",
+      "the live console does not render a second permanent contextual-actions section"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Adjust the Encounter map interaction before further redesign work: use square cells and square character tokens, reveal character information on hover, support direct drag-and-drop positioning, make turn actions collapsible, and remove the redundant permanent contextual-actions section.",
+    "requirements": [
+      {
+        "id": "REQ-MAP-SQUARE-GRID",
+        "statement": "The Encounter map presents square cells in a square-cell aspect-ratio layout; the presentation change does not redefine persisted x/y feet coordinates or domain geometry."
+      },
+      {
+        "id": "REQ-MAP-SQUARE-TOKEN",
+        "statement": "Each participant is represented by an independently keyed square token using the character photo when available and a readable initials fallback otherwise."
+      },
+      {
+        "id": "REQ-MAP-HOVER-DETAILS",
+        "statement": "Participant information is visually hidden in the default token state and is revealed when the pointer hovers the token; keyboard focus may expose the same information for accessibility."
+      },
+      {
+        "id": "REQ-MAP-DIRECT-DRAG",
+        "statement": "An administrator can drag a participant token directly and drop it on a map cell; the drop identifies the dragged participant and emits the existing integer set-position event without requiring prior selection or a separate movement mode."
+      },
+      {
+        "id": "REQ-TURN-ACTIONS-COLLAPSE",
+        "statement": "The actions-per-turn panel has an explicit accessible expand/collapse control; collapsing it hides only the panel contents and does not mutate the EncounterState action budget or authorization rules."
+      },
+      {
+        "id": "REQ-CONTEXTUAL-ACTIONS-NO-DUPLICATE",
+        "statement": "The live console does not render a separate permanent section duplicating token contextual actions; those actions remain available through the token context/dropdown menu and on-demand Sheet."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-MAP-SQUARE-GRID",
+        "statement": "The map and accessible cell labels identify square cells, and the cell presentation has no hexagonal clip path or hexagonal overlap geometry.",
+        "requirements": ["REQ-MAP-SQUARE-GRID"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MAP-SQUARE-TOKEN",
+        "statement": "Positioned and staged participants use square token surfaces with photo/initial fallback and retain contextual actions.",
+        "requirements": ["REQ-MAP-SQUARE-TOKEN", "REQ-MAP-HOVER-DETAILS"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MAP-DIRECT-DRAG",
+        "statement": "The token drag source carries its participant id and the map cell drop handler calls the existing set-position boundary for that id and target coordinates.",
+        "requirements": ["REQ-MAP-DIRECT-DRAG"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-TURN-ACTIONS-COLLAPSE",
+        "statement": "The turn action card exposes aria-expanded state and a control that toggles the action balances and controls while preserving the existing callbacks.",
+        "requirements": ["REQ-TURN-ACTIONS-COLLAPSE"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CONTEXTUAL-ACTIONS-NO-DUPLICATE",
+        "statement": "EncounterLiveConsole keeps the on-demand action Sheet and token menu wiring but has no permanent contextual-actions action list.",
+        "requirements": ["REQ-CONTEXTUAL-ACTIONS-NO-DUPLICATE"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-MAP-COORDINATE-CONTRACT",
+        "statement": "Square-cell and drag presentation changes do not change the persisted integer x/y coordinate model or introduce client-side geometry/rule resolution."
+      },
+      {
+        "id": "INV-MAP-EVENT-AUTHORITY",
+        "statement": "Drag-and-drop only selects a participant and target coordinate in the client; existing repository/API authorization and event validation remain the persistence authority."
+      },
+      {
+        "id": "INV-TURN-BUDGET",
+        "statement": "Collapsing the turn panel is local UI state and does not spend, reset, or reinterpret action budgets."
+      },
+      {
+        "id": "INV-ACTION-VOCABULARY",
+        "statement": "Removing the permanent duplicate action section does not remove, rename, or change any existing action family or its on-demand execution path."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-MAP-HEX-REMAINS",
+        "statement": "The primary map or participant token must not retain hexagonal clip-path presentation after this slice."
+      },
+      {
+        "id": "FORBID-MAP-SELECT-BEFORE-DRAG",
+        "statement": "A drop must not depend on selectedParticipantId or a separate movement-mode toggle; it must use the participant id carried by the drag source."
+      },
+      {
+        "id": "FORBID-CLIENT-RULES",
+        "statement": "The drag handler must not calculate distance, range, collision, cover, line of effect, or power outcomes."
+      },
+      {
+        "id": "FORBID-ACTION-DUPLICATE",
+        "statement": "The live console must not retain a second permanent section that lists the same contextual action families already exposed from tokens."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-MAP-DRAG",
+        "statement": "A browser drag event provides a participant id through the controlled application/x-midnight-encounter-participant data-transfer key."
+      },
+      {
+        "id": "IN-MAP-DROP-CELL",
+        "statement": "A map cell provides canonical integer x/y values from the existing map coordinate projection."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-MAP-SET-POSITION",
+        "statement": "The existing EncounterEvent set-position event is sent with the dragged participant id and dropped cell coordinates."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-MAP-INVALID-DRAG",
+        "statement": "Missing, unknown, non-administrator, or busy drag/drop inputs are ignored without a persistence write."
+      },
+      {
+        "id": "FAIL-MAP-APPLY",
+        "statement": "Repository/API errors continue through the existing page error channel; the UI does not claim the drop is persisted solely because the browser drop completed."
+      }
+    ]
+  }
+}
