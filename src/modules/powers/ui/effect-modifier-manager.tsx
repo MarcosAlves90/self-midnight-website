@@ -466,7 +466,8 @@ const SelectedModifierRow = memo(
       inst.options?.areaShape === "cone" ||
       inst.options?.areaShape === "cylinder" ||
       inst.options?.areaShape === "cloud" ||
-      inst.options?.areaShape === "perception"
+      inst.options?.areaShape === "perception" ||
+      inst.options?.areaShape === "shapeable"
         ? inst.options.areaShape
         : "burst";
     const perceptionSense =
@@ -551,7 +552,8 @@ const SelectedModifierRow = memo(
                         event.target.value === "cone" ||
                         event.target.value === "cylinder" ||
                         event.target.value === "cloud" ||
-                        event.target.value === "perception"
+                        event.target.value === "perception" ||
+                        event.target.value === "shapeable"
                           ? event.target.value
                           : "burst",
                     });
@@ -563,8 +565,14 @@ const SelectedModifierRow = memo(
                   <option value="cylinder">Cylinder</option>
                   <option value="cloud">Cloud</option>
                   <option value="perception">Perception</option>
+                  <option value="shapeable">Shapeable</option>
                 </select>
               </label>
+            )}
+            {inst.modifierId === "area" && areaShape === "shapeable" && (
+              <span className="mt-1 text-[8px] font-bold uppercase tracking-widest text-emerald-200">
+                30 cubic feet · ground-level participant projection
+              </span>
             )}
             {inst.modifierId === "area" && areaShape === "perception" && (
               <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">

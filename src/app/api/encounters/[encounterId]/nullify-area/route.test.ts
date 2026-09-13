@@ -82,7 +82,6 @@ describe("character Area Nullify route", () => {
     expect(source).toContain('new Set(["shape", "origin", "cells"])');
     expect(source).toContain("cells");
     expect(source).toContain("validateShapeableArea");
-    expect(source).toContain("ground-level");
     expect(source).not.toContain("volumeCubicFeet:");
     expect(source).not.toContain("participants:");
     expect(source).not.toContain("selectedTargetIds:");

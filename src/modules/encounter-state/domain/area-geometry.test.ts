@@ -349,9 +349,9 @@ describe("encounter area geometry", () => {
     expect(() =>
       validateShapeableArea(origin, [anchor, { x: 0, y: 0, z: 0 }]),
     ).toThrow(/unique|duplicate/i);
-    expect(() =>
-      validateShapeableArea({ x: 5, y: 5 }, [anchor]),
-    ).toThrow(/anchor|origin/i);
+    expect(() => validateShapeableArea({ x: 5, y: 5 }, [anchor])).toThrow(
+      /anchor|origin/i,
+    );
     expect(() =>
       validateShapeableArea(
         origin,

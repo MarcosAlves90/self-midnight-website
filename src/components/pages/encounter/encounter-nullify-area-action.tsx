@@ -7,6 +7,10 @@ import type {
   ExecuteEncounterNullifyAreaInput,
 } from "@/services/repository/encounter-repo";
 import { isEncounterPerceptionBlocked } from "@/modules/encounter-state";
+import {
+  validateShapeableArea,
+  type EncounterShapeableCell,
+} from "@/modules/encounter-state";
 import type { EncounterNullifyAreaSummary } from "@/modules/encounter-session-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -49,6 +53,24 @@ function safeInteger(value: string): number | null {
   return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
+function parseShapeableCells(value: string): EncounterShapeableCell[] | null {
+  const rows = value
+    .split(/\r?\n/)
+    .map((row) => row.trim())
+    .filter(Boolean);
+  if (rows.length === 0 || rows.length > 30) return null;
+
+  const cells: EncounterShapeableCell[] = [];
+  for (const row of rows) {
+    const coordinates = row.split(",").map((coordinate) => coordinate.trim());
+    if (coordinates.length !== 3) return null;
+    const [x, y, z] = coordinates.map(safeInteger);
+    if (x === null || y === null || z === null) return null;
+    cells.push({ x, y, z });
+  }
+  return cells;
+}
+
 function outcomeLabel(summary: EncounterNullifyAreaSummary): string {
   const nullified = summary.targets.filter(
     (target) => target.outcome === "nullified",
@@ -71,13 +93,21 @@ export function EncounterNullifyAreaAction({
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
   const [areaMode, setAreaMode] = useState<
-    "manual" | "burst" | "line" | "cone" | "cylinder" | "cloud" | "perception"
+    | "manual"
+    | "burst"
+    | "line"
+    | "cone"
+    | "cylinder"
+    | "cloud"
+    | "perception"
+    | "shapeable"
   >("manual");
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
   const [originX, setOriginX] = useState("");
   const [originY, setOriginY] = useState("");
   const [directionX, setDirectionX] = useState("1");
   const [directionY, setDirectionY] = useState("0");
+  const [shapeableCells, setShapeableCells] = useState("");
   const [selectedEffects, setSelectedEffects] = useState<
     Record<string, SelectedTargetEffect>
   >({});
@@ -129,6 +159,7 @@ export function EncounterNullifyAreaAction({
       setOriginY(actorPositionY === undefined ? "" : String(actorPositionY));
       setDirectionX("1");
       setDirectionY("0");
+      setShapeableCells(`${actorPositionX ?? 0},${actorPositionY ?? 0},0`);
       setLastSummary(null);
       setLoadState("ready");
     } catch (cause) {
@@ -187,6 +218,8 @@ export function EncounterNullifyAreaAction({
     selectedAttack?.areaShape === "cylinder" && positionsAvailable;
   const cloudAvailable =
     selectedAttack?.areaShape === "cloud" && positionsAvailable;
+  const shapeableAvailable =
+    selectedAttack?.areaShape === "shapeable" && positionsAvailable;
   const perceptionAvailable =
     selectedAttack?.areaShape === "perception" &&
     actorPositionX !== undefined &&
@@ -203,6 +236,26 @@ export function EncounterNullifyAreaAction({
     lineDirection.x !== null &&
     lineDirection.y !== null &&
     (lineDirection.x !== 0 || lineDirection.y !== 0);
+  const parsedShapeableCells = parseShapeableCells(shapeableCells);
+  const shapeableCellsReady = (() => {
+    if (
+      !shapeableAvailable ||
+      parsedShapeableCells === null ||
+      burstOrigin.x === null ||
+      burstOrigin.y === null
+    ) {
+      return false;
+    }
+    try {
+      validateShapeableArea(
+        { x: burstOrigin.x!, y: burstOrigin.y! },
+        parsedShapeableCells,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  })();
 
   useEffect(() => {
     if (actorPositionX === undefined || actorPositionY === undefined) return;
@@ -217,7 +270,8 @@ export function EncounterNullifyAreaAction({
       (areaMode === "cone" && !coneAvailable) ||
       (areaMode === "cylinder" && !cylinderAvailable) ||
       (areaMode === "cloud" && !cloudAvailable) ||
-      (areaMode === "perception" && !perceptionAvailable)
+      (areaMode === "perception" && !perceptionAvailable) ||
+      (areaMode === "shapeable" && !shapeableAvailable)
     ) {
       setAreaMode("manual");
     }
@@ -229,6 +283,7 @@ export function EncounterNullifyAreaAction({
     cloudAvailable,
     lineAvailable,
     perceptionAvailable,
+    shapeableAvailable,
   ]);
 
   const resolvedTargetIds = useMemo(
@@ -237,7 +292,8 @@ export function EncounterNullifyAreaAction({
       (areaMode === "line" && lineAvailable) ||
       (areaMode === "cone" && coneAvailable) ||
       (areaMode === "cylinder" && cylinderAvailable) ||
-      (areaMode === "cloud" && cloudAvailable)
+      (areaMode === "cloud" && cloudAvailable) ||
+      (areaMode === "shapeable" && shapeableAvailable)
         ? geometryTargetIds
         : selectedTargetIds,
     [
@@ -249,6 +305,7 @@ export function EncounterNullifyAreaAction({
       geometryTargetIds,
       lineAvailable,
       selectedTargetIds,
+      shapeableAvailable,
     ],
   );
   const selectedTargets = useMemo(
@@ -326,7 +383,8 @@ export function EncounterNullifyAreaAction({
       (cloudAvailable && burstOrigin.x !== null && burstOrigin.y !== null) ||
       (perceptionAvailable &&
         burstOrigin.x !== null &&
-        burstOrigin.y !== null)) &&
+        burstOrigin.y !== null) ||
+      shapeableCellsReady) &&
     !isExecuting;
 
   const execute = async () => {
@@ -401,7 +459,18 @@ export function EncounterNullifyAreaAction({
                         })),
                       },
                     }
-                  : {}),
+                  : areaMode === "shapeable"
+                    ? {
+                        geometry: {
+                          shape: "shapeable" as const,
+                          origin: {
+                            x: burstOrigin.x!,
+                            y: burstOrigin.y!,
+                          },
+                          cells: parsedShapeableCells!,
+                        },
+                      }
+                    : {}),
       });
       setLastSummary(summary);
     } catch (cause) {
@@ -534,10 +603,15 @@ export function EncounterNullifyAreaAction({
                               ? "Perception: sentido configurado " +
                                 selectedAttack.perceptionSense +
                                 "; Dodge bem-sucedido evita o efeito; "
-                              : "Burst: raio " +
-                                selectedAttack.areaRadiusFeet +
-                                " pés; "}
-                    {selectedAttack.areaShape === "perception" ? (
+                              : selectedAttack.areaShape === "shapeable"
+                                ? "Shapeable: volume base de " +
+                                  selectedAttack.volumeCubicFeet +
+                                  " cubic feet; projeção dos participantes em ground-level; "
+                                : "Burst: raio " +
+                                  selectedAttack.areaRadiusFeet +
+                                  " pés; "}
+                    {selectedAttack.areaShape === "perception" ||
+                    selectedAttack.areaShape === "shapeable" ? (
                       <>
                         alcance curto do efeito {selectedAttack.rangeFeet} pés.
                       </>
@@ -654,6 +728,21 @@ export function EncounterNullifyAreaAction({
                   <Button
                     type="button"
                     size="sm"
+                    variant={areaMode === "shapeable" ? "default" : "outline"}
+                    disabled={isExecuting || !shapeableAvailable}
+                    onClick={() => {
+                      setAreaMode("shapeable");
+                      setActionError(null);
+                    }}
+                  >
+                    Shapeable
+                    {selectedAttack?.areaShape === "shapeable"
+                      ? " (30 cubic feet)"
+                      : ""}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
                     variant={areaMode === "manual" ? "default" : "outline"}
                     disabled={isExecuting}
                     onClick={() => {
@@ -669,7 +758,8 @@ export function EncounterNullifyAreaAction({
                   areaMode === "cone" ||
                   areaMode === "cylinder" ||
                   areaMode === "cloud" ||
-                  areaMode === "perception") && (
+                  areaMode === "perception" ||
+                  areaMode === "shapeable") && (
                   <div className="space-y-3">
                     <p className="text-muted-foreground">
                       {areaMode === "line"
@@ -694,9 +784,11 @@ export function EncounterNullifyAreaAction({
                                 " pés e permanece ativa por uma rodada adicional após a duração; a esfera/hemisfério canônicos não são representados no plano 2D."
                               : areaMode === "perception"
                                 ? "Perception usa o sentido configurado e a evidência explícita dos alvos; Dodge bem-sucedido evita o efeito."
-                                : "Burst usa uma esfera cujo raio é derivado da ficha (" +
-                                  (selectedAttack?.areaRadiusFeet ?? 30) +
-                                  " pés)."}{" "}
+                                : areaMode === "shapeable"
+                                  ? "Shapeable usa células cúbicas contíguas configuradas livremente, com volume base de 30 cubic feet; participantes são projetados em ground-level."
+                                  : "Burst usa uma esfera cujo raio é derivado da ficha (" +
+                                    (selectedAttack?.areaRadiusFeet ?? 30) +
+                                    " pés)."}{" "}
                       {areaMode === "perception"
                         ? "O servidor valida a origem no alcance curto e a evidência do sentido configurado; posições dos alvos não são usadas."
                         : "O servidor valida se a origem está no alcance curto do efeito e calcula os alvos pelas posições persistidas."}
@@ -733,6 +825,32 @@ export function EncounterNullifyAreaAction({
                         />
                       </div>
                     </div>
+                    {areaMode === "shapeable" && (
+                      <div className="space-y-1">
+                        <Label htmlFor="encounter-nullify-area-shapeable-cells">
+                          Células Shapeable (x,y,z)
+                        </Label>
+                        <textarea
+                          id="encounter-nullify-area-shapeable-cells"
+                          aria-label="Células Shapeable"
+                          className="flex min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm"
+                          value={shapeableCells}
+                          disabled={isExecuting}
+                          placeholder="x,y,z"
+                          onChange={(event) => {
+                            setShapeableCells(event.target.value);
+                            setActionError(null);
+                          }}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          {parsedShapeableCells === null
+                            ? "Informe de 1 a 30 células, uma por linha, com três inteiros no formato x,y,z."
+                            : shapeableCellsReady
+                              ? `${parsedShapeableCells.length} célula(s) válida(s); a origem precisa estar ancorada em z=0.`
+                              : "As células precisam ser únicas, contíguas, conter a origem em z=0 e ter no máximo 30 unidades cúbicas."}
+                        </p>
+                      </div>
+                    )}
                     {(areaMode === "line" || areaMode === "cone") && (
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div className="space-y-1">
@@ -814,6 +932,12 @@ export function EncounterNullifyAreaAction({
                         dentro do alcance curto do efeito.
                       </p>
                     )}
+                    {areaMode === "shapeable" && !shapeableAvailable && (
+                      <p className="text-muted-foreground">
+                        Shapeable exige a posição do ator e de todos os alvos
+                        compatíveis para projetá-los em ground-level.
+                      </p>
+                    )}
                     {areaMode === "perception" && perceptionAvailable && (
                       <p className="text-muted-foreground">
                         {selectedTargetIds.length} alvo(s) percebido(s) serão
@@ -827,7 +951,8 @@ export function EncounterNullifyAreaAction({
                       (areaMode === "line" && lineAvailable) ||
                       (areaMode === "cone" && coneAvailable) ||
                       (areaMode === "cylinder" && cylinderAvailable) ||
-                      (areaMode === "cloud" && cloudAvailable)) && (
+                      (areaMode === "cloud" && cloudAvailable) ||
+                      (areaMode === "shapeable" && shapeableAvailable)) && (
                       <p className="text-muted-foreground">
                         {geometryTargetIds.length} alvo(s) compatível(is) serão
                         enviados; a inclusão na forma é calculada pelo servidor.
@@ -1025,6 +1150,13 @@ export function EncounterNullifyAreaAction({
                     {lastSummary.geometry.sense} · Dodge bem-sucedido evita o
                     efeito
                   </>
+                ) : lastSummary.geometry.shape === "shapeable" ? (
+                  <>
+                    Shapeable: origem ({lastSummary.geometry.origin.x},{" "}
+                    {lastSummary.geometry.origin.y}) ·{" "}
+                    {lastSummary.geometry.cellCount} célula(s) · volume{" "}
+                    {lastSummary.geometry.volumeCubicFeet} cubic feet
+                  </>
                 ) : (
                   <>
                     Burst: origem ({lastSummary.geometry.origin.x},{" "}
@@ -1032,7 +1164,8 @@ export function EncounterNullifyAreaAction({
                     {lastSummary.geometry.radiusFeet} pés
                   </>
                 )}{" "}
-                {lastSummary.geometry.shape === "perception" ? (
+                {lastSummary.geometry.shape === "perception" ||
+                lastSummary.geometry.shape === "shapeable" ? (
                   <>· alcance curto {lastSummary.geometry.rangeFeet} pés.</>
                 ) : (
                   <>

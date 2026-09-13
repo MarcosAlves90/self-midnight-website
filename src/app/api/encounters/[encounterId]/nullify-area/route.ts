@@ -5,6 +5,7 @@ import type { CharacterDocument } from "@/lib/types/character";
 import {
   isValidEncounterDirection,
   isValidEncounterPosition,
+  validateShapeableArea,
   type EncounterState,
 } from "@/modules/encounter-state";
 import {
@@ -178,9 +179,11 @@ function parseGeometry(
   const allowedFields =
     geometry.shape === "line" || geometry.shape === "cone"
       ? new Set(["shape", "origin", "direction"])
-      : geometry.shape === "perception"
-        ? new Set(["shape", "origin", "evidence"])
-        : new Set(["shape", "origin"]);
+      : geometry.shape === "shapeable"
+        ? new Set(["shape", "origin", "cells"])
+        : geometry.shape === "perception"
+          ? new Set(["shape", "origin", "evidence"])
+          : new Set(["shape", "origin"]);
   if (
     Object.keys(geometry).length !== allowedFields.size ||
     Object.keys(geometry).some((field) => !allowedFields.has(field))
@@ -193,6 +196,18 @@ function parseGeometry(
     throw new Error(
       "A origem de Nulificar em Área deve conter x e y inteiros seguros",
     );
+  }
+  if (geometry.shape === "shapeable") {
+    const cells = geometry.cells;
+    validateShapeableArea(
+      { x: geometry.origin.x, y: geometry.origin.y },
+      cells,
+    );
+    return {
+      shape: "shapeable",
+      origin: { x: geometry.origin.x, y: geometry.origin.y },
+      cells,
+    };
   }
   if (
     geometry.shape === "burst" ||
@@ -219,7 +234,7 @@ function parseGeometry(
     geometry.shape !== "cloud"
   ) {
     throw new Error(
-      "A geometria de Nulificar em Área deve ser Burst, Line, Cone, Cylinder, Cloud ou Perception",
+      "A geometria de Nulificar em Área deve ser Burst, Line, Cone, Cylinder, Cloud, Perception ou Shapeable",
     );
   }
   if (!isValidEncounterDirection(geometry.direction)) {

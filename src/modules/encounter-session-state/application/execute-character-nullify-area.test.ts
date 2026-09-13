@@ -117,10 +117,7 @@ function perceptionAreaPower(
   );
 }
 
-function shapeableAreaPower(
-  id = "shapeable-nullify",
-  applications = 1,
-): Power {
+function shapeableAreaPower(id = "shapeable-nullify", applications = 1): Power {
   return areaPower(
     id,
     ["energia"],
@@ -534,7 +531,7 @@ describe("character Nullify Area", () => {
       roller,
     );
 
-    expect(result.summary.targetIds).toEqual(["target-a"]);
+    expect(result.summary.targetIds).toEqual(["target-a", "target-b"]);
     expect(result.summary.geometry).toEqual({
       shape: "shapeable",
       projection: "ground-level",

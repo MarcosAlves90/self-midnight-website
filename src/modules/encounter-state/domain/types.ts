@@ -60,6 +60,15 @@ export interface EncounterPosition {
   y: number;
 }
 
+export interface EncounterShapeableCell {
+  /** X coordinate of a one-cubic-foot Shapeable cell. */
+  x: number;
+  /** Y coordinate of a one-cubic-foot Shapeable cell. */
+  y: number;
+  /** Z elevation of a one-cubic-foot Shapeable cell. */
+  z: number;
+}
+
 export interface EncounterLineOfEffectBlocker {
   /** Stable administrator-defined identifier for a solid blocking segment. */
   id: string;

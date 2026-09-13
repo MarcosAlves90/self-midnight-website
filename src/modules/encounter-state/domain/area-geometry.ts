@@ -1,4 +1,8 @@
-import type { EncounterLineOfEffectBlocker, EncounterPosition } from "./types";
+import type {
+  EncounterLineOfEffectBlocker,
+  EncounterPosition,
+  EncounterShapeableCell,
+} from "./types";
 
 export const BURST_AREA_RADIUS_FEET = 30;
 export const BURST_AREA_DISTANCE_BASE_FEET = BURST_AREA_RADIUS_FEET;
@@ -6,8 +10,105 @@ export const CLOUD_AREA_RADIUS_FEET = 15;
 const CONE_AREA_DISTANCE_BASE_FEET = 60;
 const CYLINDER_AREA_DISTANCE_BASE_FEET = BURST_AREA_RADIUS_FEET;
 export const LINE_AREA_WIDTH_FEET = 6;
+export const SHAPEABLE_AREA_VOLUME_CUBIC_FEET = 30;
 const LINE_AREA_LENGTH_BASE_FEET = 30;
 export const RANGED_SHORT_FEET_PER_RANK = 25;
+
+export function isValidEncounterShapeableCell(
+  value: unknown,
+): value is EncounterShapeableCell {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  return (
+    Object.keys(candidate).length === 3 &&
+    Object.prototype.hasOwnProperty.call(candidate, "x") &&
+    Object.prototype.hasOwnProperty.call(candidate, "y") &&
+    Object.prototype.hasOwnProperty.call(candidate, "z") &&
+    Number.isSafeInteger(candidate.x) &&
+    Number.isSafeInteger(candidate.y) &&
+    Number.isSafeInteger(candidate.z)
+  );
+}
+
+function shapeableCellKey(cell: EncounterShapeableCell): string {
+  return `${cell.x}:${cell.y}:${cell.z}`;
+}
+
+export function validateShapeableArea(
+  origin: EncounterPosition,
+  cells: unknown,
+): asserts cells is readonly EncounterShapeableCell[] {
+  if (!isValidEncounterPosition(origin)) {
+    throw new Error("Shapeable area origin must contain safe integer x and y");
+  }
+  if (!Array.isArray(cells) || cells.length === 0) {
+    throw new Error("Shapeable area cells must be a non-empty list");
+  }
+  if (cells.length > SHAPEABLE_AREA_VOLUME_CUBIC_FEET) {
+    throw new Error(
+      `Shapeable area cannot exceed ${SHAPEABLE_AREA_VOLUME_CUBIC_FEET} cubic feet`,
+    );
+  }
+  if (cells.some((cell) => !isValidEncounterShapeableCell(cell))) {
+    throw new Error(
+      "Shapeable area cells must contain only safe integer x, y, and z",
+    );
+  }
+
+  const normalizedCells = cells as EncounterShapeableCell[];
+  const keys = normalizedCells.map(shapeableCellKey);
+  if (new Set(keys).size !== keys.length) {
+    throw new Error("Shapeable area cells must be unique");
+  }
+
+  const anchor = `${origin.x}:${origin.y}:0`;
+  if (!keys.includes(anchor)) {
+    throw new Error("Shapeable area cells must include the origin anchor");
+  }
+
+  const cellKeys = new Set(keys);
+  const visited = new Set<string>([anchor]);
+  const queue = normalizedCells.filter(
+    (cell) => shapeableCellKey(cell) === anchor,
+  );
+  for (let index = 0; index < queue.length; index += 1) {
+    const cell = queue[index]!;
+    const neighbors = [
+      { x: cell.x + 1, y: cell.y, z: cell.z },
+      { x: cell.x - 1, y: cell.y, z: cell.z },
+      { x: cell.x, y: cell.y + 1, z: cell.z },
+      { x: cell.x, y: cell.y - 1, z: cell.z },
+      { x: cell.x, y: cell.y, z: cell.z + 1 },
+      { x: cell.x, y: cell.y, z: cell.z - 1 },
+    ];
+    for (const neighbor of neighbors) {
+      const key = shapeableCellKey(neighbor);
+      if (cellKeys.has(key) && !visited.has(key)) {
+        visited.add(key);
+        queue.push(neighbor);
+      }
+    }
+  }
+  if (visited.size !== normalizedCells.length) {
+    throw new Error("Shapeable area cells must be face-connected");
+  }
+}
+
+export function isWithinShapeableArea(
+  origin: EncounterPosition,
+  target: EncounterPosition,
+  cells: readonly EncounterShapeableCell[],
+): boolean {
+  validateShapeableArea(origin, cells);
+  if (!isValidEncounterPosition(target)) {
+    throw new Error("Shapeable area target must contain safe integer x and y");
+  }
+  return cells.some(
+    (cell) => cell.z === 0 && cell.x === target.x && cell.y === target.y,
+  );
+}
 
 export function isValidEncounterPosition(
   value: unknown,

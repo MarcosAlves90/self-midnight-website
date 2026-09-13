@@ -13,12 +13,16 @@ import {
   isLineOfEffectBlocked,
   isValidEncounterDirection,
   isValidEncounterPosition,
+  isWithinShapeableArea,
   isWithinConeArea,
   isWithinCylinderArea,
   isWithinCloudArea,
   isWithinLineArea,
   isWithinDistance,
+  SHAPEABLE_AREA_VOLUME_CUBIC_FEET,
+  validateShapeableArea,
   type EncounterPosition,
+  type EncounterShapeableCell,
   type EncounterState,
 } from "@/modules/encounter-state";
 import {
@@ -53,7 +57,8 @@ export type EncounterNullifyAreaShape =
   | "cone"
   | "cylinder"
   | "cloud"
-  | "perception";
+  | "perception"
+  | "shapeable";
 
 export interface EncounterNullifyAreaAttackOption {
   powerId: string;
@@ -64,6 +69,7 @@ export interface EncounterNullifyAreaAttackOption {
   resistance: PowerNullifyResistance;
   descriptors: readonly string[];
   areaShape: EncounterNullifyAreaShape;
+  volumeCubicFeet?: number;
   perceptionSense?: string;
   areaRadiusFeet?: number;
   areaWidthRank?: number;
@@ -126,6 +132,11 @@ export type EncounterNullifyAreaGeometryInput =
   | {
       shape: "cloud";
       origin: EncounterPosition;
+    }
+  | {
+      shape: "shapeable";
+      origin: EncounterPosition;
+      cells: readonly EncounterShapeableCell[];
     }
   | {
       shape: "perception";
@@ -216,6 +227,15 @@ export type EncounterNullifyAreaGeometrySummary =
       areaDistanceFeet: number;
       rangeFeet: number;
       lingerRounds: 1;
+    }
+  | {
+      shape: "shapeable";
+      projection: "ground-level";
+      origin: EncounterPosition;
+      cells: readonly EncounterShapeableCell[];
+      volumeCubicFeet: number;
+      cellCount: number;
+      rangeFeet: number;
     }
   | {
       shape: "perception";
@@ -344,9 +364,11 @@ function normalizeGeometry(
   const allowedFields =
     geometry.shape === "line" || geometry.shape === "cone"
       ? new Set(["shape", "origin", "direction"])
-      : geometry.shape === "perception"
-        ? new Set(["shape", "origin", "evidence"])
-        : new Set(["shape", "origin"]);
+      : geometry.shape === "shapeable"
+        ? new Set(["shape", "origin", "cells"])
+        : geometry.shape === "perception"
+          ? new Set(["shape", "origin", "evidence"])
+          : new Set(["shape", "origin"]);
   if (
     Object.keys(geometry).length !== allowedFields.size ||
     Object.keys(geometry).some((field) => !allowedFields.has(field))
@@ -357,6 +379,18 @@ function normalizeGeometry(
     throw new Error(
       "Nullify area Burst origin must contain safe integer x and y",
     );
+  }
+  if (geometry.shape === "shapeable") {
+    const cells = geometry.cells;
+    validateShapeableArea(
+      { x: geometry.origin.x, y: geometry.origin.y },
+      cells,
+    );
+    return {
+      shape: "shapeable",
+      origin: { x: geometry.origin.x, y: geometry.origin.y },
+      cells,
+    };
   }
   if (
     geometry.shape === "burst" ||
@@ -377,7 +411,7 @@ function normalizeGeometry(
   }
   if (geometry.shape !== "line" && geometry.shape !== "cone") {
     throw new Error(
-      "Nullify area geometry shape must be burst, line, cone, cylinder, cloud, or perception",
+      "Nullify area geometry shape must be burst, line, cone, cylinder, cloud, perception, or shapeable",
     );
   }
   if (!isValidEncounterDirection(geometry.direction)) {
@@ -562,10 +596,11 @@ function getConfiguredAreaShape(
     configured !== "cone" &&
     configured !== "cylinder" &&
     configured !== "cloud" &&
-    configured !== "perception"
+    configured !== "perception" &&
+    configured !== "shapeable"
   ) {
     throw new Error(
-      "Nullify area shape must be burst, line, cone, cylinder, cloud, or perception",
+      "Nullify area shape must be burst, line, cone, cylinder, cloud, perception, or shapeable",
     );
   }
   return configured;
@@ -640,6 +675,14 @@ function getSupportedNullifyAreaProfile(
   const areaShape = getConfiguredAreaShape(power, effectId);
   if (areaShape === "perception") {
     getConfiguredAreaPerceptionSense(power, effectId);
+  }
+  if (
+    areaShape === "shapeable" &&
+    countModifierApplications(power.modifiers, effectId, AREA_MODIFIER_ID) !== 1
+  ) {
+    throw new Error(
+      "Nullify area Shapeable supports only one Area application (30 cubic feet)",
+    );
   }
   return profile;
 }
@@ -756,6 +799,10 @@ export function listCharacterNullifyAreaOptions(
         areaShape === "perception"
           ? getConfiguredAreaPerceptionSense(power, profile.effectId)
           : undefined;
+      const volumeCubicFeet =
+        areaShape === "shapeable"
+          ? SHAPEABLE_AREA_VOLUME_CUBIC_FEET
+          : undefined;
       const areaDistance =
         lineAreaDistance ??
         coneAreaDistance ??
@@ -792,7 +839,9 @@ export function listCharacterNullifyAreaOptions(
                     lingerRounds: 1 as const,
                   }
                 : perceptionSense === undefined
-                  ? { areaRadiusFeet: burstAreaDistance!.areaDistanceFeet }
+                  ? areaShape === "shapeable"
+                    ? { volumeCubicFeet: volumeCubicFeet! }
+                    : { areaRadiusFeet: burstAreaDistance!.areaDistanceFeet }
                   : {}),
         ...(areaDistance === undefined
           ? {}
@@ -1089,7 +1138,11 @@ export function executeCharacterNullifyArea(
   }
 
   if (geometry !== undefined) {
-    if (areaShape !== "perception" && areaDistance === undefined) {
+    if (
+      areaShape !== "perception" &&
+      areaShape !== "shapeable" &&
+      areaDistance === undefined
+    ) {
       throw new Error("Nullify area geometry requires derived dimensions");
     }
     const actorPosition = actorParticipant.position;
@@ -1224,11 +1277,17 @@ export function executeCharacterNullifyArea(
                       position,
                       cloudAreaDistance!.radiusFeet,
                     )
-                  : isWithinDistance(
-                      geometry.origin,
-                      position,
-                      areaRadiusFeet!,
-                    );
+                  : geometry.shape === "shapeable"
+                    ? isWithinShapeableArea(
+                        geometry.origin,
+                        position,
+                        geometry.cells,
+                      )
+                    : isWithinDistance(
+                        geometry.origin,
+                        position,
+                        areaRadiusFeet!,
+                      );
         const lineOfEffectBlocked = isLineOfEffectBlocked(
           geometry.origin,
           position,
@@ -1384,14 +1443,24 @@ export function executeCharacterNullifyArea(
                           origin: geometry.origin,
                           rangeFeet: rangeFeet!,
                         }
-                      : {
-                          shape: "burst" as const,
-                          origin: geometry.origin,
-                          radiusFeet: areaRadiusFeet!,
-                          areaDistanceRank: areaDistance!.areaDistanceRank,
-                          areaDistanceFeet: areaDistance!.areaDistanceFeet,
-                          rangeFeet: rangeFeet!,
-                        }),
+                      : geometry.shape === "shapeable"
+                        ? {
+                            shape: "shapeable" as const,
+                            projection: "ground-level" as const,
+                            origin: geometry.origin,
+                            cells: geometry.cells.map((cell) => ({ ...cell })),
+                            volumeCubicFeet: SHAPEABLE_AREA_VOLUME_CUBIC_FEET,
+                            cellCount: geometry.cells.length,
+                            rangeFeet: rangeFeet!,
+                          }
+                        : {
+                            shape: "burst" as const,
+                            origin: geometry.origin,
+                            radiusFeet: areaRadiusFeet!,
+                            areaDistanceRank: areaDistance!.areaDistanceRank,
+                            areaDistanceFeet: areaDistance!.areaDistanceFeet,
+                            rangeFeet: rangeFeet!,
+                          }),
           },
     ),
     engine,
