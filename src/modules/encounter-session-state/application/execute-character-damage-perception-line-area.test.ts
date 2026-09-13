@@ -263,9 +263,10 @@ describe("character Damage Perception Line Area integration", () => {
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
     expect(roll).toHaveBeenCalledTimes(2);
     expect(
-      ["actor", "endpoint", "outside-width", "blocked", "behind"].map(
-        (id) => [id, byTarget.get(id)?.selected],
-      ),
+      ["actor", "endpoint", "outside-width", "blocked", "behind"].map((id) => [
+        id,
+        byTarget.get(id)?.selected,
+      ]),
     ).toEqual([
       ["actor", true],
       ["endpoint", true],
