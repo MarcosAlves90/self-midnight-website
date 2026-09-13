@@ -126,6 +126,7 @@ function request(power = areaPower()) {
     power,
     actorId: "actor",
     rule: { effectId: "dano", actionType: "standard" as const },
+    areaRange: "close" as const,
     modifiers: [],
     targets: [
       {
