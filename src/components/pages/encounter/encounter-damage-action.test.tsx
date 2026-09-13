@@ -150,3 +150,25 @@ describe("EncounterDamageAction Ranged Line seam", () => {
     expect(lineExecution).not.toContain("targetIds");
   });
 });
+
+describe("EncounterDamageAction Perception Line seam", () => {
+  it("exposes server-derived Perception Line controls and the existing evidence boundary", () => {
+    expect(source).toContain("areaPerceptionLines");
+    expect(source).toContain("Dano em Área Line por Percepção");
+    expect(source).toContain('mode: "area-perception-line"');
+    expect(source).toContain('shape: "line"');
+    expect(source).toContain("perceptionLineAreaOriginX");
+    expect(source).toContain("perceptionLineAreaOriginY");
+    expect(source).toContain("perceptionLineDirectionX");
+    expect(source).toContain("perceptionLineDirectionY");
+    expect(source).toContain("targetEvidence");
+    expect(source).toContain("areaApplications");
+    expect(source).toContain("widthRank");
+    expect(source).toContain("lengthRank");
+    expect(source).toContain("widthFeet");
+    expect(source).toContain("lengthFeet");
+    expect(source).toContain("sem teste de ataque ou Dodge");
+    expect(source).not.toContain("selectedPerceptionLineAreaTargetIds");
+    expect(source).not.toContain("Math.random");
+  });
+});

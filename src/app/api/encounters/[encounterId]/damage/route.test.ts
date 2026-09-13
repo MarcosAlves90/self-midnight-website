@@ -236,3 +236,36 @@ describe("character Ranged Line Area Damage route", () => {
     expect(source).toContain("transaction.update(encounterReference");
   });
 });
+
+describe("character Perception Line Area Damage route", () => {
+  it("allowlists line origin, direction and perception evidence without client targets or dimensions", () => {
+    expect(source).toContain('input.mode === "area-perception-line"');
+    const lineParser = source.slice(
+      source.indexOf('if (input.mode === "area-perception-line")'),
+      source.indexOf('if (input.mode === "area-perception")'),
+    );
+    expect(lineParser).toContain(
+      'new Set(["powerId", "effectId", "mode", "geometry", "perception"])',
+    );
+    expect(lineParser).toContain(
+      'hasExactFields(input.geometry, ["shape", "origin", "direction"])',
+    );
+    expect(lineParser).toContain('geometry.shape !== "line"');
+    expect(lineParser).toContain("parseDamageAreaPosition");
+    expect(lineParser).toContain("parseDamageAreaDirection");
+    expect(lineParser).toContain("targetEvidence");
+    expect(lineParser).not.toContain('"targetIds"');
+    expect(lineParser).not.toContain("widthFeet");
+    expect(lineParser).not.toContain("lengthFeet");
+    expect(source).toContain('mode: "area-perception-line"');
+  });
+
+  it("derives the actor-inclusive roster and dispatches the no-Dodge Line bridge transactionally", () => {
+    expect(source).toContain("getAreaPerceptionTargetIds");
+    expect(source).toContain("isAreaPerceptionLineInput");
+    expect(source).toContain("executeCharacterDamagePerceptionLineArea(");
+    expect(source).toContain("targetCharacterIds");
+    expect(source).toContain("stableAreaPerceptionRoller");
+    expect(source).toContain("transaction.update(encounterReference");
+  });
+});
