@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
+import type { CharacterDocument } from "@/lib/types/character";
 import type { EncounterEvent } from "@/modules/encounter-state";
+import {
+  createEncounterDocument,
+  getResolvedEncounterParticipantId,
+  resolveEncounterParticipantDrafts,
+} from "./encounter-repo";
 import {
   LocalEncounterRepository,
   resetLocalEncounterRepositoryForTests,
@@ -10,9 +16,101 @@ const participants = [
   { userId: "user-2", label: "Dois", initiative: 5 },
 ];
 
+function character(userId: string, id: string): CharacterDocument {
+  return {
+    id,
+    userId,
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+    version: 1,
+    identity: {
+      name: id,
+      heroName: id,
+      alternateIdentity: "",
+      gender: "",
+      age: "",
+      height: "",
+      weight: "",
+      eyes: "",
+      hair: "",
+      groupAffiliation: "",
+      baseOfOperations: "",
+      powerOrigin: "",
+      motivation: "",
+      placeOfBirth: "",
+      occupation: "",
+      favoriteColor: "#000000",
+      history: "",
+      complications: [],
+    },
+    attributes: [
+      { id: "FOR", name: "Força", abbreviation: "FOR", color: "#000", value: 0, type: "attribute" },
+      { id: "VIG", name: "Vigor", abbreviation: "VIG", color: "#000", value: 0, type: "attribute" },
+      { id: "AGI", name: "Agilidade", abbreviation: "AGI", color: "#000", value: id === "character-a" ? 3 : 2, type: "attribute" },
+      { id: "DES", name: "Destreza", abbreviation: "DES", color: "#000", value: 0, type: "attribute" },
+      { id: "LUT", name: "Luta", abbreviation: "LUT", color: "#000", value: 0, type: "attribute" },
+      { id: "INT", name: "Intelecto", abbreviation: "INT", color: "#000", value: 0, type: "attribute" },
+      { id: "PRO", name: "Presença", abbreviation: "PRO", color: "#000", value: 2, type: "attribute" },
+      { id: "PRE", name: "Presença", abbreviation: "PRE", color: "#000", value: 0, type: "attribute" },
+    ],
+    skills: [],
+    powers: [],
+    advantages: [],
+    defenses: {
+      aparar: 0,
+      esquiva: 5,
+      fortitude: 0,
+      resistencia: 0,
+      vontade: 0,
+    },
+    status: { powerLevel: 10, extraPoints: 0 },
+    customDescriptors: [],
+  };
+}
+
 describe("LocalEncounterRepository", () => {
   afterEach(() => {
     resetLocalEncounterRepositoryForTests();
+  });
+
+  it("keeps two different character sheets from the same account distinct", async () => {
+    const resolved = await resolveEncounterParticipantDrafts(
+      [
+        { userId: "user-1", characterId: "character-a" },
+        { userId: "user-1", characterId: "character-b" },
+      ],
+      async (userId, characterId) => character(userId, characterId),
+      (_userId, characterId) => (characterId === "character-a" ? 10 : 5),
+    );
+
+    const document = createEncounterDocument(
+      { title: "Duas fichas", participants: resolved },
+      "encounter-characters",
+      "admin-1",
+    );
+    const ids = resolved.map(getResolvedEncounterParticipantId);
+
+    expect(new Set(ids).size).toBe(2);
+    expect(document.participantUserIds).toEqual(["user-1"]);
+    expect(document.state.initiativeOrder).toEqual(ids);
+    expect(document.session && Object.keys(document.session.participants)).toEqual(
+      ids,
+    );
+    expect(document.state.participants[ids[0]].userId).toBe("user-1");
+    expect(document.state.participants[ids[1]].userId).toBe("user-1");
+  });
+
+  it("rejects the same character twice but does not reject a second character", async () => {
+    await expect(
+      resolveEncounterParticipantDrafts(
+        [
+          { userId: "user-1", characterId: "character-a" },
+          { userId: "user-1", characterId: "character-a" },
+        ],
+        async (userId, characterId) => character(userId, characterId),
+        () => 10,
+      ),
+    ).rejects.toThrow("únicos");
   });
 
   it("permite criação apenas ao administrador e publica um estado iniciado", async () => {

@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { UserProfile } from "@/services/user-service";
 import {
@@ -31,6 +32,17 @@ function startedState() {
 }
 
 describe("EncounterConsole", () => {
+  it("offers a multiple character selection for one account", () => {
+    const source = readFileSync(
+      new URL("./encounter-console.tsx", import.meta.url),
+      "utf8",
+    );
+
+    expect(source).toContain("multiple");
+    expect(source).toContain("Record<string, string[]>");
+    expect(source).toContain("characterIds.map");
+  });
+
   it("renders the administrative setup with users and participant selection", () => {
     const markup = renderToStaticMarkup(
       <EncounterConsole

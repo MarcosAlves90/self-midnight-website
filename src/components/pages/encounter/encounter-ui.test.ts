@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { getUserDisplayName, parseEncounterInitiative } from "./encounter-ui";
+import { createCharacterEncounterParticipantId } from "@/modules/encounter-state";
+import {
+  getEncounterActorParticipantId,
+  getUserDisplayName,
+  parseEncounterInitiative,
+} from "./encounter-ui";
 
 describe("encounter UI adapter", () => {
   it("prefers the display name and falls back to email or id", () => {
@@ -25,5 +30,28 @@ describe("encounter UI adapter", () => {
     expect(parseEncounterInitiative("12.5")).toBeNull();
     expect(parseEncounterInitiative(" ")).toBeNull();
     expect(parseEncounterInitiative("NaN")).toBeNull();
+  });
+
+  it("resolves the active participant key for an account-owned character", () => {
+    const participantId = createCharacterEncounterParticipantId(
+      "user-1",
+      "character-a",
+    );
+    expect(
+      getEncounterActorParticipantId(
+        {
+          activeParticipantId: participantId,
+          participants: {
+            [participantId]: {
+              id: participantId,
+              userId: "user-1",
+              label: "Hero A",
+              initiative: 10,
+            },
+          },
+        },
+        "user-1",
+      ),
+    ).toBe(participantId);
   });
 });

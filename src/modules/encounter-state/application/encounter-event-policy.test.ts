@@ -5,6 +5,7 @@ import {
   assertEncounterEventAuthorized,
   assertEncounterCreationAuthorized,
 } from "./encounter-event-policy";
+import { createCharacterEncounterParticipantId } from "../domain/participant-identity";
 
 function activeState(): EncounterState {
   return {
@@ -58,6 +59,61 @@ describe("encounter event authorization policy", () => {
         participantUserIds: ["user-1", "user-2"],
         state: activeState(),
         event,
+      }),
+    ).toThrow("próprio turno");
+  });
+
+  it("authorizes an opaque active participant through its owning account", () => {
+    const participantId = createCharacterEncounterParticipantId(
+      "user-1",
+      "character-a",
+    );
+    const state: EncounterState = {
+      ...activeState(),
+      participants: {
+        [participantId]: {
+          id: participantId,
+          userId: "user-1",
+          label: "Hero A",
+          initiative: 10,
+        },
+        "user-2": activeState().participants["user-2"],
+      },
+      initiativeOrder: [participantId, "user-2"],
+      activeParticipantId: participantId,
+      actionsByParticipant: {
+        [participantId]: { standard: 1, move: 1, free: 1 },
+        "user-2": { standard: 1, move: 1, free: 1 },
+      },
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state,
+        event: {
+          type: "spend-action",
+          participantId,
+          actionType: "standard",
+        },
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-2",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state,
+        event: {
+          type: "spend-action",
+          participantId,
+          actionType: "standard",
+        },
       }),
     ).toThrow("próprio turno");
   });

@@ -5,6 +5,24 @@ import {
 } from "./encounter-api";
 
 describe("encounter API input", () => {
+  it("accepts multiple distinct character sheets for one account", () => {
+    expect(
+      parseCreateEncounterInput({
+        title: "Cena",
+        participants: [
+          { userId: "user-1", characterId: "character-a" },
+          { userId: "user-1", characterId: "character-b" },
+        ],
+      }),
+    ).toEqual({
+      title: "Cena",
+      participants: [
+        { userId: "user-1", characterId: "character-a" },
+        { userId: "user-1", characterId: "character-b" },
+      ],
+    });
+  });
+
   it("accepts a bounded participant configuration", () => {
     expect(
       parseCreateEncounterInput({
