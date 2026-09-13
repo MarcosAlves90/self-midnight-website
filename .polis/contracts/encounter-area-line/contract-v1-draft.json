@@ -6,6 +6,7 @@
       ".polis/contracts/encounter-area-line/",
       "src/modules/encounter-state/domain/area-geometry.ts",
       "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-state/index.ts",
       "src/modules/encounter-session-state/application/execute-character-nullify-area.ts",
       "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
       "src/modules/encounter-session-state/index.ts",
