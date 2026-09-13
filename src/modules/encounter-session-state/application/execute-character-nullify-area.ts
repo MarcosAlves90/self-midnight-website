@@ -1,7 +1,6 @@
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   getBurstAreaDistanceFeet,
-  BURST_AREA_RADIUS_FEET,
   getRangedShortRangeFeet,
   isValidEncounterPosition,
   isWithinDistance,
@@ -382,7 +381,7 @@ export function listCharacterNullifyAreaOptions(
         resistance: getNullifyResistance(power, profile.effectId),
         descriptors: [...power.descriptors],
         areaShape: "burst" as const,
-        areaRadiusFeet: BURST_AREA_RADIUS_FEET,
+        areaRadiusFeet: areaDistance.areaDistanceFeet,
         areaDistanceRank: areaDistance.areaDistanceRank,
         areaDistanceFeet: areaDistance.areaDistanceFeet,
         rangeFeet: getRangedShortRangeFeet(profile.rank),
@@ -622,9 +621,13 @@ export function executeCharacterNullifyArea(
       : getBurstAreaDistance(power, profile.effectId);
   const rangeFeet =
     geometry === undefined ? undefined : getRangedShortRangeFeet(profile.rank);
+  const areaRadiusFeet = areaDistance?.areaDistanceFeet;
   let selectedTargetIds: readonly string[] | undefined;
 
   if (geometry !== undefined) {
+    if (areaRadiusFeet === undefined) {
+      throw new Error("Nullify area geometry requires a derived Burst radius");
+    }
     const actorPosition = actorParticipant.position;
     if (!isValidEncounterPosition(actorPosition)) {
       throw new Error("Nullify area geometry requires a valid actor position");
@@ -692,7 +695,7 @@ export function executeCharacterNullifyArea(
           "Nullify area geometry requires valid positions for every eligible target",
         );
       }
-      return isWithinDistance(geometry.origin, position, BURST_AREA_RADIUS_FEET)
+      return isWithinDistance(geometry.origin, position, areaRadiusFeet)
         ? [target.participantId]
         : [];
     });
@@ -769,7 +772,7 @@ export function executeCharacterNullifyArea(
         : {
             shape: geometry.shape,
             origin: geometry.origin,
-            radiusFeet: BURST_AREA_RADIUS_FEET,
+            radiusFeet: areaRadiusFeet!,
             areaDistanceRank: areaDistance!.areaDistanceRank,
             areaDistanceFeet: areaDistance!.areaDistanceFeet,
             rangeFeet: rangeFeet!,

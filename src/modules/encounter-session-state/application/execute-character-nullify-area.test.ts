@@ -283,15 +283,63 @@ describe("character Nullify Area", () => {
     expect(byPowerId.get("area-nullify-1")).toMatchObject({
       areaDistanceRank: 0,
       areaDistanceFeet: 30,
+      areaRadiusFeet: 30,
     });
     expect(byPowerId.get("area-nullify-2")).toMatchObject({
       areaDistanceRank: 1,
       areaDistanceFeet: 60,
+      areaRadiusFeet: 60,
     });
     expect(byPowerId.get("area-nullify-3")).toMatchObject({
       areaDistanceRank: 2,
       areaDistanceFeet: 120,
+      areaRadiusFeet: 120,
     });
+  });
+
+  it("uses extra Area distance as the effective inclusive Burst radius", () => {
+    const { encounter: positionedEncounter, session } = positionedSetup();
+    const encounter = applyEncounterEvent(positionedEncounter, {
+      type: "set-position",
+      participantId: "target-b",
+      position: { x: 120, y: 0 },
+    }).state;
+    const actorCharacter = character("actor", [areaPowerWithApplications(3)]);
+    const targets = targetCharacters();
+    const roller = vi
+      .fn()
+      .mockReturnValueOnce(10)
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(15)
+      .mockReturnValueOnce(1);
+
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        actorId: "actor",
+        powerId: "area-nullify-3",
+        effectId: "nulificar",
+        geometry: { shape: "burst", origin: { x: 0, y: 0 } },
+        targets: targetInputs(),
+        actorCharacter,
+        targetCharacters: targets,
+      },
+      roller,
+    );
+
+    expect(result.summary.geometry).toMatchObject({
+      radiusFeet: 120,
+      areaDistanceRank: 2,
+      areaDistanceFeet: 120,
+      rangeFeet: 125,
+    });
+    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "nullified",
+    ]);
+    expect(roller).toHaveBeenCalledTimes(5);
   });
 
   it("uses one shared power check and resolves each selected target independently", () => {
@@ -457,6 +505,8 @@ describe("character Nullify Area", () => {
       .fn()
       .mockReturnValueOnce(10)
       .mockReturnValueOnce(15)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(15)
       .mockReturnValueOnce(1);
 
     const result = executeCharacterNullifyArea(
@@ -475,6 +525,7 @@ describe("character Nullify Area", () => {
     );
 
     expect(result.summary.geometry).toMatchObject({
+      radiusFeet: 120,
       areaDistanceRank: 2,
       areaDistanceFeet: 120,
     });

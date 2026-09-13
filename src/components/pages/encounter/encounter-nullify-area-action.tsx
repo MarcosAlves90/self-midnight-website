@@ -387,8 +387,8 @@ export function EncounterNullifyAreaAction({
                 </select>
                 {selectedAttack && (
                   <p className="text-xs text-muted-foreground">
-                    Burst: distância da Área rank{" "}
-                    {selectedAttack.areaDistanceRank} ({" "}
+                    Burst: raio {selectedAttack.areaRadiusFeet} pés; distância
+                    da Área rank {selectedAttack.areaDistanceRank} ({" "}
                     {selectedAttack.areaDistanceFeet} pés); alcance curto do
                     efeito {selectedAttack.rangeFeet} pés.
                   </p>
@@ -412,7 +412,10 @@ export function EncounterNullifyAreaAction({
                       setActionError(null);
                     }}
                   >
-                    Burst (30 pés)
+                    Burst
+                    {selectedAttack
+                      ? ` (${selectedAttack.areaRadiusFeet} pés)`
+                      : ""}
                   </Button>
                   <Button
                     type="button"
@@ -430,10 +433,12 @@ export function EncounterNullifyAreaAction({
                 {areaMode === "burst" && (
                   <div className="space-y-3">
                     <p className="text-muted-foreground">
-                      Burst usa uma esfera de 30 pés. O servidor valida se a
-                      origem está no alcance curto do efeito; a distância da
-                      Área é derivada da ficha e os alvos são calculados pela
-                      posição persistida.
+                      Burst usa uma esfera cujo raio é derivado da ficha{" "}
+                      {selectedAttack
+                        ? `(${selectedAttack.areaRadiusFeet} pés)`
+                        : "(selecione um poder)"}
+                      . O servidor valida se a origem está no alcance curto do
+                      efeito; os alvos são calculados pela posição persistida.
                     </p>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
