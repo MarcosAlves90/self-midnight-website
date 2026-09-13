@@ -32,6 +32,7 @@ const attributes = [
 function damageAreaPower(
   overrides: Partial<Power> = {},
   selective = false,
+  includeSelf = false,
 ): Power {
   return {
     id: "burst-damage",
@@ -58,6 +59,21 @@ function damageAreaPower(
               modifier: {
                 id: "seletivo",
                 name: "Seletivo",
+                type: "extra" as const,
+                costPerRank: 1,
+                description: "",
+              },
+            },
+          ]
+        : []),
+      ...(includeSelf
+        ? [
+            {
+              id: "include-self-1",
+              modifierId: "afeta-usuario",
+              modifier: {
+                id: "afeta-usuario",
+                name: "Afeta Usuário",
                 type: "extra" as const,
                 costPerRank: 1,
                 description: "",
@@ -180,6 +196,7 @@ describe("character Damage Area encounter integration", () => {
           range: "close",
           areaShape: "burst",
           radiusFeet: 30,
+          includeSelf: false,
         },
       ],
     );
@@ -188,6 +205,7 @@ describe("character Damage Area encounter integration", () => {
       actorId: "actor",
       origin: { x: 0, y: 0 },
       radiusFeet: 30,
+      includeSelf: false,
     });
     expect(
       result.summary.targets.map((target) => [
@@ -242,5 +260,51 @@ describe("character Damage Area encounter integration", () => {
         character("actor", [damageAreaPower({}, true)]),
       ),
     ).toEqual([]);
+  });
+
+  it("includes the actor only with Include Self and resolves it from actorCharacter", () => {
+    const power = damageAreaPower({}, false, true);
+    const actorCharacter = character("actor", [power]);
+    const roll = vi.fn().mockReturnValue(1);
+    const result = executeCharacterDamageArea(
+      encounterWithPositions(),
+      session(),
+      {
+        actorId: "actor",
+        powerId: power.id,
+        effectId: "dano",
+        actorCharacter,
+        targetCharacters: {
+          near: character("near"),
+          boundary: character("boundary"),
+          far: character("far"),
+        },
+      },
+      roll,
+    );
+
+    expect(
+      listCharacterDamageAreaOptions(character("actor", [power])),
+    ).toMatchObject([{ includeSelf: true }]);
+    expect(result.summary).toMatchObject({ includeSelf: true });
+    expect(
+      result.summary.targets.map((target) => [
+        target.targetId,
+        target.selected,
+      ]),
+    ).toEqual([
+      ["actor", true],
+      ["near", true],
+      ["boundary", true],
+      ["far", false],
+    ]);
+    expect(result.summary.targets[0]).toMatchObject({
+      targetId: "actor",
+      selected: true,
+      dodge: { outcome: "failed" },
+      resistance: { outcome: "failed" },
+    });
+    expect(roll).toHaveBeenCalledTimes(6);
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
   });
 });

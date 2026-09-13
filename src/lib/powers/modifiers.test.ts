@@ -108,4 +108,15 @@ describe("power modifier catalog", () => {
       description: expect.any(String),
     });
   });
+
+  it("exposes Include Self as a Damage-specific +1/rank extra", () => {
+    expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual({
+      id: "afeta-usuario",
+      name: "Afeta Usuário",
+      type: "extra",
+      costPerRank: 1,
+      appliesTo: ["dano"],
+      description: expect.stringContaining("+1 PP por graduação"),
+    });
+  });
 });

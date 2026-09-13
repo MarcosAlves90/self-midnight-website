@@ -29,7 +29,7 @@ const attributes = [
   type: "attribute" as const,
 }));
 
-function coneDamagePower(selective = false): Power {
+function coneDamagePower(selective = false, includeSelf = false): Power {
   return {
     id: "close-cone-damage",
     name: "Sopro Ígneo",
@@ -56,6 +56,21 @@ function coneDamagePower(selective = false): Power {
               modifier: {
                 id: "seletivo",
                 name: "Seletivo",
+                type: "extra" as const,
+                costPerRank: 1,
+                description: "",
+              },
+            },
+          ]
+        : []),
+      ...(includeSelf
+        ? [
+            {
+              id: "include-self-1",
+              modifierId: "afeta-usuario",
+              modifier: {
+                id: "afeta-usuario",
+                name: "Afeta Usuário",
                 type: "extra" as const,
                 costPerRank: 1,
                 description: "",
@@ -174,6 +189,7 @@ describe("character Close Cone Damage Area", () => {
         areaShape: "cone",
         widthFeet: 60,
         lengthFeet: 60,
+        includeSelf: false,
       },
     ]);
     expect(result.summary).toMatchObject({
@@ -182,6 +198,7 @@ describe("character Close Cone Damage Area", () => {
       direction: { x: 1, y: 0 },
       widthFeet: 60,
       lengthFeet: 60,
+      includeSelf: false,
     });
     expect(
       result.summary.targets.map((target) => [
@@ -234,5 +251,52 @@ describe("character Close Cone Damage Area", () => {
         character("actor", [coneDamagePower(true)]),
       ),
     ).toEqual([]);
+  });
+
+  it("includes the actor only with Include Self and resolves it from actorCharacter", () => {
+    const power = coneDamagePower(false, true);
+    const actorCharacter = character("actor", [power]);
+    const roll = vi.fn().mockReturnValue(1);
+    const result = executeCharacterDamageCloseConeArea(
+      encounterWithPositions(),
+      session(),
+      {
+        actorId: "actor",
+        powerId: power.id,
+        effectId: "dano",
+        direction: { x: 1, y: 0 },
+        actorCharacter,
+        targetCharacters: {
+          near: character("near"),
+          edge: character("edge"),
+          outside: character("outside"),
+        },
+      },
+      roll,
+    );
+
+    expect(
+      listCharacterDamageCloseConeAreaOptions(character("actor", [power])),
+    ).toMatchObject([{ includeSelf: true }]);
+    expect(result.summary).toMatchObject({ includeSelf: true });
+    expect(
+      result.summary.targets.map((target) => [
+        target.targetId,
+        target.selected,
+      ]),
+    ).toEqual([
+      ["actor", true],
+      ["near", true],
+      ["edge", true],
+      ["outside", false],
+    ]);
+    expect(result.summary.targets[0]).toMatchObject({
+      targetId: "actor",
+      selected: true,
+      dodge: { outcome: "failed" },
+      resistance: { outcome: "failed" },
+    });
+    expect(roll).toHaveBeenCalledTimes(6);
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
   });
 });

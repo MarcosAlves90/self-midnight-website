@@ -32,6 +32,7 @@ const attributes = [
 function perceptionPower(
   blockMode: "concealment" | "cover" = "cover",
   selective = false,
+  includeSelf = false,
 ): Power {
   return {
     id: "perception-damage",
@@ -63,6 +64,21 @@ function perceptionPower(
               modifier: {
                 id: "seletivo",
                 name: "Seletivo",
+                type: "extra" as const,
+                costPerRank: 1,
+                description: "",
+              },
+            },
+          ]
+        : []),
+      ...(includeSelf
+        ? [
+            {
+              id: "include-self-1",
+              modifierId: "afeta-usuario",
+              modifier: {
+                id: "afeta-usuario",
+                name: "Afeta Usuário",
                 type: "extra" as const,
                 costPerRank: 1,
                 description: "",
@@ -429,6 +445,26 @@ describe("character Damage Range Perception Area integration", () => {
         roll,
       ),
     ).toThrow(/position|posição/i);
+    expect(roll).not.toHaveBeenCalled();
+  });
+
+  it("rejects Include Self because Perception Area is not Close Area", () => {
+    const power = perceptionPower("cover", false, true);
+    const roll = vi.fn().mockReturnValue(1);
+
+    expect(
+      listCharacterDamagePerceptionAreaOptions(
+        character("actor", [power]),
+      ),
+    ).toEqual([]);
+    expect(() =>
+      executeCharacterDamagePerceptionArea(
+        encounter(),
+        session(),
+        request(power),
+        roll,
+      ),
+    ).toThrow(/afeta-usuario|include self|supported/i);
     expect(roll).not.toHaveBeenCalled();
   });
 });

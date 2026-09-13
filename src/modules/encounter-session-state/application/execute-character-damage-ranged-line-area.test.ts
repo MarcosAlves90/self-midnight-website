@@ -39,6 +39,7 @@ function rangedLineDamagePower(
   widthRank?: number,
   overrides: Partial<Power> = {},
   selective = false,
+  includeSelf = false,
 ): Power {
   return {
     id: "ranged-line-damage",
@@ -70,6 +71,21 @@ function rangedLineDamagePower(
               modifier: {
                 id: "seletivo",
                 name: "Seletivo",
+                type: "extra" as const,
+                costPerRank: 1,
+                description: "",
+              },
+            },
+          ]
+        : []),
+      ...(includeSelf
+        ? [
+            {
+              id: "include-self-1",
+              modifierId: "afeta-usuario",
+              modifier: {
+                id: "afeta-usuario",
+                name: "Afeta Usuário",
                 type: "extra" as const,
                 costPerRank: 1,
                 description: "",
@@ -384,6 +400,16 @@ describe("character Ranged Line Damage Area", () => {
     expect(
       listCharacterDamageRangedLineAreaOptions(
         character("actor", [rangedLineDamagePower(1, undefined, {}, true)]),
+      ),
+    ).toEqual([]);
+  });
+
+  it("does not expose Include Self in the unsupported Ranged Line profile", () => {
+    expect(
+      listCharacterDamageRangedLineAreaOptions(
+        character("actor", [
+          rangedLineDamagePower(1, undefined, {}, false, true),
+        ]),
       ),
     ).toEqual([]);
   });

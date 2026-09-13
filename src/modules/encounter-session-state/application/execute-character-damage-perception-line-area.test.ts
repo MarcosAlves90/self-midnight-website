@@ -40,6 +40,7 @@ function perceptionLinePower(
   blockMode: "concealment" | "cover" = "concealment",
   overrides: Partial<Power> = {},
   selective = false,
+  includeSelf = false,
 ): Power {
   return {
     id: "perception-line-damage",
@@ -73,6 +74,21 @@ function perceptionLinePower(
               modifier: {
                 id: "seletivo",
                 name: "Seletivo",
+                type: "extra" as const,
+                costPerRank: 1,
+                description: "",
+              },
+            },
+          ]
+        : []),
+      ...(includeSelf
+        ? [
+            {
+              id: "include-self-1",
+              modifierId: "afeta-usuario",
+              modifier: {
+                id: "afeta-usuario",
+                name: "Afeta Usuário",
                 type: "extra" as const,
                 costPerRank: 1,
                 description: "",
@@ -389,5 +405,25 @@ describe("character Damage Perception Line Area integration", () => {
         character("actor", [perceptionLinePower(2, 2)]),
       ),
     ).toEqual([]);
+  });
+
+  it("rejects Include Self because Perception Line Area is not Close Area", () => {
+    const power = perceptionLinePower(1, undefined, "concealment", {}, false, true);
+    const roll = vi.fn().mockReturnValue(1);
+
+    expect(
+      listCharacterDamagePerceptionLineAreaOptions(
+        character("actor", [power]),
+      ),
+    ).toEqual([]);
+    expect(() =>
+      executeCharacterDamagePerceptionLineArea(
+        encounterWithEntries(entries),
+        sessionWithEntries(entries),
+        request(power, entries),
+        roll,
+      ),
+    ).toThrow(/afeta-usuario|include self|supported/i);
+    expect(roll).not.toHaveBeenCalled();
   });
 });

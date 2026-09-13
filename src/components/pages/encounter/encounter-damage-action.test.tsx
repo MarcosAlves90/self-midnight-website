@@ -89,6 +89,12 @@ describe("EncounterDamageAction", () => {
     expect(source).not.toContain("Math.random");
   });
 
+  it("exposes the server-derived Include Self state for Close Area Damage", () => {
+    expect(source).toContain("includeSelf");
+    expect(source).toContain("Afeta Usuário");
+    expect(source).toContain("inclui o usuário");
+  });
+
   it("exposes Close Line Area Damage with server-derived origin and selection", () => {
     expect(source).toContain("areaCloseLines");
     expect(source).toContain("Dano em Área Line");

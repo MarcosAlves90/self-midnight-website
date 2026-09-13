@@ -33,6 +33,7 @@ function lineDamagePower(
   areaApplications = 1,
   widthRank?: number,
   selective = false,
+  includeSelf = false,
 ): Power {
   return {
     id: "close-line-damage",
@@ -64,6 +65,21 @@ function lineDamagePower(
               modifier: {
                 id: "seletivo",
                 name: "Seletivo",
+                type: "extra" as const,
+                costPerRank: 1,
+                description: "",
+              },
+            },
+          ]
+        : []),
+      ...(includeSelf
+        ? [
+            {
+              id: "include-self-1",
+              modifierId: "afeta-usuario",
+              modifier: {
+                id: "afeta-usuario",
+                name: "Afeta Usuário",
                 type: "extra" as const,
                 costPerRank: 1,
                 description: "",
@@ -224,6 +240,7 @@ describe("character Close Line Damage Area", () => {
         lengthRank: 0,
         widthFeet: 6,
         lengthFeet: 30,
+        includeSelf: false,
       },
     ]);
     expect(result.summary).toMatchObject({
@@ -232,6 +249,7 @@ describe("character Close Line Damage Area", () => {
       direction: { x: 1, y: 0 },
       widthFeet: 6,
       lengthFeet: 30,
+      includeSelf: false,
     });
     expect(
       result.summary.targets.map((target) => [
@@ -369,5 +387,52 @@ describe("character Close Line Damage Area", () => {
         character("actor", [lineDamagePower(1, undefined, true)]),
       ),
     ).toEqual([]);
+  });
+
+  it("includes the actor only with Include Self and resolves it from actorCharacter", () => {
+    const power = lineDamagePower(1, undefined, false, true);
+    const actorCharacter = character("actor", [power]);
+    const roll = vi.fn().mockReturnValue(1);
+    const result = executeCharacterDamageCloseLineArea(
+      encounterWithPositions(),
+      session(),
+      {
+        actorId: "actor",
+        powerId: power.id,
+        effectId: "dano",
+        direction: { x: 1, y: 0 },
+        actorCharacter,
+        targetCharacters: {
+          endpoint: character("endpoint"),
+          "outside-width": character("outside-width"),
+          behind: character("behind"),
+        },
+      },
+      roll,
+    );
+
+    expect(
+      listCharacterDamageCloseLineAreaOptions(character("actor", [power])),
+    ).toMatchObject([{ includeSelf: true }]);
+    expect(result.summary).toMatchObject({ includeSelf: true });
+    expect(
+      result.summary.targets.map((target) => [
+        target.targetId,
+        target.selected,
+      ]),
+    ).toEqual([
+      ["actor", true],
+      ["endpoint", true],
+      ["outside-width", false],
+      ["behind", false],
+    ]);
+    expect(result.summary.targets[0]).toMatchObject({
+      targetId: "actor",
+      selected: true,
+      dodge: { outcome: "failed" },
+      resistance: { outcome: "failed" },
+    });
+    expect(roll).toHaveBeenCalledTimes(4);
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
   });
 });

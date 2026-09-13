@@ -32,6 +32,7 @@ const attributes = [
 function rangedDamageAreaPower(
   overrides: Partial<Power> = {},
   selective = false,
+  includeSelf = false,
 ): Power {
   return {
     id: "ranged-burst-damage",
@@ -58,6 +59,21 @@ function rangedDamageAreaPower(
               modifier: {
                 id: "seletivo",
                 name: "Seletivo",
+                type: "extra" as const,
+                costPerRank: 1,
+                description: "",
+              },
+            },
+          ]
+        : []),
+      ...(includeSelf
+        ? [
+            {
+              id: "include-self-1",
+              modifierId: "afeta-usuario",
+              modifier: {
+                id: "afeta-usuario",
+                name: "Afeta Usuário",
                 type: "extra" as const,
                 costPerRank: 1,
                 description: "",
@@ -220,6 +236,14 @@ describe("character Ranged Burst Damage Area", () => {
     expect(
       listCharacterDamageRangedAreaOptions(
         character("actor", [rangedDamageAreaPower({}, true)]),
+      ),
+    ).toEqual([]);
+  });
+
+  it("does not expose Include Self in the unsupported Ranged Burst profile", () => {
+    expect(
+      listCharacterDamageRangedAreaOptions(
+        character("actor", [rangedDamageAreaPower({}, false, true)]),
       ),
     ).toEqual([]);
   });
