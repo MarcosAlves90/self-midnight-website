@@ -172,7 +172,6 @@ export {
 export type {
   EncounterAfflictionAreaBlockMode,
   EncounterAfflictionAreaOption,
-  EncounterAfflictionAreaOptions,
   EncounterAfflictionAreaSummary,
   EncounterAfflictionAreaTargetOption,
   EncounterAfflictionAreaTargetSummary,

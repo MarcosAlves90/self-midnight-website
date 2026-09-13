@@ -57,7 +57,7 @@ export interface EncounterAfflictionAreaTargetOption {
   label: string;
 }
 
-export interface EncounterAfflictionAreaOptions {
+interface EncounterAfflictionAreaOptions {
   areaPerceptions: readonly EncounterAfflictionAreaOption[];
   areaTargets: readonly EncounterAfflictionAreaTargetOption[];
 }
