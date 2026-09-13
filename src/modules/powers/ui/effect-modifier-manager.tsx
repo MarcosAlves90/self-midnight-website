@@ -449,7 +449,10 @@ const SelectedModifierRow = memo(
     const isExtra = inst.modifier.type === "extra";
     const isPerRank = !inst.modifier.isFlat;
     const modifierRank = Math.max(1, Number(inst.options?.rank ?? 1) || 1);
-    const areaShape = inst.options?.areaShape === "line" ? "line" : "burst";
+    const areaShape =
+      inst.options?.areaShape === "line" || inst.options?.areaShape === "cone"
+        ? inst.options.areaShape
+        : "burst";
     const lineWidthRankBudget = Number.isSafeInteger(modifierRank)
       ? Math.max(0, modifierRank - 1)
       : 0;
@@ -532,6 +535,7 @@ const SelectedModifierRow = memo(
                 >
                   <option value="burst">Burst</option>
                   <option value="line">Line</option>
+                  <option value="cone">Cone</option>
                 </select>
               </label>
             )}

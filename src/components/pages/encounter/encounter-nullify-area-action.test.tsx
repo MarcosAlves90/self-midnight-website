@@ -33,6 +33,9 @@ describe("EncounterNullifyAreaAction", () => {
     expect(source).toContain("areaDistanceFeet");
     expect(source).toContain("areaRadiusFeet");
     expect(source).toContain("Line");
+    expect(source).toContain("Cone");
+    expect(source).toContain('areaMode === "cone"');
+    expect(source).toContain("coneAvailable");
     expect(source).toContain("areaLengthFeet");
     expect(source).toContain("directionX");
     expect(source).toContain("directionY");

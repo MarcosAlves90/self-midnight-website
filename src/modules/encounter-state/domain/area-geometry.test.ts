@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   BURST_AREA_RADIUS_FEET,
+  CONE_AREA_DISTANCE_BASE_FEET,
   LINE_AREA_WIDTH_FEET,
   RANGED_SHORT_FEET_PER_RANK,
   getBurstAreaDistanceFeet,
+  getConeAreaDistanceFeet,
   getLineAreaWidthFeet,
   getLineAreaLengthFeet,
   getRangedShortRangeFeet,
   isLineOfEffectBlocked,
   isValidEncounterPosition,
+  isWithinConeArea,
   isWithinLineArea,
   isWithinDistance,
 } from "./area-geometry";
@@ -25,6 +28,17 @@ describe("encounter area geometry", () => {
     expect(getBurstAreaDistanceFeet(0)).toBe(30);
     expect(getBurstAreaDistanceFeet(1)).toBe(60);
     expect(getBurstAreaDistanceFeet(2)).toBe(120);
+  });
+
+  it("maps extra Area applications to canonical planar Cone dimensions", () => {
+    expect(CONE_AREA_DISTANCE_BASE_FEET).toBe(60);
+    expect(getConeAreaDistanceFeet(0)).toBe(60);
+    expect(getConeAreaDistanceFeet(1)).toBe(120);
+    expect(getConeAreaDistanceFeet(2)).toBe(240);
+    expect(() => getConeAreaDistanceFeet(-1)).toThrow(/Cone|distance/i);
+    expect(() => getConeAreaDistanceFeet(Number.MAX_SAFE_INTEGER)).toThrow(
+      /Cone|distance/i,
+    );
   });
 
   it("maps separately purchased Line width ranks to canonical widths", () => {
@@ -74,6 +88,52 @@ describe("encounter area geometry", () => {
     ).toBe(true);
   });
 
+  it("resolves a closed planar Cone with linearly expanding width", () => {
+    const origin = { x: 0, y: 0 };
+    const direction = { x: 1, y: 0 };
+
+    expect(isWithinConeArea(origin, direction, origin, 60, 60)).toBe(true);
+    expect(isWithinConeArea(origin, direction, { x: 30, y: 15 }, 60, 60)).toBe(
+      true,
+    );
+    expect(isWithinConeArea(origin, direction, { x: 30, y: 16 }, 60, 60)).toBe(
+      false,
+    );
+    expect(isWithinConeArea(origin, direction, { x: 60, y: 30 }, 60, 60)).toBe(
+      true,
+    );
+    expect(isWithinConeArea(origin, direction, { x: 60, y: 31 }, 60, 60)).toBe(
+      false,
+    );
+    expect(isWithinConeArea(origin, direction, { x: -1, y: 0 }, 60, 60)).toBe(
+      false,
+    );
+    expect(isWithinConeArea(origin, direction, { x: 61, y: 0 }, 60, 60)).toBe(
+      false,
+    );
+  });
+
+  it("keeps planar Cone membership exact for diagonal directions", () => {
+    expect(
+      isWithinConeArea(
+        { x: 0, y: 0 },
+        { x: 2, y: 1 },
+        { x: 40, y: 20 },
+        60,
+        60,
+      ),
+    ).toBe(true);
+    expect(
+      isWithinConeArea(
+        { x: 0, y: 0 },
+        { x: 2, y: 1 },
+        { x: 20, y: 41 },
+        60,
+        60,
+      ),
+    ).toBe(false);
+  });
+
   it("rejects invalid or zero Line directions and dimensions", () => {
     expect(() =>
       isWithinLineArea({ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 1, y: 0 }, 30),
@@ -84,6 +144,27 @@ describe("encounter area geometry", () => {
     expect(() =>
       isWithinLineArea({ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 0 }, -1),
     ).toThrow(/length|distance/i);
+  });
+
+  it("rejects invalid planar Cone directions and dimensions", () => {
+    expect(() =>
+      isWithinConeArea({ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 1, y: 0 }, 60, 60),
+    ).toThrow(/direction/i);
+    expect(() =>
+      isWithinConeArea({ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 0 }, -1, 60),
+    ).toThrow(/length|distance/i);
+    expect(() =>
+      isWithinConeArea({ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 0 }, 60, 0),
+    ).toThrow(/width/i);
+    expect(() =>
+      isWithinConeArea(
+        { x: Number.MAX_SAFE_INTEGER, y: 0 },
+        { x: 1, y: 0 },
+        { x: Number.MAX_SAFE_INTEGER, y: 0 },
+        60,
+        60,
+      ),
+    ).not.toThrow();
   });
 
   it("accepts only exact safe-integer positions", () => {

@@ -2,6 +2,7 @@ import type { EncounterLineOfEffectBlocker, EncounterPosition } from "./types";
 
 export const BURST_AREA_RADIUS_FEET = 30;
 export const BURST_AREA_DISTANCE_BASE_FEET = BURST_AREA_RADIUS_FEET;
+export const CONE_AREA_DISTANCE_BASE_FEET = 60;
 export const LINE_AREA_WIDTH_FEET = 6;
 const LINE_AREA_LENGTH_BASE_FEET = 30;
 export const RANGED_SHORT_FEET_PER_RANK = 25;
@@ -80,6 +81,19 @@ export function getBurstAreaDistanceFeet(distanceRank: number): number {
   const distance = BURST_AREA_DISTANCE_BASE_FEET * 2 ** distanceRank;
   if (!Number.isSafeInteger(distance)) {
     throw new Error("encounter geometry Area distance is outside safe range");
+  }
+  return distance;
+}
+
+export function getConeAreaDistanceFeet(distanceRank: number): number {
+  if (!Number.isSafeInteger(distanceRank) || distanceRank < 0) {
+    throw new Error(
+      "encounter geometry Cone distance rank must be a safe integer",
+    );
+  }
+  const distance = CONE_AREA_DISTANCE_BASE_FEET * 2 ** distanceRank;
+  if (!Number.isSafeInteger(distance)) {
+    throw new Error("encounter geometry Cone distance is outside safe range");
   }
   return distance;
 }
@@ -173,6 +187,51 @@ export function isWithinLineArea(
   return (
     absoluteTwiceCrossProduct * absoluteTwiceCrossProduct <=
     width * width * directionLengthSquared
+  );
+}
+
+export function isWithinConeArea(
+  origin: EncounterPosition,
+  direction: EncounterPosition,
+  target: EncounterPosition,
+  lengthFeet: number,
+  widthFeet: number,
+): boolean {
+  if (!isValidEncounterPosition(origin) || !isValidEncounterPosition(target)) {
+    throw new Error("Cone area positions must contain safe integer x and y");
+  }
+  if (!isValidEncounterDirection(direction)) {
+    throw new Error(
+      "Cone area direction must contain non-zero safe integer x and y",
+    );
+  }
+  if (!Number.isSafeInteger(lengthFeet) || lengthFeet < 0) {
+    throw new Error("Cone area length must be a non-negative safe integer");
+  }
+  if (!Number.isSafeInteger(widthFeet) || widthFeet <= 0) {
+    throw new Error("Cone area width must be a positive safe integer");
+  }
+
+  const directionX = BigInt(direction.x);
+  const directionY = BigInt(direction.y);
+  const relativeX = BigInt(target.x) - BigInt(origin.x);
+  const relativeY = BigInt(target.y) - BigInt(origin.y);
+  const directionLengthSquared =
+    directionX * directionX + directionY * directionY;
+  const projection = directionX * relativeX + directionY * relativeY;
+
+  if (projection < BigInt(0)) return false;
+
+  const length = BigInt(lengthFeet);
+  if (projection * projection > length * length * directionLengthSquared) {
+    return false;
+  }
+
+  const crossProduct = directionX * relativeY - directionY * relativeX;
+  const absoluteCrossProduct =
+    crossProduct < BigInt(0) ? -crossProduct : crossProduct;
+  return (
+    BigInt(2) * absoluteCrossProduct * length <= BigInt(widthFeet) * projection
   );
 }
 

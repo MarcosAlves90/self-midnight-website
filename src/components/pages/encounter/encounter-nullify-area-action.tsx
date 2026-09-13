@@ -69,9 +69,9 @@ export function EncounterNullifyAreaAction({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
-  const [areaMode, setAreaMode] = useState<"manual" | "burst" | "line">(
-    "manual",
-  );
+  const [areaMode, setAreaMode] = useState<
+    "manual" | "burst" | "line" | "cone"
+  >("manual");
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
   const [originX, setOriginX] = useState("");
   const [originY, setOriginY] = useState("");
@@ -179,6 +179,8 @@ export function EncounterNullifyAreaAction({
     selectedAttack?.areaShape === "burst" && positionsAvailable;
   const lineAvailable =
     selectedAttack?.areaShape === "line" && positionsAvailable;
+  const coneAvailable =
+    selectedAttack?.areaShape === "cone" && positionsAvailable;
   const burstOrigin = {
     x: safeInteger(originX),
     y: safeInteger(originY),
@@ -201,21 +203,24 @@ export function EncounterNullifyAreaAction({
   useEffect(() => {
     if (
       (areaMode === "burst" && !burstAvailable) ||
-      (areaMode === "line" && !lineAvailable)
+      (areaMode === "line" && !lineAvailable) ||
+      (areaMode === "cone" && !coneAvailable)
     ) {
       setAreaMode("manual");
     }
-  }, [areaMode, burstAvailable, lineAvailable]);
+  }, [areaMode, burstAvailable, coneAvailable, lineAvailable]);
 
   const resolvedTargetIds = useMemo(
     () =>
       (areaMode === "burst" && burstAvailable) ||
-      (areaMode === "line" && lineAvailable)
+      (areaMode === "line" && lineAvailable) ||
+      (areaMode === "cone" && coneAvailable)
         ? geometryTargetIds
         : selectedTargetIds,
     [
       areaMode,
       burstAvailable,
+      coneAvailable,
       geometryTargetIds,
       lineAvailable,
       selectedTargetIds,
@@ -287,6 +292,10 @@ export function EncounterNullifyAreaAction({
       (lineAvailable &&
         lineDirectionReady &&
         burstOrigin.x !== null &&
+        burstOrigin.y !== null) ||
+      (coneAvailable &&
+        lineDirectionReady &&
+        burstOrigin.x !== null &&
         burstOrigin.y !== null)) &&
     !isExecuting;
 
@@ -313,10 +322,10 @@ export function EncounterNullifyAreaAction({
                 },
               },
             }
-          : areaMode === "line"
+          : areaMode === "line" || areaMode === "cone"
             ? {
                 geometry: {
-                  shape: "line" as const,
+                  shape: areaMode,
                   origin: {
                     x: burstOrigin.x!,
                     y: burstOrigin.y!,
@@ -442,9 +451,15 @@ export function EncounterNullifyAreaAction({
                         " pés; comprimento " +
                         selectedAttack.areaLengthFeet +
                         " pés; "
-                      : "Burst: raio " +
-                        selectedAttack.areaRadiusFeet +
-                        " pés; "}
+                      : selectedAttack.areaShape === "cone"
+                        ? "Cone planar: largura " +
+                          selectedAttack.areaWidthFeet +
+                          " pés; comprimento " +
+                          selectedAttack.areaLengthFeet +
+                          " pés; "
+                        : "Burst: raio " +
+                          selectedAttack.areaRadiusFeet +
+                          " pés; "}
                     distância da Área rank {selectedAttack.areaDistanceRank} (
                     {selectedAttack.areaDistanceFeet} pés); alcance curto do
                     efeito {selectedAttack.rangeFeet} pés.
@@ -494,6 +509,21 @@ export function EncounterNullifyAreaAction({
                   <Button
                     type="button"
                     size="sm"
+                    variant={areaMode === "cone" ? "default" : "outline"}
+                    disabled={isExecuting || !coneAvailable}
+                    onClick={() => {
+                      setAreaMode("cone");
+                      setActionError(null);
+                    }}
+                  >
+                    Cone
+                    {selectedAttack?.areaShape === "cone"
+                      ? " (" + selectedAttack.areaLengthFeet + " pés)"
+                      : ""}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
                     variant={areaMode === "manual" ? "default" : "outline"}
                     disabled={isExecuting}
                     onClick={() => {
@@ -504,7 +534,9 @@ export function EncounterNullifyAreaAction({
                     Seleção manual
                   </Button>
                 </div>
-                {(areaMode === "burst" || areaMode === "line") && (
+                {(areaMode === "burst" ||
+                  areaMode === "line" ||
+                  areaMode === "cone") && (
                   <div className="space-y-3">
                     <p className="text-muted-foreground">
                       {areaMode === "line"
@@ -513,9 +545,15 @@ export function EncounterNullifyAreaAction({
                           " pés de largura por " +
                           (selectedAttack?.areaLengthFeet ?? 30) +
                           " pés de comprimento, orientado pelo vetor informado."
-                        : "Burst usa uma esfera cujo raio é derivado da ficha (" +
-                          (selectedAttack?.areaRadiusFeet ?? 30) +
-                          " pés)."}{" "}
+                        : areaMode === "cone"
+                          ? "Cone planar usa um triângulo de " +
+                            (selectedAttack?.areaWidthFeet ?? 60) +
+                            " pés de largura na extremidade por " +
+                            (selectedAttack?.areaLengthFeet ?? 60) +
+                            " pés de comprimento, orientado pelo vetor informado."
+                          : "Burst usa uma esfera cujo raio é derivado da ficha (" +
+                            (selectedAttack?.areaRadiusFeet ?? 30) +
+                            " pés)."}{" "}
                       O servidor valida se a origem está no alcance curto do
                       efeito e calcula os alvos pelas posições persistidas.
                     </p>
@@ -551,7 +589,7 @@ export function EncounterNullifyAreaAction({
                         />
                       </div>
                     </div>
-                    {areaMode === "line" && (
+                    {(areaMode === "line" || areaMode === "cone") && (
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div className="space-y-1">
                           <Label htmlFor="encounter-nullify-area-direction-x">
@@ -589,12 +627,13 @@ export function EncounterNullifyAreaAction({
                         </div>
                       </div>
                     )}
-                    {areaMode === "line" && !lineDirectionReady && (
-                      <p className="text-muted-foreground">
-                        A direção precisa conter pelo menos um componente
-                        inteiro diferente de zero.
-                      </p>
-                    )}
+                    {(areaMode === "line" || areaMode === "cone") &&
+                      !lineDirectionReady && (
+                        <p className="text-muted-foreground">
+                          A direção precisa conter pelo menos um componente
+                          inteiro diferente de zero.
+                        </p>
+                      )}
                     {areaMode === "burst" && !burstAvailable && (
                       <p className="text-muted-foreground">
                         Burst exige a posição do ator e de todos os alvos
@@ -607,8 +646,15 @@ export function EncounterNullifyAreaAction({
                         compatíveis. Defina as posições ou use a seleção manual.
                       </p>
                     )}
+                    {areaMode === "cone" && !coneAvailable && (
+                      <p className="text-muted-foreground">
+                        Cone exige a posição do ator e de todos os alvos
+                        compatíveis. Defina as posições ou use a seleção manual.
+                      </p>
+                    )}
                     {((areaMode === "burst" && burstAvailable) ||
-                      (areaMode === "line" && lineAvailable)) && (
+                      (areaMode === "line" && lineAvailable) ||
+                      (areaMode === "cone" && coneAvailable)) && (
                       <p className="text-muted-foreground">
                         {geometryTargetIds.length} alvo(s) compatível(is) serão
                         enviados; a inclusão na forma é calculada pelo servidor.
@@ -755,6 +801,15 @@ export function EncounterNullifyAreaAction({
                 {lastSummary.geometry.shape === "line" ? (
                   <>
                     Line: origem ({lastSummary.geometry.origin.x},{" "}
+                    {lastSummary.geometry.origin.y}) · direção (
+                    {lastSummary.geometry.direction.x},{" "}
+                    {lastSummary.geometry.direction.y}) · largura{" "}
+                    {lastSummary.geometry.widthFeet} pés · comprimento{" "}
+                    {lastSummary.geometry.lengthFeet} pés
+                  </>
+                ) : lastSummary.geometry.shape === "cone" ? (
+                  <>
+                    Cone planar: origem ({lastSummary.geometry.origin.x},{" "}
                     {lastSummary.geometry.origin.y}) · direção (
                     {lastSummary.geometry.direction.x},{" "}
                     {lastSummary.geometry.direction.y}) · largura{" "}

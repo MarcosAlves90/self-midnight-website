@@ -118,13 +118,15 @@ function parseTarget(value: unknown): {
   };
 }
 
-function parseGeometry(value: unknown) {
+function parseGeometry(
+  value: unknown,
+): ExecuteEncounterNullifyAreaInput["geometry"] {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("A geometria de Nulificar em Área é inválida");
   }
   const geometry = value as Record<string, unknown>;
   const allowedFields =
-    geometry.shape === "line"
+    geometry.shape === "line" || geometry.shape === "cone"
       ? new Set(["shape", "origin", "direction"])
       : new Set(["shape", "origin"]);
   if (
@@ -146,8 +148,10 @@ function parseGeometry(value: unknown) {
       origin: { x: geometry.origin.x, y: geometry.origin.y },
     };
   }
-  if (geometry.shape !== "line") {
-    throw new Error("A geometria de Nulificar em Área deve ser Burst ou Line");
+  if (geometry.shape !== "line" && geometry.shape !== "cone") {
+    throw new Error(
+      "A geometria de Nulificar em Área deve ser Burst, Line ou Cone",
+    );
   }
   if (!isValidEncounterDirection(geometry.direction)) {
     throw new Error(
@@ -155,7 +159,7 @@ function parseGeometry(value: unknown) {
     );
   }
   return {
-    shape: "line" as const,
+    shape: geometry.shape,
     origin: { x: geometry.origin.x, y: geometry.origin.y },
     direction: { x: geometry.direction.x, y: geometry.direction.y },
   };

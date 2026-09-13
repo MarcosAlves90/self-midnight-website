@@ -1,12 +1,14 @@
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   getBurstAreaDistanceFeet,
+  getConeAreaDistanceFeet,
   getLineAreaWidthFeet,
   getLineAreaLengthFeet,
   getRangedShortRangeFeet,
   isLineOfEffectBlocked,
   isValidEncounterDirection,
   isValidEncounterPosition,
+  isWithinConeArea,
   isWithinLineArea,
   isWithinDistance,
   type EncounterPosition,
@@ -37,7 +39,7 @@ const NULLIFY_EFFECT_ID = "nulificar";
 const AREA_MODIFIER_ID = "area";
 const ALTERNATE_RESISTANCE_MODIFIER_ID = "resistencia-alternativa";
 
-export type EncounterNullifyAreaShape = "burst" | "line";
+export type EncounterNullifyAreaShape = "burst" | "line" | "cone";
 
 export interface EncounterNullifyAreaAttackOption {
   powerId: string;
@@ -95,6 +97,11 @@ export type EncounterNullifyAreaGeometryInput =
       shape: "line";
       origin: EncounterPosition;
       direction: EncounterPosition;
+    }
+  | {
+      shape: "cone";
+      origin: EncounterPosition;
+      direction: EncounterPosition;
     };
 
 export interface ExecuteCharacterNullifyAreaRequest {
@@ -138,6 +145,17 @@ export type EncounterNullifyAreaGeometrySummary =
       direction: EncounterPosition;
       widthRank: number;
       lengthRank: number;
+      widthFeet: number;
+      lengthFeet: number;
+      areaDistanceRank: number;
+      areaDistanceFeet: number;
+      rangeFeet: number;
+    }
+  | {
+      shape: "cone";
+      projection: "planar";
+      origin: EncounterPosition;
+      direction: EncounterPosition;
       widthFeet: number;
       lengthFeet: number;
       areaDistanceRank: number;
@@ -213,7 +231,7 @@ function normalizeGeometry(
   }
   const geometry = value as Record<string, unknown>;
   const allowedFields =
-    geometry.shape === "line"
+    geometry.shape === "line" || geometry.shape === "cone"
       ? new Set(["shape", "origin", "direction"])
       : new Set(["shape", "origin"]);
   if (
@@ -233,16 +251,16 @@ function normalizeGeometry(
       origin: { x: geometry.origin.x, y: geometry.origin.y },
     };
   }
-  if (geometry.shape !== "line") {
-    throw new Error("Nullify area geometry shape must be burst or line");
+  if (geometry.shape !== "line" && geometry.shape !== "cone") {
+    throw new Error("Nullify area geometry shape must be burst, line, or cone");
   }
   if (!isValidEncounterDirection(geometry.direction)) {
     throw new Error(
-      "Nullify area Line direction must contain non-zero safe integer x and y",
+      "Nullify area direction must contain non-zero safe integer x and y",
     );
   }
   return {
-    shape: "line",
+    shape: geometry.shape,
     origin: { x: geometry.origin.x, y: geometry.origin.y },
     direction: { x: geometry.direction.x, y: geometry.direction.y },
   };
@@ -272,6 +290,33 @@ function getBurstAreaDistance(
   return {
     areaDistanceRank,
     areaDistanceFeet: getBurstAreaDistanceFeet(areaDistanceRank),
+  };
+}
+
+function getConeAreaDistance(
+  power: Power,
+  effectId: string,
+): {
+  areaDistanceRank: number;
+  areaDistanceFeet: number;
+  widthFeet: number;
+  lengthFeet: number;
+} {
+  const areaApplications = countModifierApplications(
+    power.modifiers,
+    effectId,
+    AREA_MODIFIER_ID,
+  );
+  if (!Number.isSafeInteger(areaApplications) || areaApplications < 1) {
+    throw new Error("Nullify area requires a representable Area rank");
+  }
+  const areaDistanceRank = areaApplications - 1;
+  const areaDistanceFeet = getConeAreaDistanceFeet(areaDistanceRank);
+  return {
+    areaDistanceRank,
+    areaDistanceFeet,
+    widthFeet: areaDistanceFeet,
+    lengthFeet: areaDistanceFeet,
   };
 }
 
@@ -343,8 +388,12 @@ function getConfiguredAreaShape(
   );
   const configured = areaModifier?.options?.areaShape;
   if (configured === undefined) return "burst";
-  if (configured !== "burst" && configured !== "line") {
-    throw new Error("Nullify area shape must be burst or line");
+  if (
+    configured !== "burst" &&
+    configured !== "line" &&
+    configured !== "cone"
+  ) {
+    throw new Error("Nullify area shape must be burst, line, or cone");
   }
   return configured;
 }
@@ -496,11 +545,16 @@ export function listCharacterNullifyAreaOptions(
         areaShape === "line"
           ? getLineAreaDistance(power, profile.effectId)
           : undefined;
+      const coneAreaDistance =
+        areaShape === "cone"
+          ? getConeAreaDistance(power, profile.effectId)
+          : undefined;
       const burstAreaDistance =
         areaShape === "burst"
           ? getBurstAreaDistance(power, profile.effectId)
           : undefined;
-      const areaDistance = lineAreaDistance ?? burstAreaDistance!;
+      const areaDistance =
+        lineAreaDistance ?? coneAreaDistance ?? burstAreaDistance!;
       return {
         powerId: power.id,
         effectId: profile.effectId,
@@ -517,7 +571,12 @@ export function listCharacterNullifyAreaOptions(
               areaWidthFeet: lineAreaDistance.widthFeet,
               areaLengthFeet: lineAreaDistance.lengthFeet,
             }
-          : { areaRadiusFeet: burstAreaDistance!.areaDistanceFeet }),
+          : coneAreaDistance
+            ? {
+                areaWidthFeet: coneAreaDistance.widthFeet,
+                areaLengthFeet: coneAreaDistance.lengthFeet,
+              }
+            : { areaRadiusFeet: burstAreaDistance!.areaDistanceFeet }),
         areaDistanceRank: areaDistance.areaDistanceRank,
         areaDistanceFeet: areaDistance.areaDistanceFeet,
         rangeFeet: getRangedShortRangeFeet(profile.rank),
@@ -761,15 +820,23 @@ export function executeCharacterNullifyArea(
     geometry !== undefined && areaShape === "line"
       ? getLineAreaDistance(power, profile.effectId)
       : undefined;
+  const coneAreaDistance =
+    geometry !== undefined && areaShape === "cone"
+      ? getConeAreaDistance(power, profile.effectId)
+      : undefined;
   const burstAreaDistance =
     geometry !== undefined && areaShape === "burst"
       ? getBurstAreaDistance(power, profile.effectId)
       : undefined;
-  const areaDistance = lineAreaDistance ?? burstAreaDistance;
+  const areaDistance =
+    lineAreaDistance ?? coneAreaDistance ?? burstAreaDistance;
   const rangeFeet =
     geometry === undefined ? undefined : getRangedShortRangeFeet(profile.rank);
   const areaRadiusFeet = burstAreaDistance?.areaDistanceFeet;
-  const areaLengthFeet = lineAreaDistance?.lengthFeet;
+  const areaWidthFeet =
+    lineAreaDistance?.widthFeet ?? coneAreaDistance?.widthFeet;
+  const areaLengthFeet =
+    lineAreaDistance?.lengthFeet ?? coneAreaDistance?.lengthFeet;
   let selectedTargetIds: readonly string[] | undefined;
 
   if (geometry !== undefined) {
@@ -852,7 +919,15 @@ export function executeCharacterNullifyArea(
               areaLengthFeet!,
               lineAreaDistance!.widthFeet,
             )
-          : isWithinDistance(geometry.origin, position, areaRadiusFeet!);
+          : geometry.shape === "cone"
+            ? isWithinConeArea(
+                geometry.origin,
+                geometry.direction,
+                position,
+                areaLengthFeet!,
+                areaWidthFeet!,
+              )
+            : isWithinDistance(geometry.origin, position, areaRadiusFeet!);
       const lineOfEffectBlocked = isLineOfEffectBlocked(
         geometry.origin,
         position,
@@ -944,14 +1019,26 @@ export function executeCharacterNullifyArea(
                   areaDistanceFeet: areaDistance!.areaDistanceFeet,
                   rangeFeet: rangeFeet!,
                 }
-              : {
-                  shape: "burst" as const,
-                  origin: geometry.origin,
-                  radiusFeet: areaRadiusFeet!,
-                  areaDistanceRank: areaDistance!.areaDistanceRank,
-                  areaDistanceFeet: areaDistance!.areaDistanceFeet,
-                  rangeFeet: rangeFeet!,
-                }),
+              : geometry.shape === "cone"
+                ? {
+                    shape: "cone" as const,
+                    projection: "planar" as const,
+                    origin: geometry.origin,
+                    direction: geometry.direction,
+                    widthFeet: coneAreaDistance!.widthFeet,
+                    lengthFeet: coneAreaDistance!.lengthFeet,
+                    areaDistanceRank: areaDistance!.areaDistanceRank,
+                    areaDistanceFeet: areaDistance!.areaDistanceFeet,
+                    rangeFeet: rangeFeet!,
+                  }
+                : {
+                    shape: "burst" as const,
+                    origin: geometry.origin,
+                    radiusFeet: areaRadiusFeet!,
+                    areaDistanceRank: areaDistance!.areaDistanceRank,
+                    areaDistanceFeet: areaDistance!.areaDistanceFeet,
+                    rangeFeet: rangeFeet!,
+                  }),
           },
     ),
     engine,

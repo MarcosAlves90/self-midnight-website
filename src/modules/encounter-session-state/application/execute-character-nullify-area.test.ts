@@ -326,6 +326,92 @@ describe("character Nullify Area", () => {
     expect(attack?.areaRadiusFeet).toBeUndefined();
   });
 
+  it("exposes configured Cone shape and server-derived planar dimensions", () => {
+    const conePower = areaPower(
+      "cone-nullify",
+      ["energia"],
+      [
+        {
+          id: "area-cone-2",
+          modifierId: "area",
+          modifier: areaModifier,
+          options: { rank: 2, areaShape: "cone" },
+        },
+      ],
+    );
+    const attack = listCharacterNullifyAreaOptions(
+      character("actor", [conePower]),
+    ).attacks[0];
+
+    expect(attack).toMatchObject({
+      areaShape: "cone",
+      areaWidthFeet: 120,
+      areaLengthFeet: 120,
+      areaDistanceRank: 1,
+      areaDistanceFeet: 120,
+      rangeFeet: 125,
+    });
+    expect(attack?.areaRadiusFeet).toBeUndefined();
+  });
+
+  it("uses the server-derived planar Cone projection for target membership", () => {
+    const { encounter: positionedEncounter, session } = positionedSetup();
+    let encounter = applyEncounterEvent(positionedEncounter, {
+      type: "set-position",
+      participantId: "target-a",
+      position: { x: 30, y: 15 },
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "set-position",
+      participantId: "target-b",
+      position: { x: 30, y: 16 },
+    }).state;
+    const conePower = areaPower(
+      "cone-nullify",
+      ["energia"],
+      [
+        {
+          id: "area-cone",
+          modifierId: "area",
+          modifier: areaModifier,
+          options: { rank: 1, areaShape: "cone" },
+        },
+      ],
+    );
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        actorId: "actor",
+        powerId: "cone-nullify",
+        effectId: "nulificar",
+        geometry: {
+          shape: "cone",
+          origin: { x: 0, y: 0 },
+          direction: { x: 1, y: 0 },
+        },
+        targets: targetInputs(),
+        actorCharacter: character("actor", [conePower]),
+        targetCharacters: targetCharacters(),
+      },
+      vi.fn(() => 20),
+    );
+
+    expect(result.summary.geometry).toMatchObject({
+      shape: "cone",
+      projection: "planar",
+      widthFeet: 60,
+      lengthFeet: 60,
+      areaDistanceRank: 0,
+      areaDistanceFeet: 60,
+      rangeFeet: 125,
+    });
+    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "not-selected",
+    ]);
+  });
+
   it("reallocates purchased Area applications between Line width and length", () => {
     const linePower = areaPower(
       "line-nullify-wide",
@@ -779,7 +865,7 @@ describe("character Nullify Area", () => {
           id: "area-invalid-shape",
           modifierId: "area",
           modifier: areaModifier,
-          options: { areaShape: "cone" },
+          options: { areaShape: "cylinder" },
         },
       ],
     );

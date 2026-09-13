@@ -32,6 +32,18 @@ describe("character Area Nullify route", () => {
     expect(source).not.toContain("selectedTargetIds:");
   });
 
+  it("parses strict planar Cone geometry without accepting dimensions or height", () => {
+    expect(source).toContain('geometry.shape === "cone"');
+    expect(source).toContain("direction");
+    expect(source).toContain("isValidEncounterDirection");
+    expect(source).toContain('new Set(["shape", "origin", "direction"])');
+    expect(source).toContain("Cone");
+    expect(source).not.toContain("widthFeet:");
+    expect(source).not.toContain("lengthFeet:");
+    expect(source).not.toContain("heightFeet:");
+    expect(source).not.toContain("elevation:");
+  });
+
   it("loads every linked sheet before invoking the canonical Area boundary", () => {
     expect(source).toContain("mapFirestoreToCharacter");
     expect(source).toContain("executeCharacterNullifyArea(");
