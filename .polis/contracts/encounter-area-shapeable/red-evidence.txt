@@ -1,8 +1,8 @@
 diff --git a/src/app/api/encounters/[encounterId]/nullify-area/route.test.ts b/src/app/api/encounters/[encounterId]/nullify-area/route.test.ts
-index 386e46a34604dda713ff7067a77ff86e37d8da2d..f1f566947429959c75e33fb8d203a9feb8e3859d 100644
+index 386e46a34604dda713ff7067a77ff86e37d8da2d..2437953d52392ee36e42c5026a345c621a887fd4 100644
 --- a/src/app/api/encounters/[encounterId]/nullify-area/route.test.ts
 +++ b/src/app/api/encounters/[encounterId]/nullify-area/route.test.ts
-@@ -77,6 +77,17 @@ describe("character Area Nullify route", () => {
+@@ -77,6 +77,16 @@ describe("character Area Nullify route", () => {
      expect(source).not.toContain("selectedTargetIds:");
    });
  
@@ -11,7 +11,6 @@ index 386e46a34604dda713ff7067a77ff86e37d8da2d..f1f566947429959c75e33fb8d203a9fe
 +    expect(source).toContain('new Set(["shape", "origin", "cells"])');
 +    expect(source).toContain("cells");
 +    expect(source).toContain("validateShapeableArea");
-+    expect(source).toContain("ground-level");
 +    expect(source).not.toContain("volumeCubicFeet:");
 +    expect(source).not.toContain("participants:");
 +    expect(source).not.toContain("selectedTargetIds:");
@@ -39,17 +38,14 @@ index d41655e1878ccf4b78d040a0da4310d2e7feb407..ab9ea2b7fd4835c67655ca0642eb12f4
      expect(source).toContain("coneAvailable");
      expect(source).toContain('areaMode === "cylinder"');
 diff --git a/src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts b/src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts
-index b778d5d4f9507010e1df6bcccc0e901fbcded0d9..8c648380aad3d5120687e54d64695ab41d2f7d57 100644
+index b778d5d4f9507010e1df6bcccc0e901fbcded0d9..a8b8ea39f86cc3d828f0468d90c5bb51d1cffa61 100644
 --- a/src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts
 +++ b/src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts
-@@ -117,6 +117,24 @@ function perceptionAreaPower(
+@@ -117,6 +117,21 @@ function perceptionAreaPower(
    );
  }
  
-+function shapeableAreaPower(
-+  id = "shapeable-nullify",
-+  applications = 1,
-+): Power {
++function shapeableAreaPower(id = "shapeable-nullify", applications = 1): Power {
 +  return areaPower(
 +    id,
 +    ["energia"],
@@ -67,7 +63,7 @@ index b778d5d4f9507010e1df6bcccc0e901fbcded0d9..8c648380aad3d5120687e54d64695ab4
  function character(
    id: string,
    powers: Power[],
-@@ -454,6 +472,120 @@ describe("character Nullify Area", () => {
+@@ -454,6 +469,120 @@ describe("character Nullify Area", () => {
      expect(options.attacks).toHaveLength(0);
    });
  
@@ -133,7 +129,7 @@ index b778d5d4f9507010e1df6bcccc0e901fbcded0d9..8c648380aad3d5120687e54d64695ab4
 +      roller,
 +    );
 +
-+    expect(result.summary.targetIds).toEqual(["target-a"]);
++    expect(result.summary.targetIds).toEqual(["target-a", "target-b"]);
 +    expect(result.summary.geometry).toEqual({
 +      shape: "shapeable",
 +      projection: "ground-level",
@@ -189,7 +185,7 @@ index b778d5d4f9507010e1df6bcccc0e901fbcded0d9..8c648380aad3d5120687e54d64695ab4
      const { encounter: initialEncounter, session } = setup();
      const encounter = applyEncounterEvent(initialEncounter, {
 diff --git a/src/modules/encounter-state/domain/area-geometry.test.ts b/src/modules/encounter-state/domain/area-geometry.test.ts
-index 348851a9fd4e8db14f839f7657982c9f64e5bd89..291fe81ae2c9c3490a96ff3ac04c3cdcfb6a6471 100644
+index 348851a9fd4e8db14f839f7657982c9f64e5bd89..e4cc31e2c9b4c0eba7273b3b130b11be2e55a0b7 100644
 --- a/src/modules/encounter-state/domain/area-geometry.test.ts
 +++ b/src/modules/encounter-state/domain/area-geometry.test.ts
 @@ -14,11 +14,13 @@ import {
@@ -234,9 +230,9 @@ index 348851a9fd4e8db14f839f7657982c9f64e5bd89..291fe81ae2c9c3490a96ff3ac04c3cdc
 +    expect(() =>
 +      validateShapeableArea(origin, [anchor, { x: 0, y: 0, z: 0 }]),
 +    ).toThrow(/unique|duplicate/i);
-+    expect(() =>
-+      validateShapeableArea({ x: 5, y: 5 }, [anchor]),
-+    ).toThrow(/anchor|origin/i);
++    expect(() => validateShapeableArea({ x: 5, y: 5 }, [anchor])).toThrow(
++      /anchor|origin/i,
++    );
 +    expect(() =>
 +      validateShapeableArea(
 +        origin,
