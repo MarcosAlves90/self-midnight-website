@@ -1,0 +1,247 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-cone-planar/",
+      "src/modules/encounter-state/domain/area-geometry.ts",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-cone-planar/",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Implement the canonical Cone Area shape for character-backed Area Nullify in the encounter's existing two-dimensional spatial model. The immutable Google Drive PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, pages 190-191, defines Cone as length, width, and height of 60 feet at distance rank 1, spreading from the effect's starting point, with level surfaces halving final height. This slice deliberately implements and reports only the planar projection because persisted encounter positions currently contain x and y only; it must not claim full three-dimensional volume.",
+    "requirements": [
+      {
+        "id": "REQ-CONE-SHAPE-CONFIGURATION",
+        "statement": "The authorized Area modifier accepts the persisted areaShape value cone alongside the existing burst and line values, while absent legacy areaShape continues to resolve to burst. The power builder exposes and persists the Cone choice through the existing modifier options without changing modifier cost."
+      },
+      {
+        "id": "REQ-CONE-PLANAR-DIMENSIONS",
+        "statement": "For N purchased Area applications, the planar Cone uses distance rank N - 1 and derives both length and far-edge width as 60 feet doubled N - 1 times; one Area application therefore yields canonical 60-foot length and width. The existing Area application total remains the source of cost and dimensions."
+      },
+      {
+        "id": "REQ-CONE-PLANAR-MEMBERSHIP",
+        "statement": "A Cone geometry contains an origin and a non-zero safe-integer direction. Target membership is the closed isosceles triangular projection beginning at the origin, extending in the direction for the derived length, and expanding linearly to the derived far-edge width; origin, axial, length, and far-edge boundary points are included."
+      },
+      {
+        "id": "REQ-CONE-SERVER-AUTHORITY",
+        "statement": "The server derives the configured shape, Area rank, length, width, and eligible target set from authorized persisted power, encounter, session, and character data. Client requests may provide only the strict geometry shape, origin, direction, and target identifiers; they cannot provide dimensions, height, ranks, rolls, resistance values, outcomes, or selected-target overrides."
+      },
+      {
+        "id": "REQ-CONE-FULL-STACK-FLOW",
+        "statement": "The character-backed Nullify Area options, encounter application, API parser, local repository path, and encounter action UI support selecting and executing Cone geometry end to end, including shared range validation, line-of-effect blockers, Dodge, action consumption, persisted encounter state, and existing target outcome reporting."
+      },
+      {
+        "id": "REQ-CONE-FAILURE",
+        "statement": "Malformed or unsupported Cone shape, missing or invalid origin, zero or unsafe direction, invalid derived dimensions, out-of-range origin, incomplete eligible target set, or missing target positions fails before rolls, action consumption, or persistence."
+      },
+      {
+        "id": "REQ-CONE-HEIGHT-BOUNDARY",
+        "statement": "Because the current encounter spatial model has no elevation coordinate, this slice explicitly omits height and level-surface halving from membership and output. It must identify itself as a planar projection in user-facing metadata and leave full 3D height/volume as a separate future feature rather than silently approximating it."
+      },
+      {
+        "id": "REQ-CONE-COMPATIBILITY",
+        "statement": "Existing Burst behavior, Line behavior and width allocation, legacy powers, manual selection, strict API parsing, blockers, target Dodge, Nullify resolution, persistence, action consumption, and character immutability remain compatible."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CONE-GEOMETRY",
+        "statement": "Domain tests cover canonical Cone dimensions for ranks 0, 1, and 2, axial and origin inclusion, linear width boundaries at the midpoint and far edge, points outside the triangle, reverse direction, diagonal direction, invalid dimensions or direction, and safe-integer coordinates without floating-point rounding.",
+        "requirements": [
+          "REQ-CONE-PLANAR-DIMENSIONS",
+          "REQ-CONE-PLANAR-MEMBERSHIP",
+          "REQ-CONE-FAILURE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CONE-APPLICATION",
+        "statement": "Application tests cover Cone options derived from persisted Area applications, server-derived planar dimensions and summary metadata, geometry target selection and line-of-effect blocking, boundary outcomes, invalid geometry before the roller, and unchanged Burst and Line behavior.",
+        "requirements": [
+          "REQ-CONE-FULL-STACK-FLOW",
+          "REQ-CONE-SERVER-AUTHORITY",
+          "REQ-CONE-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CONE-API-UI",
+        "statement": "API and UI tests cover strict Cone geometry parsing, rejection of client dimensions and height, persisted Cone shape selection, directional controls, derived planar dimension messaging, and absence of client-side target or outcome authority.",
+        "requirements": [
+          "REQ-CONE-SHAPE-CONFIGURATION",
+          "REQ-CONE-SERVER-AUTHORITY",
+          "REQ-CONE-HEIGHT-BOUNDARY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CONE-COST",
+        "statement": "Power builder tests prove Cone selection does not add a free Area rank and that the existing total modifier rank remains the displayed cost basis.",
+        "requirements": [
+          "REQ-CONE-SHAPE-CONFIGURATION",
+          "REQ-CONE-PLANAR-DIMENSIONS"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CONE-AREA-RANK",
+        "statement": "For N purchased Area applications, the derived Cone distance rank is N - 1 and both planar dimensions equal 60 * 2^(N - 1) feet."
+      },
+      {
+        "id": "INV-CONE-CLOSED-TRIANGLE",
+        "statement": "Cone membership is deterministic, inclusive on every planar boundary, and independent of direction vector magnitude; it uses exact integer-safe comparisons rather than floating-point normalization."
+      },
+      {
+        "id": "INV-CONE-PLANAR-DECLARATION",
+        "statement": "No Cone result or request represents height, elevation, volume, or level-surface height halving until a separately contracted 3D encounter model exists."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CONE-CLIENT-AUTHORITY",
+        "statement": "Requests cannot contain client-provided length, width, height, ranks, dimensions, selected-target overrides, rolls, resistance values, or outcomes."
+      },
+      {
+        "id": "FORBID-CONE-UNMODELED-3D",
+        "statement": "This slice excludes full 3D elevation or volume, level-surface height halving, Cylinder, Cloud, Perception, Shapeable, partial cover, concealment senses, movement collision, and medium or long range."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CONE-POWER",
+        "statement": "The authorized power contains a character-backed Nullify effect and an Area modifier with existing total application count and persisted areaShape cone."
+      },
+      {
+        "id": "IN-CONE-GEOMETRY",
+        "statement": "Cone geometry contains exactly shape, origin, and non-zero safe-integer direction."
+      },
+      {
+        "id": "IN-CONE-TARGETS",
+        "statement": "Targets contain only participant, power, and effect identifiers; positions and linked characters are loaded and authorized server-side."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CONE-OPTIONS",
+        "statement": "Area options expose Cone shape, planar length and width, Area distance metadata, and effect short range derived from the authorized power."
+      },
+      {
+        "id": "OUT-CONE-SUMMARY",
+        "statement": "The execution summary exposes Cone planar projection, origin, direction, derived length and width, Area distance metadata, short range, an explicit planar indicator, and existing target outcomes."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CONE-CONFIGURATION",
+        "statement": "Invalid persisted Cone configuration or unrepresentable derived dimensions fails before any attack roll, action consumption, or state persistence."
+      },
+      {
+        "id": "FAIL-CONE-REQUEST",
+        "statement": "Client-supplied dimensions, height, elevation, or shape-specific fields are rejected as unsupported fields; strict geometry validation remains the single request boundary."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/modules/encounter-state/domain/area-geometry.test.ts src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts src/app/api/encounters/[encounterId]/nullify-area/route.test.ts src/components/pages/encounter/encounter-nullify-area-action.test.tsx src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/encounter-state/domain/area-geometry.ts','src/modules/encounter-session-state/application/execute-character-nullify-area.ts','src/app/api/encounters/[encounterId]/nullify-area/route.ts','src/components/pages/encounter/encounter-nullify-area-action.tsx','src/modules/powers/ui/effect-modifier-manager.tsx']; const s=files.map(p=>fs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); if (s.includes('getConeAreaDistanceFeet') && s.includes('isWithinConeArea') && s.includes('cone')) process.exit(0); console.error('ENCOUNTER_AREA_CONE_PLANAR_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_AREA_CONE_PLANAR_IMPLEMENTATION_MISSING"
+    ]
+  }
+}
