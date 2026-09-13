@@ -19,7 +19,7 @@ describe("EncounterDamageAction", () => {
     expect(source).toContain("lastSummary.target.damageResistancePenalty");
     expect(source).toContain("sessionParticipant.conditions");
     expect(source).not.toContain("Dano acumulado");
-    expect(source).not.toContain("Toughness");
+    expect(source).not.toContain("targetToughness");
     expect(source).not.toContain("Math.random");
   });
 

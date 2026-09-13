@@ -4,10 +4,12 @@ import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import type { EncounterState } from "@/modules/encounter-state";
 import {
   executeCharacterDamageAttack,
+  executeCharacterDamageArea,
   executeCharacterDamageMultiattack,
   executeCharacterDamageSecondary,
   executeCharacterDamageSplit,
   listCharacterDamageAttackOptions,
+  listCharacterDamageAreaOptions,
   listCharacterDamageMultiattackOptions,
   listCharacterDamageSecondaryOptions,
   listCharacterDamageSplitOptions,
@@ -16,6 +18,7 @@ import type { SessionState } from "@/modules/session-state";
 import type {
   EncounterDamageAttackOptions,
   EncounterDocument,
+  ExecuteEncounterDamageAreaInput,
   ExecuteEncounterDamageInput,
   ExecuteEncounterDamageMultiattackInput,
   ExecuteEncounterDamageSecondaryInput,
@@ -99,6 +102,20 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     input.effectId,
     "O efeito do ataque é obrigatório",
   );
+  if (input.mode === "area-burst") {
+    const allowedFields = new Set(["powerId", "effectId", "mode"]);
+    if (Object.keys(input).some((field) => !allowedFields.has(field))) {
+      throw new Error("O Dano em Área contém campos não permitidos");
+    }
+    if (Object.keys(input).length !== allowedFields.size) {
+      throw new Error("O Dano em Área exige poder, efeito e modo");
+    }
+    return {
+      powerId,
+      effectId,
+      mode: "area-burst",
+    } satisfies ExecuteEncounterDamageAreaInput;
+  }
   if (input.mode === "secondary") {
     const allowedFields = new Set(["powerId", "effectId", "targetId", "mode"]);
     if (Object.keys(input).some((field) => !allowedFields.has(field))) {
@@ -206,6 +223,12 @@ function isMultiattackInput(
   return "mode" in input && input.mode === "multiattack";
 }
 
+function isAreaInput(
+  input: ExecuteEncounterDamageInput,
+): input is ExecuteEncounterDamageAreaInput {
+  return "mode" in input && input.mode === "area-burst";
+}
+
 function isSecondaryInput(
   input: ExecuteEncounterDamageInput,
 ): input is ExecuteEncounterDamageSecondaryInput {
@@ -268,6 +291,22 @@ function getTargetOptions(
   });
 }
 
+function getAreaTargetIds(
+  current: EncounterDocument & { session: SessionState },
+  actorId: string,
+): string[] {
+  return current.state.initiativeOrder.filter((participantId) => {
+    if (participantId === actorId) return false;
+    const participant = current.state.participants[participantId];
+    const sessionParticipant = current.session.participants[participantId];
+    return (
+      participant?.characterId !== undefined &&
+      sessionParticipant !== undefined &&
+      sessionParticipant.kind !== "object"
+    );
+  });
+}
+
 function randomD20(): number {
   return Math.floor(Math.random() * 20) + 1;
 }
@@ -283,6 +322,17 @@ function fixedRoller(values: readonly number[]) {
       );
     }
     return value;
+  };
+}
+
+function createStableAreaRoller() {
+  const values: number[] = [];
+  return () => {
+    let index = 0;
+    return () => {
+      values[index] ??= randomD20();
+      return values[index++]!;
+    };
   };
 }
 
@@ -342,6 +392,7 @@ export async function GET(
     const options: EncounterDamageAttackOptions = {
       actorId: user.uid,
       attacks: listCharacterDamageAttackOptions(character),
+      areaBursts: listCharacterDamageAreaOptions(character),
       multiattacks: listCharacterDamageMultiattackOptions(character),
       secondaries: listCharacterDamageSecondaryOptions(character),
       splits: listCharacterDamageSplitOptions(character),
@@ -396,10 +447,13 @@ export async function POST(
       isMultiattackInput(input) || isSplitInput(input)
         ? input.targetIds.length
         : 1;
-    const checkRolls = Array.from(
-      { length: Math.max(2, targetCount * 2) },
-      randomD20,
-    );
+    const checkRolls = isAreaInput(input)
+      ? []
+      : Array.from(
+          { length: Math.max(2, targetCount * 2) },
+          randomD20,
+        );
+    const stableAreaRoller = createStableAreaRoller();
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -413,8 +467,9 @@ export async function POST(
       assertActionContext(current, user.uid);
 
       const actor = current.state.participants[user.uid];
-      const targetIds =
-        isMultiattackInput(input) || isSplitInput(input)
+      const targetIds = isAreaInput(input)
+        ? getAreaTargetIds(current, user.uid)
+        : isMultiattackInput(input) || isSplitInput(input)
           ? input.targetIds
           : [input.targetId];
       const targets = targetIds.map(
@@ -497,7 +552,25 @@ export async function POST(
 
       let result;
       try {
-        if (isSecondaryInput(input)) {
+        if (isAreaInput(input)) {
+          result = executeCharacterDamageArea(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              actorCharacter,
+              targetCharacters: Object.fromEntries(
+                targetIds.map((targetId, index) => [
+                  targetId,
+                  targetCharacters[index],
+                ]),
+              ),
+            },
+            stableAreaRoller(),
+          );
+        } else if (isSecondaryInput(input)) {
           result = executeCharacterDamageSecondary(
             current.state,
             current.session,

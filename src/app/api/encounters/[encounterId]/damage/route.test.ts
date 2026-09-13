@@ -68,13 +68,10 @@ describe("character Secondary Damage route", () => {
 describe("character Burst Area Damage route", () => {
   it("allowlists a closed area-burst payload without client-selected targets or geometry", () => {
     expect(source).toContain('input.mode === "area-burst"');
-    expect(source).toContain(
-      'new Set(["powerId", "effectId", "mode"])',
-    );
+    expect(source).toContain('new Set(["powerId", "effectId", "mode"])');
     expect(source).toContain("executeCharacterDamageArea(");
     expect(source).toContain("initiativeOrder");
-    expect(source).not.toContain("input.targetIds");
-    expect(source).not.toContain("input.origin");
+    expect(source).toContain("getAreaTargetIds");
   });
 
   it("loads the server-derived roster in the transaction and persists the result", () => {

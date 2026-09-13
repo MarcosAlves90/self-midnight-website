@@ -8,6 +8,7 @@ import type {
 } from "@/services/repository/encounter-repo";
 import {
   getDamageResistancePenalty,
+  type EncounterDamageAreaSummary,
   type EncounterDamageAttackSummary,
   type EncounterDamageSummary,
 } from "@/modules/encounter-session-state";
@@ -63,6 +64,12 @@ function isSecondarySummary(
   return "mode" in summary && summary.mode === "secondary";
 }
 
+function isAreaSummary(
+  summary: EncounterDamageSummary,
+): summary is EncounterDamageAreaSummary {
+  return "mode" in summary && summary.mode === "area-burst";
+}
+
 function splitRanksFor(rank: number, targetCount: number): number[] {
   if (targetCount < 1) return [];
   const base = Math.floor(rank / targetCount);
@@ -99,6 +106,7 @@ export function EncounterDamageAction({
     number[]
   >([]);
   const [selectedSecondaryKey, setSelectedSecondaryKey] = useState("");
+  const [selectedAreaKey, setSelectedAreaKey] = useState("");
   const [lastSummary, setLastSummary] = useState<EncounterDamageSummary | null>(
     null,
   );
@@ -194,6 +202,19 @@ export function EncounterDamageAction({
           ? `${next.secondaries[0].powerId}:${next.secondaries[0].effectId}`
           : "";
       });
+      setSelectedAreaKey((current) => {
+        if (
+          current &&
+          next.areaBursts.some(
+            (area) => `${area.powerId}:${area.effectId}` === current,
+          )
+        ) {
+          return current;
+        }
+        return next.areaBursts.length === 1
+          ? `${next.areaBursts[0].powerId}:${next.areaBursts[0].effectId}`
+          : "";
+      });
       setLoadState("ready");
     } catch (cause) {
       setOptions(null);
@@ -214,6 +235,7 @@ export function EncounterDamageAction({
       setSelectedSplitTargetIds([]);
       setSelectedSplitTargetRanks([]);
       setSelectedSecondaryKey("");
+      setSelectedAreaKey("");
       return;
     }
     void load();
@@ -234,6 +256,9 @@ export function EncounterDamageAction({
   );
   const selectedSecondary = options?.secondaries.find(
     (attack) => `${attack.powerId}:${attack.effectId}` === selectedSecondaryKey,
+  );
+  const selectedArea = options?.areaBursts.find(
+    (area) => `${area.powerId}:${area.effectId}` === selectedAreaKey,
   );
   const orderedSplitTargetIds = selectedSplitTargetIds.filter((targetId) =>
     options?.targets.some((target) => target.participantId === targetId),
@@ -282,6 +307,11 @@ export function EncounterDamageAction({
     loadState === "ready" &&
     selectedSecondary !== undefined &&
     selectedTargetId !== "" &&
+    !isExecuting;
+  const canSubmitArea =
+    canAttack &&
+    loadState === "ready" &&
+    selectedArea !== undefined &&
     !isExecuting;
 
   const execute = async () => {
@@ -364,6 +394,25 @@ export function EncounterDamageAction({
     }
   };
 
+  const executeArea = async () => {
+    if (!canSubmitArea || !selectedArea) return;
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        powerId: selectedArea.powerId,
+        effectId: selectedArea.effectId,
+        mode: "area-burst",
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar o Dano em Área.",
+      );
+    }
+  };
+
   return (
     <Card aria-labelledby="encounter-damage-title">
       <CardHeader className="space-y-1">
@@ -442,6 +491,7 @@ export function EncounterDamageAction({
         {canAttack &&
           loadState === "ready" &&
           options?.attacks.length === 0 &&
+          options.areaBursts.length === 0 &&
           options.multiattacks.length === 0 &&
           options.splits.length === 0 &&
           options.secondaries.length === 0 && (
@@ -454,6 +504,7 @@ export function EncounterDamageAction({
           loadState === "ready" &&
           options &&
           (options.attacks.length > 0 ||
+            options.areaBursts.length > 0 ||
             options.multiattacks.length > 0 ||
             options.splits.length > 0 ||
             options.secondaries.length > 0) &&
@@ -461,6 +512,54 @@ export function EncounterDamageAction({
             <p className="text-sm text-muted-foreground">
               Nenhum alvo com ficha disponível.
             </p>
+          )}
+
+        {canAttack &&
+          loadState === "ready" &&
+          options &&
+          options.areaBursts.length > 0 &&
+          options.targets.length > 0 && (
+            <div className="space-y-4 rounded-lg border border-primary/20 p-4">
+              <div className="space-y-1">
+                <h3 className="font-medium">Dano em Área</h3>
+                <p className="text-xs text-muted-foreground">
+                  Burst Corpo a corpo de 30 pés. O servidor deriva a origem e os
+                  alvos pelas posições persistidas; cada alvo faz Dodge e,
+                  depois, Toughness. Não há teste de ataque.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="encounter-damage-area">Efeito</Label>
+                <select
+                  id="encounter-damage-area"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={selectedAreaKey}
+                  disabled={isExecuting}
+                  onChange={(event) => {
+                    setSelectedAreaKey(event.target.value);
+                    setActionError(null);
+                  }}
+                >
+                  <option value="">Selecione um Dano em Área</option>
+                  {options.areaBursts.map((area) => (
+                    <option
+                      key={`${area.powerId}:${area.effectId}`}
+                      value={`${area.powerId}:${area.effectId}`}
+                    >
+                      {area.label} · Dano {area.rank} · Burst {area.radiusFeet}{" "}
+                      pés
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <Button
+                type="button"
+                disabled={!canSubmitArea}
+                onClick={executeArea}
+              >
+                {isExecuting ? "Resolvendo Dano em Área…" : "Usar Dano em Área"}
+              </Button>
+            </div>
           )}
 
         {canAttack &&
@@ -868,6 +967,7 @@ export function EncounterDamageAction({
         )}
 
         {lastSummary &&
+          !isAreaSummary(lastSummary) &&
           !isMultiattackSummary(lastSummary) &&
           !isSplitSummary(lastSummary) &&
           !isSecondarySummary(lastSummary) && (
@@ -896,6 +996,54 @@ export function EncounterDamageAction({
               </p>
             </div>
           )}
+        {lastSummary && isAreaSummary(lastSummary) && (
+          <div
+            role="status"
+            className="space-y-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
+          >
+            <p className="font-medium">Dano em Área resolvido</p>
+            <p className="text-muted-foreground">
+              Burst de {lastSummary.radiusFeet} pés na origem (
+              {lastSummary.origin.x}, {lastSummary.origin.y}); uma ação padrão
+              foi consumida e não houve teste de ataque.
+            </p>
+            {lastSummary.targets.map((target) => (
+              <div key={target.targetId} className="rounded border px-2 py-2">
+                <p className="font-medium">
+                  {target.target.label}:{" "}
+                  {target.selected ? "selecionado" : "fora da área"}
+                </p>
+                {target.selected && target.dodge && (
+                  <p className="text-muted-foreground">
+                    Dodge {target.dodge.total} contra CD{" "}
+                    {target.dodge.difficultyClass} (
+                    {target.dodge.outcome === "dodged"
+                      ? `Dano reduzido para ${target.dodge.effectiveDamageRank}`
+                      : `Dano integral ${target.dodge.effectiveDamageRank}`}
+                    ).
+                  </p>
+                )}
+                {target.selected && target.resistance && (
+                  <p className="text-muted-foreground">
+                    Toughness {target.resistance.total} contra CD{" "}
+                    {target.resistance.difficultyClass}:{" "}
+                    {target.resistance.outcome === "resisted"
+                      ? "resistiu"
+                      : "sofreu as consequências"}
+                    .
+                  </p>
+                )}
+                <p className="text-muted-foreground">
+                  Penalidade em Resistência a Dano:{" "}
+                  {target.target.damageResistancePenalty}.{" "}
+                  {target.target.conditions.length > 0
+                    ? `Condições: ${target.target.conditions.join(", ")}.`
+                    : "Sem condições."}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
         {lastSummary && isSecondarySummary(lastSummary) && (
           <div
             role="status"

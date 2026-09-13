@@ -368,6 +368,17 @@ export type {
   PowerAttackWithDamageResistanceResult,
   SecondaryDamageResistanceRequest,
 } from "./domain/execute-power-attack-damage-resistance";
+export { executePowerSavingThrowWithDamageArea } from "./domain/execute-power-saving-damage-area";
+export type {
+  PowerDamageAreaDodgeOutcome,
+  PowerDamageAreaDodgeResult,
+  PowerDamageAreaNotSelectedResult,
+  PowerDamageAreaResolvedResult,
+  PowerDamageAreaTargetRequest,
+  PowerDamageAreaTargetResult,
+  PowerSavingThrowWithDamageAreaRequest,
+  PowerSavingThrowWithDamageAreaResult,
+} from "./domain/execute-power-saving-damage-area";
 export { executeSecondaryPowerAttackWithDamageResistance } from "./domain/execute-secondary-power-attack-damage-resistance";
 export type { SecondaryPowerAttackWithDamageResistanceResult } from "./domain/execute-secondary-power-attack-damage-resistance";
 export {

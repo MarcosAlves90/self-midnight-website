@@ -64,7 +64,10 @@ function damageAreaPower(overrides: Partial<Power> = {}): Power {
   };
 }
 
-function character(id: string, powers: readonly Power[] = []): CharacterDocument {
+function character(
+  id: string,
+  powers: readonly Power[] = [],
+): CharacterDocument {
   return {
     id: `char-${id}`,
     userId: id,
@@ -149,30 +152,41 @@ describe("character Damage Area encounter integration", () => {
       vi.fn().mockReturnValue(1),
     );
 
-    expect(listCharacterDamageAreaOptions(character("actor", [power]))).toEqual([
-      {
-        powerId: "burst-damage",
-        effectId: "dano",
-        label: "Explosão",
-        rank: 5,
-        range: "close",
-        areaShape: "burst",
-        radiusFeet: 30,
-      },
-    ]);
+    expect(listCharacterDamageAreaOptions(character("actor", [power]))).toEqual(
+      [
+        {
+          powerId: "burst-damage",
+          effectId: "dano",
+          label: "Explosão",
+          rank: 5,
+          range: "close",
+          areaShape: "burst",
+          radiusFeet: 30,
+        },
+      ],
+    );
     expect(result.summary).toMatchObject({
       mode: "area-burst",
       actorId: "actor",
       origin: { x: 0, y: 0 },
       radiusFeet: 30,
     });
-    expect(result.summary.targets.map((target) => [target.targetId, target.selected])).toEqual([
+    expect(
+      result.summary.targets.map((target) => [
+        target.targetId,
+        target.selected,
+      ]),
+    ).toEqual([
       ["near", true],
       ["boundary", true],
       ["far", false],
     ]);
-    expect(result.summary.targets.filter((target) => target.selected)).toHaveLength(2);
-    expect(result.summary.targets.some((target) => target.targetId === "actor")).toBe(false);
+    expect(
+      result.summary.targets.filter((target) => target.selected),
+    ).toHaveLength(2);
+    expect(
+      result.summary.targets.some((target) => target.targetId === "actor"),
+    ).toBe(false);
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
   });
 

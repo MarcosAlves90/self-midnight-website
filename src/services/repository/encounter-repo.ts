@@ -31,6 +31,8 @@ import {
   type EncounterAfflictionSplitSummary,
   type EncounterDamageAttackOption,
   type EncounterDamageAttackSummary,
+  type EncounterDamageAreaOption,
+  type EncounterDamageAreaSummary,
   type EncounterDamageMultiattackOption,
   type EncounterDamageMultiattackSummary,
   type EncounterDamageSplitOption,
@@ -152,6 +154,7 @@ export interface EncounterDamageTargetOption {
 export interface EncounterDamageAttackOptions {
   actorId: string;
   attacks: readonly EncounterDamageAttackOption[];
+  areaBursts: readonly EncounterDamageAreaOption[];
   multiattacks: readonly EncounterDamageMultiattackOption[];
   splits: readonly EncounterDamageSplitOption[];
   secondaries: readonly EncounterDamageSecondaryOption[];
@@ -261,6 +264,12 @@ export interface ExecuteEncounterDamageAttackInput {
   targetId: string;
 }
 
+export interface ExecuteEncounterDamageAreaInput {
+  powerId: string;
+  effectId: string;
+  mode: "area-burst";
+}
+
 export interface ExecuteEncounterDamageMultiattackInput {
   powerId: string;
   effectId: string;
@@ -285,6 +294,7 @@ export interface ExecuteEncounterDamageSecondaryInput {
 
 export type ExecuteEncounterDamageInput =
   | ExecuteEncounterDamageAttackInput
+  | ExecuteEncounterDamageAreaInput
   | ExecuteEncounterDamageMultiattackInput
   | ExecuteEncounterDamageSplitInput
   | ExecuteEncounterDamageSecondaryInput;
@@ -292,6 +302,11 @@ export type ExecuteEncounterDamageInput =
 export interface EncounterDamageAttackExecution {
   encounter: EncounterDocument;
   summary: EncounterDamageAttackSummary;
+}
+
+export interface EncounterDamageAreaExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageAreaSummary;
 }
 
 export interface EncounterDamageMultiattackExecution {
@@ -313,6 +328,7 @@ export interface EncounterDamageExecution {
   encounter: EncounterDocument;
   summary:
     | EncounterDamageAttackSummary
+    | EncounterDamageAreaSummary
     | EncounterDamageMultiattackSummary
     | EncounterDamageSplitSummary
     | EncounterDamageSecondarySummary;
