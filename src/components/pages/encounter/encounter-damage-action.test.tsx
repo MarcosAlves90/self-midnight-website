@@ -74,4 +74,18 @@ describe("EncounterDamageAction", () => {
     expect(source).not.toContain("selectedRangedAreaTargetIds");
     expect(source).not.toContain("Math.random");
   });
+
+  it("exposes Close Cone Area Damage with server-derived origin and selection", () => {
+    expect(source).toContain("areaCloseCones");
+    expect(source).toContain("Dano em Área Cone");
+    expect(source).toContain('mode: "area-close-cone"');
+    expect(source).toContain('shape: "cone"');
+    expect(source).toContain("damage-area-close-cone-direction-x");
+    expect(source).toContain("damage-area-close-cone-direction-y");
+    expect(source).toContain("widthFeet");
+    expect(source).toContain("lengthFeet");
+    expect(source).toContain("origem é derivada da posição do ator");
+    expect(source).not.toContain("selectedCloseConeAreaTargetIds");
+    expect(source).not.toContain("Math.random");
+  });
 });

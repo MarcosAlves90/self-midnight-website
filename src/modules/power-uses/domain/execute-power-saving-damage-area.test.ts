@@ -191,4 +191,27 @@ describe("Power Damage Area", () => {
       resistance: { request: { difficulty: { value: 16 } } },
     });
   });
+
+  it("accepts the explicitly requested Close Cone shape", () => {
+    const power = areaPower();
+    power.modifiers[0] = {
+      ...power.modifiers[0],
+      options: { areaShape: "cone" },
+    };
+    const result = executePowerSavingThrowWithDamageArea(
+      startedEncounter(),
+      session(),
+      {
+        ...request(power),
+        areaShape: "cone" as const,
+      },
+      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
+    );
+
+    expect(result.targets[0]).toMatchObject({
+      kind: "resolved",
+      dodge: { outcome: "failed", effectiveDamageRank: 5 },
+      resistance: { request: { difficulty: { value: 20 } } },
+    });
+  });
 });
