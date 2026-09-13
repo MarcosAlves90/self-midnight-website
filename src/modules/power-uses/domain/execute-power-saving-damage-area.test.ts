@@ -26,7 +26,11 @@ const attributes = [
   type: "attribute" as const,
 }));
 
-function areaPower(rank = 5, selective = false): Power {
+function areaPower(
+  rank = 5,
+  selective = false,
+  includeSelf = false,
+): Power {
   return {
     id: "burst-damage",
     name: "Explosão",
@@ -52,6 +56,21 @@ function areaPower(rank = 5, selective = false): Power {
               modifier: {
                 id: "seletivo",
                 name: "Seletivo",
+                type: "extra" as const,
+                costPerRank: 1,
+                description: "",
+              },
+            },
+          ]
+        : []),
+      ...(includeSelf
+        ? [
+            {
+              id: "include-self-1",
+              modifierId: "afeta-usuario",
+              modifier: {
+                id: "afeta-usuario",
+                name: "Afeta Usuário",
                 type: "extra" as const,
                 costPerRank: 1,
                 description: "",
@@ -251,6 +270,36 @@ describe("Power Damage Area", () => {
       dodge: { outcome: "failed", effectiveDamageRank: 5 },
       resistance: { request: { difficulty: { value: 20 } } },
     });
+  });
+
+  it("allows the active actor as a Close Area target only with Include Self", () => {
+    const power = areaPower(5, false, true);
+    const result = executePowerSavingThrowWithDamageArea(
+      startedEncounter(),
+      session(),
+      {
+        ...request(power),
+        targets: [
+          {
+            targetId: "actor",
+            selected: true,
+            targetCharacter: character("actor"),
+          },
+          {
+            targetId: "target",
+            selected: false,
+            targetCharacter: character("target"),
+          },
+        ],
+      },
+      vi.fn().mockReturnValue(1),
+    );
+
+    expect(result.targets.map((target) => [target.targetId, target.kind])).toEqual([
+      ["actor", "resolved"],
+      ["target", "not-selected"],
+    ]);
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
   });
 
   it("accepts multiple Area applications for Line without weakening Burst validation", () => {
