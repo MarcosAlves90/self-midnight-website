@@ -63,6 +63,21 @@ index 50ec1558f9cf30b4eae433c7c86a7b1f6f882af5..26006d816aebfb63c28507c23e22f234
 +    expect(source).not.toContain("Math.random");
 +  });
  });
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8adba239b32c6beb37740b280a25f2e8e2f725ec
+--- /dev/null
++++ b/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts
+@@ -0,0 +1,9 @@
++// POLIS RED proof: the production Close Line bridge is intentionally missing.
++import { describe, expect, it } from "vitest";
++
++describe("character Close Line Damage Area", () => {
++  it("requires the missing production bridge", async () => {
++    const module = await import("./execute-character-damage-close-line-area");
++    expect(module.executeCharacterDamageCloseLineArea).toBeDefined();
++  });
++});
 diff --git a/src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts b/src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts
 index a2bfde5e735ca2903adaa35e8e863ab4284c6c74..1e15a043060b7beb75586e5bb9280ddcd95600d7 100644
 --- a/src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts
