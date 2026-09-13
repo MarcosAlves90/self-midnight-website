@@ -39,4 +39,15 @@ describe("EncounterAfflictionAction", () => {
     expect(source).toContain("Usar Aflição com Efeito Secundário");
     expect(source).not.toContain("Math.random");
   });
+
+  it("renders Area Perception with explicit origin and server-derived evidence", () => {
+    expect(source).toContain("options.areaPerceptions");
+    expect(source).toContain('mode: "area-perception"');
+    expect(source).toContain("targetEvidence");
+    expect(source).toContain("Origem X");
+    expect(source).toContain("Origem Y");
+    expect(source).toContain("Cobertura total");
+    expect(source).toContain("sem teste de ataque ou Dodge");
+    expect(source).not.toContain("Math.random");
+  });
 });
