@@ -635,6 +635,12 @@ function validateParticipant(participant: EncounterParticipant): void {
     participant.label,
     "participant label must be a non-empty string",
   );
+  if (participant.profileImage !== undefined) {
+    assertNonEmpty(
+      participant.profileImage,
+      "participant profile image must be a non-empty string",
+    );
+  }
   assertInteger(
     participant.initiative,
     "participant initiative must be a finite integer",

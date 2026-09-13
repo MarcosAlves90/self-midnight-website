@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   parseCreateEncounterInput,
+  parseDuplicateEncounterInput,
   parseEncounterEvent,
 } from "./encounter-api";
 
@@ -45,6 +46,18 @@ describe("encounter API input", () => {
     expect(() =>
       parseEncounterEvent({ event: { type: "replace-state" } }),
     ).toThrow("evento");
+  });
+
+  it("normalizes the title used to duplicate a map", () => {
+    expect(
+      parseDuplicateEncounterInput({ title: " Mapa reutilizado " }),
+    ).toEqual({ title: "Mapa reutilizado" });
+    expect(() => parseDuplicateEncounterInput({ title: " " })).toThrow(
+      "título",
+    );
+    expect(() =>
+      parseDuplicateEncounterInput({ title: "Cópia", state: {} }),
+    ).toThrow("somente um título");
   });
 
   it("keeps the event payload explicit", () => {

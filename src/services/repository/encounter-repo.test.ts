@@ -3,6 +3,7 @@ import type { CharacterDocument } from "@/lib/types/character";
 import type { EncounterEvent } from "@/modules/encounter-state";
 import {
   createEncounterDocument,
+  duplicateEncounterDocument,
   getResolvedEncounterParticipantId,
   resolveEncounterParticipantDrafts,
 } from "./encounter-repo";
@@ -16,7 +17,11 @@ const participants = [
   { userId: "user-2", label: "Dois", initiative: 5 },
 ];
 
-function character(userId: string, id: string): CharacterDocument {
+function character(
+  userId: string,
+  id: string,
+  profileImage?: string,
+): CharacterDocument {
   return {
     id,
     userId,
@@ -40,6 +45,7 @@ function character(userId: string, id: string): CharacterDocument {
       placeOfBirth: "",
       occupation: "",
       favoriteColor: "#000000",
+      ...(profileImage === undefined ? {} : { profileImage }),
       history: "",
       complications: [],
     },
@@ -156,6 +162,64 @@ describe("LocalEncounterRepository", () => {
     expect(document.state.participants[ids[1]].userId).toBe("user-1");
   });
 
+  it("snapshots a character profile image into the encounter token projection", async () => {
+    const resolved = await resolveEncounterParticipantDrafts(
+      [{ userId: "user-1", characterId: "character-a" }],
+      async (userId, characterId) =>
+        character(
+          userId,
+          characterId,
+          "https://res.cloudinary.com/example/hero",
+        ),
+      () => 10,
+    );
+
+    const document = createEncounterDocument(
+      { title: "Token visual", participants: resolved },
+      "encounter-profile-image",
+      "admin-1",
+    );
+    const participantId = getResolvedEncounterParticipantId(resolved[0]);
+
+    expect(document.state.participants[participantId].profileImage).toBe(
+      "https://res.cloudinary.com/example/hero",
+    );
+  });
+
+  it("duplicates a map snapshot with an independent identity and lifecycle", () => {
+    const source = createEncounterDocument(
+      { title: "Cena original", participants },
+      "encounter-source",
+      "admin-1",
+      new Date("2026-01-01T00:00:00.000Z"),
+    );
+    const createdAt = new Date("2026-01-02T00:00:00.000Z");
+
+    const duplicate = duplicateEncounterDocument(
+      source,
+      "encounter-copy",
+      { title: " Cena reutilizada " },
+      createdAt,
+    );
+
+    expect(duplicate).toMatchObject({
+      id: "encounter-copy",
+      adminId: "admin-1",
+      title: "Cena reutilizada",
+      status: "active",
+      version: 1,
+      createdAt,
+      updatedAt: createdAt,
+    });
+    expect(duplicate.state.id).toBe("encounter-copy");
+    expect(duplicate.state).toEqual({ ...source.state, id: "encounter-copy" });
+    expect(duplicate.state).not.toBe(source.state);
+    expect(duplicate.state.participants).not.toBe(source.state.participants);
+    expect(duplicate.session).not.toBe(source.session);
+    expect(source.id).toBe("encounter-source");
+    expect(source.title).toBe("Cena original");
+  });
+
   it("rejects the same character twice but does not reject a second character", async () => {
     await expect(
       resolveEncounterParticipantDrafts(
@@ -186,6 +250,40 @@ describe("LocalEncounterRepository", () => {
     expect(created.state.started).toBe(true);
     expect(created.state.activeParticipantId).toBe("user-1");
     expect(created.participantUserIds).toEqual(["user-1", "user-2"]);
+  });
+
+  it("duplica mapas somente para o administrador dono e publica o snapshot", async () => {
+    const admin = new LocalEncounterRepository("admin-1", true);
+    const participant = new LocalEncounterRepository("user-1", false);
+    const otherAdmin = new LocalEncounterRepository("admin-2", true);
+    const created = await admin.createEncounter({
+      title: "Cena 1",
+      participants,
+    });
+    const positioned = await admin.applyEvent(created.id, {
+      type: "set-position",
+      participantId: "user-1",
+      position: { x: 30, y: -15 },
+    });
+
+    const duplicate = await admin.duplicateEncounter(created.id, {
+      title: "Cena 1 — cópia",
+    });
+
+    expect(duplicate.id).not.toBe(created.id);
+    expect(duplicate.title).toBe("Cena 1 — cópia");
+    expect(duplicate.state.id).toBe(duplicate.id);
+    expect(duplicate.state).toEqual({
+      ...positioned.state,
+      id: duplicate.id,
+    });
+
+    await expect(
+      participant.duplicateEncounter(created.id, { title: "Não permitido" }),
+    ).rejects.toThrow("administrador");
+    await expect(
+      otherAdmin.duplicateEncounter(created.id, { title: "Não permitido" }),
+    ).rejects.toThrow("administrador do mapa");
   });
 
   it("entrega somente encontros do administrador ou dos usuários convidados", async () => {

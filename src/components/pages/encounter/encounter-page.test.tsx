@@ -1,0 +1,24 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const source = readFileSync(
+  new URL("./encounter-page.tsx", import.meta.url),
+  "utf8",
+);
+
+describe("EncounterPage map-first composition", () => {
+  it("keeps the live map mounted while configuring another map", () => {
+    expect(source).toContain("<EncounterLiveConsole");
+    expect(source).toContain("<Sheet");
+    expect(source).toContain("open={isConfiguring}");
+    expect(source).toContain("Configurar novo mapa");
+    expect(source).toContain("O mapa atual permanece disponível");
+  });
+
+  it("keeps the full setup screen only for the first map", () => {
+    expect(source).toContain("if (isAdmin && !activeEncounter)");
+    expect(source).not.toContain(
+      "if (isAdmin && (isConfiguring || !activeEncounter))",
+    );
+  });
+});

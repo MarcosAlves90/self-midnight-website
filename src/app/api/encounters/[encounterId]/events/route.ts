@@ -5,16 +5,18 @@ import {
   assertEncounterEventAuthorized,
   getActiveEncounterParticipantIdForUser,
   type EncounterEvent,
-  type EncounterState,
 } from "@/modules/encounter-state";
 import { advanceEncounterTurn } from "@/modules/encounter-session-state";
 import type {
   AfflictionRecoverySaveRequest,
   CloudAreaSchedule,
 } from "@/modules/power-uses";
-import type { SessionState } from "@/modules/session-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { parseEncounterEvent } from "../../encounter-api";
+import {
+  mapStoredEncounter,
+  serializeEncounter,
+} from "../../encounter-document";
 
 export const runtime = "nodejs";
 
@@ -36,38 +38,6 @@ async function verifyRequest(request: Request) {
   } catch {
     return null;
   }
-}
-
-function mapStoredEncounter(
-  id: string,
-  data: FirebaseFirestore.DocumentData,
-): EncounterDocument {
-  return {
-    id,
-    adminId: String(data.adminId ?? ""),
-    title: String(data.title ?? "Encontro"),
-    participantUserIds: Array.isArray(data.participantUserIds)
-      ? data.participantUserIds.filter(
-          (value: unknown): value is string => typeof value === "string",
-        )
-      : [],
-    state: data.state as EncounterState,
-    ...(data.session === undefined
-      ? {}
-      : { session: data.session as SessionState }),
-    status: data.status === "ended" ? "ended" : "active",
-    version: Number(data.version ?? 1),
-    createdAt: data.createdAt?.toDate?.() ?? new Date(),
-    updatedAt: data.updatedAt?.toDate?.() ?? new Date(),
-  };
-}
-
-function serializeEncounter(document: EncounterDocument) {
-  return {
-    ...document,
-    createdAt: document.createdAt.toISOString(),
-    updatedAt: document.updatedAt.toISOString(),
-  };
 }
 
 function hashText(value: string): number {

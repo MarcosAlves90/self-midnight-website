@@ -1,0 +1,161 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-map/",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/encounter-state.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-page.tsx",
+      "src/components/pages/encounter/encounter-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-map/",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Provide a map-first encounter surface with selectable saved encounter maps, hexagonal character tokens, contextual action surfaces, and an optional character-image snapshot while preserving the existing encounter domain and realtime boundaries.",
+    "requirements": [
+      {
+        "id": "REQ-MAP-PROJECTION",
+        "statement": "Each accessible active EncounterDocument is presented as a selectable saved map identified by its existing encounter id. The map surface projects canonical optional integer-foot x/y positions into a visual hexagonal grid without changing the persisted coordinate model."
+      },
+      {
+        "id": "REQ-MAP-TOKENS",
+        "statement": "Participants render as independently keyed tokens using participant ids. Character-backed participants may carry a sanitized HTTP or HTTPS profile-image snapshot; participants without a photo or position retain a label/initials fallback and an explicit staging state."
+      },
+      {
+        "id": "REQ-MAP-ACTIONS",
+        "statement": "Token actions are exposed through accessible context/dropdown menus and complex existing action forms are mounted in a Sheet on demand. Existing repository callbacks continue to resolve actor, target, action budget, and authorization."
+      },
+      {
+        "id": "REQ-MAP-PERSISTENCE",
+        "statement": "Map switching and restoration use the existing onAvailableEncounters subscription and existing EncounterDocument persistence. Position changes use the existing set-position event and shared local/Firebase applyEvent boundary; no second map persistence path is introduced."
+      },
+      {
+        "id": "REQ-MAP-IDENTITY",
+        "statement": "Multiple character sheets belonging to one account remain distinct participant identities while participantUserIds remains deduplicated for encounter visibility."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-MAP-FIRST",
+        "statement": "The live encounter layout places the visual hexagonal map and tokens before the turn rail, preserves an explicit empty-position staging state, and provides an administrator token inspector with coordinate save and clear controls.",
+        "requirements": ["REQ-MAP-PROJECTION", "REQ-MAP-TOKENS"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MAP-SWITCH",
+        "statement": "The page can select any returned active encounter, create a new encounter from the existing setup flow, and restore each selected encounter's independent persisted state after switching.",
+        "requirements": ["REQ-MAP-PERSISTENCE"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MAP-ACTION-SURFACES",
+        "statement": "All existing action families remain available through contextual token or encounter controls, while their forms are not rendered as an unconditional vertical stack.",
+        "requirements": ["REQ-MAP-ACTIONS"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MAP-CHARACTER-IDENTITY",
+        "statement": "Repository tests prove that a character profile image is copied into the participant projection and that different sheets from one account remain independently addressable.",
+        "requirements": ["REQ-MAP-TOKENS", "REQ-MAP-IDENTITY"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-MAP-CANONICAL-COORDINATES",
+        "statement": "The hex grid is presentation only. It must not silently redefine x/y feet as axial or cube coordinates, infer distance, range, area membership, cover, concealment, line of effect, or power outcomes."
+      },
+      {
+        "id": "INV-MAP-LEGACY",
+        "statement": "Legacy participants without characterId, profileImage, or position remain valid; the UI does not invent persisted coordinates for them."
+      },
+      {
+        "id": "INV-MAP-AUTHORITY",
+        "statement": "Only the existing administrator-authorized set-position event changes persisted token positions. Selecting a token or opening an action surface does not grant actor or target authority."
+      },
+      {
+        "id": "INV-MAP-SESSION",
+        "statement": "Map presentation changes do not mutate initiative, turn order, action budgets, session conditions, participant identity, character sheets, or realtime version semantics."
+      },
+      {
+        "id": "INV-MAP-PRIVACY",
+        "statement": "The profile-image snapshot is optional and comes only from the already authorized character resolver; the map does not fetch or expose a complete character sheet."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-MAP-NEW-RULE-ENGINE",
+        "statement": "The redesign must not add a client-side geometry or combat rule engine, convert coordinates to a different canonical system, or claim PDF rule resolution that the existing domain does not implement."
+      },
+      {
+        "id": "FORBID-MAP-IDENTITY-COLLISION",
+        "statement": "Two character sheets owned by the same account must not share a token key, participant id, or session identity."
+      },
+      {
+        "id": "FORBID-MAP-BYPASS",
+        "statement": "Context menus, map selection, drag/cell affordances, or visual token selection must not bypass existing authenticated repository/API authorization or event validation."
+      },
+      {
+        "id": "FORBID-MAP-FABRICATED-PERSISTENCE",
+        "statement": "Unpositioned legacy participants must not receive fabricated persisted positions, and client-only map viewport state must not be written into EncounterState."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-MAP-ENCOUNTERS",
+        "statement": "The page receives the active encounters already authorized by onAvailableEncounters."
+      },
+      {
+        "id": "IN-MAP-PARTICIPANTS",
+        "statement": "EncounterState provides participant ids, labels, optional character ids, optional profile-image snapshots, optional positions, and initiative state."
+      },
+      {
+        "id": "IN-MAP-ACTION-CALLBACKS",
+        "statement": "The live console receives the existing action option loaders and execution callbacks."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-MAP-SWITCHER",
+        "statement": "An accessible saved-map switcher selects among active EncounterDocuments and keeps each map's state independent."
+      },
+      {
+        "id": "OUT-MAP-TOKENS",
+        "statement": "Positioned participants appear as hex-grid tokens with profile image or initials/label fallback; unpositioned participants appear in a separate explicit staging area."
+      },
+      {
+        "id": "OUT-MAP-ACTIONS",
+        "statement": "Contextual action menus open the existing action components in a Sheet without removing any existing action family."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-MAP-STALE",
+        "statement": "Realtime encounter updates remain reconciled through the existing repository subscription and versioned applyEvent path; visual selection state is disposable and never authoritative."
+      },
+      {
+        "id": "FAIL-MAP-IMAGE",
+        "statement": "Missing, empty, malformed, or unsupported profile-image values fall back to initials/label without preventing the encounter from loading."
+      },
+      {
+        "id": "FAIL-MAP-LEGACY",
+        "statement": "Missing position or image data is rendered explicitly and does not fail encounter hydration."
+      }
+    ]
+  }
+}

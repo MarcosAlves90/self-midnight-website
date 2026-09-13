@@ -34,6 +34,7 @@ export interface EncounterConsoleProps {
   isCreating?: boolean;
   onCreate: (input: CreateEncounterInput) => Promise<void>;
   onLoadCharacters?: (userId: string) => Promise<EncounterCharacterOption[]>;
+  onCancel?: () => void;
 }
 
 export interface EncounterTurnViewProps {
@@ -59,6 +60,7 @@ export function EncounterConsole({
   isCreating = false,
   onCreate,
   onLoadCharacters,
+  onCancel,
 }: EncounterConsoleProps) {
   const [title, setTitle] = useState("");
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
@@ -154,19 +156,19 @@ export function EncounterConsole({
       const userById = new Map(users.map((user) => [user.id, user]));
       const participants: CreateEncounterInput["participants"] = characterMode
         ? selectedUserIds.flatMap((userId) => {
-          const user = userById.get(userId);
-          if (!user) {
-            throw new Error("Um participante selecionado não existe mais.");
-          }
+            const user = userById.get(userId);
+            if (!user) {
+              throw new Error("Um participante selecionado não existe mais.");
+            }
 
-          const characterIds = selectedCharacterIds[userId] ?? [];
-          if (characterIds.length === 0) {
-            throw new Error(
-              `Selecione ao menos uma ficha para ${getUserDisplayName(user)}.`,
-            );
-          }
-          return characterIds.map((characterId) => ({ userId, characterId }));
-        })
+            const characterIds = selectedCharacterIds[userId] ?? [];
+            if (characterIds.length === 0) {
+              throw new Error(
+                `Selecione ao menos uma ficha para ${getUserDisplayName(user)}.`,
+              );
+            }
+            return characterIds.map((characterId) => ({ userId, characterId }));
+          })
         : selectedUserIds.map((userId) => {
             const user = userById.get(userId);
             if (!user) {
@@ -202,11 +204,18 @@ export function EncounterConsole({
   return (
     <section className="space-y-6" aria-labelledby="encounter-setup-title">
       <div className="space-y-2">
-        <div className="flex items-center gap-2 text-primary">
-          <Swords className="size-5" aria-hidden="true" />
-          <p className="text-xs font-mono uppercase tracking-[0.2em]">
-            Controle administrativo
-          </p>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-primary">
+            <Swords className="size-5" aria-hidden="true" />
+            <p className="text-xs font-mono uppercase tracking-[0.2em]">
+              Controle administrativo
+            </p>
+          </div>
+          {onCancel && (
+            <Button type="button" variant="outline" onClick={onCancel}>
+              Voltar ao mapa
+            </Button>
+          )}
         </div>
         <h1 id="encounter-setup-title" className="text-2xl font-semibold">
           Configurar e publicar encontro
@@ -252,7 +261,7 @@ export function EncounterConsole({
           <div className="space-y-3">
             <div>
               <h2 className="font-medium">Participantes</h2>
-            <p className="text-sm text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 {characterMode
                   ? "Selecione as contas e uma ou mais fichas que cada uma usará no encontro."
                   : "Selecione as contas que receberão este encontro."}
@@ -296,7 +305,9 @@ export function EncounterConsole({
 
                     {selected && characterMode && (
                       <div className="mt-4 space-y-2">
-                        <Label htmlFor={characterId}>Fichas do personagem</Label>
+                        <Label htmlFor={characterId}>
+                          Fichas do personagem
+                        </Label>
                         {characterStatus === "loading" && (
                           <p
                             className="text-sm text-muted-foreground"
@@ -307,7 +318,10 @@ export function EncounterConsole({
                         )}
                         {characterStatus === "error" && (
                           <div className="space-y-2">
-                            <p className="text-sm text-destructive" role="alert">
+                            <p
+                              className="text-sm text-destructive"
+                              role="alert"
+                            >
                               {characterErrorByUser[user.id] ??
                                 "Não foi possível carregar as fichas."}
                             </p>
@@ -331,7 +345,10 @@ export function EncounterConsole({
                             <select
                               id={characterId}
                               multiple
-                              size={Math.min(Math.max(characterOptions.length, 2), 6)}
+                              size={Math.min(
+                                Math.max(characterOptions.length, 2),
+                                6,
+                              )}
                               value={selectedCharacterIds[user.id] ?? []}
                               onChange={(event) => {
                                 const characterIds = Array.from(
@@ -428,8 +445,7 @@ export function EncounterTurnView({
     encounter,
     currentUserId,
   );
-  const canControlTurn =
-    isAdministrator || actorParticipantId !== null;
+  const canControlTurn = isAdministrator || actorParticipantId !== null;
   const canDelay =
     canControlTurn &&
     activeBudget !== undefined &&

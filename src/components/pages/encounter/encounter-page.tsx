@@ -40,6 +40,13 @@ import type {
   ExecuteEncounterWeakenInput,
 } from "@/services/repository/encounter-repo";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { EncounterConsole } from "./encounter-console";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { EncounterSkeleton } from "./encounter-skeleton";
@@ -63,8 +70,12 @@ export function EncounterPage() {
   >("loading");
   const [error, setError] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
+  const [isDuplicating, setIsDuplicating] = useState(false);
   const [isApplying, setIsApplying] = useState(false);
   const [isConfiguring, setIsConfiguring] = useState(false);
+  const [activeEncounterId, setActiveEncounterId] = useState<string | null>(
+    null,
+  );
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const requestedUsers = useRef(false);
 
@@ -100,6 +111,15 @@ export function EncounterPage() {
   }, [repository, user]);
 
   useEffect(() => {
+    setActiveEncounterId((currentId) => {
+      if (currentId && encounters.some((item) => item.id === currentId)) {
+        return currentId;
+      }
+      return encounters[0]?.id ?? null;
+    });
+  }, [encounters]);
+
+  useEffect(() => {
     if (
       !isAdmin ||
       isLocalMode ||
@@ -129,7 +149,8 @@ export function EncounterPage() {
     );
   }, [user, users]);
 
-  const activeEncounter = encounters[0];
+  const activeEncounter =
+    encounters.find((item) => item.id === activeEncounterId) ?? encounters[0];
   const isLoading =
     authLoading ||
     !user ||
@@ -146,6 +167,7 @@ export function EncounterPage() {
         created,
         ...current.filter((item) => item.id !== created.id),
       ]);
+      setActiveEncounterId(created.id);
       setIsConfiguring(false);
     } catch (cause) {
       setError(
@@ -156,6 +178,34 @@ export function EncounterPage() {
       throw cause;
     } finally {
       setIsCreating(false);
+    }
+  };
+
+  const duplicateEncounter = async (title: string) => {
+    if (!repository || !activeEncounter) return;
+    setIsDuplicating(true);
+    setError(null);
+    try {
+      const duplicated = await repository.duplicateEncounter(
+        activeEncounter.id,
+        {
+          title,
+        },
+      );
+      setEncounters((current) => [
+        duplicated,
+        ...current.filter((item) => item.id !== duplicated.id),
+      ]);
+      setActiveEncounterId(duplicated.id);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível duplicar o mapa.",
+      );
+      throw cause;
+    } finally {
+      setIsDuplicating(false);
     }
   };
 
@@ -309,9 +359,7 @@ export function EncounterPage() {
 
   const loadNullifyAreaOptions = useCallback(async () => {
     if (!repository || !activeEncounter) {
-      throw new Error(
-        "Encontro indisponível para executar Nulificar em Área.",
-      );
+      throw new Error("Encontro indisponível para executar Nulificar em Área.");
     }
     return repository.listNullifyAreaOptions(activeEncounter.id);
   }, [activeEncounter, repository]);
@@ -641,7 +689,7 @@ export function EncounterPage() {
     );
   }
 
-  if (isAdmin && (isConfiguring || !activeEncounter)) {
+  if (isAdmin && !activeEncounter) {
     return (
       <EncounterConsole
         users={participantUsers}
@@ -650,6 +698,7 @@ export function EncounterPage() {
         isCreating={isCreating}
         onCreate={createEncounter}
         onLoadCharacters={loadEncounterCharacters}
+        onCancel={activeEncounter ? () => setIsConfiguring(false) : undefined}
       />
     );
   }
@@ -657,34 +706,74 @@ export function EncounterPage() {
   if (!activeEncounter) return <EncounterSkeleton />;
 
   return (
-    <EncounterLiveConsole
-      currentUserId={user.uid}
-      encounter={activeEncounter}
-      error={error}
-      isAdministrator={isAdmin}
-      isApplying={isApplying}
-      onApplyEvent={applyEvent}
-      onLoadDamageAttackOptions={loadDamageAttackOptions}
-      onExecuteDamageAttack={executeDamageAttack}
-      onLoadCureOptions={loadCureOptions}
-      onExecuteCure={executeCure}
-      onLoadNullifyAttackOptions={loadNullifyAttackOptions}
-      onExecuteNullifyAttack={executeNullifyAttack}
-      onLoadNullifyAreaOptions={loadNullifyAreaOptions}
-      onExecuteNullifyArea={executeNullifyArea}
-      onLoadNullifySimultaneousOptions={loadNullifySimultaneousOptions}
-      onExecuteNullifySimultaneous={executeNullifySimultaneous}
-      onLoadAfflictionAttackOptions={loadAfflictionAttackOptions}
-      onExecuteAfflictionAttack={executeAfflictionAttack}
-      onLoadWeakenAttackOptions={loadWeakenAttackOptions}
-      onExecuteWeakenAttack={executeWeakenAttack}
-      onLoadTeamDamageAttackOptions={loadTeamDamageAttackOptions}
-      onExecuteTeamDamageAttack={executeTeamDamageAttack}
-      onLoadTeamAfflictionAttackOptions={loadTeamAfflictionAttackOptions}
-      onExecuteTeamAfflictionAttack={executeTeamAfflictionAttack}
-      onLoadTeamWeakenAttackOptions={loadTeamWeakenAttackOptions}
-      onExecuteTeamWeakenAttack={executeTeamWeakenAttack}
-      onConfigureAnother={isAdmin ? () => setIsConfiguring(true) : undefined}
-    />
+    <>
+      <EncounterLiveConsole
+        key={activeEncounter.id}
+        currentUserId={user.uid}
+        encounter={activeEncounter}
+        availableMaps={encounters}
+        error={error}
+        isAdministrator={isAdmin}
+        isApplying={isApplying}
+        isDuplicating={isDuplicating}
+        onApplyEvent={applyEvent}
+        onLoadDamageAttackOptions={loadDamageAttackOptions}
+        onExecuteDamageAttack={executeDamageAttack}
+        onLoadCureOptions={loadCureOptions}
+        onExecuteCure={executeCure}
+        onLoadNullifyAttackOptions={loadNullifyAttackOptions}
+        onExecuteNullifyAttack={executeNullifyAttack}
+        onLoadNullifyAreaOptions={loadNullifyAreaOptions}
+        onExecuteNullifyArea={executeNullifyArea}
+        onLoadNullifySimultaneousOptions={loadNullifySimultaneousOptions}
+        onExecuteNullifySimultaneous={executeNullifySimultaneous}
+        onLoadAfflictionAttackOptions={loadAfflictionAttackOptions}
+        onExecuteAfflictionAttack={executeAfflictionAttack}
+        onLoadWeakenAttackOptions={loadWeakenAttackOptions}
+        onExecuteWeakenAttack={executeWeakenAttack}
+        onLoadTeamDamageAttackOptions={loadTeamDamageAttackOptions}
+        onExecuteTeamDamageAttack={executeTeamDamageAttack}
+        onLoadTeamAfflictionAttackOptions={loadTeamAfflictionAttackOptions}
+        onExecuteTeamAfflictionAttack={executeTeamAfflictionAttack}
+        onLoadTeamWeakenAttackOptions={loadTeamWeakenAttackOptions}
+        onExecuteTeamWeakenAttack={executeTeamWeakenAttack}
+        onSelectMap={setActiveEncounterId}
+        onDuplicateMap={isAdmin ? duplicateEncounter : undefined}
+        onConfigureAnother={isAdmin ? () => setIsConfiguring(true) : undefined}
+      />
+
+      {isAdmin && (
+        <Sheet
+          open={isConfiguring}
+          onOpenChange={(open) => {
+            if (!open && !isCreating) setIsConfiguring(false);
+          }}
+        >
+          <SheetContent
+            side="right"
+            className="w-full overflow-y-auto sm:max-w-3xl"
+          >
+            <SheetHeader>
+              <SheetTitle>Configurar novo mapa</SheetTitle>
+              <SheetDescription>
+                O mapa atual permanece disponível enquanto você publica outra
+                sessão.
+              </SheetDescription>
+            </SheetHeader>
+            <div className="px-4 pb-6">
+              <EncounterConsole
+                users={participantUsers}
+                currentUserId={user.uid}
+                error={error}
+                isCreating={isCreating}
+                onCreate={createEncounter}
+                onLoadCharacters={loadEncounterCharacters}
+                onCancel={() => setIsConfiguring(false)}
+              />
+            </div>
+          </SheetContent>
+        </Sheet>
+      )}
+    </>
   );
 }

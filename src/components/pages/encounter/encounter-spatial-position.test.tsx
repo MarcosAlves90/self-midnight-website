@@ -15,6 +15,27 @@ describe("EncounterSpatialPosition", () => {
     expect(source).toContain("Limpar posição");
   });
 
+  it("keeps the character token itself hexagonal", () => {
+    expect(source).toContain("clipPath: HEX_CLIP_PATH");
+    expect(source).not.toContain(
+      "size-11 shrink-0 overflow-hidden rounded-full",
+    );
+  });
+
+  it("groups uncommon action variants without hiding the action families", () => {
+    expect(source).toContain('id: "nullify-group"');
+    expect(source).toContain('id: "team-attack-group"');
+    expect(source).toContain("submenu: nullifyActions");
+    expect(source).toContain("submenu: teamAttackActions");
+  });
+
+  it("allows the administrator to position the selected token from the map", () => {
+    expect(source).toContain('role="grid"');
+    expect(source).toContain('role="gridcell"');
+    expect(source).toContain("onClick={() => moveSelectedParticipant(x, y)}");
+    expect(source).toContain("Clique em uma célula para mover este token");
+  });
+
   it("sends only administrator set-position events", () => {
     expect(source).toContain('type: "set-position"');
     expect(source).toContain("position: { x, y }");

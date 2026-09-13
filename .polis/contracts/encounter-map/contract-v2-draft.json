@@ -1,0 +1,186 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-map/",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/encounter-document.ts",
+      "src/app/api/encounters/route.ts",
+      "src/app/api/encounters/[encounterId]/events/route.ts",
+      "src/app/api/encounters/[encounterId]/duplicate/route.ts",
+      "src/app/api/encounters/[encounterId]/duplicate/route.test.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/components/pages/encounter/encounter-page.tsx",
+      "src/components/pages/encounter/encounter-page.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "required": ["unit", "repository", "api-boundary", "source-regression"],
+    "coverage_expectations": [
+      "duplicate snapshots do not share mutable state",
+      "only the owning administrator can duplicate",
+      "invalid titles are rejected before persistence",
+      "the new document and embedded state use the new identity",
+      "administrator map placement emits the existing set-position event"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Allow an encounter administrator to create an independent reusable snapshot of an encounter map through the existing repository and Firebase persistence boundaries.",
+    "requirements": [
+      {
+        "id": "REQ-MAP-DUPLICATE-SNAPSHOT",
+        "statement": "Duplicating an EncounterDocument creates a fresh document id, sets state.id to the same id, normalizes the requested title, resets lifecycle metadata to active/version 1, and deep-copies state, session, participant ids, and all persisted map/combat snapshot data."
+      },
+      {
+        "id": "REQ-MAP-DUPLICATE-AUTHORITY",
+        "statement": "Only an authenticated administrator whose uid equals the source document adminId may duplicate a map; participants, other administrators, and unauthenticated callers are rejected."
+      },
+      {
+        "id": "REQ-MAP-DUPLICATE-PERSISTENCE",
+        "statement": "Local mode and Firebase mode expose the same duplicateEncounter repository operation. Firebase reads the source server-side and writes the copy with a new Firestore document id; the client submits only the new title."
+      },
+      {
+        "id": "REQ-MAP-DUPLICATE-UI",
+        "statement": "The active map exposes a compact administrator duplication form. After a successful response, the new snapshot is selected through the existing encounter list flow and remains independently subscribable."
+      },
+      {
+        "id": "REQ-MAP-CONTEXTUAL-CREATION",
+        "statement": "When an active map exists, creating another map opens the existing participant configuration inside a contextual Sheet without unmounting the active map; the full setup surface is reserved for the initial no-map state."
+      },
+      {
+        "id": "REQ-MAP-SNAPSHOT-SEMANTICS",
+        "statement": "This slice defines duplication as a point-in-time snapshot: initiative, action budgets, conditions, positions, blockers, and session state are copied exactly. It does not introduce templates, map ownership separate from encounter ownership, archive/delete transitions, or combat reset rules."
+      },
+      {
+        "id": "REQ-MAP-CONTEXTUAL-ACTIONS",
+        "statement": "The map token keeps the complete existing action vocabulary available through contextual interaction: common actions remain directly reachable while the three Nulificar variants and three Team Attack variants are grouped into labeled submenus instead of one flat giant menu."
+      },
+      {
+        "id": "REQ-MAP-DIRECT-PLACEMENT",
+        "statement": "An administrator can select a token and click a hexagonal map cell to emit the existing integer set-position event; non-administrators retain a read-only map, and the coordinate inspector and clear-position control remain available for explicit correction."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-MAP-DUPLICATE-DOMAIN",
+        "statement": "A duplicated document has a distinct document/state identity, normalized title, active status, version 1, fresh timestamps, equivalent snapshot content, and no shared mutable nested references with the source.",
+        "requirements": ["REQ-MAP-DUPLICATE-SNAPSHOT"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MAP-DUPLICATE-AUTH",
+        "statement": "Repository and API-boundary tests reject non-administrators and administrators who do not own the source document, while allowing the owning administrator.",
+        "requirements": ["REQ-MAP-DUPLICATE-AUTHORITY"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MAP-DUPLICATE-REUSE",
+        "statement": "The live console exposes title input and a duplicate-map action, and the page passes the operation through the lazy repository without changing existing action callbacks.",
+        "requirements": [
+          "REQ-MAP-DUPLICATE-PERSISTENCE",
+          "REQ-MAP-DUPLICATE-UI"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MAP-CONTEXTUAL-CREATION",
+        "statement": "The active map remains mounted while the administrator configures a second map in a Sheet, and the full configuration screen is used only when no map exists.",
+        "requirements": ["REQ-MAP-CONTEXTUAL-CREATION"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MAP-CONTEXTUAL-ACTIONS",
+        "statement": "The spatial token action definition retains all ten action panel types, exposes direct Dano, Cura, Aflição, and Enfraquecer entries, and groups Nulificar and Team Attack variants in submenus.",
+        "requirements": ["REQ-MAP-CONTEXTUAL-ACTIONS"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MAP-DIRECT-PLACEMENT",
+        "statement": "The map exposes accessible grid cells whose administrator click path calls moveSelectedParticipant with canonical x/y values and preserves the existing set-position event boundary.",
+        "requirements": ["REQ-MAP-DIRECT-PLACEMENT"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-MAP-DUPLICATE-ISOLATION",
+        "statement": "Changing or applying events to the duplicate cannot mutate the source through shared object references, and source.id/state.id remain unchanged."
+      },
+      {
+        "id": "INV-MAP-DUPLICATE-IDENTITY",
+        "statement": "Participant ids, character-backed identity, participantUserIds deduplication, initiative order, and session participant keys are copied without collision or client override."
+      },
+      {
+        "id": "INV-MAP-DUPLICATE-AUTH",
+        "statement": "Visual access to a map or a client-supplied encounter id never grants duplication authority; the server compares the authenticated uid with the stored adminId."
+      },
+      {
+        "id": "INV-MAP-DUPLICATE-RULES",
+        "statement": "Duplication does not add geometry, range, cover, distance, initiative, action, or power-resolution rules and does not bypass existing event authorization."
+      },
+      {
+        "id": "INV-MAP-CONTEXTUAL-ACTIONS",
+        "statement": "Grouping action variants changes discoverability only; it does not remove, rename, or independently resolve any existing encounter action."
+      },
+      {
+        "id": "INV-MAP-DIRECT-PLACEMENT",
+        "statement": "Map-cell interaction only selects canonical coordinates and delegates authorization and persistence to the existing encounter event pipeline; it does not perform client-side geometry or rule resolution."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-MAP-DUPLICATE-CLIENT-STATE",
+        "statement": "The duplicate request must not accept a client-provided state, participants, adminId, status, version, timestamps, or Firestore document id."
+      },
+      {
+        "id": "FORBID-MAP-DUPLICATE-ALIAS",
+        "statement": "The source and duplicate must not share nested participants, session, schedule, blocker, condition, or map-state references in local memory."
+      },
+      {
+        "id": "FORBID-MAP-DUPLICATE-IMPLICIT-RESET",
+        "statement": "The implementation must not silently reset or reinterpret combat/session state; the copied snapshot semantics must remain explicit until a separate template contract is approved."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-MAP-DUPLICATE-SOURCE",
+        "statement": "The repository resolves the source EncounterDocument by encounter id from its existing local store or authenticated server-side Firestore read."
+      },
+      {
+        "id": "IN-MAP-DUPLICATE-TITLE",
+        "statement": "The caller supplies only a non-empty title for the new snapshot."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-MAP-DUPLICATE-DOCUMENT",
+        "statement": "The repository returns the newly persisted active EncounterDocument and the page can select it as the current map."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-MAP-DUPLICATE-INPUT",
+        "statement": "An empty or malformed title fails before any document is written."
+      },
+      {
+        "id": "FAIL-MAP-DUPLICATE-AUTH",
+        "statement": "Unauthenticated, non-administrator, non-owner, or missing-source requests fail with a controlled response and do not create a copy."
+      },
+      {
+        "id": "FAIL-MAP-DUPLICATE-PERSISTENCE",
+        "statement": "The page keeps the current map selected when duplication fails; repository/API errors are surfaced through the existing page error channel."
+      }
+    ]
+  }
+}

@@ -90,6 +90,8 @@ export interface EncounterParticipant {
   /** Owning account for new character-backed participants; absent in legacy state. */
   userId?: string;
   label: string;
+  /** Optional visual snapshot from the selected character sheet. */
+  profileImage?: string;
   initiative: number;
   /** Optional spatial projection retained for legacy encounters when absent. */
   position?: EncounterPosition;

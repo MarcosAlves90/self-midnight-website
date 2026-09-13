@@ -118,6 +118,7 @@ export interface ResolvedEncounterParticipant {
   label: string;
   initiative: number;
   characterId?: string;
+  profileImage?: string;
   sessionRegistration?: EncounterSessionRegistration;
   initiativeTieBreak?: {
     dodge: number;
@@ -169,6 +170,10 @@ export interface EncounterDocument {
 export interface CreateEncounterInput {
   title: string;
   participants: readonly EncounterParticipantDraft[];
+}
+
+export interface DuplicateEncounterInput {
+  title: string;
 }
 
 export interface EncounterDamageTargetOption {
@@ -758,6 +763,10 @@ export type EncounterUnsubscribe = () => void;
 
 export interface EncounterRepository {
   createEncounter(input: CreateEncounterInput): Promise<EncounterDocument>;
+  duplicateEncounter(
+    encounterId: string,
+    input: DuplicateEncounterInput,
+  ): Promise<EncounterDocument>;
   listAvailableCharacters(userId: string): Promise<EncounterCharacterOption[]>;
   onAvailableEncounters(
     callback: (encounters: EncounterDocument[]) => void,
@@ -871,6 +880,22 @@ export function getEncounterCharacterLabel(
   return "Personagem";
 }
 
+function getEncounterProfileImage(
+  character: CharacterDocument,
+): string | undefined {
+  const value = character.identity.profileImage?.trim();
+  if (!value) return undefined;
+
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:"
+      ? value
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function getCharacterAttributeValue(
   character: CharacterDocument,
   attributeId: "AGI" | "PRO",
@@ -923,6 +948,7 @@ export async function resolveEncounterParticipantDrafts(
     userId: string;
     characterId: string;
     label: string;
+    profileImage?: string;
     initiative: ReturnType<typeof resolveInitiativeCheck>;
     sessionRegistration: EncounterSessionRegistration;
   }> = [];
@@ -1012,6 +1038,7 @@ export async function resolveEncounterParticipantDrafts(
       },
       roller,
     );
+    const profileImage = getEncounterProfileImage(character);
 
     characterEntries.push({
       index,
@@ -1019,6 +1046,7 @@ export async function resolveEncounterParticipantDrafts(
       userId,
       characterId,
       label: getEncounterCharacterLabel(character),
+      ...(profileImage === undefined ? {} : { profileImage }),
       initiative,
       sessionRegistration: createCharacterEncounterSessionRegistration(
         participantId,
@@ -1043,6 +1071,9 @@ export async function resolveEncounterParticipantDrafts(
       userId: entry.userId,
       characterId: entry.characterId,
       label: entry.label,
+      ...(entry.profileImage === undefined
+        ? {}
+        : { profileImage: entry.profileImage }),
       initiative: initiative.initiative,
       initiativeTieBreak: initiative.initiativeTieBreak,
       sessionRegistration: entry.sessionRegistration,
@@ -1093,6 +1124,9 @@ export function createPublishedEncounterState(
         ...(participant.characterId === undefined
           ? {}
           : { userId: participant.userId }),
+        ...(participant.profileImage === undefined
+          ? {}
+          : { profileImage: participant.profileImage }),
         ...(participant.initiativeTieBreak === undefined
           ? {}
           : { initiativeTieBreak: participant.initiativeTieBreak }),
@@ -1110,6 +1144,36 @@ export function assertEncounterTitle(title: string): string {
   const normalized = title.trim();
   if (!normalized) throw new Error("o encontro exige um título");
   return normalized;
+}
+
+function cloneEncounterDocument<T>(value: T): T {
+  if (typeof structuredClone === "function") return structuredClone(value);
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+export function duplicateEncounterDocument(
+  source: EncounterDocument,
+  id: string,
+  input: DuplicateEncounterInput,
+  now = new Date(),
+): EncounterDocument {
+  const duplicate = cloneEncounterDocument(source);
+  const title = assertEncounterTitle(input.title);
+
+  return {
+    ...duplicate,
+    id,
+    title,
+    participantUserIds: [...duplicate.participantUserIds],
+    state: {
+      ...duplicate.state,
+      id,
+    },
+    status: "active",
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  };
 }
 
 export function createEncounterDocument(

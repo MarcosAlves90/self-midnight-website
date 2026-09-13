@@ -12,6 +12,7 @@ import { db } from "@/lib/firebase";
 import type { EncounterEvent } from "@/modules/encounter-state";
 import {
   type CreateEncounterInput,
+  type DuplicateEncounterInput,
   type EncounterCureExecution,
   type EncounterCureOptions,
   type EncounterAfflictionAttackExecution,
@@ -124,6 +125,20 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       method: "POST",
       body: JSON.stringify(input),
     });
+    return mapResponse(body.encounter);
+  }
+
+  async duplicateEncounter(
+    encounterId: string,
+    input: DuplicateEncounterInput,
+  ): Promise<EncounterDocument> {
+    const body = await this.request<{ encounter: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/duplicate`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
     return mapResponse(body.encounter);
   }
 

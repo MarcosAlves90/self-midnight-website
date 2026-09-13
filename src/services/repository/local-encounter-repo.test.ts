@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createEncounterState } from "@/modules/encounter-state";
 import {
   LocalEncounterRepository,
   resetLocalEncounterRepositoryForTests,
 } from "./local-encounter-repo";
+import type { EncounterDocument } from "./encounter-repo";
 
 const source = readFileSync(
   new URL("./local-encounter-repo.ts", import.meta.url),
@@ -58,5 +60,116 @@ describe("local encounter Cloud persistence", () => {
       sense: "visual",
     });
     expect(cleared.state.perceptionBlockers).toBeUndefined();
+  });
+
+  it("exposes only active maps to match the Firebase subscription", async () => {
+    const storage = new Map<string, string>();
+    const storageListeners = new Set<(event: { key: string | null }) => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (
+        _eventName: string,
+        listener: (event: { key: string | null }) => void,
+      ) => storageListeners.add(listener),
+    });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+
+    try {
+      const now = new Date("2026-09-13T00:00:00.000Z");
+      const active = {
+        id: "active-map",
+        adminId: "admin-1",
+        title: "Mapa ativo",
+        participantUserIds: ["user-1"],
+        state: createEncounterState("active-map"),
+        status: "active" as const,
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      } satisfies EncounterDocument;
+      const ended: EncounterDocument = {
+        ...active,
+        id: "ended-map",
+        title: "Mapa encerrado",
+        state: { ...active.state, id: "ended-map" },
+        status: "ended",
+      };
+      storage.set("midnight-local-encounters", JSON.stringify([ended, active]));
+
+      const repository = new LocalEncounterRepository("admin-1", true);
+      const updates: EncounterDocument[][] = [];
+      const stop = repository.onAvailableEncounters((items) =>
+        updates.push(items),
+      );
+      await Promise.resolve();
+
+      expect(updates.at(-1)?.map((item) => item.id)).toEqual(["active-map"]);
+      stop();
+    } finally {
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("rehydrates persisted maps and propagates updates to subscribers", async () => {
+    const storage = new Map<string, string>();
+    const storageListeners = new Set<(event: { key: string | null }) => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (
+        _eventName: string,
+        listener: (event: { key: string | null }) => void,
+      ) => storageListeners.add(listener),
+    });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+
+    try {
+      const admin = new LocalEncounterRepository("admin-1", true);
+      const participant = new LocalEncounterRepository("user-1", false);
+      const updates: EncounterDocument[][] = [];
+      const stop = participant.onAvailableEncounters((items) =>
+        updates.push(items),
+      );
+      const created = await admin.createEncounter({
+        title: "Mapa persistido",
+        participants: [
+          { userId: "user-1", label: "Alvo", initiative: 10 },
+          { userId: "user-2", label: "Outro", initiative: 5 },
+        ],
+      });
+
+      const positioned = await admin.applyEvent(created.id, {
+        type: "set-position",
+        participantId: "user-1",
+        position: { x: 25, y: -10 },
+      });
+      expect(storage.has("midnight-local-encounters")).toBe(true);
+      expect(updates.at(-1)?.[0].state.participants["user-1"].position).toEqual(
+        { x: 25, y: -10 },
+      );
+
+      for (const listener of storageListeners) {
+        listener({ key: "midnight-local-encounters" });
+      }
+
+      const recovered = updates
+        .at(-1)
+        ?.find((item) => item.id === positioned.id);
+      expect(recovered?.state.participants["user-1"].position).toEqual({
+        x: 25,
+        y: -10,
+      });
+      expect(recovered?.version).toBe(positioned.version);
+      stop();
+    } finally {
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
   });
 });

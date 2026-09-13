@@ -1,5 +1,8 @@
 import type { EncounterEvent } from "@/modules/encounter-state";
-import type { EncounterParticipantDraft } from "@/services/repository/encounter-repo";
+import type {
+  DuplicateEncounterInput,
+  EncounterParticipantDraft,
+} from "@/services/repository/encounter-repo";
 
 const REMOTE_EVENT_TYPES = new Set<EncounterEvent["type"]>([
   "add-participant",
@@ -146,6 +149,19 @@ export function parseCreateEncounterInput(body: unknown): {
   });
 
   return { title, participants };
+}
+
+export function parseDuplicateEncounterInput(
+  body: unknown,
+): DuplicateEncounterInput {
+  if (!isRecord(body)) throw new Error("corpo de duplicação inválido");
+  if (
+    Object.keys(body).some((field) => field !== "title") ||
+    !Object.prototype.hasOwnProperty.call(body, "title")
+  ) {
+    throw new Error("a duplicação aceita somente um título");
+  }
+  return { title: requiredString(body.title, "título") };
 }
 
 export function parseEncounterEvent(body: unknown): EncounterEvent {

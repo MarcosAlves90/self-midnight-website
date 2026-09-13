@@ -93,9 +93,11 @@ import type { CharacterDocument, Folder } from "@/lib/types/character";
 import { LocalCharacterRepository } from "./local-character-repo";
 import {
   createEncounterDocument,
+  duplicateEncounterDocument,
   getEncounterCharacterLabel,
   resolveEncounterParticipantDrafts,
   type CreateEncounterInput,
+  type DuplicateEncounterInput,
   type EncounterCureExecution,
   type EncounterCureOptions,
   type EncounterAfflictionAttackExecution,
@@ -176,6 +178,7 @@ function readStorage(): EncounterDocument[] {
     >;
     return parsed.map((document) => ({
       ...document,
+      status: document.status === "ended" ? "ended" : "active",
       createdAt: new Date(document.createdAt),
       updatedAt: new Date(document.updatedAt),
     }));
@@ -206,9 +209,10 @@ function emit(): void {
       documents
         .filter(
           (document) =>
-            listener.isAdministrator ||
-            document.adminId === listener.userId ||
-            document.participantUserIds.includes(listener.userId),
+            document.status === "active" &&
+            (listener.isAdministrator ||
+              document.adminId === listener.userId ||
+              document.participantUserIds.includes(listener.userId)),
         )
         .map(clone),
     );
@@ -288,6 +292,27 @@ export class LocalEncounterRepository implements EncounterRepository {
     persist();
     emit();
     return clone(document);
+  }
+
+  async duplicateEncounter(
+    encounterId: string,
+    input: DuplicateEncounterInput,
+  ): Promise<EncounterDocument> {
+    if (!this.isAdministrator) {
+      throw new Error("somente um administrador pode duplicar um mapa");
+    }
+
+    const source = encountersById.get(encounterId);
+    if (!source) throw new Error("encontro não encontrado");
+    if (source.adminId !== this.userId) {
+      throw new Error("somente o administrador do mapa pode duplicá-lo");
+    }
+
+    const duplicate = duplicateEncounterDocument(source, createId(), input);
+    encountersById.set(duplicate.id, duplicate);
+    persist();
+    emit();
+    return clone(duplicate);
   }
 
   private canUseCharacter(

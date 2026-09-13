@@ -10,9 +10,9 @@ import {
   resolveEncounterParticipantDrafts,
   type EncounterCharacterOption,
   type EncounterCharacterResolver,
-  type EncounterDocument,
 } from "@/services/repository/encounter-repo";
 import { parseCreateEncounterInput } from "./encounter-api";
+import { serializeEncounter } from "./encounter-document";
 
 export const runtime = "nodejs";
 
@@ -37,18 +37,7 @@ async function verifyRequest(
   }
 }
 
-function serializeEncounter(document: EncounterDocument) {
-  return {
-    ...document,
-    createdAt: document.createdAt.toISOString(),
-    updatedAt: document.updatedAt.toISOString(),
-  };
-}
-
-function mapFolder(
-  id: string,
-  data: DocumentData,
-): Folder {
+function mapFolder(id: string, data: DocumentData): Folder {
   return {
     id,
     name: typeof data.name === "string" ? data.name : "Pasta",
@@ -109,12 +98,7 @@ function createCharacterResolver(
     const character = mapFirestoreToCharacter(snapshot.id, snapshot.data()!);
     if (character.userId !== userId) return null;
     const folders = await foldersFor(userId);
-    return canAdministratorUseCharacter(
-      actorId,
-      userId,
-      character,
-      folders,
-    )
+    return canAdministratorUseCharacter(actorId, userId, character, folders)
       ? character
       : null;
   };
@@ -159,9 +143,7 @@ export async function GET(request: Request) {
     }
 
     const characters: EncounterCharacterOption[] = charactersSnapshot.docs
-      .map((document) =>
-        mapFirestoreToCharacter(document.id, document.data()),
-      )
+      .map((document) => mapFirestoreToCharacter(document.id, document.data()))
       .filter(
         (character) =>
           character.userId === userId &&

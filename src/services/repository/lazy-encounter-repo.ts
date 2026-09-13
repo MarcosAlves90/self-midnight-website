@@ -2,6 +2,7 @@ import { isLocalMode } from "@/lib/runtime-mode";
 import type { EncounterEvent } from "@/modules/encounter-state";
 import {
   type CreateEncounterInput,
+  type DuplicateEncounterInput,
   type EncounterCureExecution,
   type EncounterCureOptions,
   type EncounterAfflictionAttackExecution,
@@ -68,6 +69,13 @@ export class LazyEncounterRepository implements EncounterRepository {
     input: CreateEncounterInput,
   ): Promise<EncounterDocument> {
     return (await this.getRepository()).createEncounter(input);
+  }
+
+  async duplicateEncounter(
+    encounterId: string,
+    input: DuplicateEncounterInput,
+  ): Promise<EncounterDocument> {
+    return (await this.getRepository()).duplicateEncounter(encounterId, input);
   }
 
   async listAvailableCharacters(
@@ -158,10 +166,7 @@ export class LazyEncounterRepository implements EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterNullifyAreaInput,
   ): Promise<EncounterNullifyAreaExecution> {
-    return (await this.getRepository()).executeNullifyArea(
-      encounterId,
-      input,
-    );
+    return (await this.getRepository()).executeNullifyArea(encounterId, input);
   }
 
   async listNullifySimultaneousOptions(
