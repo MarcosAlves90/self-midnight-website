@@ -10,10 +10,10 @@ async function source(path: string): Promise<string> {
 
 test("Area Perception Affliction is wired through domain, character, repository and route boundaries", async () => {
   const domain = await source(
-    "power-uses/domain/execute-power-saving-affliction-area.ts",
+    "modules/power-uses/domain/execute-power-saving-affliction-area.ts",
   );
   const application = await source(
-    "encounter-session-state/application/execute-character-affliction-area.ts",
+    "modules/encounter-session-state/application/execute-character-affliction-area.ts",
   );
   const repository = await source("services/repository/encounter-repo.ts");
   const local = await source("services/repository/local-encounter-repo.ts");

@@ -57,7 +57,7 @@ describe("character Multiattack Affliction route", () => {
     expect(source).toContain("executeCharacterAfflictionArea(");
     expect(source).toContain("listCharacterAfflictionAreaOptions");
     expect(source).toContain("targetEvidence");
-    expect(source).toContain("set-position");
+    expect(source).toContain("isValidEncounterPosition");
     expect(source).toContain("fixedRoller(checkRolls)");
     expect(source).not.toMatch(/targetIds\s*:\s*input\./);
     expect(source).not.toMatch(/attackBonus\s*:/);

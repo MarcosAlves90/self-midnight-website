@@ -106,7 +106,7 @@ describe("power Affliction Area Perception engine", () => {
     const roll = vi
       .fn<() => number>()
       .mockReturnValueOnce(20)
-      .mockReturnValueOnce(1);
+      .mockReturnValueOnce(14);
 
     const result = executePowerSavingThrowWithAfflictionArea(
       encounter(),
