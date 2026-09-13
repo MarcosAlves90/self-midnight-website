@@ -20,7 +20,7 @@
       "src/components/pages/encounter/encounter-spatial-position.test.tsx"
     ]
   },
-  "development_method": "strict_sdd_tdd_v2",
+  "development_method": "strict_sdd_tdd_v1",
   "specification": {
     "objective": "Adjust the Encounter map interaction before further redesign work: use square cells and square character tokens, reveal character information on hover, support direct drag-and-drop positioning, make turn actions collapsible, and remove the redundant permanent contextual-actions section.",
     "requirements": [
