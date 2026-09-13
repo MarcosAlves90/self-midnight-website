@@ -630,7 +630,11 @@ export function EncounterNullifyAreaAction({
                     {selectedAttack.range === "perception" ? (
                       <>
                         alcance Perception pelo sentido acurado{" "}
-                        {selectedAttack.perceptionSense}; sem Dodge.
+                        {selectedAttack.perceptionSense}; bloqueio por{" "}
+                        {selectedAttack.perceptionBlockMode === "cover"
+                          ? "Cobertura total"
+                          : "ocultação"}
+                        ; sem Dodge.
                       </>
                     ) : selectedAttack.areaShape === "perception" ||
                       selectedAttack.areaShape === "shapeable" ? (
@@ -1196,7 +1200,11 @@ export function EncounterNullifyAreaAction({
                     {lastSummary.geometry.origin.x},{" "}
                     {lastSummary.geometry.origin.y}) · raio{" "}
                     {lastSummary.geometry.radiusFeet} pés · sentido{" "}
-                    {lastSummary.geometry.perceptionSense} · sem Dodge
+                    {lastSummary.geometry.perceptionSense} · bloqueio por{" "}
+                    {lastSummary.geometry.perceptionBlockMode === "cover"
+                      ? "Cobertura total"
+                      : "ocultação"}{" "}
+                    · sem Dodge
                   </>
                 ) : (
                   <>

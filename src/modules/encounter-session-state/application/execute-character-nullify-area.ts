@@ -50,6 +50,13 @@ import {
 const NULLIFY_EFFECT_ID = "nulificar";
 const AREA_MODIFIER_ID = "area";
 const ALTERNATE_RESISTANCE_MODIFIER_ID = "resistencia-alternativa";
+const RANGE_PERCEPTION_COVER_MODE = "cover" as const;
+const RANGE_PERCEPTION_BLOCK_MODE_ERROR =
+  "Nullify area Range Perception blocking mode must be concealment or cover";
+
+export type EncounterNullifyAreaPerceptionBlockMode =
+  | "concealment"
+  | typeof RANGE_PERCEPTION_COVER_MODE;
 
 export type EncounterNullifyAreaShape =
   | "burst"
@@ -71,6 +78,7 @@ export interface EncounterNullifyAreaAttackOption {
   areaShape: EncounterNullifyAreaShape;
   volumeCubicFeet?: number;
   perceptionSense?: string;
+  perceptionBlockMode?: EncounterNullifyAreaPerceptionBlockMode;
   areaRadiusFeet?: number;
   areaWidthRank?: number;
   areaLengthRank?: number;
@@ -200,6 +208,7 @@ export type EncounterNullifyAreaGeometrySummary =
       areaDistanceFeet: number;
       range: "perception";
       perceptionSense: string;
+      perceptionBlockMode: EncounterNullifyAreaPerceptionBlockMode;
     }
   | {
       shape: "line";
@@ -669,6 +678,25 @@ function getConfiguredAreaPerceptionSense(
   );
 }
 
+function getConfiguredAreaPerceptionBlockMode(
+  power: Power,
+  effectId: string,
+): EncounterNullifyAreaPerceptionBlockMode {
+  const areaModifier = power.modifiers.find(
+    (candidate) =>
+      candidate.modifierId === AREA_MODIFIER_ID &&
+      modifierInstanceAppliesToEffect(candidate, effectId),
+  );
+  const configured = areaModifier?.options?.perceptionBlockMode;
+  if (configured === undefined || configured === "concealment") {
+    return "concealment";
+  }
+  if (configured === RANGE_PERCEPTION_COVER_MODE) {
+    return RANGE_PERCEPTION_COVER_MODE;
+  }
+  throw new Error(RANGE_PERCEPTION_BLOCK_MODE_ERROR);
+}
+
 function getNullifyResistance(
   power: Power,
   effectId: string,
@@ -742,6 +770,7 @@ function getSupportedNullifyAreaProfile(
       );
     }
     getConfiguredAreaPerceptionSense(power, effectId);
+    getConfiguredAreaPerceptionBlockMode(power, effectId);
   }
   if (
     areaShape === "shapeable" &&
@@ -770,7 +799,13 @@ function listAreaNullifyPowers(
           power,
           profile: getSupportedNullifyAreaProfile(power, effect.id),
         });
-      } catch {
+      } catch (cause) {
+        if (
+          cause instanceof Error &&
+          cause.message === RANGE_PERCEPTION_BLOCK_MODE_ERROR
+        ) {
+          throw cause;
+        }
         // Other Nullify variants stay in their dedicated flows.
       }
     }
@@ -866,6 +901,10 @@ export function listCharacterNullifyAreaOptions(
         areaShape === "perception" || profile.range === "percepcao"
           ? getConfiguredAreaPerceptionSense(power, profile.effectId)
           : undefined;
+      const perceptionBlockMode =
+        profile.range === "percepcao"
+          ? getConfiguredAreaPerceptionBlockMode(power, profile.effectId)
+          : undefined;
       const volumeCubicFeet =
         areaShape === "shapeable"
           ? SHAPEABLE_AREA_VOLUME_CUBIC_FEET
@@ -889,6 +928,7 @@ export function listCharacterNullifyAreaOptions(
         descriptors: [...power.descriptors],
         areaShape,
         ...(perceptionSense === undefined ? {} : { perceptionSense }),
+        ...(perceptionBlockMode === undefined ? {} : { perceptionBlockMode }),
         ...(lineAreaDistance
           ? {
               areaWidthRank: lineAreaDistance.widthRank,
@@ -1159,6 +1199,9 @@ export function executeCharacterNullifyArea(
     areaShape === "perception" || isRangePerception
       ? getConfiguredAreaPerceptionSense(power, profile.effectId)
       : undefined;
+  const perceptionBlockMode = isRangePerception
+    ? getConfiguredAreaPerceptionBlockMode(power, profile.effectId)
+    : undefined;
   if (!isRangePerception && rangePerception !== undefined) {
     throw new Error(
       "Nullify area Range Perception evidence requires perception range",
@@ -1370,11 +1413,18 @@ export function executeCharacterNullifyArea(
           position,
           areaRadiusFeet!,
         );
-        const blocked = isEncounterPerceptionBlocked(
-          encounter,
-          target.participantId,
-          perceptionSense!,
-        );
+        const blocked =
+          perceptionBlockMode === RANGE_PERCEPTION_COVER_MODE
+            ? isLineOfEffectBlocked(
+                geometry.origin,
+                position,
+                encounter.lineOfEffectBlockers,
+              )
+            : isEncounterPerceptionBlocked(
+                encounter,
+                target.participantId,
+                perceptionSense!,
+              );
         return withinArea && !blocked ? [target.participantId] : [];
       });
     } else {
@@ -1610,6 +1660,7 @@ export function executeCharacterNullifyArea(
                               areaDistanceFeet: areaDistance!.areaDistanceFeet,
                               range: "perception" as const,
                               perceptionSense: perceptionSense!,
+                              perceptionBlockMode: perceptionBlockMode!,
                             }
                           : {
                               shape: "burst" as const,

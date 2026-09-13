@@ -477,6 +477,8 @@ const SelectedModifierRow = memo(
     const rangePerception =
       effectOptions?.range === "percepcao" ||
       (effectOptions?.range === undefined && effect.range === "percepcao");
+    const perceptionBlockMode =
+      inst.options?.perceptionBlockMode === "cover" ? "cover" : "concealment";
     const lineWidthRankBudget = Number.isSafeInteger(modifierRank)
       ? Math.max(0, modifierRank - 1)
       : 0;
@@ -598,6 +600,28 @@ const SelectedModifierRow = memo(
                   />
                 </label>
               )}
+            {inst.modifierId === "area" && rangePerception && (
+              <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
+                Bloqueio da Range Perception
+                <select
+                  aria-label="Bloqueio da Range Perception"
+                  className="h-6 border border-emerald-500/20 bg-black/30 px-1.5 text-[8px] font-bold uppercase tracking-widest text-emerald-200"
+                  value={perceptionBlockMode}
+                  onChange={(event) => {
+                    onUpdateModifierOptions(inst.id, {
+                      ...(inst.options || {}),
+                      perceptionBlockMode:
+                        event.target.value === "cover"
+                          ? "cover"
+                          : "concealment",
+                    });
+                  }}
+                >
+                  <option value="concealment">Ocultação</option>
+                  <option value="cover">Cobertura total</option>
+                </select>
+              </label>
+            )}
             {inst.modifierId === "area" && areaShape === "line" && (
               <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
                 Largura
