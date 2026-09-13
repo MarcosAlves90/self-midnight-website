@@ -382,6 +382,33 @@ describe("character Nullify Area", () => {
     expect(attack?.areaLengthFeet).toBeUndefined();
   });
 
+  it("exposes configured Cloud shape, canonical radius, and one-round linger metadata", () => {
+    const cloudPower = areaPower(
+      "cloud-nullify",
+      ["energia"],
+      [
+        {
+          id: "area-cloud-1",
+          modifierId: "area",
+          modifier: areaModifier,
+          options: { rank: 1, areaShape: "cloud" },
+        },
+      ],
+    );
+    const attack = listCharacterNullifyAreaOptions(
+      character("actor", [cloudPower]),
+    ).attacks[0];
+
+    expect(attack).toMatchObject({
+      areaShape: "cloud",
+      areaRadiusFeet: 15,
+      areaDistanceRank: -1,
+      areaDistanceFeet: 15,
+      rangeFeet: 125,
+      lingerRounds: 1,
+    });
+  });
+
   it("uses the server-derived planar Cone projection for target membership", () => {
     const { encounter: positionedEncounter, session } = positionedSetup();
     let encounter = applyEncounterEvent(positionedEncounter, {
@@ -495,6 +522,63 @@ describe("character Nullify Area", () => {
       "nullified",
       "not-selected",
     ]);
+  });
+
+  it("persists one Cloud re-evaluation per activation target", () => {
+    const { encounter: positionedEncounter, session } = positionedSetup();
+    let encounter = applyEncounterEvent(positionedEncounter, {
+      type: "set-position",
+      participantId: "target-a",
+      position: { x: 15, y: 0 },
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "set-position",
+      participantId: "target-b",
+      position: { x: 16, y: 0 },
+    }).state;
+    const cloudPower = areaPower(
+      "cloud-nullify",
+      ["energia"],
+      [
+        {
+          id: "area-cloud-1",
+          modifierId: "area",
+          modifier: areaModifier,
+          options: { rank: 1, areaShape: "cloud" },
+        },
+      ],
+    );
+
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        actorId: "actor",
+        powerId: "cloud-nullify",
+        effectId: "nulificar",
+        geometry: { shape: "cloud", origin: { x: 0, y: 0 } },
+        targets: targetInputs(),
+        actorCharacter: character("actor", [cloudPower]),
+        targetCharacters: targetCharacters(),
+      },
+      vi.fn(() => 20),
+    );
+
+    expect(result.summary.geometry).toMatchObject({
+      shape: "cloud",
+      projection: "planar",
+      radiusFeet: 15,
+      areaDistanceRank: -1,
+      areaDistanceFeet: 15,
+      rangeFeet: 125,
+      lingerRounds: 1,
+    });
+    expect(result.encounter.cloudAreaSchedule?.pending).toHaveLength(2);
+    expect(
+      result.encounter.cloudAreaSchedule?.pending.map(
+        (schedule) => schedule.dueTurnKey,
+      ),
+    ).toEqual(["2:target-a", "2:target-b"]);
   });
 
   it("keeps a planar Cylinder target unselected when its line of effect is blocked", () => {

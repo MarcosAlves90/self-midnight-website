@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   BURST_AREA_RADIUS_FEET,
+  CLOUD_AREA_RADIUS_FEET,
   LINE_AREA_WIDTH_FEET,
   RANGED_SHORT_FEET_PER_RANK,
   getBurstAreaDistanceFeet,
   getConeAreaDistanceFeet,
   getCylinderAreaDistanceFeet,
+  getCloudAreaDistanceFeet,
+  getCloudAreaDistanceRank,
   getLineAreaWidthFeet,
   getLineAreaLengthFeet,
   getRangedShortRangeFeet,
@@ -13,6 +16,7 @@ import {
   isValidEncounterPosition,
   isWithinConeArea,
   isWithinCylinderArea,
+  isWithinCloudArea,
   isWithinLineArea,
   isWithinDistance,
 } from "./area-geometry";
@@ -49,6 +53,20 @@ describe("encounter area geometry", () => {
     expect(() =>
       getCylinderAreaDistanceFeet(Number.MAX_SAFE_INTEGER),
     ).toThrow(/Cylinder|distance/i);
+  });
+
+  it("maps Cloud Area applications to the canonical 15-foot radius and rank -1", () => {
+    expect(CLOUD_AREA_RADIUS_FEET).toBe(15);
+    expect(getCloudAreaDistanceRank(1)).toBe(-1);
+    expect(getCloudAreaDistanceRank(2)).toBe(0);
+    expect(getCloudAreaDistanceRank(3)).toBe(1);
+    expect(getCloudAreaDistanceFeet(1)).toBe(15);
+    expect(getCloudAreaDistanceFeet(2)).toBe(30);
+    expect(getCloudAreaDistanceFeet(3)).toBe(60);
+    expect(() => getCloudAreaDistanceFeet(0)).toThrow(/Cloud|Area/i);
+    expect(() => getCloudAreaDistanceFeet(Number.MAX_SAFE_INTEGER)).toThrow(
+      /Cloud|Area/i,
+    );
   });
 
   it("maps separately purchased Line width ranks to canonical widths", () => {
@@ -180,6 +198,26 @@ describe("encounter area geometry", () => {
         30,
       ),
     ).toThrow(/position|coordinate/i);
+  });
+
+  it("resolves a closed planar Cloud disk with canonical boundaries", () => {
+    const origin = { x: 0, y: 0 };
+
+    expect(isWithinCloudArea(origin, origin, 15)).toBe(true);
+    expect(isWithinCloudArea(origin, { x: 15, y: 0 }, 15)).toBe(true);
+    expect(isWithinCloudArea(origin, { x: 11, y: 11 }, 15)).toBe(true);
+    expect(isWithinCloudArea(origin, { x: 11, y: 12 }, 15)).toBe(false);
+    expect(isWithinCloudArea(origin, { x: 16, y: 0 }, 15)).toBe(false);
+    expect(
+      isWithinCloudArea(
+        { x: Number.MAX_SAFE_INTEGER - 15, y: 0 },
+        { x: Number.MAX_SAFE_INTEGER, y: 0 },
+        15,
+      ),
+    ).toBe(true);
+    expect(() =>
+      isWithinCloudArea({ x: 0, y: 0 }, { x: 1, y: 0 }, -1),
+    ).toThrow(/Cloud|radius/i);
   });
 
   it("rejects invalid or zero Line directions and dimensions", () => {

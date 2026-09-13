@@ -35,6 +35,7 @@ import {
   type PowerConcentrationAffliction,
 } from "../../power-uses/domain/execute-concentration-power-affliction";
 import { getPowerConcentrationAfflictionIdentity } from "../../power-uses/domain/concentration-affliction-ledger";
+import type { CloudAreaScheduleState } from "../../power-uses/domain/cloud-area-schedule";
 import {
   createProgressiveSimultaneousWeakenSchedule,
   type ProgressiveSimultaneousWeakenSchedule,
@@ -2305,5 +2306,30 @@ describe("encounter state", () => {
       }),
     ).toThrow(/blocker/i);
     expect(state).toEqual(before);
+  });
+
+  it("persists and consumes the optional versioned Cloud schedule without changing legacy fields", () => {
+    let state = createEncounterState("scene-1");
+    state = apply(state, { type: "add-participant", participant: alice }).state;
+    state = apply(state, { type: "add-participant", participant: bob }).state;
+    state = apply(state, { type: "start-encounter" }).state;
+    const schedule: CloudAreaScheduleState = { version: 1, pending: [] };
+
+    const replaced = apply(state, {
+      type: "replace-cloud-area-schedule",
+      schedule,
+    });
+    expect(replaced.changed).toBe(true);
+    expect(replaced.state.cloudAreaSchedule).toEqual(schedule);
+
+    const consumed = apply(replaced.state, {
+      type: "consume-cloud-area-schedules",
+      dueTurnKey: "2:bob",
+    });
+    expect(consumed.changed).toBe(false);
+    expect(consumed.state.cloudAreaSchedule).toEqual(schedule);
+    expect(consumed.state.actionsByParticipant).toEqual(
+      replaced.state.actionsByParticipant,
+    );
   });
 });

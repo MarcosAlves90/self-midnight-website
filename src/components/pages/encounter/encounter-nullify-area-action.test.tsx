@@ -35,6 +35,8 @@ describe("EncounterNullifyAreaAction", () => {
     expect(source).toContain("Line");
     expect(source).toContain("Cone");
     expect(source).toContain("Cylinder");
+    expect(source).toContain("Cloud");
+    expect(source).toContain("uma rodada");
     expect(source).toContain('areaMode === "cone"');
     expect(source).toContain("coneAvailable");
     expect(source).toContain('areaMode === "cylinder"');

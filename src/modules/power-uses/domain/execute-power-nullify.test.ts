@@ -10,6 +10,7 @@ import type { Effect, Modifier, Power } from "../../powers";
 import {
   executePowerNullify,
   executePowerNullifyArea,
+  executePowerNullifyAreaLinger,
   executePowerNullifyRetry,
   executePowerNullifySimultaneous,
   type PowerNullifyAreaUseRequest,
@@ -1999,6 +2000,30 @@ describe("power nullify area", () => {
       "chosen-area",
     );
     expect(result.powerCheck.d20).toBe(15);
+  });
+
+  it("resolves a Cloud linger without spending another action or rerolling activation", () => {
+    const encounter = createStartedEncounter();
+    const activation = executePowerNullifyArea(
+      encounter,
+      areaRequest(targets.slice(0, 1), areaPower, ["villain-1"]),
+      () => 15,
+    );
+    const actionBudget = activation.encounter.actionsByParticipant["hero-1"];
+
+    const linger = executePowerNullifyAreaLinger(
+      activation.encounter,
+      areaRequest(targets.slice(0, 1), areaPower, ["villain-1"]),
+      activation.powerCheck,
+      () => 20,
+    );
+
+    expect(linger.action).toBeUndefined();
+    expect(linger.powerCheck).toEqual(activation.powerCheck);
+    expect(linger.encounter.actionsByParticipant["hero-1"]).toEqual(
+      actionBudget,
+    );
+    expect(linger.targets[0]?.outcome).toBe("nullified");
   });
 
   it("echoes initial-targets for a non-instant Area Nullify", () => {

@@ -54,6 +54,17 @@ describe("character Area Nullify route", () => {
     expect(source).not.toContain("elevation:");
   });
 
+  it("parses strict planar Cloud geometry without accepting dimensions or direction", () => {
+    expect(source).toContain('geometry.shape === "cloud"');
+    expect(source).toContain('geometry.shape !== "cloud"');
+    expect(source).toContain("Cloud");
+    expect(source).toContain("uma rodada");
+    expect(source).toContain('new Set(["shape", "origin"])');
+    expect(source).not.toContain("radiusFeet:");
+    expect(source).not.toContain("heightFeet:");
+    expect(source).not.toContain("elevation:");
+  });
+
   it("loads every linked sheet before invoking the canonical Area boundary", () => {
     expect(source).toContain("mapFirestoreToCharacter");
     expect(source).toContain("executeCharacterNullifyArea(");
