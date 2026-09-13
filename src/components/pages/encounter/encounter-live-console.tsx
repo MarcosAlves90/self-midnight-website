@@ -3,6 +3,7 @@
 import type { EncounterEvent } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
+  EncounterAfflictionAreaSummary,
   EncounterAfflictionMultiattackSummary,
   EncounterAfflictionSplitSummary,
   EncounterCureSummary,
@@ -85,6 +86,7 @@ export interface EncounterLiveConsoleProps {
     input: ExecuteEncounterAfflictionInput,
   ) => Promise<
     | EncounterAfflictionAttackSummary
+    | EncounterAfflictionAreaSummary
     | EncounterAfflictionMultiattackSummary
     | EncounterAfflictionSplitSummary
   >;

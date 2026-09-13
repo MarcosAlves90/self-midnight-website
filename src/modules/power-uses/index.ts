@@ -499,6 +499,16 @@ export type {
   PowerSavingThrowWithSessionRequest,
   PowerSavingThrowWithSessionResult,
 } from "./domain/execute-power-saving-throw-with-session";
+export { executePowerSavingThrowWithAfflictionArea } from "./domain/execute-power-saving-affliction-area";
+export type {
+  PowerAfflictionAreaAutomaticFailureResult,
+  PowerAfflictionAreaNotSelectedResult,
+  PowerAfflictionAreaResolvedResult,
+  PowerAfflictionAreaTargetRequest,
+  PowerAfflictionAreaTargetResult,
+  PowerSavingThrowWithAfflictionAreaRequest,
+  PowerSavingThrowWithAfflictionAreaResult,
+} from "./domain/execute-power-saving-affliction-area";
 export { executePowerReversible } from "./domain/execute-power-reversible";
 export type {
   PowerReversibleRule,

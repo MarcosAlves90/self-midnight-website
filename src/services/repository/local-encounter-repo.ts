@@ -20,6 +20,7 @@ import {
   executeCharacterCureRestorativePersistent,
   executeCharacterCureStabilize,
   executeCharacterAfflictionAttack,
+  executeCharacterAfflictionArea,
   executeCharacterAfflictionSecondary,
   executeCharacterAfflictionMultiattack,
   executeCharacterAfflictionSplit,
@@ -38,6 +39,7 @@ import {
   executeCharacterWeakenMultiattack,
   executeCharacterWeakenSplit,
   listCharacterAfflictionAttackOptions,
+  listCharacterAfflictionAreaOptions,
   listCharacterAfflictionSecondaryOptions,
   listCharacterAfflictionMultiattackOptions,
   listCharacterAfflictionSplitOptions,
@@ -335,6 +337,24 @@ export class LocalEncounterRepository implements EncounterRepository {
           participant !== undefined &&
           participant.characterId !== undefined &&
           current.session?.participants[participant.id] !== undefined,
+      )
+      .map((participant) => ({
+        participantId: participant.id,
+        label: participant.label,
+      }));
+  }
+
+  private listAfflictionAreaTargets(
+    current: EncounterDocument,
+  ): Array<{ participantId: string; label: string }> {
+    return current.state.initiativeOrder
+      .map((participantId) => current.state.participants[participantId])
+      .filter(
+        (participant): participant is NonNullable<typeof participant> =>
+          participant !== undefined &&
+          participant.characterId !== undefined &&
+          current.session?.participants[participant.id] !== undefined &&
+          current.session?.participants[participant.id]?.kind !== "object",
       )
       .map((participant) => ({
         participantId: participant.id,
@@ -1331,6 +1351,8 @@ export class LocalEncounterRepository implements EncounterRepository {
       multiattacks: listCharacterAfflictionMultiattackOptions(actorCharacter),
       splits: listCharacterAfflictionSplitOptions(actorCharacter),
       targets: this.listCombatTargets(current, actorId),
+      areaPerceptions: listCharacterAfflictionAreaOptions(actorCharacter),
+      areaTargets: this.listAfflictionAreaTargets(current),
     };
   }
 
@@ -1341,6 +1363,48 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
+
+    if ("mode" in input && input.mode === "area-perception") {
+      const areaTargets = this.listAfflictionAreaTargets(current);
+      const targetEntries = await Promise.all(
+        areaTargets.map(
+          async (target) =>
+            [
+              target.participantId,
+              await this.loadEncounterCharacter(current, target.participantId),
+            ] as const,
+        ),
+      );
+      const actorCharacter = targetEntries.find(
+        ([participantId]) => participantId === actorId,
+      )?.[1];
+      if (!actorCharacter) {
+        throw new Error("a ficha do participante ativo não pôde ser carregada");
+      }
+      const result = executeCharacterAfflictionArea(current.state, session, {
+        actorId,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        origin: input.geometry.origin,
+        perception: input.perception,
+        actorCharacter,
+        targetCharacters: Object.fromEntries(
+          targetEntries.filter(([participantId]) => participantId !== actorId),
+        ),
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
 
     if ("mode" in input && input.mode === "secondary") {
       const targetId = input.targetId.trim();

@@ -166,6 +166,20 @@ export type {
   ExecuteCharacterAfflictionAttackResult,
 } from "./application/execute-character-affliction-attack";
 export {
+  executeCharacterAfflictionArea,
+  listCharacterAfflictionAreaOptions,
+} from "./application/execute-character-affliction-area";
+export type {
+  EncounterAfflictionAreaBlockMode,
+  EncounterAfflictionAreaOption,
+  EncounterAfflictionAreaOptions,
+  EncounterAfflictionAreaSummary,
+  EncounterAfflictionAreaTargetOption,
+  EncounterAfflictionAreaTargetSummary,
+  ExecuteCharacterAfflictionAreaRequest,
+  ExecuteCharacterAfflictionAreaResult,
+} from "./application/execute-character-affliction-area";
+export {
   executeCharacterAfflictionSecondary,
   listCharacterAfflictionSecondaryOptions,
 } from "./application/execute-character-affliction-secondary";

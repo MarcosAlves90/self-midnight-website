@@ -1,13 +1,18 @@
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
-import type { EncounterState } from "@/modules/encounter-state";
+import {
+  isValidEncounterPosition,
+  type EncounterState,
+} from "@/modules/encounter-state";
 import {
   executeCharacterAfflictionAttack,
+  executeCharacterAfflictionArea,
   executeCharacterAfflictionMultiattack,
   executeCharacterAfflictionSecondary,
   executeCharacterAfflictionSplit,
   listCharacterAfflictionAttackOptions,
+  listCharacterAfflictionAreaOptions,
   listCharacterAfflictionMultiattackOptions,
   listCharacterAfflictionSecondaryOptions,
   listCharacterAfflictionSplitOptions,
@@ -16,6 +21,7 @@ import type { SessionState } from "@/modules/session-state";
 import type {
   EncounterAfflictionAttackOptions,
   EncounterDocument,
+  ExecuteEncounterAfflictionAreaInput,
   ExecuteEncounterAfflictionInput,
   ExecuteEncounterAfflictionMultiattackInput,
   ExecuteEncounterAfflictionSecondaryInput,
@@ -86,11 +92,115 @@ function requiredText(value: unknown, message: string): string {
   return value.trim();
 }
 
+function parseAreaPosition(value: unknown, message: string) {
+  if (!isValidEncounterPosition(value)) {
+    throw new Error(message);
+  }
+  return value;
+}
+
 function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Entrada da Aflição inválida");
   }
   const input = value as Record<string, unknown>;
+  if (input.mode === "area-perception") {
+    const allowedFields = new Set([
+      "mode",
+      "powerId",
+      "effectId",
+      "geometry",
+      "perception",
+    ]);
+    if (Object.keys(input).some((field) => !allowedFields.has(field))) {
+      throw new Error(
+        "A Aflição em Área por Percepção contém campos não permitidos",
+      );
+    }
+    if (Object.keys(input).length !== allowedFields.size) {
+      throw new Error(
+        "A Aflição em Área por Percepção exige modo, poder, efeito, geometria e percepção",
+      );
+    }
+    if (
+      !input.geometry ||
+      typeof input.geometry !== "object" ||
+      Array.isArray(input.geometry)
+    ) {
+      throw new Error(
+        "A geometria da Aflição em Área por Percepção é inválida",
+      );
+    }
+    const geometry = input.geometry as Record<string, unknown>;
+    if (Object.keys(geometry).length !== 2 || geometry.shape !== "burst") {
+      throw new Error("A Aflição em Área por Percepção exige uma explosão");
+    }
+    const origin = parseAreaPosition(
+      geometry.origin,
+      "A origem da Aflição em Área por Percepção é inválida",
+    );
+    if (
+      !input.perception ||
+      typeof input.perception !== "object" ||
+      Array.isArray(input.perception)
+    ) {
+      throw new Error("A evidência de percepção da Aflição em Área é inválida");
+    }
+    const perception = input.perception as Record<string, unknown>;
+    if (
+      Object.keys(perception).length !== 3 ||
+      typeof perception.sense !== "string" ||
+      perception.sense.trim() === "" ||
+      perception.originPerceived !== true ||
+      !Array.isArray(perception.targetEvidence)
+    ) {
+      throw new Error("A evidência de percepção da Aflição em Área é inválida");
+    }
+    const targetEvidence = perception.targetEvidence.map((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        throw new Error(
+          "A evidência de percepção da Aflição em Área é inválida",
+        );
+      }
+      const evidence = item as Record<string, unknown>;
+      if (
+        Object.keys(evidence).length !== 3 ||
+        typeof evidence.sense !== "string" ||
+        evidence.sense.trim() === "" ||
+        evidence.targetPointPerceived !== true
+      ) {
+        throw new Error(
+          "A evidência de percepção da Aflição em Área é inválida",
+        );
+      }
+      return {
+        targetId: requiredText(
+          evidence.targetId,
+          "O alvo da evidência de percepção da Aflição em Área é obrigatório",
+        ),
+        sense: evidence.sense.trim(),
+        targetPointPerceived: true as const,
+      };
+    });
+    const areaInput: ExecuteEncounterAfflictionAreaInput = {
+      mode: "area-perception",
+      powerId: requiredText(
+        input.powerId,
+        "O poder da Aflição em Área por Percepção é obrigatório",
+      ),
+      effectId: requiredText(
+        input.effectId,
+        "O efeito da Aflição em Área por Percepção é obrigatório",
+      ),
+      geometry: { shape: "burst", origin },
+      perception: {
+        sense: perception.sense.trim(),
+        originPerceived: true,
+        targetEvidence,
+      },
+    };
+    return areaInput;
+  }
   if (input.mode === "split") {
     const allowedFields = new Set([
       "mode",
@@ -275,6 +385,18 @@ function getTargetOptions(
   });
 }
 
+function getAreaTargetOptions(
+  current: EncounterDocument & { session: SessionState },
+): EncounterAfflictionAttackOptions["areaTargets"] {
+  return current.state.initiativeOrder.flatMap((participantId) => {
+    const participant = current.state.participants[participantId];
+    if (!participant?.characterId) return [];
+    const sessionParticipant = current.session.participants[participantId];
+    if (!sessionParticipant || sessionParticipant.kind === "object") return [];
+    return [{ participantId, label: participant.label }];
+  });
+}
+
 function randomD20(): number {
   return Math.floor(Math.random() * 20) + 1;
 }
@@ -353,6 +475,8 @@ export async function GET(
       multiattacks: listCharacterAfflictionMultiattackOptions(character),
       splits: listCharacterAfflictionSplitOptions(character),
       targets: getTargetOptions(current, user.uid),
+      areaPerceptions: listCharacterAfflictionAreaOptions(character),
+      areaTargets: getAreaTargetOptions(current),
     };
     return NextResponse.json({ options });
   } catch (cause) {
@@ -402,9 +526,11 @@ export async function POST(
     const checkRolls = Array.from(
       {
         length:
-          input.mode === "multiattack" || input.mode === "split"
-            ? input.targetIds.length * 2
-            : 2,
+          input.mode === "area-perception"
+            ? input.perception.targetEvidence.length
+            : input.mode === "multiattack" || input.mode === "split"
+              ? input.targetIds.length * 2
+              : 2,
       },
       randomD20,
     );
@@ -419,6 +545,131 @@ export async function POST(
         encounterSnapshot.data() ?? {},
       );
       assertActionContext(current, user.uid);
+
+      if (input.mode === "area-perception") {
+        const actor = current.state.participants[user.uid];
+        const areaTargetIds = getAreaTargetOptions(current).map(
+          (target) => target.participantId,
+        );
+        const areaTargetParticipants = areaTargetIds.map((targetId) => {
+          const target = current.state.participants[targetId];
+          if (!target?.characterId || !current.session.participants[targetId]) {
+            throw new EncounterAfflictionHttpError(
+              409,
+              "Um participante da Aflição em Área não possui ficha ou sessão válida",
+            );
+          }
+          return target;
+        });
+        const actorCharacterReference = db
+          .collection("users")
+          .doc(user.uid)
+          .collection("characters")
+          .doc(actor.characterId!);
+        const nonActorTargets = areaTargetParticipants.filter(
+          (_target, index) => areaTargetIds[index] !== user.uid,
+        );
+        const [actorCharacterSnapshot, ...targetCharacterSnapshots] =
+          await Promise.all([
+            transaction.get(actorCharacterReference),
+            ...nonActorTargets.map((target) =>
+              transaction.get(
+                db
+                  .collection("users")
+                  .doc(target.id)
+                  .collection("characters")
+                  .doc(target.characterId!),
+              ),
+            ),
+          ]);
+        if (
+          !actorCharacterSnapshot.exists ||
+          targetCharacterSnapshots.some((snapshot) => !snapshot.exists)
+        ) {
+          throw new EncounterAfflictionHttpError(
+            404,
+            "Uma das fichas vinculadas à Aflição em Área não foi encontrada",
+          );
+        }
+        const actorCharacter = mapFirestoreToCharacter(
+          actorCharacterSnapshot.id,
+          actorCharacterSnapshot.data()!,
+        );
+        const targetCharacters = Object.fromEntries(
+          nonActorTargets.map((target, index) => [
+            target.id,
+            mapFirestoreToCharacter(
+              targetCharacterSnapshots[index]!.id,
+              targetCharacterSnapshots[index]!.data()!,
+            ),
+          ]),
+        );
+        if (
+          actorCharacter.id !== actor.characterId ||
+          actorCharacter.userId !== user.uid
+        ) {
+          throw new EncounterAfflictionHttpError(
+            409,
+            "A ficha do participante ativo vinculada à Aflição em Área é inválida",
+          );
+        }
+        for (const target of nonActorTargets) {
+          const targetCharacter = targetCharacters[target.id];
+          if (
+            targetCharacter === undefined ||
+            targetCharacter.id !== target.characterId
+          ) {
+            throw new EncounterAfflictionHttpError(
+              409,
+              "Uma das fichas vinculadas à Aflição em Área é inválida",
+            );
+          }
+          if (targetCharacter.userId !== target.id) {
+            throw new EncounterAfflictionHttpError(
+              409,
+              "Uma das fichas vinculadas à Aflição em Área é inválida",
+            );
+          }
+        }
+
+        let result: ReturnType<typeof executeCharacterAfflictionArea>;
+        try {
+          result = executeCharacterAfflictionArea(
+            current.state,
+            current.session,
+            {
+              actorId: user.uid,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              origin: input.geometry.origin,
+              perception: input.perception,
+              actorCharacter,
+              targetCharacters,
+            },
+            fixedRoller(checkRolls),
+          );
+        } catch (cause) {
+          throw new EncounterAfflictionHttpError(
+            400,
+            cause instanceof Error ? cause.message : "Aflição em Área inválida",
+          );
+        }
+
+        const updated: EncounterDocument = {
+          ...current,
+          state: result.encounter,
+          session: result.session,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        transaction.update(encounterReference, {
+          state: updated.state,
+          session: updated.session,
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+        });
+        return { encounter: updated, summary: result.summary };
+      }
 
       const actor = current.state.participants[user.uid];
       const targetIds =

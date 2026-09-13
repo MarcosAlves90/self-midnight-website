@@ -1,5 +1,5 @@
 diff --git a/src/app/api/encounters/[encounterId]/affliction/route.test.ts b/src/app/api/encounters/[encounterId]/affliction/route.test.ts
-index 27e03254f5c0437b4b21cf27f4cbb62ac4547d8b..00d87ce5e07dfd50368e035a3ba7812e151cf224 100644
+index 27e03254f5c0437b4b21cf27f4cbb62ac4547d8b..3efdd8626cb77c3e5f42b34f9656ead601cd0b56 100644
 --- a/src/app/api/encounters/[encounterId]/affliction/route.test.ts
 +++ b/src/app/api/encounters/[encounterId]/affliction/route.test.ts
 @@ -48,4 +48,19 @@ describe("character Multiattack Affliction route", () => {
@@ -8,14 +8,14 @@ index 27e03254f5c0437b4b21cf27f4cbb62ac4547d8b..00d87ce5e07dfd50368e035a3ba7812e
    });
 +
 +  it("exposes the bounded Area Perception bridge without client targeting mechanics", () => {
-+    expect(source).toContain(
-+      'new Set(["mode", "powerId", "effectId", "geometry", "perception"])',
++    expect(source).toMatch(
++      /new Set\(\[\s*"mode",\s*"powerId",\s*"effectId",\s*"geometry",\s*"perception",?\s*\]\)/,
 +    );
 +    expect(source).toContain('mode: "area-perception"');
 +    expect(source).toContain("executeCharacterAfflictionArea(");
 +    expect(source).toContain("listCharacterAfflictionAreaOptions");
 +    expect(source).toContain("targetEvidence");
-+    expect(source).toContain("set-position");
++    expect(source).toContain("isValidEncounterPosition");
 +    expect(source).toContain("fixedRoller(checkRolls)");
 +    expect(source).not.toMatch(/targetIds\s*:\s*input\./);
 +    expect(source).not.toMatch(/attackBonus\s*:/);
@@ -44,7 +44,7 @@ index b31946f17be064797d6488cb1fffc4a69343d16a..90609885397c4670ed05bcdd8b7dc423
  });
 diff --git a/src/modules/encounter-session-state/application/character-affliction-area-integration.node.test.ts b/src/modules/encounter-session-state/application/character-affliction-area-integration.node.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..510c3fa0d6a472359b22757f3da02f8c58fc9ea6
+index 0000000000000000000000000000000000000000..8982b7343954a676dc165ef925fca36bca3f651c
 --- /dev/null
 +++ b/src/modules/encounter-session-state/application/character-affliction-area-integration.node.test.ts
 @@ -0,0 +1,37 @@
@@ -60,10 +60,10 @@ index 0000000000000000000000000000000000000000..510c3fa0d6a472359b22757f3da02f8c
 +
 +test("Area Perception Affliction is wired through domain, character, repository and route boundaries", async () => {
 +  const domain = await source(
-+    "power-uses/domain/execute-power-saving-affliction-area.ts",
++    "modules/power-uses/domain/execute-power-saving-affliction-area.ts",
 +  );
 +  const application = await source(
-+    "encounter-session-state/application/execute-character-affliction-area.ts",
++    "modules/encounter-session-state/application/execute-character-affliction-area.ts",
 +  );
 +  const repository = await source("services/repository/encounter-repo.ts");
 +  const local = await source("services/repository/local-encounter-repo.ts");
@@ -87,7 +87,7 @@ index 0000000000000000000000000000000000000000..510c3fa0d6a472359b22757f3da02f8c
 +});
 diff --git a/src/modules/encounter-session-state/application/execute-character-affliction-area.test.ts b/src/modules/encounter-session-state/application/execute-character-affliction-area.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..89d3291038f0e05100de21e4ab6070a729c4d8b4
+index 0000000000000000000000000000000000000000..d3a732d019b6f706a2a2421d6a78cbaf130eb336
 --- /dev/null
 +++ b/src/modules/encounter-session-state/application/execute-character-affliction-area.test.ts
 @@ -0,0 +1,297 @@
@@ -310,7 +310,7 @@ index 0000000000000000000000000000000000000000..89d3291038f0e05100de21e4ab6070a7
 +  });
 +
 +  it("derives Burst selection and blocking server-side, then rolls only selected targets", () => {
-+    const roll = vi.fn<() => number>().mockReturnValueOnce(20).mockReturnValueOnce(1);
++    const roll = vi.fn<() => number>().mockReturnValueOnce(20).mockReturnValueOnce(6);
 +
 +    const result = executeCharacterAfflictionArea(
 +      encounter(),
@@ -390,7 +390,7 @@ index 0000000000000000000000000000000000000000..89d3291038f0e05100de21e4ab6070a7
 +});
 diff --git a/src/modules/power-uses/domain/execute-power-saving-affliction-area.test.ts b/src/modules/power-uses/domain/execute-power-saving-affliction-area.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..449b774847d1a1215a5f5f0e8c729dd878e575ba
+index 0000000000000000000000000000000000000000..9ece88d1e575449a8f4273f0ec861d1363e6a030
 --- /dev/null
 +++ b/src/modules/power-uses/domain/execute-power-saving-affliction-area.test.ts
 @@ -0,0 +1,158 @@
@@ -502,7 +502,7 @@ index 0000000000000000000000000000000000000000..449b774847d1a1215a5f5f0e8c729dd8
 +    const roll = vi
 +      .fn<() => number>()
 +      .mockReturnValueOnce(20)
-+      .mockReturnValueOnce(1);
++      .mockReturnValueOnce(14);
 +
 +    const result = executePowerSavingThrowWithAfflictionArea(
 +      encounter(),

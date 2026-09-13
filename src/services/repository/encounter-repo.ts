@@ -20,6 +20,9 @@ import {
   type EncounterCureTargetOption,
   type EncounterAfflictionAttackOption,
   type EncounterAfflictionAttackSummary,
+  type EncounterAfflictionAreaOption,
+  type EncounterAfflictionAreaTargetOption,
+  type EncounterAfflictionAreaSummary,
   type EncounterAfflictionSecondaryOption,
   type EncounterAfflictionSecondarySummary,
   type EncounterAfflictionMultiattackOption,
@@ -387,6 +390,8 @@ export interface EncounterAfflictionAttackOptions {
   multiattacks: readonly EncounterAfflictionMultiattackOption[];
   splits: readonly EncounterAfflictionSplitOption[];
   targets: readonly EncounterAfflictionTargetOption[];
+  areaPerceptions: readonly EncounterAfflictionAreaOption[];
+  areaTargets: readonly EncounterAfflictionAreaTargetOption[];
 }
 
 export interface ExecuteEncounterAfflictionAttackInput {
@@ -394,6 +399,25 @@ export interface ExecuteEncounterAfflictionAttackInput {
   powerId: string;
   effectId: string;
   targetId: string;
+}
+
+export interface ExecuteEncounterAfflictionAreaInput {
+  mode: "area-perception";
+  powerId: string;
+  effectId: string;
+  geometry: {
+    shape: "burst";
+    origin: { x: number; y: number };
+  };
+  perception: {
+    sense: string;
+    originPerceived: true;
+    targetEvidence: readonly {
+      targetId: string;
+      sense: string;
+      targetPointPerceived: true;
+    }[];
+  };
 }
 
 export interface ExecuteEncounterAfflictionMultiattackInput {
@@ -420,6 +444,7 @@ export interface ExecuteEncounterAfflictionSplitInput {
 
 export type ExecuteEncounterAfflictionInput =
   | ExecuteEncounterAfflictionAttackInput
+  | ExecuteEncounterAfflictionAreaInput
   | ExecuteEncounterAfflictionSecondaryInput
   | ExecuteEncounterAfflictionMultiattackInput
   | ExecuteEncounterAfflictionSplitInput;
@@ -428,6 +453,7 @@ export interface EncounterAfflictionAttackExecution {
   encounter: EncounterDocument;
   summary:
     | EncounterAfflictionAttackSummary
+    | EncounterAfflictionAreaSummary
     | EncounterAfflictionSecondarySummary
     | EncounterAfflictionMultiattackSummary
     | EncounterAfflictionSplitSummary;

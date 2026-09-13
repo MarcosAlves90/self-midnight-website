@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type {
   EncounterAfflictionAttackSummary,
+  EncounterAfflictionAreaSummary,
   EncounterAfflictionMultiattackSummary,
   EncounterAfflictionSecondarySummary,
   EncounterAfflictionSplitSummary,
@@ -25,6 +26,7 @@ export interface EncounterAfflictionActionProps {
     input: ExecuteEncounterAfflictionInput,
   ) => Promise<
     | EncounterAfflictionAttackSummary
+    | EncounterAfflictionAreaSummary
     | EncounterAfflictionMultiattackSummary
     | EncounterAfflictionSecondarySummary
     | EncounterAfflictionSplitSummary
@@ -33,6 +35,7 @@ export interface EncounterAfflictionActionProps {
 
 type EncounterAfflictionSummary =
   | EncounterAfflictionAttackSummary
+  | EncounterAfflictionAreaSummary
   | EncounterAfflictionMultiattackSummary
   | EncounterAfflictionSecondarySummary
   | EncounterAfflictionSplitSummary;
@@ -41,6 +44,12 @@ function isMultiattackSummary(
   summary: EncounterAfflictionSummary,
 ): summary is EncounterAfflictionMultiattackSummary {
   return "mode" in summary && summary.mode === "multiattack";
+}
+
+function isAreaSummary(
+  summary: EncounterAfflictionSummary,
+): summary is EncounterAfflictionAreaSummary {
+  return "mode" in summary && summary.mode === "area-perception";
 }
 
 function isSplitSummary(
@@ -90,6 +99,12 @@ function resistanceLabel(resistance: "fortitude" | "vontade"): string {
 }
 
 function outcomeLabel(summary: EncounterAfflictionSummary): string {
+  if (isAreaSummary(summary)) {
+    const selected = summary.targets.filter((target) => target.selected);
+    const resisted = selected.filter((target) => target.outcome === "resisted");
+    const failed = selected.filter((target) => target.outcome === "failed");
+    return `Área resolvida em ${selected.length} alvo(s): ${resisted.length} resistiu(iram), ${failed.length} condição(ões) aplicada(s).`;
+  }
   if (isMultiattackSummary(summary) || isSplitSummary(summary)) {
     const hits = summary.attacks.filter(
       (attack) => attack.outcome === "hit",
@@ -123,6 +138,8 @@ export function EncounterAfflictionAction({
   const [selectedTargetId, setSelectedTargetId] = useState("");
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
   const [selectedTargetRanks, setSelectedTargetRanks] = useState<number[]>([]);
+  const [originX, setOriginX] = useState(0);
+  const [originY, setOriginY] = useState(0);
   const [lastSummary, setLastSummary] =
     useState<EncounterAfflictionSummary | null>(null);
 
@@ -154,6 +171,9 @@ export function EncounterAfflictionAction({
           ),
           ...next.secondaries.map(
             (attack) => `secondary:${attack.powerId}:${attack.effectId}`,
+          ),
+          ...next.areaPerceptions.map(
+            (attack) => `area:${attack.powerId}:${attack.effectId}`,
           ),
         ];
         if (current && availableKeys.includes(current)) {
@@ -219,6 +239,10 @@ export function EncounterAfflictionAction({
     (attack) =>
       `secondary:${attack.powerId}:${attack.effectId}` === selectedAttackKey,
   );
+  const selectedArea = options?.areaPerceptions.find(
+    (attack) =>
+      `area:${attack.powerId}:${attack.effectId}` === selectedAttackKey,
+  );
   const selectedSplitRanks = selectedSplit
     ? selectedTargetIds.map(
         (_, index) =>
@@ -238,7 +262,12 @@ export function EncounterAfflictionAction({
     ((selectedAttack !== undefined && selectedTargetId !== "") ||
       (selectedSecondary !== undefined && selectedTargetId !== "") ||
       (selectedMultiattack !== undefined && selectedTargetIds.length >= 2) ||
-      (selectedSplit !== undefined && selectedSplitRanksValid)) &&
+      (selectedSplit !== undefined && selectedSplitRanksValid) ||
+      (selectedArea !== undefined &&
+        options !== null &&
+        options.areaTargets.length > 0 &&
+        Number.isSafeInteger(originX) &&
+        Number.isSafeInteger(originY))) &&
     !isExecuting;
 
   const execute = async () => {
@@ -247,38 +276,58 @@ export function EncounterAfflictionAction({
       (!selectedAttack &&
         !selectedSecondary &&
         !selectedMultiattack &&
-        !selectedSplit)
+        !selectedSplit &&
+        !selectedArea)
     )
       return;
     setActionError(null);
     try {
-      const summary = selectedSecondary
+      const summary = selectedArea
         ? await onExecute({
-            mode: "secondary",
-            powerId: selectedSecondary.powerId,
-            effectId: selectedSecondary.effectId,
-            targetId: selectedTargetId,
+            mode: "area-perception",
+            powerId: selectedArea.powerId,
+            effectId: selectedArea.effectId,
+            geometry: {
+              shape: "burst",
+              origin: { x: originX, y: originY },
+            },
+            perception: {
+              sense: selectedArea.perceptionSense,
+              originPerceived: true,
+              targetEvidence: (options?.areaTargets ?? []).map((target) => ({
+                targetId: target.participantId,
+                sense: selectedArea.perceptionSense,
+                targetPointPerceived: true as const,
+              })),
+            },
           })
-        : selectedMultiattack
-        ? await onExecute({
-            mode: "multiattack",
-            powerId: selectedMultiattack.powerId,
-            effectId: selectedMultiattack.effectId,
-            targetIds: selectedTargetIds,
-          })
-        : selectedSplit
+        : selectedSecondary
           ? await onExecute({
-              mode: "split",
-              powerId: selectedSplit.powerId,
-              effectId: selectedSplit.effectId,
-              targetIds: selectedTargetIds,
-              targetRanks: selectedSplitRanks,
-            })
-          : await onExecute({
-              powerId: selectedAttack!.powerId,
-              effectId: selectedAttack!.effectId,
+              mode: "secondary",
+              powerId: selectedSecondary.powerId,
+              effectId: selectedSecondary.effectId,
               targetId: selectedTargetId,
-            });
+            })
+          : selectedMultiattack
+            ? await onExecute({
+                mode: "multiattack",
+                powerId: selectedMultiattack.powerId,
+                effectId: selectedMultiattack.effectId,
+                targetIds: selectedTargetIds,
+              })
+            : selectedSplit
+              ? await onExecute({
+                  mode: "split",
+                  powerId: selectedSplit.powerId,
+                  effectId: selectedSplit.effectId,
+                  targetIds: selectedTargetIds,
+                  targetRanks: selectedSplitRanks,
+                })
+              : await onExecute({
+                  powerId: selectedAttack!.powerId,
+                  effectId: selectedAttack!.effectId,
+                  targetId: selectedTargetId,
+                });
       setLastSummary(summary);
     } catch (cause) {
       setActionError(
@@ -362,7 +411,8 @@ export function EncounterAfflictionAction({
           options.attacks.length === 0 &&
           options.secondaries.length === 0 &&
           options.multiattacks.length === 0 &&
-          options.splits.length === 0 && (
+          options.splits.length === 0 &&
+          options.areaPerceptions.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhuma Aflição compatível
             </p>
@@ -374,8 +424,10 @@ export function EncounterAfflictionAction({
           (options.attacks.length > 0 ||
             options.secondaries.length > 0 ||
             options.multiattacks.length > 0 ||
-            options.splits.length > 0) &&
-          options.targets.length === 0 && (
+            options.splits.length > 0 ||
+            options.areaPerceptions.length > 0) &&
+          options.targets.length === 0 &&
+          options.areaTargets.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum alvo com ficha disponível.
             </p>
@@ -387,8 +439,9 @@ export function EncounterAfflictionAction({
           (options.attacks.length > 0 ||
             options.secondaries.length > 0 ||
             options.multiattacks.length > 0 ||
-            options.splits.length > 0) &&
-          options.targets.length > 0 && (
+            options.splits.length > 0 ||
+            options.areaPerceptions.length > 0) &&
+          (options.targets.length > 0 || options.areaTargets.length > 0) && (
             <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
@@ -443,8 +496,8 @@ export function EncounterAfflictionAction({
                         key={`secondary:${attack.powerId}:${attack.effectId}`}
                         value={`secondary:${attack.powerId}:${attack.effectId}`}
                       >
-                        {attack.label} · rank {attack.rank} · Efeito Secundário ·{" "}
-                        {attackRangeLabel(attack.range)} ·{" "}
+                        {attack.label} · rank {attack.rank} · Efeito Secundário
+                        · {attackRangeLabel(attack.range)} ·{" "}
                         {resistanceLabel(attack.resistance)}
                       </option>
                     ))}
@@ -468,9 +521,69 @@ export function EncounterAfflictionAction({
                         {resistanceLabel(attack.resistance)}
                       </option>
                     ))}
+                    {options.areaPerceptions.map((attack) => (
+                      <option
+                        key={`area:${attack.powerId}:${attack.effectId}`}
+                        value={`area:${attack.powerId}:${attack.effectId}`}
+                      >
+                        {attack.label} · rank {attack.rank} · Área Burst · Range
+                        Perception · {resistanceLabel(attack.resistance)}
+                      </option>
+                    ))}
                   </select>
                 </div>
-                {selectedMultiattack || selectedSplit ? (
+                {selectedArea ? (
+                  <div className="space-y-3 rounded-md border border-dashed p-3">
+                    <p className="text-sm font-medium">
+                      Área Burst por Range Perception
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Sentido: {selectedArea.perceptionSense}.{" "}
+                      {selectedArea.perceptionBlockMode === "cover"
+                        ? "Cobertura total"
+                        : "Ocultação"}{" "}
+                      é avaliada pelo servidor; sem teste de ataque ou Dodge.
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label htmlFor="encounter-affliction-area-origin-x">
+                          Origem X
+                        </Label>
+                        <input
+                          id="encounter-affliction-area-origin-x"
+                          type="number"
+                          step={1}
+                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                          value={originX}
+                          disabled={isExecuting}
+                          onChange={(event) =>
+                            setOriginX(Number(event.target.value))
+                          }
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="encounter-affliction-area-origin-y">
+                          Origem Y
+                        </Label>
+                        <input
+                          id="encounter-affliction-area-origin-y"
+                          type="number"
+                          step={1}
+                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                          value={originY}
+                          disabled={isExecuting}
+                          onChange={(event) =>
+                            setOriginY(Number(event.target.value))
+                          }
+                        />
+                      </div>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      O servidor deriva os participantes na explosão de 30 pés e
+                      executa um salvamento normal por alvo selecionado.
+                    </p>
+                  </div>
+                ) : selectedMultiattack || selectedSplit ? (
                   <div className="space-y-2">
                     <Label htmlFor="encounter-affliction-multi-target">
                       Alvos (selecione 2 ou mais)
@@ -607,21 +720,24 @@ export function EncounterAfflictionAction({
               <Button type="button" disabled={!canSubmit} onClick={execute}>
                 {isExecuting
                   ? "Resolvendo Aflição…"
-                  : selectedSecondary
-                    ? "Usar Aflição com Efeito Secundário"
-                  : selectedMultiattack
-                    ? "Usar Aflição Multiataque"
-                    : selectedSplit
-                      ? "Usar Aflição Dividida"
-                      : "Usar Aflição"}
+                  : selectedArea
+                    ? "Usar Aflição em Área"
+                    : selectedSecondary
+                      ? "Usar Aflição com Efeito Secundário"
+                      : selectedMultiattack
+                        ? "Usar Aflição Multiataque"
+                        : selectedSplit
+                          ? "Usar Aflição Dividida"
+                          : "Usar Aflição"}
               </Button>
               <p className="text-xs text-muted-foreground">
                 Esta fatia cobre Aflição standard, corpo a corpo ou à distância,
-                incluindo Efeito Secundário quando o poder atende ao contrato.
-                Condições de primeiro e segundo grau tentam recuperação
-                automaticamente ao fim do turno do alvo. Variantes com Área,
-                Homing, Progressiva ou Concentração permanecem indisponíveis
-                nesta fatia; Multiataque e Dividido usam seleção explícita de
+                incluindo Efeito Secundário e Área Burst por Range Perception
+                quando o poder atende ao contrato. Condições de primeiro e
+                segundo grau tentam recuperação automaticamente ao fim do turno
+                do alvo. Variantes de Área diferentes de Burst por Range
+                Perception, Homing, Progressiva ou Concentração permanecem
+                indisponíveis; Multiataque e Dividido usam seleção explícita de
                 múltiplos alvos.
               </p>
             </div>
@@ -639,7 +755,58 @@ export function EncounterAfflictionAction({
             className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
           >
             <p className="font-medium">{outcomeLabel(lastSummary)}</p>
-            {isSecondarySummary(lastSummary) ? (
+            {isAreaSummary(lastSummary) ? (
+              <div className="space-y-2">
+                <p className="text-muted-foreground">
+                  Origem ({lastSummary.origin.x}, {lastSummary.origin.y}) ·{" "}
+                  explosão de {lastSummary.radiusFeet} pés ·{" "}
+                  {lastSummary.perceptionBlockMode === "cover"
+                    ? "Cobertura total"
+                    : "Ocultação"}
+                  .
+                </p>
+                {lastSummary.targets.map((target) => (
+                  <div key={target.targetId} className="border-t pt-2">
+                    <p className="font-medium">Alvo: {target.target.label}</p>
+                    <p className="text-muted-foreground">
+                      {target.outcome === "not-selected"
+                        ? "Fora da área ou bloqueado."
+                        : target.outcome === "automatic-failure"
+                          ? "Falha automática"
+                          : target.outcome === "resisted"
+                            ? "Resistiu à Aflição."
+                            : "Condição aplicada."}{" "}
+                      {target.outcome === "automatic-failure" && (
+                        <>
+                          (
+                          {target.automaticFailure?.absentAbilities.join(
+                            ", ",
+                          ) ?? "habilidade ausente"}
+                          ).
+                        </>
+                      )}{" "}
+                      {target.resistance && (
+                        <>
+                          {resistanceLabel(target.resistance.save)}{" "}
+                          {target.resistance.total} contra CD{" "}
+                          {target.resistance.difficultyClass}.
+                        </>
+                      )}{" "}
+                      {target.appliedStage === null ? (
+                        "Nenhum grau aplicado."
+                      ) : (
+                        <>Grau aplicado: {target.appliedStage}.</>
+                      )}{" "}
+                      {target.target.conditions.length > 0 ? (
+                        <>Condições: {target.target.conditions.join(", ")}.</>
+                      ) : (
+                        "Sem condições persistidas."
+                      )}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : isSecondarySummary(lastSummary) ? (
               <>
                 <p className="text-muted-foreground">
                   Ataque {lastSummary.attackTotal} contra defesa{" "}
@@ -668,7 +835,7 @@ export function EncounterAfflictionAction({
                 </p>
               </>
             ) : isMultiattackSummary(lastSummary) ||
-            isSplitSummary(lastSummary) ? (
+              isSplitSummary(lastSummary) ? (
               <div className="space-y-2">
                 {lastSummary.attacks.map((attack) => (
                   <div key={attack.targetId} className="border-t pt-2">

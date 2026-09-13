@@ -9,6 +9,7 @@ import { isLocalMode } from "@/lib/runtime-mode";
 import type { EncounterEvent } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
+  EncounterAfflictionAreaSummary,
   EncounterAfflictionMultiattackSummary,
   EncounterAfflictionSplitSummary,
   EncounterCureSummary,
@@ -408,6 +409,7 @@ export function EncounterPage() {
       input: ExecuteEncounterAfflictionInput,
     ): Promise<
       | EncounterAfflictionAttackSummary
+      | EncounterAfflictionAreaSummary
       | EncounterAfflictionMultiattackSummary
       | EncounterAfflictionSplitSummary
     > => {

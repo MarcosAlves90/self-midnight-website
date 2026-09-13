@@ -465,7 +465,9 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       !Array.isArray(options.attacks) ||
       !Array.isArray(options.multiattacks) ||
       !Array.isArray(options.splits) ||
-      !Array.isArray(options.targets)
+      !Array.isArray(options.targets) ||
+      !Array.isArray(options.areaPerceptions) ||
+      !Array.isArray(options.areaTargets)
     ) {
       throw new Error("Resposta de ataques de Aflição inválida");
     }
