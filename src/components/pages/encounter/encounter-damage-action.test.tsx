@@ -48,4 +48,17 @@ describe("EncounterDamageAction", () => {
     expect(source).toContain("Toughness");
     expect(source).not.toContain("selectedAreaTargetIds");
   });
+
+  it("exposes Range Perception Burst Damage with declared evidence and no Dodge", () => {
+    expect(source).toContain("areaPerceptions");
+    expect(source).toContain("Range Perception");
+    expect(source).toContain('mode: "area-perception"');
+    expect(source).toContain("targetEvidence");
+    expect(source).toContain("Origem X");
+    expect(source).toContain("Origem Y");
+    expect(source).toContain("sem teste de ataque ou Dodge");
+    expect(source).toContain("areaPerceptionTargets");
+    expect(source).not.toContain("selectedAreaPerceptionTargetIds");
+    expect(source).not.toContain("Math.random");
+  });
 });

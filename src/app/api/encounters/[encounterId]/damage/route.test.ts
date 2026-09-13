@@ -81,3 +81,25 @@ describe("character Burst Area Damage route", () => {
     expect(source).toContain("targetCharacters");
   });
 });
+
+describe("character Range Perception Burst Damage route", () => {
+  it("allowlists the origin and perception evidence without accepting client targets", () => {
+    expect(source).toContain('input.mode === "area-perception"');
+    expect(source).toContain(
+      'new Set(["powerId", "effectId", "mode", "geometry", "perception"])',
+    );
+    expect(source).toContain('mode: "area-perception"');
+    expect(source).toContain("targetEvidence");
+    expect(source).toContain("geometry");
+    expect(source).toContain("perception");
+    expect(source).not.toContain("targetIds: input.targetIds");
+  });
+
+  it("derives the roster inside the transaction and invokes the no-Dodge character bridge", () => {
+    expect(source).toContain("getAreaPerceptionTargetIds");
+    expect(source).toContain("executeCharacterDamagePerceptionArea(");
+    expect(source).toContain("stableAreaPerceptionRoller");
+    expect(source).toContain("targetCharacterReferences");
+    expect(source).toContain("transaction.update(encounterReference");
+  });
+});
