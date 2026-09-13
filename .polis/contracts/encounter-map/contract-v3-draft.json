@@ -13,7 +13,12 @@
     ]
   },
   "test_scope": {
-    "required": ["unit", "source-regression", "accessibility-contract"],
+    "allowed_paths": [
+      ".polis/contracts/encounter-map/",
+      "src/components/pages/encounter/encounter-console.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx"
+    ],
     "coverage_expectations": [
       "square grid cells and square character tokens are rendered without changing persisted coordinates",
       "character details are hidden by default and exposed on token hover/focus",
