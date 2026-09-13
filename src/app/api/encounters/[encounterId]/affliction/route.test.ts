@@ -50,8 +50,8 @@ describe("character Multiattack Affliction route", () => {
   });
 
   it("exposes the bounded Area Perception bridge without client targeting mechanics", () => {
-    expect(source).toContain(
-      'new Set(["mode", "powerId", "effectId", "geometry", "perception"])',
+    expect(source).toMatch(
+      /new Set\(\[\s*"mode",\s*"powerId",\s*"effectId",\s*"geometry",\s*"perception",?\s*\]\)/,
     );
     expect(source).toContain('mode: "area-perception"');
     expect(source).toContain("executeCharacterAfflictionArea(");
