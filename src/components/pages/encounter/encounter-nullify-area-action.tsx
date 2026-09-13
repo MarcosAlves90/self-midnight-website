@@ -189,6 +189,7 @@ export function EncounterNullifyAreaAction({
     (attack) =>
       attackKey(attack.powerId, attack.effectId) === selectedAttackKey,
   );
+  const isRangePerception = selectedAttack?.range === "perception";
 
   const geometryTargetIds = useMemo(
     () =>
@@ -201,13 +202,14 @@ export function EncounterNullifyAreaAction({
         .map((target) => target.participantId) ?? [],
     [options, selectedAttack],
   );
+  const targetPositionsAvailable = geometryTargetIds.every(
+    (participantId) =>
+      encounter.state.participants[participantId]?.position !== undefined,
+  );
   const positionsAvailable =
-    actorPositionX !== undefined &&
-    actorPositionY !== undefined &&
-    geometryTargetIds.every(
-      (participantId) =>
-        encounter.state.participants[participantId]?.position !== undefined,
-    );
+    targetPositionsAvailable &&
+    (isRangePerception ||
+      (actorPositionX !== undefined && actorPositionY !== undefined));
   const burstAvailable =
     selectedAttack?.areaShape === "burst" && positionsAvailable;
   const lineAvailable =
@@ -396,10 +398,25 @@ export function EncounterNullifyAreaAction({
         targetPowerId: selectedEffects[target.participantId]!.powerId,
         targetEffectId: selectedEffects[target.participantId]!.effectId,
       }));
+      const rangePerception =
+        selectedAttack.range === "perception"
+          ? {
+              sense: selectedAttack.perceptionSense ?? "",
+              originPerceived: true as const,
+              targetEvidence: targets.map((target) => ({
+                targetId: target.targetId,
+                sense: selectedAttack.perceptionSense ?? "",
+                targetPointPerceived: true as const,
+              })),
+            }
+          : undefined;
       const summary = await onExecute({
         powerId: selectedAttack.powerId,
         effectId: selectedAttack.effectId,
         targets,
+        ...(rangePerception === undefined
+          ? {}
+          : { perception: rangePerception }),
         ...(areaMode === "burst"
           ? {
               geometry: {
@@ -610,8 +627,13 @@ export function EncounterNullifyAreaAction({
                                 : "Burst: raio " +
                                   selectedAttack.areaRadiusFeet +
                                   " pés; "}
-                    {selectedAttack.areaShape === "perception" ||
-                    selectedAttack.areaShape === "shapeable" ? (
+                    {selectedAttack.range === "perception" ? (
+                      <>
+                        alcance Perception pelo sentido acurado{" "}
+                        {selectedAttack.perceptionSense}; sem Dodge.
+                      </>
+                    ) : selectedAttack.areaShape === "perception" ||
+                      selectedAttack.areaShape === "shapeable" ? (
                       <>
                         alcance curto do efeito {selectedAttack.rangeFeet} pés.
                       </>
@@ -786,12 +808,18 @@ export function EncounterNullifyAreaAction({
                                 ? "Perception usa o sentido configurado e a evidência explícita dos alvos; Dodge bem-sucedido evita o efeito."
                                 : areaMode === "shapeable"
                                   ? "Shapeable usa células cúbicas contíguas configuradas livremente, com volume base de 30 cubic feet; participantes são projetados em ground-level."
-                                  : "Burst usa uma esfera cujo raio é derivado da ficha (" +
-                                    (selectedAttack?.areaRadiusFeet ?? 30) +
-                                    " pés)."}{" "}
+                                  : selectedAttack?.range === "perception"
+                                    ? "Range Perception usa um Burst cujo raio é derivado da única aplicação de Área (" +
+                                      (selectedAttack.areaRadiusFeet ?? 30) +
+                                      " pés)."
+                                    : "Burst usa uma esfera cujo raio é derivado da ficha (" +
+                                      (selectedAttack?.areaRadiusFeet ?? 30) +
+                                      " pés)."}{" "}
                       {areaMode === "perception"
                         ? "O servidor valida a origem no alcance curto e a evidência do sentido configurado; posições dos alvos não são usadas."
-                        : "O servidor valida se a origem está no alcance curto do efeito e calcula os alvos pelas posições persistidas."}
+                        : selectedAttack?.range === "perception"
+                          ? "O servidor valida a origem percebida e o sentido configurado em qualquer distância; calcula os alvos pelas posições persistidas e pelos bloqueios de ocultação explícitos."
+                          : "O servidor valida se a origem está no alcance curto do efeito e calcula os alvos pelas posições persistidas."}
                     </p>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
@@ -898,8 +926,10 @@ export function EncounterNullifyAreaAction({
                       )}
                     {areaMode === "burst" && !burstAvailable && (
                       <p className="text-muted-foreground">
-                        Burst exige a posição do ator e de todos os alvos
-                        compatíveis. Defina as posições ou use a seleção manual.
+                        {isRangePerception
+                          ? "Range Perception Burst exige as posições persistidas de todos os alvos compatíveis; a posição do ator não é necessária."
+                          : "Burst exige a posição do ator e de todos os alvos compatíveis."}{" "}
+                        Defina as posições ou use a seleção manual.
                       </p>
                     )}
                     {areaMode === "line" && !lineAvailable && (
@@ -955,7 +985,8 @@ export function EncounterNullifyAreaAction({
                       (areaMode === "shapeable" && shapeableAvailable)) && (
                       <p className="text-muted-foreground">
                         {geometryTargetIds.length} alvo(s) compatível(is) serão
-                        enviados; a inclusão na forma é calculada pelo servidor.
+                        enviados; a inclusão na forma e a percepção são
+                        calculadas pelo servidor.
                       </p>
                     )}
                   </div>
@@ -1157,6 +1188,16 @@ export function EncounterNullifyAreaAction({
                     {lastSummary.geometry.cellCount} célula(s) · volume{" "}
                     {lastSummary.geometry.volumeCubicFeet} cubic feet
                   </>
+                ) : lastSummary.geometry.shape === "burst" &&
+                  "range" in lastSummary.geometry &&
+                  lastSummary.geometry.range === "perception" ? (
+                  <>
+                    Range Perception Burst: origem (
+                    {lastSummary.geometry.origin.x},{" "}
+                    {lastSummary.geometry.origin.y}) · raio{" "}
+                    {lastSummary.geometry.radiusFeet} pés · sentido{" "}
+                    {lastSummary.geometry.perceptionSense} · sem Dodge
+                  </>
                 ) : (
                   <>
                     Burst: origem ({lastSummary.geometry.origin.x},{" "}
@@ -1164,17 +1205,23 @@ export function EncounterNullifyAreaAction({
                     {lastSummary.geometry.radiusFeet} pés
                   </>
                 )}{" "}
-                {lastSummary.geometry.shape === "perception" ||
-                lastSummary.geometry.shape === "shapeable" ? (
-                  <>· alcance curto {lastSummary.geometry.rangeFeet} pés.</>
-                ) : (
-                  <>
-                    · distância da Área rank{" "}
-                    {lastSummary.geometry.areaDistanceRank} (
-                    {lastSummary.geometry.areaDistanceFeet} pés) · alcance curto{" "}
-                    {lastSummary.geometry.rangeFeet} pés.
-                  </>
-                )}
+                {lastSummary.geometry.shape === "burst" &&
+                "range" in lastSummary.geometry &&
+                lastSummary.geometry.range === "perception" ? (
+                  <>· alcance Perception; origem percebida.</>
+                ) : "rangeFeet" in lastSummary.geometry ? (
+                  lastSummary.geometry.shape === "perception" ||
+                  lastSummary.geometry.shape === "shapeable" ? (
+                    <>· alcance curto {lastSummary.geometry.rangeFeet} pés.</>
+                  ) : (
+                    <>
+                      · distância da Área rank{" "}
+                      {lastSummary.geometry.areaDistanceRank} (
+                      {lastSummary.geometry.areaDistanceFeet} pés) · alcance
+                      curto {lastSummary.geometry.rangeFeet} pés.
+                    </>
+                  )
+                ) : null}
               </p>
             )}
             <ul className="space-y-1 text-muted-foreground">

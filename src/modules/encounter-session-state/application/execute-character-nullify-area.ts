@@ -65,7 +65,7 @@ export interface EncounterNullifyAreaAttackOption {
   effectId: string;
   label: string;
   rank: number;
-  range: "ranged";
+  range: "ranged" | "perception";
   resistance: PowerNullifyResistance;
   descriptors: readonly string[];
   areaShape: EncounterNullifyAreaShape;
@@ -79,7 +79,7 @@ export interface EncounterNullifyAreaAttackOption {
   lingerRounds?: 1;
   areaDistanceRank?: number;
   areaDistanceFeet?: number;
-  rangeFeet: number;
+  rangeFeet?: number;
 }
 
 export interface EncounterNullifyAreaTargetEffectOption {
@@ -150,12 +150,19 @@ export interface EncounterNullifyAreaPerceptionEvidence {
   targetPointPerceived: true;
 }
 
+export interface EncounterNullifyAreaRangePerceptionInput {
+  sense: string;
+  originPerceived: true;
+  targetEvidence: readonly EncounterNullifyAreaPerceptionEvidence[];
+}
+
 export interface ExecuteCharacterNullifyAreaRequest {
   actorId: string;
   powerId: string;
   effectId: string;
   targets: readonly EncounterNullifyAreaTargetInput[];
   geometry?: EncounterNullifyAreaGeometryInput;
+  perception?: EncounterNullifyAreaRangePerceptionInput;
   actorCharacter: CharacterDocument;
   targetCharacters: Readonly<Record<string, CharacterDocument>>;
 }
@@ -184,6 +191,15 @@ export type EncounterNullifyAreaGeometrySummary =
       areaDistanceRank: number;
       areaDistanceFeet: number;
       rangeFeet: number;
+    }
+  | {
+      shape: "burst";
+      origin: EncounterPosition;
+      radiusFeet: number;
+      areaDistanceRank: number;
+      areaDistanceFeet: number;
+      range: "perception";
+      perceptionSense: string;
     }
   | {
       shape: "line";
@@ -351,6 +367,38 @@ function normalizePerceptionEvidence(
     throw new Error("Nullify area Perception evidence targets must be unique");
   }
   return normalized;
+}
+
+function normalizeRangePerception(
+  value: unknown,
+): EncounterNullifyAreaRangePerceptionInput | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("Nullify area Range Perception must be an object");
+  }
+  const perception = value as Record<string, unknown>;
+  const allowedFields = new Set(["sense", "originPerceived", "targetEvidence"]);
+  if (
+    Object.keys(perception).length !== allowedFields.size ||
+    Object.keys(perception).some((field) => !allowedFields.has(field))
+  ) {
+    throw new Error(
+      "Nullify area Range Perception contains unsupported fields",
+    );
+  }
+  if (perception.originPerceived !== true) {
+    throw new Error(
+      "Nullify area Range Perception must confirm the perceived origin",
+    );
+  }
+  return {
+    sense: normalizeRequiredString(
+      perception.sense,
+      "Nullify area Range Perception sense is required",
+    ),
+    originPerceived: true,
+    targetEvidence: normalizePerceptionEvidence(perception.targetEvidence),
+  };
 }
 
 function normalizeGeometry(
@@ -652,8 +700,8 @@ function getSupportedNullifyAreaProfile(
   if (profile.action !== "padrao") {
     throw new Error("Nullify area action is not supported by this flow");
   }
-  if (profile.range !== "distancia") {
-    throw new Error("Nullify area requires distance range");
+  if (profile.range !== "distancia" && profile.range !== "percepcao") {
+    throw new Error("Nullify area requires distance or perception range");
   }
   if (profile.duration !== "instantaneo") {
     throw new Error("Nullify area duration is not supported by this flow");
@@ -674,6 +722,25 @@ function getSupportedNullifyAreaProfile(
   }
   const areaShape = getConfiguredAreaShape(power, effectId);
   if (areaShape === "perception") {
+    if (profile.range !== "distancia") {
+      throw new Error("Nullify area Shape Perception requires distance range");
+    }
+    getConfiguredAreaPerceptionSense(power, effectId);
+  }
+  if (profile.range === "percepcao") {
+    if (areaShape !== "burst") {
+      throw new Error(
+        "Nullify area Range Perception supports only Burst in this slice",
+      );
+    }
+    if (
+      countModifierApplications(power.modifiers, effectId, AREA_MODIFIER_ID) !==
+      1
+    ) {
+      throw new Error(
+        "Nullify area Range Perception supports exactly one Area application",
+      );
+    }
     getConfiguredAreaPerceptionSense(power, effectId);
   }
   if (
@@ -796,7 +863,7 @@ export function listCharacterNullifyAreaOptions(
           ? getBurstAreaDistance(power, profile.effectId)
           : undefined;
       const perceptionSense =
-        areaShape === "perception"
+        areaShape === "perception" || profile.range === "percepcao"
           ? getConfiguredAreaPerceptionSense(power, profile.effectId)
           : undefined;
       const volumeCubicFeet =
@@ -814,7 +881,10 @@ export function listCharacterNullifyAreaOptions(
         effectId: profile.effectId,
         label: getPowerLabel(power, profile),
         rank: profile.rank,
-        range: "ranged" as const,
+        range:
+          profile.range === "percepcao"
+            ? ("perception" as const)
+            : ("ranged" as const),
         resistance: getNullifyResistance(power, profile.effectId),
         descriptors: [...power.descriptors],
         areaShape,
@@ -838,18 +908,20 @@ export function listCharacterNullifyAreaOptions(
                     areaRadiusFeet: cloudAreaDistance.radiusFeet,
                     lingerRounds: 1 as const,
                   }
-                : perceptionSense === undefined
-                  ? areaShape === "shapeable"
+                : areaShape === "perception"
+                  ? {}
+                  : areaShape === "shapeable"
                     ? { volumeCubicFeet: volumeCubicFeet! }
-                    : { areaRadiusFeet: burstAreaDistance!.areaDistanceFeet }
-                  : {}),
+                    : { areaRadiusFeet: burstAreaDistance!.areaDistanceFeet }),
         ...(areaDistance === undefined
           ? {}
           : {
               areaDistanceRank: areaDistance.areaDistanceRank,
               areaDistanceFeet: areaDistance.areaDistanceFeet,
             }),
-        rangeFeet: getRangedShortRangeFeet(profile.rank),
+        ...(profile.range === "distancia"
+          ? { rangeFeet: getRangedShortRangeFeet(profile.rank) }
+          : {}),
       };
     })
     .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
@@ -1081,10 +1153,17 @@ export function executeCharacterNullifyArea(
   );
   const profile = getSupportedNullifyAreaProfile(power, effectId);
   const areaShape = getConfiguredAreaShape(power, profile.effectId);
+  const rangePerception = normalizeRangePerception(request.perception);
+  const isRangePerception = profile.range === "percepcao";
   const perceptionSense =
-    areaShape === "perception"
+    areaShape === "perception" || isRangePerception
       ? getConfiguredAreaPerceptionSense(power, profile.effectId)
       : undefined;
+  if (!isRangePerception && rangePerception !== undefined) {
+    throw new Error(
+      "Nullify area Range Perception evidence requires perception range",
+    );
+  }
   if (geometry !== undefined && geometry.shape !== areaShape) {
     throw new Error(
       "Nullify area geometry shape does not match the configured Area shape",
@@ -1117,7 +1196,9 @@ export function executeCharacterNullifyArea(
     cloudAreaDistance ??
     burstAreaDistance;
   const rangeFeet =
-    geometry === undefined ? undefined : getRangedShortRangeFeet(profile.rank);
+    geometry === undefined || isRangePerception
+      ? undefined
+      : getRangedShortRangeFeet(profile.rank);
   const areaRadiusFeet =
     burstAreaDistance?.areaDistanceFeet ??
     cylinderAreaDistance?.radiusFeet ??
@@ -1129,11 +1210,13 @@ export function executeCharacterNullifyArea(
   let selectedTargetIds: readonly string[] | undefined;
 
   if (
-    (areaShape === "cloud" || areaShape === "perception") &&
+    (areaShape === "cloud" ||
+      areaShape === "perception" ||
+      isRangePerception) &&
     geometry === undefined
   ) {
     throw new Error(
-      `Nullify area ${areaShape === "cloud" ? "Cloud" : "Perception"} requires geometry`,
+      `Nullify area ${isRangePerception ? "Range Perception" : areaShape === "cloud" ? "Cloud" : "Perception"} requires geometry`,
     );
   }
 
@@ -1145,12 +1228,16 @@ export function executeCharacterNullifyArea(
     ) {
       throw new Error("Nullify area geometry requires derived dimensions");
     }
-    const actorPosition = actorParticipant.position;
-    if (!isValidEncounterPosition(actorPosition)) {
-      throw new Error("Nullify area geometry requires a valid actor position");
-    }
-    if (!isWithinDistance(actorPosition, geometry.origin, rangeFeet!)) {
-      throw new Error("Nullify area origin is outside ranged short distance");
+    if (!isRangePerception) {
+      const actorPosition = actorParticipant.position;
+      if (!isValidEncounterPosition(actorPosition)) {
+        throw new Error(
+          "Nullify area geometry requires a valid actor position",
+        );
+      }
+      if (!isWithinDistance(actorPosition, geometry.origin, rangeFeet!)) {
+        throw new Error("Nullify area origin is outside ranged short distance");
+      }
     }
 
     const geometryTargets = encounter.initiativeOrder.flatMap(
@@ -1231,6 +1318,65 @@ export function executeCharacterNullifyArea(
             ),
         )
         .map((target) => target.targetId);
+    } else if (isRangePerception) {
+      if (geometry.shape !== "burst") {
+        throw new Error("Nullify area Range Perception geometry must be Burst");
+      }
+      if (rangePerception === undefined) {
+        throw new Error("Nullify area Range Perception evidence is required");
+      }
+      const evidenceByTarget = new Map(
+        rangePerception.targetEvidence.map((evidence) => [
+          evidence.targetId,
+          evidence,
+        ]),
+      );
+      if (
+        rangePerception.sense !== perceptionSense ||
+        rangePerception.originPerceived !== true ||
+        evidenceByTarget.size !== availableTargetIds.size ||
+        evidenceByTarget.size !== rangePerception.targetEvidence.length ||
+        [...availableTargetIds].some(
+          (targetId) => !evidenceByTarget.has(targetId),
+        ) ||
+        rangePerception.targetEvidence.some(
+          (evidence) =>
+            !availableTargetIds.has(evidence.targetId) ||
+            evidence.sense !== perceptionSense ||
+            evidence.targetPointPerceived !== true,
+        )
+      ) {
+        throw new Error(
+          "Nullify area Range Perception evidence must match the configured sense and eligible targets",
+        );
+      }
+      if (
+        availableTargetIds.size !== targets.length ||
+        targets.some((target) => !availableTargetIds.has(target.targetId))
+      ) {
+        throw new Error(
+          "Nullify area Range Perception target set must include every eligible target",
+        );
+      }
+      selectedTargetIds = availableTargets.flatMap((target) => {
+        const position = encounter.participants[target.participantId]?.position;
+        if (!isValidEncounterPosition(position)) {
+          throw new Error(
+            "Nullify area Range Perception requires valid positions for every eligible target",
+          );
+        }
+        const withinArea = isWithinDistance(
+          geometry.origin,
+          position,
+          areaRadiusFeet!,
+        );
+        const blocked = isEncounterPerceptionBlocked(
+          encounter,
+          target.participantId,
+          perceptionSense!,
+        );
+        return withinArea && !blocked ? [target.participantId] : [];
+      });
     } else {
       if (
         availableTargetIds.size !== targets.length ||
@@ -1356,7 +1502,9 @@ export function executeCharacterNullifyArea(
             selectionMode:
               areaShape === "perception"
                 ? ("perception" as const)
-                : ("geometry" as const),
+                : isRangePerception
+                  ? ("range-perception" as const)
+                  : ("geometry" as const),
           }),
     },
     rollD20,
@@ -1453,14 +1601,24 @@ export function executeCharacterNullifyArea(
                             cellCount: geometry.cells.length,
                             rangeFeet: rangeFeet!,
                           }
-                        : {
-                            shape: "burst" as const,
-                            origin: geometry.origin,
-                            radiusFeet: areaRadiusFeet!,
-                            areaDistanceRank: areaDistance!.areaDistanceRank,
-                            areaDistanceFeet: areaDistance!.areaDistanceFeet,
-                            rangeFeet: rangeFeet!,
-                          }),
+                        : isRangePerception
+                          ? {
+                              shape: "burst" as const,
+                              origin: geometry.origin,
+                              radiusFeet: areaRadiusFeet!,
+                              areaDistanceRank: areaDistance!.areaDistanceRank,
+                              areaDistanceFeet: areaDistance!.areaDistanceFeet,
+                              range: "perception" as const,
+                              perceptionSense: perceptionSense!,
+                            }
+                          : {
+                              shape: "burst" as const,
+                              origin: geometry.origin,
+                              radiusFeet: areaRadiusFeet!,
+                              areaDistanceRank: areaDistance!.areaDistanceRank,
+                              areaDistanceFeet: areaDistance!.areaDistanceFeet,
+                              rangeFeet: rangeFeet!,
+                            }),
           },
     ),
     engine,

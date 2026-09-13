@@ -169,6 +169,39 @@ function parsePerceptionEvidence(
   return evidence;
 }
 
+function parseRangePerception(
+  value: unknown,
+): ExecuteEncounterNullifyAreaInput["perception"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(
+      "A configuração de Range Perception de Nulificar em Área é inválida",
+    );
+  }
+  const perception = value as Record<string, unknown>;
+  const allowedFields = new Set(["sense", "originPerceived", "targetEvidence"]);
+  if (
+    Object.keys(perception).length !== allowedFields.size ||
+    Object.keys(perception).some((field) => !allowedFields.has(field))
+  ) {
+    throw new Error(
+      "A configuração de Range Perception contém campos não permitidos",
+    );
+  }
+  if (perception.originPerceived !== true) {
+    throw new Error(
+      "A configuração de Range Perception deve confirmar a origem percebida",
+    );
+  }
+  return {
+    sense: requiredText(
+      perception.sense,
+      "O sentido de Range Perception é obrigatório",
+    ),
+    originPerceived: true,
+    targetEvidence: parsePerceptionEvidence(perception.targetEvidence),
+  };
+}
+
 function parseGeometry(
   value: unknown,
 ): ExecuteEncounterNullifyAreaInput["geometry"] {
@@ -257,7 +290,13 @@ function parseNullifyAreaInput(
   }
   const input = value as Record<string, unknown>;
   // prettier-ignore
-  const allowedFields = new Set(["powerId", "effectId", "targets", "geometry"]);
+  const allowedFields = new Set([
+    "powerId",
+    "effectId",
+    "targets",
+    "geometry",
+    "perception",
+  ]);
   if (
     Object.keys(input).length !== allowedFields.size ||
     Object.keys(input).some((field) => !allowedFields.has(field))
@@ -286,6 +325,9 @@ function parseNullifyAreaInput(
     ...(input.geometry === undefined
       ? {}
       : { geometry: parseGeometry(input.geometry) }),
+    ...(input.perception === undefined
+      ? {}
+      : { perception: parseRangePerception(input.perception) }),
   };
 }
 
@@ -592,6 +634,9 @@ export async function POST(
             ...(input.geometry === undefined
               ? {}
               : { geometry: input.geometry }),
+            ...(input.perception === undefined
+              ? {}
+              : { perception: input.perception }),
           },
           fixedRoller(checkRolls),
         );

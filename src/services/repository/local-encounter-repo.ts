@@ -1231,6 +1231,9 @@ export class LocalEncounterRepository implements EncounterRepository {
       actorCharacter,
       targetCharacters: Object.fromEntries(targetEntries),
       ...(input.geometry === undefined ? {} : { geometry: input.geometry }),
+      ...(input.perception === undefined
+        ? {}
+        : { perception: input.perception }),
     });
 
     const updated: EncounterDocument = {

@@ -187,7 +187,10 @@ export interface PowerNullifyAreaTarget {
 }
 
 export type PowerNullifyAreaDurationMode = "chosen-area" | "initial-targets";
-export type PowerNullifyAreaSelectionMode = "geometry" | "perception";
+export type PowerNullifyAreaSelectionMode =
+  | "geometry"
+  | "perception"
+  | "range-perception";
 
 export interface PowerNullifyAreaRule {
   effectId: string;
@@ -730,7 +733,8 @@ function validateAreaRequest(
   if (
     request.selectionMode !== undefined &&
     request.selectionMode !== "geometry" &&
-    request.selectionMode !== "perception"
+    request.selectionMode !== "perception" &&
+    request.selectionMode !== "range-perception"
   ) {
     throw new Error("power nullify area selection mode is not supported");
   }
@@ -828,14 +832,16 @@ function validateAreaRequest(
   );
   if (
     (request.selectionMode === "geometry" ||
-      request.selectionMode === "perception") &&
+      request.selectionMode === "perception" ||
+      request.selectionMode === "range-perception") &&
     selective
   ) {
     throw new Error("power nullify area selection mode cannot be selective");
   }
   if (
     (request.selectionMode === "geometry" ||
-      request.selectionMode === "perception") &&
+      request.selectionMode === "perception" ||
+      request.selectionMode === "range-perception") &&
     request.selectedTargetIds === undefined
   ) {
     throw new Error(
@@ -859,7 +865,8 @@ function validateAreaRequest(
     request.selectedTargetIds !== undefined &&
     selectedIds.size !== targetIds.size &&
     request.selectionMode !== "geometry" &&
-    request.selectionMode !== "perception"
+    request.selectionMode !== "perception" &&
+    request.selectionMode !== "range-perception"
   ) {
     throw new Error("power nullify area selection requires selective modifier");
   }
@@ -1124,12 +1131,16 @@ function getValidatedNullifyEffectForRule(
   power: Power,
   effectId: string,
   actionType: string,
+  options: { allowPerception?: boolean } = {},
 ) {
   const effect = getPowerEffectProfile(power, effectId);
   if (effect.action !== "padrao" || actionType !== "standard") {
     throw new Error("power nullify requires standard action");
   }
-  if (effect.range !== "distancia") {
+  if (
+    effect.range !== "distancia" &&
+    !(options.allowPerception && effect.range === "percepcao")
+  ) {
     throw new Error("power nullify requires distance range");
   }
   return effect;
@@ -1549,7 +1560,24 @@ function executePowerNullifyAreaInternal(
     request.power,
     request.rule.effectId,
     request.rule.actionType,
+    { allowPerception: true },
   );
+  if (
+    effect.range === "percepcao" &&
+    request.selectionMode !== "range-perception"
+  ) {
+    throw new Error(
+      "power nullify perception range requires range-perception selection mode",
+    );
+  }
+  if (
+    request.selectionMode === "range-perception" &&
+    effect.range !== "percepcao"
+  ) {
+    throw new Error(
+      "power nullify range-perception selection requires perception range",
+    );
+  }
   const durationMode = resolveAreaDurationMode(
     effect.duration,
     request.rule.durationMode,

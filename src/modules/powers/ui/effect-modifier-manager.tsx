@@ -474,6 +474,9 @@ const SelectedModifierRow = memo(
       typeof inst.options?.perceptionSense === "string"
         ? inst.options.perceptionSense
         : "";
+    const rangePerception =
+      effectOptions?.range === "percepcao" ||
+      (effectOptions?.range === undefined && effect.range === "percepcao");
     const lineWidthRankBudget = Number.isSafeInteger(modifierRank)
       ? Math.max(0, modifierRank - 1)
       : 0;
@@ -574,22 +577,27 @@ const SelectedModifierRow = memo(
                 30 cubic feet · ground-level participant projection
               </span>
             )}
-            {inst.modifierId === "area" && areaShape === "perception" && (
-              <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
-                Sentido
-                <input
-                  aria-label="Sentido da Perception"
-                  className="h-6 min-w-0 border border-emerald-500/20 bg-black/30 px-1.5 text-[8px] font-bold uppercase tracking-widest text-emerald-200"
-                  value={perceptionSense}
-                  onChange={(event) => {
-                    onUpdateModifierOptions(inst.id, {
-                      ...(inst.options || {}),
-                      perceptionSense: event.target.value,
-                    });
-                  }}
-                />
-              </label>
-            )}
+            {inst.modifierId === "area" &&
+              (areaShape === "perception" || rangePerception) && (
+                <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
+                  Sentido
+                  <input
+                    aria-label={
+                      rangePerception
+                        ? "Sentido da Range Perception"
+                        : "Sentido da Perception"
+                    }
+                    className="h-6 min-w-0 border border-emerald-500/20 bg-black/30 px-1.5 text-[8px] font-bold uppercase tracking-widest text-emerald-200"
+                    value={perceptionSense}
+                    onChange={(event) => {
+                      onUpdateModifierOptions(inst.id, {
+                        ...(inst.options || {}),
+                        perceptionSense: event.target.value,
+                      });
+                    }}
+                  />
+                </label>
+              )}
             {inst.modifierId === "area" && areaShape === "line" && (
               <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
                 Largura

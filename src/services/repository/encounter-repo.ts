@@ -42,6 +42,7 @@ import {
   type EncounterNullifySimultaneousTargetOption,
   type EncounterNullifyAreaAttackOption,
   type EncounterNullifyAreaGeometryInput,
+  type EncounterNullifyAreaRangePerceptionInput,
   type EncounterNullifyAreaSummary,
   type EncounterNullifyAreaTargetOption,
   type EncounterSessionRegistration,
@@ -361,6 +362,7 @@ export interface ExecuteEncounterNullifyAreaInput {
   powerId: string;
   effectId: string;
   geometry?: EncounterNullifyAreaGeometryInput;
+  perception?: EncounterNullifyAreaRangePerceptionInput;
   targets: readonly {
     targetId: string;
     targetPowerId: string;
