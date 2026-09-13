@@ -1,0 +1,271 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-range-perception-damage/",
+      "src/modules/power-uses/domain/execute-power-saving-damage-perception-area.ts",
+      "src/modules/power-uses/domain/execute-power-saving-damage-perception-area.test.ts",
+      "src/modules/power-uses/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-range-perception-damage/",
+      "src/modules/power-uses/domain/execute-power-saving-damage-perception-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose the next character-backed Damage Area slice as Range Perception Burst Damage. The immutable Google Drive Manual Deluxe de Mutantes \u0026 Malfeitores PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0 defines a perception area as placeable at any accurately perceived point, with no attack check or Dodge resistance check, while targets still receive the normal resistance check. This contract deliberately implements one server-authoritative 30-foot Burst form without claiming the complete Area catalog.",
+    "requirements": [
+      {
+        "id": "REQ-DAMAGE-PERCEPTION-PROFILE",
+        "statement": "The character-backed Damage Range Perception option is exposed only when the selected effect is Damage with standard action, instantaneous duration, Perception range, exactly one Area application, Burst shape (or the existing omitted-shape default), an explicit non-empty perception sense, a persisted concealment-or-cover block mode, and no unsupported modifier combination. Existing single-target, Close Burst, Secondary, Split and Multiattack Damage options remain available through their current flows."
+      },
+      {
+        "id": "REQ-DAMAGE-PERCEPTION-EVIDENCE",
+        "statement": "The authenticated activation declares an integer Burst origin, proves that the origin is accurately perceived, and supplies exactly one target-point perception evidence item for every server-derived character-backed participant in deterministic initiative order. Evidence is structural input only; it cannot select a target or override server state."
+      },
+      {
+        "id": "REQ-DAMAGE-PERCEPTION-SELECTION",
+        "statement": "The server derives the eligible character-backed session roster, validates every required persisted position, derives the 30-foot Burst radius from the Area application, and selects participants inside or on the inclusive radius boundary. Concealment mode uses the persisted perception blocker for the configured sense; cover mode uses only persisted explicit solid line-of-effect blockers and ignores concealment. The actor has no automatic Close-area immunity in this Perception flow and is selected when the same server rules select the actor."
+      },
+      {
+        "id": "REQ-DAMAGE-PERCEPTION-RESISTANCE",
+        "statement": "Each selected participant receives exactly one normal Damage Toughness resistance against the effective Damage rank plus 15, including existing character-derived Toughness, impervious/penetrating and consequence rules. No attack check, Dodge check, area rank halving or attack hit/miss/critical semantics are executed."
+      },
+      {
+        "id": "REQ-DAMAGE-PERCEPTION-ACTION",
+        "statement": "A valid Range Perception Burst Damage activation consumes exactly one standard action, resolves selected participants in deterministic initiative order, persists only the existing encounter/session projections and Damage consequences, and does not consume an additional action for multiple targets."
+      },
+      {
+        "id": "REQ-DAMAGE-PERCEPTION-API",
+        "statement": "The authenticated Damage route accepts strict mode area-perception input with only powerId, effectId, geometry shape/origin and perception sense/origin/evidence fields; it rejects targetIds, radius, positions, block state, rolls, DCs, resistance and result fields before any roll or mutation, derives the complete roster inside the transaction, and preserves deterministic retry behavior."
+      },
+      {
+        "id": "REQ-DAMAGE-PERCEPTION-FULL-STACK",
+        "statement": "Local and Firebase repository boundaries transport the new areaPerceptions option and exact execution input, and the encounter Damage action exposes the origin/evidence declaration while rendering only the server summary. The client does not compute area geometry, target selection, blocking, rolls, resistance or consequences."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DAMAGE-PERCEPTION-DOMAIN",
+        "statement": "Power-use and application tests prove one standard-action consumption, no attack or Dodge check, one normal Toughness resolution per selected target, impervious behavior, deterministic initiative order, actor inclusion when selected, persisted consequences and legacy Close Burst preservation.",
+        "requirements": [
+          "REQ-DAMAGE-PERCEPTION-RESISTANCE",
+          "REQ-DAMAGE-PERCEPTION-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE-PERCEPTION-BOUNDARY",
+        "statement": "Application and route tests prove strict origin/evidence validation, server-derived inclusive 30-foot membership, concealment and cover blocker behavior, missing-position rejection before action or rolls, transaction persistence and rejection of client-selected target or geometry authority.",
+        "requirements": [
+          "REQ-DAMAGE-PERCEPTION-EVIDENCE",
+          "REQ-DAMAGE-PERCEPTION-SELECTION",
+          "REQ-DAMAGE-PERCEPTION-API"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE-PERCEPTION-FULL-STACK",
+        "statement": "Repository and encounter component tests prove the distinct Perception option is transported through local and Firebase-backed boundaries, the UI sends only the contracted geometry/evidence declaration, renders the server response without client target selection, and keeps the existing Damage modes compatible.",
+        "requirements": [
+          "REQ-DAMAGE-PERCEPTION-PROFILE",
+          "REQ-DAMAGE-PERCEPTION-FULL-STACK"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-DAMAGE-PERCEPTION-NO-DODGE",
+        "statement": "Range Perception Area Damage never invokes an attack or Dodge check; every selected target proceeds directly to the normal Damage resistance."
+      },
+      {
+        "id": "INV-DAMAGE-PERCEPTION-SINGLE-ACTION",
+        "statement": "One valid activation consumes at most one standard action, and all selected-target resistances belong to that same action and transaction."
+      },
+      {
+        "id": "INV-DAMAGE-PERCEPTION-SERVER-AUTHORITY",
+        "statement": "The server derives roster, positions, radius, blocker result, selection, resistance DCs, rolls, consequences and state transitions; client input cannot authorize participants or outcomes."
+      },
+      {
+        "id": "INV-DAMAGE-PERCEPTION-CANONICAL-BLOCKING",
+        "statement": "Concealment mode is blocked only by the persisted configured-sense perception blocker, while cover mode is blocked only by persisted explicit solid line-of-effect blockers and ignores concealment."
+      },
+      {
+        "id": "INV-DAMAGE-PERCEPTION-LEGACY",
+        "statement": "Existing single-target, Close Burst, Secondary, Split, Multiattack, Affliction, Nullify, Shapeable, Shape Perception and Infinity/admin behavior retain their current contracts."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-DAMAGE-PERCEPTION-CLIENT-AUTHORITY",
+        "statement": "The client cannot provide or override targetIds, target selection, radius, target positions, block result, Damage rank, effective rank, rolls, DCs, resistance values, consequences or final outcomes for area-perception."
+      },
+      {
+        "id": "FORBID-DAMAGE-PERCEPTION-DODGE-REUSE",
+        "statement": "The implementation cannot reuse the Close Burst Area Damage executor in a way that performs a hidden Dodge check, halves the rank or imports Close-area actor exclusion."
+      },
+      {
+        "id": "FORBID-DAMAGE-PERCEPTION-EVIDENCE-GUESS",
+        "statement": "Missing, malformed, duplicate, extra or incomplete perception evidence cannot be treated as proof, and missing or invalid persisted positions cannot be treated as inside the Burst."
+      },
+      {
+        "id": "FORBID-DAMAGE-PERCEPTION-SCOPE",
+        "statement": "This change cannot implement Ranged, other Area shapes, Shapeable, Partial, Selective, Include Self, inferred cover/line of effect, elevation/volume 3D, objects, Strength-based Damage or combined Area modifiers."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-DAMAGE-PERCEPTION-POWER",
+        "statement": "The actor owns a Damage power effect with standard action, instantaneous duration, Perception range, exactly one Area application, Burst shape, configured sense and configured concealment-or-cover mode."
+      },
+      {
+        "id": "IN-DAMAGE-PERCEPTION-MODE",
+        "statement": "The authenticated boundary submits exactly { powerId, effectId, mode: \"area-perception\", geometry: { shape: \"burst\", origin: { x, y } }, perception: { sense, originPerceived: true, targetEvidence } }."
+      },
+      {
+        "id": "IN-DAMAGE-PERCEPTION-STATE",
+        "statement": "Encounter state supplies the active actor, character-backed session roster, safe persisted integer positions, and explicit perception or solid line-of-effect blockers when configured."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-DAMAGE-PERCEPTION-OPTIONS",
+        "statement": "The actor option exposes Range Perception Burst Damage with rank, configured sense, configured block mode and a server-described 30-foot radius, plus the server-derived evidence target roster."
+      },
+      {
+        "id": "OUT-DAMAGE-PERCEPTION-RESOLUTION",
+        "statement": "The summary identifies area-perception, reports the server-validated origin, radius, sense and block mode, and includes ordered target entries with selected/not-selected status, normal Toughness result and persisted Damage state."
+      },
+      {
+        "id": "OUT-DAMAGE-PERCEPTION-PERSISTENCE",
+        "statement": "Only the existing encounter/session repository projection is persisted; geometry evidence is request context and no client-provided roster, blocker result, roll or outcome is stored as a parallel authority."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-DAMAGE-PERCEPTION-CONTRACT",
+        "statement": "Malformed area-perception input, unsupported range/shape/action/duration, missing Area application or sense, unsupported modifier, invalid block mode or forged field is rejected before rolls and action consumption, leaving encounter and session unchanged."
+      },
+      {
+        "id": "FAIL-DAMAGE-PERCEPTION-EVIDENCE",
+        "statement": "Origin evidence with the wrong sense, false origin flag, duplicate target evidence, extra target evidence or incomplete coverage rejects the activation before action consumption and before any resistance roll."
+      },
+      {
+        "id": "FAIL-DAMAGE-PERCEPTION-POSITION",
+        "statement": "Missing or invalid persisted position for the actor or any derived character-backed participant rejects the activation before action consumption and before any target resistance roll."
+      },
+      {
+        "id": "FAIL-DAMAGE-PERCEPTION-TARGET",
+        "statement": "Participants outside the inclusive Burst boundary or blocked by the configured canonical mode are returned as not-selected without resistance rolls; selected participants resolve normal Toughness independently in initiative order."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "6d62e7c7190b13b70fb05192208bf4b81bb6a6db",
+    "base_tree": "809b134cddfb62dd9e3e141725845be6a5bd5c69",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "ac47585802c7daa69c4b64ff0d03ac440824ec57c252f1d399b83c9787cf573a"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/power-uses/domain/execute-power-saving-damage-perception-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/power-uses/domain/execute-power-saving-damage-perception-area.ts','src/modules/encounter-session-state/application/execute-character-damage-perception-area.ts','src/services/repository/encounter-repo.ts','src/app/api/encounters/[encounterId]/damage/route.ts','src/components/pages/encounter/encounter-damage-action.tsx']; const s=files.map(p=\u003efs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); const required=['area-perception','executePowerSavingThrowWithDamagePerceptionArea','sem teste de ataque ou Dodge']; if (required.every(token=\u003es.includes(token))) process.exit(0); console.error('ENCOUNTER_RANGE_PERCEPTION_DAMAGE_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_RANGE_PERCEPTION_DAMAGE_IMPLEMENTATION_MISSING"
+    ]
+  }
+}
