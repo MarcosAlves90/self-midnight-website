@@ -143,5 +143,45 @@
         "statement": "Repository/API errors continue through the existing page error channel; the UI does not claim the drop is persisted solely because the browser drop completed."
       }
     ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/components/pages/encounter/encounter-spatial-position.test.tsx src/components/pages/encounter/encounter-live-console.test.tsx src/components/pages/encounter/encounter-console.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+    }
+  },
+  "affected": {
+    "argv": ["npm", "run", "type"],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const s=fs.readFileSync('src/components/pages/encounter/encounter-spatial-position.tsx','utf8'); const l=fs.readFileSync('src/components/pages/encounter/encounter-live-console.tsx','utf8'); const c=fs.readFileSync('src/components/pages/encounter/encounter-console.tsx','utf8'); if (!s.includes('HEX_CLIP_PATH') && s.includes('onDrop') && s.includes('draggable') && l.includes('Ações do turno') && !l.includes('Ações contextuais') && c.includes('aria-expanded')) process.exit(0); console.error('ENCOUNTER_MAP_SQUARE_DRAG_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": ["ENCOUNTER_MAP_SQUARE_DRAG_IMPLEMENTATION_MISSING"]
   }
 }
