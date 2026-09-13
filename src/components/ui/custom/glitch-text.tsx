@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useCallback, useMemo, useRef, memo } from "react";
+import { usePageVisibility } from "@/hooks/use-page-visibility";
 
 interface GlitchTextProps {
   children: string;
@@ -36,6 +37,7 @@ const GlitchText = memo(
     const spanRef = useRef<HTMLSpanElement>(null);
     const timeoutRef = useRef<NodeJS.Timeout | null>(null);
     const intervalRef = useRef<NodeJS.Timeout | null>(null);
+    const isPageVisible = usePageVisibility();
 
     // Memoize the character array to avoid repeated splits
     const textChars = useMemo(() => children.split(""), [children]);
@@ -109,7 +111,7 @@ const GlitchText = memo(
           "(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)",
         ).matches;
 
-      if (!enabled || !canAnimate) {
+      if (!enabled || !isPageVisible || !canAnimate) {
         cleanup();
         if (spanRef.current) {
           spanRef.current.textContent = children;
@@ -128,7 +130,15 @@ const GlitchText = memo(
       }, intervalMs);
 
       return cleanup;
-    }, [enabled, glitchChance, intervalMs, triggerGlitch, cleanup, children]);
+    }, [
+      enabled,
+      glitchChance,
+      intervalMs,
+      triggerGlitch,
+      cleanup,
+      children,
+      isPageVisible,
+    ]);
 
     // Update display text when children changes
     useEffect(() => {

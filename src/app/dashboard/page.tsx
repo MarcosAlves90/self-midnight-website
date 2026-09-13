@@ -24,6 +24,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CharacterCard } from "@/components/pages/gallery/character-card";
 import GlitchText from "@/components/ui/custom/glitch-text";
 import { useStableId } from "@/hooks/use-stable-id";
+import { usePageVisibility } from "@/hooks/use-page-visibility";
 import { useDashboardRecentCharacters } from "@/components/pages/dashboard/use-dashboard-recent-characters";
 
 import { OperationsBulletin } from "@/components/pages/dashboard/operations-bulletin";
@@ -52,13 +53,16 @@ const ENCRYPTION_PROTOCOLS = [
  */
 function useBackgroundRotation(texts: string[], intervalMs = 5000) {
   const [currentIndex, setCurrentIndex] = useState(0);
+  const isPageVisible = usePageVisibility();
 
   useEffect(() => {
+    if (!isPageVisible) return;
+
     const interval = setInterval(() => {
       setCurrentIndex((prev) => (prev + 1) % texts.length);
     }, intervalMs);
     return () => clearInterval(interval);
-  }, [texts.length, intervalMs]);
+  }, [texts.length, intervalMs, isPageVisible]);
 
   return texts[currentIndex];
 }
@@ -68,6 +72,7 @@ function useBackgroundRotation(texts: string[], intervalMs = 5000) {
  */
 function useTerminalStatus() {
   const terminalIdSeed = useStableId(8);
+  const isPageVisible = usePageVisibility();
   const [status, setStatus] = useState(() => ({
     latency: 14,
     encryption: "AES-256",
@@ -75,6 +80,8 @@ function useTerminalStatus() {
   }));
 
   useEffect(() => {
+    if (!isPageVisible) return;
+
     const generateId = () =>
       Math.random().toString(36).substring(7).toUpperCase();
 
@@ -92,7 +99,7 @@ function useTerminalStatus() {
     }, 3000);
 
     return () => clearInterval(interval);
-  }, []);
+  }, [isPageVisible]);
 
   return status;
 }
