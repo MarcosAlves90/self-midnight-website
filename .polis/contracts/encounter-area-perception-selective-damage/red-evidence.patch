@@ -1,0 +1,708 @@
+diff --git a/src/app/api/encounters/[encounterId]/damage/route.test.ts b/src/app/api/encounters/[encounterId]/damage/route.test.ts
+index 2068c577e8ab2db3d76fcf9afb9304ef5b66f0c0..097a656b5c8cb58c7d854732b61c8d2004e6758e 100644
+--- a/src/app/api/encounters/[encounterId]/damage/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/damage/route.test.ts
+@@ -98,7 +98,8 @@ describe("character Range Perception Burst Damage route", () => {
+     ]) {
+       expect(perceptionParser).toContain(field);
+     }
+-    expect(perceptionParser).not.toContain('"targetIds"');
++    expect(perceptionParser).toContain('"selection"');
++    expect(perceptionParser).toContain("parseDamagePerceptionSelection");
+     expect(source).toContain('mode: "area-perception"');
+     expect(source).toContain("targetEvidence");
+     expect(source).toContain("geometry");
+@@ -260,7 +261,8 @@ describe("character Perception Line Area Damage route", () => {
+     expect(lineParser).toContain("parseDamageAreaPosition");
+     expect(lineParser).toContain("parseDamageAreaDirection");
+     expect(lineParser).toContain("targetEvidence");
+-    expect(lineParser).not.toContain('"targetIds"');
++    expect(lineParser).toContain('"selection"');
++    expect(lineParser).toContain("parseDamagePerceptionSelection");
+     expect(lineParser).not.toContain("widthFeet");
+     expect(lineParser).not.toContain("lengthFeet");
+     expect(source).toContain('mode: "area-perception-line"');
+diff --git a/src/components/pages/encounter/encounter-damage-action.test.tsx b/src/components/pages/encounter/encounter-damage-action.test.tsx
+index ffeec2619f4a07dc2e8534f011c9f5ad97caa64e..c7dc381a1e70888a0385cf899853236e46df200c 100644
+--- a/src/components/pages/encounter/encounter-damage-action.test.tsx
++++ b/src/components/pages/encounter/encounter-damage-action.test.tsx
+@@ -168,7 +168,10 @@ describe("EncounterDamageAction Perception Line seam", () => {
+     expect(source).toContain("widthFeet");
+     expect(source).toContain("lengthFeet");
+     expect(source).toContain("sem teste de ataque ou Dodge");
+-    expect(source).not.toContain("selectedPerceptionLineAreaTargetIds");
++    expect(source).toContain("selectedPerceptionLineAreaTargetIds");
++    expect(source).toContain('type="checkbox"');
++    expect(source).toContain("selection");
++    expect(source).toContain("selective");
+     expect(source).not.toContain("Math.random");
+   });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-area.test.ts
+index dfe5bd8608c47076f15bdaf54f64feb124948940..b2a16f9b51933df9408bb5536599f79ff378a5c8 100644
+--- a/src/modules/encounter-session-state/application/execute-character-damage-area.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-damage-area.test.ts
+@@ -29,7 +29,10 @@ const attributes = [
+   type: "attribute" as const,
+ }));
+ 
+-function damageAreaPower(overrides: Partial<Power> = {}): Power {
++function damageAreaPower(
++  overrides: Partial<Power> = {},
++  selective = false,
++): Power {
+   return {
+     id: "burst-damage",
+     name: "Explosão",
+@@ -47,6 +50,21 @@ function damageAreaPower(overrides: Partial<Power> = {}): Power {
+           description: "",
+         },
+       },
++      ...(selective
++        ? [
++            {
++              id: "selective-1",
++              modifierId: "seletivo",
++              modifier: {
++                id: "seletivo",
++                name: "Seletivo",
++                type: "extra" as const,
++                costPerRank: 1,
++                description: "",
++              },
++            },
++          ]
++        : []),
+     ],
+     effects: [
+       {
+@@ -217,4 +235,12 @@ describe("character Damage Area encounter integration", () => {
+     ).toThrow(/origin|position/i);
+     expect(roll).not.toHaveBeenCalled();
+   });
++
++  it("does not expose Selective in the unsupported Close Burst profile", () => {
++    expect(
++      listCharacterDamageAreaOptions(
++        character("actor", [damageAreaPower({}, true)]),
++      ),
++    ).toEqual([]);
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.test.ts
+index 7421dc40b3aaca5a84687143729ea54f2e9a0fab..b785af6d608cc0aa93ac10afbeea889302b8ef38 100644
+--- a/src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.test.ts
+@@ -29,7 +29,7 @@ const attributes = [
+   type: "attribute" as const,
+ }));
+ 
+-function coneDamagePower(): Power {
++function coneDamagePower(selective = false): Power {
+   return {
+     id: "close-cone-damage",
+     name: "Sopro Ígneo",
+@@ -48,6 +48,21 @@ function coneDamagePower(): Power {
+         },
+         options: { areaShape: "cone" },
+       },
++      ...(selective
++        ? [
++            {
++              id: "selective-1",
++              modifierId: "seletivo",
++              modifier: {
++                id: "seletivo",
++                name: "Seletivo",
++                type: "extra" as const,
++                costPerRank: 1,
++                description: "",
++              },
++            },
++          ]
++        : []),
+     ],
+     effects: [
+       {
+@@ -64,7 +79,10 @@ function coneDamagePower(): Power {
+   };
+ }
+ 
+-function character(id: string, powers: readonly Power[] = []): CharacterDocument {
++function character(
++  id: string,
++  powers: readonly Power[] = [],
++): CharacterDocument {
+   return {
+     id: "char-" + id,
+     userId: id,
+@@ -144,7 +162,9 @@ describe("character Close Cone Damage Area", () => {
+       roll,
+     );
+ 
+-    expect(listCharacterDamageCloseConeAreaOptions(character("actor", [power]))).toEqual([
++    expect(
++      listCharacterDamageCloseConeAreaOptions(character("actor", [power])),
++    ).toEqual([
+       {
+         powerId: power.id,
+         effectId: "dano",
+@@ -163,12 +183,19 @@ describe("character Close Cone Damage Area", () => {
+       widthFeet: 60,
+       lengthFeet: 60,
+     });
+-    expect(result.summary.targets.map((target) => [target.targetId, target.selected])).toEqual([
++    expect(
++      result.summary.targets.map((target) => [
++        target.targetId,
++        target.selected,
++      ]),
++    ).toEqual([
+       ["near", true],
+       ["edge", true],
+       ["outside", false],
+     ]);
+-    expect(result.summary.targets.some((target) => target.targetId === "actor")).toBe(false);
++    expect(
++      result.summary.targets.some((target) => target.targetId === "actor"),
++    ).toBe(false);
+     expect(roll).toHaveBeenCalledTimes(4);
+     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+   });
+@@ -200,4 +227,12 @@ describe("character Close Cone Damage Area", () => {
+     expect(roll).not.toHaveBeenCalled();
+     expect(encounter.actionsByParticipant.actor.standard).toBe(1);
+   });
++
++  it("does not expose Selective in the unsupported Close Cone profile", () => {
++    expect(
++      listCharacterDamageCloseConeAreaOptions(
++        character("actor", [coneDamagePower(true)]),
++      ),
++    ).toEqual([]);
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts
+index eefe20e1784c552aa916ef870d5c89c0289d4581..85616e628b27a59b91d59451c304a666a1818ffd 100644
+--- a/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts
+@@ -32,6 +32,7 @@ const attributes = [
+ function lineDamagePower(
+   areaApplications = 1,
+   widthRank?: number,
++  selective = false,
+ ): Power {
+   return {
+     id: "close-line-damage",
+@@ -55,6 +56,21 @@ function lineDamagePower(
+           ...(widthRank === undefined ? {} : { widthRank }),
+         },
+       },
++      ...(selective
++        ? [
++            {
++              id: "selective-1",
++              modifierId: "seletivo",
++              modifier: {
++                id: "seletivo",
++                name: "Seletivo",
++                type: "extra" as const,
++                costPerRank: 1,
++                description: "",
++              },
++            },
++          ]
++        : []),
+     ],
+     effects: [
+       {
+@@ -71,7 +87,10 @@ function lineDamagePower(
+   };
+ }
+ 
+-function character(id: string, powers: readonly Power[] = []): CharacterDocument {
++function character(
++  id: string,
++  powers: readonly Power[] = [],
++): CharacterDocument {
+   return {
+     id: "char-" + id,
+     userId: id,
+@@ -153,7 +172,12 @@ function session() {
+ 
+ function scaledLineSession() {
+   let state = createSessionState();
+-  for (const id of ["actor", "length-edge", "length-outside", "width-outside"]) {
++  for (const id of [
++    "actor",
++    "length-edge",
++    "length-outside",
++    "width-outside",
++  ]) {
+     state = applySessionEvent(state, {
+       type: "register-participant",
+       participantId: id,
+@@ -185,7 +209,9 @@ describe("character Close Line Damage Area", () => {
+       roll,
+     );
+ 
+-    expect(listCharacterDamageCloseLineAreaOptions(character("actor", [power]))).toEqual([
++    expect(
++      listCharacterDamageCloseLineAreaOptions(character("actor", [power])),
++    ).toEqual([
+       {
+         powerId: power.id,
+         effectId: "dano",
+@@ -208,15 +234,18 @@ describe("character Close Line Damage Area", () => {
+       lengthFeet: 30,
+     });
+     expect(
+-      result.summary.targets.map((target) => [target.targetId, target.selected]),
++      result.summary.targets.map((target) => [
++        target.targetId,
++        target.selected,
++      ]),
+     ).toEqual([
+       ["endpoint", true],
+       ["outside-width", false],
+       ["behind", false],
+     ]);
+-    expect(result.summary.targets.some((target) => target.targetId === "actor")).toBe(
+-      false,
+-    );
++    expect(
++      result.summary.targets.some((target) => target.targetId === "actor"),
++    ).toBe(false);
+     expect(roll).toHaveBeenCalledTimes(2);
+     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+   });
+@@ -333,4 +362,12 @@ describe("character Close Line Damage Area", () => {
+     expect(roll).not.toHaveBeenCalled();
+     expect(encounter.actionsByParticipant.actor.standard).toBe(1);
+   });
++
++  it("does not expose Selective in the unsupported Close Line profile", () => {
++    expect(
++      listCharacterDamageCloseLineAreaOptions(
++        character("actor", [lineDamagePower(1, undefined, true)]),
++      ),
++    ).toEqual([]);
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts
+index c6a319895b3d992956b527ad8fd29aec4f7934f9..f6700cb8cc8126b06602bfe961ceaab077d13ac6 100644
+--- a/src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts
+@@ -29,7 +29,10 @@ const attributes = [
+   type: "attribute" as const,
+ }));
+ 
+-function perceptionPower(blockMode: "concealment" | "cover" = "cover"): Power {
++function perceptionPower(
++  blockMode: "concealment" | "cover" = "cover",
++  selective = false,
++): Power {
+   return {
+     id: "perception-damage",
+     name: "Pulso Percebido",
+@@ -52,6 +55,21 @@ function perceptionPower(blockMode: "concealment" | "cover" = "cover"): Power {
+           perceptionBlockMode: blockMode,
+         },
+       },
++      ...(selective
++        ? [
++            {
++              id: "selective-1",
++              modifierId: "seletivo",
++              modifier: {
++                id: "seletivo",
++                name: "Seletivo",
++                type: "extra" as const,
++                costPerRank: 1,
++                description: "",
++              },
++            },
++          ]
++        : []),
+     ],
+     effects: [
+       {
+@@ -223,6 +241,7 @@ describe("character Damage Range Perception Area integration", () => {
+         radiusFeet: 30,
+         perceptionSense: "visual",
+         perceptionBlockMode: "cover",
++        selective: false,
+       },
+     ]);
+     expect(roll).toHaveBeenCalledTimes(3);
+@@ -270,6 +289,111 @@ describe("character Damage Range Perception Area integration", () => {
+     ).toMatchObject({ selected: true });
+   });
+ 
++  it("requires and applies a Selective choice without adding Dodge", () => {
++    const power = perceptionPower("cover", true);
++    const roll = vi.fn<() => number>().mockReturnValue(1);
++    const selectiveRequest = {
++      ...request(power),
++      selection: { mode: "selective", targetIds: ["actor", "near"] },
++    } as Parameters<typeof executeCharacterDamagePerceptionArea>[2];
++    const result = executeCharacterDamagePerceptionArea(
++      encounter("cover"),
++      session(),
++      selectiveRequest,
++      roll,
++    );
++    const byTarget = new Map(
++      result.summary.targets.map((target) => [target.targetId, target]),
++    );
++
++    expect(
++      listCharacterDamagePerceptionAreaOptions(character("actor", [power])),
++    ).toMatchObject([{ selective: true }]);
++    expect(
++      ["actor", "near", "boundary", "blocked", "far"].map((id) => [
++        id,
++        byTarget.get(id)?.selected,
++      ]),
++    ).toEqual([
++      ["actor", true],
++      ["near", true],
++      ["boundary", false],
++      ["blocked", false],
++      ["far", false],
++    ]);
++    expect(roll).toHaveBeenCalledTimes(2);
++    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
++  });
++
++  it("allows a selective activation with an empty choice without rolling", () => {
++    const power = perceptionPower("cover", true);
++    const roll = vi.fn().mockReturnValue(1);
++    const result = executeCharacterDamagePerceptionArea(
++      encounter("cover"),
++      session(),
++      {
++        ...request(power),
++        selection: { mode: "selective", targetIds: [] },
++      } as Parameters<typeof executeCharacterDamagePerceptionArea>[2],
++      roll,
++    );
++
++    expect(
++      result.summary.targets.filter((target) => target.selected),
++    ).toHaveLength(0);
++    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
++    expect(roll).not.toHaveBeenCalled();
++  });
++
++  it("rejects missing, duplicate, unknown and non-selective choices before rolling", () => {
++    const selectivePower = perceptionPower("cover", true);
++    const nonSelectivePower = perceptionPower("cover");
++    const roll = vi.fn().mockReturnValue(1);
++
++    expect(() =>
++      executeCharacterDamagePerceptionArea(
++        encounter(),
++        session(),
++        request(selectivePower),
++        roll,
++      ),
++    ).toThrow(/selection|seleção/i);
++    expect(() =>
++      executeCharacterDamagePerceptionArea(
++        encounter(),
++        session(),
++        {
++          ...request(selectivePower),
++          selection: { mode: "selective", targetIds: ["near", "near"] },
++        } as Parameters<typeof executeCharacterDamagePerceptionArea>[2],
++        roll,
++      ),
++    ).toThrow(/selection|seleção/i);
++    expect(() =>
++      executeCharacterDamagePerceptionArea(
++        encounter(),
++        session(),
++        {
++          ...request(selectivePower),
++          selection: { mode: "selective", targetIds: ["unknown"] },
++        } as Parameters<typeof executeCharacterDamagePerceptionArea>[2],
++        roll,
++      ),
++    ).toThrow(/selection|seleção/i);
++    expect(() =>
++      executeCharacterDamagePerceptionArea(
++        encounter(),
++        session(),
++        {
++          ...request(nonSelectivePower),
++          selection: { mode: "selective", targetIds: ["near"] },
++        } as Parameters<typeof executeCharacterDamagePerceptionArea>[2],
++        roll,
++      ),
++    ).toThrow(/selection|seleção/i);
++    expect(roll).not.toHaveBeenCalled();
++  });
++
+   it("rejects incomplete evidence or a missing derived position before consuming or rolling", () => {
+     const power = perceptionPower();
+     const roll = vi.fn().mockReturnValue(1);
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.test.ts
+index bbd6ec684aa4ad4ec85549f2d78f915f8194dd56..658eab7472be5984c0514c945ee35dcb00436219 100644
+--- a/src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.test.ts
+@@ -39,6 +39,7 @@ function perceptionLinePower(
+   widthRank?: number,
+   blockMode: "concealment" | "cover" = "concealment",
+   overrides: Partial<Power> = {},
++  selective = false,
+ ): Power {
+   return {
+     id: "perception-line-damage",
+@@ -64,6 +65,21 @@ function perceptionLinePower(
+           perceptionBlockMode: blockMode,
+         },
+       },
++      ...(selective
++        ? [
++            {
++              id: "selective-1",
++              modifierId: "seletivo",
++              modifier: {
++                id: "seletivo",
++                name: "Seletivo",
++                type: "extra" as const,
++                costPerRank: 1,
++                description: "",
++              },
++            },
++          ]
++        : []),
+     ],
+     effects: [
+       {
+@@ -246,6 +262,7 @@ describe("character Damage Perception Line Area integration", () => {
+         lengthFeet: 60,
+         perceptionSense: "visual",
+         perceptionBlockMode: "concealment",
++        selective: false,
+       },
+     ]);
+     expect(result.summary).toMatchObject({
+@@ -300,6 +317,42 @@ describe("character Damage Perception Line Area integration", () => {
+     ).toMatchObject({ selected: true });
+   });
+ 
++  it("requires and applies a Selective choice to the derived Line without Dodge", () => {
++    const power = perceptionLinePower(3, 1, "concealment", {}, true);
++    const roll = vi.fn<() => number>().mockReturnValue(1);
++    const selectiveRequest = {
++      ...request(power, entries),
++      selection: { mode: "selective", targetIds: ["actor", "endpoint"] },
++    } as Parameters<typeof executeCharacterDamagePerceptionLineArea>[2];
++    const result = executeCharacterDamagePerceptionLineArea(
++      encounterWithEntries(entries, "blocked"),
++      sessionWithEntries(entries),
++      selectiveRequest,
++      roll,
++    );
++    const byTarget = new Map(
++      result.summary.targets.map((target) => [target.targetId, target]),
++    );
++
++    expect(
++      listCharacterDamagePerceptionLineAreaOptions(character("actor", [power])),
++    ).toMatchObject([{ selective: true }]);
++    expect(
++      ["actor", "endpoint", "outside-width", "blocked", "behind"].map((id) => [
++        id,
++        byTarget.get(id)?.selected,
++      ]),
++    ).toEqual([
++      ["actor", true],
++      ["endpoint", true],
++      ["outside-width", false],
++      ["blocked", false],
++      ["behind", false],
++    ]);
++    expect(roll).toHaveBeenCalledTimes(2);
++    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
++  });
++
+   it("rejects invalid evidence, direction and width allocation before rolling", () => {
+     const power = perceptionLinePower(2, 1);
+     const roll = vi.fn().mockReturnValue(1);
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-ranged-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-ranged-area.test.ts
+index a71a08942bec24b7df20ae6056ed058d04e4ff0c..6ebf2b5468bdf1b2c394c5bbe961eaf1cdb96eda 100644
+--- a/src/modules/encounter-session-state/application/execute-character-damage-ranged-area.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-damage-ranged-area.test.ts
+@@ -29,7 +29,10 @@ const attributes = [
+   type: "attribute" as const,
+ }));
+ 
+-function rangedDamageAreaPower(overrides: Partial<Power> = {}): Power {
++function rangedDamageAreaPower(
++  overrides: Partial<Power> = {},
++  selective = false,
++): Power {
+   return {
+     id: "ranged-burst-damage",
+     name: "Explosão Distante",
+@@ -47,6 +50,21 @@ function rangedDamageAreaPower(overrides: Partial<Power> = {}): Power {
+           description: "",
+         },
+       },
++      ...(selective
++        ? [
++            {
++              id: "selective-1",
++              modifierId: "seletivo",
++              modifier: {
++                id: "seletivo",
++                name: "Seletivo",
++                type: "extra" as const,
++                costPerRank: 1,
++                description: "",
++              },
++            },
++          ]
++        : []),
+     ],
+     effects: [
+       {
+@@ -155,7 +173,11 @@ describe("character Ranged Burst Damage Area", () => {
+   it("validates the ranged origin and includes the actor in the server-derived Burst", () => {
+     const { result, rollD20 } = execute({ x: 25, y: 0 });
+ 
+-    expect(listCharacterDamageRangedAreaOptions(character("actor", [result.engine.request.power]))).toEqual([
++    expect(
++      listCharacterDamageRangedAreaOptions(
++        character("actor", [result.engine.request.power]),
++      ),
++    ).toEqual([
+       {
+         powerId: "ranged-burst-damage",
+         effectId: "dano",
+@@ -174,7 +196,10 @@ describe("character Ranged Burst Damage Area", () => {
+       radiusFeet: 30,
+     });
+     expect(
+-      result.summary.targets.map((target) => [target.targetId, target.selected]),
++      result.summary.targets.map((target) => [
++        target.targetId,
++        target.selected,
++      ]),
+     ).toEqual([
+       ["actor", true],
+       ["near", true],
+@@ -190,4 +215,12 @@ describe("character Ranged Burst Damage Area", () => {
+     expect(() => execute({ x: 101, y: 0 }, rollD20)).toThrow(/range/i);
+     expect(rollD20).not.toHaveBeenCalled();
+   });
++
++  it("does not expose Selective in the unsupported Ranged Burst profile", () => {
++    expect(
++      listCharacterDamageRangedAreaOptions(
++        character("actor", [rangedDamageAreaPower({}, true)]),
++      ),
++    ).toEqual([]);
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts
+index 9c031b4095dc1897f51b03edbae1d224c8b6e140..95d67fff8e29d8cff5b3f80a75e3e50b9f26f423 100644
+--- a/src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts
+@@ -38,6 +38,7 @@ function rangedLineDamagePower(
+   areaApplications = 1,
+   widthRank?: number,
+   overrides: Partial<Power> = {},
++  selective = false,
+ ): Power {
+   return {
+     id: "ranged-line-damage",
+@@ -61,6 +62,21 @@ function rangedLineDamagePower(
+           ...(widthRank === undefined ? {} : { widthRank }),
+         },
+       },
++      ...(selective
++        ? [
++            {
++              id: "selective-1",
++              modifierId: "seletivo",
++              modifier: {
++                id: "seletivo",
++                name: "Seletivo",
++                type: "extra" as const,
++                costPerRank: 1,
++                description: "",
++              },
++            },
++          ]
++        : []),
+     ],
+     effects: [
+       {
+@@ -363,4 +379,12 @@ describe("character Ranged Line Damage Area", () => {
+       execute(baseEntries, power, { x: 0, y: 0 }, { x: 1, y: 0 }),
+     ).toThrow(/width|budget/i);
+   });
++
++  it("does not expose Selective in the unsupported Ranged Line profile", () => {
++    expect(
++      listCharacterDamageRangedLineAreaOptions(
++        character("actor", [rangedLineDamagePower(1, undefined, {}, true)]),
++      ),
++    ).toEqual([]);
++  });
+ });
+diff --git a/src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts b/src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts
+index 90b5f7ae165a0470612bdab2cf6db472b5a01b4f..9d56eb1cb7a73b1dcae42929278a54aeb332252b 100644
+--- a/src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts
++++ b/src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts
+@@ -26,7 +26,7 @@ const attributes = [
+   type: "attribute" as const,
+ }));
+ 
+-function areaPower(rank = 5): Power {
++function areaPower(rank = 5, selective = false): Power {
+   return {
+     id: "burst-damage",
+     name: "Explosão",
+@@ -44,6 +44,21 @@ function areaPower(rank = 5): Power {
+           description: "",
+         },
+       },
++      ...(selective
++        ? [
++            {
++              id: "selective-1",
++              modifierId: "seletivo",
++              modifier: {
++                id: "seletivo",
++                name: "Seletivo",
++                type: "extra" as const,
++                costPerRank: 1,
++                description: "",
++              },
++            },
++          ]
++        : []),
+     ],
+     effects: [
+       {
+@@ -273,4 +288,15 @@ describe("Power Damage Area", () => {
+       ),
+     ).toThrow(/exactly one Area/i);
+   });
++
++  it("rejects Selective in the generic Close Damage Area engine", () => {
++    expect(() =>
++      executePowerSavingThrowWithDamageArea(
++        startedEncounter(),
++        session(),
++        request(areaPower(5, true)),
++        vi.fn().mockReturnValue(1),
++      ),
++    ).toThrow(/seletivo|selective/i);
++  });
+ });
