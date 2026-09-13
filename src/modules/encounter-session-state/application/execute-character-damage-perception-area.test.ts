@@ -29,9 +29,7 @@ const attributes = [
   type: "attribute" as const,
 }));
 
-function perceptionPower(
-  blockMode: "concealment" | "cover" = "cover",
-): Power {
+function perceptionPower(blockMode: "concealment" | "cover" = "cover"): Power {
   return {
     id: "perception-damage",
     name: "Pulso Percebido",
@@ -70,7 +68,10 @@ function perceptionPower(
   };
 }
 
-function character(id: string, powers: readonly Power[] = []): CharacterDocument {
+function character(
+  id: string,
+  powers: readonly Power[] = [],
+): CharacterDocument {
   return {
     id: `char-${id}`,
     userId: id,
@@ -116,7 +117,16 @@ function encounter(
         ...(omitPosition !== id
           ? {
               position: {
-                x: id === "actor" ? 0 : id === "near" ? 10 : id === "boundary" ? 0 : id === "blocked" ? 20 : 100,
+                x:
+                  id === "actor"
+                    ? 0
+                    : id === "near"
+                      ? 10
+                      : id === "boundary"
+                        ? 0
+                        : id === "blocked"
+                          ? 20
+                          : 100,
                 y: id === "boundary" ? 30 : 0,
               },
             }
@@ -200,7 +210,9 @@ describe("character Damage Range Perception Area integration", () => {
       result.summary.targets.map((target) => [target.targetId, target]),
     );
 
-    expect(listCharacterDamagePerceptionAreaOptions(character("actor", [power]))).toEqual([
+    expect(
+      listCharacterDamagePerceptionAreaOptions(character("actor", [power])),
+    ).toEqual([
       {
         powerId: "perception-damage",
         effectId: "dano",

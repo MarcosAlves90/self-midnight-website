@@ -1,8 +1,8 @@
 diff --git a/src/app/api/encounters/[encounterId]/damage/route.test.ts b/src/app/api/encounters/[encounterId]/damage/route.test.ts
-index 64d60eacd41630d307cd7b508626baf86a12621d..5a1bcc48df40d04e3ec761d3413bbeeb21eb4fe5 100644
+index 64d60eacd41630d307cd7b508626baf86a12621d..86604a8ba66cd2339e286542748647028b522297 100644
 --- a/src/app/api/encounters/[encounterId]/damage/route.test.ts
 +++ b/src/app/api/encounters/[encounterId]/damage/route.test.ts
-@@ -81,3 +81,24 @@ describe("character Burst Area Damage route", () => {
+@@ -81,3 +81,35 @@ describe("character Burst Area Damage route", () => {
      expect(source).toContain("targetCharacters");
    });
  });
@@ -10,9 +10,20 @@ index 64d60eacd41630d307cd7b508626baf86a12621d..5a1bcc48df40d04e3ec761d3413bbeeb
 +describe("character Range Perception Burst Damage route", () => {
 +  it("allowlists the origin and perception evidence without accepting client targets", () => {
 +    expect(source).toContain('input.mode === "area-perception"');
-+    expect(source).toContain(
-+      'new Set(["powerId", "effectId", "mode", "geometry", "perception"])',
++    const perceptionParser = source.slice(
++      source.indexOf('if (input.mode === "area-perception")'),
++      source.indexOf('if (input.mode === "area-burst")'),
 +    );
++    for (const field of [
++      '"powerId"',
++      '"effectId"',
++      '"mode"',
++      '"geometry"',
++      '"perception"',
++    ]) {
++      expect(perceptionParser).toContain(field);
++    }
++    expect(perceptionParser).not.toContain('"targetIds"');
 +    expect(source).toContain('mode: "area-perception"');
 +    expect(source).toContain("targetEvidence");
 +    expect(source).toContain("geometry");
@@ -51,10 +62,10 @@ index c3f843fa784279b29ddb1fa5621a0d982a3ffdc0..737f26f19ef2d06adf371b08b274c934
  });
 diff --git a/src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ca076add764aa01624a01f5d439b654506c1f6f2
+index 0000000000000000000000000000000000000000..c6a319895b3d992956b527ad8fd29aec4f7934f9
 --- /dev/null
 +++ b/src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts
-@@ -0,0 +1,298 @@
+@@ -0,0 +1,310 @@
 +import { describe, expect, it, vi } from "vitest";
 +import type { CharacterDocument } from "@/lib/types/character";
 +import {
@@ -86,9 +97,7 @@ index 0000000000000000000000000000000000000000..ca076add764aa01624a01f5d439b6545
 +  type: "attribute" as const,
 +}));
 +
-+function perceptionPower(
-+  blockMode: "concealment" | "cover" = "cover",
-+): Power {
++function perceptionPower(blockMode: "concealment" | "cover" = "cover"): Power {
 +  return {
 +    id: "perception-damage",
 +    name: "Pulso Percebido",
@@ -127,7 +136,10 @@ index 0000000000000000000000000000000000000000..ca076add764aa01624a01f5d439b6545
 +  };
 +}
 +
-+function character(id: string, powers: readonly Power[] = []): CharacterDocument {
++function character(
++  id: string,
++  powers: readonly Power[] = [],
++): CharacterDocument {
 +  return {
 +    id: `char-${id}`,
 +    userId: id,
@@ -173,7 +185,16 @@ index 0000000000000000000000000000000000000000..ca076add764aa01624a01f5d439b6545
 +        ...(omitPosition !== id
 +          ? {
 +              position: {
-+                x: id === "actor" ? 0 : id === "near" ? 10 : id === "boundary" ? 0 : id === "blocked" ? 20 : 100,
++                x:
++                  id === "actor"
++                    ? 0
++                    : id === "near"
++                      ? 10
++                      : id === "boundary"
++                        ? 0
++                        : id === "blocked"
++                          ? 20
++                          : 100,
 +                y: id === "boundary" ? 30 : 0,
 +              },
 +            }
@@ -257,7 +278,9 @@ index 0000000000000000000000000000000000000000..ca076add764aa01624a01f5d439b6545
 +      result.summary.targets.map((target) => [target.targetId, target]),
 +    );
 +
-+    expect(listCharacterDamagePerceptionAreaOptions(character("actor", [power]))).toEqual([
++    expect(
++      listCharacterDamagePerceptionAreaOptions(character("actor", [power])),
++    ).toEqual([
 +      {
 +        powerId: "perception-damage",
 +        effectId: "dano",
@@ -355,10 +378,10 @@ index 0000000000000000000000000000000000000000..ca076add764aa01624a01f5d439b6545
 +});
 diff --git a/src/modules/power-uses/domain/execute-power-saving-damage-perception-area.test.ts b/src/modules/power-uses/domain/execute-power-saving-damage-perception-area.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9adde0ea9e1a26cf0a297605fc944f5205c104d3
+index 0000000000000000000000000000000000000000..a0bf11ffebc220a1f78d79cc1cec526f5658f831
 --- /dev/null
 +++ b/src/modules/power-uses/domain/execute-power-saving-damage-perception-area.test.ts
-@@ -0,0 +1,201 @@
+@@ -0,0 +1,273 @@
 +import { describe, expect, it, vi } from "vitest";
 +import type { CharacterDocument } from "@/lib/types/character";
 +import {
@@ -425,6 +448,40 @@ index 0000000000000000000000000000000000000000..9adde0ea9e1a26cf0a297605fc944f52
 +    ],
 +  };
 +}
++
++const imperviousProtectionPower: Power = {
++  id: "impervious-protection",
++  name: "Armadura impenetrável",
++  rank: 4,
++  descriptors: [],
++  modifiers: [
++    {
++      id: "impervious-1",
++      modifierId: "impenetravel",
++      modifier: {
++        id: "impenetravel",
++        name: "Impenetrável",
++        type: "extra",
++        costPerRank: 1,
++        description: "Ignora dano de baixa graduação.",
++      },
++      options: { rank: 9 },
++    },
++  ],
++  effects: [
++    {
++      id: "protecao",
++      name: "Proteção",
++      baseCost: 1,
++      description: "Bônus de Toughness",
++      category: "defesa",
++      action: "nenhuma",
++      range: "pessoal",
++      duration: "permanente",
++    },
++  ],
++  effectOptions: { protecao: { rank: 4 } },
++};
 +
 +function character(id: string): CharacterDocument {
 +  return {
@@ -558,5 +615,43 @@ index 0000000000000000000000000000000000000000..9adde0ea9e1a26cf0a297605fc944f52
 +        vi.fn(),
 +      ),
 +    ).toThrow(/range|supported/i);
++  });
++
++  it("preserves Impervious behavior for each selected target", () => {
++    const roll = vi.fn<() => number>();
++    const result = executePowerSavingThrowWithDamagePerceptionArea(
++      startedEncounter(),
++      session(),
++      {
++        power: perceptionPower(),
++        actorId: "actor",
++        rule: { effectId: "dano", actionType: "standard" },
++        modifiers: [],
++        targets: [
++          {
++            targetId: "actor",
++            selected: false,
++          },
++          {
++            targetId: "target",
++            selected: true,
++            targetCharacter: {
++              ...character("target"),
++              powers: [imperviousProtectionPower],
++            },
++          },
++        ],
++      },
++      roll,
++    );
++
++    expect(roll).not.toHaveBeenCalled();
++    expect(result.targets[1]).toMatchObject({
++      kind: "resolved",
++      targetId: "target",
++      selected: true,
++      resistance: null,
++      consequence: null,
++    });
 +  });
 +});

@@ -85,9 +85,20 @@ describe("character Burst Area Damage route", () => {
 describe("character Range Perception Burst Damage route", () => {
   it("allowlists the origin and perception evidence without accepting client targets", () => {
     expect(source).toContain('input.mode === "area-perception"');
-    expect(source).toContain(
-      'new Set(["powerId", "effectId", "mode", "geometry", "perception"])',
+    const perceptionParser = source.slice(
+      source.indexOf('if (input.mode === "area-perception")'),
+      source.indexOf('if (input.mode === "area-burst")'),
     );
+    for (const field of [
+      '"powerId"',
+      '"effectId"',
+      '"mode"',
+      '"geometry"',
+      '"perception"',
+    ]) {
+      expect(perceptionParser).toContain(field);
+    }
+    expect(perceptionParser).not.toContain('"targetIds"');
     expect(source).toContain('mode: "area-perception"');
     expect(source).toContain("targetEvidence");
     expect(source).toContain("geometry");

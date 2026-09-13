@@ -65,6 +65,40 @@ function perceptionPower(rank = 5): Power {
   };
 }
 
+const imperviousProtectionPower: Power = {
+  id: "impervious-protection",
+  name: "Armadura impenetrável",
+  rank: 4,
+  descriptors: [],
+  modifiers: [
+    {
+      id: "impervious-1",
+      modifierId: "impenetravel",
+      modifier: {
+        id: "impenetravel",
+        name: "Impenetrável",
+        type: "extra",
+        costPerRank: 1,
+        description: "Ignora dano de baixa graduação.",
+      },
+      options: { rank: 9 },
+    },
+  ],
+  effects: [
+    {
+      id: "protecao",
+      name: "Proteção",
+      baseCost: 1,
+      description: "Bônus de Toughness",
+      category: "defesa",
+      action: "nenhuma",
+      range: "pessoal",
+      duration: "permanente",
+    },
+  ],
+  effectOptions: { protecao: { rank: 4 } },
+};
+
 function character(id: string): CharacterDocument {
   return {
     id: `char-${id}`,
@@ -197,5 +231,43 @@ describe("Power Damage Range Perception Area", () => {
         vi.fn(),
       ),
     ).toThrow(/range|supported/i);
+  });
+
+  it("preserves Impervious behavior for each selected target", () => {
+    const roll = vi.fn<() => number>();
+    const result = executePowerSavingThrowWithDamagePerceptionArea(
+      startedEncounter(),
+      session(),
+      {
+        power: perceptionPower(),
+        actorId: "actor",
+        rule: { effectId: "dano", actionType: "standard" },
+        modifiers: [],
+        targets: [
+          {
+            targetId: "actor",
+            selected: false,
+          },
+          {
+            targetId: "target",
+            selected: true,
+            targetCharacter: {
+              ...character("target"),
+              powers: [imperviousProtectionPower],
+            },
+          },
+        ],
+      },
+      roll,
+    );
+
+    expect(roll).not.toHaveBeenCalled();
+    expect(result.targets[1]).toMatchObject({
+      kind: "resolved",
+      targetId: "target",
+      selected: true,
+      resistance: null,
+      consequence: null,
+    });
   });
 });
