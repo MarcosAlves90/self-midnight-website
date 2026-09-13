@@ -1,0 +1,209 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-cloud-planar/",
+      "src/modules/encounter-state/domain/area-geometry.ts",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/encounter-state.ts",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/modules/power-uses/domain/cloud-area-schedule.ts",
+      "src/modules/power-uses/domain/cloud-area-schedule.test.ts",
+      "src/modules/power-uses/domain/execute-power-nullify.ts",
+      "src/modules/power-uses/domain/execute-power-nullify.test.ts",
+      "src/modules/power-uses/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/modules/encounter-session-state/domain/advance-encounter-turn.ts",
+      "src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-cloud-planar/",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/power-uses/domain/cloud-area-schedule.test.ts",
+      "src/modules/power-uses/domain/execute-power-nullify.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Implement the canonical Cloud Area shape for character-backed Area Nullify in the encounter's existing two-dimensional spatial model. The immutable Google Drive PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, pages 190-191, defines Cloud as a 15-foot-radius sphere at distance rank -1 that lingers in the area for one round after its duration expires and affects targets in the area normally during that additional round. The current site stores only integer x and y positions, so this slice must expose a deliberate planar disk projection and must not claim the PDF's level-surface hemisphere or full three-dimensional volume.",
+    "requirements": [
+      {
+        "id": "REQ-CLOUD-SHAPE-CONFIGURATION",
+        "statement": "The authorized Area modifier accepts the persisted areaShape value cloud alongside burst, line, cone, and cylinder. The power builder exposes and persists Cloud through the existing modifier options without changing Area modifier cost, and legacy absent areaShape continues to resolve to burst."
+      },
+      {
+        "id": "REQ-CLOUD-PLANAR-DIMENSIONS",
+        "statement": "For N purchased Area applications, Cloud uses distance rank N - 2 and derives a planar radius of 15 feet doubled N - 1 times; one Area application therefore reports the canonical 15-foot radius and distance rank -1. The client cannot provide radius, distance rank, height, elevation, or hemisphere dimensions."
+      },
+      {
+        "id": "REQ-CLOUD-PLANAR-MEMBERSHIP",
+        "statement": "A Cloud geometry contains exactly shape cloud and origin, with no direction. Target membership is the closed circular planar projection centered at the origin with the derived radius; origin and circumference boundary points are included using exact integer-safe comparisons."
+      },
+      {
+        "id": "REQ-CLOUD-ACTIVATION",
+        "statement": "A character-backed Cloud Area Nullify activation uses the existing ranged short-distance validation, line-of-effect blockers, server-derived eligible target set, Area Dodge, shared Nullify power check, individual opposition, standard-action consumption, target outcome reporting, and character immutability. This slice accepts only the existing instantaneo character-backed Area flow; other duration modes remain explicitly unsupported."
+      },
+      {
+        "id": "REQ-CLOUD-LINGER",
+        "statement": "After a valid instant Cloud activation, the server persists one re-evaluation entry per authorized character target for that target's next turn in the following encounter round. During that turn, current persisted position and line of effect determine whether the target is selected, no standard action is consumed, the activation's authoritative power check is reused, and the existing Area Nullify resolution is applied normally. Each entry is consumed exactly once and the Cloud expires after that round."
+      },
+      {
+        "id": "REQ-CLOUD-SERVER-AUTHORITY",
+        "statement": "The server derives Cloud shape, Area application count, distance rank, radius, origin range, target membership, linger turn keys, power checks, and outcomes from authorized persisted power, encounter, session, and character data. Client requests may provide only strict geometry origin and target identifiers; they cannot provide schedule entries, turn keys, radius, dimensions, positions, rolls, resistance values, selected-target overrides, or outcomes."
+      },
+      {
+        "id": "REQ-CLOUD-PERSISTENCE",
+        "statement": "Cloud schedule state is represented as an optional versioned EncounterState field with strict replace, enqueue, and consume event boundaries. Local repository and Firebase event paths persist and replay the schedule without changing legacy encounters that have no Cloud field."
+      },
+      {
+        "id": "REQ-CLOUD-RE-EVALUATION-AUDIT",
+        "statement": "Each consumed Cloud re-evaluation produces an observable server-owned resolution record containing the schedule identity, target, turn key, selected status, and existing target outcome data, so the live encounter can distinguish an expired or out-of-area target from a target that resisted Nullify."
+      },
+      {
+        "id": "REQ-CLOUD-ROSTER-BOUNDARY",
+        "statement": "The schedule contains only character targets authorized at activation; participants added after activation are not retroactively inserted into the schedule, and removed or missing participants are consumed as expired without failing the whole turn advance. This limitation is explicit and remains a future roster-reconciliation feature."
+      },
+      {
+        "id": "REQ-CLOUD-FAILURE",
+        "statement": "Malformed or unsupported Cloud shape, missing or invalid origin, client shape-specific fields, invalid derived radius or distance rank, out-of-range origin, incomplete eligible target set, invalid schedule state, or missing target data fails before rolls, action consumption, or persistence. A malformed persisted schedule cannot be silently approximated."
+      },
+      {
+        "id": "REQ-CLOUD-3D-BOUNDARY",
+        "statement": "Cloud results and UI metadata identify the implemented geometry as a planar projection. Full sphere volume, level-surface hemisphere handling, height, elevation, concealment senses, Perception, Shapeable, and movement collision are not represented by this slice and must be separately contracted."
+      },
+      {
+        "id": "REQ-CLOUD-COMPATIBILITY",
+        "statement": "Existing Burst, Line and width allocation, Cone planar behavior, Cylinder planar behavior, legacy powers, manual selection, strict API parsing, blockers, target Dodge, Nullify resolution, persistence, action consumption, and character immutability remain compatible."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CLOUD-GEOMETRY",
+        "statement": "Domain tests cover Cloud dimensions for one, two, and three Area applications, distance rank -1, origin and inside inclusion, circumference boundaries, points outside the disk, negative and unsafe radius rejection, and safe-integer coordinates without floating-point rounding."
+      },
+      {
+        "id": "AC-CLOUD-SCHEDULE",
+        "statement": "Schedule tests cover deterministic one-round turn keys, one-entry-per-authorized-target creation, strict version and field validation, exact-once consumption, removed participants, and rejection of malformed persisted values."
+      },
+      {
+        "id": "AC-CLOUD-ENGINE",
+        "statement": "Power-use tests prove normal Area Nullify consumes a standard action, Cloud linger resolution consumes no action, reuses the activation power check, preserves Dodge and opposition outcomes, and rejects client or persisted continuation authority."
+      },
+      {
+        "id": "AC-CLOUD-APPLICATION",
+        "statement": "Application and turn-advance tests cover Cloud activation persistence, current-position re-evaluation on the following round, line-of-effect blocking, out-of-area audit records, target resolution audit records, exact expiration, and unchanged Burst, Line, Cone, and Cylinder behavior."
+      },
+      {
+        "id": "AC-CLOUD-API-REPOSITORY",
+        "statement": "API and repository tests cover strict Cloud geometry parsing, rejection of client radius, height, elevation, direction, schedule, roll, and outcome fields, Firebase event advancement, local event advancement, persisted schedule state, and observable resolution records."
+      },
+      {
+        "id": "AC-CLOUD-UI-COST",
+        "statement": "UI and power-builder tests cover Cloud selection, planar radius and one-round linger messaging, origin controls, no client-side schedule or outcome authority, and unchanged displayed Area cost."
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CLOUD-AREA-RANK",
+        "statement": "For N purchased Area applications, the derived Cloud distance rank is N - 2 and the planar radius equals 15 * 2^(N - 1) feet."
+      },
+      {
+        "id": "INV-CLOUD-CLOSED-DISK",
+        "statement": "Cloud membership is deterministic, inclusive on the planar circumference, and independent of any direction vector; it uses exact integer-safe comparisons rather than floating-point normalization."
+      },
+      {
+        "id": "INV-CLOUD-ONE-ROUND",
+        "statement": "Every Cloud activation creates at most one pending entry per activation target, each entry is keyed to that target's next turn in activation round plus one, and no entry can be consumed twice."
+      },
+      {
+        "id": "INV-CLOUD-NO-LINGER-ACTION",
+        "statement": "A Cloud linger re-evaluation cannot decrement any participant action budget and cannot create a client-authored event."
+      },
+      {
+        "id": "INV-CLOUD-PLANAR-DECLARATION",
+        "statement": "No Cloud result or request represents height, elevation, volume, level-surface hemisphere handling, or full 3D membership until a separately contracted spatial model exists."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CLOUD-CLIENT-AUTHORITY",
+        "statement": "Requests cannot contain client-provided radius, distance rank, height, elevation, dimensions, direction, schedule entries, turn keys, selected-target overrides, rolls, resistance values, or outcomes."
+      },
+      {
+        "id": "FORBID-CLOUD-DUPLICATE-LINGER",
+        "statement": "A Cloud entry cannot be re-applied after consumption or be re-enqueued for the same activation and target."
+      },
+      {
+        "id": "FORBID-CLOUD-UNMODELED-3D",
+        "statement": "This slice excludes full sphere volume, level-surface hemispheres, elevation, Perception, Shapeable, concealment senses, movement collision, and any claim that the planar disk is the complete canonical Cloud geometry."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CLOUD-POWER",
+        "statement": "The authorized power contains a character-backed Nullify effect and an Area modifier with a positive persisted application count and areaShape cloud."
+      },
+      {
+        "id": "IN-CLOUD-GEOMETRY",
+        "statement": "Cloud geometry contains exactly shape cloud and an integer-safe origin, with no direction or dimensions supplied by the client."
+      },
+      {
+        "id": "IN-CLOUD-TARGETS",
+        "statement": "Activation targets contain only participant, power, and effect identifiers; positions, linked characters, power check, schedule entries, and current linger outcomes are resolved server-side."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CLOUD-OPTIONS",
+        "statement": "Area options expose Cloud shape, planar radius, distance rank -1 for one Area application, Area distance metadata, short range, and one-round linger metadata derived from the authorized power."
+      },
+      {
+        "id": "OUT-CLOUD-ACTIVATION-SUMMARY",
+        "statement": "The activation summary exposes Cloud planar projection, origin, derived radius, Area distance metadata, short range, one-round linger declaration, and existing target outcomes."
+      },
+      {
+        "id": "OUT-CLOUD-LINGER-AUDIT",
+        "statement": "The persisted encounter exposes consumed Cloud resolution records with schedule identity, target, turn key, selection status, and target outcome data."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CLOUD-CONFIGURATION",
+        "statement": "Invalid persisted Cloud configuration, invalid schedule state, or unrepresentable derived radius or distance rank fails before any attack roll, action consumption, or state persistence."
+      },
+      {
+        "id": "FAIL-CLOUD-REQUEST",
+        "statement": "Client-supplied radius, distance rank, height, elevation, direction, schedule, turn key, roll, or outcome is rejected as unsupported; strict geometry and event validation remain the request boundaries."
+      },
+      {
+        "id": "FAIL-CLOUD-MISSING-PARTICIPANT",
+        "statement": "A removed or missing scheduled participant is recorded as expired and consumed without aborting unrelated turn advancement; malformed schedule structure still fails closed."
+      }
+    ]
+  }
+}
