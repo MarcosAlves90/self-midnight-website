@@ -42,7 +42,6 @@ import {
   type EncounterNullifySimultaneousTargetOption,
   type EncounterNullifyAreaAttackOption,
   type EncounterNullifyAreaGeometryInput,
-  type EncounterNullifyAreaRangePerceptionInput,
   type EncounterNullifyAreaSummary,
   type EncounterNullifyAreaTargetOption,
   type EncounterSessionRegistration,
@@ -62,6 +61,7 @@ import {
   type EncounterWeakenSplitOption,
   type EncounterWeakenSplitSummary,
 } from "@/modules/encounter-session-state";
+import type { EncounterNullifyAreaRangePerceptionInput } from "@/modules/encounter-session-state/application/execute-character-nullify-area";
 import type { TeamAttackMemberRole } from "@/modules/combat-resolution";
 import type { SessionState } from "@/modules/session-state";
 import {

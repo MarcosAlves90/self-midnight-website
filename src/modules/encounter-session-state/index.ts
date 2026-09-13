@@ -290,7 +290,6 @@ export type {
   EncounterNullifyAreaGeometryInput,
   EncounterNullifyAreaGeometrySummary,
   EncounterNullifyAreaOptions,
-  EncounterNullifyAreaRangePerceptionInput,
   EncounterNullifyAreaSummary,
   EncounterNullifyAreaTargetCharacterInput,
   EncounterNullifyAreaTargetEffectOption,
