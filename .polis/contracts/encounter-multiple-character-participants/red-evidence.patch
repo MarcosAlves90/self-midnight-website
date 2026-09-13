@@ -1,8 +1,33 @@
+diff --git a/.polis/contracts/encounter-multiple-character-participants/contract-v1-draft.json b/.polis/contracts/encounter-multiple-character-participants/contract-v1-draft.json
+index 5a5bfa340d76f1baf1d7dd4be5243228942d9cfa..67774a8da915ea6aad246e5c191686244035d0be 100644
+--- a/.polis/contracts/encounter-multiple-character-participants/contract-v1-draft.json
++++ b/.polis/contracts/encounter-multiple-character-participants/contract-v1-draft.json
+@@ -5,6 +5,7 @@
+     "allowed_paths": [
+       ".polis/contracts/encounter-multiple-character-participants/",
+       "src/modules/encounter-state/domain/types.ts",
++      "src/modules/encounter-state/domain/encounter-state.ts",
+       "src/modules/encounter-state/domain/participant-identity.ts",
+       "src/modules/encounter-state/domain/participant-identity.test.ts",
+       "src/modules/encounter-state/application/encounter-event-policy.ts",
+@@ -277,4 +278,3 @@
+     }
+   }
+ }
+-
 diff --git a/.polis/contracts/encounter-multiple-character-participants/contract-v1-lock.json b/.polis/contracts/encounter-multiple-character-participants/contract-v1-lock.json
-index eb32d5cfd421e6b9ecc47509d4158a29575cbcee..d652a15ad86a2998e2728b85e4af9c2bbcacfb53 100644
+index eb32d5cfd421e6b9ecc47509d4158a29575cbcee..a8e39a55c944b5e8d06bcf0625efb6144dbdcc29 100644
 --- a/.polis/contracts/encounter-multiple-character-participants/contract-v1-lock.json
 +++ b/.polis/contracts/encounter-multiple-character-participants/contract-v1-lock.json
-@@ -216,8 +216,8 @@
+@@ -5,6 +5,7 @@
+     "allowed_paths": [
+       ".polis/contracts/encounter-multiple-character-participants/",
+       "src/modules/encounter-state/domain/types.ts",
++      "src/modules/encounter-state/domain/encounter-state.ts",
+       "src/modules/encounter-state/domain/participant-identity.ts",
+       "src/modules/encounter-state/domain/participant-identity.test.ts",
+       "src/modules/encounter-state/application/encounter-event-policy.ts",
+@@ -216,8 +217,8 @@
    },
    "baseline_lock": {
      "git_object_format": "sha1",
@@ -13,7 +38,7 @@ index eb32d5cfd421e6b9ecc47509d4158a29575cbcee..d652a15ad86a2998e2728b85e4af9c2b
      "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
      "specification_sha256": "5fdf591b8f052665c8890bfa8b4a36dfafa64bfb41b7f9d0b6688091b558b90e"
    },
-@@ -301,4 +301,3 @@
+@@ -301,4 +302,3 @@
      ]
    }
  }
