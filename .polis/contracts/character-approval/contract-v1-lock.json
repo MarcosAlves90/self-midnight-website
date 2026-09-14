@@ -1,0 +1,230 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-approval/",
+      "src/modules/character-approval/domain/approval.ts",
+      "src/modules/character-approval/domain/approval.test.ts",
+      "src/modules/character-approval/index.ts",
+      "src/components/pages/individual/complications/complications-section.tsx",
+      "src/components/pages/individual/complications/complications-section.test.tsx",
+      "src/components/pages/gallery/character-card.tsx",
+      "src/components/pages/gallery/character-card.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-approval/",
+      "src/modules/character-approval/domain/approval.test.ts",
+      "src/components/pages/individual/complications/complications-section.test.tsx",
+      "src/components/pages/gallery/character-card.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Derive and display Midnight character approval from the canonical minimum complication requirements. The Deluxe Hero's Handbook PDF in Google Drive (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, Chapter 2, p. 27) requires at least two complications: a Motivation and at least one other. The Midnight product decision is that any character meeting those complication parameters is already approved; no separate manual approval flag is introduced.",
+    "requirements": [
+      {
+        "id": "REQ-CANONICAL-MINIMUM",
+        "statement": "A character is approved when it has at least two distinct valid complications and at least one of those complications is a Motivation. This is the product's automatic approval rule derived from the canonical character-creation minimum."
+      },
+      {
+        "id": "REQ-VALID-COMPLICATION",
+        "statement": "A valid complication has a non-empty id, name and description after trimming; repeated ids do not satisfy the requirement for two distinct complications."
+      },
+      {
+        "id": "REQ-MOTIVATION-CLASSIFICATION",
+        "statement": "A valid complication is a Motivation when its trimmed name is Motivation or starts with Motivation followed by the product's category separator, with case and diacritics ignored for classification."
+      },
+      {
+        "id": "REQ-DERIVED-STATE",
+        "statement": "Approval is a deterministic domain projection of the current character complications and is not persisted as a manually maintained character field. Local and Firebase documents therefore remain consistent without a stale approval flag."
+      },
+      {
+        "id": "REQ-UI-CONSISTENCY",
+        "statement": "The character complication editor and gallery card use the same domain projection to show approved or pending state and the current valid-complication count."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DOMAIN",
+        "statement": "Focused domain tests prove approval for a valid Motivation plus another valid complication, rejection without Motivation, rejection with fewer than two valid distinct complications, rejection of empty fields, and rejection of duplicate ids counted twice.",
+        "requirements": [
+          "REQ-CANONICAL-MINIMUM",
+          "REQ-VALID-COMPLICATION",
+          "REQ-MOTIVATION-CLASSIFICATION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-EDITOR",
+        "statement": "The complication editor displays approved when the current complications meet the rule and otherwise exposes the missing valid-count or Motivation guidance from the same projection.",
+        "requirements": [
+          "REQ-DERIVED-STATE",
+          "REQ-UI-CONSISTENCY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GALLERY",
+        "statement": "The gallery card displays the same approved or pending result for the persisted character document without introducing a second approval calculation.",
+        "requirements": [
+          "REQ-DERIVED-STATE",
+          "REQ-UI-CONSISTENCY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS standard validation passes focused tests, complete test, lint, typecheck and build. Coverage and Knip/dependency gates remain not applicable under the explicit project instruction.",
+        "requirements": [
+          "REQ-CANONICAL-MINIMUM",
+          "REQ-DERIVED-STATE",
+          "REQ-UI-CONSISTENCY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-TWO-DISTINCT",
+        "statement": "Approval never derives from fewer than two valid distinct complication ids."
+      },
+      {
+        "id": "INV-MOTIVATION",
+        "statement": "Approval always includes at least one valid Motivation complication; the separate identity.motivation text field alone cannot satisfy the rule."
+      },
+      {
+        "id": "INV-SINGLE-PROJECTION",
+        "statement": "All approval consumers use the same character-approval domain projection."
+      },
+      {
+        "id": "INV-NO-STALE-FLAG",
+        "statement": "Editing or importing complications changes the derived approval result without requiring a separate persisted approval update."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-POWER-BUILD-GATE",
+        "statement": "Do not make approval depend on power points, power level, defenses, skills, powers or other character-build validation in this slice."
+      },
+      {
+        "id": "FORBID-MANUAL-FLAG",
+        "statement": "Do not add a manually maintained approved boolean or approval workflow when the complication minimum already determines the result."
+      },
+      {
+        "id": "FORBID-SEPARATE-MOTIVATION",
+        "statement": "Do not count the free-form identity.motivation field as the required Motivation complication."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-COMPLICATIONS",
+        "statement": "The current character identity complications array, including legacy or imported records that may require runtime validation."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-REPORT",
+        "statement": "A deterministic approval report with status, valid distinct complication count, Motivation presence and missing requirement reasons."
+      },
+      {
+        "id": "OUT-UI",
+        "statement": "Consistent approval status and actionable complication guidance in the character editor and gallery card."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-INCOMPLETE",
+        "statement": "Incomplete, malformed or duplicate-id complication records do not satisfy the approval minimum; the report remains pending with the relevant missing reason."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "9a985b77e6abe5319b99407bed32d408c578dd66",
+    "base_tree": "56c4d84841f31417d0d409473fe662325cb3b161",
+    "policy_sha256": "f28138dd436a83d57938de8aa55c0b5c1df36e5f2130b489801d2dac11137fed",
+    "specification_sha256": "b5f2086f2380300bfc0ef8cb6655a88f141d895a5ae000f63667e046921badf2"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/character-approval/domain/approval.test.ts src/components/pages/individual/complications/complications-section.test.tsx src/components/pages/gallery/character-card.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm run type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const file='src/modules/character-approval/domain/approval.ts'; const text=fs.existsSync(file)?fs.readFileSync(file,'utf8'):''; if(text.includes('evaluateCharacterApproval') \u0026\u0026 text.includes('isApproved')) process.exit(0); console.error('CHARACTER_APPROVAL_PROJECTION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_APPROVAL_PROJECTION_MISSING"
+    ]
+  }
+}
