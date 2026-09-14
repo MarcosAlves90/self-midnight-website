@@ -217,6 +217,17 @@ export {
   getDamageResistancePenalty,
   listCharacterDamageAttackOptions,
 } from "./application/execute-character-damage-attack";
+export {
+  executeInanimateObjectDamageAttack,
+} from "./application/execute-inanimate-object-damage-attack";
+export type {
+  EncounterObjectAttackMode,
+  EncounterObjectDamageAttackSummary,
+  EncounterObjectDamageDetails,
+  ExecuteInanimateObjectDamageAttackRequest,
+  ExecuteInanimateObjectDamageAttackResult,
+  InanimateObjectDamageAttackEngineResult,
+} from "./application/execute-inanimate-object-damage-attack";
 export type {
   EncounterDamageAttackOption,
   EncounterDamageAttackRange,

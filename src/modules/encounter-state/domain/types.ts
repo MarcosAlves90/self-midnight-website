@@ -90,6 +90,8 @@ export interface EncounterParticipant {
   id: string;
   /** Generic inanimate objects have no owning account or character sheet. */
   kind?: "object";
+  /** Character participant currently holding or wearing this object, when applicable. */
+  heldByParticipantId?: string;
   /** Owning account for new character-backed participants; absent in legacy state. */
   userId?: string;
   label: string;

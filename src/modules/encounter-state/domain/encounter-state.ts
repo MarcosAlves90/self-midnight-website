@@ -633,6 +633,17 @@ function validateParticipant(participant: EncounterParticipant): void {
     if (participant.userId !== undefined || participant.characterId !== undefined) {
       throw new Error("object participant cannot have an account or character");
     }
+    if (participant.heldByParticipantId !== undefined) {
+      assertNonEmpty(
+        participant.heldByParticipantId,
+        "object holder participant id must be a non-empty string",
+      );
+      if (participant.heldByParticipantId === participant.id) {
+        throw new Error("object cannot hold itself");
+      }
+    }
+  } else if (participant.heldByParticipantId !== undefined) {
+    throw new Error("only an object participant can have a holder");
   }
   if (participant.userId !== undefined) {
     assertNonEmpty(
