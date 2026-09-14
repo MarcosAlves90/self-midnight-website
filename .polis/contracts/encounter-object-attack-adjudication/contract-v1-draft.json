@@ -40,7 +40,7 @@
       "src/components/pages/encounter/encounter-live-console.test.tsx"
     ]
   },
-  "development_method": "strict_sdd_tdd_v2",
+  "development_method": "strict_sdd_tdd_v1",
   "specification": {
     "objective": "Connect canonical Mutants & Masterminds object attack rules to Midnight encounter sessions. The exact Deluxe Hero's Handbook PDF in Google Drive (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, pp. 240-241, 244 and 248-249) defines Damage resistance as Toughness vs. Damage rank + 15, says inanimate objects are defenseless and can use Finishing Attack, gives routine or normal attack modes with a normal-hit critical and +5 resistance DC, and defines Smash as attacking the defense of the character holding or wearing the object with a -5 held-object penalty unless Improved Smash applies.",
     "requirements": [
