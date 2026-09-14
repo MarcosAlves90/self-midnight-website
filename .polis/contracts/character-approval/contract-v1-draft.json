@@ -21,7 +21,7 @@
       "src/components/pages/gallery/character-card.test.tsx"
     ]
   },
-  "development_method": "strict_sdd_tdd_v2",
+  "development_method": "strict_sdd_tdd_v1",
   "specification": {
     "objective": "Derive and display Midnight character approval from the canonical minimum complication requirements. The Deluxe Hero's Handbook PDF in Google Drive (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, Chapter 2, p. 27) requires at least two complications: a Motivation and at least one other. The Midnight product decision is that any character meeting those complication parameters is already approved; no separate manual approval flag is introduced.",
     "requirements": [
