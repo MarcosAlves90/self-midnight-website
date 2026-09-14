@@ -218,6 +218,46 @@ describe("encounter event authorization policy", () => {
     ).toThrow(/administrador/i);
   });
 
+  it("allows only the encounter administrator to adjudicate Construct repair", () => {
+    const event = {
+      type: "repair-construct",
+      participantId: "construct-1",
+      check: { skillId: "TECNOLOGIA", outcome: "success" },
+      source: "technology-check",
+    } as unknown as EncounterEventCommand;
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow(/Construct|adjudicar|permitido/i);
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-2",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow(/administrador/i);
+  });
+
   it("allows administrators to configure line-of-effect blockers only", () => {
     const event: EncounterEvent = {
       type: "add-line-of-effect-blocker",

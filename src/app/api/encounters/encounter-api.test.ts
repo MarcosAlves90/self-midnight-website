@@ -355,4 +355,43 @@ describe("encounter API input", () => {
       }),
     ).toThrow(/equipamento|campos|evento/i);
   });
+
+  it("strictly parses Construct repair with successful Technology evidence", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "repair-construct",
+          participantId: " construct-1 ",
+          check: { skillId: "TECNOLOGIA", outcome: "success" },
+          source: "technology-check",
+        },
+      }),
+    ).toEqual({
+      type: "repair-construct",
+      participantId: "construct-1",
+      check: { skillId: "TECNOLOGIA", outcome: "success" },
+      source: "technology-check",
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "repair-construct",
+          participantId: "construct-1",
+          check: { skillId: "TECNOLOGIA", outcome: "failure" },
+          source: "technology-check",
+        },
+      }),
+    ).toThrow(/sucesso|Technology|check/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "repair-construct",
+          participantId: "construct-1",
+          check: { skillId: "TECNOLOGIA", outcome: "success" },
+          source: "technology-check",
+          inferred: true,
+        },
+      }),
+    ).toThrow(/Construct|campos|evento/i);
+  });
 });

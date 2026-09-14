@@ -49,9 +49,11 @@ function stepLabel(
     case "ineligible":
       return target.step.reason === "object"
         ? "objeto: exige reparo"
-        : target.step.reason === "moribundo"
-          ? "Moribundo: fora desta recuperação"
-          : "Morto: fora desta recuperação";
+        : target.step.reason === "construct"
+          ? "Construct: exige reparo"
+          : target.step.reason === "moribundo"
+            ? "Moribundo: fora desta recuperação"
+            : "Morto: fora desta recuperação";
     case "none":
       return "nenhuma etapa disponível";
   }

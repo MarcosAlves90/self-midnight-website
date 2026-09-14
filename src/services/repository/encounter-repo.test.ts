@@ -25,6 +25,7 @@ function character(
   id: string,
   profileImage?: string,
   assets?: CharacterAsset[],
+  constructProfile?: CharacterDocument["constructProfile"],
 ): CharacterDocument {
   return {
     id,
@@ -123,6 +124,7 @@ function character(
     powers: [],
     advantages: [],
     ...(assets === undefined ? {} : { assets }),
+    ...(constructProfile === undefined ? {} : { constructProfile }),
     defenses: {
       aparar: 0,
       esquiva: 5,
@@ -285,6 +287,57 @@ describe("LocalEncounterRepository", () => {
     expect(
       repaired.session?.equipmentLifecycle?.[participantId],
     ).toBeUndefined();
+  });
+
+  it("persists Construct session metadata and keeps repair on the administrator boundary", async () => {
+    const userId = "construct-user";
+    const characterId = "construct-character";
+    const constructProfile: NonNullable<CharacterDocument["constructProfile"]> =
+      {
+        kind: "construct",
+        absentAbilities: "intellect-presence",
+        noStamina: true,
+        fortitudeImmunity: true,
+      };
+    await new LocalCharacterRepository(userId).saveCharacter(
+      character(userId, characterId, undefined, undefined, constructProfile),
+      characterId,
+    );
+
+    const admin = new LocalEncounterRepository("admin-construct", true);
+    const participant = new LocalEncounterRepository(userId, false);
+    const outsider = new LocalEncounterRepository("outsider", false);
+    const created = await admin.createEncounter({
+      title: "Ciclo do Construct",
+      participants: [{ userId, characterId }],
+    });
+    const participantId = getResolvedEncounterParticipantId({
+      userId,
+      characterId,
+    });
+    const repairEvent = {
+      type: "repair-construct" as const,
+      participantId,
+      check: { skillId: "TECNOLOGIA" as const, outcome: "success" as const },
+      source: "technology-check" as const,
+    };
+
+    expect(created.session?.participants[participantId]).toMatchObject({
+      kind: "character",
+      noStamina: true,
+    });
+    expect(
+      (await admin.listNaturalDamageRecoveryOptions(created.id)).targets,
+    ).toEqual([]);
+    await expect(
+      participant.applyEvent(created.id, repairEvent),
+    ).rejects.toThrow(/administrador|adjudicar/i);
+    await expect(outsider.applyEvent(created.id, repairEvent)).rejects.toThrow(
+      /administrador|adjudicar/i,
+    );
+    await expect(admin.applyEvent(created.id, repairEvent)).rejects.toThrow(
+      /reparo/i,
+    );
   });
 
   it("persists a character's Persistent Regeneration snapshot when creating an encounter", async () => {

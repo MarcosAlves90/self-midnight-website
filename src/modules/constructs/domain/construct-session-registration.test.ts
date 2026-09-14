@@ -45,6 +45,7 @@ describe("createConstructParticipantRegistrationEvent", () => {
       type: "register-participant",
       participantId: "construct-automaton",
       kind: "character",
+      noStamina: true,
       absentAbilities: ["VIG", "INT", "PRE"],
     });
     const state = applySessionEvent(createSessionState(), event).state;

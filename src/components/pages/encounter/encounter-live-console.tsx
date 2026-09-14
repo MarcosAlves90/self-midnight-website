@@ -59,6 +59,7 @@ import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterCureAction } from "./encounter-cure-action";
 import { EncounterNaturalDamageRecoveryAction } from "./encounter-natural-damage-recovery-action";
 import { EncounterEquipmentLifecycle } from "./encounter-equipment-lifecycle";
+import { EncounterConstructLifecycle } from "./encounter-construct-lifecycle";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
 import { EncounterNullifyAreaAction } from "./encounter-nullify-area-action";
 import { EncounterNullifySimultaneousAction } from "./encounter-nullify-simultaneous-action";
@@ -462,11 +463,18 @@ export function EncounterLiveConsole({
               })}
             </div>
             {isAdministrator && (
-              <EncounterEquipmentLifecycle
-                encounter={encounter}
-                isApplying={isApplying}
-                onApplyEvent={onApplyEvent}
-              />
+              <>
+                <EncounterEquipmentLifecycle
+                  encounter={encounter}
+                  isApplying={isApplying}
+                  onApplyEvent={onApplyEvent}
+                />
+                <EncounterConstructLifecycle
+                  encounter={encounter}
+                  isApplying={isApplying}
+                  onApplyEvent={onApplyEvent}
+                />
+              </>
             )}
           </div>
         </details>

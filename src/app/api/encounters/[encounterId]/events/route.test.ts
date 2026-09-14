@@ -37,4 +37,10 @@ describe("encounter event Cloud advancement", () => {
     expect(source).toContain("current.state");
     expect(source).toContain("session: sourceSession");
   });
+
+  it("routes Construct repair through the persisted session branch", () => {
+    expect(source).toContain("repair-construct");
+    expect(source).toContain("applySessionEvent");
+    expect(source).toContain("session: sourceSession");
+  });
 });

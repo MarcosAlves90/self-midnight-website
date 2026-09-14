@@ -135,17 +135,19 @@ export async function POST(
       }
 
       const sessionEvent = isEncounterSessionEvent(event) ? event : null;
+      const effectiveSessionEvent =
+        event.type === "repair-construct" ? event : sessionEvent;
       const encounterEvent: EncounterEvent | null =
-        sessionEvent === null ? (event as EncounterEvent) : null;
-      if (sessionEvent !== null && current.session === undefined) {
+        effectiveSessionEvent === null ? (event as EncounterEvent) : null;
+      if (effectiveSessionEvent !== null && current.session === undefined) {
         throw new EncounterHttpError(
           409,
           "Este encontro não possui estado de combate persistido",
         );
       }
 
-      const sourceSession = sessionEvent !== null
-        ? applySessionEvent(current.session!, sessionEvent).state
+      const sourceSession = effectiveSessionEvent !== null
+        ? applySessionEvent(current.session!, effectiveSessionEvent).state
         : undefined;
 
       const advanced =
@@ -158,7 +160,7 @@ export async function POST(
             })
           : undefined;
       const nextState =
-        sessionEvent !== null
+        effectiveSessionEvent !== null
           ? current.state
           : (advanced?.encounter ??
             applyEncounterEvent(current.state, encounterEvent!).state);

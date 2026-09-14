@@ -30,7 +30,10 @@ export type NaturalDamageRecoveryStep =
       label: string;
     }
   | { kind: "none" }
-  | { kind: "ineligible"; reason: "object" | "moribundo" | "morto" };
+  | {
+      kind: "ineligible";
+      reason: "object" | "construct" | "moribundo" | "morto";
+    };
 
 export interface NaturalDamageRecoveryResult {
   state: SessionState;
@@ -123,6 +126,9 @@ export function getNaturalDamageRecoveryStep(
   if (participant === undefined) return { kind: "none" };
   if (participant.kind === "object") {
     return { kind: "ineligible", reason: "object" };
+  }
+  if (participant.noStamina === true) {
+    return { kind: "ineligible", reason: "construct" };
   }
   if (
     participant.conditions.some(

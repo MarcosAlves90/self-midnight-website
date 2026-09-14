@@ -49,6 +49,7 @@ import {
   cloneAbsentAbilityIds,
 } from "./session-absent-ability";
 import { recoverNaturalDamage } from "./damage-recovery";
+import { repairConstruct } from "./construct-damage-repair";
 
 const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
   "reroll",
@@ -1142,6 +1143,18 @@ function cloneParticipant(
   );
   const absentAbilities = cloneAbsentAbilityIds(participant.absentAbilities);
   const equipmentAssets = cloneEquipmentAssets(getEquipmentAssets(participant));
+  if (
+    !Object.prototype.hasOwnProperty.call(participant, "noStamina") &&
+    "noStamina" in participant
+  ) {
+    throw new Error("noStamina fields must be own properties");
+  }
+  if (
+    participant.noStamina !== undefined &&
+    typeof participant.noStamina !== "boolean"
+  ) {
+    throw new Error("noStamina must be a boolean");
+  }
 
   return {
     ...participant,
@@ -1463,6 +1476,22 @@ export function applySessionEvent(
       const requestedEquipmentAssets = cloneEquipmentAssets(
         event.equipmentAssets,
       );
+      if (
+        !Object.prototype.hasOwnProperty.call(event, "noStamina") &&
+        "noStamina" in event
+      ) {
+        throw new Error("noStamina fields must be own properties");
+      }
+      if (
+        Object.prototype.hasOwnProperty.call(event, "noStamina") &&
+        typeof event.noStamina !== "boolean"
+      ) {
+        throw new Error("noStamina must be a boolean");
+      }
+      if (event.noStamina === true && event.kind !== "character") {
+        throw new Error("noStamina is valid only for character participants");
+      }
+      const requestedNoStamina = event.noStamina;
       const participant = hasOwnParticipant(state, event.participantId)
         ? cloneParticipant(state.participants[event.participantId])
         : emptyParticipant();
@@ -1511,6 +1540,13 @@ export function applySessionEvent(
       ) {
         throw new Error("equipment asset snapshot cannot change");
       }
+      if (
+        participant.noStamina !== undefined &&
+        requestedNoStamina !== undefined &&
+        participant.noStamina !== requestedNoStamina
+      ) {
+        throw new Error("noStamina cannot change");
+      }
       if (participant.kind === event.kind) {
         const shouldBackfillBaseAbilityRanks =
           participant.baseAbilityRanks === undefined &&
@@ -1524,11 +1560,15 @@ export function applySessionEvent(
         const shouldBackfillEquipmentAssets =
           participant.equipmentAssets === undefined &&
           requestedEquipmentAssets !== undefined;
+        const shouldBackfillNoStamina =
+          participant.noStamina === undefined &&
+          requestedNoStamina !== undefined;
         if (
           shouldBackfillBaseAbilityRanks ||
           shouldBackfillAbsentAbilities ||
           shouldBackfillRegeneration ||
-          shouldBackfillEquipmentAssets
+          shouldBackfillEquipmentAssets ||
+          shouldBackfillNoStamina
         ) {
           return {
             state: withParticipant(state, event.participantId, {
@@ -1544,6 +1584,9 @@ export function applySessionEvent(
                 : {}),
               ...(shouldBackfillEquipmentAssets
                 ? { equipmentAssets: requestedEquipmentAssets }
+                : {}),
+              ...(shouldBackfillNoStamina
+                ? { noStamina: requestedNoStamina }
                 : {}),
             }),
             changed: true,
@@ -1567,6 +1610,9 @@ export function applySessionEvent(
           ...(requestedEquipmentAssets === undefined
             ? {}
             : { equipmentAssets: requestedEquipmentAssets }),
+          ...(requestedNoStamina === undefined
+            ? {}
+            : { noStamina: requestedNoStamina }),
         }),
         changed: true,
       };
@@ -1603,6 +1649,13 @@ export function applySessionEvent(
         state: withParticipant(state, event.participantId, nextParticipant),
         changed: true,
       };
+    }
+
+    case "repair-construct": {
+      if (event.source !== "technology-check") {
+        throw new Error("construct repair source is invalid");
+      }
+      return repairConstruct(state, event.participantId, event.check);
     }
 
     case "damage-equipment":

@@ -392,7 +392,8 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (
         !participant?.characterId ||
         sessionParticipant === undefined ||
-        sessionParticipant.kind === "object"
+        sessionParticipant.kind === "object" ||
+        sessionParticipant.noStamina === true
       ) {
         return [];
       }
@@ -2497,6 +2498,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (sessionParticipant.kind === "object") {
       throw new Error("objetos não recuperam Dano naturalmente");
     }
+    if (sessionParticipant.noStamina === true) {
+      throw new Error("Constructs não recuperam Dano naturalmente");
+    }
 
     const result = recoverNaturalDamage(current.session, targetId);
     if (result.step.kind === "ineligible") {
@@ -2505,7 +2509,9 @@ export class LocalEncounterRepository implements EncounterRepository {
           ? "um alvo morto não recupera Dano naturalmente"
           : result.step.reason === "moribundo"
             ? "um alvo moribundo não recupera Dano naturalmente"
-            : "objetos não recuperam Dano naturalmente",
+            : result.step.reason === "construct"
+              ? "Constructs não recuperam Dano naturalmente"
+              : "objetos não recuperam Dano naturalmente",
       );
     }
 

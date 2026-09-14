@@ -19,6 +19,7 @@ export {
   getNaturalDamageRecoveryStep,
   recoverNaturalDamage,
 } from "./domain/damage-recovery";
+export { repairConstruct } from "./domain/construct-damage-repair";
 export { advanceRegeneration } from "./domain/regeneration";
 export {
   ABILITY_IDS,

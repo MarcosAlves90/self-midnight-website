@@ -8,6 +8,7 @@ import type {
 } from "./ability-rank-snapshot";
 import type { CharacterAsset } from "../../character-assets";
 import type {
+  EquipmentRepairCheck,
   EquipmentLifecycleEvent,
   EquipmentLifecycleState,
 } from "../../equipment-lifecycle";
@@ -51,6 +52,8 @@ export interface ConditionInstance {
 
 export interface ParticipantSessionState {
   kind?: SessionParticipantKind;
+  /** Constructs are characters without Stamina and therefore do not recover naturally from damage. */
+  noStamina?: boolean;
   baseAbilityRanks?: BaseAbilityRankSnapshot;
   absentAbilities?: readonly AbilityId[];
   regeneration?: RegenerationState;
@@ -151,6 +154,7 @@ export type SessionEvent =
       type: "register-participant";
       participantId: string;
       kind: SessionParticipantKind;
+      noStamina?: boolean;
       baseAbilityRanks?: BaseAbilityRankSnapshot;
       absentAbilities?: readonly AbilityId[];
       regeneration?: RegenerationProfile;
@@ -160,6 +164,12 @@ export type SessionEvent =
       type: "set-regeneration-source";
       participantId: string;
       available: boolean;
+    }
+  | {
+      type: "repair-construct";
+      participantId: string;
+      check: EquipmentRepairCheck;
+      source: "technology-check";
     }
   | { type: "apply-condition"; condition: ConditionInstance }
   | {

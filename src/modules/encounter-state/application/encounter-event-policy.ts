@@ -5,6 +5,7 @@ import { getActiveEncounterParticipantIdForUser } from "../domain/participant-id
 
 export type EncounterSessionEvent =
   | Extract<SessionEvent, { type: "set-regeneration-source" }>
+  | Extract<SessionEvent, { type: "repair-construct" }>
   | EquipmentLifecycleEvent;
 export type EncounterEventCommand = EncounterEvent | EncounterSessionEvent;
 
@@ -13,6 +14,7 @@ export function isEncounterSessionEvent(
 ): event is EncounterSessionEvent {
   return (
     event.type === "set-regeneration-source" ||
+    event.type === "repair-construct" ||
     event.type === "damage-equipment" ||
     event.type === "repair-equipment" ||
     event.type === "jury-rig-equipment" ||
@@ -79,7 +81,9 @@ export function assertEncounterEventAuthorized({
       throw new Error(
         event.type === "set-regeneration-source"
           ? "somente o administrador do encontro pode controlar a fonte da Regeneração"
-          : "somente o administrador do encontro pode adjudicar o ciclo de vida do equipamento",
+          : event.type === "repair-construct"
+            ? "somente o administrador do encontro pode adjudicar o reparo do Construct"
+            : "somente o administrador do encontro pode adjudicar o ciclo de vida do equipamento",
       );
     }
     return;

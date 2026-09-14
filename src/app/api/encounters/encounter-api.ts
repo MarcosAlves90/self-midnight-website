@@ -28,6 +28,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "spend-team-attack",
   "advance-turn",
   "set-regeneration-source",
+  "repair-construct",
   "damage-equipment",
   "repair-equipment",
   "jury-rig-equipment",
@@ -145,7 +146,7 @@ function assertExactFields(
   }
 }
 
-function parseEquipmentRepairCheck(value: unknown): {
+function parseTechnologyRepairCheck(value: unknown): {
   skillId: "TECNOLOGIA";
   outcome: "success";
 } {
@@ -158,10 +159,10 @@ function parseEquipmentRepairCheck(value: unknown): {
     "check de reparo contém campos inválidos",
   );
   if (value.skillId !== "TECNOLOGIA") {
-    throw new Error("reparo de equipamento exige Technology");
+    throw new Error("o reparo exige Technology");
   }
   if (value.outcome !== "success") {
-    throw new Error("reparo de equipamento exige um check bem-sucedido");
+    throw new Error("o reparo exige um check de Technology bem-sucedido");
   }
   return { skillId: "TECNOLOGIA", outcome: "success" };
 }
@@ -203,7 +204,7 @@ function parseEquipmentLifecycleEvent(
       type,
       participantId,
       assetId,
-      check: parseEquipmentRepairCheck(event.check),
+      check: parseTechnologyRepairCheck(event.check),
       source: "technology-check",
     };
     if (event.source !== "technology-check") {
@@ -224,7 +225,7 @@ function parseEquipmentLifecycleEvent(
       participantId,
       assetId,
       mode: requiredString(event.mode, "modo de jury-rig do equipamento"),
-      check: parseEquipmentRepairCheck(event.check),
+      check: parseTechnologyRepairCheck(event.check),
       source: "technology-check",
     } as EquipmentLifecycleEvent;
     if (event.source !== "technology-check") {
@@ -378,6 +379,27 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         "participante da fonte",
       ),
       available: event.available,
+    };
+  }
+
+  if (eventType === "repair-construct") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "check", "source"],
+      "evento de reparo de Construct contém campos inválidos",
+    );
+    if (event.source !== "technology-check") {
+      throw new Error("origem do reparo de Construct é inválida");
+    }
+    return {
+      type: "repair-construct",
+      participantId: requiredString(
+        event.participantId,
+        "participante do Construct",
+      ),
+      check: parseTechnologyRepairCheck(event.check),
+      source: "technology-check",
     };
   }
 

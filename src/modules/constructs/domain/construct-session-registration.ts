@@ -27,6 +27,7 @@ export function createConstructParticipantRegistrationEvent(
     type: "register-participant",
     participantId: input.participantId,
     kind: "character",
+    noStamina: true,
     ...(input.baseAbilityRanks === undefined
       ? {}
       : { baseAbilityRanks: input.baseAbilityRanks }),

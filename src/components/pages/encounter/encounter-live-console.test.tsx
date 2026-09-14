@@ -71,4 +71,9 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("onApplyEvent={onApplyEvent}");
     expect(source).toContain("isAdministrator &&");
   });
+
+  it("mounts the administrator Construct repair surface", () => {
+    expect(source).toContain("EncounterConstructLifecycle");
+    expect(source).toContain("isAdministrator &&");
+  });
 });
