@@ -11,6 +11,7 @@ import {
   LocalEncounterRepository,
   resetLocalEncounterRepositoryForTests,
 } from "./local-encounter-repo";
+import { LocalCharacterRepository } from "./local-character-repo";
 
 const participants = [
   { userId: "user-1", label: "Um", initiative: 10 },
@@ -397,5 +398,46 @@ describe("LocalEncounterRepository", () => {
         sizeRank: 0,
       }),
     ).rejects.toThrow("configurar");
+  });
+
+  it("lists character recovery targets and records an idempotent receipt", async () => {
+    const characterOwnerId = "natural-recovery-user";
+    const characterId = "natural-recovery-character";
+    await new LocalCharacterRepository(characterOwnerId).saveCharacter(
+      character(characterOwnerId, characterId),
+      characterId,
+    );
+    const admin = new LocalEncounterRepository("admin-1", true);
+    const created = await admin.createEncounter({
+      title: "Recuperação natural",
+      participants: [{ userId: characterOwnerId, characterId }],
+    });
+    const participantId = getResolvedEncounterParticipantId({
+      userId: characterOwnerId,
+      characterId,
+    });
+
+    const options = await admin.listNaturalDamageRecoveryOptions(created.id);
+    expect(options.targets).toHaveLength(1);
+    expect(options.targets[0]).toMatchObject({
+      participantId,
+      step: { kind: "none" },
+    });
+
+    const first = await admin.executeNaturalDamageRecovery(created.id, {
+      targetId: participantId,
+      idempotencyKey: "natural-recovery-retry",
+    });
+    const retry = await admin.executeNaturalDamageRecovery(created.id, {
+      targetId: participantId,
+      idempotencyKey: "natural-recovery-retry",
+    });
+
+    expect(first.summary).toEqual(retry.summary);
+    expect(first.encounter.version).toBe(created.version + 1);
+    expect(retry.encounter.version).toBe(first.encounter.version);
+    expect(retry.encounter.naturalDamageRecoveryLedger).toEqual(
+      first.encounter.naturalDamageRecoveryLedger,
+    );
   });
 });

@@ -1,6 +1,9 @@
 import type { EncounterState } from "@/modules/encounter-state";
 import type { SessionState } from "@/modules/session-state";
-import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import type {
+  EncounterDocument,
+  EncounterNaturalDamageRecoverySummary,
+} from "@/services/repository/encounter-repo";
 
 function toDate(value: unknown): Date {
   if (
@@ -35,13 +38,26 @@ export function mapStoredEncounter(
     version: Number(data.version ?? 1),
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
+    ...(data.naturalDamageRecoveryLedger !== undefined &&
+    data.naturalDamageRecoveryLedger !== null &&
+    typeof data.naturalDamageRecoveryLedger === "object" &&
+    !Array.isArray(data.naturalDamageRecoveryLedger)
+      ? {
+          naturalDamageRecoveryLedger:
+            data.naturalDamageRecoveryLedger as Readonly<
+              Record<string, EncounterNaturalDamageRecoverySummary>
+            >,
+        }
+      : {}),
   };
 }
 
 export function serializeEncounter(document: EncounterDocument) {
+  const serialized = { ...document };
+  delete serialized.naturalDamageRecoveryLedger;
   return {
-    ...document,
-    createdAt: document.createdAt.toISOString(),
-    updatedAt: document.updatedAt.toISOString(),
+    ...serialized,
+    createdAt: serialized.createdAt.toISOString(),
+    updatedAt: serialized.updatedAt.toISOString(),
   };
 }

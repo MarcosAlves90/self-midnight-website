@@ -1,12 +1,13 @@
 import type { SavingThrowResolution } from "../../combat-resolution";
 import {
   applySessionEvent,
+  DAMAGE_RESISTANCE_SOURCE,
   type ConditionInstance,
   type SessionEvent,
   type SessionState,
 } from "../../session-state";
 
-export const DAMAGE_RESISTANCE_SOURCE = "damage-resistance";
+export { DAMAGE_RESISTANCE_SOURCE } from "../../session-state";
 const DAMAGE_RESISTANCE_PENALTY_LABEL = "Dano: penalidade de Resistência";
 
 type DamageConditionId =

@@ -46,6 +46,7 @@ import {
 export type EncounterActionPanel =
   | "damage"
   | "cure"
+  | "natural-damage-recovery"
   | "nullify"
   | "nullify-area"
   | "nullify-simultaneous"
@@ -60,6 +61,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
 > = {
   damage: "Dano",
   cure: "Cura",
+  "natural-damage-recovery": "Recuperação natural de Dano",
   nullify: "Nulificar",
   "nullify-area": "Nulificar em Área",
   "nullify-simultaneous": "Nulificar Simultâneo",
@@ -289,6 +291,7 @@ export { getVisibleSquareMap, getPositionCell };
 
 function createTokenActions(
   onOpenAction: (action: EncounterActionPanel) => void,
+  allowNaturalDamageRecovery = false,
 ): CardAction[] {
   const nullifyActions: CardAction[] = [
     {
@@ -344,6 +347,16 @@ function createTokenActions(
       icon: HeartPulse,
       onSelect: () => onOpenAction("cure"),
     },
+    ...(allowNaturalDamageRecovery
+      ? [
+          {
+            id: "natural-damage-recovery",
+            label: ENCOUNTER_ACTION_PANEL_LABELS["natural-damage-recovery"],
+            icon: HeartPulse,
+            onSelect: () => onOpenAction("natural-damage-recovery"),
+          } satisfies CardAction,
+        ]
+      : []),
     {
       id: "affliction",
       label: ENCOUNTER_ACTION_PANEL_LABELS.affliction,
@@ -384,6 +397,7 @@ function EncounterToken({
   onOpenAction,
   onPointerDown,
   isDragging,
+  allowNaturalDamageRecovery,
 }: {
   participant: EncounterParticipant;
   cellSize: number;
@@ -394,6 +408,7 @@ function EncounterToken({
   onOpenAction: (action: EncounterActionPanel) => void;
   onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   isDragging: boolean;
+  allowNaturalDamageRecovery: boolean;
 }) {
   const footprint = getTokenFootprint(participant.sizeRank);
   const tokenSize = cellSize * footprint.scale;
@@ -405,7 +420,7 @@ function EncounterToken({
   return (
     <CardActionsMenu
       title={"Ações de " + participant.label}
-      actions={createTokenActions(openAction)}
+      actions={createTokenActions(openAction, allowNaturalDamageRecovery)}
       modal={false}
     >
       <div
@@ -467,7 +482,7 @@ function EncounterToken({
           <CardActionsButton
             menuTitle="Ações contextuais"
             ariaLabel={"Abrir ações de " + participant.label}
-            actions={createTokenActions(openAction)}
+            actions={createTokenActions(openAction, allowNaturalDamageRecovery)}
             isBusy={isApplying}
           />
         </span>
@@ -997,6 +1012,7 @@ export function EncounterSpatialPosition({
     isSelected: selectedId === participant.id,
     isApplying,
     canDrag: isAdministrator,
+    allowNaturalDamageRecovery: isAdministrator,
     isDragging: tokenDragPreview?.participantId === participant.id,
     onSelect: () => selectParticipant(participant.id),
     onOpenAction: (action: EncounterActionPanel) => {

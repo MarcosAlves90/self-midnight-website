@@ -21,6 +21,8 @@ import {
   type EncounterDamageAttackOptions,
   type EncounterDamageExecution,
   type EncounterDocument,
+  type EncounterNaturalDamageRecoveryExecution,
+  type EncounterNaturalDamageRecoveryOptions,
   type EncounterRepository,
   type EncounterNullifyAttackExecution,
   type EncounterNullifyAttackOptions,
@@ -32,6 +34,7 @@ import {
   type ExecuteEncounterAfflictionInput,
   type ExecuteEncounterCureInput,
   type ExecuteEncounterDamageInput,
+  type ExecuteEncounterNaturalDamageRecoveryInput,
   type ExecuteEncounterNullifyInput,
   type ExecuteEncounterNullifyAreaInput,
   type ExecuteEncounterNullifySimultaneousInput,
@@ -224,6 +227,43 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       },
     );
     return mapResponse(body.encounter);
+  }
+
+  async listNaturalDamageRecoveryOptions(
+    encounterId: string,
+  ): Promise<EncounterNaturalDamageRecoveryOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/recover-damage`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de recuperação natural de Dano inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (!Array.isArray(options.targets)) {
+      throw new Error("Resposta de recuperação natural de Dano inválida");
+    }
+    return options as unknown as EncounterNaturalDamageRecoveryOptions;
+  }
+
+  async executeNaturalDamageRecovery(
+    encounterId: string,
+    input: ExecuteEncounterNaturalDamageRecoveryInput,
+  ): Promise<EncounterNaturalDamageRecoveryExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/recover-damage`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado de recuperação natural de Dano inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterNaturalDamageRecoveryExecution["summary"],
+    };
   }
 
   async listDamageAttackOptions(

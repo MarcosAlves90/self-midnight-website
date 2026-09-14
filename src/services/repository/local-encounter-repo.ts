@@ -6,6 +6,10 @@ import {
   type EncounterEvent,
 } from "@/modules/encounter-state";
 import {
+  getNaturalDamageRecoveryStep,
+  recoverNaturalDamage,
+} from "@/modules/session-state";
+import {
   advanceEncounterTurn,
   executeCharacterCure,
   executeCharacterCureEmpathetic,
@@ -47,6 +51,7 @@ import {
   executeCharacterWeakenAttack,
   executeCharacterWeakenMultiattack,
   executeCharacterWeakenSplit,
+  getDamageResistancePenalty,
   listCharacterAfflictionAttackOptions,
   listCharacterAfflictionAreaOptions,
   listCharacterAfflictionSecondaryOptions,
@@ -108,6 +113,9 @@ import {
   type EncounterDamageAttackOptions,
   type EncounterDamageExecution,
   type EncounterDocument,
+  type EncounterNaturalDamageRecoveryExecution,
+  type EncounterNaturalDamageRecoveryOptions,
+  type EncounterNaturalDamageRecoverySummary,
   type EncounterNullifyAttackExecution,
   type EncounterNullifyAttackOptions,
   type EncounterNullifyAreaExecution,
@@ -121,6 +129,7 @@ import {
   type ExecuteEncounterCureInput,
   type ExecuteEncounterTeamAfflictionInput,
   type ExecuteEncounterDamageInput,
+  type ExecuteEncounterNaturalDamageRecoveryInput,
   type ExecuteEncounterNullifyInput,
   type ExecuteEncounterNullifyAreaInput,
   type ExecuteEncounterNullifySimultaneousInput,
@@ -346,6 +355,59 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("o participante ativo não possui uma ficha vinculada");
     }
     return { actorId, participant, session: document.session };
+  }
+
+  private assertNaturalDamageRecoveryAdministrator(
+    document: EncounterDocument,
+  ): void {
+    if (!this.isAdministrator) {
+      throw new Error(
+        "somente o administrador pode executar recuperação natural de Dano",
+      );
+    }
+    if (document.adminId !== this.userId) {
+      throw new Error(
+        "somente o administrador do encontro pode executar recuperação natural de Dano",
+      );
+    }
+  }
+
+  private getNaturalDamageRecoveryTargets(
+    document: EncounterDocument,
+  ): EncounterNaturalDamageRecoveryOptions["targets"] {
+    const session = document.session;
+    if (!session) return [];
+
+    const participantIds =
+      document.state.initiativeOrder.length > 0
+        ? document.state.initiativeOrder
+        : Object.keys(document.state.participants);
+
+    return participantIds.flatMap((participantId) => {
+      const participant = document.state.participants[participantId];
+      const sessionParticipant = session.participants[participantId];
+      if (
+        !participant?.characterId ||
+        sessionParticipant === undefined ||
+        sessionParticipant.kind === "object"
+      ) {
+        return [];
+      }
+      return [
+        {
+          participantId,
+          label: participant.label,
+          step: getNaturalDamageRecoveryStep(session, participantId),
+          damage: sessionParticipant.damage,
+          damageResistancePenalty: getDamageResistancePenalty(
+            sessionParticipant,
+          ),
+          conditions: sessionParticipant.conditions.map(
+            (condition) => condition.label,
+          ),
+        },
+      ];
+    });
   }
 
   private async loadEncounterCharacter(
@@ -2347,6 +2409,108 @@ export class LocalEncounterRepository implements EncounterRepository {
     persist();
     emit();
     return clone(updated);
+  }
+
+  async listNaturalDamageRecoveryOptions(
+    encounterId: string,
+  ): Promise<EncounterNaturalDamageRecoveryOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    this.assertNaturalDamageRecoveryAdministrator(current);
+    if (current.status !== "active") {
+      throw new Error("o encontro não está ativo");
+    }
+    if (!current.session) {
+      throw new Error(
+        "este encontro não possui estado de combate persistido",
+      );
+    }
+    return { targets: clone(this.getNaturalDamageRecoveryTargets(current)) };
+  }
+
+  async executeNaturalDamageRecovery(
+    encounterId: string,
+    input: ExecuteEncounterNaturalDamageRecoveryInput,
+  ): Promise<EncounterNaturalDamageRecoveryExecution> {
+    const targetId = input.targetId.trim();
+    const idempotencyKey = input.idempotencyKey.trim();
+    if (!targetId) throw new Error("o alvo da recuperação é obrigatório");
+    if (!idempotencyKey) {
+      throw new Error("a chave de idempotência é obrigatória");
+    }
+
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    this.assertNaturalDamageRecoveryAdministrator(current);
+    if (current.status !== "active") {
+      throw new Error("o encontro não está ativo");
+    }
+    if (!current.session) {
+      throw new Error(
+        "este encontro não possui estado de combate persistido",
+      );
+    }
+
+    const ledger = current.naturalDamageRecoveryLedger ?? {};
+    const previous = ledger[idempotencyKey];
+    if (previous !== undefined) {
+      return { encounter: clone(current), summary: clone(previous) };
+    }
+
+    const participant = current.state.participants[targetId];
+    const sessionParticipant = current.session.participants[targetId];
+    if (!participant?.characterId) {
+      throw new Error("o alvo não possui uma ficha vinculada");
+    }
+    if (!sessionParticipant) {
+      throw new Error("o alvo não possui estado de sessão");
+    }
+    if (sessionParticipant.kind === "object") {
+      throw new Error("objetos não recuperam Dano naturalmente");
+    }
+
+    const result = recoverNaturalDamage(current.session, targetId);
+    if (result.step.kind === "ineligible") {
+      throw new Error(
+        result.step.reason === "morto"
+          ? "um alvo morto não recupera Dano naturalmente"
+          : result.step.reason === "moribundo"
+            ? "um alvo moribundo não recupera Dano naturalmente"
+            : "objetos não recuperam Dano naturalmente",
+      );
+    }
+
+    const nextSession = result.state;
+    const nextSessionParticipant = nextSession.participants[targetId];
+    if (!nextSessionParticipant) {
+      throw new Error("o alvo não possui estado de sessão");
+    }
+    const summary: EncounterNaturalDamageRecoverySummary = {
+      participantId: targetId,
+      label: participant.label,
+      step: result.step,
+      damage: nextSessionParticipant.damage,
+      damageResistancePenalty: getDamageResistancePenalty(
+        nextSessionParticipant,
+      ),
+      conditions: nextSessionParticipant.conditions.map(
+        (condition) => condition.label,
+      ),
+    };
+    const updated: EncounterDocument = {
+      ...current,
+      ...(result.changed ? { session: nextSession } : {}),
+      naturalDamageRecoveryLedger: {
+        ...ledger,
+        [idempotencyKey]: summary,
+      },
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(summary) };
   }
 }
 

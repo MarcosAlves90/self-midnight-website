@@ -35,6 +35,7 @@ import {
   areAbsentAbilityIdsEqual,
   cloneAbsentAbilityIds,
 } from "./session-absent-ability";
+import { recoverNaturalDamage } from "./damage-recovery";
 
 const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
   "reroll",
@@ -1271,6 +1272,12 @@ export function applySessionEvent(
         state: withParticipant(state, event.participantId, nextParticipant),
         changed: true,
       };
+    }
+
+    case "recover-natural-damage": {
+      assertNonEmpty(event.participantId, "participant id must not be empty");
+      const recovered = recoverNaturalDamage(state, event.participantId);
+      return { state: recovered.state, changed: recovered.changed };
     }
 
     case "record-fatigue": {

@@ -80,7 +80,10 @@ import {
 } from "@/modules/encounter-session-state";
 import type { EncounterNullifyAreaRangePerceptionInput } from "@/modules/encounter-session-state/application/execute-character-nullify-area";
 import type { TeamAttackMemberRole } from "@/modules/combat-resolution";
-import type { SessionState } from "@/modules/session-state";
+import type {
+  NaturalDamageRecoveryStep,
+  SessionState,
+} from "@/modules/session-state";
 import {
   applyEncounterEvent,
   assertEncounterCreationAuthorized,
@@ -167,6 +170,9 @@ export interface EncounterDocument {
   version: number;
   createdAt: Date;
   updatedAt: Date;
+  naturalDamageRecoveryLedger?: Readonly<
+    Record<string, EncounterNaturalDamageRecoverySummary>
+  >;
 }
 
 export interface CreateEncounterInput {
@@ -176,6 +182,32 @@ export interface CreateEncounterInput {
 
 export interface DuplicateEncounterInput {
   title: string;
+}
+
+export interface EncounterNaturalDamageRecoveryTargetOption {
+  participantId: string;
+  label: string;
+  step: NaturalDamageRecoveryStep;
+  damage: number;
+  damageResistancePenalty: number;
+  conditions: readonly string[];
+}
+
+export type EncounterNaturalDamageRecoverySummary =
+  EncounterNaturalDamageRecoveryTargetOption;
+
+export interface EncounterNaturalDamageRecoveryOptions {
+  targets: readonly EncounterNaturalDamageRecoveryTargetOption[];
+}
+
+export interface ExecuteEncounterNaturalDamageRecoveryInput {
+  targetId: string;
+  idempotencyKey: string;
+}
+
+export interface EncounterNaturalDamageRecoveryExecution {
+  encounter: EncounterDocument;
+  summary: EncounterNaturalDamageRecoverySummary;
 }
 
 export interface EncounterDamageTargetOption {
@@ -778,6 +810,13 @@ export interface EncounterRepository {
     encounterId: string,
     event: EncounterEvent,
   ): Promise<EncounterDocument>;
+  listNaturalDamageRecoveryOptions(
+    encounterId: string,
+  ): Promise<EncounterNaturalDamageRecoveryOptions>;
+  executeNaturalDamageRecovery(
+    encounterId: string,
+    input: ExecuteEncounterNaturalDamageRecoveryInput,
+  ): Promise<EncounterNaturalDamageRecoveryExecution>;
   listDamageAttackOptions(
     encounterId: string,
   ): Promise<EncounterDamageAttackOptions>;
@@ -1176,6 +1215,7 @@ export function duplicateEncounterDocument(
     version: 1,
     createdAt: now,
     updatedAt: now,
+    naturalDamageRecoveryLedger: {},
   };
 }
 

@@ -24,12 +24,15 @@ import type {
   EncounterCureOptions,
   EncounterDamageAttackOptions,
   EncounterDocument,
+  EncounterNaturalDamageRecoveryOptions,
+  EncounterNaturalDamageRecoverySummary,
   EncounterNullifyAttackOptions,
   EncounterNullifyAreaOptions,
   EncounterNullifySimultaneousOptions,
   ExecuteEncounterAfflictionInput,
   ExecuteEncounterCureInput,
   ExecuteEncounterDamageInput,
+  ExecuteEncounterNaturalDamageRecoveryInput,
   ExecuteEncounterNullifyInput,
   ExecuteEncounterNullifyAreaInput,
   ExecuteEncounterNullifySimultaneousInput,
@@ -54,6 +57,7 @@ import {
 import { EncounterTurnSidebar } from "./encounter-console";
 import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterCureAction } from "./encounter-cure-action";
+import { EncounterNaturalDamageRecoveryAction } from "./encounter-natural-damage-recovery-action";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
 import { EncounterNullifyAreaAction } from "./encounter-nullify-area-action";
 import { EncounterNullifySimultaneousAction } from "./encounter-nullify-simultaneous-action";
@@ -85,6 +89,10 @@ export interface EncounterLiveConsoleProps {
   onExecuteCure: (
     input: ExecuteEncounterCureInput,
   ) => Promise<EncounterCureSummary>;
+  onLoadNaturalDamageRecoveryOptions?: () => Promise<EncounterNaturalDamageRecoveryOptions>;
+  onExecuteNaturalDamageRecovery?: (
+    input: ExecuteEncounterNaturalDamageRecoveryInput,
+  ) => Promise<EncounterNaturalDamageRecoverySummary>;
   onLoadNullifyAttackOptions: () => Promise<EncounterNullifyAttackOptions>;
   onExecuteNullifyAttack: (
     input: ExecuteEncounterNullifyInput,
@@ -144,6 +152,8 @@ export function EncounterLiveConsole({
   onExecuteDamageAttack,
   onLoadCureOptions,
   onExecuteCure,
+  onLoadNaturalDamageRecoveryOptions,
+  onExecuteNaturalDamageRecovery,
   onLoadNullifyAttackOptions,
   onExecuteNullifyAttack,
   onLoadNullifyAreaOptions,
@@ -206,6 +216,21 @@ export function EncounterLiveConsole({
             isExecuting={isApplying}
             onLoadOptions={onLoadCureOptions}
             onExecute={onExecuteCure}
+          />
+        );
+      case "natural-damage-recovery":
+        if (
+          !onLoadNaturalDamageRecoveryOptions ||
+          !onExecuteNaturalDamageRecovery
+        ) {
+          return null;
+        }
+        return (
+          <EncounterNaturalDamageRecoveryAction
+            encounter={encounter}
+            isExecuting={isApplying}
+            onLoadOptions={onLoadNaturalDamageRecoveryOptions}
+            onExecute={onExecuteNaturalDamageRecovery}
           />
         );
       case "nullify":

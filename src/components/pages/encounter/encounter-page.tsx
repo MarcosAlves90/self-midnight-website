@@ -28,9 +28,11 @@ import { LazyEncounterRepository } from "@/services/repository/lazy-encounter-re
 import type {
   CreateEncounterInput,
   EncounterDocument,
+  EncounterNaturalDamageRecoverySummary,
   ExecuteEncounterAfflictionInput,
   ExecuteEncounterCureInput,
   ExecuteEncounterDamageInput,
+  ExecuteEncounterNaturalDamageRecoveryInput,
   ExecuteEncounterNullifyInput,
   ExecuteEncounterNullifyAreaInput,
   ExecuteEncounterNullifySimultaneousInput,
@@ -307,6 +309,51 @@ export function EncounterPage() {
           cause instanceof Error
             ? cause.message
             : "Não foi possível executar Cura.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const loadNaturalDamageRecoveryOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error(
+        "Encontro indisponível para executar recuperação natural de Dano.",
+      );
+    }
+    return repository.listNaturalDamageRecoveryOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeNaturalDamageRecovery = useCallback(
+    async (
+      input: ExecuteEncounterNaturalDamageRecoveryInput,
+    ): Promise<EncounterNaturalDamageRecoverySummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error(
+          "Encontro indisponível para executar recuperação natural de Dano.",
+        );
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeNaturalDamageRecovery(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar recuperação natural de Dano.";
         setError(message);
         throw cause instanceof Error ? cause : new Error(message);
       } finally {
@@ -721,6 +768,8 @@ export function EncounterPage() {
         onExecuteDamageAttack={executeDamageAttack}
         onLoadCureOptions={loadCureOptions}
         onExecuteCure={executeCure}
+        onLoadNaturalDamageRecoveryOptions={loadNaturalDamageRecoveryOptions}
+        onExecuteNaturalDamageRecovery={executeNaturalDamageRecovery}
         onLoadNullifyAttackOptions={loadNullifyAttackOptions}
         onExecuteNullifyAttack={executeNullifyAttack}
         onLoadNullifyAreaOptions={loadNullifyAreaOptions}

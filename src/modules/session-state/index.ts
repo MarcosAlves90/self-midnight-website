@@ -13,6 +13,12 @@ export {
   recoverSessionState,
 } from "./domain/session-state";
 export {
+  DAMAGE_RESISTANCE_SOURCE,
+  NATURAL_DAMAGE_CONDITION_IDS,
+  getNaturalDamageRecoveryStep,
+  recoverNaturalDamage,
+} from "./domain/damage-recovery";
+export {
   ABILITY_IDS,
   areBaseAbilityRankSnapshotsEqual,
   cloneBaseAbilityRankSnapshot,
@@ -162,6 +168,11 @@ export type {
   WeakenedTrait,
   WeakenedTraitRecoveryPolicy,
 } from "./domain/types";
+export type {
+  NaturalDamageConditionId,
+  NaturalDamageRecoveryResult,
+  NaturalDamageRecoveryStep,
+} from "./domain/damage-recovery";
 export { isWeakenedTraitRecoveryPolicy } from "./domain/types";
 export type { SessionActionRestriction } from "./domain/session-action-restriction";
 export type { SessionAwareness } from "./domain/session-awareness";

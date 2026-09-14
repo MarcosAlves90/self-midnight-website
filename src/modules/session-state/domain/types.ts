@@ -142,6 +142,7 @@ export type SessionEvent =
       amount: number;
       source?: string;
     }
+  | { type: "recover-natural-damage"; participantId: string }
   | {
       type: "record-fatigue";
       participantId: string;
