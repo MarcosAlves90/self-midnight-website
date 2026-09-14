@@ -5,14 +5,12 @@ import {
   useMemo,
   useRef,
   useState,
-  type DragEvent,
   type FormEvent,
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
 } from "react";
 import {
   Ban,
-  Crosshair,
   HeartPulse,
   LocateFixed,
   Move,
@@ -131,6 +129,17 @@ interface VisibleSquareMap {
   lastRow: number;
 }
 
+interface TokenDragPreview {
+  participantId: string;
+  column: number;
+  row: number;
+}
+
+interface ActiveTokenDrag extends TokenDragPreview {
+  pointerId: number;
+  captureTarget: HTMLButtonElement;
+}
+
 const EMPTY_BLOCKER_DRAFT: LineOfEffectBlockerDraft = {
   id: "",
   startX: "",
@@ -149,7 +158,6 @@ const BASE_CELL_SIZE = 64;
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2.5;
 const DEFAULT_VIEWPORT = { width: 1280, height: 720 };
-const DRAG_DATA_KEY = "application/x-midnight-encounter-participant";
 
 function draftsFromEncounter(
   encounter: EncounterDocument,
@@ -374,7 +382,8 @@ function EncounterToken({
   canDrag,
   onSelect,
   onOpenAction,
-  onDragStart,
+  onPointerDown,
+  isDragging,
 }: {
   participant: EncounterParticipant;
   cellSize: number;
@@ -383,7 +392,8 @@ function EncounterToken({
   canDrag: boolean;
   onSelect: () => void;
   onOpenAction: (action: EncounterActionPanel) => void;
-  onDragStart: (event: DragEvent<HTMLButtonElement>) => void;
+  onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+  isDragging: boolean;
 }) {
   const footprint = getTokenFootprint(participant.sizeRank);
   const tokenSize = cellSize * footprint.scale;
@@ -396,6 +406,7 @@ function EncounterToken({
     <CardActionsMenu
       title={"Ações de " + participant.label}
       actions={createTokenActions(openAction)}
+      modal={false}
     >
       <div
         className="group relative flex items-center justify-center rounded-lg"
@@ -405,10 +416,11 @@ function EncounterToken({
         <button
           type="button"
           className={
-            "relative aspect-square overflow-visible rounded-md border bg-background/95 text-left shadow-xl backdrop-blur transition focus-visible:z-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
+            "relative aspect-square cursor-grab overflow-visible rounded-md border bg-background/95 text-left shadow-xl backdrop-blur transition focus-visible:z-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
             (isSelected
               ? "border-primary ring-2 ring-primary/40"
-              : "border-border/80 hover:border-primary/60")
+              : "border-border/80 hover:border-primary/60") +
+            (isDragging ? " cursor-grabbing" : "")
           }
           style={{ width: tokenSize, height: tokenSize }}
           aria-label={
@@ -419,8 +431,8 @@ function EncounterToken({
             "; informações disponíveis ao passar o cursor"
           }
           aria-pressed={isSelected}
-          draggable={canDrag && !isApplying}
-          onDragStart={onDragStart}
+          draggable={false}
+          onPointerDown={canDrag && !isApplying ? onPointerDown : undefined}
           onClick={onSelect}
         >
           <span className="absolute inset-0 overflow-hidden rounded-[0.35rem] border border-primary/30 bg-muted">
@@ -490,6 +502,7 @@ export function EncounterSpatialPosition({
     offsetX: number;
     offsetY: number;
   } | null>(null);
+  const tokenDragRef = useRef<ActiveTokenDrag | null>(null);
   const [viewportSize, setViewportSize] = useState<CanvasViewport>({
     width: 0,
     height: 0,
@@ -500,6 +513,8 @@ export function EncounterSpatialPosition({
     zoom: 1,
   });
   const [isPanning, setIsPanning] = useState(false);
+  const [tokenDragPreview, setTokenDragPreview] =
+    useState<TokenDragPreview | null>(null);
   const [selectedParticipantId, setSelectedParticipantId] = useState<
     string | null
   >(() => encounter.state.activeParticipantId ?? participantIds[0] ?? null);
@@ -529,27 +544,40 @@ export function EncounterSpatialPosition({
     () => getVisibleSquareMap(viewportSize, camera),
     [camera, viewportSize],
   );
-  const visibleParticipantIds = useMemo(
-    () =>
-      positionedParticipants.filter((participantId) => {
-        const position = encounter.state.participants[participantId]?.position;
-        if (!position) return false;
-        const cell = getPositionCell(position);
-        const footprint = getTokenFootprint(
-          encounter.state.participants[participantId]?.sizeRank,
-        );
-        const occupiedCells = Math.max(1, Math.ceil(footprint.cellsPerSide));
-        const lastOccupiedColumn = cell.column + occupiedCells - 1;
-        const lastOccupiedRow = cell.row + occupiedCells - 1;
-        return (
-          lastOccupiedColumn >= visibleMap.firstColumn &&
-          cell.column <= visibleMap.lastColumn &&
-          lastOccupiedRow >= visibleMap.firstRow &&
-          cell.row <= visibleMap.lastRow
-        );
-      }),
-    [encounter.state.participants, positionedParticipants, visibleMap],
-  );
+  const draggedParticipant = tokenDragPreview
+    ? encounter.state.participants[tokenDragPreview.participantId]
+    : undefined;
+  const draggedFootprint = draggedParticipant
+    ? getTokenFootprint(draggedParticipant.sizeRank)
+    : undefined;
+  const visibleParticipantIds = useMemo(() => {
+    const visible = positionedParticipants.filter((participantId) => {
+      const position = encounter.state.participants[participantId]?.position;
+      if (!position) return false;
+      const cell = getPositionCell(position);
+      const footprint = getTokenFootprint(
+        encounter.state.participants[participantId]?.sizeRank,
+      );
+      const occupiedCells = Math.max(1, Math.ceil(footprint.cellsPerSide));
+      const lastOccupiedColumn = cell.column + occupiedCells - 1;
+      const lastOccupiedRow = cell.row + occupiedCells - 1;
+      return (
+        lastOccupiedColumn >= visibleMap.firstColumn &&
+        cell.column <= visibleMap.lastColumn &&
+        lastOccupiedRow >= visibleMap.firstRow &&
+        cell.row <= visibleMap.lastRow
+      );
+    });
+    if (tokenDragPreview && !visible.includes(tokenDragPreview.participantId)) {
+      visible.push(tokenDragPreview.participantId);
+    }
+    return visible;
+  }, [
+    encounter.state.participants,
+    positionedParticipants,
+    tokenDragPreview,
+    visibleMap,
+  ]);
 
   useEffect(() => {
     setDrafts(draftsFromEncounter(encounter));
@@ -593,6 +621,22 @@ export function EncounterSpatialPosition({
     );
   };
 
+  const getPointerCell = (
+    clientX: number,
+    clientY: number,
+  ): { column: number; row: number } | null => {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect || visibleMap.cellSize <= 0) return null;
+    return {
+      column: Math.floor(
+        (clientX - rect.left - visibleMap.originX) / visibleMap.cellSize,
+      ),
+      row: Math.floor(
+        (clientY - rect.top - visibleMap.originY) / visibleMap.cellSize,
+      ),
+    };
+  };
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || isMapInteractionTarget(event.target)) return;
     panRef.current = {
@@ -606,7 +650,57 @@ export function EncounterSpatialPosition({
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
+  const handleTokenPointerDown = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+    participantId: string,
+  ) => {
+    if (event.button !== 0 || !isAdministrator || isApplying) return;
+    const participant = encounter.state.participants[participantId];
+    if (!participant) return;
+    const startCell = participant.position
+      ? getPositionCell(participant.position)
+      : getPointerCell(event.clientX, event.clientY);
+    if (!startCell) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    tokenDragRef.current = {
+      participantId,
+      pointerId: event.pointerId,
+      column: startCell.column,
+      row: startCell.row,
+      captureTarget: event.currentTarget,
+    };
+    setTokenDragPreview({
+      participantId,
+      column: startCell.column,
+      row: startCell.row,
+    });
+    selectParticipant(participantId);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const tokenDrag = tokenDragRef.current;
+    if (tokenDrag?.pointerId === event.pointerId) {
+      event.preventDefault();
+      const nextCell = getPointerCell(event.clientX, event.clientY);
+      if (
+        !nextCell ||
+        (nextCell.column === tokenDrag.column && nextCell.row === tokenDrag.row)
+      ) {
+        return;
+      }
+      tokenDrag.column = nextCell.column;
+      tokenDrag.row = nextCell.row;
+      setTokenDragPreview({
+        participantId: tokenDrag.participantId,
+        column: nextCell.column,
+        row: nextCell.row,
+      });
+      return;
+    }
+
     const pan = panRef.current;
     if (!pan || pan.pointerId !== event.pointerId) return;
     setCamera((current) => ({
@@ -616,6 +710,17 @@ export function EncounterSpatialPosition({
     }));
   };
 
+  const clearTokenDrag = (pointerId: number): ActiveTokenDrag | null => {
+    const tokenDrag = tokenDragRef.current;
+    if (!tokenDrag || tokenDrag.pointerId !== pointerId) return null;
+    tokenDragRef.current = null;
+    setTokenDragPreview(null);
+    if (tokenDrag.captureTarget.hasPointerCapture(pointerId)) {
+      tokenDrag.captureTarget.releasePointerCapture(pointerId);
+    }
+    return tokenDrag;
+  };
+
   const stopPanning = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (panRef.current?.pointerId !== event.pointerId) return;
     panRef.current = null;
@@ -623,6 +728,35 @@ export function EncounterSpatialPosition({
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
+  };
+
+  const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const tokenDrag = clearTokenDrag(event.pointerId);
+    if (tokenDrag) {
+      event.preventDefault();
+      const participant = encounter.state.participants[tokenDrag.participantId];
+      const previousPosition = participant?.position;
+      const nextX = tokenDrag.column * MAP_CELL_FEET;
+      const nextY = tokenDrag.row * MAP_CELL_FEET;
+      if (
+        participant &&
+        (!previousPosition ||
+          getPositionCell(previousPosition).column !== tokenDrag.column ||
+          getPositionCell(previousPosition).row !== tokenDrag.row)
+      ) {
+        moveParticipant(tokenDrag.participantId, nextX, nextY);
+      }
+      return;
+    }
+    stopPanning(event);
+  };
+
+  const handlePointerCancel = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (clearTokenDrag(event.pointerId)) {
+      event.preventDefault();
+      return;
+    }
+    stopPanning(event);
   };
 
   const handleWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
@@ -709,45 +843,6 @@ export function EncounterSpatialPosition({
       participantId,
       position: { x, y },
     });
-  };
-
-  const handleDragStart = (
-    event: DragEvent<HTMLButtonElement>,
-    participantId: string,
-  ) => {
-    if (!isAdministrator || isApplying) {
-      event.preventDefault();
-      return;
-    }
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData(DRAG_DATA_KEY, participantId);
-    event.dataTransfer.setData("text/plain", participantId);
-  };
-
-  const handleDragOver = (event: DragEvent<HTMLElement>) => {
-    if (!isAdministrator || isApplying) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
-  };
-
-  const handleDrop = (event: DragEvent<HTMLElement>, x: number, y: number) => {
-    if (!isAdministrator || isApplying) return;
-    event.preventDefault();
-    const participantId = (
-      event.dataTransfer.getData(DRAG_DATA_KEY) ||
-      event.dataTransfer.getData("text/plain")
-    ).trim();
-    if (!participantId || !participantIds.includes(participantId)) return;
-    const previousPosition =
-      encounter.state.participants[participantId]?.position;
-    if (
-      previousPosition &&
-      getPositionCell(previousPosition).column === x / MAP_CELL_FEET &&
-      getPositionCell(previousPosition).row === y / MAP_CELL_FEET
-    ) {
-      return;
-    }
-    moveParticipant(participantId, x, y);
   };
 
   const savePosition = (
@@ -902,13 +997,14 @@ export function EncounterSpatialPosition({
     isSelected: selectedId === participant.id,
     isApplying,
     canDrag: isAdministrator,
+    isDragging: tokenDragPreview?.participantId === participant.id,
     onSelect: () => selectParticipant(participant.id),
     onOpenAction: (action: EncounterActionPanel) => {
       selectParticipant(participant.id);
       onOpenAction?.(action);
     },
-    onDragStart: (event: DragEvent<HTMLButtonElement>) =>
-      handleDragStart(event, participant.id),
+    onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) =>
+      handleTokenPointerDown(event, participant.id),
   });
 
   return (
@@ -923,14 +1019,15 @@ export function EncounterSpatialPosition({
         ref={viewportRef}
         className={
           "absolute inset-0 touch-none select-none " +
-          (isPanning ? "cursor-grabbing" : "cursor-grab")
+          (tokenDragPreview || isPanning ? "cursor-grabbing" : "cursor-grab")
         }
         role="application"
         aria-label="Canvas do mapa quadrado infinito"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
-        onPointerUp={stopPanning}
-        onPointerCancel={stopPanning}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
+        onContextMenu={(event) => event.preventDefault()}
         onWheel={handleWheel}
       >
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.16),transparent_68%)]" />
@@ -947,6 +1044,27 @@ export function EncounterSpatialPosition({
               visibleMap.originX + "px " + visibleMap.originY + "px",
           }}
         >
+          {tokenDragPreview && draggedFootprint && (
+            <div
+              className="pointer-events-none absolute z-10 rounded-md border-2 border-primary/70 bg-primary/10 transition-[left,top] duration-75 ease-out"
+              data-map-drag-preview="true"
+              style={{
+                left:
+                  visibleMap.originX +
+                  tokenDragPreview.column * visibleMap.cellSize,
+                top:
+                  visibleMap.originY +
+                  tokenDragPreview.row * visibleMap.cellSize,
+                width:
+                  visibleMap.cellSize *
+                  Math.max(1, Math.ceil(draggedFootprint.cellsPerSide)),
+                height:
+                  visibleMap.cellSize *
+                  Math.max(1, Math.ceil(draggedFootprint.cellsPerSide)),
+              }}
+            />
+          )}
+
           {visibleMap.cells.map((cell) => (
             <button
               key={cell.column + ":" + cell.row}
@@ -964,16 +1082,20 @@ export function EncounterSpatialPosition({
                 "Célula quadrada em " + cell.x + " pés por " + cell.y + " pés"
               }
               tabIndex={isAdministrator ? 0 : -1}
-              onDragOver={handleDragOver}
-              onDrop={(event) => handleDrop(event, cell.x, cell.y)}
             />
           ))}
 
           {visibleParticipantIds.map((participantId) => {
             const participant = encounter.state.participants[participantId];
             const position = participant?.position;
-            if (!participant || !position) return null;
-            const cell = getPositionCell(position);
+            const dragPreview =
+              tokenDragPreview?.participantId === participantId
+                ? tokenDragPreview
+                : null;
+            if (!participant || (!position && !dragPreview)) return null;
+            const cell =
+              dragPreview ?? (position ? getPositionCell(position) : null);
+            if (!cell) return null;
             const footprint = getTokenFootprint(participant.sizeRank);
             const occupiedCells = Math.max(
               1,
@@ -984,19 +1106,11 @@ export function EncounterSpatialPosition({
             return (
               <div
                 key={participant.id}
-                className="absolute z-20 -translate-x-1/2 -translate-y-1/2"
+                className="absolute z-20 -translate-x-1/2 -translate-y-1/2 transition-[left,top] duration-75 ease-out"
                 style={{
                   left: left + (visibleMap.cellSize * occupiedCells) / 2,
                   top: top + (visibleMap.cellSize * occupiedCells) / 2,
                 }}
-                onDragOver={handleDragOver}
-                onDrop={(event) =>
-                  handleDrop(
-                    event,
-                    cell.column * MAP_CELL_FEET,
-                    cell.row * MAP_CELL_FEET,
-                  )
-                }
               >
                 <EncounterToken
                   {...tokenProps(participant, visibleMap.cellSize)}
@@ -1008,20 +1122,11 @@ export function EncounterSpatialPosition({
       </div>
 
       <div className="pointer-events-none absolute inset-0">
-        <div className="pointer-events-auto absolute left-3 top-3 flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-lg border border-primary/25 bg-slate-950/85 px-3 py-2 shadow-xl backdrop-blur">
-          <Crosshair
-            className="size-4 shrink-0 text-primary"
-            aria-hidden="true"
-          />
-          <div className="min-w-0">
-            <p className="truncate text-xs font-semibold uppercase tracking-[0.16em] text-slate-100">
-              Grid quadrado infinito
-            </p>
-            <p className="text-[10px] text-slate-400">
-              {Math.round(camera.zoom * 100)}% · {visibleMap.cells.length}{" "}
-              células visíveis · {MAP_CELL_FEET} pés
-            </p>
-          </div>
+        <div className="pointer-events-none absolute bottom-16 left-3 max-w-[calc(100%-1.5rem)] text-slate-400">
+          <p className="text-[10px]">
+            {Math.round(camera.zoom * 100)}% · {visibleMap.cells.length} células
+            visíveis · {MAP_CELL_FEET} pés
+          </p>
         </div>
 
         <div

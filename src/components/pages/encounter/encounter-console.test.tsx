@@ -111,6 +111,10 @@ describe("EncounterConsole", () => {
     expect(source).toContain("sm:w-12");
     expect(source).toContain("w-[min(22rem,calc(100vw-5rem))]");
     expect(source).toContain("max-h-[min(70vh,32rem)]");
+    expect(source).toContain(
+      "absolute left-full top-1/2 ml-2 max-h-[min(70vh,32rem)]",
+    );
+    expect(source).not.toContain("flex max-h-[calc(100%-6rem)]");
   });
 
   it("collapses turn actions behind an accessible control", () => {

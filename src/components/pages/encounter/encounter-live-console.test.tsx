@@ -27,6 +27,9 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("EncounterSpatialPosition");
     expect(source).toContain("EncounterTurnSidebar");
     expect(source).toContain("Mapas e sessão");
+    expect(source).toContain(
+      "absolute left-3 top-3 z-40 w-[min(24rem,calc(100vw-1.5rem))]",
+    );
     expect(source).toContain("encounterVersion");
     expect(source).toContain("justify-center");
     expect(source).toContain("sessão compartilhada · tempo real");

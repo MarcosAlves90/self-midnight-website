@@ -327,7 +327,7 @@ export function EncounterLiveConsole({
           </p>
         </div>
 
-        <details className="pointer-events-auto absolute left-3 top-20 z-40 w-[min(24rem,calc(100vw-1.5rem))] rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-xl backdrop-blur sm:left-4">
+        <details className="pointer-events-auto absolute left-3 top-3 z-40 w-[min(24rem,calc(100vw-1.5rem))] rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-xl backdrop-blur sm:left-4">
           <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-4">
             Mapas e sessão
           </summary>

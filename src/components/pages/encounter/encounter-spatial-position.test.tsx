@@ -16,7 +16,11 @@ describe("EncounterSpatialPosition", () => {
   });
 
   it("renders square cells and square tokens with hover details", () => {
-    expect(source).toContain("Grid quadrado infinito");
+    expect(source).toContain(
+      "absolute bottom-16 left-3 max-w-[calc(100%-1.5rem)] text-slate-400",
+    );
+    expect(source).not.toContain("Crosshair");
+    expect(source).not.toContain("border-primary/25 bg-slate-950/85 px-3 py-2");
     expect(source).toContain('data-map-cell="true"');
     expect(source).toContain("aspect-square");
     expect(source).toContain("getTokenFootprint");
@@ -37,18 +41,27 @@ describe("EncounterSpatialPosition", () => {
     expect(source).toContain("submenu: teamAttackActions");
   });
 
-  it("allows the administrator to drag a token directly onto a cell", () => {
+  it("lets the administrator drag a token with smooth cell snapping", () => {
     expect(source).toContain('role="grid"');
     expect(source).toContain('role="gridcell"');
-    expect(source).toContain("draggable={canDrag && !isApplying}");
-    expect(source).toContain("handleDragStart");
+    expect(source).toContain("handleTokenPointerDown");
     expect(source).toContain(
-      "event.dataTransfer.setData(DRAG_DATA_KEY, participantId)",
+      "onPointerDown={canDrag && !isApplying ? onPointerDown : undefined}",
     );
-    expect(source).toContain("onDragOver={handleDragOver}");
+    expect(source).toContain("setPointerCapture");
+    expect(source).toContain("getPointerCell");
+    expect(source).toContain("tokenDragPreview");
+    expect(source).toContain('data-map-drag-preview="true"');
+    expect(source).toContain("transition-[left,top]");
+    expect(source).toContain("onPointerUp={handlePointerUp}");
+    expect(source).toContain("onPointerCancel={handlePointerCancel}");
     expect(source).toContain(
-      "onDrop={(event) => handleDrop(event, cell.x, cell.y)}",
+      "onContextMenu={(event) => event.preventDefault()}",
     );
+    expect(source).toContain("modal={false}");
+    expect(source).not.toContain("dataTransfer");
+    expect(source).not.toContain("draggable={canDrag");
+    expect(source).not.toContain("onDrop=");
     expect(source).toContain("Arraste qualquer token diretamente");
     expect(source).not.toContain("moveSelectedParticipant");
   });

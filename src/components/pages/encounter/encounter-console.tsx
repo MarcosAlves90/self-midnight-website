@@ -705,7 +705,7 @@ export function EncounterTurnSidebar({
 
   return (
     <aside
-      className="pointer-events-auto absolute left-3 top-1/2 z-40 flex max-h-[calc(100%-6rem)] -translate-y-1/2 items-start gap-2 sm:left-4"
+      className="pointer-events-auto absolute left-3 top-1/2 z-40 -translate-y-1/2 sm:left-4"
       aria-label="Controles do turno"
     >
       <nav className="flex w-11 shrink-0 flex-col gap-1 rounded-2xl border border-slate-700 bg-slate-950/90 p-1 shadow-xl backdrop-blur sm:w-12">
@@ -781,7 +781,7 @@ export function EncounterTurnSidebar({
       {openPanel === "initiative" && (
         <section
           id="encounter-turn-initiative"
-          className="max-h-[min(70vh,32rem)] w-[min(22rem,calc(100vw-5rem))] overflow-y-auto rounded-xl border border-slate-700 bg-slate-950/95 p-3 text-slate-100 shadow-2xl backdrop-blur sm:p-4"
+          className="absolute left-full top-1/2 ml-2 max-h-[min(70vh,32rem)] w-[min(22rem,calc(100vw-5rem))] -translate-y-1/2 overflow-y-auto rounded-xl border border-slate-700 bg-slate-950/95 p-3 text-slate-100 shadow-2xl backdrop-blur sm:p-4"
           aria-label="Ordem de iniciativa"
         >
           <div className="border-b border-slate-800 pb-3">
@@ -846,7 +846,7 @@ export function EncounterTurnSidebar({
       {openPanel === "actions" && (
         <section
           id="encounter-turn-actions-sidebar"
-          className="max-h-[min(70vh,32rem)] w-[min(22rem,calc(100vw-5rem))] overflow-y-auto rounded-xl border border-slate-700 bg-slate-950/95 p-3 text-slate-100 shadow-2xl backdrop-blur sm:p-4"
+          className="absolute left-full top-1/2 ml-2 max-h-[min(70vh,32rem)] w-[min(22rem,calc(100vw-5rem))] -translate-y-1/2 overflow-y-auto rounded-xl border border-slate-700 bg-slate-950/95 p-3 text-slate-100 shadow-2xl backdrop-blur sm:p-4"
           aria-label="Ações do turno"
         >
           <div className="mb-3 border-b border-slate-800 pb-3">
