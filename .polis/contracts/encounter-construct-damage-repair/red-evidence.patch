@@ -171,10 +171,10 @@ index 094f264241fa9697e65c829e2bef87d233d820d2..eb843046ad88e2bb1a65afd326bcf21c
        type: "add-line-of-effect-blocker",
 diff --git a/src/modules/session-state/domain/construct-damage-repair.test.ts b/src/modules/session-state/domain/construct-damage-repair.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..94748a36a9f73e789c7822ec08b1a2adc8384fc4
+index 0000000000000000000000000000000000000000..eb2ca51bc94199291e68aba9ebbbdcbab8dadf58
 --- /dev/null
 +++ b/src/modules/session-state/domain/construct-damage-repair.test.ts
-@@ -0,0 +1,209 @@
+@@ -0,0 +1,206 @@
 +import { describe, expect, it } from "vitest";
 +
 +import {
@@ -310,10 +310,7 @@ index 0000000000000000000000000000000000000000..94748a36a9f73e789c7822ec08b1a2ad
 +    const state = damagedConstruct();
 +    const before = structuredClone(state);
 +
-+    const repaired = applySessionEvent(
-+      state,
-+      repairConstructEvent(),
-+    );
++    const repaired = applySessionEvent(state, repairConstructEvent());
 +
 +    expect(repaired.changed).toBe(true);
 +    expect(repaired.state.participants["construct-1"]).toMatchObject({
@@ -331,9 +328,9 @@ index 0000000000000000000000000000000000000000..94748a36a9f73e789c7822ec08b1a2ad
 +        }),
 +      ],
 +    });
-+    expect(
-+      repaired.state.participants["construct-1"].conditions,
-+    ).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: "damage-1" })]));
++    expect(repaired.state.participants["construct-1"].conditions).not.toEqual(
++      expect.arrayContaining([expect.objectContaining({ id: "damage-1" })]),
++    );
 +    expect(
 +      repaired.state.participants["construct-1"].temporaryModifiers,
 +    ).not.toEqual(
@@ -354,9 +351,9 @@ index 0000000000000000000000000000000000000000..94748a36a9f73e789c7822ec08b1a2ad
 +      ...registration,
 +    } as SessionEvent);
 +
-+    expect(() =>
-+      applySessionEvent(state, repairConstructEvent()),
-+    ).toThrow(/Construct|reparo/i);
++    expect(() => applySessionEvent(state, repairConstructEvent())).toThrow(
++      /Construct|reparo/i,
++    );
 +  });
 +
 +  it("rejects repair without damage and rejects failed Technology evidence", () => {
@@ -368,9 +365,9 @@ index 0000000000000000000000000000000000000000..94748a36a9f73e789c7822ec08b1a2ad
 +      }) as SessionEvent,
 +    );
 +
-+    expect(() =>
-+      applySessionEvent(registered, repairConstructEvent()),
-+    ).toThrow(/dano|reparo/i);
++    expect(() => applySessionEvent(registered, repairConstructEvent())).toThrow(
++      /dano|reparo/i,
++    );
 +
 +    const state = damagedConstruct();
 +    expect(() =>
@@ -384,3 +381,158 @@ index 0000000000000000000000000000000000000000..94748a36a9f73e789c7822ec08b1a2ad
 +    expect(state.participants["construct-1"].conditions).toHaveLength(2);
 +  });
 +});
+diff --git a/src/services/repository/encounter-repo.test.ts b/src/services/repository/encounter-repo.test.ts
+index e73b721edc718e0d2318e61fbf9c8390cc184b83..344de56055205a55cfe540ac38a9b557b0bbfa06 100644
+--- a/src/services/repository/encounter-repo.test.ts
++++ b/src/services/repository/encounter-repo.test.ts
+@@ -25,6 +25,7 @@ function character(
+   id: string,
+   profileImage?: string,
+   assets?: CharacterAsset[],
++  constructProfile?: CharacterDocument["constructProfile"],
+ ): CharacterDocument {
+   return {
+     id,
+@@ -123,6 +124,7 @@ function character(
+     powers: [],
+     advantages: [],
+     ...(assets === undefined ? {} : { assets }),
++    ...(constructProfile === undefined ? {} : { constructProfile }),
+     defenses: {
+       aparar: 0,
+       esquiva: 5,
+@@ -203,15 +205,13 @@ describe("LocalEncounterRepository", () => {
+     );
+     const participantId = getResolvedEncounterParticipantId(resolved[0]);
+ 
+-    expect(document.session?.participants[participantId].regeneration).toEqual(
+-      {
+-        powerId: "power-regeneration",
+-        effectId: "regeneracao",
+-        rank: 5,
+-        penaltyProgress: 0,
+-        conditionProgress: 0,
+-      },
+-    );
++    expect(document.session?.participants[participantId].regeneration).toEqual({
++      powerId: "power-regeneration",
++      effectId: "regeneracao",
++      rank: 5,
++      penaltyProgress: 0,
++      conditionProgress: 0,
++    });
+   });
+ 
+   it("snapshots common Equipment and applies its lifecycle through the local repository", async () => {
+@@ -287,6 +287,57 @@ describe("LocalEncounterRepository", () => {
+     ).toBeUndefined();
+   });
+ 
++  it("persists Construct session metadata and keeps repair on the administrator boundary", async () => {
++    const userId = "construct-user";
++    const characterId = "construct-character";
++    const constructProfile: NonNullable<CharacterDocument["constructProfile"]> =
++      {
++        kind: "construct",
++        absentAbilities: "intellect-presence",
++        noStamina: true,
++        fortitudeImmunity: true,
++      };
++    await new LocalCharacterRepository(userId).saveCharacter(
++      character(userId, characterId, undefined, undefined, constructProfile),
++      characterId,
++    );
++
++    const admin = new LocalEncounterRepository("admin-construct", true);
++    const participant = new LocalEncounterRepository(userId, false);
++    const outsider = new LocalEncounterRepository("outsider", false);
++    const created = await admin.createEncounter({
++      title: "Ciclo do Construct",
++      participants: [{ userId, characterId }],
++    });
++    const participantId = getResolvedEncounterParticipantId({
++      userId,
++      characterId,
++    });
++    const repairEvent = {
++      type: "repair-construct" as const,
++      participantId,
++      check: { skillId: "TECNOLOGIA" as const, outcome: "success" as const },
++      source: "technology-check" as const,
++    };
++
++    expect(created.session?.participants[participantId]).toMatchObject({
++      kind: "character",
++      noStamina: true,
++    });
++    expect(
++      (await admin.listNaturalDamageRecoveryOptions(created.id)).targets,
++    ).toEqual([]);
++    await expect(
++      participant.applyEvent(created.id, repairEvent),
++    ).rejects.toThrow(/administrador|adjudicar/i);
++    await expect(outsider.applyEvent(created.id, repairEvent)).rejects.toThrow(
++      /administrador|adjudicar/i,
++    );
++    await expect(admin.applyEvent(created.id, repairEvent)).rejects.toThrow(
++      /reparo/i,
++    );
++  });
++
+   it("persists a character's Persistent Regeneration snapshot when creating an encounter", async () => {
+     const regeneration: Power = {
+       id: "power-persistent-regeneration",
+@@ -407,14 +458,14 @@ describe("LocalEncounterRepository", () => {
+     } as unknown as EncounterEvent;
+ 
+     const opened = await admin.applyEvent(created.id, openSource);
+-    expect(opened.session?.participants[participantId].regeneration).toMatchObject(
+-      {
+-        source: "sangue",
+-        sourceAvailable: true,
+-        penaltyProgress: 0,
+-        conditionProgress: 0,
+-      },
+-    );
++    expect(
++      opened.session?.participants[participantId].regeneration,
++    ).toMatchObject({
++      source: "sangue",
++      sourceAvailable: true,
++      penaltyProgress: 0,
++      conditionProgress: 0,
++    });
+     await expect(
+       participant.applyEvent(created.id, openSource),
+     ).rejects.toThrow(/administrador/i);
+@@ -424,9 +475,9 @@ describe("LocalEncounterRepository", () => {
+       participantId,
+       available: false,
+     } as unknown as EncounterEvent);
+-    expect(closed.session?.participants[participantId].regeneration).toMatchObject(
+-      { sourceAvailable: false },
+-    );
++    expect(
++      closed.session?.participants[participantId].regeneration,
++    ).toMatchObject({ sourceAvailable: false });
+   });
+ 
+   it("snapshots a character profile image into the encounter token projection", async () => {
+@@ -706,13 +757,10 @@ describe("LocalEncounterRepository", () => {
+       first.encounter.naturalDamageRecoveryLedger,
+     );
+ 
+-    const prototypeKey = await admin.executeNaturalDamageRecovery(
+-      created.id,
+-      {
+-        targetId: participantId,
+-        idempotencyKey: "__proto__",
+-      },
+-    );
++    const prototypeKey = await admin.executeNaturalDamageRecovery(created.id, {
++      targetId: participantId,
++      idempotencyKey: "__proto__",
++    });
+     const prototypeRetry = await admin.executeNaturalDamageRecovery(
+       created.id,
+       {
