@@ -241,6 +241,10 @@
         "mode": "clean",
         "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
       }
-    }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_INANIMATE_OBJECT_DAMAGE_REPAIR_MISSING"
+    ]
   }
 }
