@@ -1,0 +1,256 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-equipment-lifecycle/",
+      "src/modules/equipment-lifecycle/domain/equipment-lifecycle.ts",
+      "src/modules/equipment-lifecycle/index.ts",
+      "src/modules/session-state/domain/types.ts",
+      "src/modules/session-state/domain/session-state.ts",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/modules/session-state/domain/session-event-journal.test.ts",
+      "src/modules/session-state/index.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-equipment-lifecycle.tsx",
+      "src/components/pages/encounter/encounter-equipment-lifecycle.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-equipment-lifecycle/",
+      "src/modules/equipment-lifecycle/domain/equipment-lifecycle.test.ts",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/modules/session-state/domain/session-event-journal.test.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-equipment-lifecycle.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Integrate the existing Equipment lifecycle domain into the Midnight Encounter session flow. The canonical Google Drive Deluxe Hero's Handbook PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0 defines that damaged Equipment loses one Feature or takes a -1 circumstance penalty per damage and that repairing it removes the degradation (chapter 7, page 213); Technology repair and jury-rigging remain explicit adjudicated inputs (chapter 4, pages 127-128).",
+    "requirements": [
+      {
+        "id": "REQ-ASSET-SNAPSHOT",
+        "statement": "Character-backed Encounter registration snapshots the character's common Equipment catalog into the participant SessionState. The snapshot is immutable for the Encounter and excludes Devices from this Equipment lifecycle catalog. Legacy registrations without the optional snapshot remain valid."
+      },
+      {
+        "id": "REQ-SESSION-LIFECYCLE",
+        "statement": "SessionState persists an optional participant-keyed EquipmentLifecycleState map. Equipment lifecycle SessionEvents reuse the existing pure Equipment lifecycle reducer, validate the participant's snapshotted Equipment, and preserve the raw damage plus jury-rig projection without mutating the CharacterDocument."
+      },
+      {
+        "id": "REQ-CANONICAL-TRANSITIONS",
+        "statement": "Damage events record exactly one adjudicated Feature loss or -1 circumstance penalty; successful Technology repair clears damaged degradation; successful jury-rig repairs one selected problem temporarily; scene expiry removes only the temporary projection; lost/destroyed and restoration transitions remain explicit lifecycle events."
+      },
+      {
+        "id": "REQ-REPLAY-DURABILITY",
+        "statement": "All existing SessionState duration/recovery transformations preserve the Equipment lifecycle map, and the SessionEventJournal can replay registration plus Equipment lifecycle events without collapsing participant catalogs or per-participant asset identities."
+      },
+      {
+        "id": "REQ-AUTHORIZATION",
+        "statement": "Equipment lifecycle events submitted through the Encounter event boundary are administrator-only, just like the existing Source control event. Participants, outsiders and unauthenticated callers cannot mutate the lifecycle ledger."
+      },
+      {
+        "id": "REQ-REMOTE-PERSISTENCE",
+        "statement": "The authenticated events API strictly parses Equipment lifecycle payloads, applies them transactionally to Firebase, and the local/Firebase/lazy repository contracts preserve the resulting SessionState through the existing generic event path."
+      },
+      {
+        "id": "REQ-LIVE-CONSOLE",
+        "statement": "The live Encounter console exposes only to administrators the persisted Equipment catalog, condition, damage counts and jury-rig status, and sends explicit lifecycle adjudications. It does not calculate damage, roll Technology or decide authorization client-side."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DOMAIN-SESSION",
+        "statement": "Focused session tests prove asset snapshotting, participant-keyed lifecycle updates, canonical damage/repair/jury-rig transitions, scene expiry, immutability, legacy compatibility and cross-participant asset identity isolation.",
+        "requirements": [
+          "REQ-ASSET-SNAPSHOT",
+          "REQ-SESSION-LIFECYCLE",
+          "REQ-CANONICAL-TRANSITIONS"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-REPLAY",
+        "statement": "Session journal tests replay registration and lifecycle records and preserve the same lifecycle projection and catalog snapshot.",
+        "requirements": ["REQ-REPLAY-DURABILITY"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-AUTH-PARSE",
+        "statement": "Policy and API parser tests prove strict field allowlists, normalized identifiers, canonical enum values, successful Technology evidence and administrator-only authorization.",
+        "requirements": ["REQ-AUTHORIZATION", "REQ-REMOTE-PERSISTENCE"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ADAPTERS",
+        "statement": "Repository and events-route tests prove local and remote event application updates only SessionState, increments the Encounter version, rejects legacy sessions without a combat state and keeps the Firebase transaction path server-authoritative.",
+        "requirements": ["REQ-REMOTE-PERSISTENCE"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LIVE-CONSOLE",
+        "statement": "Focused UI tests prove the console mounts an administrator-only Equipment lifecycle surface, displays persisted server-derived status and emits explicit damage, repair, jury-rig, expiry and restoration events without local rule resolution.",
+        "requirements": ["REQ-LIVE-CONSOLE"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS standard validation passes the enabled complete test, lint, typecheck and build gates. Coverage and Knip/dependency gates are intentionally not applicable under the explicit project instruction.",
+        "requirements": [
+          "REQ-SESSION-LIFECYCLE",
+          "REQ-REMOTE-PERSISTENCE",
+          "REQ-LIVE-CONSOLE"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-OBJECT-REPAIR",
+        "statement": "The Encounter does not apply natural character recovery to Equipment; an Equipment lifecycle change is made only by an explicit event accepted by the lifecycle reducer."
+      },
+      {
+        "id": "INV-ASSET-OWNERSHIP",
+        "statement": "An event can target only an Equipment asset present in the same participant's snapshotted catalog; Device assets and another participant's same-named or same-ID asset cannot be targeted through that participant's boundary."
+      },
+      {
+        "id": "INV-RAW-DAMAGE",
+        "statement": "Jury-rigging changes effective projection for one selected problem but never erases raw damage, and normal repair is the only transition that removes the damaged entry."
+      },
+      {
+        "id": "INV-ADMIN-ONLY",
+        "statement": "Only the authenticated Encounter administrator may submit Equipment lifecycle adjudications; the client cannot submit a Technology failure as a successful repair or bypass the event parser."
+      },
+      {
+        "id": "INV-LEGACY",
+        "statement": "Persisted sessions and registrations without equipmentAssets or equipmentLifecycle remain readable and retain their prior behavior."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-AUTO-DAMAGE",
+        "statement": "Do not infer Equipment damage from a Damage result, point cost, descriptors, ammunition or uses; this slice accepts an already adjudicated lifecycle consequence."
+      },
+      {
+        "id": "FORBID-CLIENT-RULES",
+        "statement": "Do not calculate canonical damage, Technology DC, degree of success, effective conditions or authorization in React."
+      },
+      {
+        "id": "FORBID-GENERIC-OBJECT-REPAIR",
+        "statement": "Do not claim that this Equipment asset ledger implements generic inanimate-object or Construct Damage, generic Weaken target resolution, Healing, lasting injuries, vehicle combat or Headquarters damage."
+      },
+      {
+        "id": "FORBID-SCHEMA-MIGRATION",
+        "statement": "Do not introduce a database migration or a parallel persistence store; use the optional SessionState field and existing Encounter event boundary."
+      },
+      {
+        "id": "FORBID-UNAUTHORIZED-WRITES",
+        "statement": "Do not weaken Firebase authorization, accept lifecycle commands from participants or write back to CharacterDocument as a side effect of an Encounter event."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-REGISTRATION",
+        "statement": "Encounter creation resolves a character with an optional assets array and snapshots only common Equipment into its SessionEvent registration."
+      },
+      {
+        "id": "IN-LIFECYCLE-EVENT",
+        "statement": "An authenticated administrator submits one strict Equipment lifecycle event with participantId, assetId and the event-specific adjudicated fields."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-SESSION",
+        "statement": "EncounterDocument.session contains the participant catalog and participant-keyed lifecycle state after a successful event."
+      },
+      {
+        "id": "OUT-REMOTE",
+        "statement": "Firebase and local repositories return an incremented EncounterDocument with the same state and no CharacterDocument mutation."
+      },
+      {
+        "id": "OUT-UI",
+        "statement": "The administrator sees the persisted lifecycle projection and can submit the next explicit adjudication from the live console."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-MISSING-CATALOG",
+        "statement": "A lifecycle event for a participant without a snapshotted Equipment catalog is rejected without mutating the session."
+      },
+      {
+        "id": "FAIL-UNKNOWN-DEVICE",
+        "statement": "Unknown assets and Device assets are rejected by the Equipment lifecycle reducer; no entry is created."
+      },
+      {
+        "id": "FAIL-INVALID-REPAIR",
+        "statement": "Repair and jury-rig require the exact successful Technology evidence shape; invalid, failed or incompatible transitions are rejected without clearing raw damage."
+      },
+      {
+        "id": "FAIL-UNAUTHORIZED-EVENT",
+        "statement": "Unauthenticated, outsider and non-administrator lifecycle commands are rejected before state mutation."
+      },
+      {
+        "id": "FAIL-LEGACY",
+        "statement": "A legacy session without the optional fields remains valid; only a new lifecycle command requires the new catalog boundary."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/equipment-lifecycle/domain/equipment-lifecycle.test.ts",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/modules/session-state/domain/session-event-journal.test.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-equipment-lifecycle.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  }
+}
