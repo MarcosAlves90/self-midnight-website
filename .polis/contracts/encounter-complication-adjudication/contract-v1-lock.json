@@ -1,0 +1,299 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-complication-adjudication/",
+      "src/modules/session-state/domain/types.ts",
+      "src/modules/session-state/domain/session-state.ts",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/modules/session-state/index.ts",
+      "src/modules/encounter-session-state/application/record-encounter-complication.ts",
+      "src/modules/encounter-session-state/application/record-encounter-complication.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/complications/route.ts",
+      "src/app/api/encounters/[encounterId]/complications/route.test.ts",
+      "src/components/pages/encounter/encounter-complication-action.tsx",
+      "src/components/pages/encounter/encounter-complication-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-page.tsx",
+      "src/components/pages/encounter/encounter-page.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-complication-adjudication/",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/modules/encounter-session-state/application/record-encounter-complication.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/complications/route.test.ts",
+      "src/components/pages/encounter/encounter-complication-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-page.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Implement the canonical Mutants \u0026 Masterminds lasting-injury/serious-injury handling as an auditable GM-triggered complication occurrence in a Midnight encounter. The exact Deluxe Hero's Handbook PDF in Google Drive (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, pp. 20-22, 27-28, 244 and 251) says lasting or more serious injuries are handled as complications, that a complication entering play earns the player a Hero Point, and that conditions may be used as ideas; it does not define an automatic lasting-injury meter.",
+    "requirements": [
+      {
+        "id": "REQ-CANONICAL-COMPLICATION",
+        "statement": "The encounter supports an administrator/GM recording a lasting or serious injury as a complication occurrence, using the permanent complication selected from the linked character sheet, and awards the affected player exactly one Hero Point when the occurrence is recorded."
+      },
+      {
+        "id": "REQ-OCCURRENCE-AUDIT",
+        "statement": "SessionState persists each complication occurrence with a stable occurrence id, encounter/scene id, participant id, complication id, trusted name and definition snapshot, occurrence description, and an explicit heroPointAwarded true marker."
+      },
+      {
+        "id": "REQ-ATOMIC-HERO-POINT",
+        "statement": "Recording a new occurrence and incrementing the participant's Hero Point balance are one domain transition; the transition rejects object or unknown participants and never mutates the permanent character identity."
+      },
+      {
+        "id": "REQ-IDEMPOTENCY",
+        "statement": "A repeated occurrence id with the same payload is idempotent and awards no second Hero Point; reuse of an occurrence id with different payload is rejected as a conflict."
+      },
+      {
+        "id": "REQ-TRUSTED-DEFINITION",
+        "statement": "The server loads the participant's linked character from trusted account identity and resolves the selected permanent complication definition; client input cannot supply or override the complication name or definition."
+      },
+      {
+        "id": "REQ-REMOTE-FLOW",
+        "statement": "Local and Firebase-compatible repositories expose complication options and execution, while the specialized API route enforces administrator authorization, active encounter state, trusted lookup, atomic persistence and duplicate semantics."
+      },
+      {
+        "id": "REQ-CLIENT-BOUNDARY",
+        "statement": "The administrator-only UI selects a character participant and permanent complication and submits only ids plus narrative description; it does not calculate injuries, conditions, Hero Points or other game mechanics."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DOMAIN",
+        "statement": "Focused domain tests prove a character occurrence snapshots the trusted definition, increments Hero Points once, preserves the occurrence through session lifecycle transitions, rejects objects and invalid fields, returns an unchanged duplicate, and rejects conflicting reuse.",
+        "requirements": [
+          "REQ-CANONICAL-COMPLICATION",
+          "REQ-OCCURRENCE-AUDIT",
+          "REQ-ATOMIC-HERO-POINT",
+          "REQ-IDEMPOTENCY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PERSISTENCE",
+        "statement": "Repository tests prove options are built from linked character complications, local execution persists the session and occurrence, duplicate execution does not increment the encounter version, and permanent character data is untouched.",
+        "requirements": [
+          "REQ-TRUSTED-DEFINITION",
+          "REQ-REMOTE-FLOW"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-API",
+        "statement": "Parser and route seam tests prove exact input fields, administrator-only access, trusted complication lookup, malformed or unknown ids rejected before mutation, and no client-supplied definition or reward amount accepted.",
+        "requirements": [
+          "REQ-TRUSTED-DEFINITION",
+          "REQ-REMOTE-FLOW",
+          "REQ-ATOMIC-HERO-POINT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI",
+        "statement": "Focused UI source tests prove the administrator complication surface is reachable from the encounter map, presents the permanent definition and Hero Point result, submits ids and narrative text, and contains no client-side injury or reward calculation.",
+        "requirements": [
+          "REQ-CLIENT-BOUNDARY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS standard validation passes complete test, lint, typecheck and build. Coverage and Knip/dependency gates remain not applicable under the explicit project instruction.",
+        "requirements": [
+          "REQ-CANONICAL-COMPLICATION",
+          "REQ-REMOTE-FLOW",
+          "REQ-CLIENT-BOUNDARY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ONE-REWARD",
+        "statement": "Every accepted new occurrence awards exactly one Hero Point, and no duplicate occurrence id can award another point."
+      },
+      {
+        "id": "INV-TRUSTED-SNAPSHOT",
+        "statement": "The persisted occurrence definition is resolved from the trusted linked character at execution time and cannot be authored by the browser."
+      },
+      {
+        "id": "INV-NO-PERMANENT-MUTATION",
+        "statement": "Recording an encounter complication changes only encounter SessionState and does not write a lasting injury, condition, or reward back into the permanent character document."
+      },
+      {
+        "id": "INV-GM-BOUNDARY",
+        "statement": "Only an authorized encounter administrator can record this GM-imposed complication occurrence."
+      },
+      {
+        "id": "INV-NO-MEDICAL-METER",
+        "statement": "The feature does not invent an automatic lasting-injury track, recovery timer, medical severity scale, or condition beyond the narrative complication occurrence."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CLIENT-AUTHORITY",
+        "statement": "Do not accept complication name, definition, Hero Point amount, injury severity or condition changes as authoritative browser input."
+      },
+      {
+        "id": "FORBID-DUPLICATE-REWARD",
+        "statement": "Do not grant more than one Hero Point for the same stable occurrence id or increment the balance on an idempotent retry."
+      },
+      {
+        "id": "FORBID-PERMANENT-WRITE",
+        "statement": "Do not add a permanent injury field or mutate the linked character sheet when recording the scene complication."
+      },
+      {
+        "id": "FORBID-RULE-INVENTION",
+        "statement": "Do not implement automatic lasting-injury recovery, damage-to-injury conversion, or an injury condition as if it were a Deluxe Hero's Handbook rule."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-COMPLICATION",
+        "statement": "An administrator submits occurrenceId, participantId, complicationId and a non-empty occurrence description; the server supplies scene id and the trusted complication snapshot."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-COMPLICATION",
+        "statement": "The response returns the persisted encounter, occurrence snapshot and whether the request was a duplicate; the participant's session Hero Point balance reflects the single award."
+      },
+      {
+        "id": "OUT-OPTIONS",
+        "statement": "The options response returns character participants with their trusted permanent complication ids, names and descriptions."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-AUTHORIZATION",
+        "statement": "Unauthenticated or non-administrator callers are rejected without reading or mutating encounter session state."
+      },
+      {
+        "id": "FAIL-TRUST",
+        "statement": "Unknown participant, object participant, missing linked character or unknown complication id is rejected before mutation."
+      },
+      {
+        "id": "FAIL-CONFLICT",
+        "statement": "An occurrence id reused with a different participant, complication, scene or description fails as a conflict and leaves the existing state unchanged."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "222b823359c1666049914f3ec72f274d85e2192f",
+    "base_tree": "7b642c19de1e07776addc22b870eb79b156d1863",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "65ecfd2b9325b957e5dbf1530627bd48caf82f13eb005fae6c53e08735353ffe"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/modules/encounter-session-state/application/record-encounter-complication.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/complications/route.test.ts",
+      "src/components/pages/encounter/encounter-complication-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-page.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const file='src/modules/encounter-session-state/application/record-encounter-complication.ts'; const text=fs.existsSync(file)?fs.readFileSync(file,'utf8'):''; if(text.includes('recordEncounterComplication') \u0026\u0026 text.includes('heroPointAwarded') \u0026\u0026 text.includes('occurrenceId')) process.exit(0); console.error('ENCOUNTER_COMPLICATION_ADJUDICATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_COMPLICATION_ADJUDICATION_MISSING"
+    ]
+  }
+}
