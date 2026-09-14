@@ -65,4 +65,10 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain('type: "set-regeneration-source"');
     expect(source).toContain("isAdministrator");
   });
+
+  it("mounts the administrator Equipment lifecycle adjudication surface", () => {
+    expect(source).toContain("EncounterEquipmentLifecycle");
+    expect(source).toContain("onApplyEvent={onApplyEvent}");
+    expect(source).toContain("isAdministrator &&");
+  });
 });

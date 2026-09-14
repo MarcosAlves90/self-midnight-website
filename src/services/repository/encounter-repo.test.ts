@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
+import type { CharacterAsset } from "@/modules/character-assets";
 import type { EncounterEvent } from "@/modules/encounter-state";
 import type { Power } from "@/modules/powers";
 import {
@@ -23,6 +24,7 @@ function character(
   userId: string,
   id: string,
   profileImage?: string,
+  assets?: CharacterAsset[],
 ): CharacterDocument {
   return {
     id,
@@ -120,6 +122,7 @@ function character(
     skills: [],
     powers: [],
     advantages: [],
+    ...(assets === undefined ? {} : { assets }),
     defenses: {
       aparar: 0,
       esquiva: 5,
@@ -209,6 +212,79 @@ describe("LocalEncounterRepository", () => {
         conditionProgress: 0,
       },
     );
+  });
+
+  it("snapshots common Equipment and applies its lifecycle through the local repository", async () => {
+    const equipment: CharacterAsset = {
+      id: "field-kit",
+      name: "Kit de campo",
+      kind: "equipment",
+      pointCost: 2,
+    };
+    const device: CharacterAsset = {
+      id: "energy-device",
+      name: "Dispositivo de energia",
+      kind: "device",
+      pointCost: 4,
+      linkedPowerIds: ["power-1"],
+    };
+    const userId = "user-equipment";
+    const characterId = "character-equipment";
+    await new LocalCharacterRepository(userId).saveCharacter(
+      character(userId, characterId, undefined, [equipment, device]),
+      characterId,
+    );
+
+    const admin = new LocalEncounterRepository("admin-equipment", true);
+    const participant = new LocalEncounterRepository(userId, false);
+    const created = await admin.createEncounter({
+      title: "Ciclo do equipamento",
+      participants: [{ userId, characterId }],
+    });
+    const participantId = getResolvedEncounterParticipantId({
+      userId,
+      characterId,
+    });
+
+    expect(
+      created.session?.participants[participantId].equipmentAssets,
+    ).toEqual([equipment]);
+    const damaged = await admin.applyEvent(created.id, {
+      type: "damage-equipment",
+      participantId,
+      assetId: equipment.id,
+      mode: "circumstance-penalty",
+      source: "gm-adjudication",
+    });
+    expect(
+      damaged.session?.equipmentLifecycle?.[participantId].entries,
+    ).toEqual([
+      {
+        participantId,
+        assetId: equipment.id,
+        condition: "damaged",
+        damage: { lostFeatureCount: 0, circumstancePenalty: 1 },
+      },
+    ]);
+    await expect(
+      participant.applyEvent(created.id, {
+        type: "repair-equipment",
+        participantId,
+        assetId: equipment.id,
+        check: { skillId: "TECNOLOGIA", outcome: "success" },
+        source: "technology-check",
+      }),
+    ).rejects.toThrow(/adjudicar|configurar|permitido/i);
+    const repaired = await admin.applyEvent(created.id, {
+      type: "repair-equipment",
+      participantId,
+      assetId: equipment.id,
+      check: { skillId: "TECNOLOGIA", outcome: "success" },
+      source: "technology-check",
+    });
+    expect(
+      repaired.session?.equipmentLifecycle?.[participantId],
+    ).toBeUndefined();
   });
 
   it("persists a character's Persistent Regeneration snapshot when creating an encounter", async () => {

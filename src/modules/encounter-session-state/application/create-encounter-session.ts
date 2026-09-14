@@ -30,7 +30,7 @@ function assertParticipantId(value: string): string {
 export function createCharacterEncounterSessionRegistration(
   participantId: string,
   character: Pick<CharacterDocument, "attributes" | "constructProfile"> &
-    Partial<Pick<CharacterDocument, "powers">>,
+    Partial<Pick<CharacterDocument, "powers" | "assets">>,
 ): EncounterSessionRegistration {
   const normalizedParticipantId = assertParticipantId(participantId);
   const baseAbilityRanks = createBaseAbilityRankSnapshot(
@@ -42,14 +42,21 @@ export function createCharacterEncounterSessionRegistration(
   const regeneration = resolveCharacterRegeneration({
     powers: character.powers ?? [],
   });
+  const equipmentAssets = character.assets?.filter(
+    (asset) => asset.kind === "equipment",
+  );
 
   if (character.constructProfile !== undefined) {
-    return createConstructParticipantRegistrationEvent({
+    const registration = createConstructParticipantRegistrationEvent({
       participantId: normalizedParticipantId,
       profile: character.constructProfile,
       baseAbilityRanks,
       ...(regeneration === undefined ? {} : { regeneration }),
     });
+    return {
+      ...registration,
+      ...(equipmentAssets === undefined ? {} : { equipmentAssets }),
+    };
   }
 
   return {
@@ -58,6 +65,7 @@ export function createCharacterEncounterSessionRegistration(
     kind: "character",
     baseAbilityRanks,
     ...(regeneration === undefined ? {} : { regeneration }),
+    ...(equipmentAssets === undefined ? {} : { equipmentAssets }),
   };
 }
 

@@ -164,6 +164,12 @@ function cloneEntries(
   });
 }
 
+export function cloneEquipmentLifecycleState(
+  state: EquipmentLifecycleState,
+): EquipmentLifecycleState {
+  return { entries: cloneEntries(state.entries) };
+}
+
 export function validateEquipmentLifecycleEvent(
   event: EquipmentLifecycleEvent,
 ): void {

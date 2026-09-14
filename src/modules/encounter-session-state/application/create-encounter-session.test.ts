@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
+import type { CharacterAsset } from "@/modules/character-assets";
 import type { Power } from "@/modules/powers";
 import {
   createCharacterEncounterSessionRegistration,
@@ -8,9 +9,9 @@ import {
 
 function character(
   overrides: Partial<
-    Pick<CharacterDocument, "attributes" | "constructProfile">
+    Pick<CharacterDocument, "attributes" | "constructProfile" | "assets">
   > = {},
-): Pick<CharacterDocument, "attributes" | "constructProfile"> {
+): Pick<CharacterDocument, "attributes" | "constructProfile" | "assets"> {
   return {
     attributes: [
       { id: "FOR", name: "Força", abbreviation: "FOR", color: "", value: 1, type: "attribute" },
@@ -27,6 +28,32 @@ function character(
 }
 
 describe("createEncounterSession", () => {
+  it("snapshots common Equipment assets into the character registration", () => {
+    const equipment: CharacterAsset = {
+      id: "field-kit",
+      name: "Kit de campo",
+      kind: "equipment",
+      pointCost: 2,
+    };
+    const device: CharacterAsset = {
+      id: "energy-device",
+      name: "Dispositivo de energia",
+      kind: "device",
+      pointCost: 4,
+      linkedPowerIds: ["power-1"],
+    };
+    const registration = createCharacterEncounterSessionRegistration(
+      "hero",
+      character({ assets: [equipment, device] }),
+    );
+
+    expect(registration.equipmentAssets).toEqual([equipment]);
+    expect(
+      createEncounterSession([{ participantId: "hero", registration }])
+        .participants.hero.equipmentAssets,
+    ).toEqual([equipment]);
+  });
+
   it("registers persisted base ability ranks for a character-backed participant", () => {
     const registration = createCharacterEncounterSessionRegistration(
       "hero",

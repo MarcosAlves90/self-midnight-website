@@ -6,6 +6,11 @@ import type {
   AbilityId,
   BaseAbilityRankSnapshot,
 } from "./ability-rank-snapshot";
+import type { CharacterAsset } from "../../character-assets";
+import type {
+  EquipmentLifecycleEvent,
+  EquipmentLifecycleState,
+} from "../../equipment-lifecycle";
 
 export type ConditionDuration =
   | { kind: "rounds"; remaining: number }
@@ -49,6 +54,8 @@ export interface ParticipantSessionState {
   baseAbilityRanks?: BaseAbilityRankSnapshot;
   absentAbilities?: readonly AbilityId[];
   regeneration?: RegenerationState;
+  /** Frozen common Equipment catalog for this participant; Devices are excluded. */
+  equipmentAssets?: readonly CharacterAsset[];
   conditions: readonly ConditionInstance[];
   damage: number;
   fatigue: number;
@@ -129,6 +136,8 @@ export interface SessionCheckModifierConsumption {
 
 export interface SessionState {
   participants: Readonly<Record<string, ParticipantSessionState>>;
+  /** Equipment lifecycle is keyed by participant because asset ids are ficha-local. */
+  equipmentLifecycle?: Readonly<Record<string, EquipmentLifecycleState>>;
 }
 
 export interface SessionRestRecoveryRequest {
@@ -145,6 +154,7 @@ export type SessionEvent =
       baseAbilityRanks?: BaseAbilityRankSnapshot;
       absentAbilities?: readonly AbilityId[];
       regeneration?: RegenerationProfile;
+      equipmentAssets?: readonly CharacterAsset[];
     }
   | {
       type: "set-regeneration-source";
@@ -200,4 +210,5 @@ export type SessionEvent =
       type: "remove-temporary-modifier";
       participantId: string;
       modifierId: string;
-    };
+    }
+  | EquipmentLifecycleEvent;

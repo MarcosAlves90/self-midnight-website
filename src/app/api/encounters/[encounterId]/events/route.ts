@@ -4,6 +4,8 @@ import {
   applyEncounterEvent,
   assertEncounterEventAuthorized,
   getActiveEncounterParticipantIdForUser,
+  isEncounterSessionEvent,
+  type EncounterEvent,
   type EncounterEventCommand,
 } from "@/modules/encounter-state";
 import { advanceEncounterTurn } from "@/modules/encounter-session-state";
@@ -132,20 +134,19 @@ export async function POST(
         );
       }
 
-      if (
-        event.type === "set-regeneration-source" &&
-        current.session === undefined
-      ) {
+      const sessionEvent = isEncounterSessionEvent(event) ? event : null;
+      const encounterEvent: EncounterEvent | null =
+        sessionEvent === null ? (event as EncounterEvent) : null;
+      if (sessionEvent !== null && current.session === undefined) {
         throw new EncounterHttpError(
           409,
           "Este encontro não possui estado de combate persistido",
         );
       }
 
-      const sourceSession =
-        event.type === "set-regeneration-source"
-          ? applySessionEvent(current.session!, event).state
-          : undefined;
+      const sourceSession = sessionEvent !== null
+        ? applySessionEvent(current.session!, sessionEvent).state
+        : undefined;
 
       const advanced =
         event.type === "advance-turn" && current.session !== undefined
@@ -157,9 +158,10 @@ export async function POST(
             })
           : undefined;
       const nextState =
-        event.type === "set-regeneration-source"
+        sessionEvent !== null
           ? current.state
-          : (advanced?.encounter ?? applyEncounterEvent(current.state, event).state);
+          : (advanced?.encounter ??
+            applyEncounterEvent(current.state, encounterEvent!).state);
       const sessionUpdate =
         sourceSession !== undefined
           ? { session: sourceSession }

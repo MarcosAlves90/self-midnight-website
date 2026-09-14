@@ -1,12 +1,26 @@
 import type { EncounterEvent, EncounterState } from "../domain/types";
 import type { SessionEvent } from "@/modules/session-state";
+import type { EquipmentLifecycleEvent } from "@/modules/equipment-lifecycle";
 import { getActiveEncounterParticipantIdForUser } from "../domain/participant-identity";
 
-export type EncounterSessionEvent = Extract<
-  SessionEvent,
-  { type: "set-regeneration-source" }
->;
+export type EncounterSessionEvent =
+  | Extract<SessionEvent, { type: "set-regeneration-source" }>
+  | EquipmentLifecycleEvent;
 export type EncounterEventCommand = EncounterEvent | EncounterSessionEvent;
+
+export function isEncounterSessionEvent(
+  event: EncounterEventCommand,
+): event is EncounterSessionEvent {
+  return (
+    event.type === "set-regeneration-source" ||
+    event.type === "damage-equipment" ||
+    event.type === "repair-equipment" ||
+    event.type === "jury-rig-equipment" ||
+    event.type === "expire-jury-rigged-equipment" ||
+    event.type === "set-equipment-condition" ||
+    event.type === "restore-equipment"
+  );
+}
 
 const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "add-participant",
@@ -60,10 +74,12 @@ export function assertEncounterEventAuthorized({
     throw new Error("o encontro exige um usuário autenticado");
   }
 
-  if (event.type === "set-regeneration-source") {
+  if (isEncounterSessionEvent(event)) {
     if (!isAdministrator || actorId !== adminId) {
       throw new Error(
-        "somente o administrador do encontro pode controlar a fonte da Regeneração",
+        event.type === "set-regeneration-source"
+          ? "somente o administrador do encontro pode controlar a fonte da Regeneração"
+          : "somente o administrador do encontro pode adjudicar o ciclo de vida do equipamento",
       );
     }
     return;

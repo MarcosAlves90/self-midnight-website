@@ -295,4 +295,64 @@ describe("encounter API input", () => {
       }),
     ).toThrow(/fonte|campos|evento/i);
   });
+
+  it("strictly parses Equipment lifecycle adjudications without resolving rules in the API client", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "damage-equipment",
+          participantId: " hero-1 ",
+          assetId: " field-kit ",
+          mode: "feature-loss",
+          source: "gm-adjudication",
+        },
+      }),
+    ).toEqual({
+      type: "damage-equipment",
+      participantId: "hero-1",
+      assetId: "field-kit",
+      mode: "feature-loss",
+      source: "gm-adjudication",
+    });
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "repair-equipment",
+          participantId: "hero-1",
+          assetId: "field-kit",
+          check: { skillId: "TECNOLOGIA", outcome: "success" },
+          source: "technology-check",
+        },
+      }),
+    ).toEqual({
+      type: "repair-equipment",
+      participantId: "hero-1",
+      assetId: "field-kit",
+      check: { skillId: "TECNOLOGIA", outcome: "success" },
+      source: "technology-check",
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "repair-equipment",
+          participantId: "hero-1",
+          assetId: "field-kit",
+          check: { skillId: "TECNOLOGIA", outcome: "failure" },
+          source: "technology-check",
+        },
+      }),
+    ).toThrow(/sucesso|successful|check/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "damage-equipment",
+          participantId: "hero-1",
+          assetId: "field-kit",
+          mode: "feature-loss",
+          source: "gm-adjudication",
+          inferred: true,
+        },
+      }),
+    ).toThrow(/equipamento|campos|evento/i);
+  });
 });

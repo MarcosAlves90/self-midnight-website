@@ -7,6 +7,7 @@ export {
   consumeTemporaryModifiersForCheck,
   createSessionState,
   endSessionScene,
+  getEquipmentLifecycleState,
   getSessionParticipantKind,
   getWeakenedTraitPoints,
   recoverSessionFatigue,

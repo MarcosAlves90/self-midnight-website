@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createEncounterState } from "../domain/encounter-state";
 import type { EncounterEvent, EncounterState } from "../domain/types";
+import type { EncounterEventCommand } from "./encounter-event-policy";
 import {
   assertEncounterEventAuthorized,
   assertEncounterCreationAuthorized,
@@ -174,6 +175,47 @@ describe("encounter event authorization policy", () => {
         event,
       }),
     ).toThrow("configurar");
+  });
+
+  it("allows only the encounter administrator to adjudicate Equipment lifecycle events", () => {
+    const event: EncounterEventCommand = {
+      type: "damage-equipment",
+      participantId: "user-1",
+      assetId: "field-kit",
+      mode: "feature-loss",
+      source: "gm-adjudication",
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow(/adjudicar|configurar|permitido/i);
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-2",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow(/administrador/i);
   });
 
   it("allows administrators to configure line-of-effect blockers only", () => {

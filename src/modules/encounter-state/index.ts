@@ -180,6 +180,7 @@ export type {
 export {
   assertEncounterCreationAuthorized,
   assertEncounterEventAuthorized,
+  isEncounterSessionEvent,
 } from "./application/encounter-event-policy";
 export type {
   EncounterEventCommand,

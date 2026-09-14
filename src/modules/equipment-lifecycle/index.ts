@@ -1,5 +1,6 @@
 export {
   applyEquipmentLifecycleEvent,
+  cloneEquipmentLifecycleState,
   createEquipmentLifecycleState,
   EQUIPMENT_REPAIR_SKILL_ID,
   getEquipmentDamage,

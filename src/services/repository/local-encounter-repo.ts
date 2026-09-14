@@ -3,6 +3,8 @@ import {
   assertEncounterEventAuthorized,
   getActiveEncounterParticipantIdForUser,
   getEncounterParticipantUserId,
+  isEncounterSessionEvent,
+  type EncounterEvent,
   type EncounterEventCommand,
 } from "@/modules/encounter-state";
 import {
@@ -2393,26 +2395,29 @@ export class LocalEncounterRepository implements EncounterRepository {
       event,
     });
 
-    const sourceSession =
-      event.type === "set-regeneration-source"
-        ? (() => {
-            if (current.session === undefined) {
-              throw new Error(
-                "este encontro não possui estado de combate persistido",
-              );
-            }
-            return applySessionEvent(current.session, event).state;
-          })()
-        : undefined;
+    const sessionEvent = isEncounterSessionEvent(event) ? event : null;
+    const encounterEvent: EncounterEvent | null =
+      sessionEvent === null ? (event as EncounterEvent) : null;
+    const sourceSession = sessionEvent !== null
+      ? (() => {
+          if (current.session === undefined) {
+            throw new Error(
+              "este encontro não possui estado de combate persistido",
+            );
+          }
+          return applySessionEvent(current.session, sessionEvent).state;
+        })()
+      : undefined;
 
     const advanced =
       event.type === "advance-turn" && current.session !== undefined
         ? advanceEncounterTurn(current.state, current.session)
         : undefined;
     const nextState =
-      event.type === "set-regeneration-source"
+      sessionEvent !== null
         ? current.state
-        : (advanced?.encounter ?? applyEncounterEvent(current.state, event).state);
+        : (advanced?.encounter ??
+          applyEncounterEvent(current.state, encounterEvent!).state);
     const sessionUpdate =
       sourceSession !== undefined
         ? { session: sourceSession }

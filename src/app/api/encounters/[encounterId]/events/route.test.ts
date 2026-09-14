@@ -26,8 +26,15 @@ describe("encounter event Cloud advancement", () => {
 
   it("persists administrator-controlled Regeneration source access through session state", () => {
     expect(source).toContain("applySessionEvent");
-    expect(source).toContain('event.type === "set-regeneration-source"');
+    expect(source).toContain("isEncounterSessionEvent(event)");
     expect(source).toContain("sourceSession");
+    expect(source).toContain("session: sourceSession");
+  });
+
+  it("routes all session lifecycle events through the persisted session branch", () => {
+    expect(source).toContain("isEncounterSessionEvent");
+    expect(source).toContain("const sessionEvent = isEncounterSessionEvent(event)");
+    expect(source).toContain("current.state");
     expect(source).toContain("session: sourceSession");
   });
 });

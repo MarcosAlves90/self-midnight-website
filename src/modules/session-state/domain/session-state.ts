@@ -15,6 +15,17 @@ import type {
   TemporaryModifier,
   WeakenedTrait,
 } from "./types";
+import type { CharacterAsset } from "../../character-assets";
+import { getCharacterAssetValidationViolations } from "../../character-assets";
+import {
+  applyEquipmentLifecycleEvent,
+  cloneEquipmentLifecycleState,
+  createEquipmentLifecycleState,
+} from "../../equipment-lifecycle";
+import type {
+  EquipmentLifecycleEvent,
+  EquipmentLifecycleState,
+} from "../../equipment-lifecycle";
 import { isWeakenedTraitRecoveryPolicy } from "./types";
 import type {
   CheckKind,
@@ -418,6 +429,130 @@ function cloneRegenerationState(
   if (regeneration === undefined) return undefined;
   validateRegenerationState(regeneration);
   return { ...regeneration };
+}
+
+function getEquipmentAssets(
+  participant: ParticipantSessionState,
+): readonly CharacterAsset[] | undefined {
+  if (
+    !Object.prototype.hasOwnProperty.call(participant, "equipmentAssets") &&
+    "equipmentAssets" in participant
+  ) {
+    throw new Error("equipment asset fields must be own properties");
+  }
+  return Object.prototype.hasOwnProperty.call(participant, "equipmentAssets")
+    ? participant.equipmentAssets
+    : undefined;
+}
+
+function stableSerializeEquipmentSnapshot(value: unknown): string {
+  if (value === null) return "null";
+  if (value === undefined) return "undefined";
+  if (typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    return `[${value.map(stableSerializeEquipmentSnapshot).join(",")}]`;
+  }
+  const object = value as Record<string, unknown>;
+  return `{${Object.keys(object)
+    .sort()
+    .map(
+      (key) =>
+        `${JSON.stringify(key)}:${stableSerializeEquipmentSnapshot(object[key])}`,
+    )
+    .join(",")}}`;
+}
+
+function cloneEquipmentAssets(
+  assets: readonly CharacterAsset[] | undefined,
+): CharacterAsset[] | undefined {
+  if (assets === undefined) return undefined;
+  if (!Array.isArray(assets)) {
+    throw new Error("equipment asset snapshot must be a list");
+  }
+  const violations = getCharacterAssetValidationViolations(assets, new Set());
+  const errors = violations.filter(
+    (violation) => violation.severity === "error",
+  );
+  if (errors.length > 0) {
+    throw new Error(
+      `equipment asset snapshot is invalid: ${errors[0].message}`,
+    );
+  }
+  return assets
+    .filter((asset) => asset.kind === "equipment")
+    .map((asset) => structuredClone(asset));
+}
+
+function areEquipmentAssetSnapshotsEqual(
+  first: readonly CharacterAsset[] | undefined,
+  second: readonly CharacterAsset[] | undefined,
+): boolean {
+  return (
+    stableSerializeEquipmentSnapshot(first) ===
+    stableSerializeEquipmentSnapshot(second)
+  );
+}
+
+function cloneEquipmentLifecycleMap(
+  lifecycle: Readonly<Record<string, EquipmentLifecycleState>> | undefined,
+): Record<string, EquipmentLifecycleState> | undefined {
+  if (lifecycle === undefined) return undefined;
+  if (
+    typeof lifecycle !== "object" ||
+    lifecycle === null ||
+    Array.isArray(lifecycle)
+  ) {
+    throw new Error("equipment lifecycle map must be an object");
+  }
+  const next: Record<string, EquipmentLifecycleState> = {};
+  for (const [participantId, lifecycleState] of Object.entries(lifecycle)) {
+    assertNonEmpty(
+      participantId,
+      "equipment lifecycle participant id must not be empty",
+    );
+    const cloned = cloneEquipmentLifecycleState(lifecycleState);
+    if (
+      cloned.entries.some((entry) => entry.participantId !== participantId)
+    ) {
+      throw new Error("equipment lifecycle entry participant does not match");
+    }
+    next[participantId] = cloned;
+  }
+  return next;
+}
+
+function withEquipmentLifecycle(
+  state: SessionState,
+  participantId: string,
+  lifecycleState: EquipmentLifecycleState,
+): SessionState {
+  const lifecycle = cloneEquipmentLifecycleMap(state.equipmentLifecycle) ?? {};
+  if (lifecycleState.entries.length === 0) {
+    delete lifecycle[participantId];
+  } else {
+    lifecycle[participantId] = cloneEquipmentLifecycleState(lifecycleState);
+  }
+  const stateWithoutLifecycle = { ...state };
+  delete stateWithoutLifecycle.equipmentLifecycle;
+  return {
+    ...stateWithoutLifecycle,
+    ...(Object.keys(lifecycle).length === 0
+      ? {}
+      : { equipmentLifecycle: lifecycle }),
+  };
+}
+
+function withParticipantsAndEquipmentLifecycle(
+  participants: Readonly<Record<string, ParticipantSessionState>>,
+  lifecycle: Readonly<Record<string, EquipmentLifecycleState>> | undefined,
+): SessionState {
+  const clonedLifecycle = cloneEquipmentLifecycleMap(lifecycle);
+  return {
+    participants,
+    ...(clonedLifecycle === undefined
+      ? {}
+      : { equipmentLifecycle: clonedLifecycle }),
+  };
 }
 
 function createRegenerationState(
@@ -1006,6 +1141,7 @@ function cloneParticipant(
     participant.baseAbilityRanks,
   );
   const absentAbilities = cloneAbsentAbilityIds(participant.absentAbilities);
+  const equipmentAssets = cloneEquipmentAssets(getEquipmentAssets(participant));
 
   return {
     ...participant,
@@ -1016,6 +1152,7 @@ function cloneParticipant(
     ...(onHandAssetIds === undefined ? {} : { onHandAssetIds }),
     ...(baseAbilityRanks === undefined ? {} : { baseAbilityRanks }),
     ...(absentAbilities === undefined ? {} : { absentAbilities }),
+    ...(equipmentAssets === undefined ? {} : { equipmentAssets }),
     ...(weakenedTraits === undefined ? {} : { weakenedTraits }),
     ...(regeneration === undefined ? {} : { regeneration }),
   };
@@ -1026,12 +1163,16 @@ function withParticipant(
   participantId: string,
   participant: ParticipantSessionState,
 ): SessionState {
-  return {
-    participants: {
-      ...state.participants,
-      [participantId]: participant,
-    },
-  };
+  return withParticipantsAndEquipmentLifecycle(
+    {
+      ...state,
+      participants: {
+        ...state.participants,
+        [participantId]: participant,
+      },
+    }.participants,
+    state.equipmentLifecycle,
+  );
 }
 
 function hasOwnParticipant(
@@ -1063,6 +1204,43 @@ function hasConditionInstanceId(state: SessionState, conditionId: string) {
 
 export function createSessionState(): SessionState {
   return { participants: {} };
+}
+
+export function getEquipmentLifecycleState(
+  state: SessionState,
+  participantId: string,
+): EquipmentLifecycleState {
+  assertNonEmpty(participantId, "participant id must not be empty");
+  const lifecycle = cloneEquipmentLifecycleMap(state.equipmentLifecycle);
+  return lifecycle?.[participantId] ?? createEquipmentLifecycleState();
+}
+
+function expireEquipmentLifecycleJuryRigs(
+  state: SessionState,
+): Record<string, EquipmentLifecycleState> | undefined {
+  const lifecycle = cloneEquipmentLifecycleMap(state.equipmentLifecycle);
+  if (lifecycle === undefined) return undefined;
+
+  const nextLifecycle: Record<string, EquipmentLifecycleState> = {};
+  for (const [participantId, current] of Object.entries(lifecycle)) {
+    const participant = state.participants[participantId];
+    if (participant === undefined) {
+      throw new Error("equipment lifecycle participant must exist");
+    }
+    const assets = cloneEquipmentAssets(getEquipmentAssets(participant)) ?? [];
+    let nextState = current;
+    for (const entry of current.entries) {
+      if (entry.juryRigged?.status !== "active") continue;
+      nextState = applyEquipmentLifecycleEvent(nextState, assets, {
+        type: "expire-jury-rigged-equipment",
+        participantId,
+        assetId: entry.assetId,
+        source: "scene-end",
+      }).state;
+    }
+    nextLifecycle[participantId] = nextState;
+  }
+  return nextLifecycle;
 }
 
 export function getWeakenedTraitPoints(
@@ -1110,7 +1288,7 @@ export function advanceConditionDurations(state: SessionState): SessionState {
     participants[participantId] = nextParticipant;
   }
 
-  return { participants };
+  return withParticipantsAndEquipmentLifecycle(participants, state.equipmentLifecycle);
 }
 
 export function advanceSessionDurations(state: SessionState): SessionState {
@@ -1129,7 +1307,7 @@ export function advanceSessionDurations(state: SessionState): SessionState {
     participants[participantId] = nextParticipant;
   }
 
-  return { participants };
+  return withParticipantsAndEquipmentLifecycle(participants, state.equipmentLifecycle);
 }
 
 export function advanceSessionTurnDurations(
@@ -1157,7 +1335,7 @@ export function advanceSessionTurnDurations(
     participants[participantId] = nextParticipant;
   }
 
-  return { participants };
+  return withParticipantsAndEquipmentLifecycle(participants, state.equipmentLifecycle);
 }
 
 export function endSessionScene(state: SessionState): SessionState {
@@ -1181,7 +1359,10 @@ export function endSessionScene(state: SessionState): SessionState {
     participants[participantId] = nextParticipant;
   }
 
-  return { participants };
+  return withParticipantsAndEquipmentLifecycle(
+    participants,
+    expireEquipmentLifecycleJuryRigs(state),
+  );
 }
 
 export function recoverSessionState(state: SessionState): SessionState {
@@ -1202,7 +1383,7 @@ export function recoverSessionState(state: SessionState): SessionState {
     participants[participantId] = nextParticipant;
   }
 
-  return { participants };
+  return withParticipantsAndEquipmentLifecycle(participants, state.equipmentLifecycle);
 }
 
 export function recoverSessionFatigue(
@@ -1242,6 +1423,26 @@ export function recoverSessionFatigue(
   return withParticipant(state, request.participantId, nextParticipant);
 }
 
+function applyEquipmentLifecycleSessionEvent(
+  state: SessionState,
+  event: EquipmentLifecycleEvent,
+): { state: SessionState; changed: boolean } {
+  assertNonEmpty(event.participantId, "participant id must not be empty");
+  const participant = hasOwnParticipant(state, event.participantId)
+    ? state.participants[event.participantId]
+    : undefined;
+  if (participant === undefined) {
+    throw new Error("participant must exist");
+  }
+  const assets = cloneEquipmentAssets(getEquipmentAssets(participant)) ?? [];
+  const current = getEquipmentLifecycleState(state, event.participantId);
+  const applied = applyEquipmentLifecycleEvent(current, assets, event);
+  return {
+    state: withEquipmentLifecycle(state, event.participantId, applied.state),
+    changed: applied.changed,
+  };
+}
+
 export function applySessionEvent(
   state: SessionState,
   event: SessionEvent,
@@ -1258,6 +1459,9 @@ export function applySessionEvent(
       );
       const requestedRegeneration = cloneRegenerationProfile(
         event.regeneration,
+      );
+      const requestedEquipmentAssets = cloneEquipmentAssets(
+        event.equipmentAssets,
       );
       const participant = hasOwnParticipant(state, event.participantId)
         ? cloneParticipant(state.participants[event.participantId])
@@ -1297,6 +1501,16 @@ export function applySessionEvent(
       ) {
         throw new Error("regeneration profile cannot change");
       }
+      if (
+        participant.equipmentAssets !== undefined &&
+        requestedEquipmentAssets !== undefined &&
+        !areEquipmentAssetSnapshotsEqual(
+          participant.equipmentAssets,
+          requestedEquipmentAssets,
+        )
+      ) {
+        throw new Error("equipment asset snapshot cannot change");
+      }
       if (participant.kind === event.kind) {
         const shouldBackfillBaseAbilityRanks =
           participant.baseAbilityRanks === undefined &&
@@ -1307,10 +1521,14 @@ export function applySessionEvent(
         const shouldBackfillRegeneration =
           participant.regeneration === undefined &&
           requestedRegeneration !== undefined;
+        const shouldBackfillEquipmentAssets =
+          participant.equipmentAssets === undefined &&
+          requestedEquipmentAssets !== undefined;
         if (
           shouldBackfillBaseAbilityRanks ||
           shouldBackfillAbsentAbilities ||
-          shouldBackfillRegeneration
+          shouldBackfillRegeneration ||
+          shouldBackfillEquipmentAssets
         ) {
           return {
             state: withParticipant(state, event.participantId, {
@@ -1323,6 +1541,9 @@ export function applySessionEvent(
                 : {}),
               ...(shouldBackfillRegeneration
                 ? { regeneration: createRegenerationState(requestedRegeneration) }
+                : {}),
+              ...(shouldBackfillEquipmentAssets
+                ? { equipmentAssets: requestedEquipmentAssets }
                 : {}),
             }),
             changed: true,
@@ -1343,6 +1564,9 @@ export function applySessionEvent(
           ...(requestedRegeneration === undefined
             ? {}
             : { regeneration: createRegenerationState(requestedRegeneration) }),
+          ...(requestedEquipmentAssets === undefined
+            ? {}
+            : { equipmentAssets: requestedEquipmentAssets }),
         }),
         changed: true,
       };
@@ -1380,6 +1604,14 @@ export function applySessionEvent(
         changed: true,
       };
     }
+
+    case "damage-equipment":
+    case "repair-equipment":
+    case "jury-rig-equipment":
+    case "expire-jury-rigged-equipment":
+    case "set-equipment-condition":
+    case "restore-equipment":
+      return applyEquipmentLifecycleSessionEvent(state, event);
 
     case "apply-condition": {
       validateCondition(event.condition);

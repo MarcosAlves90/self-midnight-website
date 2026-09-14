@@ -3,6 +3,10 @@ import type {
   EncounterEvent,
 } from "@/modules/encounter-state";
 import { getEffectiveCharacterSizeRank } from "@/modules/encounter-state";
+import {
+  validateEquipmentLifecycleEvent,
+  type EquipmentLifecycleEvent,
+} from "@/modules/equipment-lifecycle";
 import type {
   DuplicateEncounterInput,
   EncounterParticipantDraft,
@@ -24,6 +28,23 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "spend-team-attack",
   "advance-turn",
   "set-regeneration-source",
+  "damage-equipment",
+  "repair-equipment",
+  "jury-rig-equipment",
+  "expire-jury-rigged-equipment",
+  "set-equipment-condition",
+  "restore-equipment",
+]);
+
+const EQUIPMENT_LIFECYCLE_EVENT_TYPES = new Set<
+  EquipmentLifecycleEvent["type"]
+>([
+  "damage-equipment",
+  "repair-equipment",
+  "jury-rig-equipment",
+  "expire-jury-rigged-equipment",
+  "set-equipment-condition",
+  "restore-equipment",
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -107,6 +128,161 @@ function parseLineOfEffectBlocker(value: unknown): {
     start,
     end,
   };
+}
+
+function assertExactFields(
+  value: Record<string, unknown>,
+  fields: readonly string[],
+  message: string,
+): void {
+  const allowed = new Set(fields);
+  const actual = Object.keys(value);
+  if (
+    actual.length !== allowed.size ||
+    actual.some((field) => !allowed.has(field))
+  ) {
+    throw new Error(message);
+  }
+}
+
+function parseEquipmentRepairCheck(value: unknown): {
+  skillId: "TECNOLOGIA";
+  outcome: "success";
+} {
+  if (!isRecord(value) || Array.isArray(value)) {
+    throw new Error("check de reparo deve ser um objeto");
+  }
+  assertExactFields(
+    value,
+    ["skillId", "outcome"],
+    "check de reparo contém campos inválidos",
+  );
+  if (value.skillId !== "TECNOLOGIA") {
+    throw new Error("reparo de equipamento exige Technology");
+  }
+  if (value.outcome !== "success") {
+    throw new Error("reparo de equipamento exige um check bem-sucedido");
+  }
+  return { skillId: "TECNOLOGIA", outcome: "success" };
+}
+
+function parseEquipmentLifecycleEvent(
+  event: Record<string, unknown>,
+): EquipmentLifecycleEvent {
+  const type = event.type;
+  const participantId = requiredString(
+    event.participantId,
+    "participante do equipamento",
+  );
+  const assetId = requiredString(event.assetId, "ativo do equipamento");
+
+  if (type === "damage-equipment") {
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId", "mode", "source"],
+      "evento de dano de equipamento contém campos inválidos",
+    );
+    const parsed = {
+      type,
+      participantId,
+      assetId,
+      mode: requiredString(event.mode, "modo de dano do equipamento"),
+      source: requiredString(event.source, "origem do dano do equipamento"),
+    } as EquipmentLifecycleEvent;
+    validateEquipmentLifecycleEvent(parsed);
+    return parsed;
+  }
+
+  if (type === "repair-equipment") {
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId", "check", "source"],
+      "evento de reparo de equipamento contém campos inválidos",
+    );
+    const parsed: EquipmentLifecycleEvent = {
+      type,
+      participantId,
+      assetId,
+      check: parseEquipmentRepairCheck(event.check),
+      source: "technology-check",
+    };
+    if (event.source !== "technology-check") {
+      throw new Error("origem do reparo de equipamento é inválida");
+    }
+    validateEquipmentLifecycleEvent(parsed);
+    return parsed;
+  }
+
+  if (type === "jury-rig-equipment") {
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId", "mode", "check", "source"],
+      "evento de jury-rig de equipamento contém campos inválidos",
+    );
+    const parsed = {
+      type,
+      participantId,
+      assetId,
+      mode: requiredString(event.mode, "modo de jury-rig do equipamento"),
+      check: parseEquipmentRepairCheck(event.check),
+      source: "technology-check",
+    } as EquipmentLifecycleEvent;
+    if (event.source !== "technology-check") {
+      throw new Error("origem do jury-rig de equipamento é inválida");
+    }
+    validateEquipmentLifecycleEvent(parsed);
+    return parsed;
+  }
+
+  if (type === "expire-jury-rigged-equipment") {
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId", "source"],
+      "evento de expiração de equipamento contém campos inválidos",
+    );
+    const parsed: EquipmentLifecycleEvent = {
+      type,
+      participantId,
+      assetId,
+      source: "scene-end",
+    };
+    if (event.source !== "scene-end") {
+      throw new Error("origem da expiração de equipamento é inválida");
+    }
+    validateEquipmentLifecycleEvent(parsed);
+    return parsed;
+  }
+
+  if (type === "set-equipment-condition") {
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId", "condition", "source"],
+      "evento de condição de equipamento contém campos inválidos",
+    );
+    const parsed = {
+      type,
+      participantId,
+      assetId,
+      condition: requiredString(event.condition, "condição do equipamento"),
+      source: requiredString(event.source, "origem da condição do equipamento"),
+    } as EquipmentLifecycleEvent;
+    validateEquipmentLifecycleEvent(parsed);
+    return parsed;
+  }
+
+  assertExactFields(
+    event,
+    ["type", "participantId", "assetId", "source"],
+    "evento de restauração de equipamento contém campos inválidos",
+  );
+  const parsed: EquipmentLifecycleEvent = {
+    type: "restore-equipment",
+    participantId,
+    assetId,
+    source: requiredString(event.source, "origem da restauração do equipamento"),
+  } as EquipmentLifecycleEvent;
+  validateEquipmentLifecycleEvent(parsed);
+  return parsed;
 }
 
 export function parseCreateEncounterInput(body: unknown): {
@@ -203,6 +379,14 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       ),
       available: event.available,
     };
+  }
+
+  if (
+    EQUIPMENT_LIFECYCLE_EVENT_TYPES.has(
+      eventType as EquipmentLifecycleEvent["type"],
+    )
+  ) {
+    return parseEquipmentLifecycleEvent(body.event);
   }
 
   if (eventType === "set-position") {
