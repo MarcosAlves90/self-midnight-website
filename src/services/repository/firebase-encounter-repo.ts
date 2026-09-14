@@ -291,6 +291,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       !Array.isArray(options.multiattacks) ||
       !Array.isArray(options.splits) ||
       !Array.isArray(options.targets) ||
+      !Array.isArray(options.objectTargets) ||
       !Array.isArray(options.areaPerceptionTargets)
     ) {
       throw new Error("Resposta de ataques de Dano inválida");

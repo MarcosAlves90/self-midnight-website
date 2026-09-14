@@ -26,6 +26,41 @@ describe("character Multiattack Damage route", () => {
   });
 });
 
+describe("inanimate object Damage route", () => {
+  it("allowlists object mode, attack mode and intent without numeric client authority", () => {
+    const objectParser = source.slice(
+      source.indexOf('if (input.mode === "object")'),
+      source.indexOf('if (input.mode === "area-perception-line")'),
+    );
+    for (const field of [
+      '"powerId"',
+      '"effectId"',
+      '"targetId"',
+      '"mode"',
+      '"objectAttackMode"',
+      '"intent"',
+    ]) {
+      expect(objectParser).toContain(field);
+    }
+    expect(objectParser).toContain('mode: "object"');
+    expect(objectParser).toContain("finishing-routine");
+    expect(objectParser).toContain("finishing-normal");
+    expect(objectParser).toContain("bend-break-destroy");
+    expect(objectParser).not.toMatch(/attackBonus\s*:/);
+    expect(objectParser).not.toMatch(/failureDegrees\s*:/);
+    expect(objectParser).not.toMatch(/toughness\s*:/i);
+  });
+
+  it("loads the trusted holder sheet and invokes the object domain bridge transactionally", () => {
+    expect(source).toContain("isObjectInput(input)");
+    expect(source).toContain("heldByParticipantId");
+    expect(source).toContain("holderCharacterReference");
+    expect(source).toContain("executeInanimateObjectDamageAttack(");
+    expect(source).toContain("transaction.update(encounterReference");
+    expect(source).toContain("current.session.participants[targetId]");
+  });
+});
+
 describe("character Split Damage route", () => {
   it("allowlists Split mode, targets and explicit rank allocation", () => {
     expect(source).toContain("const allowedFields = new Set([");

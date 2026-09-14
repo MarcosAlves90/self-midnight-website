@@ -10,10 +10,11 @@ import {
   Swords,
 } from "lucide-react";
 import type { UserProfile } from "@/services/user-service";
-import type {
-  ActionBudget,
-  EncounterActionType,
-  EncounterState,
+import {
+  createCharacterEncounterParticipantId,
+  type ActionBudget,
+  type EncounterActionType,
+  type EncounterState,
 } from "@/modules/encounter-state";
 import {
   INANIMATE_OBJECT_MATERIALS,
@@ -105,8 +106,26 @@ export function EncounterConsole({
   const [objectBaseToughness, setObjectBaseToughness] = useState("5");
   const [objectThicknessRankAdjustment, setObjectThicknessRankAdjustment] =
     useState("0");
+  const [objectHeldByParticipantId, setObjectHeldByParticipantId] =
+    useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const characterMode = onLoadCharacters !== undefined;
+  const objectHolderOptions = selectedUserIds.flatMap((userId) => {
+    const user = users.find((candidate) => candidate.id === userId);
+    if (!user || !characterMode) return [];
+    return (selectedCharacterIds[userId] ?? []).map((characterId) => {
+      const character = (characterOptionsByUser[userId] ?? []).find(
+        (option) => option.id === characterId,
+      );
+      return {
+        participantId: createCharacterEncounterParticipantId(
+          userId,
+          characterId,
+        ),
+        label: `${getUserDisplayName(user)} · ${character?.label ?? characterId}`,
+      };
+    });
+  });
 
   const loadCharacters = async (userId: string) => {
     if (!onLoadCharacters) return;
@@ -232,7 +251,7 @@ export function EncounterConsole({
         if (thicknessRankAdjustment === null) {
           throw new Error("Informe um ajuste de espessura inteiro para o objeto.");
         }
-        participants.push({
+        const objectParticipant = {
           kind: "object",
           participantId: objectParticipantId.trim(),
           label: objectLabel.trim(),
@@ -242,7 +261,19 @@ export function EncounterConsole({
             baseToughness,
             thicknessRankAdjustment,
           },
-        });
+          ...(objectHeldByParticipantId === ""
+            ? {}
+            : { heldByParticipantId: objectHeldByParticipantId }),
+        } satisfies CreateEncounterInput["participants"][number];
+        if (
+          objectHeldByParticipantId !== "" &&
+          !objectHolderOptions.some(
+            (option) => option.participantId === objectHeldByParticipantId,
+          )
+        ) {
+          throw new Error("Selecione um portador válido para o objeto.");
+        }
+        participants.push(objectParticipant);
       }
 
       await onCreate({ title, participants });
@@ -251,6 +282,7 @@ export function EncounterConsole({
       setInitiativeInputs({});
       setSelectedCharacterIds({});
       setObjectEnabled(false);
+      setObjectHeldByParticipantId("");
       setFormError(null);
     } catch (cause) {
       setFormError(displayError(cause));
@@ -500,6 +532,35 @@ export function EncounterConsole({
                       onChange={(event) => setObjectInitiative(event.target.value)}
                     />
                   </div>
+                  {characterMode && (
+                    <div className="space-y-2">
+                      <Label htmlFor="encounter-object-holder">
+                        Portador ou personagem que segura
+                      </Label>
+                      <select
+                        id="encounter-object-holder"
+                        value={objectHeldByParticipantId}
+                        onChange={(event) =>
+                          setObjectHeldByParticipantId(event.target.value)
+                        }
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <option value="">Objeto não está sendo segurado</option>
+                        {objectHolderOptions.map((option) => (
+                          <option
+                            key={option.participantId}
+                            value={option.participantId}
+                          >
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-xs text-muted-foreground">
+                        Objetos segurados usam Smash; objetos sem portador usam
+                        Finishing Attack.
+                      </p>
+                    </div>
+                  )}
                   <div className="space-y-2">
                     <Label htmlFor="encounter-object-material">Material</Label>
                     <select

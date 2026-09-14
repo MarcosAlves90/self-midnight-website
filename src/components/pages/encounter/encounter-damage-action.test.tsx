@@ -40,6 +40,20 @@ describe("EncounterDamageAction", () => {
     expect(source).toContain("encounter-damage-secondary");
   });
 
+  it("exposes Finishing Attack and Smash object targets without moving mechanics into React", () => {
+    expect(source).toContain("objectTargets");
+    expect(source).toContain("Finishing Attack");
+    expect(source).toContain("Smash");
+    expect(source).toContain('mode: "object"');
+    expect(source).toContain("objectAttackMode");
+    expect(source).toContain("selectedObjectIntent");
+    expect(source).toContain("bend-break-destroy");
+    expect(source).not.toContain("attackTotal =");
+    expect(source).not.toContain("defenseClass =");
+    expect(source).not.toContain("failureDegrees =");
+    expect(source).not.toContain("Math.random");
+  });
+
   it("exposes server-derived Close Burst Area Damage without client target selection", () => {
     expect(source).toContain("Dano em Área");
     expect(source).toContain('mode: "area-burst"');

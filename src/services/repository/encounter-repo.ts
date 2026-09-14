@@ -32,6 +32,8 @@ import {
   type EncounterAfflictionSplitSummary,
   type EncounterDamageAttackOption,
   type EncounterDamageAttackSummary,
+  type EncounterObjectAttackMode,
+  type EncounterObjectDamageAttackSummary,
   type EncounterDamageAreaOption,
   type EncounterDamageAreaSummary,
   type EncounterDamageRangedAreaOption,
@@ -83,6 +85,7 @@ import type { EncounterNullifyAreaRangePerceptionInput } from "@/modules/encount
 import type { TeamAttackMemberRole } from "@/modules/combat-resolution";
 import type {
   NaturalDamageRecoveryStep,
+  InanimateObjectDamageIntent,
   InanimateObjectProfile,
   SessionState,
 } from "@/modules/session-state";
@@ -123,6 +126,7 @@ export interface ObjectEncounterParticipantDraft {
   label: string;
   initiative: number;
   objectProfile: InanimateObjectProfile;
+  heldByParticipantId?: string;
   tiebreaker?: number;
   userId?: never;
   characterId?: never;
@@ -142,6 +146,7 @@ export interface ResolvedEncounterParticipant {
   sizeRank?: number;
   characterId?: string;
   objectProfile?: InanimateObjectProfile;
+  heldByParticipantId?: string;
   profileImage?: string;
   sessionRegistration?: EncounterSessionRegistration;
   initiativeTieBreak?: {
@@ -243,6 +248,14 @@ export interface EncounterDamageTargetOption {
   label: string;
 }
 
+export interface EncounterDamageObjectTargetOption {
+  participantId: string;
+  label: string;
+  objectAttackModes: readonly EncounterObjectAttackMode[];
+  heldByParticipantId?: string;
+  holderLabel?: string;
+}
+
 export interface EncounterDamageAttackOptions {
   actorId: string;
   attacks: readonly EncounterDamageAttackOption[];
@@ -257,6 +270,7 @@ export interface EncounterDamageAttackOptions {
   splits: readonly EncounterDamageSplitOption[];
   secondaries: readonly EncounterDamageSecondaryOption[];
   targets: readonly EncounterDamageTargetOption[];
+  objectTargets: readonly EncounterDamageObjectTargetOption[];
   areaPerceptionTargets: readonly EncounterDamageTargetOption[];
 }
 
@@ -361,6 +375,15 @@ export interface ExecuteEncounterDamageAttackInput {
   powerId: string;
   effectId: string;
   targetId: string;
+}
+
+export interface ExecuteEncounterDamageObjectInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+  mode: "object";
+  objectAttackMode: EncounterObjectAttackMode;
+  intent: InanimateObjectDamageIntent;
 }
 
 export interface ExecuteEncounterDamageAreaInput {
@@ -481,6 +504,7 @@ export interface ExecuteEncounterDamageSecondaryInput {
 
 export type ExecuteEncounterDamageInput =
   | ExecuteEncounterDamageAttackInput
+  | ExecuteEncounterDamageObjectInput
   | ExecuteEncounterDamageAreaInput
   | ExecuteEncounterDamageCloseConeAreaInput
   | ExecuteEncounterDamageCloseLineAreaInput
@@ -494,7 +518,7 @@ export type ExecuteEncounterDamageInput =
 
 export interface EncounterDamageAttackExecution {
   encounter: EncounterDocument;
-  summary: EncounterDamageAttackSummary;
+  summary: EncounterDamageAttackSummary | EncounterObjectDamageAttackSummary;
 }
 
 export interface EncounterDamageAreaExecution {
@@ -551,6 +575,7 @@ export interface EncounterDamageExecution {
   encounter: EncounterDocument;
   summary:
     | EncounterDamageAttackSummary
+    | EncounterObjectDamageAttackSummary
     | EncounterDamageAreaSummary
     | EncounterDamageCloseConeAreaSummary
     | EncounterDamageCloseLineAreaSummary
@@ -1045,6 +1070,9 @@ export async function resolveEncounterParticipantDrafts(
           "a iniciativa do objeto deve ser um número inteiro",
         ),
         objectProfile: participant.objectProfile,
+        ...(participant.heldByParticipantId === undefined
+          ? {}
+          : { heldByParticipantId: participant.heldByParticipantId }),
         ...(participant.tiebreaker === undefined
           ? {}
           : {
@@ -1249,8 +1277,34 @@ export function createPublishedEncounterState(
         ...(participant.tiebreaker === undefined
           ? {}
           : { tiebreaker: participant.tiebreaker }),
+        ...(participant.heldByParticipantId === undefined
+          ? {}
+          : { heldByParticipantId: participant.heldByParticipantId }),
       },
     }).state;
+  }
+
+  for (const participant of participants) {
+    if (
+      participant.kind !== "object" ||
+      participant.heldByParticipantId === undefined
+    ) {
+      continue;
+    }
+    const objectId = getResolvedEncounterParticipantId(participant);
+    const holder = state.participants[participant.heldByParticipantId];
+    if (holder === undefined) {
+      throw new Error("o portador do objeto não pertence ao encontro");
+    }
+    if (holder.kind === "object") {
+      throw new Error("o portador do objeto deve ser um personagem");
+    }
+    if (holder.characterId === undefined) {
+      throw new Error("o portador do objeto exige uma ficha vinculada");
+    }
+    if (holder.id === objectId) {
+      throw new Error("o objeto não pode ser portado por si mesmo");
+    }
   }
 
   return applyEncounterEvent(state, { type: "start-encounter" }).state;

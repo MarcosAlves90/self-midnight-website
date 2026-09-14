@@ -34,6 +34,7 @@ import {
   executeCharacterAfflictionMultiattack,
   executeCharacterAfflictionSplit,
   executeCharacterDamageAttack,
+  executeInanimateObjectDamageAttack,
   executeCharacterDamageArea,
   executeCharacterDamageCloseConeArea,
   executeCharacterDamageCloseLineArea,
@@ -114,6 +115,7 @@ import {
   type EncounterTeamAfflictionAttackOptions,
   type EncounterCharacterOption,
   type EncounterDamageAttackOptions,
+  type EncounterDamageObjectTargetOption,
   type EncounterDamageExecution,
   type EncounterDocument,
   type EncounterNaturalDamageRecoveryExecution,
@@ -455,6 +457,54 @@ export class LocalEncounterRepository implements EncounterRepository {
       }));
   }
 
+  private listObjectDamageTargets(
+    current: EncounterDocument,
+  ): EncounterDamageObjectTargetOption[] {
+    return current.state.initiativeOrder.flatMap<EncounterDamageObjectTargetOption>(
+      (participantId): EncounterDamageObjectTargetOption[] => {
+        const participant = current.state.participants[participantId];
+        const sessionParticipant = current.session?.participants[participantId];
+        if (
+          participant?.kind !== "object" ||
+          sessionParticipant?.kind !== "object"
+        ) {
+          return [];
+        }
+        const holderId = participant.heldByParticipantId;
+        if (holderId === undefined) {
+          return [
+            {
+              participantId,
+              label: participant.label,
+              objectAttackModes: [
+                "finishing-routine",
+                "finishing-normal",
+              ] as const,
+            },
+          ];
+        }
+        const holder = current.state.participants[holderId];
+        if (
+          holder === undefined ||
+          holder.kind === "object" ||
+          holder.characterId === undefined ||
+          current.session?.participants[holderId] === undefined
+        ) {
+          return [];
+        }
+        return [
+          {
+            participantId,
+            label: participant.label,
+            objectAttackModes: ["smash"] as const,
+            heldByParticipantId: holderId,
+            holderLabel: holder.label,
+          },
+        ];
+      },
+    );
+  }
+
   private listAfflictionAreaTargets(
     current: EncounterDocument,
   ): Array<{ participantId: string; label: string }> {
@@ -558,6 +608,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       splits: listCharacterDamageSplitOptions(actorCharacter),
       secondaries: listCharacterDamageSecondaryOptions(actorCharacter),
       targets: this.listCombatTargets(current, actorId),
+      objectTargets: this.listObjectDamageTargets(current),
       areaPerceptionTargets: this.listAfflictionAreaTargets(current),
     };
   }
@@ -978,6 +1029,48 @@ export class LocalEncounterRepository implements EncounterRepository {
         actorCharacter,
         targetCharacters: Object.fromEntries(targetEntries),
       });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "object") {
+      const targetId = input.targetId.trim();
+      const target = current.state.participants[targetId];
+      if (!targetId || targetId === actorId || target?.kind !== "object") {
+        throw new Error("o alvo de ataque contra objeto é inválido");
+      }
+      const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+      const holderCharacter =
+        target.heldByParticipantId === undefined
+          ? undefined
+          : await this.loadEncounterCharacter(
+              current,
+              target.heldByParticipantId,
+            );
+      const result = executeInanimateObjectDamageAttack(
+        current.state,
+        session,
+        {
+          actorId,
+          targetId,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          objectAttackMode: input.objectAttackMode,
+          intent: input.intent,
+          actorCharacter,
+          ...(holderCharacter === undefined ? {} : { holderCharacter }),
+        },
+      );
 
       const updated: EncounterDocument = {
         ...current,

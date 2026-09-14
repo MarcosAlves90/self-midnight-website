@@ -344,6 +344,7 @@ export type {
 } from "./application/execute-character-damage-secondary";
 export type EncounterDamageSummary =
   | import("./application/execute-character-damage-attack").EncounterDamageAttackSummary
+  | import("./application/execute-inanimate-object-damage-attack").EncounterObjectDamageAttackSummary
   | import("./application/execute-character-damage-area").EncounterDamageAreaSummary
   | import("./application/execute-character-damage-ranged-area").EncounterDamageRangedAreaSummary
   | import("./application/execute-character-damage-ranged-line-area").EncounterDamageRangedLineAreaSummary

@@ -137,6 +137,28 @@ function character(
   };
 }
 
+function damagePower(): Power {
+  return {
+    id: "object-blast",
+    name: "Rajada contra objeto",
+    rank: 5,
+    descriptors: [],
+    modifiers: [],
+    effects: [
+      {
+        id: "dano",
+        name: "Dano",
+        baseCost: 1,
+        description: "",
+        category: "ataque",
+        action: "padrao",
+        range: "perto",
+        duration: "instantaneo",
+      },
+    ],
+  };
+}
+
 describe("LocalEncounterRepository", () => {
   afterEach(() => {
     resetLocalEncounterRepositoryForTests();
@@ -399,6 +421,172 @@ describe("LocalEncounterRepository", () => {
     expect(
       repaired.session?.participants["object-wall"].objectDamageState,
     ).toEqual({ structuralState: "intact" });
+  });
+
+  it("persists an object holder relation and rejects unknown or object holders", () => {
+    const holderId = getResolvedEncounterParticipantId({
+      userId: "holder-user",
+      characterId: "holder-character",
+    });
+    const object = {
+      kind: "object" as const,
+      participantId: "object-sword",
+      label: "Espada",
+      initiative: 0,
+      heldByParticipantId: holderId,
+      objectProfile: {
+        material: "steel" as const,
+        baseToughness: 9,
+        thicknessRankAdjustment: 0,
+      },
+    };
+    const created = createEncounterDocument(
+      {
+        title: "Objeto segurado",
+        participants: [
+          {
+            userId: "holder-user",
+            characterId: "holder-character",
+            label: "Portador",
+            initiative: 10,
+          },
+          object,
+        ],
+      },
+      "encounter-held-object",
+      "admin-1",
+    );
+
+    expect(created.state.participants[object.participantId]).toMatchObject({
+      kind: "object",
+      heldByParticipantId: holderId,
+    });
+    expect(
+      duplicateEncounterDocument(
+        created,
+        "encounter-held-object-copy",
+        { title: "Cópia" },
+      ).state.participants[object.participantId].heldByParticipantId,
+    ).toBe(holderId);
+
+    expect(() =>
+      createEncounterDocument(
+        {
+          title: "Portador ausente",
+          participants: [
+            {
+              ...object,
+              heldByParticipantId: "missing-holder",
+            },
+          ],
+        },
+        "encounter-missing-holder",
+        "admin-1",
+      ),
+    ).toThrow(/portador|encontro/i);
+    expect(() =>
+      createEncounterDocument(
+        {
+          title: "Objeto portador",
+          participants: [
+            {
+              ...object,
+              heldByParticipantId: "object-holder",
+            },
+            {
+              kind: "object",
+              participantId: "object-holder",
+              label: "Outro objeto",
+              initiative: 5,
+              objectProfile: object.objectProfile,
+            },
+          ],
+        },
+        "encounter-object-holder",
+        "admin-1",
+      ),
+    ).toThrow(/portador|personagem/i);
+  });
+
+  it("lists object targets separately and executes Smash through the local repository", async () => {
+    const actorUserId = "object-attacker-user";
+    const actorCharacterId = "object-attacker-character";
+    const holderUserId = "object-holder-user";
+    const holderCharacterId = "object-holder-character";
+    await new LocalCharacterRepository(actorUserId).saveCharacter(
+      { ...character(actorUserId, actorCharacterId), powers: [damagePower()] },
+      actorCharacterId,
+    );
+    await new LocalCharacterRepository(holderUserId).saveCharacter(
+      { ...character(holderUserId, holderCharacterId), powers: [damagePower()] },
+      holderCharacterId,
+    );
+
+    const admin = new LocalEncounterRepository("object-attack-admin", true);
+    const actorRepository = new LocalEncounterRepository(actorUserId, false);
+    const holderId = getResolvedEncounterParticipantId({
+      userId: holderUserId,
+      characterId: holderCharacterId,
+    });
+    let created = await admin.createEncounter({
+      title: "Smash local",
+      participants: [
+        { userId: actorUserId, characterId: actorCharacterId },
+        { userId: holderUserId, characterId: holderCharacterId },
+        {
+          kind: "object",
+          participantId: "object-shield",
+          label: "Escudo",
+          initiative: 0,
+          heldByParticipantId: holderId,
+          objectProfile: {
+            material: "steel",
+            baseToughness: 9,
+            thicknessRankAdjustment: 0,
+          },
+        },
+      ],
+    });
+    const actorId = getResolvedEncounterParticipantId({
+      userId: actorUserId,
+      characterId: actorCharacterId,
+    });
+    for (let attempts = 0; created.state.activeParticipantId !== actorId && attempts < 4; attempts += 1) {
+      created = await admin.applyEvent(created.id, { type: "advance-turn" });
+    }
+    expect(created.state.activeParticipantId).toBe(actorId);
+
+    const options = await actorRepository.listDamageAttackOptions(created.id);
+    expect(options.targets).toEqual(
+      expect.arrayContaining([
+        { participantId: holderId, label: holderCharacterId },
+      ]),
+    );
+    expect(options.objectTargets).toEqual([
+      {
+        participantId: "object-shield",
+        label: "Escudo",
+        objectAttackModes: ["smash"],
+        heldByParticipantId: holderId,
+        holderLabel: holderCharacterId,
+      },
+    ]);
+
+    const execution = await actorRepository.executeDamageAttack(created.id, {
+      powerId: "object-blast",
+      effectId: "dano",
+      targetId: "object-shield",
+      mode: "object",
+      objectAttackMode: "smash",
+      intent: "damage",
+    });
+    expect(execution.summary).toMatchObject({
+      targetId: "object-shield",
+      object: { attackMode: "smash", holderParticipantId: holderId },
+    });
+    expect(
+      execution.encounter.state.actionsByParticipant[actorId].standard,
+    ).toBe(0);
   });
 
   it("persists a character's Persistent Regeneration snapshot when creating an encounter", async () => {

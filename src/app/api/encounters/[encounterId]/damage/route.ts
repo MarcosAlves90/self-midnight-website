@@ -18,6 +18,7 @@ import {
   executeCharacterDamageMultiattack,
   executeCharacterDamageSecondary,
   executeCharacterDamageSplit,
+  executeInanimateObjectDamageAttack,
   listCharacterDamageAttackOptions,
   listCharacterDamageAreaOptions,
   listCharacterDamageCloseConeAreaOptions,
@@ -42,6 +43,7 @@ import type {
   ExecuteEncounterDamagePerceptionAreaInput,
   ExecuteEncounterDamagePerceptionLineAreaInput,
   ExecuteEncounterDamageInput,
+  ExecuteEncounterDamageObjectInput,
   ExecuteEncounterDamageMultiattackInput,
   ExecuteEncounterDamageSecondaryInput,
   ExecuteEncounterDamageSplitInput,
@@ -193,6 +195,42 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     input.effectId,
     "O efeito do ataque é obrigatório",
   );
+  if (input.mode === "object") {
+    const allowedFields = new Set([
+      "powerId",
+      "effectId",
+      "targetId",
+      "mode",
+      "objectAttackMode",
+      "intent",
+    ]);
+    if (
+      !hasExactFields(input, [...allowedFields])
+    ) {
+      throw new Error("O ataque contra objeto contém campos inválidos");
+    }
+    if (
+      input.objectAttackMode !== "finishing-routine" &&
+      input.objectAttackMode !== "finishing-normal" &&
+      input.objectAttackMode !== "smash"
+    ) {
+      throw new Error("O modo do ataque contra objeto é inválido");
+    }
+    if (input.intent !== "damage" && input.intent !== "bend-break-destroy") {
+      throw new Error("A intenção de dano contra objeto é inválida");
+    }
+    return {
+      powerId,
+      effectId,
+      targetId: requiredText(
+        input.targetId,
+        "O alvo do ataque contra objeto é obrigatório",
+      ),
+      mode: "object",
+      objectAttackMode: input.objectAttackMode,
+      intent: input.intent,
+    } satisfies ExecuteEncounterDamageObjectInput;
+  }
   if (input.mode === "area-perception-line") {
     const allowedFields = new Set([
       "powerId",
@@ -700,6 +738,12 @@ function isMultiattackInput(
   return "mode" in input && input.mode === "multiattack";
 }
 
+function isObjectInput(
+  input: ExecuteEncounterDamageInput,
+): input is ExecuteEncounterDamageObjectInput {
+  return "mode" in input && input.mode === "object";
+}
+
 function isAreaInput(
   input: ExecuteEncounterDamageInput,
 ): input is ExecuteEncounterDamageAreaInput {
@@ -805,6 +849,54 @@ function getTargetOptions(
     if (!participant?.characterId) return [];
     if (!current.session.participants[participantId]) return [];
     return [{ participantId, label: participant.label }];
+  });
+}
+
+function getObjectTargetOptions(
+  current: EncounterDocument & { session: SessionState },
+): EncounterDamageAttackOptions["objectTargets"] {
+  return current.state.initiativeOrder.flatMap<
+    EncounterDamageAttackOptions["objectTargets"][number]
+  >((participantId): EncounterDamageAttackOptions["objectTargets"][number][] => {
+    const participant = current.state.participants[participantId];
+    const sessionParticipant = current.session.participants[participantId];
+    if (
+      participant?.kind !== "object" ||
+      sessionParticipant?.kind !== "object"
+    ) {
+      return [];
+    }
+    const holderId = participant.heldByParticipantId;
+    if (holderId === undefined) {
+      return [
+        {
+          participantId,
+          label: participant.label,
+          objectAttackModes: [
+            "finishing-routine",
+            "finishing-normal",
+          ] as const,
+        },
+      ];
+    }
+    const holder = current.state.participants[holderId];
+    if (
+      holder === undefined ||
+      holder.kind === "object" ||
+      holder.characterId === undefined ||
+      current.session.participants[holderId] === undefined
+    ) {
+      return [];
+    }
+    return [
+      {
+        participantId,
+        label: participant.label,
+        objectAttackModes: ["smash"] as const,
+        heldByParticipantId: holderId,
+        holderLabel: holder.label,
+      },
+    ];
   });
 }
 
@@ -964,6 +1056,7 @@ export async function GET(
       secondaries: listCharacterDamageSecondaryOptions(character),
       splits: listCharacterDamageSplitOptions(character),
       targets: getTargetOptions(current, actorId),
+      objectTargets: getObjectTargetOptions(current),
       areaPerceptionTargets: getAreaPerceptionTargetOptions(current),
     };
     return NextResponse.json({ options });
@@ -1050,6 +1143,131 @@ export async function POST(
         );
       }
       const actor = current.state.participants[actorId];
+      if (isObjectInput(input)) {
+        const targetId = input.targetId.trim();
+        const target = current.state.participants[targetId];
+        if (!targetId || targetId === actorId || target?.kind !== "object") {
+          throw new EncounterDamageHttpError(400, "Alvo do objeto inválido");
+        }
+        if (current.session.participants[targetId]?.kind !== "object") {
+          throw new EncounterDamageHttpError(
+            409,
+            "O alvo não possui estado de objeto persistido",
+          );
+        }
+
+        const holderId = target.heldByParticipantId;
+        const holder =
+          holderId === undefined ? undefined : current.state.participants[holderId];
+        if (
+          holderId !== undefined &&
+          (holder === undefined ||
+            holder.kind === "object" ||
+            holder.characterId === undefined ||
+            !current.session.participants[holderId])
+        ) {
+          throw new EncounterDamageHttpError(
+            409,
+            "O portador do objeto não possui uma ficha válida",
+          );
+        }
+
+        const actorCharacterReference = db
+          .collection("users")
+          .doc(user.uid)
+          .collection("characters")
+          .doc(actor.characterId!);
+        const holderCharacterReference =
+          holderId === undefined || holder === undefined
+            ? undefined
+            : db
+                .collection("users")
+                .doc(getEncounterParticipantUserId(holder))
+                .collection("characters")
+                .doc(holder.characterId!);
+        const [actorCharacterSnapshot, holderCharacterSnapshot] =
+          await Promise.all([
+            transaction.get(actorCharacterReference),
+            ...(holderCharacterReference === undefined
+              ? []
+              : [transaction.get(holderCharacterReference)]),
+          ]);
+        if (
+          !actorCharacterSnapshot.exists ||
+          (holderCharacterReference !== undefined &&
+            !holderCharacterSnapshot?.exists)
+        ) {
+          throw new EncounterDamageHttpError(
+            404,
+            "Uma das fichas vinculadas ao ataque não foi encontrada",
+          );
+        }
+
+        const actorCharacter = mapFirestoreToCharacter(
+          actorCharacterSnapshot.id,
+          actorCharacterSnapshot.data()!,
+        );
+        const holderCharacter =
+          holderCharacterReference === undefined ||
+          holderCharacterSnapshot === undefined
+            ? undefined
+            : mapFirestoreToCharacter(
+                holderCharacterSnapshot.id,
+                holderCharacterSnapshot.data()!,
+              );
+        if (
+          actorCharacter.id !== actor.characterId ||
+          actorCharacter.userId !== user.uid ||
+          (holder !== undefined &&
+            (holderCharacter === undefined ||
+              holderCharacter.id !== holder.characterId ||
+              holderCharacter.userId !== getEncounterParticipantUserId(holder)))
+        ) {
+          throw new EncounterDamageHttpError(
+            409,
+            "Uma das fichas vinculadas ao ataque é inválida",
+          );
+        }
+
+        let result;
+        try {
+          result = executeInanimateObjectDamageAttack(
+            current.state,
+            current.session,
+            {
+              actorId,
+              targetId,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              objectAttackMode: input.objectAttackMode,
+              intent: input.intent,
+              actorCharacter,
+              ...(holderCharacter === undefined ? {} : { holderCharacter }),
+            },
+            fixedRoller(checkRolls),
+          );
+        } catch (cause) {
+          throw new EncounterDamageHttpError(
+            400,
+            cause instanceof Error ? cause.message : "Ataque contra objeto inválido",
+          );
+        }
+
+        const updated: EncounterDocument = {
+          ...current,
+          state: result.encounter,
+          session: result.session,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        transaction.update(encounterReference, {
+          state: updated.state,
+          session: updated.session,
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+        });
+        return { encounter: updated, summary: result.summary };
+      }
       const targetIds =
         isAreaInput(input) ||
         isAreaCloseConeInput(input) ||

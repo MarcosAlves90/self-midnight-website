@@ -337,6 +337,7 @@ export function parseCreateEncounterInput(body: unknown): {
         "initiative",
         "tiebreaker",
         "objectProfile",
+        "heldByParticipantId",
       ]);
       if (fields.some((field) => !allowedFields.has(field))) {
         throw new Error("participante objeto contém campos inválidos");
@@ -351,6 +352,12 @@ export function parseCreateEncounterInput(body: unknown): {
         initiative: integer(value.initiative, "iniciativa do objeto"),
         objectProfile: parseInanimateObjectProfile(value.objectProfile),
       };
+      if (value.heldByParticipantId !== undefined) {
+        participant.heldByParticipantId = requiredString(
+          value.heldByParticipantId,
+          "portador do objeto",
+        );
+      }
       if (value.tiebreaker !== undefined) {
         participant.tiebreaker = integer(value.tiebreaker, "desempate do objeto");
       }

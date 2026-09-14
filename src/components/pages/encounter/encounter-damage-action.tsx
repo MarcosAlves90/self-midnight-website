@@ -7,6 +7,7 @@ import type {
   EncounterDocument,
   ExecuteEncounterDamageInput,
 } from "@/services/repository/encounter-repo";
+import type { InanimateObjectDamageIntent } from "@/modules/session-state";
 import {
   getDamageResistancePenalty,
   type EncounterDamageAreaSummary,
@@ -18,6 +19,8 @@ import {
   type EncounterDamagePerceptionAreaSummary,
   type EncounterDamagePerceptionLineAreaSummary,
   type EncounterDamageSummary,
+  type EncounterObjectAttackMode,
+  type EncounterObjectDamageAttackSummary,
 } from "@/modules/encounter-session-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -113,6 +116,21 @@ function isPerceptionLineAreaSummary(
   return "mode" in summary && summary.mode === "area-perception-line";
 }
 
+function isObjectSummary(
+  summary: EncounterDamageSummary,
+): summary is EncounterObjectDamageAttackSummary {
+  return "object" in summary;
+}
+
+function objectAttackModeLabel(
+  mode: EncounterObjectAttackMode,
+  holderLabel?: string,
+): string {
+  if (mode === "finishing-routine") return "Finishing Attack · rotina";
+  if (mode === "finishing-normal") return "Finishing Attack · normal";
+  return holderLabel ? `Smash · portador: ${holderLabel}` : "Smash";
+}
+
 function splitRanksFor(rank: number, targetCount: number): number[] {
   if (targetCount < 1) return [];
   const base = Math.floor(rank / targetCount);
@@ -138,6 +156,11 @@ export function EncounterDamageAction({
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
   const [selectedTargetId, setSelectedTargetId] = useState("");
+  const [selectedObjectTargetId, setSelectedObjectTargetId] = useState("");
+  const [selectedObjectAttackMode, setSelectedObjectAttackMode] =
+    useState<EncounterObjectAttackMode>("finishing-routine");
+  const [selectedObjectIntent, setSelectedObjectIntent] =
+    useState<InanimateObjectDamageIntent>("damage");
   const [selectedMultiattackKey, setSelectedMultiattackKey] = useState("");
   const [selectedMultiattackTargetIds, setSelectedMultiattackTargetIds] =
     useState<string[]>([]);
@@ -226,6 +249,27 @@ export function EncounterDamageAction({
           return current;
         }
         return next.targets.length === 1 ? next.targets[0].participantId : "";
+      });
+      setSelectedObjectTargetId((current) => {
+        if (
+          current &&
+          next.objectTargets.some(
+            (target) => target.participantId === current,
+          )
+        ) {
+          return current;
+        }
+        return next.objectTargets.length === 1
+          ? next.objectTargets[0].participantId
+          : "";
+      });
+      setSelectedObjectAttackMode((current) => {
+        const objectTarget = next.objectTargets.find(
+          (target) => target.participantId === selectedObjectTargetId,
+        );
+        return objectTarget?.objectAttackModes.includes(current)
+          ? current
+          : (objectTarget?.objectAttackModes[0] ?? "finishing-routine");
       });
       setSelectedMultiattackKey((current) => {
         if (
@@ -419,6 +463,9 @@ export function EncounterDamageAction({
       setOptions(null);
       setSelectedAttackKey("");
       setSelectedTargetId("");
+      setSelectedObjectTargetId("");
+      setSelectedObjectAttackMode("finishing-routine");
+      setSelectedObjectIntent("damage");
       setSelectedMultiattackKey("");
       setSelectedMultiattackTargetIds([]);
       setSelectedSplitKey("");
@@ -461,6 +508,13 @@ export function EncounterDamageAction({
   const selectedAttack = options?.attacks.find(
     (attack) => `${attack.powerId}:${attack.effectId}` === selectedAttackKey,
   );
+  const selectedObjectTarget = options?.objectTargets.find(
+    (target) => target.participantId === selectedObjectTargetId,
+  );
+  const selectedObjectAttackModes =
+    selectedObjectTarget?.objectAttackModes.filter(
+      (mode) => mode === "smash" || selectedAttack?.range === "close",
+    ) ?? [];
   const selectedMultiattack = options?.multiattacks.find(
     (attack) =>
       `${attack.powerId}:${attack.effectId}` === selectedMultiattackKey,
@@ -522,6 +576,13 @@ export function EncounterDamageAction({
     loadState === "ready" &&
     selectedAttack !== undefined &&
     selectedTargetId !== "" &&
+    !isExecuting;
+  const canSubmitObject =
+    canAttack &&
+    loadState === "ready" &&
+    selectedAttack !== undefined &&
+    selectedObjectTarget !== undefined &&
+    selectedObjectAttackModes.includes(selectedObjectAttackMode) &&
     !isExecuting;
   const canSubmitMultiattack =
     canAttack &&
@@ -616,6 +677,28 @@ export function EncounterDamageAction({
         cause instanceof Error && cause.message
           ? cause.message
           : "Não foi possível executar o ataque de Dano.",
+      );
+    }
+  };
+
+  const executeObject = async () => {
+    if (!canSubmitObject || !selectedAttack) return;
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        powerId: selectedAttack.powerId,
+        effectId: selectedAttack.effectId,
+        targetId: selectedObjectTargetId,
+        mode: "object",
+        objectAttackMode: selectedObjectAttackMode,
+        intent: selectedObjectIntent,
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar o ataque contra o objeto.",
       );
     }
   };
@@ -974,10 +1057,149 @@ export function EncounterDamageAction({
           options.areaPerceptionLines.length === 0 &&
           options.multiattacks.length === 0 &&
           options.splits.length === 0 &&
-          options.secondaries.length === 0 && (
+          options.secondaries.length === 0 &&
+          options.objectTargets.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum ataque de Dano compatível
             </p>
+          )}
+
+        {canAttack &&
+          loadState === "ready" &&
+          options &&
+          options.attacks.length > 0 &&
+          options.objectTargets.length > 0 && (
+            <div className="space-y-4 rounded-lg border border-primary/20 p-4">
+              <div className="space-y-1">
+                <h3 className="font-medium">Atacar objeto</h3>
+                <p className="text-xs text-muted-foreground">
+                  Finishing Attack usa um objeto inanimado indefeso; Smash
+                  ataca a defesa do personagem que o segura. A rolagem, a CD
+                  de Toughness e as consequências são resolvidas no servidor.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-object-damage-attack">Ataque</Label>
+                  <select
+                    id="encounter-object-damage-attack"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedAttackKey}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedAttackKey(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione um ataque</option>
+                    {options.attacks.map((attack) => (
+                      <option
+                        key={`${attack.powerId}:${attack.effectId}`}
+                        value={`${attack.powerId}:${attack.effectId}`}
+                      >
+                        {attack.label} · Dano {attack.rank} ·{" "}
+                        {attackRangeLabel(attack.range)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-object-damage-target">Objeto</Label>
+                  <select
+                    id="encounter-object-damage-target"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedObjectTargetId}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      const targetId = event.target.value;
+                      setSelectedObjectTargetId(targetId);
+                      const target = options.objectTargets.find(
+                        (candidate) => candidate.participantId === targetId,
+                      );
+                      setSelectedObjectAttackMode(
+                        target?.objectAttackModes[0] ?? "finishing-routine",
+                      );
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione um objeto</option>
+                    {options.objectTargets.map((target) => (
+                      <option
+                        key={target.participantId}
+                        value={target.participantId}
+                      >
+                        {target.label}
+                        {target.holderLabel
+                          ? ` · portador: ${target.holderLabel}`
+                          : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              {selectedObjectTarget && (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="encounter-object-damage-mode">Modo</Label>
+                    <select
+                      id="encounter-object-damage-mode"
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                      value={selectedObjectAttackMode}
+                      disabled={isExecuting || selectedObjectAttackModes.length === 0}
+                      onChange={(event) =>
+                        setSelectedObjectAttackMode(
+                          event.target.value as EncounterObjectAttackMode,
+                        )
+                      }
+                    >
+                      <option value="">Selecione um modo</option>
+                      {selectedObjectAttackModes.map((mode) => (
+                        <option key={mode} value={mode}>
+                          {objectAttackModeLabel(
+                            mode,
+                            selectedObjectTarget.holderLabel,
+                          )}
+                        </option>
+                      ))}
+                    </select>
+                    {selectedObjectAttackModes.length === 0 && (
+                      <p className="text-xs text-destructive">
+                        Este ataque à distância não pode usar Finishing Attack;
+                        selecione um Dano corpo a corpo para este objeto.
+                      </p>
+                    )}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="encounter-object-damage-intent">
+                      Intenção contra o objeto
+                    </Label>
+                    <select
+                      id="encounter-object-damage-intent"
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                      value={selectedObjectIntent}
+                      disabled={isExecuting}
+                      onChange={(event) =>
+                        setSelectedObjectIntent(
+                          event.target.value as InanimateObjectDamageIntent,
+                        )
+                      }
+                    >
+                      <option value="damage">Causar Dano</option>
+                      <option value="bend-break-destroy">
+                        Dobrar, quebrar ou destruir
+                      </option>
+                    </select>
+                  </div>
+                </>
+              )}
+              <Button
+                type="button"
+                disabled={!canSubmitObject}
+                onClick={executeObject}
+              >
+                {isExecuting ? "Resolvendo ataque contra objeto…" : "Atacar objeto"}
+              </Button>
+            </div>
           )}
 
         {canAttack &&
@@ -2229,7 +2451,8 @@ export function EncounterDamageAction({
           !isRangedLineAreaSummary(lastSummary) &&
           !isMultiattackSummary(lastSummary) &&
           !isSplitSummary(lastSummary) &&
-          !isSecondarySummary(lastSummary) && (
+          !isSecondarySummary(lastSummary) &&
+          !isObjectSummary(lastSummary) && (
             <div
               role="status"
               className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
@@ -2255,6 +2478,34 @@ export function EncounterDamageAction({
               </p>
             </div>
           )}
+        {lastSummary && isObjectSummary(lastSummary) && (
+          <div
+            role="status"
+            className="space-y-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
+          >
+            <p className="font-medium">Ataque contra objeto resolvido</p>
+            <p className="text-muted-foreground">
+              {objectAttackModeLabel(
+                lastSummary.object.attackMode,
+              )}{" "}
+              · ataque {lastSummary.attackTotal} contra defesa{" "}
+              {lastSummary.defenseClass}
+              {lastSummary.criticalHit ? " · crítico" : ""}.
+            </p>
+            {lastSummary.resistance && (
+              <p className="text-muted-foreground">
+                Toughness {lastSummary.object.effectiveToughness} contra CD{" "}
+                {lastSummary.resistance.difficultyClass}; resultado{" "}
+                {lastSummary.resistance.total}.
+              </p>
+            )}
+            <p className="text-muted-foreground">
+              Intenção: {lastSummary.object.intent}; estado do objeto: {" "}
+              {lastSummary.object.structuralState}. Penalidade em Resistência a
+              Dano: {lastSummary.target.damageResistancePenalty}.
+            </p>
+          </div>
+        )}
         {lastSummary && isAreaSummary(lastSummary) && (
           <div
             role="status"

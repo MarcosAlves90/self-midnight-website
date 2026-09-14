@@ -109,6 +109,64 @@ describe("encounter API input", () => {
     ).toThrow(/campos inválidos/i);
   });
 
+  it("accepts and normalizes a persisted object holder without accepting mechanics", () => {
+    expect(
+      parseCreateEncounterInput({
+        title: "Smash",
+        participants: [
+          {
+            kind: "object",
+            participantId: "object-sword",
+            label: "Espada",
+            initiative: 0,
+            heldByParticipantId: "character:user-1:swordbearer",
+            objectProfile: {
+              material: "steel",
+              baseToughness: 9,
+              thicknessRankAdjustment: 0,
+            },
+          },
+        ],
+      }),
+    ).toEqual({
+      title: "Smash",
+      participants: [
+        {
+          kind: "object",
+          participantId: "object-sword",
+          label: "Espada",
+          initiative: 0,
+          heldByParticipantId: "character:user-1:swordbearer",
+          objectProfile: {
+            material: "steel",
+            baseToughness: 9,
+            thicknessRankAdjustment: 0,
+          },
+        },
+      ],
+    });
+    expect(() =>
+      parseCreateEncounterInput({
+        title: "Smash",
+        participants: [
+          {
+            kind: "object",
+            participantId: "object-sword",
+            label: "Espada",
+            initiative: 0,
+            heldByParticipantId: "holder",
+            attackBonus: 5,
+            objectProfile: {
+              material: "steel",
+              baseToughness: 9,
+              thicknessRankAdjustment: 0,
+            },
+          },
+        ],
+      }),
+    ).toThrow(/campos inválidos/i);
+  });
+
   it("rejects malformed participants and unknown events", () => {
     expect(() =>
       parseCreateEncounterInput({
