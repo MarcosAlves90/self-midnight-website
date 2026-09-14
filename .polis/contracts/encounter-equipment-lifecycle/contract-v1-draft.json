@@ -5,6 +5,7 @@
     "allowed_paths": [
       ".polis/contracts/encounter-equipment-lifecycle/",
       "src/modules/equipment-lifecycle/domain/equipment-lifecycle.ts",
+      "src/modules/equipment-lifecycle/domain/equipment-lifecycle.test.ts",
       "src/modules/equipment-lifecycle/index.ts",
       "src/modules/session-state/domain/types.ts",
       "src/modules/session-state/domain/session-state.ts",
@@ -38,6 +39,7 @@
       "src/modules/equipment-lifecycle/domain/equipment-lifecycle.test.ts",
       "src/modules/session-state/domain/session-state.test.ts",
       "src/modules/session-state/domain/session-event-journal.test.ts",
+      "src/modules/session-state/domain/equipment-lifecycle-session.test.ts",
       "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
       "src/modules/encounter-state/application/encounter-event-policy.test.ts",
       "src/app/api/encounters/encounter-api.test.ts",
