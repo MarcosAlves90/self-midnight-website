@@ -1,0 +1,386 @@
+diff --git a/src/app/api/encounters/[encounterId]/events/route.test.ts b/src/app/api/encounters/[encounterId]/events/route.test.ts
+index 2fff0fd258e80750103f6023b58a3df123214316..ba0ee5f02f4eafd069c82b90530137db7028f97d 100644
+--- a/src/app/api/encounters/[encounterId]/events/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/events/route.test.ts
+@@ -37,4 +37,10 @@ describe("encounter event Cloud advancement", () => {
+     expect(source).toContain("current.state");
+     expect(source).toContain("session: sourceSession");
+   });
++
++  it("routes Construct repair through the persisted session branch", () => {
++    expect(source).toContain("repair-construct");
++    expect(source).toContain("applySessionEvent");
++    expect(source).toContain("session: sourceSession");
++  });
+ });
+diff --git a/src/app/api/encounters/encounter-api.test.ts b/src/app/api/encounters/encounter-api.test.ts
+index 55a1d572391be9c44c53f9762ebe4e95c714e791..e7dc8f5f32f7373b3012a1bcdd5779fc0f586118 100644
+--- a/src/app/api/encounters/encounter-api.test.ts
++++ b/src/app/api/encounters/encounter-api.test.ts
+@@ -355,4 +355,43 @@ describe("encounter API input", () => {
+       }),
+     ).toThrow(/equipamento|campos|evento/i);
+   });
++
++  it("strictly parses Construct repair with successful Technology evidence", () => {
++    expect(
++      parseEncounterEvent({
++        event: {
++          type: "repair-construct",
++          participantId: " construct-1 ",
++          check: { skillId: "TECNOLOGIA", outcome: "success" },
++          source: "technology-check",
++        },
++      }),
++    ).toEqual({
++      type: "repair-construct",
++      participantId: "construct-1",
++      check: { skillId: "TECNOLOGIA", outcome: "success" },
++      source: "technology-check",
++    });
++    expect(() =>
++      parseEncounterEvent({
++        event: {
++          type: "repair-construct",
++          participantId: "construct-1",
++          check: { skillId: "TECNOLOGIA", outcome: "failure" },
++          source: "technology-check",
++        },
++      }),
++    ).toThrow(/sucesso|Technology|check/i);
++    expect(() =>
++      parseEncounterEvent({
++        event: {
++          type: "repair-construct",
++          participantId: "construct-1",
++          check: { skillId: "TECNOLOGIA", outcome: "success" },
++          source: "technology-check",
++          inferred: true,
++        },
++      }),
++    ).toThrow(/Construct|campos|evento/i);
++  });
+ });
+diff --git a/src/components/pages/encounter/encounter-construct-lifecycle.test.tsx b/src/components/pages/encounter/encounter-construct-lifecycle.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..8de6573ee90abc5fa0e09adc48c2b3f23d50ab92
+--- /dev/null
++++ b/src/components/pages/encounter/encounter-construct-lifecycle.test.tsx
+@@ -0,0 +1,25 @@
++import { readFileSync } from "node:fs";
++import { describe, expect, it } from "vitest";
++
++const source = readFileSync(
++  new URL("./encounter-construct-lifecycle.tsx", import.meta.url),
++  "utf8",
++);
++
++describe("EncounterConstructLifecycle", () => {
++  it("renders persisted Construct damage and explicit Technology repair", () => {
++    expect(source).toContain("noStamina");
++    expect(source).toContain("conditions");
++    expect(source).toContain("temporaryModifiers");
++    expect(source).toContain("Ciclo de vida de Construct");
++    expect(source).toContain('type: "repair-construct"');
++    expect(source).toContain('skillId: "TECNOLOGIA"');
++    expect(source).toContain('outcome: "success"');
++  });
++
++  it("does not roll or calculate Construct rules in the browser", () => {
++    expect(source).not.toContain("Math.random");
++    expect(source).not.toContain("getConstructDamage");
++    expect(source).toContain("onApplyEvent");
++  });
++});
+diff --git a/src/components/pages/encounter/encounter-live-console.test.tsx b/src/components/pages/encounter/encounter-live-console.test.tsx
+index 028e290cff4557efeacf2983623a6b692d5a8b63..38edcf46cc625eb91389fdd39ff38712099a616e 100644
+--- a/src/components/pages/encounter/encounter-live-console.test.tsx
++++ b/src/components/pages/encounter/encounter-live-console.test.tsx
+@@ -71,4 +71,9 @@ describe("EncounterLiveConsole", () => {
+     expect(source).toContain("onApplyEvent={onApplyEvent}");
+     expect(source).toContain("isAdministrator &&");
+   });
++
++  it("mounts the administrator Construct repair surface", () => {
++    expect(source).toContain("EncounterConstructLifecycle");
++    expect(source).toContain("isAdministrator &&");
++  });
+ });
+diff --git a/src/modules/constructs/domain/construct-session-registration.test.ts b/src/modules/constructs/domain/construct-session-registration.test.ts
+index 84116be7da4053715a0a63c9e4baf9b9ef41a4bc..84ff0306dc4a1f01151a4917c4e8c6f0ff18015e 100644
+--- a/src/modules/constructs/domain/construct-session-registration.test.ts
++++ b/src/modules/constructs/domain/construct-session-registration.test.ts
+@@ -45,6 +45,7 @@ describe("createConstructParticipantRegistrationEvent", () => {
+       type: "register-participant",
+       participantId: "construct-automaton",
+       kind: "character",
++      noStamina: true,
+       absentAbilities: ["VIG", "INT", "PRE"],
+     });
+     const state = applySessionEvent(createSessionState(), event).state;
+diff --git a/src/modules/encounter-state/application/encounter-event-policy.test.ts b/src/modules/encounter-state/application/encounter-event-policy.test.ts
+index 094f264241fa9697e65c829e2bef87d233d820d2..eb843046ad88e2bb1a65afd326bcf21cee9ce26f 100644
+--- a/src/modules/encounter-state/application/encounter-event-policy.test.ts
++++ b/src/modules/encounter-state/application/encounter-event-policy.test.ts
+@@ -218,6 +218,46 @@ describe("encounter event authorization policy", () => {
+     ).toThrow(/administrador/i);
+   });
+ 
++  it("allows only the encounter administrator to adjudicate Construct repair", () => {
++    const event = {
++      type: "repair-construct",
++      participantId: "construct-1",
++      check: { skillId: "TECNOLOGIA", outcome: "success" },
++      source: "technology-check",
++    } as unknown as EncounterEventCommand;
++
++    expect(() =>
++      assertEncounterEventAuthorized({
++        actorId: "admin-1",
++        isAdministrator: true,
++        adminId: "admin-1",
++        participantUserIds: ["user-1", "user-2"],
++        state: activeState(),
++        event,
++      }),
++    ).not.toThrow();
++    expect(() =>
++      assertEncounterEventAuthorized({
++        actorId: "user-1",
++        isAdministrator: false,
++        adminId: "admin-1",
++        participantUserIds: ["user-1", "user-2"],
++        state: activeState(),
++        event,
++      }),
++    ).toThrow(/Construct|adjudicar|permitido/i);
++    expect(() =>
++      assertEncounterEventAuthorized({
++        actorId: "admin-2",
++        isAdministrator: true,
++        adminId: "admin-1",
++        participantUserIds: ["user-1", "user-2"],
++        state: activeState(),
++        event,
++      }),
++    ).toThrow(/administrador/i);
++  });
++
+   it("allows administrators to configure line-of-effect blockers only", () => {
+     const event: EncounterEvent = {
+       type: "add-line-of-effect-blocker",
+diff --git a/src/modules/session-state/domain/construct-damage-repair.test.ts b/src/modules/session-state/domain/construct-damage-repair.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..94748a36a9f73e789c7822ec08b1a2adc8384fc4
+--- /dev/null
++++ b/src/modules/session-state/domain/construct-damage-repair.test.ts
+@@ -0,0 +1,209 @@
++import { describe, expect, it } from "vitest";
++
++import {
++  applySessionEvent,
++  createSessionState,
++  type ConditionInstance,
++  type SessionEvent,
++  type SessionState,
++} from "../index";
++import { createConstructParticipantRegistrationEvent } from "@/modules/constructs";
++import type { CharacterConstructProfile } from "@/modules/constructs";
++
++const constructProfile: CharacterConstructProfile = {
++  kind: "construct",
++  absentAbilities: "intellect-presence",
++  noStamina: true,
++  fortitudeImmunity: true,
++};
++
++function damageCondition(
++  participantId: string,
++  conditionId: string,
++  id: string,
++): ConditionInstance {
++  return {
++    id,
++    participantId,
++    conditionId,
++    label: conditionId,
++    components: ["condition"],
++    source: "damage-resistance",
++  };
++}
++
++function apply(state: SessionState, event: SessionEvent): SessionState {
++  return applySessionEvent(state, event).state;
++}
++
++function repairConstructEvent(
++  overrides: Record<string, unknown> = {},
++): SessionEvent {
++  return {
++    type: "repair-construct",
++    participantId: "construct-1",
++    check: { skillId: "TECNOLOGIA", outcome: "success" },
++    source: "technology-check",
++    ...overrides,
++  } as unknown as SessionEvent;
++}
++
++function damagedConstruct(): SessionState {
++  let state = apply(
++    createSessionState(),
++    createConstructParticipantRegistrationEvent({
++      participantId: "construct-1",
++      profile: constructProfile,
++    }) as SessionEvent,
++  );
++  state = apply(state, {
++    type: "record-damage",
++    participantId: "construct-1",
++    amount: 3,
++  });
++  state = apply(state, {
++    type: "apply-condition",
++    condition: damageCondition("construct-1", "abatido", "damage-1"),
++  });
++  state = apply(state, {
++    type: "apply-temporary-modifier",
++    modifier: {
++      id: "damage-penalty-1",
++      participantId: "construct-1",
++      label: "Dano: penalidade de Resistência",
++      value: -1,
++      appliesTo: ["salvamento"],
++      source: "damage-resistance",
++    },
++  });
++  state = apply(state, {
++    type: "apply-condition",
++    condition: {
++      ...damageCondition("construct-1", "restrained", "unrelated-1"),
++      source: "power:restrain",
++    },
++  });
++  state = apply(state, {
++    type: "apply-temporary-modifier",
++    modifier: {
++      id: "unrelated-modifier-1",
++      participantId: "construct-1",
++      label: "Cobertura",
++      value: 2,
++      appliesTo: ["defesa"],
++      source: "power:cover",
++    },
++  });
++  return state;
++}
++
++describe("Construct damage and repair", () => {
++  it("persists noStamina in the Construct session registration", () => {
++    const event = createConstructParticipantRegistrationEvent({
++      participantId: "construct-1",
++      profile: constructProfile,
++    });
++
++    expect(event).toMatchObject({
++      kind: "character",
++      noStamina: true,
++    });
++    expect(
++      apply(createSessionState(), event as SessionEvent).participants[
++        "construct-1"
++      ],
++    ).toMatchObject({ kind: "character", noStamina: true });
++  });
++
++  it("does not offer natural character recovery to a Construct", () => {
++    const state = damagedConstruct();
++
++    const recovered = applySessionEvent(state, {
++      type: "recover-natural-damage",
++      participantId: "construct-1",
++    });
++
++    expect(recovered).toMatchObject({
++      changed: false,
++      state,
++    });
++  });
++
++  it("repairs damage-resistance consequences while preserving unrelated state and history", () => {
++    const state = damagedConstruct();
++    const before = structuredClone(state);
++
++    const repaired = applySessionEvent(
++      state,
++      repairConstructEvent(),
++    );
++
++    expect(repaired.changed).toBe(true);
++    expect(repaired.state.participants["construct-1"]).toMatchObject({
++      damage: 3,
++      conditions: [
++        expect.objectContaining({
++          id: "unrelated-1",
++          conditionId: "restrained",
++        }),
++      ],
++      temporaryModifiers: [
++        expect.objectContaining({
++          id: "unrelated-modifier-1",
++          value: 2,
++        }),
++      ],
++    });
++    expect(
++      repaired.state.participants["construct-1"].conditions,
++    ).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: "damage-1" })]));
++    expect(
++      repaired.state.participants["construct-1"].temporaryModifiers,
++    ).not.toEqual(
++      expect.arrayContaining([
++        expect.objectContaining({ id: "damage-penalty-1" }),
++      ]),
++    );
++    expect(state).toEqual(before);
++  });
++
++  it.each([
++    ["a normal character", { kind: "character" }],
++    ["an inanimate object", { kind: "object" }],
++  ])("rejects repair of %s", (_label, registration) => {
++    const state = apply(createSessionState(), {
++      type: "register-participant",
++      participantId: "construct-1",
++      ...registration,
++    } as SessionEvent);
++
++    expect(() =>
++      applySessionEvent(state, repairConstructEvent()),
++    ).toThrow(/Construct|reparo/i);
++  });
++
++  it("rejects repair without damage and rejects failed Technology evidence", () => {
++    const registered = apply(
++      createSessionState(),
++      createConstructParticipantRegistrationEvent({
++        participantId: "construct-1",
++        profile: constructProfile,
++      }) as SessionEvent,
++    );
++
++    expect(() =>
++      applySessionEvent(registered, repairConstructEvent()),
++    ).toThrow(/dano|reparo/i);
++
++    const state = damagedConstruct();
++    expect(() =>
++      applySessionEvent(
++        state,
++        repairConstructEvent({
++          check: { skillId: "TECNOLOGIA", outcome: "failure" },
++        }),
++      ),
++    ).toThrow(/Technology|sucesso|check/i);
++    expect(state.participants["construct-1"].conditions).toHaveLength(2);
++  });
++});
