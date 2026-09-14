@@ -4,9 +4,10 @@ import {
   applyEncounterEvent,
   assertEncounterEventAuthorized,
   getActiveEncounterParticipantIdForUser,
-  type EncounterEvent,
+  type EncounterEventCommand,
 } from "@/modules/encounter-state";
 import { advanceEncounterTurn } from "@/modules/encounter-session-state";
+import { applySessionEvent } from "@/modules/session-state";
 import type {
   AfflictionRecoverySaveRequest,
   CloudAreaSchedule,
@@ -81,7 +82,7 @@ export async function POST(
     );
   }
 
-  let event: EncounterEvent;
+  let event: EncounterEventCommand;
   try {
     event = parseEncounterEvent(await request.json());
   } catch (cause) {
@@ -131,6 +132,21 @@ export async function POST(
         );
       }
 
+      if (
+        event.type === "set-regeneration-source" &&
+        current.session === undefined
+      ) {
+        throw new EncounterHttpError(
+          409,
+          "Este encontro não possui estado de combate persistido",
+        );
+      }
+
+      const sourceSession =
+        event.type === "set-regeneration-source"
+          ? applySessionEvent(current.session!, event).state
+          : undefined;
+
       const advanced =
         event.type === "advance-turn" && current.session !== undefined
           ? advanceEncounterTurn(current.state, current.session, {
@@ -141,17 +157,25 @@ export async function POST(
             })
           : undefined;
       const nextState =
-        advanced?.encounter ?? applyEncounterEvent(current.state, event).state;
+        event.type === "set-regeneration-source"
+          ? current.state
+          : (advanced?.encounter ?? applyEncounterEvent(current.state, event).state);
+      const sessionUpdate =
+        sourceSession !== undefined
+          ? { session: sourceSession }
+          : advanced === undefined
+            ? {}
+            : { session: advanced.session };
       const nextDocument: EncounterDocument = {
         ...current,
         state: nextState,
-        ...(advanced === undefined ? {} : { session: advanced.session }),
+        ...sessionUpdate,
         version: current.version + 1,
         updatedAt: new Date(),
       };
       transaction.update(reference, {
         state: nextState,
-        ...(advanced === undefined ? {} : { session: advanced.session }),
+        ...sessionUpdate,
         version: nextDocument.version,
         updatedAt: nextDocument.updatedAt,
       });

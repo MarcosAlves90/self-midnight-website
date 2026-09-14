@@ -9,7 +9,7 @@ import {
 } from "firebase/firestore";
 import { getAuth } from "firebase/auth";
 import { db } from "@/lib/firebase";
-import type { EncounterEvent } from "@/modules/encounter-state";
+import type { EncounterEventCommand } from "@/modules/encounter-state";
 import {
   type CreateEncounterInput,
   type DuplicateEncounterInput,
@@ -217,7 +217,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
 
   async applyEvent(
     encounterId: string,
-    event: EncounterEvent,
+    event: EncounterEventCommand,
   ): Promise<EncounterDocument> {
     const body = await this.request<{ encounter: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/events`,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import type { EncounterEvent } from "@/modules/encounter-state";
+import type { EncounterEventCommand } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterAfflictionAreaSummary,
@@ -80,7 +80,7 @@ export interface EncounterLiveConsoleProps {
   isAdministrator: boolean;
   isApplying?: boolean;
   isDuplicating?: boolean;
-  onApplyEvent: (event: EncounterEvent) => Promise<void>;
+  onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
   onLoadDamageAttackOptions: () => Promise<EncounterDamageAttackOptions>;
   onExecuteDamageAttack: (
     input: ExecuteEncounterDamageInput,
@@ -151,6 +151,10 @@ function getRegenerationStatuses(encounter: EncounterDocument) {
             encounter.state.participants[participantId]?.label ?? participantId,
           rank: regeneration.rank,
           persistent: regeneration.persistent === true,
+          source: regeneration.source,
+          sourceAvailable:
+            regeneration.source === undefined ||
+            regeneration.sourceAvailable === true,
           penaltyProgress: regeneration.penaltyProgress,
           conditionProgress: regeneration.conditionProgress,
         },
@@ -198,7 +202,7 @@ export function EncounterLiveConsole({
     null,
   );
   const [duplicateTitle, setDuplicateTitle] = useState("");
-  const apply = (event: EncounterEvent) => {
+  const apply = (event: EncounterEventCommand) => {
     if (isApplying) return;
     void onApplyEvent(event);
   };
@@ -497,6 +501,31 @@ export function EncounterLiveConsole({
                       ? " · Persistente: inclui Incurável"
                       : ""}
                   </span>
+                  {status.source !== undefined && (
+                    <span className="mt-1 block text-xs text-amber-200/90">
+                      Fonte: {status.source} ·{" "}
+                      {status.sourceAvailable
+                        ? "acesso disponível"
+                        : "acesso indisponível"}
+                    </span>
+                  )}
+                  {status.source !== undefined && isAdministrator && (
+                    <button
+                      type="button"
+                      className="mt-2 rounded-md border border-amber-300/30 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-amber-100 transition hover:bg-amber-300/10 disabled:cursor-not-allowed disabled:opacity-50"
+                      disabled={isApplying}
+                      aria-pressed={status.sourceAvailable}
+                      onClick={() =>
+                        apply({
+                          type: "set-regeneration-source",
+                          participantId: status.participantId,
+                          available: !status.sourceAvailable,
+                        })
+                      }
+                    >
+                      {status.sourceAvailable ? "Bloquear fonte" : "Liberar fonte"}
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

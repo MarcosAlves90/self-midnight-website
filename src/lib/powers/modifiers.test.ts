@@ -40,6 +40,25 @@ describe("power modifier catalog", () => {
     );
   });
 
+  it("exposes Fonte as a Regeneration-specific flaw with effect-rank pricing", () => {
+    expect(EFFECT_SPECIFIC_FLAWS).toContainEqual(
+      expect.objectContaining({
+        id: "fonte",
+        name: "Fonte",
+        type: "falha",
+        costPerRank: -1,
+        appliesTo: ["regeneracao"],
+        pricingByEffect: {
+          regeneracao: {
+            costPerRank: -1,
+            isFlat: false,
+            rankBasis: "effect",
+          },
+        },
+      }),
+    );
+  });
+
   it("exposes Effortless as a Nullify-specific extra", () => {
     const effortless = EFFECT_SPECIFIC_EXTRAS.find(
       (modifier) => modifier.id === "sem-esforco",

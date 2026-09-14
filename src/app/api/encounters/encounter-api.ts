@@ -1,11 +1,14 @@
-import type { EncounterEvent } from "@/modules/encounter-state";
+import type {
+  EncounterEventCommand,
+  EncounterEvent,
+} from "@/modules/encounter-state";
 import { getEffectiveCharacterSizeRank } from "@/modules/encounter-state";
 import type {
   DuplicateEncounterInput,
   EncounterParticipantDraft,
 } from "@/services/repository/encounter-repo";
 
-const REMOTE_EVENT_TYPES = new Set<EncounterEvent["type"]>([
+const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "add-participant",
   "remove-participant",
   "set-initiative",
@@ -20,6 +23,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEvent["type"]>([
   "delay-turn",
   "spend-team-attack",
   "advance-turn",
+  "set-regeneration-source",
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -166,16 +170,39 @@ export function parseDuplicateEncounterInput(
   return { title: requiredString(body.title, "título") };
 }
 
-export function parseEncounterEvent(body: unknown): EncounterEvent {
+export function parseEncounterEvent(body: unknown): EncounterEventCommand {
   if (!isRecord(body) || !isRecord(body.event)) {
     throw new Error("evento de encontro é obrigatório");
   }
   const eventType = body.event.type;
   if (
     typeof eventType !== "string" ||
-    !REMOTE_EVENT_TYPES.has(eventType as EncounterEvent["type"])
+    !REMOTE_EVENT_TYPES.has(eventType as EncounterEventCommand["type"])
   ) {
     throw new Error("evento de encontro não permitido");
+  }
+
+  if (eventType === "set-regeneration-source") {
+    const event = body.event;
+    const allowedFields = new Set(["type", "participantId", "available"]);
+    const fields = Object.keys(event);
+    if (
+      fields.length !== allowedFields.size ||
+      fields.some((field) => !allowedFields.has(field))
+    ) {
+      throw new Error("evento de fonte contém campos inválidos");
+    }
+    if (typeof event.available !== "boolean") {
+      throw new Error("disponibilidade da fonte deve ser booleana");
+    }
+    return {
+      type: "set-regeneration-source",
+      participantId: requiredString(
+        event.participantId,
+        "participante da fonte",
+      ),
+      available: event.available,
+    };
   }
 
   if (eventType === "set-position") {

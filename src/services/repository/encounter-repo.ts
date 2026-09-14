@@ -90,7 +90,7 @@ import {
   createCharacterEncounterParticipantId,
   resolveInitiativeCheck,
   resolveInitiativeTies,
-  type EncounterEvent,
+  type EncounterEventCommand,
   type EncounterState,
   type InitiativeRoller,
   createEncounterState,
@@ -808,7 +808,7 @@ export interface EncounterRepository {
   ): EncounterUnsubscribe;
   applyEvent(
     encounterId: string,
-    event: EncounterEvent,
+    event: EncounterEventCommand,
   ): Promise<EncounterDocument>;
   listNaturalDamageRecoveryOptions(
     encounterId: string,

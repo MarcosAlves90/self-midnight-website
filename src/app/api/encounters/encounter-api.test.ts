@@ -260,4 +260,39 @@ describe("encounter API input", () => {
       }),
     ).toThrow(/sense|sentido/i);
   });
+
+  it("strictly parses source availability events", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "set-regeneration-source",
+          participantId: " user-1 ",
+          available: true,
+        },
+      }),
+    ).toEqual({
+      type: "set-regeneration-source",
+      participantId: "user-1",
+      available: true,
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "set-regeneration-source",
+          participantId: "user-1",
+          available: "yes",
+        },
+      }),
+    ).toThrow("booleana");
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "set-regeneration-source",
+          participantId: "user-1",
+          available: true,
+          source: "sangue",
+        },
+      }),
+    ).toThrow(/fonte|campos|evento/i);
+  });
 });

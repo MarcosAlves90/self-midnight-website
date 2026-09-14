@@ -23,4 +23,11 @@ describe("encounter event Cloud advancement", () => {
     expect(source).toContain("session: advanced.session");
     expect(source).not.toContain("regeneration:");
   });
+
+  it("persists administrator-controlled Regeneration source access through session state", () => {
+    expect(source).toContain("applySessionEvent");
+    expect(source).toContain('event.type === "set-regeneration-source"');
+    expect(source).toContain("sourceSession");
+    expect(source).toContain("session: sourceSession");
+  });
 });

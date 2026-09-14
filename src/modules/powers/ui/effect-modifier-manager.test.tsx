@@ -58,4 +58,12 @@ describe("Area modifier shape control", () => {
     expect(source).toContain("getPowerModifierRankDomain");
     expect(source).toContain("isEffectRankPriced");
   });
+
+  it("requires and persists an explicit Source for Regeneration", () => {
+    expect(source).toContain('inst.modifierId === "fonte"');
+    expect(source).toContain("options?.source");
+    expect(source).toContain('aria-label="Fonte da Regeneração"');
+    expect(source).toContain("source.trim()");
+    expect(source).toContain("onUpdateModifierOptions");
+  });
 });

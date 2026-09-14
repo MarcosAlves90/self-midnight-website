@@ -1,5 +1,12 @@
 import type { EncounterEvent, EncounterState } from "../domain/types";
+import type { SessionEvent } from "@/modules/session-state";
 import { getActiveEncounterParticipantIdForUser } from "../domain/participant-identity";
+
+export type EncounterSessionEvent = Extract<
+  SessionEvent,
+  { type: "set-regeneration-source" }
+>;
+export type EncounterEventCommand = EncounterEvent | EncounterSessionEvent;
 
 const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "add-participant",
@@ -30,7 +37,7 @@ export interface EncounterEventAuthorizationInput {
   adminId: string;
   participantUserIds: readonly string[];
   state: EncounterState;
-  event: EncounterEvent;
+  event: EncounterEventCommand;
 }
 
 export function assertEncounterCreationAuthorized(
@@ -51,6 +58,15 @@ export function assertEncounterEventAuthorized({
 }: EncounterEventAuthorizationInput): void {
   if (!actorId || !adminId) {
     throw new Error("o encontro exige um usuário autenticado");
+  }
+
+  if (event.type === "set-regeneration-source") {
+    if (!isAdministrator || actorId !== adminId) {
+      throw new Error(
+        "somente o administrador do encontro pode controlar a fonte da Regeneração",
+      );
+    }
+    return;
   }
 
   if (isAdministrator) {

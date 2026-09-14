@@ -356,6 +356,18 @@ function validateRegenerationProfile(profile: RegenerationProfile): void {
   ) {
     throw new Error("regeneration persistent flag must be boolean");
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(profile, "source") &&
+    "source" in profile
+  ) {
+    throw new Error("regeneration profile fields must be own properties");
+  }
+  if (profile.source !== undefined) {
+    assertNonEmpty(
+      profile.source,
+      "regeneration source must be a non-empty string",
+    );
+  }
 }
 
 function validateRegenerationState(regeneration: RegenerationState): void {
@@ -372,6 +384,22 @@ function validateRegenerationState(regeneration: RegenerationState): void {
   ]) {
     if (!Number.isInteger(progress) || progress < 0 || progress >= 10) {
       throw new Error("regeneration progress must be an integer from 0 to 9");
+    }
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(regeneration, "sourceAvailable") &&
+    "sourceAvailable" in regeneration
+  ) {
+    throw new Error("regeneration state fields must be own properties");
+  }
+  if (regeneration.sourceAvailable !== undefined) {
+    if (typeof regeneration.sourceAvailable !== "boolean") {
+      throw new Error("regeneration source availability must be boolean");
+    }
+    if (regeneration.source === undefined) {
+      throw new Error(
+        "regeneration source availability requires a source",
+      );
     }
   }
 }
@@ -403,6 +431,7 @@ function createRegenerationState(
     ...profile,
     penaltyProgress: 0,
     conditionProgress: 0,
+    ...(profile.source === undefined ? {} : { sourceAvailable: false }),
   };
 }
 
@@ -1263,7 +1292,8 @@ export function applySessionEvent(
           participant.regeneration.effectId !== requestedRegeneration.effectId ||
           participant.regeneration.rank !== requestedRegeneration.rank ||
           participant.regeneration.persistent !==
-            requestedRegeneration.persistent)
+            requestedRegeneration.persistent ||
+          participant.regeneration.source !== requestedRegeneration.source)
       ) {
         throw new Error("regeneration profile cannot change");
       }
@@ -1314,6 +1344,39 @@ export function applySessionEvent(
             ? {}
             : { regeneration: createRegenerationState(requestedRegeneration) }),
         }),
+        changed: true,
+      };
+    }
+
+    case "set-regeneration-source": {
+      assertNonEmpty(event.participantId, "participant id must not be empty");
+      if (typeof event.available !== "boolean") {
+        throw new Error("regeneration source availability must be boolean");
+      }
+      const participant = hasOwnParticipant(state, event.participantId)
+        ? state.participants[event.participantId]
+        : undefined;
+      if (participant === undefined) {
+        throw new Error("participant must exist");
+      }
+      const regeneration = participant.regeneration;
+      if (regeneration === undefined) {
+        throw new Error("participant does not have regeneration");
+      }
+      if (regeneration.source === undefined) {
+        throw new Error("regeneration does not require a source");
+      }
+      const currentAvailable = regeneration.sourceAvailable === true;
+      if (currentAvailable === event.available) {
+        return { state, changed: false };
+      }
+      const nextParticipant = cloneParticipant(participant);
+      nextParticipant.regeneration = {
+        ...regeneration,
+        sourceAvailable: event.available,
+      };
+      return {
+        state: withParticipant(state, event.participantId, nextParticipant),
         changed: true,
       };
     }

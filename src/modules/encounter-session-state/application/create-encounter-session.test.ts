@@ -168,4 +168,64 @@ describe("createEncounterSession", () => {
       conditionProgress: 0,
     });
   });
+
+  it("snapshots a trimmed Source and starts its access unavailable", () => {
+    const regeneration: Power = {
+      id: "power-sourced-regeneration",
+      name: "Regeneração por Sangue",
+      effects: [
+        {
+          id: "regeneracao",
+          name: "Regeneração",
+          baseCost: 1,
+          description: "Recuperação automática",
+          category: "defesa",
+          action: "nenhuma",
+          range: "pessoal",
+          duration: "permanente",
+        },
+      ],
+      rank: 5,
+      descriptors: [],
+      modifiers: [
+        {
+          id: "source-1",
+          modifierId: "fonte",
+          modifier: {
+            id: "fonte",
+            name: "Fonte",
+            type: "falha",
+            costPerRank: -1,
+            appliesTo: ["regeneracao"],
+            description: "Fonte específica",
+          },
+          options: { source: "  sangue  " },
+          appliesTo: ["regeneracao"],
+        },
+      ],
+    };
+    const registration = createCharacterEncounterSessionRegistration("hero", {
+      attributes: character().attributes,
+      powers: [regeneration],
+    });
+
+    expect(registration.regeneration).toEqual({
+      powerId: "power-sourced-regeneration",
+      effectId: "regeneracao",
+      rank: 5,
+      source: "sangue",
+    });
+    expect(
+      createEncounterSession([{ participantId: "hero", registration }])
+        .participants.hero.regeneration,
+    ).toEqual({
+      powerId: "power-sourced-regeneration",
+      effectId: "regeneracao",
+      rank: 5,
+      source: "sangue",
+      sourceAvailable: false,
+      penaltyProgress: 0,
+      conditionProgress: 0,
+    });
+  });
 });

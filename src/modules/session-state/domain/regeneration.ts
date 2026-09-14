@@ -16,7 +16,8 @@ export type RegenerationAdvancePhase =
   | "penalty"
   | "condition"
   | "none"
-  | "ineligible";
+  | "ineligible"
+  | "source-unavailable";
 
 export interface RegenerationAdvanceResult {
   state: SessionState;
@@ -164,6 +165,12 @@ export function advanceRegeneration(
   }
 
   const regeneration = participant.regeneration;
+  if (
+    regeneration.source !== undefined &&
+    regeneration.sourceAvailable !== true
+  ) {
+    return createNoopResult(state, participantId, "source-unavailable");
+  }
   const penalties = getEligiblePenalties(participant, regeneration);
   if (penalties.length > 0) {
     const availableUnits = regeneration.penaltyProgress + regeneration.rank;

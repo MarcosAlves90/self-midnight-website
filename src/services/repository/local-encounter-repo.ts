@@ -3,9 +3,10 @@ import {
   assertEncounterEventAuthorized,
   getActiveEncounterParticipantIdForUser,
   getEncounterParticipantUserId,
-  type EncounterEvent,
+  type EncounterEventCommand,
 } from "@/modules/encounter-state";
 import {
+  applySessionEvent,
   getNaturalDamageRecoveryStep,
   recoverNaturalDamage,
 } from "@/modules/session-state";
@@ -2374,7 +2375,7 @@ export class LocalEncounterRepository implements EncounterRepository {
 
   async applyEvent(
     encounterId: string,
-    event: EncounterEvent,
+    event: EncounterEventCommand,
   ): Promise<EncounterDocument> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
@@ -2392,16 +2393,36 @@ export class LocalEncounterRepository implements EncounterRepository {
       event,
     });
 
+    const sourceSession =
+      event.type === "set-regeneration-source"
+        ? (() => {
+            if (current.session === undefined) {
+              throw new Error(
+                "este encontro não possui estado de combate persistido",
+              );
+            }
+            return applySessionEvent(current.session, event).state;
+          })()
+        : undefined;
+
     const advanced =
       event.type === "advance-turn" && current.session !== undefined
         ? advanceEncounterTurn(current.state, current.session)
         : undefined;
     const nextState =
-      advanced?.encounter ?? applyEncounterEvent(current.state, event).state;
+      event.type === "set-regeneration-source"
+        ? current.state
+        : (advanced?.encounter ?? applyEncounterEvent(current.state, event).state);
+    const sessionUpdate =
+      sourceSession !== undefined
+        ? { session: sourceSession }
+        : advanced === undefined
+          ? {}
+          : { session: advanced.session };
     const updated: EncounterDocument = {
       ...current,
       state: nextState,
-      ...(advanced === undefined ? {} : { session: advanced.session }),
+      ...sessionUpdate,
       version: current.version + 1,
       updatedAt: new Date(),
     };

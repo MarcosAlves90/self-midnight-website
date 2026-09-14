@@ -121,13 +121,13 @@ describe("resolveCharacterRegeneration", () => {
   it("omits profiles changed by modifiers or effect options", () => {
     const globalModifier = {
       id: "source-1",
-      modifierId: "fonte",
+      modifierId: "global",
       modifier: {
-        id: "fonte",
-        name: "Fonte",
+        id: "global",
+        name: "Global",
         type: "falha" as const,
         costPerRank: -1,
-        description: "Fonte limitada",
+        description: "Falha global",
       },
     };
 
@@ -141,6 +141,94 @@ describe("resolveCharacterRegeneration", () => {
         ],
       }),
     ).toBeUndefined();
+  });
+
+  it("snapshots and trims the explicit Source option", () => {
+    const source = {
+      id: "source-1",
+      modifierId: "fonte",
+      modifier: {
+        id: "fonte",
+        name: "Fonte",
+        type: "falha" as const,
+        costPerRank: -1,
+        appliesTo: ["regeneracao"],
+        description: "Fonte específica",
+      },
+      options: { source: "  sangue  " },
+      appliesTo: ["regeneracao"],
+    };
+
+    expect(
+      resolveCharacterRegeneration({
+        powers: [power("sourced", 5, { modifiers: [source] })],
+      }),
+    ).toEqual({
+      powerId: "sourced",
+      effectId: "regeneracao",
+      rank: 5,
+      source: "sangue",
+    });
+  });
+
+  it("rejects malformed or duplicate Source applications", () => {
+    const source = {
+      id: "source-1",
+      modifierId: "fonte",
+      modifier: {
+        id: "fonte",
+        name: "Fonte",
+        type: "falha" as const,
+        costPerRank: -1,
+        appliesTo: ["regeneracao"],
+        description: "Fonte específica",
+      },
+      options: { source: " " },
+      appliesTo: ["regeneracao"],
+    };
+
+    expect(() =>
+      resolveCharacterRegeneration({
+        powers: [power("malformed-source", 5, { modifiers: [source] })],
+      }),
+    ).toThrow("source");
+
+    expect(
+      resolveCharacterRegeneration({
+        powers: [
+          power("duplicate-source", 5, {
+            modifiers: [source, { ...source, id: "source-2" }],
+          }),
+        ],
+      }),
+    ).toBeUndefined();
+  });
+
+  it("does not treat a Source targeted to another effect as a Regeneration flaw", () => {
+    const source = {
+      id: "source-cure",
+      modifierId: "fonte",
+      modifier: {
+        id: "fonte",
+        name: "Fonte",
+        type: "falha" as const,
+        costPerRank: -1,
+        appliesTo: ["regeneracao"],
+        description: "Fonte específica",
+      },
+      options: { source: "  areia  " },
+      appliesTo: ["cura"],
+    };
+
+    expect(
+      resolveCharacterRegeneration({
+        powers: [power("other-effect-source", 5, { modifiers: [source] })],
+      }),
+    ).toEqual({
+      powerId: "other-effect-source",
+      effectId: "regeneracao",
+      rank: 5,
+    });
   });
 
   it("returns no profile when the effect has rank zero or is absent", () => {

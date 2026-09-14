@@ -238,4 +238,45 @@ describe("encounter event authorization policy", () => {
       }),
     ).toThrow("configurar");
   });
+
+  it("allows only the encounter administrator to toggle Regeneration source access", () => {
+    const event = {
+      type: "set-regeneration-source",
+      participantId: "user-1",
+      available: true,
+    } as unknown as EncounterEvent;
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow(/administrador|configurar/i);
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-2",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow(/administrador|encontro/i);
+  });
 });

@@ -230,4 +230,76 @@ describe("advanceRegeneration", () => {
       regeneration: { penaltyProgress: 0, conditionProgress: 0 },
     });
   });
+
+  it("fails closed when a sourced Regeneration has no source access", () => {
+    let state = register(createSessionState(), "hero-1", {
+      ...profile,
+      source: "sangue",
+    });
+    state = addPenalty(state, "source-penalty");
+
+    const result = advanceRegeneration(state, "hero-1");
+
+    expect(result.phase).toBe("source-unavailable");
+    expect(result.changed).toBe(false);
+    expect(result.state).toBe(state);
+    expect(result.state.participants["hero-1"].regeneration).toMatchObject({
+      source: "sangue",
+      sourceAvailable: false,
+      penaltyProgress: 0,
+      conditionProgress: 0,
+    });
+    expect(result.state.participants["hero-1"].temporaryModifiers).toHaveLength(
+      1,
+    );
+  });
+
+  it("toggles sourced access through a session event without changing progress", () => {
+    let state = register(createSessionState(), "hero-1", {
+      ...profile,
+      source: "eletricidade",
+    });
+    state = addPenalty(state, "source-penalty");
+
+    const unavailable = advanceRegeneration(state, "hero-1");
+    const opened = applySessionEvent(unavailable.state, {
+      type: "set-regeneration-source",
+      participantId: "hero-1",
+      available: true,
+    });
+
+    expect(opened.changed).toBe(true);
+    expect(opened.state.participants["hero-1"].regeneration).toMatchObject({
+      source: "eletricidade",
+      sourceAvailable: true,
+      penaltyProgress: 0,
+      conditionProgress: 0,
+    });
+    expect(advanceRegeneration(opened.state, "hero-1").phase).toBe("penalty");
+  });
+
+  it("treats a sourced legacy snapshot without an access flag as unavailable", () => {
+    const state = register(createSessionState(), "hero-1", {
+      ...profile,
+      source: "luz solar",
+    });
+    const regeneration = state.participants["hero-1"].regeneration;
+    if (regeneration === undefined) throw new Error("regeneration missing");
+    const { sourceAvailable: _sourceAvailable, ...legacyRegeneration } =
+      regeneration;
+    const legacyState: SessionState = {
+      participants: {
+        ...state.participants,
+        "hero-1": {
+          ...state.participants["hero-1"],
+          regeneration: legacyRegeneration,
+        },
+      },
+    };
+
+    const result = advanceRegeneration(legacyState, "hero-1");
+
+    expect(result.phase).toBe("source-unavailable");
+    expect(result.changed).toBe(false);
+  });
 });

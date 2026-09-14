@@ -56,4 +56,13 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("persistent");
     expect(source).toContain("Incurável");
   });
+
+  it("exposes the persisted Source and administrator access toggle", () => {
+    expect(source).toContain("sourceAvailable");
+    expect(source).toContain("Fonte:");
+    expect(source).toContain("Liberar fonte");
+    expect(source).toContain("Bloquear fonte");
+    expect(source).toContain('type: "set-regeneration-source"');
+    expect(source).toContain("isAdministrator");
+  });
 });

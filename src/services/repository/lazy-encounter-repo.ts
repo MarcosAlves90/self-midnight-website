@@ -1,5 +1,5 @@
 import { isLocalMode } from "@/lib/runtime-mode";
-import type { EncounterEvent } from "@/modules/encounter-state";
+import type { EncounterEventCommand } from "@/modules/encounter-state";
 import {
   type CreateEncounterInput,
   type DuplicateEncounterInput,
@@ -114,7 +114,7 @@ export class LazyEncounterRepository implements EncounterRepository {
 
   async applyEvent(
     encounterId: string,
-    event: EncounterEvent,
+    event: EncounterEventCommand,
   ): Promise<EncounterDocument> {
     return (await this.getRepository()).applyEvent(encounterId, event);
   }

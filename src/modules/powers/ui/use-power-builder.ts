@@ -125,7 +125,9 @@ export function usePowerBuilder(editingPower?: Power) {
         modifier,
         customDescription: undefined,
         options:
-          pricing.isFlat || pricing.rankBasis === "effect"
+          modifier.id === "fonte"
+            ? { source: "" }
+            : pricing.isFlat || pricing.rankBasis === "effect"
             ? undefined
             : { rank: 1 },
         appliesTo: effectId ? [effectId] : undefined,
@@ -294,8 +296,13 @@ export function usePowerBuilder(editingPower?: Power) {
   );
 
   const canProceed = useCallback(() => {
-    return selectedEffects.length > 0 && !!name.trim();
-  }, [selectedEffects.length, name]);
+    const hasConfiguredSources = selectedModifierInstances.every((instance) => {
+      if (instance.modifierId !== "fonte") return true;
+      const source = instance.options?.source;
+      return typeof source === "string" && source.trim() !== "";
+    });
+    return selectedEffects.length > 0 && !!name.trim() && hasConfiguredSources;
+  }, [selectedEffects.length, name, selectedModifierInstances]);
 
   return {
     name,

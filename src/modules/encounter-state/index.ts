@@ -181,4 +181,8 @@ export {
   assertEncounterCreationAuthorized,
   assertEncounterEventAuthorized,
 } from "./application/encounter-event-policy";
+export type {
+  EncounterEventCommand,
+  EncounterSessionEvent,
+} from "./application/encounter-event-policy";
 export type { EncounterEventAuthorizationInput } from "./application/encounter-event-policy";

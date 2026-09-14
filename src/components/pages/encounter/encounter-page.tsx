@@ -6,7 +6,7 @@ import type { UserProfile } from "@/services/user-service";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdmin } from "@/contexts/AdminContext";
 import { isLocalMode } from "@/lib/runtime-mode";
-import type { EncounterEvent } from "@/modules/encounter-state";
+import type { EncounterEventCommand } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterAfflictionAreaSummary,
@@ -218,7 +218,7 @@ export function EncounterPage() {
     return repository.listAvailableCharacters(participantUserId);
   };
 
-  const applyEvent = async (event: EncounterEvent) => {
+  const applyEvent = async (event: EncounterEventCommand) => {
     if (!repository || !activeEncounter) return;
     setIsApplying(true);
     setError(null);

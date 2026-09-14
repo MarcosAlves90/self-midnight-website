@@ -272,6 +272,87 @@ describe("LocalEncounterRepository", () => {
     });
   });
 
+  it("lets only the encounter administrator persist Source access", async () => {
+    const userId = "source-user";
+    const characterId = "character-source-regeneration";
+    const regeneration: Power = {
+      id: "power-source-regeneration",
+      name: "Regeneração por Sangue",
+      effects: [
+        {
+          id: "regeneracao",
+          name: "Regeneração",
+          baseCost: 1,
+          description: "Recuperação automática",
+          category: "defesa",
+          action: "nenhuma",
+          range: "pessoal",
+          duration: "permanente",
+        },
+      ],
+      rank: 5,
+      descriptors: [],
+      modifiers: [
+        {
+          id: "source-1",
+          modifierId: "fonte",
+          modifier: {
+            id: "fonte",
+            name: "Fonte",
+            type: "falha",
+            costPerRank: -1,
+            appliesTo: ["regeneracao"],
+            description: "Fonte específica",
+          },
+          options: { source: " sangue " },
+          appliesTo: ["regeneracao"],
+        },
+      ],
+    };
+    await new LocalCharacterRepository(userId).saveCharacter(
+      { ...character(userId, characterId), powers: [regeneration] },
+      characterId,
+    );
+
+    const admin = new LocalEncounterRepository("admin-1", true);
+    const participant = new LocalEncounterRepository(userId, false);
+    const created = await admin.createEncounter({
+      title: "Fonte da regeneração",
+      participants: [{ userId, characterId }],
+    });
+    const participantId = getResolvedEncounterParticipantId({
+      userId,
+      characterId,
+    });
+    const openSource = {
+      type: "set-regeneration-source",
+      participantId,
+      available: true,
+    } as unknown as EncounterEvent;
+
+    const opened = await admin.applyEvent(created.id, openSource);
+    expect(opened.session?.participants[participantId].regeneration).toMatchObject(
+      {
+        source: "sangue",
+        sourceAvailable: true,
+        penaltyProgress: 0,
+        conditionProgress: 0,
+      },
+    );
+    await expect(
+      participant.applyEvent(created.id, openSource),
+    ).rejects.toThrow(/administrador/i);
+
+    const closed = await admin.applyEvent(created.id, {
+      type: "set-regeneration-source",
+      participantId,
+      available: false,
+    } as unknown as EncounterEvent);
+    expect(closed.session?.participants[participantId].regeneration).toMatchObject(
+      { sourceAvailable: false },
+    );
+  });
+
   it("snapshots a character profile image into the encounter token projection", async () => {
     const resolved = await resolveEncounterParticipantDrafts(
       [{ userId: "user-1", characterId: "character-a" }],

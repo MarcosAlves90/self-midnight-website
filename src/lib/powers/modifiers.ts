@@ -984,6 +984,22 @@ export const EFFECT_SPECIFIC_FLAWS: Modifier[] = [
       "Quando você cura outra pessoa, adquire as condições removidas e deve se recuperar delas normalmente. (–1 PP por graduação)",
   },
   {
+    id: "fonte",
+    name: "Fonte",
+    type: "falha",
+    costPerRank: -1,
+    appliesTo: ["regeneracao"],
+    pricingByEffect: {
+      regeneracao: {
+        costPerRank: -1,
+        isFlat: false,
+        rankBasis: "effect",
+      },
+    },
+    description:
+      "Sua Regeneração funciona apenas quando você tem acesso a uma fonte específica para se reabastecer, como sangue, eletricidade, areia, sucata, luz solar e assim por diante. (–1 PP por graduação)",
+  },
+  {
     id: "caracteristica-diminuida",
     name: "Característica Diminuída",
     type: "falha",

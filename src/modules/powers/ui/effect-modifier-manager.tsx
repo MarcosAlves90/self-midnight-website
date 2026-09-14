@@ -508,6 +508,8 @@ const SelectedModifierRow = memo(
       (effectOptions?.range === undefined && effect.range === "percepcao");
     const perceptionBlockMode =
       inst.options?.perceptionBlockMode === "cover" ? "cover" : "concealment";
+    const source =
+      typeof inst.options?.source === "string" ? inst.options.source : "";
     const lineWidthRankBudget = Number.isSafeInteger(modifierRank)
       ? Math.max(0, modifierRank - 1)
       : 0;
@@ -571,6 +573,25 @@ const SelectedModifierRow = memo(
             <span className="text-[8px] text-zinc-500 font-medium truncate uppercase">
               {isPerRank ? "PP (Por Graduação)" : "PF (Ponto Fixo)"}
             </span>
+            {inst.modifierId === "fonte" && (
+              <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
+                Fonte
+                <input
+                  aria-label="Fonte da Regeneração"
+                  required
+                  aria-invalid={source.trim() === ""}
+                  placeholder="ex.: sangue"
+                  className="h-6 min-w-0 border border-rose-500/20 bg-black/30 px-1.5 text-[8px] font-bold normal-case tracking-normal text-amber-100 placeholder:text-zinc-600"
+                  value={source}
+                  onChange={(event) => {
+                    onUpdateModifierOptions(inst.id, {
+                      ...(inst.options || {}),
+                      source: event.target.value,
+                    });
+                  }}
+                />
+              </label>
+            )}
             {inst.modifierId === "area" && (
               <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
                 Forma

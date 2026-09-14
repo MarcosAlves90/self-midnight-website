@@ -21,11 +21,13 @@ export interface RegenerationProfile {
   effectId: string;
   rank: number;
   persistent?: boolean;
+  source?: string;
 }
 
 export interface RegenerationState extends RegenerationProfile {
   penaltyProgress: number;
   conditionProgress: number;
+  sourceAvailable?: boolean;
 }
 
 export interface ConditionInstance {
@@ -143,6 +145,11 @@ export type SessionEvent =
       baseAbilityRanks?: BaseAbilityRankSnapshot;
       absentAbilities?: readonly AbilityId[];
       regeneration?: RegenerationProfile;
+    }
+  | {
+      type: "set-regeneration-source";
+      participantId: string;
+      available: boolean;
     }
   | { type: "apply-condition"; condition: ConditionInstance }
   | {
