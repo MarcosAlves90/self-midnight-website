@@ -252,5 +252,60 @@
         "LOCALAPPDATA"
       ]
     }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const types=fs.readFileSync('src/modules/session-state/domain/types.ts','utf8'); const reducer=fs.readFileSync('src/modules/session-state/domain/session-state.ts','utf8'); if(/equipmentAssets\\?:/.test(types) && /equipmentLifecycle\\?:/.test(types) && /case \"damage-equipment\"/.test(reducer)) process.exit(0); console.error('ENCOUNTER_EQUIPMENT_LIFECYCLE_INTEGRATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 120,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_EQUIPMENT_LIFECYCLE_INTEGRATION_MISSING"
+    ]
   }
 }
