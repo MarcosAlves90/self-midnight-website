@@ -16,6 +16,17 @@ export type ConditionDuration =
 
 export type SessionParticipantKind = "character" | "object";
 
+export interface RegenerationProfile {
+  powerId: string;
+  effectId: string;
+  rank: number;
+}
+
+export interface RegenerationState extends RegenerationProfile {
+  penaltyProgress: number;
+  conditionProgress: number;
+}
+
 export interface ConditionInstance {
   id: string;
   participantId: string;
@@ -34,6 +45,7 @@ export interface ParticipantSessionState {
   kind?: SessionParticipantKind;
   baseAbilityRanks?: BaseAbilityRankSnapshot;
   absentAbilities?: readonly AbilityId[];
+  regeneration?: RegenerationState;
   conditions: readonly ConditionInstance[];
   damage: number;
   fatigue: number;
@@ -129,6 +141,7 @@ export type SessionEvent =
       kind: SessionParticipantKind;
       baseAbilityRanks?: BaseAbilityRankSnapshot;
       absentAbilities?: readonly AbilityId[];
+      regeneration?: RegenerationProfile;
     }
   | { type: "apply-condition"; condition: ConditionInstance }
   | {

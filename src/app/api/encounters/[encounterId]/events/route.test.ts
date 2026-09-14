@@ -17,4 +17,10 @@ describe("encounter event Cloud advancement", () => {
     expect(source).toContain("applyEncounterEvent");
     expect(source).toContain("serializeEncounter(execution.document)");
   });
+
+  it("persists the server-derived session after a round advancement", () => {
+    expect(source).toContain("current.session");
+    expect(source).toContain("session: advanced.session");
+    expect(source).not.toContain("regeneration:");
+  });
 });

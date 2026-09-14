@@ -1,5 +1,6 @@
 import type {
   BaseAbilityRankSnapshot,
+  RegenerationProfile,
   SessionEvent,
 } from "@/modules/session-state";
 import { getConstructAbilitySemantics } from "./construct-ability-semantics";
@@ -8,6 +9,7 @@ export interface ConstructParticipantRegistrationInput {
   participantId: string;
   profile: unknown;
   baseAbilityRanks?: BaseAbilityRankSnapshot;
+  regeneration?: RegenerationProfile;
 }
 
 type ConstructParticipantRegistrationEvent = Extract<
@@ -28,6 +30,9 @@ export function createConstructParticipantRegistrationEvent(
     ...(input.baseAbilityRanks === undefined
       ? {}
       : { baseAbilityRanks: input.baseAbilityRanks }),
+    ...(input.regeneration === undefined
+      ? {}
+      : { regeneration: input.regeneration }),
     absentAbilities: [...semantics.absentAbilityIds],
   };
 }

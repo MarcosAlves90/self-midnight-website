@@ -2968,4 +2968,74 @@ describe("advanceEncounterTurn", () => {
       },
     ]);
   });
+
+  it("ticks Regeneration only when the initiative order wraps", () => {
+    const encounter = createStartedEncounter();
+    let session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "alice",
+      kind: "character",
+      regeneration: {
+        powerId: "power-regeneration",
+        effectId: "regeneracao",
+        rank: 10,
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-temporary-modifier",
+      modifier: {
+        id: "damage-penalty-1",
+        participantId: "alice",
+        label: "Dano: penalidade de Resistência",
+        value: -1,
+        appliesTo: ["salvamento"],
+        source: "damage-resistance",
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "damage-incapacitado",
+        participantId: "alice",
+        conditionId: "incapacitado",
+        label: "Incapacitado",
+        components: ["condition"],
+        source: "damage-resistance",
+      },
+    }).state;
+
+    const beforeWrap = advanceEncounterTurn(encounter, session);
+    expect(beforeWrap.roundAdvanced).toBe(false);
+    expect(beforeWrap.regeneration).toEqual([]);
+    expect(beforeWrap.session.participants.alice.regeneration).toMatchObject({
+      penaltyProgress: 0,
+      conditionProgress: 0,
+    });
+
+    const firstTick = advanceEncounterTurn(
+      beforeWrap.encounter,
+      beforeWrap.session,
+    );
+    expect(firstTick.roundAdvanced).toBe(true);
+    expect(firstTick.regeneration).toMatchObject([
+      {
+        participantId: "alice",
+        removedPenaltyIds: ["damage-penalty-1"],
+        removedConditionIds: [],
+      },
+    ]);
+
+    const nextTurn = advanceEncounterTurn(
+      firstTick.encounter,
+      firstTick.session,
+    );
+    const secondTick = advanceEncounterTurn(nextTurn.encounter, nextTurn.session);
+    expect(secondTick.regeneration).toMatchObject([
+      {
+        participantId: "alice",
+        removedPenaltyIds: [],
+        removedConditionIds: ["damage-incapacitado"],
+      },
+    ]);
+  });
 });

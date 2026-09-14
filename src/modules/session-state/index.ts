@@ -18,6 +18,7 @@ export {
   getNaturalDamageRecoveryStep,
   recoverNaturalDamage,
 } from "./domain/damage-recovery";
+export { advanceRegeneration } from "./domain/regeneration";
 export {
   ABILITY_IDS,
   areBaseAbilityRankSnapshotsEqual,
@@ -159,6 +160,8 @@ export type {
   ExtraEffortState,
   HeroPointPurpose,
   ParticipantSessionState,
+  RegenerationProfile,
+  RegenerationState,
   SessionEvent,
   SessionCheckModifierConsumption,
   SessionParticipantKind,
@@ -168,6 +171,10 @@ export type {
   WeakenedTrait,
   WeakenedTraitRecoveryPolicy,
 } from "./domain/types";
+export type {
+  RegenerationAdvancePhase,
+  RegenerationAdvanceResult,
+} from "./domain/regeneration";
 export type {
   NaturalDamageConditionId,
   NaturalDamageRecoveryResult,

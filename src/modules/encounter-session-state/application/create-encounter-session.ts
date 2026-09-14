@@ -7,6 +7,7 @@ import {
   type SessionEvent,
   type SessionState,
 } from "@/modules/session-state";
+import { resolveCharacterRegeneration } from "./resolve-character-regeneration";
 
 export type EncounterSessionRegistration = Extract<
   SessionEvent,
@@ -28,7 +29,8 @@ function assertParticipantId(value: string): string {
 
 export function createCharacterEncounterSessionRegistration(
   participantId: string,
-  character: Pick<CharacterDocument, "attributes" | "constructProfile">,
+  character: Pick<CharacterDocument, "attributes" | "constructProfile"> &
+    Partial<Pick<CharacterDocument, "powers">>,
 ): EncounterSessionRegistration {
   const normalizedParticipantId = assertParticipantId(participantId);
   const baseAbilityRanks = createBaseAbilityRankSnapshot(
@@ -37,12 +39,16 @@ export function createCharacterEncounterSessionRegistration(
       value: attribute.value,
     })),
   );
+  const regeneration = resolveCharacterRegeneration({
+    powers: character.powers ?? [],
+  });
 
   if (character.constructProfile !== undefined) {
     return createConstructParticipantRegistrationEvent({
       participantId: normalizedParticipantId,
       profile: character.constructProfile,
       baseAbilityRanks,
+      ...(regeneration === undefined ? {} : { regeneration }),
     });
   }
 
@@ -51,6 +57,7 @@ export function createCharacterEncounterSessionRegistration(
     participantId: normalizedParticipantId,
     kind: "character",
     baseAbilityRanks,
+    ...(regeneration === undefined ? {} : { regeneration }),
   };
 }
 

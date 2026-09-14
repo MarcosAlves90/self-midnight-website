@@ -139,6 +139,24 @@ export interface EncounterLiveConsoleProps {
   onConfigureAnother?: () => void;
 }
 
+function getRegenerationStatuses(encounter: EncounterDocument) {
+  return Object.entries(encounter.session?.participants ?? {}).flatMap(
+    ([participantId, participant]) => {
+      const regeneration = participant.regeneration;
+      if (regeneration === undefined) return [];
+      return [
+        {
+          participantId,
+          label: encounter.state.participants[participantId]?.label ?? participantId,
+          rank: regeneration.rank,
+          penaltyProgress: regeneration.penaltyProgress,
+          conditionProgress: regeneration.conditionProgress,
+        },
+      ];
+    },
+  );
+}
+
 export function EncounterLiveConsole({
   currentUserId,
   encounter,
@@ -185,6 +203,7 @@ export function EncounterLiveConsole({
   const activeParticipantId = encounter.state.activeParticipantId;
   const maps =
     availableMaps && availableMaps.length > 0 ? availableMaps : [encounter];
+  const regenerationStatuses = getRegenerationStatuses(encounter);
   const submitDuplicate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!onDuplicateMap || isDuplicating) return;
@@ -445,6 +464,38 @@ export function EncounterLiveConsole({
           >
             {error}
           </p>
+        )}
+
+        {regenerationStatuses.length > 0 && (
+          <section
+            aria-label="Regeneração automática"
+            className="pointer-events-auto absolute bottom-3 right-3 z-30 w-[min(22rem,calc(100vw-1.5rem))] rounded-xl border border-emerald-400/30 bg-slate-950/90 p-3 text-slate-100 shadow-xl backdrop-blur sm:right-4 sm:p-4"
+          >
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-300">
+              Regeneração automática
+            </p>
+            <p className="mt-1 text-xs text-slate-300/80">
+              Aplica-se no fim de cada rodada de ação; 10 rodadas de ação
+              representam 1 minuto.
+            </p>
+            <ul className="mt-3 space-y-2">
+              {regenerationStatuses.map((status) => (
+                <li
+                  key={status.participantId}
+                  className="rounded-lg border border-slate-800 px-2.5 py-2"
+                >
+                  <span className="block truncate text-sm font-medium">
+                    {status.label}
+                  </span>
+                  <span className="mt-1 block text-xs text-slate-400">
+                    Graduação {status.rank} · progresso de penalidade{" "}
+                    {status.penaltyProgress}/10 · progresso de condição{" "}
+                    {status.conditionProgress}/10
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
 
         <EncounterTurnSidebar

@@ -478,6 +478,11 @@ export {
   createCharacterEncounterSessionRegistration,
   createEncounterSession,
 } from "./application/create-encounter-session";
+export {
+  REGENERATION_EFFECT_ID,
+  resolveCharacterRegeneration,
+} from "./application/resolve-character-regeneration";
+export type { RegenerationProfile } from "@/modules/session-state";
 export type {
   EncounterSessionParticipantInput,
   EncounterSessionRegistration,

@@ -5,6 +5,8 @@ import type {
   ExtraEffortState,
   HeroPointPurpose,
   ParticipantSessionState,
+  RegenerationProfile,
+  RegenerationState,
   SessionCheckModifierConsumption,
   SessionEvent,
   SessionParticipantKind,
@@ -332,6 +334,72 @@ function validateSessionParticipantKind(
   }
 }
 
+function validateRegenerationProfile(profile: RegenerationProfile): void {
+  if (typeof profile !== "object" || profile === null) {
+    throw new Error("regeneration profile must be an object");
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(profile, "powerId") ||
+    !Object.prototype.hasOwnProperty.call(profile, "effectId") ||
+    !Object.prototype.hasOwnProperty.call(profile, "rank")
+  ) {
+    throw new Error("regeneration profile fields must be own properties");
+  }
+  assertNonEmpty(profile.powerId, "regeneration power id must not be empty");
+  assertNonEmpty(profile.effectId, "regeneration effect id must not be empty");
+  if (!Number.isInteger(profile.rank) || profile.rank <= 0) {
+    throw new Error("regeneration rank must be a positive integer");
+  }
+}
+
+function validateRegenerationState(regeneration: RegenerationState): void {
+  validateRegenerationProfile(regeneration);
+  if (
+    !Object.prototype.hasOwnProperty.call(regeneration, "penaltyProgress") ||
+    !Object.prototype.hasOwnProperty.call(regeneration, "conditionProgress")
+  ) {
+    throw new Error("regeneration progress fields must be own properties");
+  }
+  for (const progress of [
+    regeneration.penaltyProgress,
+    regeneration.conditionProgress,
+  ]) {
+    if (!Number.isInteger(progress) || progress < 0 || progress >= 10) {
+      throw new Error("regeneration progress must be an integer from 0 to 9");
+    }
+  }
+}
+
+function cloneRegenerationProfile(
+  regeneration: RegenerationProfile | undefined,
+): RegenerationProfile | undefined {
+  if (regeneration === undefined) return undefined;
+  validateRegenerationProfile(regeneration);
+  return { ...regeneration };
+}
+
+function cloneRegenerationState(
+  regeneration: RegenerationState | undefined,
+): RegenerationState | undefined {
+  if (regeneration === undefined) return undefined;
+  validateRegenerationState(regeneration);
+  return { ...regeneration };
+}
+
+function createRegenerationState(
+  regeneration: RegenerationProfile,
+): RegenerationState {
+  const profile = cloneRegenerationProfile(regeneration);
+  if (profile === undefined) {
+    throw new Error("regeneration profile is required");
+  }
+  return {
+    ...profile,
+    penaltyProgress: 0,
+    conditionProgress: 0,
+  };
+}
+
 function validateTemporaryModifier(modifier: TemporaryModifier): void {
   if (typeof modifier !== "object" || modifier === null) {
     throw new Error("temporary modifier must be an object");
@@ -620,6 +688,20 @@ function getWeakenedTraits(
     : undefined;
 }
 
+function getRegeneration(
+  participant: ParticipantSessionState,
+): RegenerationState | undefined {
+  if (
+    !Object.prototype.hasOwnProperty.call(participant, "regeneration") &&
+    "regeneration" in participant
+  ) {
+    throw new Error("regeneration fields must be own properties");
+  }
+  return Object.prototype.hasOwnProperty.call(participant, "regeneration")
+    ? participant.regeneration
+    : undefined;
+}
+
 function cloneExtraEffort(extraEffort: ExtraEffortState): ExtraEffortState {
   validateExtraEffortState(extraEffort);
   return {
@@ -884,6 +966,7 @@ function cloneParticipant(
   );
   const onHandAssetIds = cloneOnHandAssetIds(getOnHandAssetIds(participant));
   const weakenedTraits = cloneWeakenedTraits(getWeakenedTraits(participant));
+  const regeneration = cloneRegenerationState(getRegeneration(participant));
   const baseAbilityRanks = cloneBaseAbilityRankSnapshot(
     participant.baseAbilityRanks,
   );
@@ -899,6 +982,7 @@ function cloneParticipant(
     ...(baseAbilityRanks === undefined ? {} : { baseAbilityRanks }),
     ...(absentAbilities === undefined ? {} : { absentAbilities }),
     ...(weakenedTraits === undefined ? {} : { weakenedTraits }),
+    ...(regeneration === undefined ? {} : { regeneration }),
   };
 }
 
@@ -1137,6 +1221,9 @@ export function applySessionEvent(
       const requestedAbsentAbilities = cloneAbsentAbilityIds(
         event.absentAbilities,
       );
+      const requestedRegeneration = cloneRegenerationProfile(
+        event.regeneration,
+      );
       const participant = hasOwnParticipant(state, event.participantId)
         ? cloneParticipant(state.participants[event.participantId])
         : emptyParticipant();
@@ -1163,6 +1250,15 @@ export function applySessionEvent(
       ) {
         throw new Error("absent abilities cannot change");
       }
+      if (
+        participant.regeneration !== undefined &&
+        requestedRegeneration !== undefined &&
+        (participant.regeneration.powerId !== requestedRegeneration.powerId ||
+          participant.regeneration.effectId !== requestedRegeneration.effectId ||
+          participant.regeneration.rank !== requestedRegeneration.rank)
+      ) {
+        throw new Error("regeneration profile cannot change");
+      }
       if (participant.kind === event.kind) {
         const shouldBackfillBaseAbilityRanks =
           participant.baseAbilityRanks === undefined &&
@@ -1170,7 +1266,14 @@ export function applySessionEvent(
         const shouldBackfillAbsentAbilities =
           participant.absentAbilities === undefined &&
           requestedAbsentAbilities !== undefined;
-        if (shouldBackfillBaseAbilityRanks || shouldBackfillAbsentAbilities) {
+        const shouldBackfillRegeneration =
+          participant.regeneration === undefined &&
+          requestedRegeneration !== undefined;
+        if (
+          shouldBackfillBaseAbilityRanks ||
+          shouldBackfillAbsentAbilities ||
+          shouldBackfillRegeneration
+        ) {
           return {
             state: withParticipant(state, event.participantId, {
               ...participant,
@@ -1179,6 +1282,9 @@ export function applySessionEvent(
                 : {}),
               ...(shouldBackfillAbsentAbilities
                 ? { absentAbilities: requestedAbsentAbilities }
+                : {}),
+              ...(shouldBackfillRegeneration
+                ? { regeneration: createRegenerationState(requestedRegeneration) }
                 : {}),
             }),
             changed: true,
@@ -1196,6 +1302,9 @@ export function applySessionEvent(
           ...(requestedAbsentAbilities === undefined
             ? {}
             : { absentAbilities: requestedAbsentAbilities }),
+          ...(requestedRegeneration === undefined
+            ? {}
+            : { regeneration: createRegenerationState(requestedRegeneration) }),
         }),
         changed: true,
       };

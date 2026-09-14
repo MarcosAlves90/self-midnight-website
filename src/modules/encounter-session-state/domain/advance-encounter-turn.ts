@@ -135,7 +135,9 @@ import {
 import {
   advanceSessionTurnDurations,
   advanceSessionDurations,
+  advanceRegeneration,
   applySessionEvent,
+  type RegenerationAdvanceResult,
   getSessionParticipantKind,
   type SessionState,
 } from "../../session-state";
@@ -371,6 +373,7 @@ export interface AdvanceEncounterTurnResult {
   fatigueApplied: number;
   extraEffortFatigueRecovered: number;
   roundAdvanced: boolean;
+  regeneration: readonly RegenerationAdvanceResult[];
   moribundFortitude: readonly MoribundFortitudeCheckResult[];
   progressiveAfflictionSaves: readonly ProgressiveAfflictionSaveResult[];
   progressiveWeakenSaves: readonly ProgressivePowerWeakenResult[];
@@ -1935,8 +1938,14 @@ export function advanceEncounterTurn(
   }
 
   const roundAdvanced = nextEncounter.round > encounter.round;
+  const regeneration: RegenerationAdvanceResult[] = [];
   if (roundAdvanced) {
     nextSession = advanceSessionDurations(nextSession);
+    for (const participantId of Object.keys(nextSession.participants)) {
+      const result = advanceRegeneration(nextSession, participantId);
+      nextSession = result.state;
+      if (result.changed) regeneration.push(result);
+    }
   }
 
   const cloudAreaResolutions: CloudAreaResolutionRecord[] = [];
@@ -2708,6 +2717,7 @@ export function advanceEncounterTurn(
     fatigueApplied,
     extraEffortFatigueRecovered,
     roundAdvanced,
+    regeneration,
     moribundFortitude,
     progressiveAfflictionSaves,
     progressiveWeakenSaves,

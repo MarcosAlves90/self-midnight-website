@@ -1,0 +1,553 @@
+diff --git a/src/app/api/encounters/[encounterId]/events/route.test.ts b/src/app/api/encounters/[encounterId]/events/route.test.ts
+index 013d6f2c51d20f0746ff82f0ec3f10f8c7449106..b9d23354f20fb8d3d4f2e75e99047e669f013baa 100644
+--- a/src/app/api/encounters/[encounterId]/events/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/events/route.test.ts
+@@ -17,4 +17,10 @@ describe("encounter event Cloud advancement", () => {
+     expect(source).toContain("applyEncounterEvent");
+     expect(source).toContain("serializeEncounter(execution.document)");
+   });
++
++  it("persists the server-derived session after a round advancement", () => {
++    expect(source).toContain("current.session");
++    expect(source).toContain("session: advanced.session");
++    expect(source).not.toContain("regeneration:");
++  });
+ });
+diff --git a/src/components/pages/encounter/encounter-live-console.test.tsx b/src/components/pages/encounter/encounter-live-console.test.tsx
+index b41dece6738564390d4b4e5f3bf1ce377c261417..f79a4a340e582d06fb3c4bd8eecb21d4fc8819ab 100644
+--- a/src/components/pages/encounter/encounter-live-console.test.tsx
++++ b/src/components/pages/encounter/encounter-live-console.test.tsx
+@@ -47,4 +47,11 @@ describe("EncounterLiveConsole", () => {
+     expect(source).toContain("EncounterDamageAction");
+     expect(source).toContain("EncounterTeamWeakenAction");
+   });
++
++  it("exposes persisted Regeneration progress without moving rule calculation into the client", () => {
++    expect(source).toContain("encounter.session?.participants");
++    expect(source).toContain("regeneration");
++    expect(source).toContain("Regeneração automática");
++    expect(source).toContain("10 rodadas de ação");
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/create-encounter-session.test.ts b/src/modules/encounter-session-state/application/create-encounter-session.test.ts
+index 1727654f7a80b187b43acb9deb3f7763bb985744..d13688bb9b55eb7f063aed2c3d4f315ab7a886ea 100644
+--- a/src/modules/encounter-session-state/application/create-encounter-session.test.ts
++++ b/src/modules/encounter-session-state/application/create-encounter-session.test.ts
+@@ -1,5 +1,6 @@
+ import { describe, expect, it } from "vitest";
+ import type { CharacterDocument } from "@/lib/types/character";
++import type { Power } from "@/modules/powers";
+ import {
+   createCharacterEncounterSessionRegistration,
+   createEncounterSession,
+@@ -66,4 +67,46 @@ describe("createEncounterSession", () => {
+       createEncounterSession([{ participantId: "hero", registration }]),
+     ).toThrow(/does not match/i);
+   });
++
++  it("snapshots the selected base Regeneration profile in the session", () => {
++    const regeneration: Power = {
++      id: "power-regeneration",
++      name: "Regeneração",
++      effects: [
++        {
++          id: "regeneracao",
++          name: "Regeneração",
++          baseCost: 1,
++          description: "Recuperação automática",
++          category: "defesa",
++          action: "nenhuma",
++          range: "pessoal",
++          duration: "permanente",
++        },
++      ],
++      rank: 5,
++      descriptors: [],
++      modifiers: [],
++    };
++    const registration = createCharacterEncounterSessionRegistration("hero", {
++      attributes: character().attributes,
++      powers: [regeneration],
++    });
++
++    expect(registration.regeneration).toEqual({
++      powerId: "power-regeneration",
++      effectId: "regeneracao",
++      rank: 5,
++    });
++    expect(
++      createEncounterSession([{ participantId: "hero", registration }])
++        .participants.hero.regeneration,
++    ).toEqual({
++      powerId: "power-regeneration",
++      effectId: "regeneracao",
++      rank: 5,
++      penaltyProgress: 0,
++      conditionProgress: 0,
++    });
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/resolve-character-regeneration.test.ts b/src/modules/encounter-session-state/application/resolve-character-regeneration.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..90f4ca2c703505f7a48f73cadbd941578aebc459
+--- /dev/null
++++ b/src/modules/encounter-session-state/application/resolve-character-regeneration.test.ts
+@@ -0,0 +1,97 @@
++import { describe, expect, it } from "vitest";
++
++import type { Power } from "@/modules/powers";
++import { resolveCharacterRegeneration } from "./resolve-character-regeneration";
++
++const regenerationEffect = {
++  id: "regeneracao",
++  name: "Regeneração",
++  baseCost: 1,
++  description: "Recuperação automática",
++  category: "defesa" as const,
++  action: "nenhuma" as const,
++  range: "pessoal" as const,
++  duration: "permanente" as const,
++};
++
++function power(
++  id: string,
++  rank: number,
++  overrides: Partial<Power> = {},
++): Power {
++  return {
++    id,
++    name: id,
++    effects: [regenerationEffect],
++    rank,
++    descriptors: [],
++    modifiers: [],
++    ...overrides,
++  };
++}
++
++describe("resolveCharacterRegeneration", () => {
++  it("resolves the canonical base profile", () => {
++    expect(resolveCharacterRegeneration({ powers: [power("regen", 5)] })).toEqual(
++      {
++        powerId: "regen",
++        effectId: "regeneracao",
++        rank: 5,
++      },
++    );
++  });
++
++  it("selects the highest compatible rank with a deterministic tie break", () => {
++    expect(
++      resolveCharacterRegeneration({
++        powers: [power("zeta", 5), power("alpha", 5), power("higher", 7)],
++      }),
++    ).toEqual({
++      powerId: "higher",
++      effectId: "regeneracao",
++      rank: 7,
++    });
++
++    expect(
++      resolveCharacterRegeneration({
++        powers: [power("zeta", 5), power("alpha", 5)],
++      }),
++    ).toEqual({
++      powerId: "alpha",
++      effectId: "regeneracao",
++      rank: 5,
++    });
++  });
++
++  it("omits profiles changed by modifiers or effect options", () => {
++    const globalModifier = {
++      id: "source-1",
++      modifierId: "fonte",
++      modifier: {
++        id: "fonte",
++        name: "Fonte",
++        type: "falha" as const,
++        costPerRank: -1,
++        description: "Fonte limitada",
++      },
++    };
++
++    expect(
++      resolveCharacterRegeneration({
++        powers: [
++          power("with-modifier", 5, { modifiers: [globalModifier] }),
++          power("with-action-override", 4, {
++            effectOptions: { regeneracao: { action: "padrao" } },
++          }),
++        ],
++      }),
++    ).toBeUndefined();
++  });
++
++  it("returns no profile when the effect has rank zero or is absent", () => {
++    expect(
++      resolveCharacterRegeneration({ powers: [power("zero", 0)] }),
++    ).toBeUndefined();
++    expect(resolveCharacterRegeneration({ powers: [] })).toBeUndefined();
++  });
++});
+diff --git a/src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts b/src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts
+index 8f6aaeef544da8edb42dc441a5703b0465ebae73..be13ee818a8f00af5fe96426180fce4e94afc476 100644
+--- a/src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts
++++ b/src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts
+@@ -2968,4 +2968,74 @@ describe("advanceEncounterTurn", () => {
+       },
+     ]);
+   });
++
++  it("ticks Regeneration only when the initiative order wraps", () => {
++    const encounter = createStartedEncounter();
++    let session = applySessionEvent(createSessionState(), {
++      type: "register-participant",
++      participantId: "alice",
++      kind: "character",
++      regeneration: {
++        powerId: "power-regeneration",
++        effectId: "regeneracao",
++        rank: 10,
++      },
++    }).state;
++    session = applySessionEvent(session, {
++      type: "apply-temporary-modifier",
++      modifier: {
++        id: "damage-penalty-1",
++        participantId: "alice",
++        label: "Dano: penalidade de Resistência",
++        value: -1,
++        appliesTo: ["salvamento"],
++        source: "damage-resistance",
++      },
++    }).state;
++    session = applySessionEvent(session, {
++      type: "apply-condition",
++      condition: {
++        id: "damage-incapacitado",
++        participantId: "alice",
++        conditionId: "incapacitado",
++        label: "Incapacitado",
++        components: ["condition"],
++        source: "damage-resistance",
++      },
++    }).state;
++
++    const beforeWrap = advanceEncounterTurn(encounter, session);
++    expect(beforeWrap.roundAdvanced).toBe(false);
++    expect(beforeWrap.regeneration).toEqual([]);
++    expect(beforeWrap.session.participants.alice.regeneration).toMatchObject({
++      penaltyProgress: 0,
++      conditionProgress: 0,
++    });
++
++    const firstTick = advanceEncounterTurn(
++      beforeWrap.encounter,
++      beforeWrap.session,
++    );
++    expect(firstTick.roundAdvanced).toBe(true);
++    expect(firstTick.regeneration).toMatchObject([
++      {
++        participantId: "alice",
++        removedPenaltyIds: ["damage-penalty-1"],
++        removedConditionIds: [],
++      },
++    ]);
++
++    const nextTurn = advanceEncounterTurn(
++      firstTick.encounter,
++      firstTick.session,
++    );
++    const secondTick = advanceEncounterTurn(nextTurn.encounter, nextTurn.session);
++    expect(secondTick.regeneration).toMatchObject([
++      {
++        participantId: "alice",
++        removedPenaltyIds: [],
++        removedConditionIds: ["damage-incapacitado"],
++      },
++    ]);
++  });
+ });
+diff --git a/src/modules/session-state/domain/regeneration.test.ts b/src/modules/session-state/domain/regeneration.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..93f63d7e82cb4d07dce3f3f6c80c1a6d9a6571ff
+--- /dev/null
++++ b/src/modules/session-state/domain/regeneration.test.ts
+@@ -0,0 +1,210 @@
++import { describe, expect, it } from "vitest";
++
++import {
++  applySessionEvent,
++  createSessionState,
++  type AbilityId,
++  type ConditionInstance,
++  type RegenerationProfile,
++  type SessionState,
++} from "../index";
++import { DAMAGE_RESISTANCE_SOURCE } from "./damage-recovery";
++import { advanceRegeneration } from "./regeneration";
++
++const profile: RegenerationProfile = {
++  powerId: "power-regeneration",
++  effectId: "regeneracao",
++  rank: 5,
++};
++
++function register(
++  state: SessionState,
++  participantId = "hero-1",
++  regeneration = profile,
++  kind: "character" | "object" = "character",
++  absentAbilities?: readonly AbilityId[],
++): SessionState {
++  return applySessionEvent(state, {
++    type: "register-participant",
++    participantId,
++    kind,
++    regeneration,
++    ...(absentAbilities === undefined ? {} : { absentAbilities }),
++  }).state;
++}
++
++function condition(
++  conditionId: string,
++  id: string,
++  overrides: Partial<ConditionInstance> = {},
++): ConditionInstance {
++  return {
++    id,
++    participantId: "hero-1",
++    conditionId,
++    label: conditionId,
++    components: ["condition"],
++    source: DAMAGE_RESISTANCE_SOURCE,
++    ...overrides,
++  };
++}
++
++function addCondition(
++  state: SessionState,
++  value: ConditionInstance,
++): SessionState {
++  return applySessionEvent(state, {
++    type: "apply-condition",
++    condition: value,
++  }).state;
++}
++
++function addPenalty(
++  state: SessionState,
++  id: string,
++  incurable = false,
++): SessionState {
++  return applySessionEvent(state, {
++    type: "apply-temporary-modifier",
++    modifier: {
++      id,
++      participantId: "hero-1",
++      label: "Dano: penalidade de Resistência",
++      value: -1,
++      appliesTo: ["salvamento"],
++      source: DAMAGE_RESISTANCE_SOURCE,
++      ...(incurable ? { incurable: true } : {}),
++    },
++  }).state;
++}
++
++describe("advanceRegeneration", () => {
++  it("distributes a rank 5 penalty recovery across two action rounds", () => {
++    let state = register(createSessionState());
++    state = addPenalty(state, "damage-penalty-1");
++
++    const first = advanceRegeneration(state, "hero-1");
++    expect(first.removedPenaltyIds).toEqual([]);
++    expect(first.state.participants["hero-1"].regeneration).toMatchObject({
++      penaltyProgress: 5,
++      conditionProgress: 0,
++    });
++
++    const second = advanceRegeneration(first.state, "hero-1");
++    expect(second.removedPenaltyIds).toEqual(["damage-penalty-1"]);
++    expect(second.state.participants["hero-1"].temporaryModifiers).toEqual([]);
++    expect(second.state.participants["hero-1"].regeneration).toMatchObject({
++      penaltyProgress: 0,
++      conditionProgress: 0,
++    });
++  });
++
++  it("finishes penalties before beginning condition recovery", () => {
++    let state = register(createSessionState(), "hero-1", {
++      ...profile,
++      rank: 10,
++    });
++    state = addPenalty(state, "damage-penalty-1");
++    state = addCondition(state, condition("incapacitado", "damage-incapacitado"));
++
++    const afterPenalty = advanceRegeneration(state, "hero-1");
++    expect(afterPenalty.removedPenaltyIds).toEqual(["damage-penalty-1"]);
++    expect(afterPenalty.removedConditionIds).toEqual([]);
++
++    const afterCondition = advanceRegeneration(afterPenalty.state, "hero-1");
++    expect(afterCondition.removedConditionIds).toEqual(["damage-incapacitado"]);
++  });
++
++  it("recovers up to two worst-first conditions per round at rank 20", () => {
++    let state = register(createSessionState(), "hero-1", {
++      ...profile,
++      rank: 20,
++    });
++    state = addCondition(state, condition("tonto", "damage-tonto"));
++    state = addCondition(state, condition("abatido", "damage-abatido"));
++    state = addCondition(state, condition("incapacitado", "damage-incapacitado"));
++
++    const result = advanceRegeneration(state, "hero-1");
++
++    expect(result.removedConditionIds).toEqual([
++      "damage-incapacitado",
++      "damage-abatido",
++    ]);
++    expect(result.state.participants["hero-1"].conditions).toEqual([
++      condition("tonto", "damage-tonto"),
++    ]);
++  });
++
++  it("leaves Incurable damage, dead states and objects untouched", () => {
++    let state = register(createSessionState());
++    state = addPenalty(state, "incurable-penalty", true);
++    state = addCondition(
++      state,
++      condition("incapacitado", "incurable-condition", { incurable: true }),
++    );
++    const incurable = advanceRegeneration(state, "hero-1");
++    expect(incurable.removedPenaltyIds).toEqual([]);
++    expect(incurable.removedConditionIds).toEqual([]);
++    expect(incurable.state.participants["hero-1"].regeneration).toMatchObject({
++      penaltyProgress: 0,
++      conditionProgress: 0,
++    });
++
++    let objectState = register(createSessionState(), "object-1", profile, "object");
++    objectState = addCondition(objectState, {
++      ...condition("incapacitado", "object-condition"),
++      participantId: "object-1",
++    });
++    const objectResult = advanceRegeneration(objectState, "object-1");
++    expect(objectResult.removedConditionIds).toEqual([]);
++
++    let dyingState = register(createSessionState(), "dying-1");
++    dyingState = addCondition(dyingState, {
++      ...condition("moribundo", "dying-condition"),
++      participantId: "dying-1",
++    });
++    const dyingResult = advanceRegeneration(dyingState, "dying-1");
++    expect(dyingResult.removedConditionIds).toEqual([]);
++  });
++
++  it("uses the normal one-unit-per-minute rate for rank 1 without Stamina", () => {
++    let state = register(
++      createSessionState(),
++      "hero-1",
++      { ...profile, rank: 1 },
++      "character",
++      ["VIG"],
++    );
++    state = addPenalty(state, "damage-penalty-1");
++
++    for (let tick = 0; tick < 9; tick += 1) {
++      state = advanceRegeneration(state, "hero-1").state;
++    }
++    expect(state.participants["hero-1"].temporaryModifiers).toHaveLength(1);
++
++    const result = advanceRegeneration(state, "hero-1");
++    expect(result.removedPenaltyIds).toEqual(["damage-penalty-1"]);
++  });
++
++  it("resets unused progress and preserves numeric damage and unrelated state", () => {
++    let state = register(createSessionState());
++    state = applySessionEvent(state, {
++      type: "record-damage",
++      participantId: "hero-1",
++      amount: 4,
++    }).state;
++    state = addCondition(state, {
++      ...condition("hindered", "unrelated-condition"),
++      source: "power:affliction",
++    });
++
++    const result = advanceRegeneration(state, "hero-1");
++    expect(result.removedPenaltyIds).toEqual([]);
++    expect(result.removedConditionIds).toEqual([]);
++    expect(result.state.participants["hero-1"]).toMatchObject({
++      damage: 4,
++      conditions: [expect.objectContaining({ id: "unrelated-condition" })],
++      regeneration: { penaltyProgress: 0, conditionProgress: 0 },
++    });
++  });
++});
+diff --git a/src/services/repository/encounter-repo.test.ts b/src/services/repository/encounter-repo.test.ts
+index 1e03beb8a07daae92579e224fdce1ff094430737..ee69f30d977c612c0f3c16b182b2e0d95d9e812b 100644
+--- a/src/services/repository/encounter-repo.test.ts
++++ b/src/services/repository/encounter-repo.test.ts
+@@ -1,6 +1,7 @@
+ import { afterEach, describe, expect, it } from "vitest";
+ import type { CharacterDocument } from "@/lib/types/character";
+ import type { EncounterEvent } from "@/modules/encounter-state";
++import type { Power } from "@/modules/powers";
+ import {
+   createEncounterDocument,
+   duplicateEncounterDocument,
+@@ -163,6 +164,53 @@ describe("LocalEncounterRepository", () => {
+     expect(document.state.participants[ids[1]].userId).toBe("user-1");
+   });
+ 
++  it("persists a character's base Regeneration snapshot when creating an encounter", async () => {
++    const regeneration: Power = {
++      id: "power-regeneration",
++      name: "Regeneração",
++      effects: [
++        {
++          id: "regeneracao",
++          name: "Regeneração",
++          baseCost: 1,
++          description: "Recuperação automática",
++          category: "defesa",
++          action: "nenhuma",
++          range: "pessoal",
++          duration: "permanente",
++        },
++      ],
++      rank: 5,
++      descriptors: [],
++      modifiers: [],
++    };
++    const resolved = await resolveEncounterParticipantDrafts(
++      [{ userId: "user-1", characterId: "character-regeneration" }],
++      async (userId, characterId) => ({
++        ...character(userId, characterId),
++        powers: [regeneration],
++      }),
++      () => 10,
++    );
++
++    const document = createEncounterDocument(
++      { title: "Regeneração", participants: resolved },
++      "encounter-regeneration",
++      "admin-1",
++    );
++    const participantId = getResolvedEncounterParticipantId(resolved[0]);
++
++    expect(document.session?.participants[participantId].regeneration).toEqual(
++      {
++        powerId: "power-regeneration",
++        effectId: "regeneracao",
++        rank: 5,
++        penaltyProgress: 0,
++        conditionProgress: 0,
++      },
++    );
++  });
++
+   it("snapshots a character profile image into the encounter token projection", async () => {
+     const resolved = await resolveEncounterParticipantDrafts(
+       [{ userId: "user-1", characterId: "character-a" }],

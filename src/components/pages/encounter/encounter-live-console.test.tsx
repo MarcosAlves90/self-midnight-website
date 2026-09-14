@@ -47,4 +47,11 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("EncounterDamageAction");
     expect(source).toContain("EncounterTeamWeakenAction");
   });
+
+  it("exposes persisted Regeneration progress without moving rule calculation into the client", () => {
+    expect(source).toContain("encounter.session?.participants");
+    expect(source).toContain("regeneration");
+    expect(source).toContain("Regeneração automática");
+    expect(source).toContain("10 rodadas de ação");
+  });
 });

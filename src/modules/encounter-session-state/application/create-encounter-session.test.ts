@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
+import type { Power } from "@/modules/powers";
 import {
   createCharacterEncounterSessionRegistration,
   createEncounterSession,
@@ -65,5 +66,47 @@ describe("createEncounterSession", () => {
     expect(() =>
       createEncounterSession([{ participantId: "hero", registration }]),
     ).toThrow(/does not match/i);
+  });
+
+  it("snapshots the selected base Regeneration profile in the session", () => {
+    const regeneration: Power = {
+      id: "power-regeneration",
+      name: "Regeneração",
+      effects: [
+        {
+          id: "regeneracao",
+          name: "Regeneração",
+          baseCost: 1,
+          description: "Recuperação automática",
+          category: "defesa",
+          action: "nenhuma",
+          range: "pessoal",
+          duration: "permanente",
+        },
+      ],
+      rank: 5,
+      descriptors: [],
+      modifiers: [],
+    };
+    const registration = createCharacterEncounterSessionRegistration("hero", {
+      attributes: character().attributes,
+      powers: [regeneration],
+    });
+
+    expect(registration.regeneration).toEqual({
+      powerId: "power-regeneration",
+      effectId: "regeneracao",
+      rank: 5,
+    });
+    expect(
+      createEncounterSession([{ participantId: "hero", registration }])
+        .participants.hero.regeneration,
+    ).toEqual({
+      powerId: "power-regeneration",
+      effectId: "regeneracao",
+      rank: 5,
+      penaltyProgress: 0,
+      conditionProgress: 0,
+    });
   });
 });

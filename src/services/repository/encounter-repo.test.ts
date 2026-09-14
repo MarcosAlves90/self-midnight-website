@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { EncounterEvent } from "@/modules/encounter-state";
+import type { Power } from "@/modules/powers";
 import {
   createEncounterDocument,
   duplicateEncounterDocument,
@@ -161,6 +162,53 @@ describe("LocalEncounterRepository", () => {
     ).toEqual(ids);
     expect(document.state.participants[ids[0]].userId).toBe("user-1");
     expect(document.state.participants[ids[1]].userId).toBe("user-1");
+  });
+
+  it("persists a character's base Regeneration snapshot when creating an encounter", async () => {
+    const regeneration: Power = {
+      id: "power-regeneration",
+      name: "Regeneração",
+      effects: [
+        {
+          id: "regeneracao",
+          name: "Regeneração",
+          baseCost: 1,
+          description: "Recuperação automática",
+          category: "defesa",
+          action: "nenhuma",
+          range: "pessoal",
+          duration: "permanente",
+        },
+      ],
+      rank: 5,
+      descriptors: [],
+      modifiers: [],
+    };
+    const resolved = await resolveEncounterParticipantDrafts(
+      [{ userId: "user-1", characterId: "character-regeneration" }],
+      async (userId, characterId) => ({
+        ...character(userId, characterId),
+        powers: [regeneration],
+      }),
+      () => 10,
+    );
+
+    const document = createEncounterDocument(
+      { title: "Regeneração", participants: resolved },
+      "encounter-regeneration",
+      "admin-1",
+    );
+    const participantId = getResolvedEncounterParticipantId(resolved[0]);
+
+    expect(document.session?.participants[participantId].regeneration).toEqual(
+      {
+        powerId: "power-regeneration",
+        effectId: "regeneracao",
+        rank: 5,
+        penaltyProgress: 0,
+        conditionProgress: 0,
+      },
+    );
   });
 
   it("snapshots a character profile image into the encounter token projection", async () => {
