@@ -43,7 +43,7 @@
       "src/components/pages/encounter/encounter-live-console.test.tsx"
     ]
   },
-  "development_method": "strict_sdd_tdd_v2",
+  "development_method": "strict_sdd_tdd_v1",
   "specification": {
     "objective": "Integrate the canonical generic inanimate-object damage boundary into Midnight Encounter sessions. The Deluxe Hero's Handbook PDF in Google Drive (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0) says objects lacking Stamina take damage like other targets, inanimate dazed/staggered results have no real effect, inanimate objects are defenseless and subject to finishing attacks, held objects use Smash, two degrees of failure break an object when the intent is to bend/break/destroy it, three or more destroy it, Toughness follows the material table and thickness adjustment, and objects without Stamina must be repaired with Technology rather than recovering naturally.",
     "requirements": [
