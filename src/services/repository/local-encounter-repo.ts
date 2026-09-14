@@ -2452,8 +2452,11 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
 
     const ledger = current.naturalDamageRecoveryLedger ?? {};
-    const previous = ledger[idempotencyKey];
-    if (previous !== undefined) {
+    if (Object.prototype.hasOwnProperty.call(ledger, idempotencyKey)) {
+      const previous = ledger[idempotencyKey];
+      if (previous === undefined) {
+        throw new Error("o registro de idempotência da recuperação é inválido");
+      }
       return { encounter: clone(current), summary: clone(previous) };
     }
 

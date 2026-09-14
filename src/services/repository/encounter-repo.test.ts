@@ -439,5 +439,26 @@ describe("LocalEncounterRepository", () => {
     expect(retry.encounter.naturalDamageRecoveryLedger).toEqual(
       first.encounter.naturalDamageRecoveryLedger,
     );
+
+    const prototypeKey = await admin.executeNaturalDamageRecovery(
+      created.id,
+      {
+        targetId: participantId,
+        idempotencyKey: "__proto__",
+      },
+    );
+    const prototypeRetry = await admin.executeNaturalDamageRecovery(
+      created.id,
+      {
+        targetId: participantId,
+        idempotencyKey: "__proto__",
+      },
+    );
+
+    expect(prototypeKey.summary).toEqual(prototypeRetry.summary);
+    expect(prototypeKey.encounter.version).toBe(first.encounter.version + 1);
+    expect(prototypeRetry.encounter.version).toBe(
+      prototypeKey.encounter.version,
+    );
   });
 });
