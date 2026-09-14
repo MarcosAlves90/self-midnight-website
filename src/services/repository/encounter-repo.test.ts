@@ -340,6 +340,67 @@ describe("LocalEncounterRepository", () => {
     );
   });
 
+  it("persists an accountless inanimate object and applies its lifecycle end to end", async () => {
+    const objectProfile = {
+      material: "stone" as const,
+      baseToughness: 5,
+      thicknessRankAdjustment: 3,
+    };
+    const admin = new LocalEncounterRepository("admin-object", true);
+    const participant = new LocalEncounterRepository("user-object", false);
+    const created = await admin.createEncounter({
+      title: "Objeto no encontro",
+      participants: [
+        {
+          kind: "object",
+          participantId: "object-wall",
+          label: "Parede de pedra",
+          initiative: 0,
+          objectProfile,
+        },
+        { userId: "user-object", label: "Observador", initiative: 5 },
+      ],
+    });
+
+    expect(created.participantUserIds).toEqual(["user-object"]);
+    expect(created.state.participants["object-wall"]).toMatchObject({
+      id: "object-wall",
+      kind: "object",
+      label: "Parede de pedra",
+    });
+    expect(created.state.participants["object-wall"].userId).toBeUndefined();
+    expect(created.session?.participants["object-wall"]).toMatchObject({
+      kind: "object",
+      objectProfile,
+      objectDamageState: { structuralState: "intact" },
+    });
+
+    const damageEvent = {
+      type: "adjudicate-object-damage" as const,
+      participantId: "object-wall",
+      intent: "bend-break-destroy" as const,
+      failureDegrees: 2,
+      source: "toughness-check" as const,
+    };
+    const broken = await admin.applyEvent(created.id, damageEvent);
+    expect(
+      broken.session?.participants["object-wall"].objectDamageState,
+    ).toEqual({ structuralState: "broken" });
+    await expect(participant.applyEvent(created.id, damageEvent)).rejects.toThrow(
+      /administrador|adjudicar/i,
+    );
+
+    const repaired = await admin.applyEvent(created.id, {
+      type: "repair-object",
+      participantId: "object-wall",
+      check: { skillId: "TECNOLOGIA", outcome: "success" },
+      source: "technology-check",
+    });
+    expect(
+      repaired.session?.participants["object-wall"].objectDamageState,
+    ).toEqual({ structuralState: "intact" });
+  });
+
   it("persists a character's Persistent Regeneration snapshot when creating an encounter", async () => {
     const regeneration: Power = {
       id: "power-persistent-regeneration",

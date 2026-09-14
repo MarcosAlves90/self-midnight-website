@@ -2,6 +2,7 @@ import type { CharacterDocument } from "@/lib/types/character";
 import { projectCharacterDefenses } from "@/modules/character-defense";
 import {
   createCharacterEncounterSessionRegistration,
+  createInanimateObjectEncounterSessionRegistration,
   createEncounterSession,
   type EncounterCureEmpatheticOption,
   type EncounterCureEnergizingOption,
@@ -82,6 +83,7 @@ import type { EncounterNullifyAreaRangePerceptionInput } from "@/modules/encount
 import type { TeamAttackMemberRole } from "@/modules/combat-resolution";
 import type {
   NaturalDamageRecoveryStep,
+  InanimateObjectProfile,
   SessionState,
 } from "@/modules/session-state";
 import {
@@ -98,6 +100,7 @@ import {
 } from "@/modules/encounter-state";
 
 export interface LegacyEncounterParticipantDraft {
+  kind?: never;
   userId: string;
   label: string;
   initiative: number;
@@ -106,6 +109,7 @@ export interface LegacyEncounterParticipantDraft {
 }
 
 export interface CharacterEncounterParticipantDraft {
+  kind?: never;
   userId: string;
   characterId: string;
   label?: never;
@@ -113,16 +117,31 @@ export interface CharacterEncounterParticipantDraft {
   tiebreaker?: never;
 }
 
+export interface ObjectEncounterParticipantDraft {
+  kind: "object";
+  participantId: string;
+  label: string;
+  initiative: number;
+  objectProfile: InanimateObjectProfile;
+  tiebreaker?: number;
+  userId?: never;
+  characterId?: never;
+}
+
 export type EncounterParticipantDraft =
   | LegacyEncounterParticipantDraft
-  | CharacterEncounterParticipantDraft;
+  | CharacterEncounterParticipantDraft
+  | ObjectEncounterParticipantDraft;
 
 export interface ResolvedEncounterParticipant {
-  userId: string;
+  userId?: string;
+  participantId?: string;
+  kind?: "object";
   label: string;
   initiative: number;
   sizeRank?: number;
   characterId?: string;
+  objectProfile?: InanimateObjectProfile;
   profileImage?: string;
   sessionRegistration?: EncounterSessionRegistration;
   initiativeTieBreak?: {
@@ -135,15 +154,24 @@ export interface ResolvedEncounterParticipant {
 }
 
 export function getResolvedEncounterParticipantId(
-  participant: Pick<ResolvedEncounterParticipant, "userId" | "characterId">,
+  participant: Pick<
+    ResolvedEncounterParticipant,
+    "userId" | "characterId" | "participantId"
+  >,
 ): string {
+  if (participant.participantId !== undefined) {
+    return participant.participantId.trim();
+  }
   if (participant.characterId !== undefined) {
+    if (participant.userId === undefined) {
+      throw new Error("a character participant requires an owning user");
+    }
     return createCharacterEncounterParticipantId(
       participant.userId,
       participant.characterId,
     );
   }
-  return participant.userId.trim();
+  return participant.userId?.trim() ?? "";
 }
 
 export interface EncounterCharacterOption {
@@ -996,6 +1024,43 @@ export async function resolveEncounterParticipantDrafts(
 
   for (let index = 0; index < participants.length; index += 1) {
     const participant = participants[index];
+    if (participant.kind === "object") {
+      const participantId = assertNonEmptyString(
+        participant.participantId,
+        "o objeto exige um identificador estável",
+      );
+      if (participantIds.has(participantId)) {
+        throw new Error("os participantes devem ser únicos");
+      }
+      participantIds.add(participantId);
+      resolvedByIndex[index] = {
+        kind: "object",
+        participantId,
+        label: assertNonEmptyString(
+          participant.label,
+          "o objeto exige um nome",
+        ),
+        initiative: assertFiniteInteger(
+          participant.initiative,
+          "a iniciativa do objeto deve ser um número inteiro",
+        ),
+        objectProfile: participant.objectProfile,
+        ...(participant.tiebreaker === undefined
+          ? {}
+          : {
+              tiebreaker: assertFiniteInteger(
+                participant.tiebreaker,
+                "o desempate do objeto deve ser um número inteiro",
+              ),
+            }),
+        sessionRegistration:
+          createInanimateObjectEncounterSessionRegistration(
+            participantId,
+            participant.objectProfile,
+          ),
+      };
+      continue;
+    }
     const userId = assertNonEmptyString(
       participant.userId,
       "o participante exige um usuário",
@@ -1141,7 +1206,15 @@ export function createPublishedEncounterState(
   let state = createEncounterState(encounterId);
 
   for (const participant of participants) {
-    if (!participant.userId.trim()) {
+    if (participant.kind === "object") {
+      if (participant.userId !== undefined) {
+        throw new Error("um objeto não pode ter um usuário proprietário");
+      }
+      if (participant.objectProfile === undefined) {
+        throw new Error("o objeto exige um perfil de material");
+      }
+    }
+    if (participant.kind !== "object" && !participant.userId?.trim()) {
       throw new Error("o participante exige um usuário");
     }
     if (!participant.label.trim()) {
@@ -1160,6 +1233,7 @@ export function createPublishedEncounterState(
         label: participant.label.trim(),
         initiative: participant.initiative,
         sizeRank: getEffectiveCharacterSizeRank(participant.sizeRank),
+        ...(participant.kind === "object" ? { kind: "object" as const } : {}),
         ...(participant.characterId === undefined
           ? {}
           : { characterId: participant.characterId }),
@@ -1231,14 +1305,25 @@ export function createEncounterDocument(
   const title = assertEncounterTitle(input.title);
   const state = createPublishedEncounterState(id, input.participants);
   const participantUserIds = [
-    ...new Set(input.participants.map((participant) => participant.userId)),
+    ...new Set(
+      input.participants.flatMap((participant) =>
+        participant.userId === undefined ? [] : [participant.userId],
+      ),
+    ),
   ];
   const session = createEncounterSession(
     input.participants.map((participant) => ({
       participantId: getResolvedEncounterParticipantId(participant),
-      ...(participant.sessionRegistration === undefined
-        ? {}
-        : { registration: participant.sessionRegistration }),
+      ...(participant.sessionRegistration !== undefined
+        ? { registration: participant.sessionRegistration }
+        : participant.kind === "object" && participant.objectProfile !== undefined
+          ? {
+              registration: createInanimateObjectEncounterSessionRegistration(
+                getResolvedEncounterParticipantId(participant),
+                participant.objectProfile,
+              ),
+            }
+          : {}),
     })),
   );
 

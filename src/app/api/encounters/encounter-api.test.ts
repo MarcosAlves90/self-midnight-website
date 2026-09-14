@@ -36,6 +36,79 @@ describe("encounter API input", () => {
     });
   });
 
+  it("accepts an accountless inanimate object participant with a canonical profile", () => {
+    expect(
+      parseCreateEncounterInput({
+        title: "Laboratório",
+        participants: [
+          {
+            kind: "object",
+            participantId: " object-wall ",
+            label: "Parede de pedra",
+            initiative: 0,
+            objectProfile: {
+              material: "stone",
+              baseToughness: 5,
+              thicknessRankAdjustment: 3,
+            },
+          },
+        ],
+      }),
+    ).toEqual({
+      title: "Laboratório",
+      participants: [
+        {
+          kind: "object",
+          participantId: "object-wall",
+          label: "Parede de pedra",
+          initiative: 0,
+          objectProfile: {
+            material: "stone",
+            baseToughness: 5,
+            thicknessRankAdjustment: 3,
+          },
+        },
+      ],
+    });
+    expect(() =>
+      parseCreateEncounterInput({
+        title: "Laboratório",
+        participants: [
+          {
+            kind: "object",
+            participantId: "object-wall",
+            label: "Parede",
+            initiative: 0,
+            objectProfile: {
+              material: "stone",
+              baseToughness: 4,
+              thicknessRankAdjustment: 0,
+            },
+          },
+        ],
+      }),
+    ).toThrow(/Toughness/i);
+    expect(() =>
+      parseCreateEncounterInput({
+        title: "Laboratório",
+        participants: [
+          {
+            kind: "object",
+            participantId: "object-wall",
+            label: "Parede",
+            initiative: 0,
+            userId: "user-1",
+            objectProfile: {
+              material: "stone",
+              baseToughness: 5,
+              thicknessRankAdjustment: 0,
+            },
+          },
+        ],
+      }),
+    ).toThrow(/campos inválidos/i);
+  });
+
   it("rejects malformed participants and unknown events", () => {
     expect(() =>
       parseCreateEncounterInput({
@@ -74,6 +147,52 @@ describe("encounter API input", () => {
       participantId: "user-1",
       actionType: "standard",
     });
+  });
+
+  it("strictly parses pre-resolved inanimate object lifecycle events", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "adjudicate-object-damage",
+          participantId: " object-wall ",
+          intent: "bend-break-destroy",
+          failureDegrees: 3,
+          source: "toughness-check",
+        },
+      }),
+    ).toEqual({
+      type: "adjudicate-object-damage",
+      participantId: "object-wall",
+      intent: "bend-break-destroy",
+      failureDegrees: 3,
+      source: "toughness-check",
+    });
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "repair-object",
+          participantId: "object-wall",
+          check: { skillId: "TECNOLOGIA", outcome: "success" },
+          source: "technology-check",
+        },
+      }),
+    ).toEqual({
+      type: "repair-object",
+      participantId: "object-wall",
+      check: { skillId: "TECNOLOGIA", outcome: "success" },
+      source: "technology-check",
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "adjudicate-object-damage",
+          participantId: "object-wall",
+          intent: "damage",
+          failureDegrees: 5,
+          source: "toughness-check",
+        },
+      }),
+    ).toThrow(/graus/i);
   });
 
   it("strictly parses and normalizes spatial position events", () => {

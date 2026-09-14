@@ -194,8 +194,10 @@ export async function POST(request: Request) {
   try {
     const db = getAdminDb();
     const userSnapshots = await Promise.all(
-      input.participants.map((participant) =>
-        db.collection("users").doc(participant.userId).get(),
+      input.participants.flatMap((participant) =>
+        "userId" in participant && participant.userId !== undefined
+          ? [db.collection("users").doc(participant.userId).get()]
+          : [],
       ),
     );
     if (userSnapshots.some((snapshot) => !snapshot.exists)) {

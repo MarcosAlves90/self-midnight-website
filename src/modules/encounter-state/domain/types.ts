@@ -88,6 +88,8 @@ export interface EncounterPerceptionBlocker {
 
 export interface EncounterParticipant {
   id: string;
+  /** Generic inanimate objects have no owning account or character sheet. */
+  kind?: "object";
   /** Owning account for new character-backed participants; absent in legacy state. */
   userId?: string;
   label: string;

@@ -476,6 +476,7 @@ export type {
 } from "./application/execute-character-weaken-split";
 export {
   createCharacterEncounterSessionRegistration,
+  createInanimateObjectEncounterSessionRegistration,
   createEncounterSession,
 } from "./application/create-encounter-session";
 export {

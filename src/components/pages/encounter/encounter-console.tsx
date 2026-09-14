@@ -15,6 +15,11 @@ import type {
   EncounterActionType,
   EncounterState,
 } from "@/modules/encounter-state";
+import {
+  INANIMATE_OBJECT_MATERIALS,
+  INANIMATE_OBJECT_MATERIAL_TOUGHNESS,
+  type InanimateObjectMaterial,
+} from "@/modules/session-state";
 import type {
   CreateEncounterInput,
   EncounterCharacterOption,
@@ -91,6 +96,15 @@ export function EncounterConsole({
   const [selectedCharacterIds, setSelectedCharacterIds] = useState<
     Record<string, string[]>
   >({});
+  const [objectEnabled, setObjectEnabled] = useState(false);
+  const [objectParticipantId, setObjectParticipantId] = useState("object-1");
+  const [objectLabel, setObjectLabel] = useState("Objeto inanimado");
+  const [objectInitiative, setObjectInitiative] = useState("0");
+  const [objectMaterial, setObjectMaterial] =
+    useState<InanimateObjectMaterial>("stone");
+  const [objectBaseToughness, setObjectBaseToughness] = useState("5");
+  const [objectThicknessRankAdjustment, setObjectThicknessRankAdjustment] =
+    useState("0");
   const [formError, setFormError] = useState<string | null>(null);
   const characterMode = onLoadCharacters !== undefined;
 
@@ -161,12 +175,13 @@ export function EncounterConsole({
   const submit = async () => {
     try {
       if (!title.trim()) throw new Error("Informe um título para o encontro.");
-      if (selectedUserIds.length === 0) {
+      if (selectedUserIds.length === 0 && !objectEnabled) {
         throw new Error("Selecione ao menos um participante.");
       }
 
       const userById = new Map(users.map((user) => [user.id, user]));
-      const participants: CreateEncounterInput["participants"] = characterMode
+      const participants: Array<CreateEncounterInput["participants"][number]> =
+        characterMode
         ? selectedUserIds.flatMap((userId) => {
             const user = userById.get(userId);
             if (!user) {
@@ -202,11 +217,40 @@ export function EncounterConsole({
             };
           });
 
+      if (objectEnabled) {
+        const initiative = parseEncounterInitiative(objectInitiative);
+        if (initiative === null) {
+          throw new Error("Informe uma iniciativa inteira para o objeto.");
+        }
+        const baseToughness = parseEncounterInitiative(objectBaseToughness);
+        if (baseToughness === null) {
+          throw new Error("Informe uma Toughness-base inteira para o objeto.");
+        }
+        const thicknessRankAdjustment = parseEncounterInitiative(
+          objectThicknessRankAdjustment,
+        );
+        if (thicknessRankAdjustment === null) {
+          throw new Error("Informe um ajuste de espessura inteiro para o objeto.");
+        }
+        participants.push({
+          kind: "object",
+          participantId: objectParticipantId.trim(),
+          label: objectLabel.trim(),
+          initiative,
+          objectProfile: {
+            material: objectMaterial,
+            baseToughness,
+            thicknessRankAdjustment,
+          },
+        });
+      }
+
       await onCreate({ title, participants });
       setTitle("");
       setSelectedUserIds([]);
       setInitiativeInputs({});
       setSelectedCharacterIds({});
+      setObjectEnabled(false);
       setFormError(null);
     } catch (cause) {
       setFormError(displayError(cause));
@@ -409,17 +453,121 @@ export function EncounterConsole({
                 );
               })}
             </div>
+            <div className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-4">
+              <label className="flex cursor-pointer items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={objectEnabled}
+                  onChange={(event) => {
+                    setObjectEnabled(event.target.checked);
+                    setFormError(null);
+                  }}
+                  className="mt-1 size-4 accent-primary"
+                />
+                <span>
+                  <span className="block font-medium">Adicionar objeto inanimado</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Objetos não recebem conta proprietária e ficam sob adjudicação do administrador.
+                  </span>
+                </span>
+              </label>
+              {objectEnabled && (
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="encounter-object-id">Identificador estável</Label>
+                    <Input
+                      id="encounter-object-id"
+                      value={objectParticipantId}
+                      onChange={(event) => setObjectParticipantId(event.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="encounter-object-label">Nome</Label>
+                    <Input
+                      id="encounter-object-label"
+                      value={objectLabel}
+                      onChange={(event) => setObjectLabel(event.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="encounter-object-initiative">Iniciativa</Label>
+                    <Input
+                      id="encounter-object-initiative"
+                      type="number"
+                      step="1"
+                      inputMode="numeric"
+                      value={objectInitiative}
+                      onChange={(event) => setObjectInitiative(event.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="encounter-object-material">Material</Label>
+                    <select
+                      id="encounter-object-material"
+                      value={objectMaterial}
+                      onChange={(event) => {
+                        const material = event.target.value as InanimateObjectMaterial;
+                        setObjectMaterial(material);
+                        if (material !== "super-alloy") {
+                          setObjectBaseToughness(
+                            String(INANIMATE_OBJECT_MATERIAL_TOUGHNESS[material]),
+                          );
+                        } else {
+                          setObjectBaseToughness("20");
+                        }
+                      }}
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {INANIMATE_OBJECT_MATERIALS.map((material) => (
+                        <option key={material} value={material}>
+                          {material}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="encounter-object-toughness">Toughness-base</Label>
+                    <Input
+                      id="encounter-object-toughness"
+                      type="number"
+                      step="1"
+                      inputMode="numeric"
+                      value={objectBaseToughness}
+                      onChange={(event) => setObjectBaseToughness(event.target.value)}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      A API valida a tabela canônica para o material selecionado.
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="encounter-object-thickness">Ajuste de espessura</Label>
+                    <Input
+                      id="encounter-object-thickness"
+                      type="number"
+                      step="1"
+                      inputMode="numeric"
+                      value={objectThicknessRankAdjustment}
+                      onChange={(event) => setObjectThicknessRankAdjustment(event.target.value)}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Use +1 por duplicação e -1 por redução à metade da espessura de referência.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </CardContent>
         <div className="flex flex-col gap-3 border-t px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-muted-foreground">
-            Usuários fora da seleção não terão acesso ao encontro.
+            Usuários fora da seleção não terão acesso ao encontro; objetos permanecem sob controle administrativo.
           </p>
           <Button
             type="button"
             onClick={() => void submit()}
             disabled={
               isCreating ||
+              (!objectEnabled && selectedUserIds.length === 0) ||
               (characterMode &&
                 selectedUserIds.some(
                   (userId) =>

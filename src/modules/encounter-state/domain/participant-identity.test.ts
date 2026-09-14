@@ -24,6 +24,12 @@ describe("encounter participant identity", () => {
     );
   });
 
+  it("does not treat an accountless object id as an owning account", () => {
+    expect(
+      getEncounterParticipantUserId({ id: "object-wall", kind: "object" }),
+    ).toBe("");
+  });
+
   it("resolves the active opaque participant by its owning account", () => {
     const participantId = createCharacterEncounterParticipantId(
       "user-1",

@@ -43,4 +43,11 @@ describe("encounter event Cloud advancement", () => {
     expect(source).toContain("applySessionEvent");
     expect(source).toContain("session: sourceSession");
   });
+
+  it("routes inanimate object damage and repair through the persisted session branch", () => {
+    expect(source).toContain("adjudicate-object-damage");
+    expect(source).toContain("repair-object");
+    expect(source).toContain("applySessionEvent");
+    expect(source).toContain("session: sourceSession");
+  });
 });

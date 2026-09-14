@@ -258,6 +258,50 @@ describe("encounter event authorization policy", () => {
     ).toThrow(/administrador/i);
   });
 
+  it("keeps inanimate object lifecycle adjudication administrator-only", () => {
+    const objectEvent: EncounterEventCommand = {
+      type: "adjudicate-object-damage",
+      participantId: "object-wall",
+      intent: "bend-break-destroy",
+      failureDegrees: 2,
+      source: "toughness-check",
+    };
+    const state: EncounterState = {
+      ...activeState(),
+      participants: {
+        ...activeState().participants,
+        "object-wall": {
+          id: "object-wall",
+          kind: "object",
+          label: "Parede",
+          initiative: 1,
+        },
+      },
+      initiativeOrder: ["user-1", "user-2", "object-wall"],
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state,
+        event: objectEvent,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "object-wall",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: { ...state, activeParticipantId: "object-wall" },
+        event: objectEvent,
+      }),
+    ).toThrow(/administrador|adjudicar/i);
+  });
+
   it("allows administrators to configure line-of-effect blockers only", () => {
     const event: EncounterEvent = {
       type: "add-line-of-effect-blocker",

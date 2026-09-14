@@ -76,4 +76,10 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("EncounterConstructLifecycle");
     expect(source).toContain("isAdministrator &&");
   });
+
+  it("mounts the administrator inanimate object lifecycle surface", () => {
+    expect(source).toContain("EncounterInanimateObjectLifecycle");
+    expect(source).toContain("onApplyEvent={onApplyEvent}");
+    expect(source).toContain("isAdministrator &&");
+  });
 });

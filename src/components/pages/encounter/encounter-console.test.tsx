@@ -47,6 +47,19 @@ describe("EncounterConsole", () => {
     expect(source).toContain("characterIds.map");
   });
 
+  it("offers accountless inanimate object creation under administrator control", () => {
+    const source = readFileSync(
+      new URL("./encounter-console.tsx", import.meta.url),
+      "utf8",
+    );
+
+    expect(source).toContain("Adicionar objeto inanimado");
+    expect(source).toContain('kind: "object"');
+    expect(source).toContain("objectProfile");
+    expect(source).toContain("INANIMATE_OBJECT_MATERIALS");
+    expect(source).not.toContain("objectUserId");
+  });
+
   it("renders the administrative setup with users and participant selection", () => {
     const markup = renderToStaticMarkup(
       <EncounterConsole

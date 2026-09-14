@@ -22,6 +22,36 @@ export type ConditionDuration =
 
 export type SessionParticipantKind = "character" | "object";
 
+export type InanimateObjectMaterial =
+  | "paper"
+  | "soil"
+  | "glass"
+  | "ice"
+  | "rope"
+  | "wood"
+  | "stone"
+  | "iron"
+  | "reinforced-concrete"
+  | "steel"
+  | "titanium"
+  | "super-alloy";
+
+export interface InanimateObjectProfile {
+  material: InanimateObjectMaterial;
+  /** Canonical material rank at approximately one inch of thickness. */
+  baseToughness: number;
+  /** Rank adjustment from the one-inch reference: +1 per doubling, -1 per halving. */
+  thicknessRankAdjustment: number;
+}
+
+export type InanimateObjectStructuralState = "intact" | "broken" | "destroyed";
+
+export interface InanimateObjectDamageState {
+  structuralState: InanimateObjectStructuralState;
+}
+
+export type InanimateObjectDamageIntent = "damage" | "bend-break-destroy";
+
 export interface RegenerationProfile {
   powerId: string;
   effectId: string;
@@ -54,6 +84,8 @@ export interface ParticipantSessionState {
   kind?: SessionParticipantKind;
   /** Constructs are characters without Stamina and therefore do not recover naturally from damage. */
   noStamina?: boolean;
+  objectProfile?: InanimateObjectProfile;
+  objectDamageState?: InanimateObjectDamageState;
   baseAbilityRanks?: BaseAbilityRankSnapshot;
   absentAbilities?: readonly AbilityId[];
   regeneration?: RegenerationState;
@@ -155,6 +187,7 @@ export type SessionEvent =
       participantId: string;
       kind: SessionParticipantKind;
       noStamina?: boolean;
+      objectProfile?: InanimateObjectProfile;
       baseAbilityRanks?: BaseAbilityRankSnapshot;
       absentAbilities?: readonly AbilityId[];
       regeneration?: RegenerationProfile;
@@ -167,6 +200,19 @@ export type SessionEvent =
     }
   | {
       type: "repair-construct";
+      participantId: string;
+      check: EquipmentRepairCheck;
+      source: "technology-check";
+    }
+  | {
+      type: "adjudicate-object-damage";
+      participantId: string;
+      intent: InanimateObjectDamageIntent;
+      failureDegrees: number;
+      source: "toughness-check";
+    }
+  | {
+      type: "repair-object";
       participantId: string;
       check: EquipmentRepairCheck;
       source: "technology-check";

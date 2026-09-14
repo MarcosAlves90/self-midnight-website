@@ -136,7 +136,11 @@ export async function POST(
 
       const sessionEvent = isEncounterSessionEvent(event) ? event : null;
       const effectiveSessionEvent =
-        event.type === "repair-construct" ? event : sessionEvent;
+        event.type === "repair-construct" ||
+        event.type === "adjudicate-object-damage" ||
+        event.type === "repair-object"
+          ? event
+          : sessionEvent;
       const encounterEvent: EncounterEvent | null =
         effectiveSessionEvent === null ? (event as EncounterEvent) : null;
       if (effectiveSessionEvent !== null && current.session === undefined) {

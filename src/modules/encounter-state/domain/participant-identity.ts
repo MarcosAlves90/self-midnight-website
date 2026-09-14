@@ -21,8 +21,9 @@ export function createCharacterEncounterParticipantId(
  * have no explicit owner field. New documents persist userId separately.
  */
 export function getEncounterParticipantUserId(
-  participant: Pick<EncounterParticipant, "id" | "userId">,
+  participant: Pick<EncounterParticipant, "id" | "kind" | "userId">,
 ): string {
+  if (participant.kind === "object") return "";
   const userId = participant.userId?.trim();
   return userId || participant.id;
 }
@@ -35,6 +36,7 @@ export function getActiveEncounterParticipantIdForUser(
   if (!participantId) return null;
   const participant = state.participants[participantId];
   if (!participant) return null;
+  if (participant.kind === "object") return null;
   return getEncounterParticipantUserId(participant) === userId
     ? participantId
     : null;
@@ -48,6 +50,7 @@ export function isEncounterParticipantOwnedBy(
   const participant = state.participants[participantId];
   return (
     participant !== undefined &&
+    participant.kind !== "object" &&
     getEncounterParticipantUserId(participant) === userId
   );
 }

@@ -243,7 +243,7 @@ describe("inanimate object lifecycle", () => {
         participantId: "object-1",
         check: { skillId: "TECNOLOGIA", outcome: "failure" },
         source: "technology-check",
-      } as SessionEvent),
+      } as unknown as SessionEvent),
     ).toThrow(/successful Technology/i);
     expect(() => applySessionEvent(object, technologyRepair)).toThrow(
       /does not need repair/i,

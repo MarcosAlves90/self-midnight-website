@@ -50,6 +50,19 @@ import {
 } from "./session-absent-ability";
 import { recoverNaturalDamage } from "./damage-recovery";
 import { repairConstruct } from "./construct-damage-repair";
+import {
+  adjudicateInanimateObjectDamage,
+  cloneInanimateObjectDamageState,
+  cloneInanimateObjectProfile,
+  repairInanimateObject,
+} from "./inanimate-object";
+
+export { getNaturalDamageRecoveryStep } from "./damage-recovery";
+export {
+  getInanimateObjectDamageStatus,
+  getInanimateObjectToughness,
+  validateInanimateObjectProfile,
+} from "./inanimate-object";
 
 const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
   "reroll",
@@ -344,6 +357,46 @@ function validateSessionParticipantKind(
   if (!SESSION_PARTICIPANT_KINDS.includes(kind as SessionParticipantKind)) {
     throw new Error("participant kind is invalid");
   }
+}
+
+function getObjectProfile(
+  participant: ParticipantSessionState,
+): ParticipantSessionState["objectProfile"] {
+  if (
+    !Object.prototype.hasOwnProperty.call(participant, "objectProfile") &&
+    "objectProfile" in participant
+  ) {
+    throw new Error("object profile fields must be own properties");
+  }
+  return Object.prototype.hasOwnProperty.call(participant, "objectProfile")
+    ? participant.objectProfile
+    : undefined;
+}
+
+function getObjectDamageState(
+  participant: ParticipantSessionState,
+): ParticipantSessionState["objectDamageState"] {
+  if (
+    !Object.prototype.hasOwnProperty.call(participant, "objectDamageState") &&
+    "objectDamageState" in participant
+  ) {
+    throw new Error("object damage state fields must be own properties");
+  }
+  return Object.prototype.hasOwnProperty.call(participant, "objectDamageState")
+    ? participant.objectDamageState
+    : undefined;
+}
+
+function areObjectProfilesEqual(
+  left: ParticipantSessionState["objectProfile"],
+  right: ParticipantSessionState["objectProfile"],
+): boolean {
+  if (left === undefined || right === undefined) return left === right;
+  return (
+    left.material === right.material &&
+    left.baseToughness === right.baseToughness &&
+    left.thicknessRankAdjustment === right.thicknessRankAdjustment
+  );
 }
 
 function validateRegenerationProfile(profile: RegenerationProfile): void {
@@ -1143,6 +1196,10 @@ function cloneParticipant(
   );
   const absentAbilities = cloneAbsentAbilityIds(participant.absentAbilities);
   const equipmentAssets = cloneEquipmentAssets(getEquipmentAssets(participant));
+  const objectProfile = cloneInanimateObjectProfile(getObjectProfile(participant));
+  const objectDamageState = cloneInanimateObjectDamageState(
+    getObjectDamageState(participant),
+  );
   if (
     !Object.prototype.hasOwnProperty.call(participant, "noStamina") &&
     "noStamina" in participant
@@ -1154,6 +1211,12 @@ function cloneParticipant(
     typeof participant.noStamina !== "boolean"
   ) {
     throw new Error("noStamina must be a boolean");
+  }
+  if (objectProfile !== undefined && participant.kind !== "object") {
+    throw new Error("object profile is valid only for object participants");
+  }
+  if (objectDamageState !== undefined && participant.kind !== "object") {
+    throw new Error("object damage state is valid only for object participants");
   }
 
   return {
@@ -1168,6 +1231,8 @@ function cloneParticipant(
     ...(equipmentAssets === undefined ? {} : { equipmentAssets }),
     ...(weakenedTraits === undefined ? {} : { weakenedTraits }),
     ...(regeneration === undefined ? {} : { regeneration }),
+    ...(objectProfile === undefined ? {} : { objectProfile }),
+    ...(objectDamageState === undefined ? {} : { objectDamageState }),
   };
 }
 
@@ -1477,6 +1542,36 @@ export function applySessionEvent(
         event.equipmentAssets,
       );
       if (
+        !Object.prototype.hasOwnProperty.call(event, "objectProfile") &&
+        "objectProfile" in event
+      ) {
+        throw new Error("object profile fields must be own properties");
+      }
+      const existingParticipant = hasOwnParticipant(state, event.participantId)
+        ? state.participants[event.participantId]
+        : undefined;
+      let requestedObjectProfile: ParticipantSessionState["objectProfile"];
+      try {
+        requestedObjectProfile = cloneInanimateObjectProfile(
+          event.objectProfile,
+        );
+      } catch (error) {
+        if (
+          existingParticipant?.objectProfile !== undefined &&
+          event.objectProfile !== undefined &&
+          !areObjectProfilesEqual(
+            existingParticipant.objectProfile,
+            event.objectProfile,
+          )
+        ) {
+          throw new Error("object profile cannot change");
+        }
+        throw error;
+      }
+      if (requestedObjectProfile !== undefined && event.kind !== "object") {
+        throw new Error("object profile is valid only for object participants");
+      }
+      if (
         !Object.prototype.hasOwnProperty.call(event, "noStamina") &&
         "noStamina" in event
       ) {
@@ -1492,8 +1587,8 @@ export function applySessionEvent(
         throw new Error("noStamina is valid only for character participants");
       }
       const requestedNoStamina = event.noStamina;
-      const participant = hasOwnParticipant(state, event.participantId)
-        ? cloneParticipant(state.participants[event.participantId])
+      const participant = existingParticipant
+        ? cloneParticipant(existingParticipant)
         : emptyParticipant();
       if (participant.kind !== undefined && participant.kind !== event.kind) {
         throw new Error("participant kind cannot change");
@@ -1547,6 +1642,16 @@ export function applySessionEvent(
       ) {
         throw new Error("noStamina cannot change");
       }
+      if (
+        participant.objectProfile !== undefined &&
+        requestedObjectProfile !== undefined &&
+        !areObjectProfilesEqual(
+          participant.objectProfile,
+          requestedObjectProfile,
+        )
+      ) {
+        throw new Error("object profile cannot change");
+      }
       if (participant.kind === event.kind) {
         const shouldBackfillBaseAbilityRanks =
           participant.baseAbilityRanks === undefined &&
@@ -1563,12 +1668,22 @@ export function applySessionEvent(
         const shouldBackfillNoStamina =
           participant.noStamina === undefined &&
           requestedNoStamina !== undefined;
+        const shouldBackfillObjectProfile =
+          participant.objectProfile === undefined &&
+          requestedObjectProfile !== undefined;
+        const shouldBackfillObjectDamageState =
+          event.kind === "object" &&
+          participant.objectDamageState === undefined &&
+          (requestedObjectProfile !== undefined ||
+            participant.objectProfile !== undefined);
         if (
           shouldBackfillBaseAbilityRanks ||
           shouldBackfillAbsentAbilities ||
           shouldBackfillRegeneration ||
           shouldBackfillEquipmentAssets ||
-          shouldBackfillNoStamina
+          shouldBackfillNoStamina ||
+          shouldBackfillObjectProfile ||
+          shouldBackfillObjectDamageState
         ) {
           return {
             state: withParticipant(state, event.participantId, {
@@ -1587,6 +1702,12 @@ export function applySessionEvent(
                 : {}),
               ...(shouldBackfillNoStamina
                 ? { noStamina: requestedNoStamina }
+                : {}),
+              ...(shouldBackfillObjectProfile
+                ? { objectProfile: requestedObjectProfile }
+                : {}),
+              ...(shouldBackfillObjectDamageState
+                ? { objectDamageState: { structuralState: "intact" as const } }
                 : {}),
             }),
             changed: true,
@@ -1613,6 +1734,12 @@ export function applySessionEvent(
           ...(requestedNoStamina === undefined
             ? {}
             : { noStamina: requestedNoStamina }),
+          ...(requestedObjectProfile === undefined
+            ? {}
+            : {
+                objectProfile: requestedObjectProfile,
+                objectDamageState: { structuralState: "intact" as const },
+              }),
         }),
         changed: true,
       };
@@ -1656,6 +1783,25 @@ export function applySessionEvent(
         throw new Error("construct repair source is invalid");
       }
       return repairConstruct(state, event.participantId, event.check);
+    }
+
+    case "adjudicate-object-damage": {
+      if (event.source !== "toughness-check") {
+        throw new Error("object damage source is invalid");
+      }
+      return adjudicateInanimateObjectDamage(
+        state,
+        event.participantId,
+        event.intent,
+        event.failureDegrees,
+      );
+    }
+
+    case "repair-object": {
+      if (event.source !== "technology-check") {
+        throw new Error("object repair source is invalid");
+      }
+      return repairInanimateObject(state, event.participantId, event.check);
     }
 
     case "damage-equipment":

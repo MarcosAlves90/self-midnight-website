@@ -11,6 +11,10 @@ import type {
   DuplicateEncounterInput,
   EncounterParticipantDraft,
 } from "@/services/repository/encounter-repo";
+import {
+  validateInanimateObjectProfile,
+  type InanimateObjectProfile,
+} from "@/modules/session-state";
 
 const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "add-participant",
@@ -29,6 +33,8 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "advance-turn",
   "set-regeneration-source",
   "repair-construct",
+  "adjudicate-object-damage",
+  "repair-object",
   "damage-equipment",
   "repair-equipment",
   "jury-rig-equipment",
@@ -167,6 +173,27 @@ function parseTechnologyRepairCheck(value: unknown): {
   return { skillId: "TECNOLOGIA", outcome: "success" };
 }
 
+function parseInanimateObjectProfile(value: unknown): InanimateObjectProfile {
+  if (!isRecord(value) || Array.isArray(value)) {
+    throw new Error("perfil de objeto deve ser um objeto");
+  }
+  assertExactFields(
+    value,
+    ["material", "baseToughness", "thicknessRankAdjustment"],
+    "perfil de objeto contém campos inválidos",
+  );
+  const profile = {
+    material: requiredString(value.material, "material do objeto"),
+    baseToughness: integer(value.baseToughness, "Toughness-base do objeto"),
+    thicknessRankAdjustment: integer(
+      value.thicknessRankAdjustment,
+      "ajuste de espessura do objeto",
+    ),
+  } as InanimateObjectProfile;
+  validateInanimateObjectProfile(profile);
+  return profile;
+}
+
 function parseEquipmentLifecycleEvent(
   event: Record<string, unknown>,
 ): EquipmentLifecycleEvent {
@@ -301,6 +328,37 @@ export function parseCreateEncounterInput(body: unknown): {
 
   const participants = body.participants.map((value) => {
     if (!isRecord(value)) throw new Error("participante inválido");
+    if (value.kind === "object") {
+      const fields = Object.keys(value);
+      const allowedFields = new Set([
+        "kind",
+        "participantId",
+        "label",
+        "initiative",
+        "tiebreaker",
+        "objectProfile",
+      ]);
+      if (fields.some((field) => !allowedFields.has(field))) {
+        throw new Error("participante objeto contém campos inválidos");
+      }
+      const participant: EncounterParticipantDraft = {
+        kind: "object",
+        participantId: requiredString(
+          value.participantId,
+          "identificador do objeto",
+        ),
+        label: requiredString(value.label, "nome do objeto"),
+        initiative: integer(value.initiative, "iniciativa do objeto"),
+        objectProfile: parseInanimateObjectProfile(value.objectProfile),
+      };
+      if (value.tiebreaker !== undefined) {
+        participant.tiebreaker = integer(value.tiebreaker, "desempate do objeto");
+      }
+      return participant;
+    }
+    if (value.kind !== undefined) {
+      throw new Error("tipo de participante inválido");
+    }
     const userId = requiredString(value.userId, "usuário do participante");
 
     if (value.characterId !== undefined) {
@@ -397,6 +455,60 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       participantId: requiredString(
         event.participantId,
         "participante do Construct",
+      ),
+      check: parseTechnologyRepairCheck(event.check),
+      source: "technology-check",
+    };
+  }
+
+  if (eventType === "adjudicate-object-damage") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "intent", "failureDegrees", "source"],
+      "evento de dano de objeto contém campos inválidos",
+    );
+    if (event.source !== "toughness-check") {
+      throw new Error("origem do dano de objeto é inválida");
+    }
+    const intent = requiredString(event.intent, "intenção do dano de objeto");
+    if (intent !== "damage" && intent !== "bend-break-destroy") {
+      throw new Error("intenção do dano de objeto é inválida");
+    }
+    const failureDegrees = integer(
+      event.failureDegrees,
+      "graus de falha do objeto",
+    );
+    if (failureDegrees < 0 || failureDegrees > 4) {
+      throw new Error("graus de falha do objeto devem estar entre 0 e 4");
+    }
+    return {
+      type: "adjudicate-object-damage",
+      participantId: requiredString(
+        event.participantId,
+        "participante do objeto",
+      ),
+      intent,
+      failureDegrees,
+      source: "toughness-check",
+    };
+  }
+
+  if (eventType === "repair-object") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "check", "source"],
+      "evento de reparo de objeto contém campos inválidos",
+    );
+    if (event.source !== "technology-check") {
+      throw new Error("origem do reparo de objeto é inválida");
+    }
+    return {
+      type: "repair-object",
+      participantId: requiredString(
+        event.participantId,
+        "participante do objeto",
       ),
       check: parseTechnologyRepairCheck(event.check),
       source: "technology-check",

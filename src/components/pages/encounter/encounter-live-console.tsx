@@ -60,6 +60,7 @@ import { EncounterCureAction } from "./encounter-cure-action";
 import { EncounterNaturalDamageRecoveryAction } from "./encounter-natural-damage-recovery-action";
 import { EncounterEquipmentLifecycle } from "./encounter-equipment-lifecycle";
 import { EncounterConstructLifecycle } from "./encounter-construct-lifecycle";
+import { EncounterInanimateObjectLifecycle } from "./encounter-inanimate-object-lifecycle";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
 import { EncounterNullifyAreaAction } from "./encounter-nullify-area-action";
 import { EncounterNullifySimultaneousAction } from "./encounter-nullify-simultaneous-action";
@@ -470,6 +471,11 @@ export function EncounterLiveConsole({
                   onApplyEvent={onApplyEvent}
                 />
                 <EncounterConstructLifecycle
+                  encounter={encounter}
+                  isApplying={isApplying}
+                  onApplyEvent={onApplyEvent}
+                />
+                <EncounterInanimateObjectLifecycle
                   encounter={encounter}
                   isApplying={isApplying}
                   onApplyEvent={onApplyEvent}

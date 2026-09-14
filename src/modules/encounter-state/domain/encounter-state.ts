@@ -626,6 +626,14 @@ function validateParticipant(participant: EncounterParticipant): void {
   }
 
   assertNonEmpty(participant.id, "participant id must be a non-empty string");
+  if (participant.kind !== undefined && participant.kind !== "object") {
+    throw new Error("participant kind is invalid");
+  }
+  if (participant.kind === "object") {
+    if (participant.userId !== undefined || participant.characterId !== undefined) {
+      throw new Error("object participant cannot have an account or character");
+    }
+  }
   if (participant.userId !== undefined) {
     assertNonEmpty(
       participant.userId,

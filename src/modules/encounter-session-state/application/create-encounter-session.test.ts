@@ -4,6 +4,7 @@ import type { CharacterAsset } from "@/modules/character-assets";
 import type { Power } from "@/modules/powers";
 import {
   createCharacterEncounterSessionRegistration,
+  createInanimateObjectEncounterSessionRegistration,
   createEncounterSession,
 } from "./create-encounter-session";
 
@@ -83,6 +84,35 @@ describe("createEncounterSession", () => {
         attributes: character().attributes.slice(0, 7),
       }),
     ).toThrow(/exactly eight abilities/i);
+  });
+
+  it("creates an accountless inanimate object registration with an intact state", () => {
+    const registration = createInanimateObjectEncounterSessionRegistration(
+      "object-wall",
+      {
+        material: "stone",
+        baseToughness: 5,
+        thicknessRankAdjustment: 3,
+      },
+    );
+    expect(registration).toEqual({
+      type: "register-participant",
+      participantId: "object-wall",
+      kind: "object",
+      objectProfile: {
+        material: "stone",
+        baseToughness: 5,
+        thicknessRankAdjustment: 3,
+      },
+    });
+    expect(
+      createEncounterSession([{ participantId: "object-wall", registration }])
+        .participants["object-wall"],
+    ).toMatchObject({
+      kind: "object",
+      objectProfile: registration.objectProfile,
+      objectDamageState: { structuralState: "intact" },
+    });
   });
 
   it("rejects a registration bound to a different participant", () => {

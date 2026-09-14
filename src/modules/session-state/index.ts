@@ -20,6 +20,19 @@ export {
   recoverNaturalDamage,
 } from "./domain/damage-recovery";
 export { repairConstruct } from "./domain/construct-damage-repair";
+export {
+  INANIMATE_OBJECT_MATERIALS,
+  INANIMATE_OBJECT_MATERIAL_TOUGHNESS,
+  adjudicateInanimateObjectDamage,
+  cloneInanimateObjectDamageState,
+  cloneInanimateObjectProfile,
+  createInanimateObjectParticipantRegistration,
+  getInanimateObjectDamageStatus,
+  getInanimateObjectToughness,
+  repairInanimateObject,
+  validateInanimateObjectDamageState,
+  validateInanimateObjectProfile,
+} from "./domain/inanimate-object";
 export { advanceRegeneration } from "./domain/regeneration";
 export {
   ABILITY_IDS,
@@ -161,6 +174,11 @@ export type {
   ExtraEffortBenefit,
   ExtraEffortState,
   HeroPointPurpose,
+  InanimateObjectDamageIntent,
+  InanimateObjectDamageState,
+  InanimateObjectMaterial,
+  InanimateObjectProfile,
+  InanimateObjectStructuralState,
   ParticipantSessionState,
   RegenerationProfile,
   RegenerationState,

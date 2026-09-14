@@ -3,10 +3,12 @@ import { createConstructParticipantRegistrationEvent } from "@/modules/construct
 import {
   applySessionEvent,
   createBaseAbilityRankSnapshot,
+  createInanimateObjectParticipantRegistration,
   createSessionState,
   type SessionEvent,
   type SessionState,
 } from "@/modules/session-state";
+import type { InanimateObjectProfile } from "@/modules/session-state";
 import { resolveCharacterRegeneration } from "./resolve-character-regeneration";
 
 export type EncounterSessionRegistration = Extract<
@@ -67,6 +69,16 @@ export function createCharacterEncounterSessionRegistration(
     ...(regeneration === undefined ? {} : { regeneration }),
     ...(equipmentAssets === undefined ? {} : { equipmentAssets }),
   };
+}
+
+export function createInanimateObjectEncounterSessionRegistration(
+  participantId: string,
+  objectProfile: InanimateObjectProfile,
+): EncounterSessionRegistration {
+  return createInanimateObjectParticipantRegistration(
+    assertParticipantId(participantId),
+    objectProfile,
+  );
 }
 
 export function createEncounterSession(
