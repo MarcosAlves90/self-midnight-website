@@ -31,6 +31,8 @@ describe("recordEncounterComplication", () => {
       type: "record-complication",
       source: "gm-complication",
       occurrenceId: "occurrence-1",
+      sceneId: "encounter-1",
+      participantId: "hero-1",
     });
     expect(result.occurrence).toEqual({
       id: "occurrence-1",

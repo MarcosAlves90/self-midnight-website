@@ -1,0 +1,13 @@
+diff --git a/src/modules/encounter-session-state/application/record-encounter-complication.test.ts b/src/modules/encounter-session-state/application/record-encounter-complication.test.ts
+index e826368471fcc64d8b17a547516ba6d9b6789f92..412e30be1ae99d2af53a8c28acdebb4925c333b9 100644
+--- a/src/modules/encounter-session-state/application/record-encounter-complication.test.ts
++++ b/src/modules/encounter-session-state/application/record-encounter-complication.test.ts
+@@ -31,6 +31,8 @@ describe("recordEncounterComplication", () => {
+       type: "record-complication",
+       source: "gm-complication",
+       occurrenceId: "occurrence-1",
++      sceneId: "encounter-1",
++      participantId: "hero-1",
+     });
+     expect(result.occurrence).toEqual({
+       id: "occurrence-1",
