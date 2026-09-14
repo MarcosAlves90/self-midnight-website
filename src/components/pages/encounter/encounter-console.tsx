@@ -452,6 +452,7 @@ export function EncounterTurnView({
     activeBudget.standard === 1 &&
     activeBudget.move === 1 &&
     encounter.initiativeOrder.length > 1;
+  const [actionsExpanded, setActionsExpanded] = useState(false);
 
   return (
     <section className="space-y-6" aria-labelledby="encounter-turn-title">
@@ -534,14 +535,32 @@ export function EncounterTurnView({
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Ações do turno</CardTitle>
-            <p className="text-sm text-muted-foreground">
-              {canControlTurn
-                ? "O motor controla o saldo do participante ativo."
-                : "Aguarde o turno da sua conta."}
-            </p>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <CardTitle className="text-base">Ações do turno</CardTitle>
+                <p className="text-sm text-muted-foreground">
+                  {canControlTurn
+                    ? "O motor controla o saldo do participante ativo."
+                    : "Aguarde o turno da sua conta."}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-expanded={actionsExpanded}
+                aria-controls="encounter-turn-actions"
+                onClick={() => setActionsExpanded((expanded) => !expanded)}
+              >
+                {actionsExpanded ? "Recolher" : "Mostrar ações"}
+              </Button>
+            </div>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent
+            id="encounter-turn-actions"
+            className="space-y-3"
+            hidden={!actionsExpanded}
+          >
             <div className="grid grid-cols-3 gap-2 text-center text-xs">
               <ActionBalance
                 label="Padrão"

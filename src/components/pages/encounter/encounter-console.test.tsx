@@ -78,4 +78,17 @@ describe("EncounterConsole", () => {
     expect(markup).toContain("Adiar turno");
     expect(markup).toContain("Próximo turno");
   });
+
+  it("collapses turn actions behind an accessible control", () => {
+    const source = readFileSync(
+      new URL("./encounter-console.tsx", import.meta.url),
+      "utf8",
+    );
+
+    expect(source).toContain("actionsExpanded");
+    expect(source).toContain("aria-expanded={actionsExpanded}");
+    expect(source).toContain('aria-controls="encounter-turn-actions"');
+    expect(source).toContain('id="encounter-turn-actions"');
+    expect(source).toContain("hidden={!actionsExpanded}");
+  });
 });

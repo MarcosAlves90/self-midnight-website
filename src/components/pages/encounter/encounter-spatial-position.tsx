@@ -1,7 +1,27 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { Ban, HeartPulse, Swords, Users, WandSparkles } from "lucide-react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type FormEvent,
+  type PointerEvent as ReactPointerEvent,
+  type WheelEvent as ReactWheelEvent,
+} from "react";
+import {
+  Ban,
+  Crosshair,
+  HeartPulse,
+  LocateFixed,
+  Move,
+  Swords,
+  Users,
+  WandSparkles,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import type {
   EncounterEvent,
@@ -10,7 +30,6 @@ import type {
   EncounterPosition,
 } from "@/modules/encounter-state";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CharacterImage } from "@/components/ui/custom/character-image";
@@ -74,6 +93,38 @@ interface PerceptionBlockerDraft {
   sense: string;
 }
 
+interface MapCamera {
+  offsetX: number;
+  offsetY: number;
+  zoom: number;
+}
+
+interface CanvasViewport {
+  width: number;
+  height: number;
+}
+
+interface VisibleSquareCell {
+  column: number;
+  row: number;
+  x: number;
+  y: number;
+  left: number;
+  top: number;
+  size: number;
+}
+
+interface VisibleSquareMap {
+  cells: VisibleSquareCell[];
+  cellSize: number;
+  originX: number;
+  originY: number;
+  firstColumn: number;
+  lastColumn: number;
+  firstRow: number;
+  lastRow: number;
+}
+
 const EMPTY_BLOCKER_DRAFT: LineOfEffectBlockerDraft = {
   id: "",
   startX: "",
@@ -88,12 +139,11 @@ const EMPTY_PERCEPTION_BLOCKER_DRAFT: PerceptionBlockerDraft = {
 };
 
 const MAP_CELL_FEET = 5;
-const MAP_COLUMNS = 13;
-const MAP_ROWS = 9;
-const MAP_MIN_X = -30;
-const MAP_MIN_Y = -20;
-const HEX_CLIP_PATH =
-  "polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%)";
+const BASE_CELL_SIZE = 64;
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 2.5;
+const DEFAULT_VIEWPORT = { width: 1280, height: 720 };
+const DRAG_DATA_KEY = "application/x-midnight-encounter-participant";
 
 function draftsFromEncounter(
   encounter: EncounterDocument,
@@ -170,28 +220,54 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
-function getMapPoint(position: EncounterPosition): {
-  left: string;
-  top: string;
-  outside: boolean;
-} {
-  const rawColumn = (position.x - MAP_MIN_X) / MAP_CELL_FEET;
-  const rawRow = (position.y - MAP_MIN_Y) / MAP_CELL_FEET;
-  const column = Math.round(rawColumn);
-  const row = Math.round(rawRow);
-  const clampedColumn = clamp(column, 0, MAP_COLUMNS - 1);
-  const clampedRow = clamp(row, 0, MAP_ROWS - 1);
+function getVisibleSquareMap(
+  viewport: CanvasViewport,
+  camera: MapCamera,
+): VisibleSquareMap {
+  const width = viewport.width || DEFAULT_VIEWPORT.width;
+  const height = viewport.height || DEFAULT_VIEWPORT.height;
+  const cellSize = BASE_CELL_SIZE * camera.zoom;
+  const originX = width / 2 + camera.offsetX;
+  const originY = height / 2 + camera.offsetY;
+  const firstColumn = Math.floor(-originX / cellSize) - 1;
+  const lastColumn = Math.ceil((width - originX) / cellSize) + 1;
+  const firstRow = Math.floor(-originY / cellSize) - 1;
+  const lastRow = Math.ceil((height - originY) / cellSize) + 1;
+  const cells: VisibleSquareCell[] = [];
+
+  for (let row = firstRow; row <= lastRow; row += 1) {
+    for (let column = firstColumn; column <= lastColumn; column += 1) {
+      cells.push({
+        column,
+        row,
+        x: column * MAP_CELL_FEET,
+        y: row * MAP_CELL_FEET,
+        left: originX + column * cellSize,
+        top: originY + row * cellSize,
+        size: cellSize,
+      });
+    }
+  }
 
   return {
-    left: ((clampedColumn + 0.5) / MAP_COLUMNS) * 100 + "%",
-    top: ((clampedRow + 0.5) / MAP_ROWS) * 100 + "%",
-    outside:
-      column !== clampedColumn ||
-      row !== clampedRow ||
-      Math.abs(position.x - (MAP_MIN_X + column * MAP_CELL_FEET)) >
-        MAP_CELL_FEET / 2 ||
-      Math.abs(position.y - (MAP_MIN_Y + row * MAP_CELL_FEET)) >
-        MAP_CELL_FEET / 2,
+    cells,
+    cellSize,
+    originX,
+    originY,
+    firstColumn,
+    lastColumn,
+    firstRow,
+    lastRow,
+  };
+}
+
+function getPositionCell(position: EncounterPosition): {
+  column: number;
+  row: number;
+} {
+  return {
+    column: Math.round(position.x / MAP_CELL_FEET),
+    row: Math.round(position.y / MAP_CELL_FEET),
   };
 }
 
@@ -286,14 +362,18 @@ function EncounterToken({
   participant,
   isSelected,
   isApplying,
+  canDrag,
   onSelect,
   onOpenAction,
+  onDragStart,
 }: {
   participant: EncounterParticipant;
   isSelected: boolean;
   isApplying: boolean;
+  canDrag: boolean;
   onSelect: () => void;
   onOpenAction: (action: EncounterActionPanel) => void;
+  onDragStart: (event: DragEvent<HTMLButtonElement>) => void;
 }) {
   const openAction = (action: EncounterActionPanel) => {
     onSelect();
@@ -305,28 +385,34 @@ function EncounterToken({
       title={"Ações de " + participant.label}
       actions={createTokenActions(openAction)}
     >
-      <div className="group flex max-w-[10rem] items-center gap-1 rounded-lg">
+      <div
+        className="group relative flex size-16 items-center justify-center rounded-lg"
+        data-encounter-token="true"
+      >
         <button
           type="button"
           className={
-            "flex min-w-0 items-center gap-2 rounded-lg border bg-background/95 px-1.5 py-1 pr-2 text-left shadow-lg backdrop-blur transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
+            "relative aspect-square size-14 overflow-visible rounded-md border bg-background/95 text-left shadow-xl backdrop-blur transition focus-visible:z-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
             (isSelected
-              ? "border-primary ring-2 ring-primary/30"
+              ? "border-primary ring-2 ring-primary/40"
               : "border-border/80 hover:border-primary/60")
           }
-          aria-label={"Selecionar " + participant.label}
+          aria-label={
+            "Mover " +
+            participant.label +
+            " pelo mapa; informações disponíveis ao passar o cursor"
+          }
           aria-pressed={isSelected}
+          draggable={canDrag && !isApplying}
+          onDragStart={onDragStart}
           onClick={onSelect}
         >
-          <span
-            className="relative size-11 shrink-0 overflow-hidden border border-primary/30 bg-muted"
-            style={{ clipPath: HEX_CLIP_PATH }}
-          >
+          <span className="absolute inset-0 overflow-hidden rounded-[0.35rem] border border-primary/30 bg-muted">
             <CharacterImage
               src={getSafeProfileImageSource(participant.profileImage)}
               alt=""
               fill
-              sizes="44px"
+              sizes="56px"
               className="object-cover"
               fallback={
                 <span className="flex size-full items-center justify-center bg-primary/10 text-xs font-semibold text-primary">
@@ -335,22 +421,24 @@ function EncounterToken({
               }
             />
           </span>
-          <span className="min-w-0">
-            <span className="block truncate text-xs font-semibold">
+          <span className="pointer-events-none absolute inset-x-[-0.45rem] top-full z-50 mt-2 w-max max-w-52 -translate-y-1 rounded-md border border-primary/30 bg-slate-950/95 px-2.5 py-2 text-left opacity-0 shadow-xl transition-opacity group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100">
+            <span className="block truncate text-xs font-semibold text-slate-100">
               {participant.label}
             </span>
-            <span className="block truncate text-[10px] text-muted-foreground">
+            <span className="block truncate text-[10px] text-slate-300">
               Iniciativa {participant.initiative}
               {participant.characterId ? " · ficha vinculada" : ""}
             </span>
           </span>
         </button>
-        <CardActionsButton
-          menuTitle="Ações contextuais"
-          ariaLabel={"Abrir ações de " + participant.label}
-          actions={createTokenActions(openAction)}
-          isBusy={isApplying}
-        />
+        <span className="absolute -right-2 -top-2 z-30">
+          <CardActionsButton
+            menuTitle="Ações contextuais"
+            ariaLabel={"Abrir ações de " + participant.label}
+            actions={createTokenActions(openAction)}
+            isBusy={isApplying}
+          />
+        </span>
       </div>
     </CardActionsMenu>
   );
@@ -374,6 +462,24 @@ export function EncounterSpatialPosition({
     useState<LineOfEffectBlockerDraft>(EMPTY_BLOCKER_DRAFT);
   const [perceptionBlockerDraft, setPerceptionBlockerDraft] =
     useState<PerceptionBlockerDraft>(EMPTY_PERCEPTION_BLOCKER_DRAFT);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const panRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    offsetX: number;
+    offsetY: number;
+  } | null>(null);
+  const [viewportSize, setViewportSize] = useState<CanvasViewport>({
+    width: 0,
+    height: 0,
+  });
+  const [camera, setCamera] = useState<MapCamera>({
+    offsetX: 0,
+    offsetY: 0,
+    zoom: 1,
+  });
+  const [isPanning, setIsPanning] = useState(false);
   const [selectedParticipantId, setSelectedParticipantId] = useState<
     string | null
   >(() => encounter.state.activeParticipantId ?? participantIds[0] ?? null);
@@ -394,10 +500,150 @@ export function EncounterSpatialPosition({
     (participantId) =>
       encounter.state.participants[participantId]?.position === undefined,
   );
+  const visibleMap = useMemo(
+    () => getVisibleSquareMap(viewportSize, camera),
+    [camera, viewportSize],
+  );
+  const visibleParticipantIds = useMemo(
+    () =>
+      positionedParticipants.filter((participantId) => {
+        const position = encounter.state.participants[participantId]?.position;
+        if (!position) return false;
+        const cell = getPositionCell(position);
+        return (
+          cell.column >= visibleMap.firstColumn &&
+          cell.column <= visibleMap.lastColumn &&
+          cell.row >= visibleMap.firstRow &&
+          cell.row <= visibleMap.lastRow
+        );
+      }),
+    [encounter.state.participants, positionedParticipants, visibleMap],
+  );
+
+  useEffect(() => {
+    setDrafts(draftsFromEncounter(encounter));
+  }, [encounter]);
+
+  useEffect(() => {
+    const element = viewportRef.current;
+    if (!element) return;
+
+    const updateViewport = () => {
+      setViewportSize({
+        width: element.clientWidth,
+        height: element.clientHeight,
+      });
+    };
+    updateViewport();
+
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(updateViewport);
+      observer.observe(element);
+      return () => observer.disconnect();
+    }
+
+    window.addEventListener("resize", updateViewport);
+    return () => window.removeEventListener("resize", updateViewport);
+  }, []);
 
   const selectParticipant = (participantId: string) => {
     setSelectedParticipantId(participantId);
     onSelectParticipant?.(participantId);
+  };
+
+  const isMapInteractionTarget = (target: EventTarget | null): boolean => {
+    return (
+      target instanceof HTMLElement &&
+      Boolean(
+        target.closest(
+          '[data-map-cell="true"], [data-encounter-token="true"], [data-map-control="true"], button, details',
+        ),
+      )
+    );
+  };
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || isMapInteractionTarget(event.target)) return;
+    panRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      offsetX: camera.offsetX,
+      offsetY: camera.offsetY,
+    };
+    setIsPanning(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const pan = panRef.current;
+    if (!pan || pan.pointerId !== event.pointerId) return;
+    setCamera((current) => ({
+      ...current,
+      offsetX: pan.offsetX + event.clientX - pan.startX,
+      offsetY: pan.offsetY + event.clientY - pan.startY,
+    }));
+  };
+
+  const stopPanning = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (panRef.current?.pointerId !== event.pointerId) return;
+    panRef.current = null;
+    setIsPanning(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const handleWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    if (event.ctrlKey || event.metaKey) {
+      const pointerX = event.clientX - rect.left;
+      const pointerY = event.clientY - rect.top;
+      setCamera((current) => {
+        const nextZoom = clamp(
+          current.zoom * (event.deltaY > 0 ? 0.9 : 1.1),
+          MIN_ZOOM,
+          MAX_ZOOM,
+        );
+        const worldX =
+          (pointerX - rect.width / 2 - current.offsetX) /
+          (BASE_CELL_SIZE * current.zoom);
+        const worldY =
+          (pointerY - rect.height / 2 - current.offsetY) /
+          (BASE_CELL_SIZE * current.zoom);
+        return {
+          zoom: nextZoom,
+          offsetX:
+            pointerX - rect.width / 2 - worldX * BASE_CELL_SIZE * nextZoom,
+          offsetY:
+            pointerY - rect.height / 2 - worldY * BASE_CELL_SIZE * nextZoom,
+        };
+      });
+      return;
+    }
+
+    setCamera((current) => ({
+      ...current,
+      offsetX: current.offsetX - event.deltaX,
+      offsetY: current.offsetY - event.deltaY,
+    }));
+  };
+
+  const resetCamera = () =>
+    setCamera({
+      offsetX: 0,
+      offsetY: 0,
+      zoom: 1,
+    });
+
+  const zoomBy = (factor: number) => {
+    setCamera((current) => ({
+      ...current,
+      zoom: clamp(current.zoom * factor, MIN_ZOOM, MAX_ZOOM),
+    }));
   };
 
   const updateDraft = (
@@ -414,16 +660,63 @@ export function EncounterSpatialPosition({
     }));
   };
 
-  const moveSelectedParticipant = (x: number, y: number) => {
-    if (!isAdministrator || isApplying || !selectedId) return;
-    updateDraft(selectedId, "x", String(x));
-    updateDraft(selectedId, "y", String(y));
+  const moveParticipant = (participantId: string, x: number, y: number) => {
+    if (
+      !isAdministrator ||
+      isApplying ||
+      !participantIds.includes(participantId) ||
+      !isSafeCoordinate(x) ||
+      !isSafeCoordinate(y)
+    ) {
+      return;
+    }
+    updateDraft(participantId, "x", String(x));
+    updateDraft(participantId, "y", String(y));
     setValidationError(null);
     void onApplyEvent({
       type: "set-position",
-      participantId: selectedId,
+      participantId,
       position: { x, y },
     });
+  };
+
+  const handleDragStart = (
+    event: DragEvent<HTMLButtonElement>,
+    participantId: string,
+  ) => {
+    if (!isAdministrator || isApplying) {
+      event.preventDefault();
+      return;
+    }
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData(DRAG_DATA_KEY, participantId);
+    event.dataTransfer.setData("text/plain", participantId);
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLElement>) => {
+    if (!isAdministrator || isApplying) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+  };
+
+  const handleDrop = (event: DragEvent<HTMLElement>, x: number, y: number) => {
+    if (!isAdministrator || isApplying) return;
+    event.preventDefault();
+    const participantId = (
+      event.dataTransfer.getData(DRAG_DATA_KEY) ||
+      event.dataTransfer.getData("text/plain")
+    ).trim();
+    if (!participantId || !participantIds.includes(participantId)) return;
+    const previousPosition =
+      encounter.state.participants[participantId]?.position;
+    if (
+      previousPosition &&
+      getPositionCell(previousPosition).column === x / MAP_CELL_FEET &&
+      getPositionCell(previousPosition).row === y / MAP_CELL_FEET
+    ) {
+      return;
+    }
+    moveParticipant(participantId, x, y);
   };
 
   const savePosition = (
@@ -440,15 +733,11 @@ export function EncounterSpatialPosition({
       );
       return;
     }
-    setValidationError(null);
-    void onApplyEvent({
-      type: "set-position",
-      participantId,
-      position: { x, y },
-    });
+    moveParticipant(participantId, x, y);
   };
 
   const clearPosition = (participantId: string) => {
+    if (!isAdministrator || isApplying) return;
     setValidationError(null);
     void onApplyEvent({
       type: "set-position",
@@ -502,6 +791,7 @@ export function EncounterSpatialPosition({
   };
 
   const clearBlocker = (blockerId: string) => {
+    if (!isAdministrator || isApplying) return;
     setValidationError(null);
     void onApplyEvent({
       type: "remove-line-of-effect-blocker",
@@ -536,6 +826,7 @@ export function EncounterSpatialPosition({
   };
 
   const clearPerceptionBlocker = (participantId: string, sense: string) => {
+    if (!isAdministrator || isApplying) return;
     setValidationError(null);
     void onApplyEvent({
       type: "remove-perception-blocker",
@@ -544,123 +835,299 @@ export function EncounterSpatialPosition({
     });
   };
 
+  const tokenProps = (participant: EncounterParticipant) => ({
+    participant,
+    isSelected: selectedId === participant.id,
+    isApplying,
+    canDrag: isAdministrator,
+    onSelect: () => selectParticipant(participant.id),
+    onOpenAction: (action: EncounterActionPanel) => {
+      selectParticipant(participant.id);
+      onOpenAction?.(action);
+    },
+    onDragStart: (event: DragEvent<HTMLButtonElement>) =>
+      handleDragStart(event, participant.id),
+  });
+
   return (
-    <Card aria-labelledby="encounter-spatial-position-title">
-      <CardHeader>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <CardTitle id="encounter-spatial-position-title">
-              Coordenadas espaciais
-            </CardTitle>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Posições persistidas em coordenadas em pés para cada participante.
+    <section
+      className="relative h-full min-h-0 w-full overflow-hidden bg-slate-950 text-slate-100"
+      aria-labelledby="encounter-spatial-position-title"
+    >
+      <h1 id="encounter-spatial-position-title" className="sr-only">
+        Coordenadas espaciais
+      </h1>
+      <div
+        ref={viewportRef}
+        className={
+          "absolute inset-0 touch-none select-none " +
+          (isPanning ? "cursor-grabbing" : "cursor-grab")
+        }
+        role="application"
+        aria-label="Canvas do mapa quadrado infinito"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={stopPanning}
+        onPointerCancel={stopPanning}
+        onWheel={handleWheel}
+      >
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.16),transparent_68%)]" />
+        <div
+          className="absolute inset-0"
+          role="grid"
+          aria-label="Grade quadrada infinita do mapa"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, rgba(100,116,139,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(100,116,139,0.18) 1px, transparent 1px)",
+            backgroundSize:
+              visibleMap.cellSize + "px " + visibleMap.cellSize + "px",
+            backgroundPosition:
+              visibleMap.originX + "px " + visibleMap.originY + "px",
+          }}
+        >
+          {visibleMap.cells.map((cell) => (
+            <button
+              key={cell.column + ":" + cell.row}
+              type="button"
+              role="gridcell"
+              data-map-cell="true"
+              className="absolute border border-slate-700/30 bg-slate-900/10 transition hover:bg-primary/15 focus-visible:z-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              style={{
+                left: cell.left,
+                top: cell.top,
+                width: cell.size,
+                height: cell.size,
+              }}
+              aria-label={
+                "Célula quadrada em " + cell.x + " pés por " + cell.y + " pés"
+              }
+              tabIndex={isAdministrator ? 0 : -1}
+              onDragOver={handleDragOver}
+              onDrop={(event) => handleDrop(event, cell.x, cell.y)}
+            />
+          ))}
+
+          {visibleParticipantIds.map((participantId) => {
+            const participant = encounter.state.participants[participantId];
+            const position = participant?.position;
+            if (!participant || !position) return null;
+            const cell = getPositionCell(position);
+            const left = visibleMap.originX + cell.column * visibleMap.cellSize;
+            const top = visibleMap.originY + cell.row * visibleMap.cellSize;
+            return (
+              <div
+                key={participant.id}
+                className="absolute z-20 -translate-x-1/2 -translate-y-1/2"
+                style={{
+                  left: left + visibleMap.cellSize / 2,
+                  top: top + visibleMap.cellSize / 2,
+                }}
+                onDragOver={handleDragOver}
+                onDrop={(event) =>
+                  handleDrop(
+                    event,
+                    cell.column * MAP_CELL_FEET,
+                    cell.row * MAP_CELL_FEET,
+                  )
+                }
+              >
+                <EncounterToken {...tokenProps(participant)} />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="pointer-events-none absolute inset-0">
+        <div className="pointer-events-auto absolute left-3 top-3 flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-lg border border-primary/25 bg-slate-950/85 px-3 py-2 shadow-xl backdrop-blur">
+          <Crosshair
+            className="size-4 shrink-0 text-primary"
+            aria-hidden="true"
+          />
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold uppercase tracking-[0.16em] text-slate-100">
+              Grid quadrado infinito
+            </p>
+            <p className="text-[10px] text-slate-400">
+              {Math.round(camera.zoom * 100)}% · {visibleMap.cells.length}{" "}
+              células visíveis · {MAP_CELL_FEET} pés
             </p>
           </div>
-          <span className="rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-[10px] font-mono uppercase tracking-[0.16em] text-primary">
-            mapa hexagonal
+        </div>
+
+        <div
+          className="pointer-events-auto absolute bottom-3 left-3 flex items-center gap-1 rounded-lg border border-border/70 bg-slate-950/90 p-1.5 shadow-xl backdrop-blur"
+          role="group"
+          aria-label="Controles do canvas"
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-map-control="true"
+            aria-label="Aumentar zoom"
+            onClick={() => zoomBy(1.1)}
+          >
+            <ZoomIn className="size-4" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-map-control="true"
+            aria-label="Reduzir zoom"
+            onClick={() => zoomBy(0.9)}
+          >
+            <ZoomOut className="size-4" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-map-control="true"
+            aria-label="Centralizar canvas"
+            onClick={resetCamera}
+          >
+            <LocateFixed className="size-4" aria-hidden="true" />
+          </Button>
+          <span className="hidden items-center gap-1 px-2 text-[10px] text-slate-400 md:flex">
+            <Move className="size-3" aria-hidden="true" /> roda: navegar ·
+            Ctrl/Cmd + roda: zoom
           </span>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {validationError && (
-          <p role="alert" className="text-sm text-destructive">
-            {validationError}
-          </p>
-        )}
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
-          <div className="space-y-3">
-            <div
-              className="relative isolate aspect-[16/10] min-h-[24rem] overflow-hidden rounded-xl border border-primary/20 bg-slate-950/90 shadow-inner"
-              aria-label="Mapa hexagonal do encontro"
-            >
-              <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.16),transparent_68%)]" />
-              <div className="pointer-events-none absolute inset-x-4 top-3 flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.16em] text-slate-400">
-                <span>grade de {MAP_CELL_FEET} pés</span>
-                <span>seleção visual · regras no motor</span>
-              </div>
-              <div
-                className="absolute inset-x-3 bottom-3 top-9"
-                role="grid"
-                aria-label="Células hexagonais do mapa"
+        <details className="pointer-events-auto absolute right-3 top-3 z-30 w-[min(25rem,calc(100%-1.5rem))] rounded-lg border border-border/70 bg-slate-950/95 shadow-2xl backdrop-blur">
+          <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium text-slate-100">
+            <span className="flex items-center justify-between gap-3">
+              <span>Ferramentas do mapa</span>
+              <span className="text-[10px] uppercase tracking-[0.14em] text-primary">
+                {isAdministrator ? "administrador" : "visualização"}
+              </span>
+            </span>
+          </summary>
+          <div className="max-h-[min(70vh,42rem)] space-y-4 overflow-y-auto border-t border-border/60 p-3">
+            {validationError && (
+              <p
+                role="alert"
+                className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
               >
-                {Array.from({ length: MAP_COLUMNS * MAP_ROWS }, (_, index) => {
-                  const column = index % MAP_COLUMNS;
-                  const row = Math.floor(index / MAP_COLUMNS);
-                  const x = MAP_MIN_X + column * MAP_CELL_FEET;
-                  const y = MAP_MIN_Y + row * MAP_CELL_FEET;
-                  return (
-                    <button
-                      key={x + ":" + y}
-                      type="button"
-                      role="gridcell"
-                      className="absolute border border-slate-700/70 bg-slate-900/45 transition hover:bg-primary/15 focus-visible:z-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-default disabled:hover:bg-slate-900/45"
-                      style={{
-                        left: column * (100 / MAP_COLUMNS) + "%",
-                        top: row * (100 / MAP_ROWS) + "%",
-                        width: 100 / MAP_COLUMNS + 0.8 + "%",
-                        height: 100 / MAP_ROWS + 0.8 + "%",
-                        clipPath: HEX_CLIP_PATH,
-                      }}
-                      aria-label={"Célula " + x + " pés por " + y + " pés"}
-                      disabled={
-                        !isAdministrator || isApplying || selectedId === null
-                      }
-                      onClick={() => moveSelectedParticipant(x, y)}
-                    />
-                  );
-                })}
+                {validationError}
+              </p>
+            )}
 
-                {positionedParticipants.map((participantId) => {
-                  const participant =
-                    encounter.state.participants[participantId];
-                  if (!participant?.position) return null;
-                  const point = getMapPoint(participant.position);
-                  return (
-                    <div
-                      key={participant.id}
-                      className="absolute z-20 -translate-x-1/2 -translate-y-1/2"
-                      style={{ left: point.left, top: point.top }}
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
+                Inspetor do token
+              </p>
+              {selectedParticipant ? (
+                <div className="space-y-3 rounded-md border border-border/60 bg-background/30 p-3">
+                  <div>
+                    <p className="font-medium text-slate-100">
+                      {selectedParticipant.label}
+                    </p>
+                    <p className="text-sm text-slate-400">
+                      {formatPosition(selectedParticipant.position)}
+                    </p>
+                  </div>
+                  {selectedParticipant.characterId && (
+                    <p className="text-xs text-slate-400">
+                      Ficha: {selectedParticipant.characterId}
+                    </p>
+                  )}
+                  {isAdministrator && (
+                    <form
+                      className="space-y-3 border-t border-border/60 pt-3"
+                      onSubmit={(event) =>
+                        savePosition(event, selectedParticipant.id)
+                      }
                     >
-                      <EncounterToken
-                        participant={participant}
-                        isSelected={selectedId === participant.id}
-                        isApplying={isApplying}
-                        onSelect={() => selectParticipant(participant.id)}
-                        onOpenAction={(action) => {
-                          selectParticipant(participant.id);
-                          onOpenAction?.(action);
-                        }}
-                      />
-                      {point.outside && (
-                        <span className="absolute -bottom-4 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] text-amber-300">
-                          fora do recorte
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-              <p className="pointer-events-none absolute bottom-2 left-3 text-[10px] font-mono text-slate-500">
-                X →
-              </p>
-              <p className="pointer-events-none absolute bottom-2 right-3 text-[10px] font-mono text-slate-500">
-                Y ↓
-              </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <Label
+                            htmlFor={"position-x-" + selectedParticipant.id}
+                          >
+                            X (pés)
+                          </Label>
+                          <Input
+                            id={"position-x-" + selectedParticipant.id}
+                            type="number"
+                            step="1"
+                            value={drafts[selectedParticipant.id]?.x ?? ""}
+                            onChange={(event) =>
+                              updateDraft(
+                                selectedParticipant.id,
+                                "x",
+                                event.target.value,
+                              )
+                            }
+                            disabled={isApplying}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label
+                            htmlFor={"position-y-" + selectedParticipant.id}
+                          >
+                            Y (pés)
+                          </Label>
+                          <Input
+                            id={"position-y-" + selectedParticipant.id}
+                            type="number"
+                            step="1"
+                            value={drafts[selectedParticipant.id]?.y ?? ""}
+                            onChange={(event) =>
+                              updateDraft(
+                                selectedParticipant.id,
+                                "y",
+                                event.target.value,
+                              )
+                            }
+                            disabled={isApplying}
+                          />
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="submit" disabled={isApplying}>
+                          Salvar posição
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={
+                            isApplying ||
+                            selectedParticipant.position === undefined
+                          }
+                          onClick={() => clearPosition(selectedParticipant.id)}
+                        >
+                          Limpar posição
+                        </Button>
+                      </div>
+                    </form>
+                  )}
+                  <p className="text-xs text-slate-400">
+                    {isAdministrator
+                      ? "Arraste qualquer token diretamente para uma célula. A posição continua sendo um par de coordenadas inteiras persistido."
+                      : "A visualização é compartilhada; somente o administrador pode arrastar ou alterar posições."}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-sm text-slate-400">
+                  Nenhum participante disponível.
+                </p>
+              )}
             </div>
 
             {unpositionedParticipants.length > 0 && (
-              <div className="rounded-lg border border-dashed border-border/70 bg-muted/20 p-3">
-                <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
-                  <p className="text-xs font-semibold uppercase tracking-[0.14em]">
+              <div className="space-y-2 border-t border-border/60 pt-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
                     Fichas em espera
                   </p>
-                  <p className="text-xs text-muted-foreground">
-                    posição não definida · selecione e use uma célula para
-                    posicionar
+                  <p className="text-xs text-slate-400">
+                    Arraste uma ficha diretamente para qualquer célula do
+                    canvas.
                   </p>
                 </div>
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2">
                   {unpositionedParticipants.map((participantId) => {
                     const participant =
                       encounter.state.participants[participantId];
@@ -668,369 +1135,282 @@ export function EncounterSpatialPosition({
                     return (
                       <EncounterToken
                         key={participant.id}
-                        participant={participant}
-                        isSelected={selectedId === participant.id}
-                        isApplying={isApplying}
-                        onSelect={() => selectParticipant(participant.id)}
-                        onOpenAction={(action) => {
-                          selectParticipant(participant.id);
-                          onOpenAction?.(action);
-                        }}
+                        {...tokenProps(participant)}
                       />
                     );
                   })}
                 </div>
               </div>
             )}
-          </div>
 
-          <aside className="rounded-xl border border-border/70 bg-muted/15 p-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-              Inspetor do token
-            </p>
-            {selectedParticipant ? (
-              <div className="mt-3 space-y-3">
-                <div>
-                  <p className="font-medium">{selectedParticipant.label}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {formatPosition(selectedParticipant.position)}
-                  </p>
-                </div>
-                {selectedParticipant.characterId && (
-                  <p className="text-xs text-muted-foreground">
-                    Ficha: {selectedParticipant.characterId}
-                  </p>
-                )}
-                {isAdministrator && (
-                  <form
-                    className="space-y-3 border-t border-border/60 pt-3"
-                    onSubmit={(event) =>
-                      savePosition(event, selectedParticipant.id)
-                    }
-                  >
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="space-y-1">
-                        <Label htmlFor={"position-x-" + selectedParticipant.id}>
-                          X (pés)
-                        </Label>
-                        <Input
-                          id={"position-x-" + selectedParticipant.id}
-                          type="number"
-                          step="1"
-                          value={drafts[selectedParticipant.id]?.x ?? ""}
-                          onChange={(event) =>
-                            updateDraft(
-                              selectedParticipant.id,
-                              "x",
-                              event.target.value,
-                            )
-                          }
-                          disabled={isApplying}
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label htmlFor={"position-y-" + selectedParticipant.id}>
-                          Y (pés)
-                        </Label>
-                        <Input
-                          id={"position-y-" + selectedParticipant.id}
-                          type="number"
-                          step="1"
-                          value={drafts[selectedParticipant.id]?.y ?? ""}
-                          onChange={(event) =>
-                            updateDraft(
-                              selectedParticipant.id,
-                              "y",
-                              event.target.value,
-                            )
-                          }
-                          disabled={isApplying}
-                        />
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button type="submit" disabled={isApplying}>
-                        Salvar posição
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={
-                          isApplying ||
-                          selectedParticipant.position === undefined
-                        }
-                        onClick={() => clearPosition(selectedParticipant.id)}
-                      >
-                        Limpar posição
-                      </Button>
-                    </div>
-                  </form>
-                )}
-                <p className="text-xs text-muted-foreground">
-                  {isAdministrator
-                    ? "Clique em uma célula para mover este token. A posição continua sendo um par de coordenadas inteiras persistido."
-                    : "A visualização é compartilhada; somente o administrador pode alterar a posição."}
-                </p>
-              </div>
-            ) : (
-              <p className="mt-3 text-sm text-muted-foreground">
-                Nenhum participante disponível.
+            {positionedParticipants.length > visibleParticipantIds.length && (
+              <p className="border-t border-border/60 pt-3 text-xs text-slate-400">
+                {positionedParticipants.length - visibleParticipantIds.length}{" "}
+                token(s) fora da viewport atual. Navegue pelo canvas para
+                encontrá-los.
               </p>
             )}
-          </aside>
-        </div>
 
-        <details className="rounded-lg border border-border/70">
-          <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
-            Configurações do mapa e regras de cobertura
-          </summary>
-          <div className="space-y-4 border-t border-border/60 p-4">
-            <div
-              className="space-y-3"
-              aria-labelledby="encounter-line-of-effect-title"
-            >
-              <div>
-                <p id="encounter-line-of-effect-title" className="font-medium">
-                  Barreiras de linha de efeito
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  Segmentos sólidos persistidos. Um Burst não alcança um alvo
-                  quando a linha entre a origem e a posição dele cruza uma
-                  barreira.
-                </p>
-              </div>
-              {lineOfEffectBlockers.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Nenhuma barreira configurada.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {lineOfEffectBlockers.map((blocker) => (
-                    <div
-                      key={blocker.id}
-                      className="flex flex-col gap-2 rounded-lg border border-border/60 p-3 sm:flex-row sm:items-center sm:justify-between"
+            <details className="border-t border-border/60 pt-3">
+              <summary className="cursor-pointer text-sm font-medium text-slate-100">
+                Configurações e regras de cobertura
+              </summary>
+              <div className="mt-3 space-y-4">
+                <div
+                  className="space-y-3"
+                  aria-labelledby="encounter-line-of-effect-title"
+                >
+                  <div>
+                    <p
+                      id="encounter-line-of-effect-title"
+                      className="font-medium"
                     >
-                      <div>
-                        <p className="font-medium">{blocker.id}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {formatBlocker(blocker)}
-                        </p>
-                      </div>
-                      {isAdministrator && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={isApplying}
-                          onClick={() => clearBlocker(blocker.id)}
+                      Barreiras de linha de efeito
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Segmentos sólidos persistidos. Um Burst não alcança um
+                      alvo quando a linha entre a origem e a posição dele cruza
+                      uma barreira.
+                    </p>
+                  </div>
+                  {lineOfEffectBlockers.length === 0 ? (
+                    <p className="text-sm text-slate-400">
+                      Nenhuma barreira configurada.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {lineOfEffectBlockers.map((blocker) => (
+                        <div
+                          key={blocker.id}
+                          className="flex flex-col gap-2 rounded-md border border-border/60 p-2 sm:flex-row sm:items-center sm:justify-between"
                         >
-                          Remover barreira
-                        </Button>
-                      )}
+                          <div>
+                            <p className="font-medium">{blocker.id}</p>
+                            <p className="text-xs text-slate-400">
+                              {formatBlocker(blocker)}
+                            </p>
+                          </div>
+                          {isAdministrator && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={isApplying}
+                              onClick={() => clearBlocker(blocker.id)}
+                            >
+                              Remover barreira
+                            </Button>
+                          )}
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              )}
-              {isAdministrator && (
-                <form
-                  className="grid gap-3 rounded-lg border border-border/60 p-3 sm:grid-cols-2 lg:grid-cols-5"
-                  onSubmit={saveBlocker}
-                >
-                  <div className="space-y-1 lg:col-span-1">
-                    <Label htmlFor="line-of-effect-blocker-id">
-                      Identificador
-                    </Label>
-                    <Input
-                      id="line-of-effect-blocker-id"
-                      value={blockerDraft.id}
-                      onChange={(event) =>
-                        updateBlockerDraft("id", event.target.value)
-                      }
-                      disabled={isApplying}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="line-of-effect-blocker-start-x">
-                      Ponto inicial X (pés)
-                    </Label>
-                    <Input
-                      id="line-of-effect-blocker-start-x"
-                      type="number"
-                      step="1"
-                      value={blockerDraft.startX}
-                      onChange={(event) =>
-                        updateBlockerDraft("startX", event.target.value)
-                      }
-                      disabled={isApplying}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="line-of-effect-blocker-start-y">
-                      Ponto inicial Y (pés)
-                    </Label>
-                    <Input
-                      id="line-of-effect-blocker-start-y"
-                      type="number"
-                      step="1"
-                      value={blockerDraft.startY}
-                      onChange={(event) =>
-                        updateBlockerDraft("startY", event.target.value)
-                      }
-                      disabled={isApplying}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="line-of-effect-blocker-end-x">
-                      Ponto final X (pés)
-                    </Label>
-                    <Input
-                      id="line-of-effect-blocker-end-x"
-                      type="number"
-                      step="1"
-                      value={blockerDraft.endX}
-                      onChange={(event) =>
-                        updateBlockerDraft("endX", event.target.value)
-                      }
-                      disabled={isApplying}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="line-of-effect-blocker-end-y">
-                      Ponto final Y (pés)
-                    </Label>
-                    <Input
-                      id="line-of-effect-blocker-end-y"
-                      type="number"
-                      step="1"
-                      value={blockerDraft.endY}
-                      onChange={(event) =>
-                        updateBlockerDraft("endY", event.target.value)
-                      }
-                      disabled={isApplying}
-                    />
-                  </div>
-                  <Button
-                    type="submit"
-                    disabled={isApplying}
-                    className="sm:col-span-2 lg:col-span-5 lg:justify-self-start"
-                  >
-                    Adicionar barreira
-                  </Button>
-                </form>
-              )}
-            </div>
-
-            <div
-              className="space-y-3 border-t border-border/60 pt-3"
-              aria-labelledby="encounter-perception-blocker-title"
-            >
-              <div>
-                <p
-                  id="encounter-perception-blocker-title"
-                  className="font-medium"
-                >
-                  Ocultação por sentido
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  Estado manual do encontro: um participante bloqueado para o
-                  sentido configurado não é selecionado pela Shape Perception.
-                </p>
-              </div>
-              {perceptionBlockers.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Nenhum bloqueio de percepção configurado.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {perceptionBlockers.map((blocker) => (
-                    <div
-                      key={blocker.participantId + ":" + blocker.sense}
-                      className="flex flex-col gap-2 rounded-lg border border-border/60 p-3 sm:flex-row sm:items-center sm:justify-between"
+                  )}
+                  {isAdministrator && (
+                    <form
+                      className="grid gap-2 rounded-md border border-border/60 p-2 sm:grid-cols-2"
+                      onSubmit={saveBlocker}
                     >
-                      <div>
-                        <p className="font-medium">
-                          {encounter.state.participants[blocker.participantId]
-                            ?.label ?? blocker.participantId}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          Sentido bloqueado: {blocker.sense}
-                        </p>
-                      </div>
-                      {isAdministrator && (
-                        <Button
-                          type="button"
-                          variant="outline"
+                      <div className="space-y-1 sm:col-span-2">
+                        <Label htmlFor="line-of-effect-blocker-id">
+                          Identificador
+                        </Label>
+                        <Input
+                          id="line-of-effect-blocker-id"
+                          value={blockerDraft.id}
+                          onChange={(event) =>
+                            updateBlockerDraft("id", event.target.value)
+                          }
                           disabled={isApplying}
-                          onClick={() =>
-                            clearPerceptionBlocker(
-                              blocker.participantId,
-                              blocker.sense,
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="line-of-effect-blocker-start-x">
+                          Ponto inicial X (pés)
+                        </Label>
+                        <Input
+                          id="line-of-effect-blocker-start-x"
+                          type="number"
+                          step="1"
+                          value={blockerDraft.startX}
+                          onChange={(event) =>
+                            updateBlockerDraft("startX", event.target.value)
+                          }
+                          disabled={isApplying}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="line-of-effect-blocker-start-y">
+                          Ponto inicial Y (pés)
+                        </Label>
+                        <Input
+                          id="line-of-effect-blocker-start-y"
+                          type="number"
+                          step="1"
+                          value={blockerDraft.startY}
+                          onChange={(event) =>
+                            updateBlockerDraft("startY", event.target.value)
+                          }
+                          disabled={isApplying}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="line-of-effect-blocker-end-x">
+                          Ponto final X (pés)
+                        </Label>
+                        <Input
+                          id="line-of-effect-blocker-end-x"
+                          type="number"
+                          step="1"
+                          value={blockerDraft.endX}
+                          onChange={(event) =>
+                            updateBlockerDraft("endX", event.target.value)
+                          }
+                          disabled={isApplying}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="line-of-effect-blocker-end-y">
+                          Ponto final Y (pés)
+                        </Label>
+                        <Input
+                          id="line-of-effect-blocker-end-y"
+                          type="number"
+                          step="1"
+                          value={blockerDraft.endY}
+                          onChange={(event) =>
+                            updateBlockerDraft("endY", event.target.value)
+                          }
+                          disabled={isApplying}
+                        />
+                      </div>
+                      <Button
+                        type="submit"
+                        disabled={isApplying}
+                        className="sm:col-span-2"
+                      >
+                        Adicionar barreira
+                      </Button>
+                    </form>
+                  )}
+                </div>
+
+                <div
+                  className="space-y-3 border-t border-border/60 pt-3"
+                  aria-labelledby="encounter-perception-blocker-title"
+                >
+                  <div>
+                    <p
+                      id="encounter-perception-blocker-title"
+                      className="font-medium"
+                    >
+                      Ocultação por sentido
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Estado manual do encontro: um participante bloqueado para
+                      o sentido configurado não é selecionado pela Shape
+                      Perception.
+                    </p>
+                  </div>
+                  {perceptionBlockers.length === 0 ? (
+                    <p className="text-sm text-slate-400">
+                      Nenhum bloqueio de percepção configurado.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {perceptionBlockers.map((blocker) => (
+                        <div
+                          key={blocker.participantId + ":" + blocker.sense}
+                          className="flex flex-col gap-2 rounded-md border border-border/60 p-2 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div>
+                            <p className="font-medium">
+                              {encounter.state.participants[
+                                blocker.participantId
+                              ]?.label ?? blocker.participantId}
+                            </p>
+                            <p className="text-xs text-slate-400">
+                              Sentido bloqueado: {blocker.sense}
+                            </p>
+                          </div>
+                          {isAdministrator && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={isApplying}
+                              onClick={() =>
+                                clearPerceptionBlocker(
+                                  blocker.participantId,
+                                  blocker.sense,
+                                )
+                              }
+                            >
+                              Remover bloqueio
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {isAdministrator && (
+                    <form
+                      className="grid gap-2 rounded-md border border-border/60 p-2 sm:grid-cols-2"
+                      onSubmit={savePerceptionBlocker}
+                    >
+                      <div className="space-y-1">
+                        <Label htmlFor="perception-blocker-participant">
+                          Participante
+                        </Label>
+                        <select
+                          id="perception-blocker-participant"
+                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                          value={perceptionBlockerDraft.participantId}
+                          onChange={(event) =>
+                            updatePerceptionBlockerDraft(
+                              "participantId",
+                              event.target.value,
                             )
                           }
+                          disabled={isApplying}
                         >
-                          Remover bloqueio
-                        </Button>
-                      )}
-                    </div>
-                  ))}
+                          <option value="">Selecione um participante</option>
+                          {participantIds.map((participantId) => (
+                            <option key={participantId} value={participantId}>
+                              {encounter.state.participants[participantId]
+                                ?.label ?? participantId}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="perception-blocker-sense">
+                          Sentido
+                        </Label>
+                        <Input
+                          id="perception-blocker-sense"
+                          value={perceptionBlockerDraft.sense}
+                          onChange={(event) =>
+                            updatePerceptionBlockerDraft(
+                              "sense",
+                              event.target.value,
+                            )
+                          }
+                          disabled={isApplying}
+                        />
+                      </div>
+                      <Button
+                        type="submit"
+                        disabled={isApplying}
+                        className="sm:col-span-2"
+                      >
+                        Bloquear percepção
+                      </Button>
+                    </form>
+                  )}
                 </div>
-              )}
-              {isAdministrator && (
-                <form
-                  className="grid gap-3 rounded-lg border border-border/60 p-3 sm:grid-cols-2 lg:grid-cols-3"
-                  onSubmit={savePerceptionBlocker}
-                >
-                  <div className="space-y-1">
-                    <Label htmlFor="perception-blocker-participant">
-                      Participante
-                    </Label>
-                    <select
-                      id="perception-blocker-participant"
-                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                      value={perceptionBlockerDraft.participantId}
-                      onChange={(event) =>
-                        updatePerceptionBlockerDraft(
-                          "participantId",
-                          event.target.value,
-                        )
-                      }
-                      disabled={isApplying}
-                    >
-                      <option value="">Selecione um participante</option>
-                      {participantIds.map((participantId) => (
-                        <option key={participantId} value={participantId}>
-                          {encounter.state.participants[participantId]?.label ??
-                            participantId}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="perception-blocker-sense">Sentido</Label>
-                    <Input
-                      id="perception-blocker-sense"
-                      value={perceptionBlockerDraft.sense}
-                      onChange={(event) =>
-                        updatePerceptionBlockerDraft(
-                          "sense",
-                          event.target.value,
-                        )
-                      }
-                      disabled={isApplying}
-                    />
-                  </div>
-                  <Button
-                    type="submit"
-                    disabled={isApplying}
-                    className="lg:self-end"
-                  >
-                    Bloquear percepção
-                  </Button>
-                </form>
-              )}
-            </div>
+              </div>
+            </details>
           </div>
         </details>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

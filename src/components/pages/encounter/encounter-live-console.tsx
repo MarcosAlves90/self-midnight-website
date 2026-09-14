@@ -68,22 +68,6 @@ import {
   type EncounterActionPanel,
 } from "./encounter-spatial-position";
 
-const PRIMARY_ACTIONS: readonly EncounterActionPanel[] = [
-  "damage",
-  "cure",
-  "affliction",
-  "weaken",
-];
-
-const ADVANCED_ACTIONS: readonly EncounterActionPanel[] = [
-  "nullify",
-  "nullify-area",
-  "nullify-simultaneous",
-  "team-damage",
-  "team-affliction",
-  "team-weaken",
-];
-
 export interface EncounterLiveConsoleProps {
   currentUserId: string;
   encounter: EncounterDocument;
@@ -183,13 +167,6 @@ export function EncounterLiveConsole({
   const [openAction, setOpenAction] = useState<EncounterActionPanel | null>(
     null,
   );
-  const [selectedParticipantId, setSelectedParticipantId] = useState<
-    string | null
-  >(
-    encounter.state.activeParticipantId ??
-      encounter.state.initiativeOrder[0] ??
-      null,
-  );
   const [duplicateTitle, setDuplicateTitle] = useState("");
   const apply = (event: EncounterEvent) => {
     if (isApplying) return;
@@ -198,9 +175,6 @@ export function EncounterLiveConsole({
   const activeParticipantId = encounter.state.activeParticipantId;
   const maps =
     availableMaps && availableMaps.length > 0 ? availableMaps : [encounter];
-  const selectedParticipant = selectedParticipantId
-    ? encounter.state.participants[selectedParticipantId]
-    : undefined;
   const submitDuplicate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!onDuplicateMap || isDuplicating) return;
@@ -318,224 +292,191 @@ export function EncounterLiveConsole({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <p className="text-xs font-mono uppercase tracking-[0.2em] text-primary">
-            {encounter.title}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            Mapa compartilhado · atualização em tempo real
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full border border-border/70 bg-background/50 px-3 py-1 text-xs text-muted-foreground">
-            {encounter.state.round > 0
-              ? "Rodada " + encounter.state.round
-              : "Pré-encontro"}
-          </span>
-          {isApplying && (
-            <span className="text-xs text-muted-foreground">
-              Sincronizando…
-            </span>
-          )}
-        </div>
-      </div>
+    <div
+      className="relative -mx-4 -mb-4 flex h-[calc(100svh-4rem)] min-h-[28rem] min-w-0 flex-1 overflow-hidden bg-slate-950/95"
+      data-encounter-canvas="true"
+    >
+      <EncounterSpatialPosition
+        key={encounter.id}
+        encounter={encounter}
+        isAdministrator={isAdministrator}
+        isApplying={isApplying}
+        onApplyEvent={onApplyEvent}
+        onOpenAction={setOpenAction}
+      />
 
-      <nav
-        aria-label="Mapas salvos"
-        className="rounded-xl border border-border/70 bg-card/60 p-3"
-      >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-              Mapas salvos
+      <div className="pointer-events-none absolute inset-0 z-30">
+        <header className="pointer-events-auto absolute left-3 right-3 top-3 flex items-start justify-between gap-3 rounded-xl border border-primary/20 bg-slate-950/85 px-3 py-2 shadow-lg backdrop-blur sm:left-4 sm:right-4 sm:px-4 sm:py-3">
+          <div className="min-w-0">
+            <p className="truncate text-xs font-mono uppercase tracking-[0.2em] text-primary">
+              {encounter.title}
             </p>
-            <p className="text-xs text-muted-foreground">
-              Cada sessão publicada mantém seu próprio estado e pode ser
-              reaberta nesta lista.
+            <p className="truncate text-xs text-slate-300/80">
+              Mapa compartilhado · atualização em tempo real
             </p>
           </div>
-          {onConfigureAnother && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onConfigureAnother}
-            >
-              Novo mapa
-            </Button>
-          )}
-        </div>
-        {onDuplicateMap && (
-          <form
-            className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center"
-            onSubmit={submitDuplicate}
-          >
-            <label htmlFor="duplicate-map-title" className="sr-only">
-              Nome do mapa duplicado
-            </label>
-            <Input
-              id="duplicate-map-title"
-              value={duplicateTitle}
-              onChange={(event) => setDuplicateTitle(event.target.value)}
-              placeholder={`${encounter.title} — cópia`}
-              disabled={isDuplicating}
-              className="sm:max-w-sm"
-            />
-            <Button type="submit" variant="outline" disabled={isDuplicating}>
-              {isDuplicating ? "Duplicando…" : "Duplicar mapa"}
-            </Button>
-          </form>
-        )}
-        <div
-          className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
-          role="tablist"
-          aria-label="Selecionar mapa salvo"
-        >
-          {maps.map((map) => {
-            const isCurrent = map.id === encounter.id;
-            return (
-              <button
-                key={map.id}
-                type="button"
-                role="tab"
-                aria-selected={isCurrent}
-                className={
-                  "rounded-lg border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
-                  (isCurrent
-                    ? "border-primary bg-primary/10"
-                    : "border-border/70 hover:border-primary/50")
-                }
-                onClick={() => onSelectMap?.(map.id)}
-              >
-                <span className="block truncate text-sm font-medium">
-                  {map.title}
-                </span>
-                <span className="block text-xs text-muted-foreground">
-                  {map.state.initiativeOrder.length} participantes · rodada{" "}
-                  {map.state.round}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            <span className="rounded-full border border-slate-700 bg-slate-900/80 px-2.5 py-1 text-xs text-slate-300">
+              {encounter.state.round > 0
+                ? "Rodada " + encounter.state.round
+                : "Pré-encontro"}
+            </span>
+            {isApplying && (
+              <span className="text-xs text-slate-300" aria-live="polite">
+                Sincronizando…
+              </span>
+            )}
+          </div>
+        </header>
 
-      {error && (
-        <p
-          role="alert"
-          className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-        >
-          {error}
-        </p>
-      )}
-
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]">
-        <main className="min-w-0 space-y-4">
-          <EncounterSpatialPosition
-            key={encounter.version}
-            encounter={encounter}
-            isAdministrator={isAdministrator}
-            isApplying={isApplying}
-            onApplyEvent={onApplyEvent}
-            onSelectParticipant={setSelectedParticipantId}
-            onOpenAction={setOpenAction}
-          />
-
-          <section className="rounded-xl border border-border/70 bg-card/60 p-4">
-            <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+        <details className="pointer-events-auto absolute left-3 top-20 z-40 w-[min(24rem,calc(100vw-1.5rem))] rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-xl backdrop-blur sm:left-4">
+          <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-4">
+            Mapas e sessão
+          </summary>
+          <div className="max-h-[min(70vh,38rem)] overflow-y-auto border-t border-slate-800 p-3 sm:p-4">
+            <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold">Ações contextuais</h2>
-                <p className="text-xs text-muted-foreground">
-                  Abra a ação junto ao token ou escolha uma ação do encontro. O
-                  motor continua validando ator, alvo e recursos.
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                  Mapas salvos
+                </p>
+                <p className="mt-1 text-xs text-slate-300/80">
+                  Troque de sessão sem reduzir a área útil do canvas.
                 </p>
               </div>
-              {selectedParticipant && (
-                <span className="text-xs text-primary">
-                  Contexto: {selectedParticipant.label}
-                </span>
+              {onConfigureAnother && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onConfigureAnother}
+                >
+                  Novo mapa
+                </Button>
               )}
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {PRIMARY_ACTIONS.map((action) => (
+            {onDuplicateMap && (
+              <form
+                className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center"
+                onSubmit={submitDuplicate}
+              >
+                <label htmlFor="duplicate-map-title" className="sr-only">
+                  Nome do mapa duplicado
+                </label>
+                <Input
+                  id="duplicate-map-title"
+                  value={duplicateTitle}
+                  onChange={(event) => setDuplicateTitle(event.target.value)}
+                  placeholder={`${encounter.title} — cópia`}
+                  disabled={isDuplicating}
+                  className="border-slate-700 bg-slate-900/80 sm:max-w-sm"
+                />
                 <Button
-                  key={action}
-                  type="button"
-                  variant={openAction === action ? "default" : "outline"}
-                  onClick={() => setOpenAction(action)}
+                  type="submit"
+                  variant="outline"
+                  size="sm"
+                  disabled={isDuplicating}
                 >
-                  {ENCOUNTER_ACTION_PANEL_LABELS[action]}
+                  {isDuplicating ? "Duplicando…" : "Duplicar mapa"}
                 </Button>
-              ))}
-              <details className="relative">
-                <summary className="flex h-9 cursor-pointer list-none items-center rounded-md border border-border px-3 text-sm font-medium transition hover:bg-muted">
-                  Mais ações
-                </summary>
-                <div className="absolute left-0 top-11 z-30 grid min-w-56 gap-1 rounded-lg border border-border bg-popover p-2 shadow-xl">
-                  {ADVANCED_ACTIONS.map((action) => (
-                    <button
-                      key={action}
-                      type="button"
-                      className="rounded-md px-3 py-2 text-left text-sm hover:bg-muted"
-                      onClick={() => setOpenAction(action)}
-                    >
-                      {ENCOUNTER_ACTION_PANEL_LABELS[action]}
-                    </button>
-                  ))}
-                </div>
-              </details>
+              </form>
+            )}
+            <div
+              className="mt-3 grid gap-2 sm:grid-cols-2"
+              role="tablist"
+              aria-label="Selecionar mapa salvo"
+            >
+              {maps.map((map) => {
+                const isCurrent = map.id === encounter.id;
+                return (
+                  <button
+                    key={map.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isCurrent}
+                    className={
+                      "rounded-lg border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
+                      (isCurrent
+                        ? "border-primary bg-primary/10"
+                        : "border-slate-700 hover:border-primary/50")
+                    }
+                    onClick={() => onSelectMap?.(map.id)}
+                  >
+                    <span className="block truncate text-sm font-medium">
+                      {map.title}
+                    </span>
+                    <span className="block text-xs text-slate-300/70">
+                      {map.state.initiativeOrder.length} participantes · rodada{" "}
+                      {map.state.round}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          </section>
-        </main>
+          </div>
+        </details>
 
-        <aside className="space-y-4 xl:sticky xl:top-4">
-          <EncounterTurnView
-            encounter={encounter.state}
-            currentUserId={currentUserId}
-            isAdministrator={isAdministrator}
-            onAdvance={() => apply({ type: "advance-turn" })}
-            onDelay={() => {
-              if (activeParticipantId) {
-                apply({
-                  type: "delay-turn",
-                  participantId: activeParticipantId,
-                });
-              }
-            }}
-            onReset={onConfigureAnother}
-            onSpendAction={(actionType: SpendableAction) => {
-              if (activeParticipantId) {
-                apply({
-                  type: "spend-action",
-                  participantId: activeParticipantId,
-                  actionType,
-                });
-              }
-            }}
-          />
-          <div className="rounded-xl border border-border/70 bg-card/60 p-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-              Estado da sessão
-            </p>
-            <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-              <div className="rounded-md border border-border/60 bg-muted/20 p-2">
-                <span className="block text-xs text-muted-foreground">
-                  Participantes
-                </span>
-                <span className="font-mono">
-                  {encounter.state.initiativeOrder.length}
-                </span>
-              </div>
-              <div className="rounded-md border border-border/60 bg-muted/20 p-2">
-                <span className="block text-xs text-muted-foreground">
-                  Versão
-                </span>
-                <span className="font-mono">{encounter.version}</span>
+        {error && (
+          <p
+            role="alert"
+            className="pointer-events-auto absolute right-3 top-20 max-w-[min(28rem,calc(100vw-1.5rem))] rounded-md border border-destructive/40 bg-destructive/90 px-3 py-2 text-sm text-destructive-foreground shadow-lg sm:right-4"
+          >
+            {error}
+          </p>
+        )}
+
+        <details className="pointer-events-auto absolute bottom-3 right-3 z-40 w-[min(26rem,calc(100vw-1.5rem))] rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-xl backdrop-blur sm:bottom-4 sm:right-4">
+          <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-4">
+            Turno de {encounter.state.activeParticipantId ?? "—"} · Rodada{" "}
+            {encounter.state.round}
+          </summary>
+          <div className="max-h-[min(70vh,42rem)] overflow-y-auto border-t border-slate-800 p-3 sm:p-4">
+            <EncounterTurnView
+              encounter={encounter.state}
+              currentUserId={currentUserId}
+              isAdministrator={isAdministrator}
+              onAdvance={() => apply({ type: "advance-turn" })}
+              onDelay={() => {
+                if (activeParticipantId) {
+                  apply({
+                    type: "delay-turn",
+                    participantId: activeParticipantId,
+                  });
+                }
+              }}
+              onReset={onConfigureAnother}
+              onSpendAction={(actionType: SpendableAction) => {
+                if (activeParticipantId) {
+                  apply({
+                    type: "spend-action",
+                    participantId: activeParticipantId,
+                    actionType,
+                  });
+                }
+              }}
+            />
+            <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                Estado da sessão
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                <div className="rounded-md border border-slate-800 bg-slate-950/60 p-2">
+                  <span className="block text-xs text-slate-300/70">
+                    Participantes
+                  </span>
+                  <span className="font-mono">
+                    {encounter.state.initiativeOrder.length}
+                  </span>
+                </div>
+                <div className="rounded-md border border-slate-800 bg-slate-950/60 p-2">
+                  <span className="block text-xs text-slate-300/70">
+                    Versão
+                  </span>
+                  <span className="font-mono">{encounter.version}</span>
+                </div>
               </div>
             </div>
           </div>
-        </aside>
+        </details>
       </div>
 
       <Sheet
