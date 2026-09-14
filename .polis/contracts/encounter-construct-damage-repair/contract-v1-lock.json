@@ -22,11 +22,14 @@
       "src/modules/encounter-state/index.ts",
       "src/app/api/encounters/encounter-api.ts",
       "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.ts",
       "src/app/api/encounters/[encounterId]/events/route.test.ts",
       "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
       "src/services/repository/local-encounter-repo.test.ts",
       "src/components/pages/encounter/encounter-construct-lifecycle.tsx",
       "src/components/pages/encounter/encounter-construct-lifecycle.test.tsx",
+      "src/components/pages/encounter/encounter-natural-damage-recovery-action.tsx",
       "src/components/pages/encounter/encounter-live-console.tsx",
       "src/components/pages/encounter/encounter-live-console.test.tsx"
     ]
