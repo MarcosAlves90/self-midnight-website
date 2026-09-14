@@ -3,6 +3,8 @@
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import {
+  BadgeCheck,
+  Clock3,
   ChevronRight,
   Download,
   Eye,
@@ -24,6 +26,10 @@ import {
 } from "@/components/ui/custom/card-actions-menu";
 
 import { cn } from "@/lib/utils";
+import {
+  evaluateCharacterApproval,
+  type CharacterApprovalReport,
+} from "@/modules/character-approval";
 
 const DeleteCharacterDialog = dynamic(
   () =>
@@ -74,6 +80,7 @@ export function CharacterCard({
     month: "2-digit",
     year: "2-digit",
   });
+  const approval = evaluateCharacterApproval(character.identity.complications);
 
   const actions = useMemo<CardAction[]>(() => {
     const nextActions: CardAction[] = [];
@@ -192,6 +199,7 @@ export function CharacterCard({
               civilName={civilName}
               powerLevel={powerLevel}
               updatedAt={updatedAt}
+              approval={approval}
             />
           </div>
 
@@ -279,12 +287,14 @@ function CharacterInfo({
   civilName,
   powerLevel,
   updatedAt,
+  approval,
 }: {
   heroName: string;
   fileId: string;
   civilName: string;
   powerLevel: number;
   updatedAt: string;
+  approval: CharacterApprovalReport;
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -305,6 +315,24 @@ function CharacterInfo({
             #{fileId}
           </p>
         </div>
+      </div>
+
+      <div
+        className={cn(
+          "inline-flex w-fit items-center gap-1.5 rounded-full border px-2 py-1 text-[9px] font-bold uppercase tracking-wider",
+          approval.isApproved
+            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
+            : "border-amber-500/30 bg-amber-500/10 text-amber-500",
+        )}
+        data-approval-status={approval.status}
+        aria-label={`Status da aprovação: ${approval.isApproved ? "aprovado" : "pendente"}`}
+      >
+        {approval.isApproved ? (
+          <BadgeCheck className="h-3 w-3" aria-hidden="true" />
+        ) : (
+          <Clock3 className="h-3 w-3" aria-hidden="true" />
+        )}
+        {approval.isApproved ? "Aprovado" : "Pendente"}
       </div>
 
       <div className="grid grid-cols-1 gap-2 sm:gap-3 border-t border-border/40 pt-2 sm:pt-3">
