@@ -382,7 +382,7 @@ index 0000000000000000000000000000000000000000..eb2ca51bc94199291e68aba9ebbbdcba
 +  });
 +});
 diff --git a/src/services/repository/encounter-repo.test.ts b/src/services/repository/encounter-repo.test.ts
-index e73b721edc718e0d2318e61fbf9c8390cc184b83..344de56055205a55cfe540ac38a9b557b0bbfa06 100644
+index e73b721edc718e0d2318e61fbf9c8390cc184b83..ea3fafdd6bf07beaeef5cef56be959d0bc3e1e9c 100644
 --- a/src/services/repository/encounter-repo.test.ts
 +++ b/src/services/repository/encounter-repo.test.ts
 @@ -25,6 +25,7 @@ function character(
@@ -401,30 +401,7 @@ index e73b721edc718e0d2318e61fbf9c8390cc184b83..344de56055205a55cfe540ac38a9b557
      defenses: {
        aparar: 0,
        esquiva: 5,
-@@ -203,15 +205,13 @@ describe("LocalEncounterRepository", () => {
-     );
-     const participantId = getResolvedEncounterParticipantId(resolved[0]);
- 
--    expect(document.session?.participants[participantId].regeneration).toEqual(
--      {
--        powerId: "power-regeneration",
--        effectId: "regeneracao",
--        rank: 5,
--        penaltyProgress: 0,
--        conditionProgress: 0,
--      },
--    );
-+    expect(document.session?.participants[participantId].regeneration).toEqual({
-+      powerId: "power-regeneration",
-+      effectId: "regeneracao",
-+      rank: 5,
-+      penaltyProgress: 0,
-+      conditionProgress: 0,
-+    });
-   });
- 
-   it("snapshots common Equipment and applies its lifecycle through the local repository", async () => {
-@@ -287,6 +287,57 @@ describe("LocalEncounterRepository", () => {
+@@ -287,6 +289,57 @@ describe("LocalEncounterRepository", () => {
      ).toBeUndefined();
    });
  
@@ -482,57 +459,3 @@ index e73b721edc718e0d2318e61fbf9c8390cc184b83..344de56055205a55cfe540ac38a9b557
    it("persists a character's Persistent Regeneration snapshot when creating an encounter", async () => {
      const regeneration: Power = {
        id: "power-persistent-regeneration",
-@@ -407,14 +458,14 @@ describe("LocalEncounterRepository", () => {
-     } as unknown as EncounterEvent;
- 
-     const opened = await admin.applyEvent(created.id, openSource);
--    expect(opened.session?.participants[participantId].regeneration).toMatchObject(
--      {
--        source: "sangue",
--        sourceAvailable: true,
--        penaltyProgress: 0,
--        conditionProgress: 0,
--      },
--    );
-+    expect(
-+      opened.session?.participants[participantId].regeneration,
-+    ).toMatchObject({
-+      source: "sangue",
-+      sourceAvailable: true,
-+      penaltyProgress: 0,
-+      conditionProgress: 0,
-+    });
-     await expect(
-       participant.applyEvent(created.id, openSource),
-     ).rejects.toThrow(/administrador/i);
-@@ -424,9 +475,9 @@ describe("LocalEncounterRepository", () => {
-       participantId,
-       available: false,
-     } as unknown as EncounterEvent);
--    expect(closed.session?.participants[participantId].regeneration).toMatchObject(
--      { sourceAvailable: false },
--    );
-+    expect(
-+      closed.session?.participants[participantId].regeneration,
-+    ).toMatchObject({ sourceAvailable: false });
-   });
- 
-   it("snapshots a character profile image into the encounter token projection", async () => {
-@@ -706,13 +757,10 @@ describe("LocalEncounterRepository", () => {
-       first.encounter.naturalDamageRecoveryLedger,
-     );
- 
--    const prototypeKey = await admin.executeNaturalDamageRecovery(
--      created.id,
--      {
--        targetId: participantId,
--        idempotencyKey: "__proto__",
--      },
--    );
-+    const prototypeKey = await admin.executeNaturalDamageRecovery(created.id, {
-+      targetId: participantId,
-+      idempotencyKey: "__proto__",
-+    });
-     const prototypeRetry = await admin.executeNaturalDamageRecovery(
-       created.id,
-       {
