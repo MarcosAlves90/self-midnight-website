@@ -211,7 +211,7 @@
   "regression": {
     "mode": "red_green",
     "command": {
-      "argv": ["node", "-e", "const fs=require('node:fs'); const types=fs.readFileSync('src/modules/session-state/domain/types.ts','utf8'); const recovery=fs.readFileSync('src/modules/session-state/domain/damage-recovery.ts','utf8'); const policy=fs.readFileSync('src/modules/encounter-state/application/encounter-event-policy.ts','utf8'); if(/noStamina\?:/.test(types) && /repair-construct/.test(types) && /noStamina/.test(recovery) && /repair-construct/.test(policy)) process.exit(0); console.error('ENCOUNTER_CONSTRUCT_DAMAGE_REPAIR_MISSING'); process.exit(1)"],
+      "argv": ["node", "-e", "const fs=require('node:fs'); const types=fs.readFileSync('src/modules/session-state/domain/types.ts','utf8'); const recovery=fs.readFileSync('src/modules/session-state/domain/damage-recovery.ts','utf8'); const policy=fs.readFileSync('src/modules/encounter-state/application/encounter-event-policy.ts','utf8'); if(types.includes('noStamina?:') && types.includes('repair-construct') && recovery.includes('noStamina') && policy.includes('repair-construct')) process.exit(0); console.error('ENCOUNTER_CONSTRUCT_DAMAGE_REPAIR_MISSING'); process.exit(1)"],
       "cwd": ".",
       "timeout_seconds": 1200,
       "environment": {"mode": "clean", "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]}
