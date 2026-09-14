@@ -524,3 +524,10 @@ export type {
   IssueConstructOrderRequest,
   IssueConstructOrderResult,
 } from "./domain/construct-command";
+export {
+  recordEncounterComplication,
+} from "./application/record-encounter-complication";
+export type {
+  RecordEncounterComplicationRequest,
+  RecordEncounterComplicationResult,
+} from "./application/record-encounter-complication";

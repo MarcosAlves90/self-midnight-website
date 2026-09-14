@@ -169,10 +169,22 @@ export interface SessionCheckModifierConsumption {
   events: readonly SessionEvent[];
 }
 
+export interface ComplicationOccurrence {
+  id: string;
+  sceneId: string;
+  participantId: string;
+  complicationId: string;
+  complicationName: string;
+  complicationDescription: string;
+  description: string;
+  heroPointAwarded: true;
+}
+
 export interface SessionState {
   participants: Readonly<Record<string, ParticipantSessionState>>;
   /** Equipment lifecycle is keyed by participant because asset ids are ficha-local. */
   equipmentLifecycle?: Readonly<Record<string, EquipmentLifecycleState>>;
+  complicationOccurrences?: readonly ComplicationOccurrence[];
 }
 
 export interface SessionRestRecoveryRequest {
@@ -235,6 +247,17 @@ export type SessionEvent =
       participantId: string;
       amount: number;
       source?: string;
+    }
+  | {
+      type: "record-complication";
+      occurrenceId: string;
+      sceneId: string;
+      participantId: string;
+      complicationId: string;
+      complicationName: string;
+      complicationDescription: string;
+      description: string;
+      source: "gm-complication";
     }
   | { type: "grant-hero-point"; participantId: string; source: "complication" }
   | {

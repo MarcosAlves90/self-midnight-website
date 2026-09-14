@@ -1,4 +1,5 @@
 import type {
+  ComplicationOccurrence,
   ConditionDuration,
   ConditionInstance,
   ExtraEffortBenefit,
@@ -599,13 +600,20 @@ function withEquipmentLifecycle(
 function withParticipantsAndEquipmentLifecycle(
   participants: Readonly<Record<string, ParticipantSessionState>>,
   lifecycle: Readonly<Record<string, EquipmentLifecycleState>> | undefined,
+  complicationOccurrences: readonly ComplicationOccurrence[] | undefined,
 ): SessionState {
   const clonedLifecycle = cloneEquipmentLifecycleMap(lifecycle);
+  const clonedComplicationOccurrences = cloneComplicationOccurrences(
+    complicationOccurrences,
+  );
   return {
     participants,
     ...(clonedLifecycle === undefined
       ? {}
       : { equipmentLifecycle: clonedLifecycle }),
+    ...(clonedComplicationOccurrences === undefined
+      ? {}
+      : { complicationOccurrences: clonedComplicationOccurrences }),
   };
 }
 
@@ -958,6 +966,98 @@ function cloneCondition(condition: ConditionInstance): ConditionInstance {
   return copy;
 }
 
+function validateComplicationOccurrence(
+  value: unknown,
+): asserts value is ComplicationOccurrence {
+  if (typeof value !== "object" || value === null) {
+    throw new Error("complication occurrence must be an object");
+  }
+  const occurrence = value as Partial<ComplicationOccurrence>;
+  const requiredFields: readonly (keyof ComplicationOccurrence)[] = [
+    "id",
+    "sceneId",
+    "participantId",
+    "complicationId",
+    "complicationName",
+    "complicationDescription",
+    "description",
+    "heroPointAwarded",
+  ];
+  if (
+    requiredFields.some(
+      (field) => !Object.prototype.hasOwnProperty.call(occurrence, field),
+    )
+  ) {
+    throw new Error("complication occurrence fields must be own properties");
+  }
+  assertNonEmpty(occurrence.id, "complication occurrence id must not be empty");
+  assertNonEmpty(occurrence.sceneId, "complication occurrence scene must not be empty");
+  assertNonEmpty(
+    occurrence.participantId,
+    "complication occurrence participant id must not be empty",
+  );
+  assertNonEmpty(
+    occurrence.complicationId,
+    "complication occurrence complication id must not be empty",
+  );
+  assertNonEmpty(
+    occurrence.complicationName,
+    "complication occurrence name must not be empty",
+  );
+  assertNonEmpty(
+    occurrence.complicationDescription,
+    "complication occurrence definition must not be empty",
+  );
+  assertNonEmpty(
+    occurrence.description,
+    "complication occurrence description must not be empty",
+  );
+  if (occurrence.heroPointAwarded !== true) {
+    throw new Error("complication occurrence hero point must be awarded");
+  }
+}
+
+function cloneComplicationOccurrence(
+  occurrence: ComplicationOccurrence,
+): ComplicationOccurrence {
+  validateComplicationOccurrence(occurrence);
+  return { ...occurrence, heroPointAwarded: true };
+}
+
+function cloneComplicationOccurrences(
+  occurrences: readonly ComplicationOccurrence[] | undefined,
+): ComplicationOccurrence[] | undefined {
+  if (occurrences === undefined) return undefined;
+  if (!Array.isArray(occurrences)) {
+    throw new Error("complication occurrences must be a list");
+  }
+  const ids = new Set<string>();
+  return occurrences.map((occurrence) => {
+    const cloned = cloneComplicationOccurrence(occurrence);
+    if (ids.has(cloned.id)) {
+      throw new Error("complication occurrence id must be unique");
+    }
+    ids.add(cloned.id);
+    return cloned;
+  });
+}
+
+function areComplicationOccurrencesEqual(
+  left: ComplicationOccurrence,
+  right: ComplicationOccurrence,
+): boolean {
+  return (
+    left.id === right.id &&
+    left.sceneId === right.sceneId &&
+    left.participantId === right.participantId &&
+    left.complicationId === right.complicationId &&
+    left.complicationName === right.complicationName &&
+    left.complicationDescription === right.complicationDescription &&
+    left.description === right.description &&
+    left.heroPointAwarded === right.heroPointAwarded
+  );
+}
+
 type ExtraEffortFatigueConditionId = "fatigado" | "exausto" | "incapacitado";
 
 function nextExtraEffortFatigueConditionId(
@@ -1250,6 +1350,7 @@ function withParticipant(
       },
     }.participants,
     state.equipmentLifecycle,
+    state.complicationOccurrences,
   );
 }
 
@@ -1366,7 +1467,11 @@ export function advanceConditionDurations(state: SessionState): SessionState {
     participants[participantId] = nextParticipant;
   }
 
-  return withParticipantsAndEquipmentLifecycle(participants, state.equipmentLifecycle);
+  return withParticipantsAndEquipmentLifecycle(
+    participants,
+    state.equipmentLifecycle,
+    state.complicationOccurrences,
+  );
 }
 
 export function advanceSessionDurations(state: SessionState): SessionState {
@@ -1385,7 +1490,11 @@ export function advanceSessionDurations(state: SessionState): SessionState {
     participants[participantId] = nextParticipant;
   }
 
-  return withParticipantsAndEquipmentLifecycle(participants, state.equipmentLifecycle);
+  return withParticipantsAndEquipmentLifecycle(
+    participants,
+    state.equipmentLifecycle,
+    state.complicationOccurrences,
+  );
 }
 
 export function advanceSessionTurnDurations(
@@ -1413,7 +1522,11 @@ export function advanceSessionTurnDurations(
     participants[participantId] = nextParticipant;
   }
 
-  return withParticipantsAndEquipmentLifecycle(participants, state.equipmentLifecycle);
+  return withParticipantsAndEquipmentLifecycle(
+    participants,
+    state.equipmentLifecycle,
+    state.complicationOccurrences,
+  );
 }
 
 export function endSessionScene(state: SessionState): SessionState {
@@ -1440,6 +1553,7 @@ export function endSessionScene(state: SessionState): SessionState {
   return withParticipantsAndEquipmentLifecycle(
     participants,
     expireEquipmentLifecycleJuryRigs(state),
+    state.complicationOccurrences,
   );
 }
 
@@ -1461,7 +1575,11 @@ export function recoverSessionState(state: SessionState): SessionState {
     participants[participantId] = nextParticipant;
   }
 
-  return withParticipantsAndEquipmentLifecycle(participants, state.equipmentLifecycle);
+  return withParticipantsAndEquipmentLifecycle(
+    participants,
+    state.equipmentLifecycle,
+    state.complicationOccurrences,
+  );
 }
 
 export function recoverSessionFatigue(
@@ -1902,6 +2020,87 @@ export function applySessionEvent(
       nextParticipant.fatigue += event.amount;
       return {
         state: withParticipant(state, event.participantId, nextParticipant),
+        changed: true,
+      };
+    }
+
+    case "record-complication": {
+      assertNonEmpty(
+        event.occurrenceId,
+        "complication occurrence id must not be empty",
+      );
+      assertNonEmpty(
+        event.sceneId,
+        "complication occurrence scene must not be empty",
+      );
+      assertNonEmpty(
+        event.participantId,
+        "complication occurrence participant id must not be empty",
+      );
+      assertNonEmpty(
+        event.complicationId,
+        "complication occurrence complication id must not be empty",
+      );
+      assertNonEmpty(
+        event.complicationName,
+        "complication occurrence name must not be empty",
+      );
+      assertNonEmpty(
+        event.complicationDescription,
+        "complication occurrence definition must not be empty",
+      );
+      assertNonEmpty(
+        event.description,
+        "complication occurrence description must not be empty",
+      );
+      if (event.source !== "gm-complication") {
+        throw new Error("complication occurrence source is invalid");
+      }
+
+      const occurrences = cloneComplicationOccurrences(
+        state.complicationOccurrences,
+      ) ?? [];
+      const occurrence: ComplicationOccurrence = {
+        id: event.occurrenceId,
+        sceneId: event.sceneId,
+        participantId: event.participantId,
+        complicationId: event.complicationId,
+        complicationName: event.complicationName,
+        complicationDescription: event.complicationDescription,
+        description: event.description,
+        heroPointAwarded: true,
+      };
+      const existing = occurrences.find(
+        (candidate) => candidate.id === occurrence.id,
+      );
+      if (existing !== undefined) {
+        if (areComplicationOccurrencesEqual(existing, occurrence)) {
+          return { state, changed: false };
+        }
+        throw new Error("complication occurrence id conflicts");
+      }
+
+      const participant = hasOwnParticipant(state, event.participantId)
+        ? state.participants[event.participantId]
+        : undefined;
+      if (participant === undefined) {
+        throw new Error("participant must exist");
+      }
+      if (participant.kind === "object") {
+        throw new Error("complication participant must be a character");
+      }
+      const nextParticipant = cloneParticipant(participant);
+      nextParticipant.heroPoints += 1;
+      const nextState = withParticipant(
+        state,
+        event.participantId,
+        nextParticipant,
+      );
+      return {
+        state: {
+          ...nextState,
+          complicationOccurrences: [...occurrences, occurrence],
+        },
         changed: true,
       };
     }

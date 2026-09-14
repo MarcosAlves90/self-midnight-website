@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createEncounterState } from "@/modules/encounter-state";
+import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
+import type { CharacterData } from "@/lib/types/character";
+import { LocalCharacterRepository } from "./local-character-repo";
 import {
   LocalEncounterRepository,
   resetLocalEncounterRepositoryForTests,
@@ -12,6 +15,50 @@ const source = readFileSync(
   new URL("./local-encounter-repo.ts", import.meta.url),
   "utf8",
 );
+
+function complicationCharacterData(userId: string): CharacterData {
+  return {
+    userId,
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+    version: 1,
+    identity: {
+      name: "Personagem de teste",
+      heroName: "Guardião",
+      alternateIdentity: "",
+      gender: "",
+      age: "",
+      height: "",
+      weight: "",
+      eyes: "",
+      hair: "",
+      groupAffiliation: "",
+      baseOfOperations: "",
+      powerOrigin: "",
+      motivation: "",
+      placeOfBirth: "",
+      occupation: "",
+      favoriteColor: "#1e3a8a",
+      history: "",
+      complications: [
+        {
+          id: "complication-1",
+          name: "Proteção aos inocentes",
+          description: "O herói não abandona quem precisa de ajuda.",
+        },
+      ],
+    },
+    attributes: INITIAL_ATTRIBUTES.map((attribute) => ({
+      ...attribute,
+      value: 0,
+    })),
+    skills: [],
+    powers: [],
+    advantages: [],
+    status: { powerLevel: 10, extraPoints: 0 },
+    customDescriptors: [],
+  };
+}
 
 describe("local encounter Cloud persistence", () => {
   afterEach(() => {
@@ -24,6 +71,63 @@ describe("local encounter Cloud persistence", () => {
     );
     expect(source).toContain("state: nextState");
     expect(source).toContain("session: advanced.session");
+  });
+
+  it("resolves trusted complications and persists one idempotent Hero Point grant", async () => {
+    const userId = `complication-user-${Date.now()}`;
+    const characterRepository = new LocalCharacterRepository(userId);
+    const characterId = await characterRepository.saveCharacter(
+      complicationCharacterData(userId),
+    );
+    const repository = new LocalEncounterRepository("admin-1", true);
+    const created = await repository.createEncounter({
+      title: "Complicação persistida",
+      participants: [{ userId, characterId }],
+    });
+
+    const options = await repository.listComplicationOptions(created.id);
+    expect(options.targets).toEqual([
+      {
+        participantId: created.state.initiativeOrder[0],
+        label: "Guardião",
+        complications: [
+          {
+            id: "complication-1",
+            name: "Proteção aos inocentes",
+            description: "O herói não abandona quem precisa de ajuda.",
+          },
+        ],
+      },
+    ]);
+
+    const input = {
+      occurrenceId: "occurrence-1",
+      participantId: created.state.initiativeOrder[0]!,
+      complicationId: "complication-1",
+      description: "Uma criança ficou presa durante a fuga.",
+    };
+    const first = await repository.executeComplication(created.id, input);
+    const second = await repository.executeComplication(created.id, input);
+
+    expect(first.duplicate).toBe(false);
+    expect(second.duplicate).toBe(true);
+    expect(first.encounter.version).toBe(created.version + 1);
+    expect(second.encounter.version).toBe(first.encounter.version);
+    expect(first.encounter.session?.participants[input.participantId]?.heroPoints).toBe(2);
+    expect(second.encounter.session?.participants[input.participantId]?.heroPoints).toBe(2);
+    expect(first.encounter.session?.complicationOccurrences).toHaveLength(1);
+  });
+
+  it("does not expose or execute the administrator complication surface to participants", async () => {
+    const admin = new LocalEncounterRepository("admin-1", true);
+    const created = await admin.createEncounter({
+      title: "Complicação protegida",
+      participants: [{ userId: "user-1", label: "Alvo", initiative: 1 }],
+    });
+    const repository = new LocalEncounterRepository("user-1", false);
+    await expect(repository.listComplicationOptions(created.id)).rejects.toThrow(
+      "somente o administrador",
+    );
   });
 
   it("persists administrator perception blockers through the local repository", async () => {

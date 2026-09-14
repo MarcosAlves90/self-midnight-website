@@ -9,6 +9,7 @@ import {
 } from "@/modules/equipment-lifecycle";
 import type {
   DuplicateEncounterInput,
+  ExecuteEncounterComplicationInput,
   EncounterParticipantDraft,
 } from "@/services/repository/encounter-repo";
 import {
@@ -410,6 +411,34 @@ export function parseDuplicateEncounterInput(
     throw new Error("a duplicação aceita somente um título");
   }
   return { title: requiredString(body.title, "título") };
+}
+
+export function parseEncounterComplicationInput(
+  body: unknown,
+): ExecuteEncounterComplicationInput {
+  if (!isRecord(body)) {
+    throw new Error("corpo de complicação inválido");
+  }
+  assertExactFields(
+    body,
+    ["occurrenceId", "participantId", "complicationId", "description"],
+    "a complicação aceita somente ids e descrição",
+  );
+  return {
+    occurrenceId: requiredString(body.occurrenceId, "id da ocorrência"),
+    participantId: requiredString(
+      body.participantId,
+      "participante da complicação",
+    ),
+    complicationId: requiredString(
+      body.complicationId,
+      "complicação selecionada",
+    ),
+    description: requiredString(
+      body.description,
+      "descrição da ocorrência",
+    ),
+  };
 }
 
 export function parseEncounterEvent(body: unknown): EncounterEventCommand {

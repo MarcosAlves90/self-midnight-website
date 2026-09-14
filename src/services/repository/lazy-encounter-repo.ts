@@ -8,6 +8,8 @@ import {
   type EncounterAfflictionAttackExecution,
   type EncounterAfflictionAttackOptions,
   type EncounterCharacterOption,
+  type EncounterComplicationExecution,
+  type EncounterComplicationOptions,
   type EncounterDamageAttackOptions,
   type EncounterDamageExecution,
   type EncounterNaturalDamageRecoveryExecution,
@@ -25,6 +27,7 @@ import {
   type ExecuteEncounterCureInput,
   type ExecuteEncounterDamageInput,
   type ExecuteEncounterNaturalDamageRecoveryInput,
+  type ExecuteEncounterComplicationInput,
   type ExecuteEncounterNullifyInput,
   type ExecuteEncounterNullifyAreaInput,
   type ExecuteEncounterNullifySimultaneousInput,
@@ -132,6 +135,22 @@ export class LazyEncounterRepository implements EncounterRepository {
     input: ExecuteEncounterNaturalDamageRecoveryInput,
   ): Promise<EncounterNaturalDamageRecoveryExecution> {
     return (await this.getRepository()).executeNaturalDamageRecovery(
+      encounterId,
+      input,
+    );
+  }
+
+  async listComplicationOptions(
+    encounterId: string,
+  ): Promise<EncounterComplicationOptions> {
+    return (await this.getRepository()).listComplicationOptions(encounterId);
+  }
+
+  async executeComplication(
+    encounterId: string,
+    input: ExecuteEncounterComplicationInput,
+  ): Promise<EncounterComplicationExecution> {
+    return (await this.getRepository()).executeComplication(
       encounterId,
       input,
     );

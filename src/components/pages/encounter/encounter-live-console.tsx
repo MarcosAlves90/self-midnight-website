@@ -26,6 +26,8 @@ import type {
   EncounterDocument,
   EncounterNaturalDamageRecoveryOptions,
   EncounterNaturalDamageRecoverySummary,
+  EncounterComplicationExecution,
+  EncounterComplicationOptions,
   EncounterNullifyAttackOptions,
   EncounterNullifyAreaOptions,
   EncounterNullifySimultaneousOptions,
@@ -33,6 +35,7 @@ import type {
   ExecuteEncounterCureInput,
   ExecuteEncounterDamageInput,
   ExecuteEncounterNaturalDamageRecoveryInput,
+  ExecuteEncounterComplicationInput,
   ExecuteEncounterNullifyInput,
   ExecuteEncounterNullifyAreaInput,
   ExecuteEncounterNullifySimultaneousInput,
@@ -61,6 +64,7 @@ import { EncounterNaturalDamageRecoveryAction } from "./encounter-natural-damage
 import { EncounterEquipmentLifecycle } from "./encounter-equipment-lifecycle";
 import { EncounterConstructLifecycle } from "./encounter-construct-lifecycle";
 import { EncounterInanimateObjectLifecycle } from "./encounter-inanimate-object-lifecycle";
+import { EncounterComplicationAction } from "./encounter-complication-action";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
 import { EncounterNullifyAreaAction } from "./encounter-nullify-area-action";
 import { EncounterNullifySimultaneousAction } from "./encounter-nullify-simultaneous-action";
@@ -96,6 +100,10 @@ export interface EncounterLiveConsoleProps {
   onExecuteNaturalDamageRecovery?: (
     input: ExecuteEncounterNaturalDamageRecoveryInput,
   ) => Promise<EncounterNaturalDamageRecoverySummary>;
+  onLoadComplicationOptions: () => Promise<EncounterComplicationOptions>;
+  onExecuteComplication: (
+    input: ExecuteEncounterComplicationInput,
+  ) => Promise<EncounterComplicationExecution>;
   onLoadNullifyAttackOptions: () => Promise<EncounterNullifyAttackOptions>;
   onExecuteNullifyAttack: (
     input: ExecuteEncounterNullifyInput,
@@ -181,6 +189,8 @@ export function EncounterLiveConsole({
   onExecuteCure,
   onLoadNaturalDamageRecoveryOptions,
   onExecuteNaturalDamageRecovery,
+  onLoadComplicationOptions,
+  onExecuteComplication,
   onLoadNullifyAttackOptions,
   onExecuteNullifyAttack,
   onLoadNullifyAreaOptions,
@@ -259,6 +269,16 @@ export function EncounterLiveConsole({
             isExecuting={isApplying}
             onLoadOptions={onLoadNaturalDamageRecoveryOptions}
             onExecute={onExecuteNaturalDamageRecovery}
+          />
+        );
+      case "complication":
+        if (!isAdministrator) return null;
+        return (
+          <EncounterComplicationAction
+            encounter={encounter}
+            isExecuting={isApplying}
+            onLoadOptions={onLoadComplicationOptions}
+            onExecute={onExecuteComplication}
           />
         );
       case "nullify":

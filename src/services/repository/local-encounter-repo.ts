@@ -55,6 +55,7 @@ import {
   executeCharacterWeakenAttack,
   executeCharacterWeakenMultiattack,
   executeCharacterWeakenSplit,
+  recordEncounterComplication,
   getDamageResistancePenalty,
   listCharacterAfflictionAttackOptions,
   listCharacterAfflictionAreaOptions,
@@ -121,6 +122,9 @@ import {
   type EncounterNaturalDamageRecoveryExecution,
   type EncounterNaturalDamageRecoveryOptions,
   type EncounterNaturalDamageRecoverySummary,
+  type EncounterComplicationExecution,
+  type EncounterComplicationOptions,
+  type EncounterComplicationTargetOption,
   type EncounterNullifyAttackExecution,
   type EncounterNullifyAttackOptions,
   type EncounterNullifyAreaExecution,
@@ -135,6 +139,7 @@ import {
   type ExecuteEncounterTeamAfflictionInput,
   type ExecuteEncounterDamageInput,
   type ExecuteEncounterNaturalDamageRecoveryInput,
+  type ExecuteEncounterComplicationInput,
   type ExecuteEncounterNullifyInput,
   type ExecuteEncounterNullifyAreaInput,
   type ExecuteEncounterNullifySimultaneousInput,
@@ -375,6 +380,70 @@ export class LocalEncounterRepository implements EncounterRepository {
         "somente o administrador do encontro pode executar recuperação natural de Dano",
       );
     }
+  }
+
+  private assertComplicationAdministrator(document: EncounterDocument): void {
+    if (!this.isAdministrator) {
+      throw new Error(
+        "somente o administrador pode registrar uma complicação do encontro",
+      );
+    }
+    if (document.adminId !== this.userId) {
+      throw new Error(
+        "somente o administrador do encontro pode registrar uma complicação",
+      );
+    }
+  }
+
+  private async getComplicationTargets(
+    document: EncounterDocument,
+  ): Promise<EncounterComplicationTargetOption[]> {
+    const session = document.session;
+    if (!session) return [];
+    const participantIds =
+      document.state.initiativeOrder.length > 0
+        ? document.state.initiativeOrder
+        : Object.keys(document.state.participants);
+    const targets: Array<EncounterComplicationTargetOption | null> =
+      await Promise.all(
+      participantIds.map(async (participantId) => {
+        const participant = document.state.participants[participantId];
+        const sessionParticipant = session.participants[participantId];
+        if (
+          !participant?.characterId ||
+          participant.kind === "object" ||
+          sessionParticipant?.kind === "object"
+        ) {
+          return null;
+        }
+        const character = await this.loadEncounterCharacter(
+          document,
+          participantId,
+        );
+        const complications = (character.identity.complications ?? [])
+          .filter(
+            (complication) =>
+              complication.id.trim() !== "" &&
+              complication.name.trim() !== "" &&
+              complication.description.trim() !== "",
+          )
+          .map((complication) => ({
+            id: complication.id.trim(),
+            name: complication.name.trim(),
+            description: complication.description.trim(),
+          }));
+        if (complications.length === 0) return null;
+        return {
+          participantId,
+          label: participant.label,
+          complications,
+        } satisfies EncounterComplicationTargetOption;
+        }),
+      );
+    return targets.filter(
+      (target): target is EncounterComplicationTargetOption =>
+        target !== null,
+    );
   }
 
   private getNaturalDamageRecoveryTargets(
@@ -2529,6 +2598,122 @@ export class LocalEncounterRepository implements EncounterRepository {
     persist();
     emit();
     return clone(updated);
+  }
+
+  async listComplicationOptions(
+    encounterId: string,
+  ): Promise<EncounterComplicationOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    this.assertComplicationAdministrator(current);
+    if (current.status !== "active") {
+      throw new Error("o encontro não está ativo");
+    }
+    if (!current.session) {
+      throw new Error(
+        "este encontro não possui estado de combate persistido",
+      );
+    }
+    return { targets: clone(await this.getComplicationTargets(current)) };
+  }
+
+  async executeComplication(
+    encounterId: string,
+    input: ExecuteEncounterComplicationInput,
+  ): Promise<EncounterComplicationExecution> {
+    const occurrenceId = input.occurrenceId.trim();
+    const participantId = input.participantId.trim();
+    const complicationId = input.complicationId.trim();
+    const description = input.description.trim();
+    if (!occurrenceId) throw new Error("o id da ocorrência é obrigatório");
+    if (!participantId) throw new Error("o participante da complicação é obrigatório");
+    if (!complicationId) throw new Error("a complicação é obrigatória");
+    if (!description) throw new Error("a descrição da ocorrência é obrigatória");
+
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    this.assertComplicationAdministrator(current);
+    if (current.status !== "active") {
+      throw new Error("o encontro não está ativo");
+    }
+    if (!current.session) {
+      throw new Error(
+        "este encontro não possui estado de combate persistido",
+      );
+    }
+
+    const existing = current.session.complicationOccurrences?.find(
+      (occurrence) => occurrence.id === occurrenceId,
+    );
+    if (existing !== undefined) {
+      if (
+        existing.sceneId !== encounterId ||
+        existing.participantId !== participantId ||
+        existing.complicationId !== complicationId ||
+        existing.description !== description
+      ) {
+        throw new Error("complication occurrence id conflicts");
+      }
+      return {
+        encounter: clone(current),
+        occurrence: clone(existing),
+        duplicate: true,
+      };
+    }
+
+    const participant = current.state.participants[participantId];
+    const sessionParticipant = current.session.participants[participantId];
+    if (!participant?.characterId || participant.kind === "object") {
+      throw new Error("o alvo da complicação deve ser um personagem");
+    }
+    if (!sessionParticipant || sessionParticipant.kind === "object") {
+      throw new Error("o alvo da complicação não possui estado de personagem");
+    }
+    const character = await this.loadEncounterCharacter(current, participantId);
+    const complication = (character.identity.complications ?? []).find(
+      (candidate) => candidate.id.trim() === complicationId,
+    );
+    if (!complication) {
+      throw new Error("a complicação não foi encontrada na ficha vinculada");
+    }
+    if (
+      !complication.name.trim() ||
+      !complication.description.trim()
+    ) {
+      throw new Error("a definição da complicação vinculada é inválida");
+    }
+
+    const result = recordEncounterComplication(current.session, {
+      sceneId: encounterId,
+      occurrenceId,
+      participantId,
+      complicationId,
+      complicationName: complication.name.trim(),
+      complicationDescription: complication.description.trim(),
+      description,
+    });
+    if (!result.changed) {
+      return {
+        encounter: clone(current),
+        occurrence: clone(result.occurrence),
+        duplicate: true,
+      };
+    }
+
+    const updated: EncounterDocument = {
+      ...current,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return {
+      encounter: clone(updated),
+      occurrence: clone(result.occurrence),
+      duplicate: false,
+    };
   }
 
   async listNaturalDamageRecoveryOptions(

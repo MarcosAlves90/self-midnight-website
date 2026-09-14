@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  advanceSessionDurations,
   applySessionEvent,
   createSessionState,
 } from "@/modules/session-state";
@@ -46,6 +47,9 @@ describe("recordEncounterComplication", () => {
     });
     expect(result.session.participants["hero-1"]?.heroPoints).toBe(2);
     expect(result.session.complicationOccurrences).toHaveLength(1);
+    expect(advanceSessionDurations(result.session).complicationOccurrences).toEqual(
+      result.session.complicationOccurrences,
+    );
   });
 
   it("does not award a second point when the same occurrence is retried", () => {
@@ -107,5 +111,19 @@ describe("recordEncounterComplication", () => {
         description: "Outra ocorrência para o mesmo id.",
       }),
     ).toThrow("complication occurrence id conflicts");
+  });
+
+  it("rejects empty narrative fields before changing the session", () => {
+    expect(() =>
+      recordEncounterComplication(createCharacterSession(), {
+        sceneId: "encounter-1",
+        occurrenceId: "occurrence-1",
+        participantId: "hero-1",
+        complicationId: "complication-1",
+        complicationName: "Proteção aos inocentes",
+        complicationDescription: "O herói não abandona quem precisa de ajuda.",
+        description: " ",
+      }),
+    ).toThrow("complication occurrence description must not be empty");
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   parseCreateEncounterInput,
   parseDuplicateEncounterInput,
+  parseEncounterComplicationInput,
   parseEncounterEvent,
 } from "./encounter-api";
 
@@ -189,6 +190,39 @@ describe("encounter API input", () => {
     expect(() =>
       parseDuplicateEncounterInput({ title: "Cópia", state: {} }),
     ).toThrow("somente um título");
+  });
+
+  it("accepts only ids and narrative text for a complication occurrence", () => {
+    expect(
+      parseEncounterComplicationInput({
+        occurrenceId: " occurrence-1 ",
+        participantId: " hero-1 ",
+        complicationId: " complication-1 ",
+        description: " Uma ponte desabou durante a fuga. ",
+      }),
+    ).toEqual({
+      occurrenceId: "occurrence-1",
+      participantId: "hero-1",
+      complicationId: "complication-1",
+      description: "Uma ponte desabou durante a fuga.",
+    });
+    expect(() =>
+      parseEncounterComplicationInput({
+        occurrenceId: "occurrence-1",
+        participantId: "hero-1",
+        complicationId: "complication-1",
+        description: "Ocorrência",
+        complicationName: "não confiável",
+      }),
+    ).toThrow("somente ids e descrição");
+    expect(() =>
+      parseEncounterComplicationInput({
+        occurrenceId: "occurrence-1",
+        participantId: "hero-1",
+        complicationId: "complication-1",
+        description: " ",
+      }),
+    ).toThrow("descrição");
   });
 
   it("keeps the event payload explicit", () => {

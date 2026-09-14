@@ -82,4 +82,12 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("onApplyEvent={onApplyEvent}");
     expect(source).toContain("isAdministrator &&");
   });
+
+  it("mounts the administrator complication adjudication surface", () => {
+    expect(source).toContain("EncounterComplicationAction");
+    expect(source).toContain("onLoadComplicationOptions");
+    expect(source).toContain("onExecuteComplication");
+    expect(source).toContain('case "complication"');
+    expect(source).toContain("isAdministrator");
+  });
 });

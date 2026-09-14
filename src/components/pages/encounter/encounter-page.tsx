@@ -27,10 +27,13 @@ import type {
 import { LazyEncounterRepository } from "@/services/repository/lazy-encounter-repo";
 import type {
   CreateEncounterInput,
+  EncounterComplicationExecution,
+  EncounterComplicationOptions,
   EncounterDocument,
   EncounterNaturalDamageRecoverySummary,
   ExecuteEncounterAfflictionInput,
   ExecuteEncounterCureInput,
+  ExecuteEncounterComplicationInput,
   ExecuteEncounterDamageInput,
   ExecuteEncounterNaturalDamageRecoveryInput,
   ExecuteEncounterNullifyInput,
@@ -354,6 +357,47 @@ export function EncounterPage() {
           cause instanceof Error
             ? cause.message
             : "Não foi possível executar recuperação natural de Dano.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const loadComplicationOptions = useCallback(async (): Promise<EncounterComplicationOptions> => {
+    if (!repository || !activeEncounter) {
+      throw new Error("Encontro indisponível para registrar uma complicação.");
+    }
+    return repository.listComplicationOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeComplication = useCallback(
+    async (
+      input: ExecuteEncounterComplicationInput,
+    ): Promise<EncounterComplicationExecution> => {
+      if (!repository || !activeEncounter) {
+        throw new Error("Encontro indisponível para registrar uma complicação.");
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeComplication(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível registrar a complicação.";
         setError(message);
         throw cause instanceof Error ? cause : new Error(message);
       } finally {
@@ -770,6 +814,8 @@ export function EncounterPage() {
         onExecuteCure={executeCure}
         onLoadNaturalDamageRecoveryOptions={loadNaturalDamageRecoveryOptions}
         onExecuteNaturalDamageRecovery={executeNaturalDamageRecovery}
+        onLoadComplicationOptions={loadComplicationOptions}
+        onExecuteComplication={executeComplication}
         onLoadNullifyAttackOptions={loadNullifyAttackOptions}
         onExecuteNullifyAttack={executeNullifyAttack}
         onLoadNullifyAreaOptions={loadNullifyAreaOptions}

@@ -171,6 +171,7 @@ export type { AbsentAbilityId } from "./domain/session-absent-ability";
 export type {
   ConditionDuration,
   ConditionInstance,
+  ComplicationOccurrence,
   ExtraEffortBenefit,
   ExtraEffortState,
   HeroPointPurpose,

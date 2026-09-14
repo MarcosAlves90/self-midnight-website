@@ -84,6 +84,7 @@ import {
 import type { EncounterNullifyAreaRangePerceptionInput } from "@/modules/encounter-session-state/application/execute-character-nullify-area";
 import type { TeamAttackMemberRole } from "@/modules/combat-resolution";
 import type {
+  ComplicationOccurrence,
   NaturalDamageRecoveryStep,
   InanimateObjectDamageIntent,
   InanimateObjectProfile,
@@ -241,6 +242,35 @@ export interface ExecuteEncounterNaturalDamageRecoveryInput {
 export interface EncounterNaturalDamageRecoveryExecution {
   encounter: EncounterDocument;
   summary: EncounterNaturalDamageRecoverySummary;
+}
+
+export interface EncounterComplicationOption {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface EncounterComplicationTargetOption {
+  participantId: string;
+  label: string;
+  complications: readonly EncounterComplicationOption[];
+}
+
+export interface EncounterComplicationOptions {
+  targets: readonly EncounterComplicationTargetOption[];
+}
+
+export interface ExecuteEncounterComplicationInput {
+  occurrenceId: string;
+  participantId: string;
+  complicationId: string;
+  description: string;
+}
+
+export interface EncounterComplicationExecution {
+  encounter: EncounterDocument;
+  occurrence: ComplicationOccurrence;
+  duplicate: boolean;
 }
 
 export interface EncounterDamageTargetOption {
@@ -870,6 +900,13 @@ export interface EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterNaturalDamageRecoveryInput,
   ): Promise<EncounterNaturalDamageRecoveryExecution>;
+  listComplicationOptions(
+    encounterId: string,
+  ): Promise<EncounterComplicationOptions>;
+  executeComplication(
+    encounterId: string,
+    input: ExecuteEncounterComplicationInput,
+  ): Promise<EncounterComplicationExecution>;
   listDamageAttackOptions(
     encounterId: string,
   ): Promise<EncounterDamageAttackOptions>;

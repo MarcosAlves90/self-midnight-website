@@ -115,4 +115,11 @@ describe("EncounterSpatialPosition", () => {
     expect(source).toContain("sentido");
     expect(source).toContain("participantId");
   });
+
+  it("exposes complication adjudication only to the administrator action menu", () => {
+    expect(source).toContain('"complication"');
+    expect(source).toContain("Complicação / lesão duradoura");
+    expect(source).toContain("allowComplication");
+    expect(source).toContain("allowComplication: isAdministrator");
+  });
 });

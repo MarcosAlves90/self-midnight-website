@@ -18,6 +18,8 @@ import {
   type EncounterAfflictionAttackExecution,
   type EncounterAfflictionAttackOptions,
   type EncounterCharacterOption,
+  type EncounterComplicationExecution,
+  type EncounterComplicationOptions,
   type EncounterDamageAttackOptions,
   type EncounterDamageExecution,
   type EncounterDocument,
@@ -35,6 +37,7 @@ import {
   type ExecuteEncounterCureInput,
   type ExecuteEncounterDamageInput,
   type ExecuteEncounterNaturalDamageRecoveryInput,
+  type ExecuteEncounterComplicationInput,
   type ExecuteEncounterNullifyInput,
   type ExecuteEncounterNullifyAreaInput,
   type ExecuteEncounterNullifySimultaneousInput,
@@ -51,6 +54,7 @@ import {
   type EncounterWeakenAttackOptions,
   type ExecuteEncounterWeakenInput,
 } from "./encounter-repo";
+import type { ComplicationOccurrence } from "@/modules/session-state";
 
 const ENCOUNTERS_COLLECTION = "encounters";
 
@@ -92,6 +96,42 @@ function mapResponse(value: unknown): EncounterDocument {
   }
   const document = value as Record<string, unknown>;
   return mapDocument(String(document.id ?? ""), document);
+}
+
+function parseComplicationOccurrence(value: unknown): ComplicationOccurrence {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Ocorrência de complicação inválida");
+  }
+  const occurrence = value as Record<string, unknown>;
+  const textFields = [
+    "id",
+    "sceneId",
+    "participantId",
+    "complicationId",
+    "complicationName",
+    "complicationDescription",
+    "description",
+  ] as const;
+  if (
+    textFields.some(
+      (field) =>
+        typeof occurrence[field] !== "string" ||
+        (occurrence[field] as string).trim() === "",
+    ) ||
+    occurrence.heroPointAwarded !== true
+  ) {
+    throw new Error("Ocorrência de complicação inválida");
+  }
+  return {
+    id: occurrence.id as string,
+    sceneId: occurrence.sceneId as string,
+    participantId: occurrence.participantId as string,
+    complicationId: occurrence.complicationId as string,
+    complicationName: occurrence.complicationName as string,
+    complicationDescription: occurrence.complicationDescription as string,
+    description: occurrence.description as string,
+    heroPointAwarded: true,
+  };
 }
 
 export class FirebaseEncounterRepository implements EncounterRepository {
@@ -263,6 +303,93 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     return {
       encounter: mapResponse(body.encounter),
       summary: body.summary as EncounterNaturalDamageRecoveryExecution["summary"],
+    };
+  }
+
+  async listComplicationOptions(
+    encounterId: string,
+  ): Promise<EncounterComplicationOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/complications`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de complicações do encontro inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (!Array.isArray(options.targets)) {
+      throw new Error("Resposta de complicações do encontro inválida");
+    }
+    const targets = options.targets.map((value) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) {
+        throw new Error("Alvo de complicação inválido");
+      }
+      const target = value as Record<string, unknown>;
+      if (
+        typeof target.participantId !== "string" ||
+        target.participantId.trim() === "" ||
+        typeof target.label !== "string" ||
+        target.label.trim() === "" ||
+        !Array.isArray(target.complications)
+      ) {
+        throw new Error("Alvo de complicação inválido");
+      }
+      const complications = target.complications.map((candidate) => {
+        if (
+          !candidate ||
+          typeof candidate !== "object" ||
+          Array.isArray(candidate)
+        ) {
+          throw new Error("Definição de complicação inválida");
+        }
+        const complication = candidate as Record<string, unknown>;
+        if (
+          typeof complication.id !== "string" ||
+          complication.id.trim() === "" ||
+          typeof complication.name !== "string" ||
+          complication.name.trim() === "" ||
+          typeof complication.description !== "string" ||
+          complication.description.trim() === ""
+        ) {
+          throw new Error("Definição de complicação inválida");
+        }
+        return {
+          id: complication.id,
+          name: complication.name,
+          description: complication.description,
+        };
+      });
+      return {
+        participantId: target.participantId,
+        label: target.label,
+        complications,
+      };
+    });
+    return { targets };
+  }
+
+  async executeComplication(
+    encounterId: string,
+    input: ExecuteEncounterComplicationInput,
+  ): Promise<EncounterComplicationExecution> {
+    const body = await this.request<{
+      encounter: unknown;
+      occurrence: unknown;
+      duplicate: unknown;
+    }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/complications`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (typeof body.duplicate !== "boolean") {
+      throw new Error("Resultado de complicação do encontro inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      occurrence: parseComplicationOccurrence(body.occurrence),
+      duplicate: body.duplicate,
     };
   }
 

@@ -21,4 +21,17 @@ describe("EncounterPage map-first composition", () => {
       "if (isAdmin && (isConfiguring || !activeEncounter))",
     );
   });
+
+  it("connects the persisted complication flow to the live encounter", () => {
+    expect(source).toContain("loadComplicationOptions");
+    expect(source).toContain("executeComplication");
+    expect(source).toContain("repository.listComplicationOptions");
+    expect(source).toContain("repository.executeComplication");
+    expect(source).toContain(
+      "onLoadComplicationOptions={loadComplicationOptions}",
+    );
+    expect(source).toContain(
+      "onExecuteComplication={executeComplication}",
+    );
+  });
 });
