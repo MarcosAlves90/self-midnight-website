@@ -1,0 +1,311 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-inanimate-object-damage-repair/",
+      "src/modules/session-state/domain/types.ts",
+      "src/modules/session-state/domain/session-state.ts",
+      "src/modules/session-state/domain/inanimate-object.ts",
+      "src/modules/session-state/domain/inanimate-object.test.ts",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/modules/session-state/index.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/route.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-inanimate-object-lifecycle.tsx",
+      "src/components/pages/encounter/encounter-inanimate-object-lifecycle.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-inanimate-object-damage-repair/",
+      "src/modules/session-state/domain/inanimate-object.test.ts",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-inanimate-object-lifecycle.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Integrate the canonical generic inanimate-object damage boundary into Midnight Encounter sessions. The Deluxe Hero's Handbook PDF in Google Drive (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0) says objects lacking Stamina take damage like other targets, inanimate dazed/staggered results have no real effect, inanimate objects are defenseless and subject to finishing attacks, held objects use Smash, two degrees of failure break an object when the intent is to bend/break/destroy it, three or more destroy it, Toughness follows the material table and thickness adjustment, and objects without Stamina must be repaired with Technology rather than recovering naturally.",
+    "requirements": [
+      {
+        "id": "REQ-OBJECT-SNAPSHOT",
+        "statement": "An object participant can be created from a strict object draft with a stable participant id and a validated inanimate-object profile. Its session registration persists kind object and the profile without an account owner or character backing. Existing legacy object registrations remain valid."
+      },
+      {
+        "id": "REQ-TOUGHNESS-PROFILE",
+        "statement": "The object profile validates the canonical material Toughness ranks, accepts super-alloys at 20 or higher, applies an integer thickness adjustment relative to the one-inch reference, and exposes the resulting Toughness rank without silently inferring unprovided material data."
+      },
+      {
+        "id": "REQ-OBJECT-DAMAGE",
+        "statement": "An explicit administrator object-damage adjudication accepts only a pre-resolved failure degree from 0 through 4. Normal damage uses the existing damage-resistance condition/penalty semantics while preserving the fact that inanimate dazed/staggered states do not create character actions. Structural intent maps two degrees of failure to broken and three or more to destroyed."
+      },
+      {
+        "id": "REQ-OBJECT-REPAIR",
+        "statement": "An explicit successful Technology repair event restores an object from broken/destroyed and clears its damage-resistance conditions and resistance penalties, while preserving unrelated conditions, modifiers, identity, profile, and numeric damage history."
+      },
+      {
+        "id": "REQ-REMOTE-PERSISTENCE",
+        "statement": "The creation and Encounter event boundaries strictly parse object profile/damage/repair input, persist the resulting SessionState through local and Firebase-compatible generic session paths, and authorize object lifecycle adjudication only for the Encounter administrator."
+      },
+      {
+        "id": "REQ-LIVE-CONSOLE",
+        "statement": "The administrator live console lists persisted inanimate objects, displays material/Toughness/structural state and damage consequences, and emits explicit pre-resolved damage or Technology repair evidence without rolling, calculating DCs, or resolving attacks in React."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DOMAIN",
+        "statement": "Focused domain tests prove canonical material validation and thickness calculation, object registration/backfill and immutability, normal damage mapping, structural break/destroy thresholds, repeated adjudication behavior, repair scope, invalid targets, invalid evidence, and natural-recovery incompatibility.",
+        "requirements": [
+          "REQ-OBJECT-SNAPSHOT",
+          "REQ-TOUGHNESS-PROFILE",
+          "REQ-OBJECT-DAMAGE",
+          "REQ-OBJECT-REPAIR"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CREATION",
+        "statement": "Repository/application tests prove an object draft resolves into an encounter participant with a session profile, is included in initiative, and is not added as a controllable participant account.",
+        "requirements": [
+          "REQ-OBJECT-SNAPSHOT",
+          "REQ-REMOTE-PERSISTENCE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PERSISTENCE",
+        "statement": "Parser, authorization, route-source and local repository tests prove object damage and repair use the persisted session branch, reject malformed or unauthorized commands, and preserve the existing event path.",
+        "requirements": [
+          "REQ-REMOTE-PERSISTENCE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI",
+        "statement": "Focused UI tests prove the administrator object surface displays profile and lifecycle state and emits exact pre-resolved event evidence for normal damage, structural damage, and Technology repair.",
+        "requirements": [
+          "REQ-LIVE-CONSOLE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS standard validation passes complete test, lint, typecheck and build. Coverage and Knip/dependency gates are not applicable under the explicit project instruction.",
+        "requirements": [
+          "REQ-OBJECT-DAMAGE",
+          "REQ-OBJECT-REPAIR",
+          "REQ-REMOTE-PERSISTENCE",
+          "REQ-LIVE-CONSOLE"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-INANIMATE-IDENTITY",
+        "statement": "An inanimate object is a session participant of kind object, has no character or account owner, and remains ineligible for natural living-target damage recovery."
+      },
+      {
+        "id": "INV-TOUGHNESS-SNAPSHOT",
+        "statement": "The object profile is immutable after registration; material, base Toughness and thickness adjustment are validated as an explicit snapshot and the effective Toughness is base plus adjustment."
+      },
+      {
+        "id": "INV-DAMAGE-THRESHOLDS",
+        "statement": "For structural intent, one failure degree adds the ordinary resistance penalty, two degrees set broken, and three or four degrees set destroyed; normal damage retains damage-resistance conditions and penalty semantics."
+      },
+      {
+        "id": "INV-REPAIR-SCOPE",
+        "statement": "Object repair removes only damage-resistance conditions, negative damage-resistance saving modifiers, and the object's structural broken/destroyed state; unrelated state and the numeric damage history remain unchanged."
+      },
+      {
+        "id": "INV-ADMIN-ONLY",
+        "statement": "Only the authenticated Encounter administrator may submit object damage or repair adjudication; object drafts never grant a player turn-control identity."
+      },
+      {
+        "id": "INV-CLIENT-BOUNDARY",
+        "statement": "The browser submits adjudicated results and exact Technology success evidence only; it never computes attack checks, Toughness DCs, failure degrees, or repair difficulty/time."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-OBJECT-RECOVERY",
+        "statement": "Do not offer natural living-target recovery for an inanimate object."
+      },
+      {
+        "id": "FORBID-CLIENT-MECHANICS",
+        "statement": "Do not calculate attack rolls, finishing-attack automatic criticals, Smash defense checks, resistance DCs, damage degrees, or Technology DC/time in the client."
+      },
+      {
+        "id": "FORBID-UNSCOPED-COMBAT",
+        "statement": "Do not claim this slice implements character Damage target resolution, held-object Smash targeting, Finishing Attack targeting, vehicle/Headquarters damage, Equipment lifecycle, or Lasting Injuries."
+      },
+      {
+        "id": "FORBID-OWNER-CONTROL",
+        "statement": "Do not persist an object draft as a player-owned Encounter participant or let its stable id become an account authorization fallback."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-OBJECT-DRAFT",
+        "statement": "Encounter creation receives kind object, participantId, label, initiative, optional tiebreaker, and objectProfile with material, baseToughness and thicknessRankAdjustment."
+      },
+      {
+        "id": "IN-OBJECT-DAMAGE-EVENT",
+        "statement": "An authenticated administrator submits adjudicate-object-damage with participantId, intent damage or bend-break-destroy, failureDegrees 0 through 4, and source toughness-check."
+      },
+      {
+        "id": "IN-OBJECT-REPAIR-EVENT",
+        "statement": "An authenticated administrator submits repair-object with participantId, exact successful Technology evidence and source technology-check."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-OBJECT-SESSION",
+        "statement": "The persisted SessionState contains the object profile, effective lifecycle state, damage-resistance consequences and repaired projection."
+      },
+      {
+        "id": "OUT-OBJECT-ENCOUNTER",
+        "statement": "The encounter contains the object in initiative and excludes it from participant account ownership while retaining its stable target id."
+      },
+      {
+        "id": "OUT-OBJECT-UI",
+        "statement": "The administrator can inspect and adjudicate object lifecycle events from the live console."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-PROFILE",
+        "statement": "Unknown materials, mismatched canonical base Toughness, non-integer ranks, invalid thickness adjustment, missing object fields, or extra fields are rejected before persistence."
+      },
+      {
+        "id": "FAIL-DAMAGE",
+        "statement": "Missing participants, character targets, invalid failure degrees, invalid intent, invalid source, or malformed adjudication are rejected without mutation."
+      },
+      {
+        "id": "FAIL-REPAIR",
+        "statement": "A missing participant, non-object participant, failed/non-Technology/extra-field check, or object without damage is rejected without clearing unrelated state."
+      },
+      {
+        "id": "FAIL-UNAUTHORIZED",
+        "statement": "Unauthenticated, outsider and non-administrator object lifecycle commands are rejected before state mutation."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "df529bd616a98586fcca349c6ae49613acd995e5",
+    "base_tree": "7106e74edcdcd35c4212358b24b211db6fbe39f4",
+    "policy_sha256": "d426a872d3ebe8c0c837fd3ba5ddca3003c21c65e872c958ee9dba261165c1eb",
+    "specification_sha256": "4699de74abb8e7eb90c0a4c883a777587e392171cc2fd348878f5940eef792ee"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/session-state/domain/inanimate-object.test.ts",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-inanimate-object-lifecycle.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/session-state/domain/types.ts','src/modules/session-state/domain/inanimate-object.ts','src/modules/encounter-state/application/encounter-event-policy.ts','src/app/api/encounters/encounter-api.ts']; const text=files.map(file=\u003efs.readFileSync(file,'utf8')).join('\\n'); if(text.includes('objectProfile') \u0026\u0026 text.includes('adjudicate-object-damage') \u0026\u0026 text.includes('repair-object') \u0026\u0026 text.includes('bend-break-destroy')) process.exit(0); console.error('ENCOUNTER_INANIMATE_OBJECT_DAMAGE_REPAIR_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_INANIMATE_OBJECT_DAMAGE_REPAIR_MISSING"
+    ]
+  }
+}
