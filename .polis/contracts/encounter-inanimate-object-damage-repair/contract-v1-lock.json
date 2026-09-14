@@ -214,8 +214,8 @@
   },
   "baseline_lock": {
     "git_object_format": "sha1",
-    "base_commit": "df529bd616a98586fcca349c6ae49613acd995e5",
-    "base_tree": "7106e74edcdcd35c4212358b24b211db6fbe39f4",
+    "base_commit": "32dc62a05ae1bd5bbea1610d3ac12fb959e8b87a",
+    "base_tree": "3f2ee24c2a10709e3e1150184f49385a1c5d92a3",
     "policy_sha256": "d426a872d3ebe8c0c837fd3ba5ddca3003c21c65e872c958ee9dba261165c1eb",
     "specification_sha256": "4699de74abb8e7eb90c0a4c883a777587e392171cc2fd348878f5940eef792ee"
   },
@@ -283,7 +283,7 @@
       "argv": [
         "node",
         "-e",
-        "const fs=require('node:fs'); const files=['src/modules/session-state/domain/types.ts','src/modules/session-state/domain/inanimate-object.ts','src/modules/encounter-state/application/encounter-event-policy.ts','src/app/api/encounters/encounter-api.ts']; const text=files.map(file=\u003efs.readFileSync(file,'utf8')).join('\\n'); if(text.includes('objectProfile') \u0026\u0026 text.includes('adjudicate-object-damage') \u0026\u0026 text.includes('repair-object') \u0026\u0026 text.includes('bend-break-destroy')) process.exit(0); console.error('ENCOUNTER_INANIMATE_OBJECT_DAMAGE_REPAIR_MISSING'); process.exit(1)"
+        "const fs=require('node:fs'); const files=['src/modules/session-state/domain/types.ts','src/modules/session-state/domain/inanimate-object.ts','src/modules/encounter-state/application/encounter-event-policy.ts','src/app/api/encounters/encounter-api.ts']; const text=files.map(file=\u003efs.existsSync(file)?fs.readFileSync(file,'utf8'):'').join('\\n'); if(text.includes('objectProfile') \u0026\u0026 text.includes('adjudicate-object-damage') \u0026\u0026 text.includes('repair-object') \u0026\u0026 text.includes('bend-break-destroy')) process.exit(0); console.error('ENCOUNTER_INANIMATE_OBJECT_DAMAGE_REPAIR_MISSING'); process.exit(1)"
       ],
       "cwd": ".",
       "timeout_seconds": 1200,
