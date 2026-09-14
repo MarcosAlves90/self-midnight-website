@@ -1,12 +1,429 @@
+diff --git a/src/app/api/encounters/[encounterId]/events/route.test.ts b/src/app/api/encounters/[encounterId]/events/route.test.ts
+index ba0ee5f02f4eafd069c82b90530137db7028f97d..b7e7bae7c8369f4aacf1744621ae51303de37223 100644
+--- a/src/app/api/encounters/[encounterId]/events/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/events/route.test.ts
+@@ -43,4 +43,11 @@ describe("encounter event Cloud advancement", () => {
+     expect(source).toContain("applySessionEvent");
+     expect(source).toContain("session: sourceSession");
+   });
++
++  it("routes inanimate object damage and repair through the persisted session branch", () => {
++    expect(source).toContain("adjudicate-object-damage");
++    expect(source).toContain("repair-object");
++    expect(source).toContain("applySessionEvent");
++    expect(source).toContain("session: sourceSession");
++  });
+ });
+diff --git a/src/app/api/encounters/encounter-api.test.ts b/src/app/api/encounters/encounter-api.test.ts
+index e7dc8f5f32f7373b3012a1bcdd5779fc0f586118..ba81c2b382b239b73d3f24101ab306436dfff0d5 100644
+--- a/src/app/api/encounters/encounter-api.test.ts
++++ b/src/app/api/encounters/encounter-api.test.ts
+@@ -36,6 +36,79 @@ describe("encounter API input", () => {
+     });
+   });
+ 
++  it("accepts an accountless inanimate object participant with a canonical profile", () => {
++    expect(
++      parseCreateEncounterInput({
++        title: "Laboratório",
++        participants: [
++          {
++            kind: "object",
++            participantId: " object-wall ",
++            label: "Parede de pedra",
++            initiative: 0,
++            objectProfile: {
++              material: "stone",
++              baseToughness: 5,
++              thicknessRankAdjustment: 3,
++            },
++          },
++        ],
++      }),
++    ).toEqual({
++      title: "Laboratório",
++      participants: [
++        {
++          kind: "object",
++          participantId: "object-wall",
++          label: "Parede de pedra",
++          initiative: 0,
++          objectProfile: {
++            material: "stone",
++            baseToughness: 5,
++            thicknessRankAdjustment: 3,
++          },
++        },
++      ],
++    });
++    expect(() =>
++      parseCreateEncounterInput({
++        title: "Laboratório",
++        participants: [
++          {
++            kind: "object",
++            participantId: "object-wall",
++            label: "Parede",
++            initiative: 0,
++            objectProfile: {
++              material: "stone",
++              baseToughness: 4,
++              thicknessRankAdjustment: 0,
++            },
++          },
++        ],
++      }),
++    ).toThrow(/Toughness/i);
++    expect(() =>
++      parseCreateEncounterInput({
++        title: "Laboratório",
++        participants: [
++          {
++            kind: "object",
++            participantId: "object-wall",
++            label: "Parede",
++            initiative: 0,
++            userId: "user-1",
++            objectProfile: {
++              material: "stone",
++              baseToughness: 5,
++              thicknessRankAdjustment: 0,
++            },
++          },
++        ],
++      }),
++    ).toThrow(/campos inválidos/i);
++  });
++
+   it("rejects malformed participants and unknown events", () => {
+     expect(() =>
+       parseCreateEncounterInput({
+@@ -76,6 +149,52 @@ describe("encounter API input", () => {
+     });
+   });
+ 
++  it("strictly parses pre-resolved inanimate object lifecycle events", () => {
++    expect(
++      parseEncounterEvent({
++        event: {
++          type: "adjudicate-object-damage",
++          participantId: " object-wall ",
++          intent: "bend-break-destroy",
++          failureDegrees: 3,
++          source: "toughness-check",
++        },
++      }),
++    ).toEqual({
++      type: "adjudicate-object-damage",
++      participantId: "object-wall",
++      intent: "bend-break-destroy",
++      failureDegrees: 3,
++      source: "toughness-check",
++    });
++    expect(
++      parseEncounterEvent({
++        event: {
++          type: "repair-object",
++          participantId: "object-wall",
++          check: { skillId: "TECNOLOGIA", outcome: "success" },
++          source: "technology-check",
++        },
++      }),
++    ).toEqual({
++      type: "repair-object",
++      participantId: "object-wall",
++      check: { skillId: "TECNOLOGIA", outcome: "success" },
++      source: "technology-check",
++    });
++    expect(() =>
++      parseEncounterEvent({
++        event: {
++          type: "adjudicate-object-damage",
++          participantId: "object-wall",
++          intent: "damage",
++          failureDegrees: 5,
++          source: "toughness-check",
++        },
++      }),
++    ).toThrow(/graus/i);
++  });
++
+   it("strictly parses and normalizes spatial position events", () => {
+     expect(
+       parseEncounterEvent({
+diff --git a/src/components/pages/encounter/encounter-console.test.tsx b/src/components/pages/encounter/encounter-console.test.tsx
+index c2bcc0884c3da07bf26d444b299a41fc1390f1f2..5a9b8c304c46048e99d50372b8f380281123315a 100644
+--- a/src/components/pages/encounter/encounter-console.test.tsx
++++ b/src/components/pages/encounter/encounter-console.test.tsx
+@@ -47,6 +47,19 @@ describe("EncounterConsole", () => {
+     expect(source).toContain("characterIds.map");
+   });
+ 
++  it("offers accountless inanimate object creation under administrator control", () => {
++    const source = readFileSync(
++      new URL("./encounter-console.tsx", import.meta.url),
++      "utf8",
++    );
++
++    expect(source).toContain("Adicionar objeto inanimado");
++    expect(source).toContain('kind: "object"');
++    expect(source).toContain("objectProfile");
++    expect(source).toContain("INANIMATE_OBJECT_MATERIALS");
++    expect(source).not.toContain("objectUserId");
++  });
++
+   it("renders the administrative setup with users and participant selection", () => {
+     const markup = renderToStaticMarkup(
+       <EncounterConsole
+diff --git a/src/components/pages/encounter/encounter-inanimate-object-lifecycle.test.tsx b/src/components/pages/encounter/encounter-inanimate-object-lifecycle.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..0df5f98c7e00c8f260e10b400cc2423e37a463e3
+--- /dev/null
++++ b/src/components/pages/encounter/encounter-inanimate-object-lifecycle.test.tsx
+@@ -0,0 +1,26 @@
++import { readFileSync } from "node:fs";
++import { describe, expect, it } from "vitest";
++
++const source = readFileSync(
++  new URL("./encounter-inanimate-object-lifecycle.tsx", import.meta.url),
++  "utf8",
++);
++
++describe("EncounterInanimateObjectLifecycle", () => {
++  it("renders the persisted object profile and lifecycle adjudications", () => {
++    expect(source).toContain("objectProfile");
++    expect(source).toContain("Toughness-base");
++    expect(source).toContain("Ciclo de vida de objeto inanimado");
++    expect(source).toContain('type: "adjudicate-object-damage"');
++    expect(source).toContain('intent: "bend-break-destroy"');
++    expect(source).toContain('type: "repair-object"');
++    expect(source).toContain('skillId: "TECNOLOGIA"');
++    expect(source).toContain('outcome: "success"');
++  });
++
++  it("does not roll or calculate object rules in the browser", () => {
++    expect(source).not.toContain("Math.random");
++    expect(source).not.toContain("getInanimateObjectToughness");
++    expect(source).toContain("onApplyEvent");
++  });
++});
+diff --git a/src/components/pages/encounter/encounter-live-console.test.tsx b/src/components/pages/encounter/encounter-live-console.test.tsx
+index 38edcf46cc625eb91389fdd39ff38712099a616e..b2e76d403794c630657107fba54dbdaba0ebeaaf 100644
+--- a/src/components/pages/encounter/encounter-live-console.test.tsx
++++ b/src/components/pages/encounter/encounter-live-console.test.tsx
+@@ -76,4 +76,10 @@ describe("EncounterLiveConsole", () => {
+     expect(source).toContain("EncounterConstructLifecycle");
+     expect(source).toContain("isAdministrator &&");
+   });
++
++  it("mounts the administrator inanimate object lifecycle surface", () => {
++    expect(source).toContain("EncounterInanimateObjectLifecycle");
++    expect(source).toContain("onApplyEvent={onApplyEvent}");
++    expect(source).toContain("isAdministrator &&");
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/create-encounter-session.test.ts b/src/modules/encounter-session-state/application/create-encounter-session.test.ts
+index 169ceee8e408962967cae2276c51a0f397e9225a..96610fadc45c9f79d36c90899f983461df873c5c 100644
+--- a/src/modules/encounter-session-state/application/create-encounter-session.test.ts
++++ b/src/modules/encounter-session-state/application/create-encounter-session.test.ts
+@@ -4,6 +4,7 @@ import type { CharacterAsset } from "@/modules/character-assets";
+ import type { Power } from "@/modules/powers";
+ import {
+   createCharacterEncounterSessionRegistration,
++  createInanimateObjectEncounterSessionRegistration,
+   createEncounterSession,
+ } from "./create-encounter-session";
+ 
+@@ -85,6 +86,35 @@ describe("createEncounterSession", () => {
+     ).toThrow(/exactly eight abilities/i);
+   });
+ 
++  it("creates an accountless inanimate object registration with an intact state", () => {
++    const registration = createInanimateObjectEncounterSessionRegistration(
++      "object-wall",
++      {
++        material: "stone",
++        baseToughness: 5,
++        thicknessRankAdjustment: 3,
++      },
++    );
++    expect(registration).toEqual({
++      type: "register-participant",
++      participantId: "object-wall",
++      kind: "object",
++      objectProfile: {
++        material: "stone",
++        baseToughness: 5,
++        thicknessRankAdjustment: 3,
++      },
++    });
++    expect(
++      createEncounterSession([{ participantId: "object-wall", registration }])
++        .participants["object-wall"],
++    ).toMatchObject({
++      kind: "object",
++      objectProfile: registration.objectProfile,
++      objectDamageState: { structuralState: "intact" },
++    });
++  });
++
+   it("rejects a registration bound to a different participant", () => {
+     const registration = createCharacterEncounterSessionRegistration(
+       "other",
+diff --git a/src/modules/encounter-state/application/encounter-event-policy.test.ts b/src/modules/encounter-state/application/encounter-event-policy.test.ts
+index eb843046ad88e2bb1a65afd326bcf21cee9ce26f..d3e0d67ecc365e59f7749853089d88140ea3fcf8 100644
+--- a/src/modules/encounter-state/application/encounter-event-policy.test.ts
++++ b/src/modules/encounter-state/application/encounter-event-policy.test.ts
+@@ -258,6 +258,50 @@ describe("encounter event authorization policy", () => {
+     ).toThrow(/administrador/i);
+   });
+ 
++  it("keeps inanimate object lifecycle adjudication administrator-only", () => {
++    const objectEvent: EncounterEventCommand = {
++      type: "adjudicate-object-damage",
++      participantId: "object-wall",
++      intent: "bend-break-destroy",
++      failureDegrees: 2,
++      source: "toughness-check",
++    };
++    const state: EncounterState = {
++      ...activeState(),
++      participants: {
++        ...activeState().participants,
++        "object-wall": {
++          id: "object-wall",
++          kind: "object",
++          label: "Parede",
++          initiative: 1,
++        },
++      },
++      initiativeOrder: ["user-1", "user-2", "object-wall"],
++    };
++
++    expect(() =>
++      assertEncounterEventAuthorized({
++        actorId: "admin-1",
++        isAdministrator: true,
++        adminId: "admin-1",
++        participantUserIds: ["user-1", "user-2"],
++        state,
++        event: objectEvent,
++      }),
++    ).not.toThrow();
++    expect(() =>
++      assertEncounterEventAuthorized({
++        actorId: "object-wall",
++        isAdministrator: false,
++        adminId: "admin-1",
++        participantUserIds: ["user-1", "user-2"],
++        state: { ...state, activeParticipantId: "object-wall" },
++        event: objectEvent,
++      }),
++    ).toThrow(/administrador|adjudicar/i);
++  });
++
+   it("allows administrators to configure line-of-effect blockers only", () => {
+     const event: EncounterEvent = {
+       type: "add-line-of-effect-blocker",
+diff --git a/src/modules/encounter-state/domain/participant-identity.test.ts b/src/modules/encounter-state/domain/participant-identity.test.ts
+index d832303c969ada7ec37f9cfdf0b23df2dab6b51d..b34c9cb2cd2cabb3aacda6775ed7122bd0b0abb9 100644
+--- a/src/modules/encounter-state/domain/participant-identity.test.ts
++++ b/src/modules/encounter-state/domain/participant-identity.test.ts
+@@ -24,6 +24,12 @@ describe("encounter participant identity", () => {
+     );
+   });
+ 
++  it("does not treat an accountless object id as an owning account", () => {
++    expect(
++      getEncounterParticipantUserId({ id: "object-wall", kind: "object" }),
++    ).toBe("");
++  });
++
+   it("resolves the active opaque participant by its owning account", () => {
+     const participantId = createCharacterEncounterParticipantId(
+       "user-1",
 diff --git a/src/modules/session-state/domain/inanimate-object.test.ts b/src/modules/session-state/domain/inanimate-object.test.ts
-index ae25d1fa37b15e867acd528995152c51f4714123..1f53fe08eddc06044b68c44b896f71c0bc036d8d 100644
+index ae25d1fa37b15e867acd528995152c51f4714123..051e5e1a2cc37a291890a6b68673e8406a1f8341 100644
 --- a/src/modules/session-state/domain/inanimate-object.test.ts
 +++ b/src/modules/session-state/domain/inanimate-object.test.ts
-@@ -1,5 +1,7 @@
- import { describe, expect, it } from "vitest";
+@@ -243,7 +243,7 @@ describe("inanimate object lifecycle", () => {
+         participantId: "object-1",
+         check: { skillId: "TECNOLOGIA", outcome: "failure" },
+         source: "technology-check",
+-      } as SessionEvent),
++      } as unknown as SessionEvent),
+     ).toThrow(/successful Technology/i);
+     expect(() => applySessionEvent(object, technologyRepair)).toThrow(
+       /does not need repair/i,
+diff --git a/src/services/repository/encounter-repo.test.ts b/src/services/repository/encounter-repo.test.ts
+index ea3fafdd6bf07beaeef5cef56be959d0bc3e1e9c..d98d4d2ceaa1ea445fab7d8918c963b74de9dce1 100644
+--- a/src/services/repository/encounter-repo.test.ts
++++ b/src/services/repository/encounter-repo.test.ts
+@@ -340,6 +340,67 @@ describe("LocalEncounterRepository", () => {
+     );
+   });
  
-+// POLIS RED proof: the object lifecycle contract is not implemented at this baseline.
++  it("persists an accountless inanimate object and applies its lifecycle end to end", async () => {
++    const objectProfile = {
++      material: "stone" as const,
++      baseToughness: 5,
++      thicknessRankAdjustment: 3,
++    };
++    const admin = new LocalEncounterRepository("admin-object", true);
++    const participant = new LocalEncounterRepository("user-object", false);
++    const created = await admin.createEncounter({
++      title: "Objeto no encontro",
++      participants: [
++        {
++          kind: "object",
++          participantId: "object-wall",
++          label: "Parede de pedra",
++          initiative: 0,
++          objectProfile,
++        },
++        { userId: "user-object", label: "Observador", initiative: 5 },
++      ],
++    });
 +
- import {
-   applySessionEvent,
-   createSessionState,
++    expect(created.participantUserIds).toEqual(["user-object"]);
++    expect(created.state.participants["object-wall"]).toMatchObject({
++      id: "object-wall",
++      kind: "object",
++      label: "Parede de pedra",
++    });
++    expect(created.state.participants["object-wall"].userId).toBeUndefined();
++    expect(created.session?.participants["object-wall"]).toMatchObject({
++      kind: "object",
++      objectProfile,
++      objectDamageState: { structuralState: "intact" },
++    });
++
++    const damageEvent = {
++      type: "adjudicate-object-damage" as const,
++      participantId: "object-wall",
++      intent: "bend-break-destroy" as const,
++      failureDegrees: 2,
++      source: "toughness-check" as const,
++    };
++    const broken = await admin.applyEvent(created.id, damageEvent);
++    expect(
++      broken.session?.participants["object-wall"].objectDamageState,
++    ).toEqual({ structuralState: "broken" });
++    await expect(participant.applyEvent(created.id, damageEvent)).rejects.toThrow(
++      /administrador|adjudicar/i,
++    );
++
++    const repaired = await admin.applyEvent(created.id, {
++      type: "repair-object",
++      participantId: "object-wall",
++      check: { skillId: "TECNOLOGIA", outcome: "success" },
++      source: "technology-check",
++    });
++    expect(
++      repaired.session?.participants["object-wall"].objectDamageState,
++    ).toEqual({ structuralState: "intact" });
++  });
++
+   it("persists a character's Persistent Regeneration snapshot when creating an encounter", async () => {
+     const regeneration: Power = {
+       id: "power-persistent-regeneration",
