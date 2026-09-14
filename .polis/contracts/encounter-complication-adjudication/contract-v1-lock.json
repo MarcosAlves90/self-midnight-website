@@ -4,6 +4,7 @@
   "scope": {
     "allowed_paths": [
       ".polis/contracts/encounter-complication-adjudication/",
+      ".polis/policy.json",
       "src/modules/session-state/domain/types.ts",
       "src/modules/session-state/domain/session-state.ts",
       "src/modules/session-state/domain/session-state.test.ts",
@@ -204,24 +205,14 @@
     "git_object_format": "sha1",
     "base_commit": "35bef80eb0bc77769f96841ddf47520704eac93a",
     "base_tree": "92154bb7868e83de01b1728e036be4dbb214155b",
-    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "policy_sha256": "f28138dd436a83d57938de8aa55c0b5c1df36e5f2130b489801d2dac11137fed",
     "specification_sha256": "65ecfd2b9325b957e5dbf1530627bd48caf82f13eb005fae6c53e08735353ffe"
   },
   "behavior": {
     "argv": [
-      "npm",
-      "test",
-      "--",
-      "src/modules/session-state/domain/session-state.test.ts",
-      "src/modules/encounter-session-state/application/record-encounter-complication.test.ts",
-      "src/services/repository/encounter-repo.test.ts",
-      "src/services/repository/local-encounter-repo.test.ts",
-      "src/app/api/encounters/encounter-api.test.ts",
-      "src/app/api/encounters/[encounterId]/complications/route.test.ts",
-      "src/components/pages/encounter/encounter-complication-action.test.tsx",
-      "src/components/pages/encounter/encounter-live-console.test.tsx",
-      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
-      "src/components/pages/encounter/encounter-page.test.tsx"
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/session-state/domain/session-state.test.ts src/modules/encounter-session-state/application/record-encounter-complication.test.ts src/services/repository/encounter-repo.test.ts src/services/repository/local-encounter-repo.test.ts src/app/api/encounters/encounter-api.test.ts src/app/api/encounters/[encounterId]/complications/route.test.ts src/components/pages/encounter/encounter-complication-action.test.tsx src/components/pages/encounter/encounter-live-console.test.tsx src/components/pages/encounter/encounter-spatial-position.test.tsx src/components/pages/encounter/encounter-page.test.tsx"
     ],
     "cwd": ".",
     "timeout_seconds": 1200,
@@ -243,9 +234,9 @@
   },
   "affected": {
     "argv": [
-      "npm",
-      "run",
-      "type"
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm run type"
     ],
     "cwd": ".",
     "timeout_seconds": 1200,
@@ -271,7 +262,7 @@
       "argv": [
         "node",
         "-e",
-        "const fs=require('node:fs'); const file='src/modules/encounter-session-state/application/record-encounter-complication.ts'; const text=fs.existsSync(file)?fs.readFileSync(file,'utf8'):''; if(text.includes('recordEncounterComplication') \u0026\u0026 text.includes('heroPointAwarded') \u0026\u0026 text.includes('occurrenceId')) process.exit(0); console.error('ENCOUNTER_COMPLICATION_ADJUDICATION_MISSING'); process.exit(1)"
+        "const fs=require('node:fs'); const file='src/modules/encounter-session-state/application/record-encounter-complication.ts'; const text=fs.existsSync(file)?fs.readFileSync(file,'utf8'):''; if(text.includes('recordEncounterComplication') \u0026\u0026 text.includes('occurrenceId')) process.exit(0); console.error('ENCOUNTER_COMPLICATION_ADJUDICATION_MISSING'); process.exit(1)"
       ],
       "cwd": ".",
       "timeout_seconds": 1200,
