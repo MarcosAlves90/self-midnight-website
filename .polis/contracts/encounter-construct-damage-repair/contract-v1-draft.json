@@ -49,7 +49,7 @@
       "src/components/pages/encounter/encounter-live-console.test.tsx"
     ]
   },
-  "development_method": "strict_sdd_tdd_v2",
+  "development_method": "strict_sdd_tdd_v1",
   "specification": {
     "objective": "Integrate the canonical non-living Construct damage boundary into Midnight Encounter sessions. The Deluxe Hero's Handbook PDF in Google Drive (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0) says Constructs have no Stamina, do not recover from damage, suffer damage like inanimate objects, remain capable of normal dazed/staggered action effects, and must be repaired; repairing damaged objects uses Technology (chapter 7, pages 231-233; chapter 4, page 127).",
     "requirements": [
