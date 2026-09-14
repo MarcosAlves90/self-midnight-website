@@ -96,7 +96,7 @@
       {
         "id": "AC-GATES",
         "statement": "POLIS standard validation passes complete test, lint, typecheck and build. Coverage and Knip/dependency gates are not applicable under the explicit project instruction.",
-        "requirements": ["REQ-DOMAIN", "REQ-REMOTE-BOUNDARY", "REQ-LIVE-CONSOLE"],
+        "requirements": ["REQ-CONSTRUCT-REPAIR", "REQ-REMOTE-BOUNDARY", "REQ-LIVE-CONSOLE"],
         "proof": "regression"
       }
     ],
