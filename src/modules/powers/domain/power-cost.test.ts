@@ -34,6 +34,20 @@ const effortlessModifier = {
   description: "Retry de Nulificar sem Esforço Extra.",
 } satisfies Modifier;
 
+const persistentModifier = {
+  id: "persistente",
+  name: "Persistente",
+  type: "extra",
+  costPerRank: 1,
+  isFlat: true,
+  appliesTo: ["cura", "regeneracao"],
+  pricingByEffect: {
+    cura: { costPerRank: 1, isFlat: true },
+    regeneracao: { costPerRank: 1, isFlat: false, rankBasis: "effect" },
+  },
+  description: "Cura e Regeneração podem remover Incurável.",
+} satisfies Modifier;
+
 function makeEffect(action: ActionType, id = "effect-1"): Effect {
   return {
     id,
@@ -124,5 +138,27 @@ describe("power cost", () => {
         { rank: 2 },
       ),
     ).toBe(6);
+  });
+
+  it("charges Persistent flat for Cure and by effect rank for Regeneration", () => {
+    const cure = { ...makeEffect("padrao", "cura"), baseCost: 2 };
+    expect(
+      calculatePowerCostDomain(
+        [cure],
+        [makeInstance(persistentModifier)],
+        { cura: { rank: 5 } },
+        1,
+      ),
+    ).toBe(11);
+
+    const regeneration = { ...makeEffect("nenhuma", "regeneracao") };
+    expect(
+      calculatePowerCostDomain(
+        [regeneration],
+        [makeInstance(persistentModifier)],
+        { regeneracao: { rank: 5 } },
+        1,
+      ),
+    ).toBe(10);
   });
 });

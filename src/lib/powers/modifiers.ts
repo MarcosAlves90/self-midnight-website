@@ -587,8 +587,13 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
     type: "extra",
     costPerRank: 1,
     isFlat: true,
-    appliesTo: ["cura"],
-    description: "Cura pode contra-atacar Enfraquecer Incurável. (+1 PF)",
+    appliesTo: ["cura", "regeneracao"],
+    pricingByEffect: {
+      cura: { costPerRank: 1, isFlat: true },
+      regeneracao: { costPerRank: 1, isFlat: false, rankBasis: "effect" },
+    },
+    description:
+      "Cura e Regeneração podem remover efeitos Incuráveis. (+1 PF para Cura; +1 PP por graduação para Regeneração)",
   },
   {
     id: "restaurativo",

@@ -63,6 +63,61 @@ describe("resolveCharacterRegeneration", () => {
     });
   });
 
+  it("accepts one Persistent modifier targeted to Regeneration", () => {
+    const persistent = {
+      id: "persistent-1",
+      modifierId: "persistente",
+      modifier: {
+        id: "persistente",
+        name: "Persistente",
+        type: "extra" as const,
+        costPerRank: 1,
+        isFlat: true,
+        appliesTo: ["cura", "regeneracao"],
+        description: "Permite recuperar dano Incurável.",
+      },
+      appliesTo: ["regeneracao"],
+    };
+
+    expect(
+      resolveCharacterRegeneration({
+        powers: [power("persistent", 5, { modifiers: [persistent] })],
+      }),
+    ).toEqual({
+      powerId: "persistent",
+      effectId: "regeneracao",
+      rank: 5,
+      persistent: true,
+    });
+  });
+
+  it("omits a profile with duplicate Persistent applications", () => {
+    const persistent = {
+      id: "persistent-1",
+      modifierId: "persistente",
+      modifier: {
+        id: "persistente",
+        name: "Persistente",
+        type: "extra" as const,
+        costPerRank: 1,
+        isFlat: true,
+        appliesTo: ["cura", "regeneracao"],
+        description: "Permite recuperar dano Incurável.",
+      },
+      appliesTo: ["regeneracao"],
+    };
+
+    expect(
+      resolveCharacterRegeneration({
+        powers: [
+          power("duplicate", 5, {
+            modifiers: [persistent, { ...persistent, id: "persistent-2" }],
+          }),
+        ],
+      }),
+    ).toBeUndefined();
+  });
+
   it("omits profiles changed by modifiers or effect options", () => {
     const globalModifier = {
       id: "source-1",

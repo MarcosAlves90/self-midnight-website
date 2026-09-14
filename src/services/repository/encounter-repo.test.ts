@@ -211,6 +211,67 @@ describe("LocalEncounterRepository", () => {
     );
   });
 
+  it("persists a character's Persistent Regeneration snapshot when creating an encounter", async () => {
+    const regeneration: Power = {
+      id: "power-persistent-regeneration",
+      name: "Regeneração Persistente",
+      effects: [
+        {
+          id: "regeneracao",
+          name: "Regeneração",
+          baseCost: 1,
+          description: "Recuperação automática",
+          category: "defesa",
+          action: "nenhuma",
+          range: "pessoal",
+          duration: "permanente",
+        },
+      ],
+      rank: 5,
+      descriptors: [],
+      modifiers: [
+        {
+          id: "persistent-1",
+          modifierId: "persistente",
+          modifier: {
+            id: "persistente",
+            name: "Persistente",
+            type: "extra",
+            costPerRank: 1,
+            isFlat: true,
+            appliesTo: ["cura", "regeneracao"],
+            description: "Permite recuperar dano Incurável.",
+          },
+          appliesTo: ["regeneracao"],
+        },
+      ],
+    };
+    const resolved = await resolveEncounterParticipantDrafts(
+      [{ userId: "user-1", characterId: "character-persistent-regeneration" }],
+      async (userId, characterId) => ({
+        ...character(userId, characterId),
+        powers: [regeneration],
+      }),
+      () => 10,
+    );
+
+    const document = createEncounterDocument(
+      { title: "Regeneração persistente", participants: resolved },
+      "encounter-persistent-regeneration",
+      "admin-1",
+    );
+    const participantId = getResolvedEncounterParticipantId(resolved[0]);
+
+    expect(document.session?.participants[participantId].regeneration).toEqual({
+      powerId: "power-persistent-regeneration",
+      effectId: "regeneracao",
+      rank: 5,
+      persistent: true,
+      penaltyProgress: 0,
+      conditionProgress: 0,
+    });
+  });
+
   it("snapshots a character profile image into the encounter token projection", async () => {
     const resolved = await resolveEncounterParticipantDrafts(
       [{ userId: "user-1", characterId: "character-a" }],

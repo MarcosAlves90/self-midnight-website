@@ -147,8 +147,10 @@ function getRegenerationStatuses(encounter: EncounterDocument) {
       return [
         {
           participantId,
-          label: encounter.state.participants[participantId]?.label ?? participantId,
+          label:
+            encounter.state.participants[participantId]?.label ?? participantId,
           rank: regeneration.rank,
+          persistent: regeneration.persistent === true,
           penaltyProgress: regeneration.penaltyProgress,
           conditionProgress: regeneration.conditionProgress,
         },
@@ -491,6 +493,9 @@ export function EncounterLiveConsole({
                     Graduação {status.rank} · progresso de penalidade{" "}
                     {status.penaltyProgress}/10 · progresso de condição{" "}
                     {status.conditionProgress}/10
+                    {status.persistent
+                      ? " · Persistente: inclui Incurável"
+                      : ""}
                   </span>
                 </li>
               ))}

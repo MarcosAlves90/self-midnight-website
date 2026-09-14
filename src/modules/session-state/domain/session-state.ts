@@ -350,6 +350,12 @@ function validateRegenerationProfile(profile: RegenerationProfile): void {
   if (!Number.isInteger(profile.rank) || profile.rank <= 0) {
     throw new Error("regeneration rank must be a positive integer");
   }
+  if (
+    Object.prototype.hasOwnProperty.call(profile, "persistent") &&
+    typeof profile.persistent !== "boolean"
+  ) {
+    throw new Error("regeneration persistent flag must be boolean");
+  }
 }
 
 function validateRegenerationState(regeneration: RegenerationState): void {
@@ -1255,7 +1261,9 @@ export function applySessionEvent(
         requestedRegeneration !== undefined &&
         (participant.regeneration.powerId !== requestedRegeneration.powerId ||
           participant.regeneration.effectId !== requestedRegeneration.effectId ||
-          participant.regeneration.rank !== requestedRegeneration.rank)
+          participant.regeneration.rank !== requestedRegeneration.rank ||
+          participant.regeneration.persistent !==
+            requestedRegeneration.persistent)
       ) {
         throw new Error("regeneration profile cannot change");
       }

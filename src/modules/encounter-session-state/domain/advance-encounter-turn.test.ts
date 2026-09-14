@@ -3038,4 +3038,44 @@ describe("advanceEncounterTurn", () => {
       },
     ]);
   });
+
+  it("carries Persistent Regeneration through the round-wrap recovery path", () => {
+    const encounter = createStartedEncounter();
+    let session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "alice",
+      kind: "character",
+      regeneration: {
+        powerId: "power-persistent-regeneration",
+        effectId: "regeneracao",
+        rank: 10,
+        persistent: true,
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-temporary-modifier",
+      modifier: {
+        id: "incurable-penalty",
+        participantId: "alice",
+        label: "Dano: penalidade de Resistência",
+        value: -1,
+        appliesTo: ["salvamento"],
+        source: "damage-resistance",
+        incurable: true,
+      },
+    }).state;
+
+    const beforeWrap = advanceEncounterTurn(encounter, session);
+    const tick = advanceEncounterTurn(beforeWrap.encounter, beforeWrap.session);
+
+    expect(tick.regeneration).toMatchObject([
+      {
+        participantId: "alice",
+        removedPenaltyIds: ["incurable-penalty"],
+      },
+    ]);
+    expect(tick.session.participants.alice.regeneration).toMatchObject({
+      persistent: true,
+    });
+  });
 });

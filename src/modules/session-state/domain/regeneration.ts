@@ -78,25 +78,27 @@ function getParticipant(
 
 function getEligiblePenalties(
   participant: ParticipantSessionState,
+  regeneration: RegenerationState,
 ): readonly TemporaryModifier[] {
   return (participant.temporaryModifiers ?? []).filter(
     (modifier) =>
       modifier.source === DAMAGE_RESISTANCE_SOURCE &&
       modifier.value === -1 &&
       modifier.appliesTo?.includes("salvamento") &&
-      modifier.incurable !== true,
+      (regeneration.persistent === true || modifier.incurable !== true),
   );
 }
 
 function getEligibleConditions(
   participant: ParticipantSessionState,
+  regeneration: RegenerationState,
 ): readonly ConditionInstance[] {
   return NATURAL_DAMAGE_CONDITION_IDS.flatMap((conditionId) =>
     participant.conditions.filter(
       (condition) =>
         condition.source === DAMAGE_RESISTANCE_SOURCE &&
         condition.conditionId === conditionId &&
-        condition.incurable !== true,
+        (regeneration.persistent === true || condition.incurable !== true),
     ),
   );
 }
@@ -162,7 +164,7 @@ export function advanceRegeneration(
   }
 
   const regeneration = participant.regeneration;
-  const penalties = getEligiblePenalties(participant);
+  const penalties = getEligiblePenalties(participant, regeneration);
   if (penalties.length > 0) {
     const availableUnits = regeneration.penaltyProgress + regeneration.rank;
     const recoverableCount = Math.min(
@@ -202,7 +204,7 @@ export function advanceRegeneration(
     };
   }
 
-  const conditions = getEligibleConditions(participant);
+  const conditions = getEligibleConditions(participant, regeneration);
   if (conditions.length === 0) {
     if (
       regeneration.penaltyProgress === 0 &&
@@ -263,4 +265,3 @@ export function advanceRegeneration(
     changed: recoverableCount > 0 || conditionProgress !== regeneration.conditionProgress,
   };
 }
-

@@ -1,0 +1,303 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-regeneration-persistent/",
+      "src/lib/powers/modifiers.ts",
+      "src/lib/powers/modifiers.test.ts",
+      "src/modules/powers/domain/types.ts",
+      "src/modules/powers/domain/power-cost.ts",
+      "src/modules/powers/domain/power-cost.test.ts",
+      "src/modules/powers/ui/use-power-builder.ts",
+      "src/modules/powers/ui/power-builder-preview.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx",
+      "src/modules/powers/ui/components/hub-effect-item.tsx",
+      "src/modules/session-state/domain/types.ts",
+      "src/modules/session-state/domain/session-state.ts",
+      "src/modules/session-state/domain/regeneration.ts",
+      "src/modules/session-state/domain/regeneration.test.ts",
+      "src/modules/encounter-session-state/application/resolve-character-regeneration.ts",
+      "src/modules/encounter-session-state/application/resolve-character-regeneration.test.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-regeneration-persistent/",
+      "src/lib/powers/modifiers.test.ts",
+      "src/modules/powers/domain/power-cost.test.ts",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx",
+      "src/modules/session-state/domain/regeneration.test.ts",
+      "src/modules/encounter-session-state/application/resolve-character-regeneration.test.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Implement the Persistent Regeneration variant in the character-backed Encounter flow. The immutable Google Drive Deluxe Hero's Handbook PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, page 175, defines Persistent Regeneration as an extra that costs +1 per effect rank and permits regeneration of Incurable damage conditions; page 193 defines Incurable as damage that Healing and Regeneration cannot remove unless the effect has Persistent.",
+    "requirements": [
+      {
+        "id": "REQ-CANONICAL-CATALOG",
+        "statement": "The Persistente catalog entry is available for both Cura and Regeneracao. Its canonical pricing is flat +1 for Cura and +1 per Regeneration effect rank for Regeneracao; the shared catalog model must express this per-effect pricing without changing existing modifier pricing semantics."
+      },
+      {
+        "id": "REQ-CANONICAL-PROFILE",
+        "statement": "The character Regeneration resolver accepts a Persistent instance only when it targets Regeneracao, while retaining the base requirements of rank greater than zero, no action, personal range and permanent duration. A power with an unsupported modifier, overridden profile, or more than one Persistent application is omitted rather than executed with guessed semantics. Persistent applied only to another effect does not invalidate the Regeneration candidate."
+      },
+      {
+        "id": "REQ-SNAPSHOT",
+        "statement": "The selected Persistent flag is stored in the encounter participant Regeneration snapshot and cannot change during participant re-registration. Legacy base snapshots remain valid and continue to behave as non-Persistent."
+      },
+      {
+        "id": "REQ-PERSISTENT-RECOVERY",
+        "statement": "Persistent Regeneration includes damage-resistance Toughness penalties and damage conditions marked Incurable in the same penalty-before-condition, worst-first order as base Regeneration. It does not change the historical numeric damage counter, does not stabilize or resurrect moribundo or morto participants, and remains ineligible for explicit object participants in this slice."
+      },
+      {
+        "id": "REQ-TIMING",
+        "statement": "Persistent Regeneration uses the existing server-side round-wrap tick, independent penalty and condition progress counters, ten action rounds per minute and the existing rank scaling. No client-supplied result or progress is accepted."
+      },
+      {
+        "id": "REQ-FULL-STACK",
+        "statement": "The existing encounter creation, session serialization, local/Firebase/lazy repository flow and authenticated advance-turn route preserve the Persistent flag and updated recovery state without a new persistence schema or parallel client rule engine."
+      },
+      {
+        "id": "REQ-UI",
+        "statement": "The power builder exposes Persistent on Regeneration with its effect-specific per-rank pricing and does not present an editable modifier-rank control for that effect-rank-priced extra. The live Encounter console identifies persisted Persistent Regeneration and its current progress."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CATALOG-COST",
+        "statement": "Focused tests prove the catalog target list and the distinct flat Cure versus effect-rank Regeneration cost, including the existing cost behavior for ordinary modifiers.",
+        "requirements": [
+          "REQ-CANONICAL-CATALOG"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PROFILE-SNAPSHOT",
+        "statement": "Focused resolver, session and repository tests prove Persistent selection, rejection of duplicate/unsupported applications, immutable snapshotting and persistence through encounter creation.",
+        "requirements": [
+          "REQ-CANONICAL-PROFILE",
+          "REQ-SNAPSHOT",
+          "REQ-FULL-STACK"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DOMAIN",
+        "statement": "Focused domain and round-advance tests prove Incurable penalty and condition recovery only for Persistent profiles, unchanged base behavior, canonical order, timing, object/dead boundaries and numeric damage preservation.",
+        "requirements": [
+          "REQ-PERSISTENT-RECOVERY",
+          "REQ-TIMING"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI",
+        "statement": "Focused UI contract tests prove the builder uses effect-specific pricing/rank basis and the live console renders the persisted Persistent status without calculating recovery outcomes in the client.",
+        "requirements": [
+          "REQ-UI"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS standard validation passes the enabled complete test, lint, typecheck and build gates. Coverage and Knip/dependency gates are intentionally not applicable under the explicit user instruction for this project.",
+        "requirements": [
+          "REQ-CANONICAL-CATALOG",
+          "REQ-PERSISTENT-RECOVERY",
+          "REQ-FULL-STACK",
+          "REQ-UI"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-SERVER-SNAPSHOT",
+        "statement": "The client cannot provide Persistent, the selected power, rank, progress, recovered condition, recovered penalty or resulting session; those values come from the persisted session snapshot and domain transition."
+      },
+      {
+        "id": "INV-BASE-COMPATIBILITY",
+        "statement": "A base Regeneration snapshot without Persistent never removes an Incurable entry and retains all behavior delivered by the previous Regeneration slice."
+      },
+      {
+        "id": "INV-ONE-PERSISTENT",
+        "statement": "A resolved Regeneration profile contains at most one Persistent application; malformed duplicate applications are omitted from automatic execution."
+      },
+      {
+        "id": "INV-SEQUENTIAL-PHASES",
+        "statement": "Persistent entries marked Incurable participate in the same penalty-before-condition phase ordering; no phase pre-charges while the other phase is active."
+      },
+      {
+        "id": "INV-NO-CROSS-TARGET",
+        "statement": "A Persistent Regeneration tick changes only the owning participant's progress and eligible damage-resistance entries."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-SOURCE",
+        "statement": "Do not implement Source availability, source consumption, source absence or any guessed Source flaw semantics in this slice."
+      },
+      {
+        "id": "FORBID-OBJECT-REPAIR",
+        "statement": "Do not enable object repair, general Healing changes, Resurrection, Stabilize or automatic recovery of moribundo/morto participants."
+      },
+      {
+        "id": "FORBID-COST-REGRESSION",
+        "statement": "Do not make Cure Persistent per-rank, do not charge Persistent Regeneration flat, and do not alter unrelated modifier cost calculations."
+      },
+      {
+        "id": "FORBID-CLIENT-RULES",
+        "statement": "Do not calculate Persistent eligibility, Incurable recovery, progress or outcomes in React components."
+      },
+      {
+        "id": "FORBID-SCOPE",
+        "statement": "Do not implement lasting injuries, general rest clocks, stacking of multiple Regeneration effects, new combat conditions, migrations or unrelated repository/API redesign."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-POWER",
+        "statement": "Encounter creation receives the persisted character power model and its effect-targeted modifier instances."
+      },
+      {
+        "id": "IN-TURN",
+        "statement": "An authenticated, authorized advance-turn event is accepted by the existing Encounter flow."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-SNAPSHOT",
+        "statement": "The participant session contains the immutable Persistent flag and updated regeneration progress."
+      },
+      {
+        "id": "OUT-COST",
+        "statement": "Power cost calculation and builder display charge Persistent according to the selected effect."
+      },
+      {
+        "id": "OUT-UI",
+        "statement": "The live console shows persisted Persistent Regeneration status and progress."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-UNSUPPORTED-PROFILE",
+        "statement": "A Regeneration power with unsupported modifiers, duplicate Persistent applications or changed action/range/duration is omitted from the automatic profile."
+      },
+      {
+        "id": "FAIL-MALFORMED-SNAPSHOT",
+        "statement": "A non-boolean Persistent flag or malformed regeneration progress is rejected by session-state validation before persistence."
+      },
+      {
+        "id": "FAIL-LEGACY",
+        "statement": "A legacy session without Persistent remains valid and behaves as base Regeneration."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "a660398f6db6c6073db4fc22b5d88d671a3ac19e",
+    "base_tree": "39e1653d1ccaaba02a0440bed70aa3fe476588f3",
+    "policy_sha256": "d426a872d3ebe8c0c837fd3ba5ddca3003c21c65e872c958ee9dba261165c1eb",
+    "specification_sha256": "7dd951c69c0ed0feff1fd777244c4b27d737b4c85c93f7ab74874b6ec30a6208"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/lib/powers/modifiers.test.ts",
+      "src/modules/powers/domain/power-cost.test.ts",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx",
+      "src/modules/session-state/domain/regeneration.test.ts",
+      "src/modules/encounter-session-state/application/resolve-character-regeneration.test.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/session-state/domain/types.ts'; const s=fs.readFileSync(p,'utf8'); if(s.includes('persistent?: boolean')) process.exit(0); console.error('PERSISTENT_REGENERATION_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 120,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "PERSISTENT_REGENERATION_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

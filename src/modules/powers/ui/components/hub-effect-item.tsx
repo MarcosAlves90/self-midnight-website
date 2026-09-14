@@ -170,6 +170,7 @@ export const HubEffectItem = memo(({
             <EffectModifierManager
               effectId={effect.id}
               effect={effect}
+              effectRank={currentEffectOptions.rank ?? rank}
               effectOptions={currentEffectOptions}
               effectiveAction={effectiveAction}
               selectedModifierInstances={selectedModifierInstances}

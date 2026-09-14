@@ -19,11 +19,18 @@ import {
 import { Tip } from "@/components/ui/tip";
 import { Plus, Trash2, Search, X, ArrowRight, Minus } from "lucide-react";
 import { filterModifiersForEffectAction } from "../application/modifier-filter";
-import { getPowerModifierCostPerRankDomain } from "../domain/power-cost";
+import {
+  getModifierEffectPricingDomain,
+  getPowerModifierCostPerRankDomain,
+  getPowerModifierIsFlatDomain,
+  getPowerModifierRankBasisDomain,
+  getPowerModifierRankDomain,
+} from "../domain/power-cost";
 
 interface EffectModifierManagerProps {
   effectId: string;
   effect: Effect;
+  effectRank: number;
   effectOptions: EffectOptions;
   effectiveAction?: ActionType;
   selectedModifierInstances: ModifierInstance[];
@@ -43,6 +50,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
   ({
     effectId,
     effect,
+    effectRank,
     effectOptions,
     effectiveAction,
     selectedModifierInstances,
@@ -216,6 +224,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
                   {/* Coluna da Esquerda: Catálogo */}
                   <ModifierPickerPanel
                     activeTab={activeTab}
+                    effect={effect}
                     search={search}
                     onSelectTab={handleSelectTab}
                     onSearchChange={handleSearchChange}
@@ -238,6 +247,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
                     <div className="bg-background/40 border border-emerald-500/20 p-3 min-h-50">
                       <SelectedModifiersList
                         effect={effect}
+                        effectRank={effectRank}
                         effectOptions={effectOptions}
                         modifiers={effectModifiers}
                         onRemove={onRemoveModifier}
@@ -269,6 +279,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
 EffectModifierManager.displayName = "EffectModifierManager";
 
 interface ModifierPickButtonProps {
+  effect: Effect;
   modifier: Modifier;
   onPick: (modifier: Modifier) => void;
   tone: "extra" | "falha";
@@ -276,48 +287,53 @@ interface ModifierPickButtonProps {
 }
 
 const ModifierPickButton = memo(
-  ({ modifier, onPick, tone, variant }: ModifierPickButtonProps) => (
-    <Tip
-      content={
-        <div className="max-w-xs text-[10px]">{modifier.description}</div>
-      }
-      side="right"
-    >
-      <button
-        onClick={() => onPick(modifier)}
-        className={
-          variant === "specific"
-            ? "w-full text-left p-2 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 transition-all group"
-            : "w-full text-left p-2 bg-muted/20 hover:bg-emerald-500/10 border border-transparent hover:border-emerald-500/20 transition-all group"
+  ({ effect, modifier, onPick, tone, variant }: ModifierPickButtonProps) => {
+    const pricing = getModifierEffectPricingDomain(effect, modifier);
+
+    return (
+      <Tip
+        content={
+          <div className="max-w-xs text-[10px]">{modifier.description}</div>
         }
+        side="right"
       >
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-black uppercase tracking-widest group-hover:text-emerald-300 cursor-help underline decoration-dotted underline-offset-2">
-            {modifier.name}
-          </span>
-          <div className="flex flex-col items-end">
-            <span
-              className={`text-[10px] font-mono font-black leading-none ${
-                tone === "extra" ? "text-emerald-400" : "text-rose-400"
-              }`}
-            >
-              {modifier.costPerRank > 0 ? "+" : ""}
-              {modifier.costPerRank}
+        <button
+          onClick={() => onPick(modifier)}
+          className={
+            variant === "specific"
+              ? "w-full text-left p-2 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 transition-all group"
+              : "w-full text-left p-2 bg-muted/20 hover:bg-emerald-500/10 border border-transparent hover:border-emerald-500/20 transition-all group"
+          }
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-widest group-hover:text-emerald-300 cursor-help underline decoration-dotted underline-offset-2">
+              {modifier.name}
             </span>
-            <span className="text-[8px] font-black uppercase tracking-widest opacity-50 text-white">
-              {modifier.isFlat ? "PF" : "PP"}
-            </span>
+            <div className="flex flex-col items-end">
+              <span
+                className={`text-[10px] font-mono font-black leading-none ${
+                  tone === "extra" ? "text-emerald-400" : "text-rose-400"
+                }`}
+              >
+                {pricing.costPerRank > 0 ? "+" : ""}
+                {pricing.costPerRank}
+              </span>
+              <span className="text-[8px] font-black uppercase tracking-widest opacity-50 text-white">
+                {pricing.isFlat ? "PF" : "PP"}
+              </span>
+            </div>
           </div>
-        </div>
-      </button>
-    </Tip>
-  ),
+        </button>
+      </Tip>
+    );
+  },
 );
 
 ModifierPickButton.displayName = "ModifierPickButton";
 
 interface ModifierPickerPanelProps {
   activeTab: "extra" | "falha";
+  effect: Effect;
   search: string;
   specific: Modifier[];
   normal: Modifier[];
@@ -329,6 +345,7 @@ interface ModifierPickerPanelProps {
 const ModifierPickerPanel = memo(
   ({
     activeTab,
+    effect,
     search,
     specific,
     normal,
@@ -391,6 +408,7 @@ const ModifierPickerPanel = memo(
                 {specific.map((m) => (
                   <ModifierPickButton
                     key={m.id}
+                    effect={effect}
                     modifier={m}
                     onPick={onPick}
                     tone={activeTab === "extra" ? "extra" : "falha"}
@@ -410,6 +428,7 @@ const ModifierPickerPanel = memo(
                 {normal.map((m) => (
                   <ModifierPickButton
                     key={m.id}
+                    effect={effect}
                     modifier={m}
                     onPick={onPick}
                     tone={activeTab === "extra" ? "extra" : "falha"}
@@ -435,6 +454,7 @@ ModifierPickerPanel.displayName = "ModifierPickerPanel";
 
 interface SelectedModifiersListProps {
   effect: Effect;
+  effectRank: number;
   effectOptions: EffectOptions;
   modifiers: ModifierInstance[];
   onRemove: (id: string) => void;
@@ -444,6 +464,7 @@ interface SelectedModifiersListProps {
 
 interface SelectedModifierRowProps {
   effect: Effect;
+  effectRank: number;
   effectOptions: EffectOptions;
   inst: ModifierInstance;
   onRemove: (id: string) => void;
@@ -453,14 +474,22 @@ interface SelectedModifierRowProps {
 const SelectedModifierRow = memo(
   ({
     effect,
+    effectRank,
     effectOptions,
     inst,
     onRemove,
     onUpdateModifierOptions,
   }: SelectedModifierRowProps) => {
     const isExtra = inst.modifier.type === "extra";
-    const isPerRank = !inst.modifier.isFlat;
-    const modifierRank = Math.max(1, Number(inst.options?.rank ?? 1) || 1);
+    const isPerRank = !getPowerModifierIsFlatDomain(effect, inst);
+    const isEffectRankPriced =
+      getPowerModifierRankBasisDomain(effect, inst) === "effect";
+    const modifierRank = getPowerModifierRankDomain(
+      effect,
+      effectOptions,
+      inst,
+      effectRank,
+    );
     const areaShape =
       inst.options?.areaShape === "line" ||
       inst.options?.areaShape === "cone" ||
@@ -540,7 +569,7 @@ const SelectedModifierRow = memo(
               {inst.modifier.name}
             </span>
             <span className="text-[8px] text-zinc-500 font-medium truncate uppercase">
-              {inst.modifier.isFlat ? "PF (Ponto Fixo)" : "PP (Por Graduação)"}
+              {isPerRank ? "PP (Por Graduação)" : "PF (Ponto Fixo)"}
             </span>
             {inst.modifierId === "area" && (
               <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
@@ -652,7 +681,15 @@ const SelectedModifierRow = memo(
         </div>
 
         <div className="flex items-center gap-3">
-          {isPerRank && (
+          {isPerRank && isEffectRankPriced && (
+            <span
+              className="min-w-7 text-center text-[9px] font-black uppercase tracking-widest text-zinc-300"
+              title="Calculado pela graduação do efeito"
+            >
+              G {modifierRank}
+            </span>
+          )}
+          {isPerRank && !isEffectRankPriced && (
             <div className="flex items-center gap-1 border border-white/10 bg-black/20 px-1 py-0.5">
               <button
                 type="button"
@@ -701,6 +738,7 @@ SelectedModifierRow.displayName = "SelectedModifierRow";
 const SelectedModifiersList = memo(
   ({
     effect,
+    effectRank,
     effectOptions,
     modifiers,
     onRemove,
@@ -712,6 +750,7 @@ const SelectedModifiersList = memo(
         <SelectedModifierRow
           key={inst.id}
           effect={effect}
+          effectRank={effectRank}
           effectOptions={effectOptions}
           inst={inst}
           onRemove={onRemove}

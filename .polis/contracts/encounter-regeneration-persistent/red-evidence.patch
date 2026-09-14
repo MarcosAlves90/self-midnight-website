@@ -1,0 +1,405 @@
+diff --git a/src/components/pages/encounter/encounter-live-console.test.tsx b/src/components/pages/encounter/encounter-live-console.test.tsx
+index f79a4a340e582d06fb3c4bd8eecb21d4fc8819ab..1edb0a46ec9cffb2e8af8c9989528ffcc9ba112b 100644
+--- a/src/components/pages/encounter/encounter-live-console.test.tsx
++++ b/src/components/pages/encounter/encounter-live-console.test.tsx
+@@ -53,5 +53,7 @@ describe("EncounterLiveConsole", () => {
+     expect(source).toContain("regeneration");
+     expect(source).toContain("Regeneração automática");
+     expect(source).toContain("10 rodadas de ação");
++    expect(source).toContain("persistent");
++    expect(source).toContain("Incurável");
+   });
+ });
+diff --git a/src/lib/powers/modifiers.test.ts b/src/lib/powers/modifiers.test.ts
+index c058cb98b56d03812548ceabdf4d98f6629d3e5b..4f694bf541abfa6afc6e303c9e5af923af244e4a 100644
+--- a/src/lib/powers/modifiers.test.ts
++++ b/src/lib/powers/modifiers.test.ts
+@@ -14,17 +14,28 @@ describe("power modifier catalog", () => {
+     });
+   });
+ 
+-  it("exposes Restorativo and Persistente as Cure-specific extras", () => {
++  it("exposes Restorativo as a Cure-specific extra", () => {
+     expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual(
+       expect.objectContaining({
+         id: "restaurativo",
+         appliesTo: ["cura"],
+       }),
+     );
++  });
++
++  it("exposes Persistente for Cure and Regeneration with effect-specific pricing", () => {
+     expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual(
+       expect.objectContaining({
+         id: "persistente",
+-        appliesTo: ["cura"],
++        appliesTo: ["cura", "regeneracao"],
++        pricingByEffect: {
++          cura: { costPerRank: 1, isFlat: true },
++          regeneracao: {
++            costPerRank: 1,
++            isFlat: false,
++            rankBasis: "effect",
++          },
++        },
+       }),
+     );
+   });
+diff --git a/src/modules/encounter-session-state/application/create-encounter-session.test.ts b/src/modules/encounter-session-state/application/create-encounter-session.test.ts
+index d13688bb9b55eb7f063aed2c3d4f315ab7a886ea..268cfe383167751adb649a8ccca4a0b1a0e1869e 100644
+--- a/src/modules/encounter-session-state/application/create-encounter-session.test.ts
++++ b/src/modules/encounter-session-state/application/create-encounter-session.test.ts
+@@ -109,4 +109,63 @@ describe("createEncounterSession", () => {
+       conditionProgress: 0,
+     });
+   });
++
++  it("snapshots Persistent when the character power targets Regeneration", () => {
++    const regeneration: Power = {
++      id: "power-persistent-regeneration",
++      name: "Regeneração Persistente",
++      effects: [
++        {
++          id: "regeneracao",
++          name: "Regeneração",
++          baseCost: 1,
++          description: "Recuperação automática",
++          category: "defesa",
++          action: "nenhuma",
++          range: "pessoal",
++          duration: "permanente",
++        },
++      ],
++      rank: 5,
++      descriptors: [],
++      modifiers: [
++        {
++          id: "persistent-1",
++          modifierId: "persistente",
++          modifier: {
++            id: "persistente",
++            name: "Persistente",
++            type: "extra",
++            costPerRank: 1,
++            isFlat: true,
++            appliesTo: ["cura", "regeneracao"],
++            description: "Permite recuperar dano Incurável.",
++          },
++          appliesTo: ["regeneracao"],
++        },
++      ],
++    };
++    const registration = createCharacterEncounterSessionRegistration("hero", {
++      attributes: character().attributes,
++      powers: [regeneration],
++    });
++
++    expect(registration.regeneration).toEqual({
++      powerId: "power-persistent-regeneration",
++      effectId: "regeneracao",
++      rank: 5,
++      persistent: true,
++    });
++    expect(
++      createEncounterSession([{ participantId: "hero", registration }])
++        .participants.hero.regeneration,
++    ).toEqual({
++      powerId: "power-persistent-regeneration",
++      effectId: "regeneracao",
++      rank: 5,
++      persistent: true,
++      penaltyProgress: 0,
++      conditionProgress: 0,
++    });
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/resolve-character-regeneration.test.ts b/src/modules/encounter-session-state/application/resolve-character-regeneration.test.ts
+index 90f4ca2c703505f7a48f73cadbd941578aebc459..a9cd0b2d4a4bd987d6792ce772453082635d63f6 100644
+--- a/src/modules/encounter-session-state/application/resolve-character-regeneration.test.ts
++++ b/src/modules/encounter-session-state/application/resolve-character-regeneration.test.ts
+@@ -63,6 +63,61 @@ describe("resolveCharacterRegeneration", () => {
+     });
+   });
+ 
++  it("accepts one Persistent modifier targeted to Regeneration", () => {
++    const persistent = {
++      id: "persistent-1",
++      modifierId: "persistente",
++      modifier: {
++        id: "persistente",
++        name: "Persistente",
++        type: "extra" as const,
++        costPerRank: 1,
++        isFlat: true,
++        appliesTo: ["cura", "regeneracao"],
++        description: "Permite recuperar dano Incurável.",
++      },
++      appliesTo: ["regeneracao"],
++    };
++
++    expect(
++      resolveCharacterRegeneration({
++        powers: [power("persistent", 5, { modifiers: [persistent] })],
++      }),
++    ).toEqual({
++      powerId: "persistent",
++      effectId: "regeneracao",
++      rank: 5,
++      persistent: true,
++    });
++  });
++
++  it("omits a profile with duplicate Persistent applications", () => {
++    const persistent = {
++      id: "persistent-1",
++      modifierId: "persistente",
++      modifier: {
++        id: "persistente",
++        name: "Persistente",
++        type: "extra" as const,
++        costPerRank: 1,
++        isFlat: true,
++        appliesTo: ["cura", "regeneracao"],
++        description: "Permite recuperar dano Incurável.",
++      },
++      appliesTo: ["regeneracao"],
++    };
++
++    expect(
++      resolveCharacterRegeneration({
++        powers: [
++          power("duplicate", 5, {
++            modifiers: [persistent, { ...persistent, id: "persistent-2" }],
++          }),
++        ],
++      }),
++    ).toBeUndefined();
++  });
++
+   it("omits profiles changed by modifiers or effect options", () => {
+     const globalModifier = {
+       id: "source-1",
+diff --git a/src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts b/src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts
+index be13ee818a8f00af5fe96426180fce4e94afc476..cdb6198515a6fa2d4e791a1b716653f8baacbec1 100644
+--- a/src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts
++++ b/src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts
+@@ -3038,4 +3038,44 @@ describe("advanceEncounterTurn", () => {
+       },
+     ]);
+   });
++
++  it("carries Persistent Regeneration through the round-wrap recovery path", () => {
++    const encounter = createStartedEncounter();
++    let session = applySessionEvent(createSessionState(), {
++      type: "register-participant",
++      participantId: "alice",
++      kind: "character",
++      regeneration: {
++        powerId: "power-persistent-regeneration",
++        effectId: "regeneracao",
++        rank: 10,
++        persistent: true,
++      },
++    }).state;
++    session = applySessionEvent(session, {
++      type: "apply-temporary-modifier",
++      modifier: {
++        id: "incurable-penalty",
++        participantId: "alice",
++        label: "Dano: penalidade de Resistência",
++        value: -1,
++        appliesTo: ["salvamento"],
++        source: "damage-resistance",
++        incurable: true,
++      },
++    }).state;
++
++    const beforeWrap = advanceEncounterTurn(encounter, session);
++    const tick = advanceEncounterTurn(beforeWrap.encounter, beforeWrap.session);
++
++    expect(tick.regeneration).toMatchObject([
++      {
++        participantId: "alice",
++        removedPenaltyIds: ["incurable-penalty"],
++      },
++    ]);
++    expect(tick.session.participants.alice.regeneration).toMatchObject({
++      persistent: true,
++    });
++  });
+ });
+diff --git a/src/modules/powers/domain/power-cost.test.ts b/src/modules/powers/domain/power-cost.test.ts
+index 09c5ff8ff9c3de4c73a4c562c6049d41d85ca1c3..037847c190b487f234493db2139bf68186d8c2fb 100644
+--- a/src/modules/powers/domain/power-cost.test.ts
++++ b/src/modules/powers/domain/power-cost.test.ts
+@@ -34,6 +34,20 @@ const effortlessModifier = {
+   description: "Retry de Nulificar sem Esforço Extra.",
+ } satisfies Modifier;
+ 
++const persistentModifier = {
++  id: "persistente",
++  name: "Persistente",
++  type: "extra",
++  costPerRank: 1,
++  isFlat: true,
++  appliesTo: ["cura", "regeneracao"],
++  pricingByEffect: {
++    cura: { costPerRank: 1, isFlat: true },
++    regeneracao: { costPerRank: 1, isFlat: false, rankBasis: "effect" },
++  },
++  description: "Cura e Regeneração podem remover Incurável.",
++} satisfies Modifier;
++
+ function makeEffect(action: ActionType, id = "effect-1"): Effect {
+   return {
+     id,
+@@ -125,4 +139,26 @@ describe("power cost", () => {
+       ),
+     ).toBe(6);
+   });
++
++  it("charges Persistent flat for Cure and by effect rank for Regeneration", () => {
++    const cure = { ...makeEffect("padrao", "cura"), baseCost: 2 };
++    expect(
++      calculatePowerCostDomain(
++        [cure],
++        [makeInstance(persistentModifier)],
++        { cura: { rank: 5 } },
++        1,
++      ),
++    ).toBe(11);
++
++    const regeneration = { ...makeEffect("nenhuma", "regeneracao") };
++    expect(
++      calculatePowerCostDomain(
++        [regeneration],
++        [makeInstance(persistentModifier)],
++        { regeneracao: { rank: 5 } },
++        1,
++      ),
++    ).toBe(10);
++  });
+ });
+diff --git a/src/modules/powers/ui/effect-modifier-manager.test.tsx b/src/modules/powers/ui/effect-modifier-manager.test.tsx
+index 13bd635e319d4146f9d7a23f45d37871f9b13cf7..63e006ec35aa5dd0cb12bf7ec1f88531164c96e6 100644
+--- a/src/modules/powers/ui/effect-modifier-manager.test.tsx
++++ b/src/modules/powers/ui/effect-modifier-manager.test.tsx
+@@ -50,4 +50,12 @@ describe("Area modifier shape control", () => {
+     expect(source).toContain('value="cover"');
+     expect(source).toContain("Cobertura total");
+   });
++
++  it("uses effect-specific pricing for Persistent Regeneration", () => {
++    expect(source).toContain("getModifierEffectPricingDomain");
++    expect(source).toContain("effect={effect}");
++    expect(source).toContain("getPowerModifierIsFlatDomain");
++    expect(source).toContain("getPowerModifierRankDomain");
++    expect(source).toContain("isEffectRankPriced");
++  });
+ });
+diff --git a/src/modules/session-state/domain/regeneration.test.ts b/src/modules/session-state/domain/regeneration.test.ts
+index 93f63d7e82cb4d07dce3f3f6c80c1a6d9a6571ff..5a1037f18ef6e839af22f11b65513cc5c635b615 100644
+--- a/src/modules/session-state/domain/regeneration.test.ts
++++ b/src/modules/session-state/domain/regeneration.test.ts
+@@ -115,6 +115,29 @@ describe("advanceRegeneration", () => {
+     expect(afterCondition.removedConditionIds).toEqual(["damage-incapacitado"]);
+   });
+ 
++  it("allows Persistent Regeneration to recover Incurable damage", () => {
++    let state = register(createSessionState(), "hero-1", {
++      ...profile,
++      rank: 10,
++      persistent: true,
++    });
++    state = addPenalty(state, "incurable-penalty", true);
++    state = addCondition(
++      state,
++      condition("incapacitado", "incurable-condition", { incurable: true }),
++    );
++
++    const penalty = advanceRegeneration(state, "hero-1");
++    expect(penalty.removedPenaltyIds).toEqual(["incurable-penalty"]);
++    expect(penalty.removedConditionIds).toEqual([]);
++
++    const conditionResult = advanceRegeneration(penalty.state, "hero-1");
++    expect(conditionResult.removedConditionIds).toEqual([
++      "incurable-condition",
++    ]);
++    expect(conditionResult.state.participants["hero-1"].damage).toBe(0);
++  });
++
+   it("recovers up to two worst-first conditions per round at rank 20", () => {
+     let state = register(createSessionState(), "hero-1", {
+       ...profile,
+diff --git a/src/services/repository/encounter-repo.test.ts b/src/services/repository/encounter-repo.test.ts
+index ee69f30d977c612c0f3c16b182b2e0d95d9e812b..1b2161765920acb4279345ef04f2bd32a7dea717 100644
+--- a/src/services/repository/encounter-repo.test.ts
++++ b/src/services/repository/encounter-repo.test.ts
+@@ -211,6 +211,67 @@ describe("LocalEncounterRepository", () => {
+     );
+   });
+ 
++  it("persists a character's Persistent Regeneration snapshot when creating an encounter", async () => {
++    const regeneration: Power = {
++      id: "power-persistent-regeneration",
++      name: "Regeneração Persistente",
++      effects: [
++        {
++          id: "regeneracao",
++          name: "Regeneração",
++          baseCost: 1,
++          description: "Recuperação automática",
++          category: "defesa",
++          action: "nenhuma",
++          range: "pessoal",
++          duration: "permanente",
++        },
++      ],
++      rank: 5,
++      descriptors: [],
++      modifiers: [
++        {
++          id: "persistent-1",
++          modifierId: "persistente",
++          modifier: {
++            id: "persistente",
++            name: "Persistente",
++            type: "extra",
++            costPerRank: 1,
++            isFlat: true,
++            appliesTo: ["cura", "regeneracao"],
++            description: "Permite recuperar dano Incurável.",
++          },
++          appliesTo: ["regeneracao"],
++        },
++      ],
++    };
++    const resolved = await resolveEncounterParticipantDrafts(
++      [{ userId: "user-1", characterId: "character-persistent-regeneration" }],
++      async (userId, characterId) => ({
++        ...character(userId, characterId),
++        powers: [regeneration],
++      }),
++      () => 10,
++    );
++
++    const document = createEncounterDocument(
++      { title: "Regeneração persistente", participants: resolved },
++      "encounter-persistent-regeneration",
++      "admin-1",
++    );
++    const participantId = getResolvedEncounterParticipantId(resolved[0]);
++
++    expect(document.session?.participants[participantId].regeneration).toEqual({
++      powerId: "power-persistent-regeneration",
++      effectId: "regeneracao",
++      rank: 5,
++      persistent: true,
++      penaltyProgress: 0,
++      conditionProgress: 0,
++    });
++  });
++
+   it("snapshots a character profile image into the encounter token projection", async () => {
+     const resolved = await resolveEncounterParticipantDrafts(
+       [{ userId: "user-1", characterId: "character-a" }],

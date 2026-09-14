@@ -14,17 +14,28 @@ describe("power modifier catalog", () => {
     });
   });
 
-  it("exposes Restorativo and Persistente as Cure-specific extras", () => {
+  it("exposes Restorativo as a Cure-specific extra", () => {
     expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual(
       expect.objectContaining({
         id: "restaurativo",
         appliesTo: ["cura"],
       }),
     );
+  });
+
+  it("exposes Persistente for Cure and Regeneration with effect-specific pricing", () => {
     expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual(
       expect.objectContaining({
         id: "persistente",
-        appliesTo: ["cura"],
+        appliesTo: ["cura", "regeneracao"],
+        pricingByEffect: {
+          cura: { costPerRank: 1, isFlat: true },
+          regeneracao: {
+            costPerRank: 1,
+            isFlat: false,
+            rankBasis: "effect",
+          },
+        },
       }),
     );
   });

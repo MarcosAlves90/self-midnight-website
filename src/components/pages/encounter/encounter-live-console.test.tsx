@@ -53,5 +53,7 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("regeneration");
     expect(source).toContain("Regeneração automática");
     expect(source).toContain("10 rodadas de ação");
+    expect(source).toContain("persistent");
+    expect(source).toContain("Incurável");
   });
 });

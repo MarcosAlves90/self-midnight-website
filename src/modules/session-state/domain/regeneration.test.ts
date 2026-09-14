@@ -115,6 +115,29 @@ describe("advanceRegeneration", () => {
     expect(afterCondition.removedConditionIds).toEqual(["damage-incapacitado"]);
   });
 
+  it("allows Persistent Regeneration to recover Incurable damage", () => {
+    let state = register(createSessionState(), "hero-1", {
+      ...profile,
+      rank: 10,
+      persistent: true,
+    });
+    state = addPenalty(state, "incurable-penalty", true);
+    state = addCondition(
+      state,
+      condition("incapacitado", "incurable-condition", { incurable: true }),
+    );
+
+    const penalty = advanceRegeneration(state, "hero-1");
+    expect(penalty.removedPenaltyIds).toEqual(["incurable-penalty"]);
+    expect(penalty.removedConditionIds).toEqual([]);
+
+    const conditionResult = advanceRegeneration(penalty.state, "hero-1");
+    expect(conditionResult.removedConditionIds).toEqual([
+      "incurable-condition",
+    ]);
+    expect(conditionResult.state.participants["hero-1"].damage).toBe(0);
+  });
+
   it("recovers up to two worst-first conditions per round at rank 20", () => {
     let state = register(createSessionState(), "hero-1", {
       ...profile,

@@ -20,6 +20,7 @@ export interface RegenerationProfile {
   powerId: string;
   effectId: string;
   rank: number;
+  persistent?: boolean;
 }
 
 export interface RegenerationState extends RegenerationProfile {

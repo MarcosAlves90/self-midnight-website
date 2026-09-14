@@ -50,4 +50,12 @@ describe("Area modifier shape control", () => {
     expect(source).toContain('value="cover"');
     expect(source).toContain("Cobertura total");
   });
+
+  it("uses effect-specific pricing for Persistent Regeneration", () => {
+    expect(source).toContain("getModifierEffectPricingDomain");
+    expect(source).toContain("effect={effect}");
+    expect(source).toContain("getPowerModifierIsFlatDomain");
+    expect(source).toContain("getPowerModifierRankDomain");
+    expect(source).toContain("isEffectRankPriced");
+  });
 });

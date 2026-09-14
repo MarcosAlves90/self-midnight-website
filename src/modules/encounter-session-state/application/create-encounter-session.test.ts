@@ -109,4 +109,63 @@ describe("createEncounterSession", () => {
       conditionProgress: 0,
     });
   });
+
+  it("snapshots Persistent when the character power targets Regeneration", () => {
+    const regeneration: Power = {
+      id: "power-persistent-regeneration",
+      name: "Regeneração Persistente",
+      effects: [
+        {
+          id: "regeneracao",
+          name: "Regeneração",
+          baseCost: 1,
+          description: "Recuperação automática",
+          category: "defesa",
+          action: "nenhuma",
+          range: "pessoal",
+          duration: "permanente",
+        },
+      ],
+      rank: 5,
+      descriptors: [],
+      modifiers: [
+        {
+          id: "persistent-1",
+          modifierId: "persistente",
+          modifier: {
+            id: "persistente",
+            name: "Persistente",
+            type: "extra",
+            costPerRank: 1,
+            isFlat: true,
+            appliesTo: ["cura", "regeneracao"],
+            description: "Permite recuperar dano Incurável.",
+          },
+          appliesTo: ["regeneracao"],
+        },
+      ],
+    };
+    const registration = createCharacterEncounterSessionRegistration("hero", {
+      attributes: character().attributes,
+      powers: [regeneration],
+    });
+
+    expect(registration.regeneration).toEqual({
+      powerId: "power-persistent-regeneration",
+      effectId: "regeneracao",
+      rank: 5,
+      persistent: true,
+    });
+    expect(
+      createEncounterSession([{ participantId: "hero", registration }])
+        .participants.hero.regeneration,
+    ).toEqual({
+      powerId: "power-persistent-regeneration",
+      effectId: "regeneracao",
+      rank: 5,
+      persistent: true,
+      penaltyProgress: 0,
+      conditionProgress: 0,
+    });
+  });
 });

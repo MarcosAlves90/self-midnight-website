@@ -14,6 +14,7 @@ import {
   EFFECT_SPECIFIC_FLAWS,
 } from "@/lib/powers";
 import { calculatePowerCost, filterModifiers } from "@/modules/powers";
+import { getModifierEffectPricingDomain } from "../domain/power-cost";
 
 export function usePowerBuilder(editingPower?: Power) {
   // Form State
@@ -109,17 +110,29 @@ export function usePowerBuilder(editingPower?: Power) {
 
   const addModifierInstance = useCallback(
     (modifier: Modifier, effectId?: string) => {
+      const selectedEffect = effectId
+        ? selectedEffects.find((effect) => effect.id === effectId)
+        : undefined;
+      const pricing = selectedEffect
+        ? getModifierEffectPricingDomain(selectedEffect, modifier)
+        : {
+            isFlat: modifier.isFlat ?? false,
+            rankBasis: "modifier" as const,
+          };
       const newInstance: ModifierInstance = {
         id: crypto.randomUUID(),
         modifierId: modifier.id,
         modifier,
         customDescription: undefined,
-        options: modifier.isFlat ? undefined : { rank: 1 },
+        options:
+          pricing.isFlat || pricing.rankBasis === "effect"
+            ? undefined
+            : { rank: 1 },
         appliesTo: effectId ? [effectId] : undefined,
       };
       setSelectedModifierInstances((prev) => [...prev, newInstance]);
     },
-    [],
+    [selectedEffects],
   );
 
   const removeModifierInstance = useCallback((instanceId: string) => {
