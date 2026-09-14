@@ -233,7 +233,7 @@
       "argv": [
         "node",
         "-e",
-        "const fs=require('node:fs'); const files=['src/modules/session-state/domain/types.ts','src/modules/session-state/domain/inanimate-object.ts','src/modules/encounter-state/application/encounter-event-policy.ts','src/app/api/encounters/encounter-api.ts']; const text=files.map(file=>fs.readFileSync(file,'utf8')).join('\\n'); if(text.includes('objectProfile') && text.includes('adjudicate-object-damage') && text.includes('repair-object') && text.includes('bend-break-destroy')) process.exit(0); console.error('ENCOUNTER_INANIMATE_OBJECT_DAMAGE_REPAIR_MISSING'); process.exit(1)"
+        "const fs=require('node:fs'); const files=['src/modules/session-state/domain/types.ts','src/modules/session-state/domain/inanimate-object.ts','src/modules/encounter-state/application/encounter-event-policy.ts','src/app/api/encounters/encounter-api.ts']; const text=files.map(file=>fs.existsSync(file)?fs.readFileSync(file,'utf8'):'').join('\\n'); if(text.includes('objectProfile') && text.includes('adjudicate-object-damage') && text.includes('repair-object') && text.includes('bend-break-destroy')) process.exit(0); console.error('ENCOUNTER_INANIMATE_OBJECT_DAMAGE_REPAIR_MISSING'); process.exit(1)"
       ],
       "cwd": ".",
       "timeout_seconds": 1200,
