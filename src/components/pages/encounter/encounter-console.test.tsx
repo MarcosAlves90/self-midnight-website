@@ -6,7 +6,11 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "@/modules/encounter-state";
-import { EncounterConsole, EncounterTurnView } from "./encounter-console";
+import {
+  EncounterConsole,
+  EncounterTurnSidebar,
+  EncounterTurnView,
+} from "./encounter-console";
 
 function user(id: string, displayName: string): UserProfile {
   return {
@@ -77,6 +81,36 @@ describe("EncounterConsole", () => {
     expect(markup).toContain("Ação padrão");
     expect(markup).toContain("Adiar turno");
     expect(markup).toContain("Próximo turno");
+  });
+
+  it("renders the turn sidebar with named controls and responsive panels", () => {
+    const source = readFileSync(
+      new URL("./encounter-console.tsx", import.meta.url),
+      "utf8",
+    );
+    const markup = renderToStaticMarkup(
+      <EncounterTurnSidebar
+        encounter={startedState()}
+        currentUserId="one"
+        isAdministrator={false}
+        encounterVersion={7}
+        onAdvance={vi.fn()}
+        onDelay={vi.fn()}
+        onReset={vi.fn()}
+        onSpendAction={vi.fn()}
+      />,
+    );
+
+    expect(markup).toContain('aria-label="Controles do turno"');
+    expect(markup).toContain('aria-label="Mostrar ordem de iniciativa"');
+    expect(markup).toContain('aria-label="Mostrar ações do turno"');
+    expect(markup).toContain('aria-label="Adiar turno"');
+    expect(markup).toContain('aria-label="Próximo turno"');
+    expect(markup).toContain("left-3");
+    expect(markup).toContain("w-11");
+    expect(source).toContain("sm:w-12");
+    expect(source).toContain("w-[min(22rem,calc(100vw-5rem))]");
+    expect(source).toContain("max-h-[min(70vh,32rem)]");
   });
 
   it("collapses turn actions behind an accessible control", () => {

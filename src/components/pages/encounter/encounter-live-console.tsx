@@ -51,7 +51,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { EncounterTurnView, type SpendableAction } from "./encounter-console";
+import { EncounterTurnSidebar } from "./encounter-console";
 import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterCureAction } from "./encounter-cure-action";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
@@ -306,28 +306,26 @@ export function EncounterLiveConsole({
       />
 
       <div className="pointer-events-none absolute inset-0 z-30">
-        <header className="pointer-events-auto absolute left-3 right-3 top-3 flex items-start justify-between gap-3 rounded-xl border border-primary/20 bg-slate-950/85 px-3 py-2 shadow-lg backdrop-blur sm:left-4 sm:right-4 sm:px-4 sm:py-3">
-          <div className="min-w-0">
-            <p className="truncate text-xs font-mono uppercase tracking-[0.2em] text-primary">
+        <div className="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center px-16 sm:top-3 sm:px-24">
+          <p className="max-w-[min(80vw,40rem)] truncate text-center text-[11px] leading-5 text-slate-400">
+            <span className="font-mono uppercase tracking-[0.16em] text-primary">
               {encounter.title}
-            </p>
-            <p className="truncate text-xs text-slate-300/80">
-              Mapa compartilhado · atualização em tempo real
-            </p>
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-            <span className="rounded-full border border-slate-700 bg-slate-900/80 px-2.5 py-1 text-xs text-slate-300">
+            </span>
+            <span aria-hidden="true"> · </span>
+            <span>sessão compartilhada · tempo real</span>
+            <span aria-hidden="true"> · </span>
+            <span>
               {encounter.state.round > 0
                 ? "Rodada " + encounter.state.round
                 : "Pré-encontro"}
             </span>
             {isApplying && (
-              <span className="text-xs text-slate-300" aria-live="polite">
-                Sincronizando…
+              <span className="text-slate-300" aria-live="polite">
+                {" · Sincronizando…"}
               </span>
             )}
-          </div>
-        </header>
+          </p>
+        </div>
 
         <details className="pointer-events-auto absolute left-3 top-20 z-40 w-[min(24rem,calc(100vw-1.5rem))] rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-xl backdrop-blur sm:left-4">
           <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-4">
@@ -424,59 +422,31 @@ export function EncounterLiveConsole({
           </p>
         )}
 
-        <details className="pointer-events-auto absolute bottom-3 right-3 z-40 w-[min(26rem,calc(100vw-1.5rem))] rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-xl backdrop-blur sm:bottom-4 sm:right-4">
-          <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-4">
-            Turno de {encounter.state.activeParticipantId ?? "—"} · Rodada{" "}
-            {encounter.state.round}
-          </summary>
-          <div className="max-h-[min(70vh,42rem)] overflow-y-auto border-t border-slate-800 p-3 sm:p-4">
-            <EncounterTurnView
-              encounter={encounter.state}
-              currentUserId={currentUserId}
-              isAdministrator={isAdministrator}
-              onAdvance={() => apply({ type: "advance-turn" })}
-              onDelay={() => {
-                if (activeParticipantId) {
-                  apply({
-                    type: "delay-turn",
-                    participantId: activeParticipantId,
-                  });
-                }
-              }}
-              onReset={onConfigureAnother}
-              onSpendAction={(actionType: SpendableAction) => {
-                if (activeParticipantId) {
-                  apply({
-                    type: "spend-action",
-                    participantId: activeParticipantId,
-                    actionType,
-                  });
-                }
-              }}
-            />
-            <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-                Estado da sessão
-              </p>
-              <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                <div className="rounded-md border border-slate-800 bg-slate-950/60 p-2">
-                  <span className="block text-xs text-slate-300/70">
-                    Participantes
-                  </span>
-                  <span className="font-mono">
-                    {encounter.state.initiativeOrder.length}
-                  </span>
-                </div>
-                <div className="rounded-md border border-slate-800 bg-slate-950/60 p-2">
-                  <span className="block text-xs text-slate-300/70">
-                    Versão
-                  </span>
-                  <span className="font-mono">{encounter.version}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </details>
+        <EncounterTurnSidebar
+          encounter={encounter.state}
+          currentUserId={currentUserId}
+          isAdministrator={isAdministrator}
+          encounterVersion={encounter.version}
+          onAdvance={() => apply({ type: "advance-turn" })}
+          onDelay={() => {
+            if (activeParticipantId) {
+              apply({
+                type: "delay-turn",
+                participantId: activeParticipantId,
+              });
+            }
+          }}
+          onReset={onConfigureAnother}
+          onSpendAction={(actionType) => {
+            if (activeParticipantId) {
+              apply({
+                type: "spend-action",
+                participantId: activeParticipantId,
+                actionType,
+              });
+            }
+          }}
+        />
       </div>
 
       <Sheet

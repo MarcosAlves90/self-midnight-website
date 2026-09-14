@@ -371,4 +371,31 @@ describe("LocalEncounterRepository", () => {
     });
     expect(cleared.state.participants["user-1"]).not.toHaveProperty("position");
   });
+
+  it("persists the canonical participant size and keeps it administrator-only", async () => {
+    const admin = new LocalEncounterRepository("admin-1", true);
+    const participant = new LocalEncounterRepository("user-1", false);
+    const created = await admin.createEncounter({
+      title: "Cena 1",
+      participants,
+    });
+
+    const updated = await admin.applyEvent(created.id, {
+      type: "set-size-rank",
+      participantId: "user-1",
+      sizeRank: 0,
+    });
+
+    expect(updated.state.participants["user-1"].sizeRank).toBe(0);
+    expect(updated.state.activeParticipantId).toBe(
+      created.state.activeParticipantId,
+    );
+    await expect(
+      participant.applyEvent(created.id, {
+        type: "set-size-rank",
+        participantId: "user-1",
+        sizeRank: 0,
+      }),
+    ).rejects.toThrow("configurar");
+  });
 });

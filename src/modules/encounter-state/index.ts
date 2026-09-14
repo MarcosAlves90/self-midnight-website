@@ -65,6 +65,16 @@ export {
   validateEncounterActionNature,
 } from "./domain/encounter-state";
 export {
+  MAX_SUPPORTED_CHARACTER_SIZE_RANK,
+  MIN_SUPPORTED_CHARACTER_SIZE_RANK,
+  getEffectiveCharacterSizeRank,
+  getTokenFootprint,
+} from "./domain/character-size";
+export type {
+  CharacterSizeRank,
+  TokenFootprint,
+} from "./domain/character-size";
+export {
   applyAuthorizedHomingLockBreak,
   createAuthorizedHomingLockBreakEvent,
   createAuthorizedHomingLockBreakEventRecord,

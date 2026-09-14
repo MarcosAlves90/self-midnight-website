@@ -1,4 +1,5 @@
 import type { EncounterEvent } from "@/modules/encounter-state";
+import { getEffectiveCharacterSizeRank } from "@/modules/encounter-state";
 import type {
   DuplicateEncounterInput,
   EncounterParticipantDraft,
@@ -9,6 +10,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEvent["type"]>([
   "remove-participant",
   "set-initiative",
   "set-position",
+  "set-size-rank",
   "add-line-of-effect-blocker",
   "remove-line-of-effect-blocker",
   "add-perception-blocker",
@@ -193,6 +195,28 @@ export function parseEncounterEvent(body: unknown): EncounterEvent {
         "participante da posição",
       ),
       position: parseSpatialPosition(event.position),
+    };
+  }
+
+  if (eventType === "set-size-rank") {
+    const event = body.event;
+    const allowedFields = new Set(["type", "participantId", "sizeRank"]);
+    const fields = Object.keys(event);
+    if (
+      fields.length !== allowedFields.size ||
+      fields.some((field) => !allowedFields.has(field))
+    ) {
+      throw new Error("evento de tamanho contém campos inválidos");
+    }
+    return {
+      type: "set-size-rank",
+      participantId: requiredString(
+        event.participantId,
+        "participante do tamanho",
+      ),
+      sizeRank: getEffectiveCharacterSizeRank(
+        integer(event.sizeRank, "rank de tamanho"),
+      ),
     };
   }
 

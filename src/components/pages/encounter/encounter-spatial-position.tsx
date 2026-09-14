@@ -29,6 +29,12 @@ import type {
   EncounterParticipant,
   EncounterPosition,
 } from "@/modules/encounter-state";
+import {
+  getEffectiveCharacterSizeRank,
+  getTokenFootprint,
+  MAX_SUPPORTED_CHARACTER_SIZE_RANK,
+  MIN_SUPPORTED_CHARACTER_SIZE_RANK,
+} from "@/modules/encounter-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -271,6 +277,8 @@ function getPositionCell(position: EncounterPosition): {
   };
 }
 
+export { getVisibleSquareMap, getPositionCell };
+
 function createTokenActions(
   onOpenAction: (action: EncounterActionPanel) => void,
 ): CardAction[] {
@@ -360,6 +368,7 @@ function createTokenActions(
 
 function EncounterToken({
   participant,
+  cellSize,
   isSelected,
   isApplying,
   canDrag,
@@ -368,6 +377,7 @@ function EncounterToken({
   onDragStart,
 }: {
   participant: EncounterParticipant;
+  cellSize: number;
   isSelected: boolean;
   isApplying: boolean;
   canDrag: boolean;
@@ -375,6 +385,8 @@ function EncounterToken({
   onOpenAction: (action: EncounterActionPanel) => void;
   onDragStart: (event: DragEvent<HTMLButtonElement>) => void;
 }) {
+  const footprint = getTokenFootprint(participant.sizeRank);
+  const tokenSize = cellSize * footprint.scale;
   const openAction = (action: EncounterActionPanel) => {
     onSelect();
     onOpenAction(action);
@@ -386,21 +398,25 @@ function EncounterToken({
       actions={createTokenActions(openAction)}
     >
       <div
-        className="group relative flex size-16 items-center justify-center rounded-lg"
+        className="group relative flex items-center justify-center rounded-lg"
         data-encounter-token="true"
+        style={{ width: tokenSize, height: tokenSize }}
       >
         <button
           type="button"
           className={
-            "relative aspect-square size-14 overflow-visible rounded-md border bg-background/95 text-left shadow-xl backdrop-blur transition focus-visible:z-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
+            "relative aspect-square overflow-visible rounded-md border bg-background/95 text-left shadow-xl backdrop-blur transition focus-visible:z-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
             (isSelected
               ? "border-primary ring-2 ring-primary/40"
               : "border-border/80 hover:border-primary/60")
           }
+          style={{ width: tokenSize, height: tokenSize }}
           aria-label={
             "Mover " +
             participant.label +
-            " pelo mapa; informações disponíveis ao passar o cursor"
+            " pelo mapa; rank de tamanho " +
+            footprint.sizeRank +
+            "; informações disponíveis ao passar o cursor"
           }
           aria-pressed={isSelected}
           draggable={canDrag && !isApplying}
@@ -412,7 +428,7 @@ function EncounterToken({
               src={getSafeProfileImageSource(participant.profileImage)}
               alt=""
               fill
-              sizes="56px"
+              sizes={Math.max(1, Math.round(tokenSize)) + "px"}
               className="object-cover"
               fallback={
                 <span className="flex size-full items-center justify-center bg-primary/10 text-xs font-semibold text-primary">
@@ -428,6 +444,10 @@ function EncounterToken({
             <span className="block truncate text-[10px] text-slate-300">
               Iniciativa {participant.initiative}
               {participant.characterId ? " · ficha vinculada" : ""}
+            </span>
+            <span className="block truncate text-[10px] text-slate-400">
+              Tamanho {footprint.sizeRank} · {footprint.cellsPerSide}×
+              {footprint.cellsPerSide} célula(s)
             </span>
           </span>
         </button>
@@ -492,6 +512,11 @@ export function EncounterSpatialPosition({
   const selectedParticipant = selectedId
     ? encounter.state.participants[selectedId]
     : undefined;
+  const selectedSizeRank = selectedParticipant
+    ? getEffectiveCharacterSizeRank(selectedParticipant.sizeRank)
+    : null;
+  const selectedFootprint =
+    selectedSizeRank === null ? undefined : getTokenFootprint(selectedSizeRank);
   const positionedParticipants = participantIds.filter(
     (participantId) =>
       encounter.state.participants[participantId]?.position !== undefined,
@@ -510,10 +535,16 @@ export function EncounterSpatialPosition({
         const position = encounter.state.participants[participantId]?.position;
         if (!position) return false;
         const cell = getPositionCell(position);
+        const footprint = getTokenFootprint(
+          encounter.state.participants[participantId]?.sizeRank,
+        );
+        const occupiedCells = Math.max(1, Math.ceil(footprint.cellsPerSide));
+        const lastOccupiedColumn = cell.column + occupiedCells - 1;
+        const lastOccupiedRow = cell.row + occupiedCells - 1;
         return (
-          cell.column >= visibleMap.firstColumn &&
+          lastOccupiedColumn >= visibleMap.firstColumn &&
           cell.column <= visibleMap.lastColumn &&
-          cell.row >= visibleMap.firstRow &&
+          lastOccupiedRow >= visibleMap.firstRow &&
           cell.row <= visibleMap.lastRow
         );
       }),
@@ -746,6 +777,33 @@ export function EncounterSpatialPosition({
     });
   };
 
+  const changeParticipantSize = (delta: -1 | 1) => {
+    if (
+      !isAdministrator ||
+      isApplying ||
+      !selectedParticipant ||
+      selectedSizeRank === null
+    ) {
+      return;
+    }
+    const nextSizeRank = selectedSizeRank + delta;
+    if (
+      nextSizeRank < MIN_SUPPORTED_CHARACTER_SIZE_RANK ||
+      nextSizeRank > MAX_SUPPORTED_CHARACTER_SIZE_RANK
+    ) {
+      setValidationError(
+        `O rank de tamanho deve ficar entre ${MIN_SUPPORTED_CHARACTER_SIZE_RANK} e ${MAX_SUPPORTED_CHARACTER_SIZE_RANK}.`,
+      );
+      return;
+    }
+    setValidationError(null);
+    void onApplyEvent({
+      type: "set-size-rank",
+      participantId: selectedParticipant.id,
+      sizeRank: nextSizeRank,
+    });
+  };
+
   const updateBlockerDraft = (
     field: keyof LineOfEffectBlockerDraft,
     value: string,
@@ -835,8 +893,12 @@ export function EncounterSpatialPosition({
     });
   };
 
-  const tokenProps = (participant: EncounterParticipant) => ({
+  const tokenProps = (
+    participant: EncounterParticipant,
+    cellSize = BASE_CELL_SIZE,
+  ) => ({
     participant,
+    cellSize,
     isSelected: selectedId === participant.id,
     isApplying,
     canDrag: isAdministrator,
@@ -912,6 +974,11 @@ export function EncounterSpatialPosition({
             const position = participant?.position;
             if (!participant || !position) return null;
             const cell = getPositionCell(position);
+            const footprint = getTokenFootprint(participant.sizeRank);
+            const occupiedCells = Math.max(
+              1,
+              Math.ceil(footprint.cellsPerSide),
+            );
             const left = visibleMap.originX + cell.column * visibleMap.cellSize;
             const top = visibleMap.originY + cell.row * visibleMap.cellSize;
             return (
@@ -919,8 +986,8 @@ export function EncounterSpatialPosition({
                 key={participant.id}
                 className="absolute z-20 -translate-x-1/2 -translate-y-1/2"
                 style={{
-                  left: left + visibleMap.cellSize / 2,
-                  top: top + visibleMap.cellSize / 2,
+                  left: left + (visibleMap.cellSize * occupiedCells) / 2,
+                  top: top + (visibleMap.cellSize * occupiedCells) / 2,
                 }}
                 onDragOver={handleDragOver}
                 onDrop={(event) =>
@@ -931,7 +998,9 @@ export function EncounterSpatialPosition({
                   )
                 }
               >
-                <EncounterToken {...tokenProps(participant)} />
+                <EncounterToken
+                  {...tokenProps(participant, visibleMap.cellSize)}
+                />
               </div>
             );
           })}
@@ -1034,6 +1103,66 @@ export function EncounterSpatialPosition({
                       Ficha: {selectedParticipant.characterId}
                     </p>
                   )}
+                  <div className="space-y-2 border-t border-border/60 pt-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">
+                          Tamanho canônico
+                        </p>
+                        <p className="text-xs text-slate-400">
+                          Rank {selectedSizeRank} ·{" "}
+                          {selectedFootprint?.cellsPerSide}×
+                          {selectedFootprint?.cellsPerSide} célula(s)
+                        </p>
+                      </div>
+                      <output
+                        className="font-mono text-lg text-slate-100"
+                        aria-live="polite"
+                        aria-label="Rank de tamanho atual"
+                      >
+                        {selectedSizeRank}
+                      </output>
+                    </div>
+                    {isAdministrator && (
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          aria-label="Reduzir tamanho"
+                          title="Reduzir tamanho"
+                          disabled={
+                            isApplying ||
+                            selectedSizeRank === null ||
+                            selectedSizeRank <=
+                              MIN_SUPPORTED_CHARACTER_SIZE_RANK
+                          }
+                          onClick={() => changeParticipantSize(-1)}
+                        >
+                          −
+                        </Button>
+                        <span className="min-w-0 flex-1 text-center text-xs text-slate-400">
+                          O token acompanha este rank e a escala da grade.
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          aria-label="Aumentar tamanho"
+                          title="Aumentar tamanho"
+                          disabled={
+                            isApplying ||
+                            selectedSizeRank === null ||
+                            selectedSizeRank >=
+                              MAX_SUPPORTED_CHARACTER_SIZE_RANK
+                          }
+                          onClick={() => changeParticipantSize(1)}
+                        >
+                          +
+                        </Button>
+                      </div>
+                    )}
+                  </div>
                   {isAdministrator && (
                     <form
                       className="space-y-3 border-t border-border/60 pt-3"

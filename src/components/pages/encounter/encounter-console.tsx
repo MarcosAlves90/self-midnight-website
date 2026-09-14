@@ -1,9 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Clock3, Play, RotateCcw, Swords } from "lucide-react";
+import {
+  ArrowRight,
+  Clock3,
+  ListOrdered,
+  Play,
+  RotateCcw,
+  Swords,
+} from "lucide-react";
 import type { UserProfile } from "@/services/user-service";
 import type {
+  ActionBudget,
   EncounterActionType,
   EncounterState,
 } from "@/modules/encounter-state";
@@ -45,6 +53,10 @@ export interface EncounterTurnViewProps {
   onDelay: () => void;
   onReset?: () => void;
   onSpendAction: (actionType: SpendableAction) => void;
+}
+
+export interface EncounterTurnSidebarProps extends EncounterTurnViewProps {
+  encounterVersion?: number;
 }
 
 function displayError(error: unknown): string {
@@ -561,75 +573,303 @@ export function EncounterTurnView({
             className="space-y-3"
             hidden={!actionsExpanded}
           >
-            <div className="grid grid-cols-3 gap-2 text-center text-xs">
-              <ActionBalance
-                label="Padrão"
-                value={activeBudget?.standard ?? 0}
-              />
-              <ActionBalance
-                label="Movimento"
-                value={activeBudget?.move ?? 0}
-              />
-              <ActionBalance label="Livre" value={activeBudget?.free ?? 0} />
-            </div>
-            <div className="space-y-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full justify-start"
-                disabled={
-                  !canControlTurn || !activeBudget || activeBudget.standard < 1
-                }
-                onClick={() => onSpendAction("standard")}
-              >
-                Ação padrão
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full justify-start"
-                disabled={
-                  !canControlTurn || !activeBudget || activeBudget.move < 1
-                }
-                onClick={() => onSpendAction("move")}
-              >
-                Ação de movimento
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full justify-start"
-                disabled={!canControlTurn || !activeBudget}
-                onClick={() => onSpendAction("free")}
-              >
-                Ação livre
-              </Button>
-            </div>
-            <div className="space-y-2 border-t pt-3">
-              <Button
-                type="button"
-                variant="secondary"
-                className="w-full justify-start"
-                disabled={!canDelay}
-                onClick={onDelay}
-              >
-                <Clock3 className="size-4" aria-hidden="true" />
-                Adiar turno
-              </Button>
-              <Button
-                type="button"
-                className="w-full justify-start"
-                disabled={!canControlTurn}
-                onClick={onAdvance}
-              >
-                <ArrowRight className="size-4" aria-hidden="true" />
-                Próximo turno
-              </Button>
-            </div>
+            <TurnActionControls
+              activeBudget={activeBudget}
+              canControlTurn={canControlTurn}
+              canDelay={canDelay}
+              onAdvance={onAdvance}
+              onDelay={onDelay}
+              onSpendAction={onSpendAction}
+            />
           </CardContent>
         </Card>
       </div>
     </section>
+  );
+}
+
+interface TurnActionControlsProps {
+  activeBudget: ActionBudget | undefined;
+  canControlTurn: boolean;
+  canDelay: boolean;
+  onAdvance: () => void;
+  onDelay: () => void;
+  onSpendAction: (actionType: SpendableAction) => void;
+}
+
+function TurnActionControls({
+  activeBudget,
+  canControlTurn,
+  canDelay,
+  onAdvance,
+  onDelay,
+  onSpendAction,
+}: TurnActionControlsProps) {
+  return (
+    <>
+      <div className="grid grid-cols-3 gap-2 text-center text-xs">
+        <ActionBalance label="Padrão" value={activeBudget?.standard ?? 0} />
+        <ActionBalance label="Movimento" value={activeBudget?.move ?? 0} />
+        <ActionBalance label="Livre" value={activeBudget?.free ?? 0} />
+      </div>
+      <div className="space-y-2 pt-2">
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full justify-start"
+          disabled={
+            !canControlTurn || !activeBudget || activeBudget.standard < 1
+          }
+          onClick={() => onSpendAction("standard")}
+        >
+          Ação padrão
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full justify-start"
+          disabled={!canControlTurn || !activeBudget || activeBudget.move < 1}
+          onClick={() => onSpendAction("move")}
+        >
+          Ação de movimento
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full justify-start"
+          disabled={!canControlTurn || !activeBudget}
+          onClick={() => onSpendAction("free")}
+        >
+          Ação livre
+        </Button>
+      </div>
+      <div className="space-y-2 border-t pt-3">
+        <Button
+          type="button"
+          variant="secondary"
+          className="w-full justify-start"
+          disabled={!canDelay}
+          onClick={onDelay}
+        >
+          <Clock3 className="size-4" aria-hidden="true" />
+          Adiar turno
+        </Button>
+        <Button
+          type="button"
+          className="w-full justify-start"
+          disabled={!canControlTurn}
+          onClick={onAdvance}
+        >
+          <ArrowRight className="size-4" aria-hidden="true" />
+          Próximo turno
+        </Button>
+      </div>
+    </>
+  );
+}
+
+export function EncounterTurnSidebar({
+  encounter,
+  currentUserId,
+  isAdministrator,
+  onAdvance,
+  onDelay,
+  onReset,
+  onSpendAction,
+  encounterVersion,
+}: EncounterTurnSidebarProps) {
+  const [openPanel, setOpenPanel] = useState<"initiative" | "actions" | null>(
+    null,
+  );
+  const activeParticipantId = encounter.activeParticipantId;
+  const activeParticipant = activeParticipantId
+    ? encounter.participants[activeParticipantId]
+    : undefined;
+  const activeBudget = activeParticipantId
+    ? encounter.actionsByParticipant[activeParticipantId]
+    : undefined;
+  const actorParticipantId = getEncounterActorParticipantId(
+    encounter,
+    currentUserId,
+  );
+  const canControlTurn = isAdministrator || actorParticipantId !== null;
+  const canDelay =
+    canControlTurn &&
+    activeBudget !== undefined &&
+    activeBudget.standard === 1 &&
+    activeBudget.move === 1 &&
+    encounter.initiativeOrder.length > 1;
+  const togglePanel = (panel: "initiative" | "actions") => {
+    setOpenPanel((current) => (current === panel ? null : panel));
+  };
+
+  return (
+    <aside
+      className="pointer-events-auto absolute left-3 top-1/2 z-40 flex max-h-[calc(100%-6rem)] -translate-y-1/2 items-start gap-2 sm:left-4"
+      aria-label="Controles do turno"
+    >
+      <nav className="flex w-11 shrink-0 flex-col gap-1 rounded-2xl border border-slate-700 bg-slate-950/90 p-1 shadow-xl backdrop-blur sm:w-12">
+        <span className="sr-only">
+          Turno de {activeParticipant?.label ?? "participante"} · Rodada{" "}
+          {encounter.round}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          data-turn-control="true"
+          title="Ordem de iniciativa"
+          aria-label="Mostrar ordem de iniciativa"
+          aria-expanded={openPanel === "initiative"}
+          aria-controls="encounter-turn-initiative"
+          onClick={() => togglePanel("initiative")}
+        >
+          <ListOrdered className="size-4" aria-hidden="true" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          data-turn-control="true"
+          title="Ações do turno"
+          aria-label="Mostrar ações do turno"
+          aria-expanded={openPanel === "actions"}
+          aria-controls="encounter-turn-actions-sidebar"
+          onClick={() => togglePanel("actions")}
+        >
+          <Swords className="size-4" aria-hidden="true" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          data-turn-control="true"
+          title="Adiar turno"
+          aria-label="Adiar turno"
+          disabled={!canDelay}
+          onClick={onDelay}
+        >
+          <Clock3 className="size-4" aria-hidden="true" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          data-turn-control="true"
+          title="Próximo turno"
+          aria-label="Próximo turno"
+          disabled={!canControlTurn}
+          onClick={onAdvance}
+        >
+          <ArrowRight className="size-4" aria-hidden="true" />
+        </Button>
+        {onReset && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-turn-control="true"
+            title="Configurar outro encontro"
+            aria-label="Configurar outro encontro"
+            onClick={onReset}
+          >
+            <RotateCcw className="size-4" aria-hidden="true" />
+          </Button>
+        )}
+      </nav>
+
+      {openPanel === "initiative" && (
+        <section
+          id="encounter-turn-initiative"
+          className="max-h-[min(70vh,32rem)] w-[min(22rem,calc(100vw-5rem))] overflow-y-auto rounded-xl border border-slate-700 bg-slate-950/95 p-3 text-slate-100 shadow-2xl backdrop-blur sm:p-4"
+          aria-label="Ordem de iniciativa"
+        >
+          <div className="border-b border-slate-800 pb-3">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+              Ordem de iniciativa
+            </p>
+            <p className="mt-1 text-xs text-slate-300/80">
+              Rodada {encounter.round} · Turno de{" "}
+              {activeParticipant?.label ?? "participante"}
+            </p>
+          </div>
+          <ol className="mt-3 space-y-2">
+            {encounter.initiativeOrder.map((participantId, index) => {
+              const participant = encounter.participants[participantId];
+              const delayed =
+                encounter.delayedTurnsByParticipant?.[participantId] !==
+                undefined;
+              const isActive = participantId === activeParticipantId;
+              return (
+                <li
+                  key={participantId}
+                  className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-sm ${
+                    isActive
+                      ? "border-primary/50 bg-primary/10"
+                      : "border-slate-800"
+                  }`}
+                >
+                  <span className="w-5 text-center font-mono text-xs text-slate-400">
+                    {index + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">
+                      {participant?.label ?? participantId}
+                    </span>
+                    <span className="block truncate text-xs text-slate-400">
+                      Iniciativa {participant?.initiative ?? "—"}
+                      {delayed ? " · aguardando ação" : ""}
+                    </span>
+                  </span>
+                  {isActive && (
+                    <span className="rounded-full bg-primary/15 px-2 py-1 text-[10px] font-mono uppercase text-primary">
+                      ativo
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-800 pt-3 text-xs text-slate-400">
+            <span>Participantes</span>
+            <span className="text-right font-mono text-slate-100">
+              {encounter.initiativeOrder.length}
+            </span>
+            <span>Versão</span>
+            <span className="text-right font-mono text-slate-100">
+              {encounterVersion ?? "—"}
+            </span>
+          </div>
+        </section>
+      )}
+
+      {openPanel === "actions" && (
+        <section
+          id="encounter-turn-actions-sidebar"
+          className="max-h-[min(70vh,32rem)] w-[min(22rem,calc(100vw-5rem))] overflow-y-auto rounded-xl border border-slate-700 bg-slate-950/95 p-3 text-slate-100 shadow-2xl backdrop-blur sm:p-4"
+          aria-label="Ações do turno"
+        >
+          <div className="mb-3 border-b border-slate-800 pb-3">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+              Ações do turno
+            </p>
+            <p className="mt-1 text-xs text-slate-300/80">
+              {canControlTurn
+                ? "O motor controla o saldo do participante ativo."
+                : "Aguarde o turno da sua conta."}
+            </p>
+          </div>
+          <TurnActionControls
+            activeBudget={activeBudget}
+            canControlTurn={canControlTurn}
+            canDelay={canDelay}
+            onAdvance={onAdvance}
+            onDelay={onDelay}
+            onSpendAction={onSpendAction}
+          />
+        </section>
+      )}
+    </aside>
   );
 }
 

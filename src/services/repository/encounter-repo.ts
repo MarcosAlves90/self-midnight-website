@@ -91,6 +91,7 @@ import {
   type EncounterState,
   type InitiativeRoller,
   createEncounterState,
+  getEffectiveCharacterSizeRank,
 } from "@/modules/encounter-state";
 
 export interface LegacyEncounterParticipantDraft {
@@ -117,6 +118,7 @@ export interface ResolvedEncounterParticipant {
   userId: string;
   label: string;
   initiative: number;
+  sizeRank?: number;
   characterId?: string;
   profileImage?: string;
   sessionRegistration?: EncounterSessionRegistration;
@@ -1118,6 +1120,7 @@ export function createPublishedEncounterState(
         id: participantId,
         label: participant.label.trim(),
         initiative: participant.initiative,
+        sizeRank: getEffectiveCharacterSizeRank(participant.sizeRank),
         ...(participant.characterId === undefined
           ? {}
           : { characterId: participant.characterId }),

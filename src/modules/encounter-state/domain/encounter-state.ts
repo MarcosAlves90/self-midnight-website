@@ -23,6 +23,7 @@ import type {
   EncounterState,
 } from "./types";
 import { validateLineOfEffectBlocker } from "./area-geometry";
+import { isCharacterSizeRank } from "./character-size";
 import {
   consumeCloudAreaSchedules,
   createCloudAreaScheduleState,
@@ -648,6 +649,13 @@ function validateParticipant(participant: EncounterParticipant): void {
 
   if (participant.position !== undefined) {
     validatePosition(participant.position);
+  }
+
+  if (
+    participant.sizeRank !== undefined &&
+    !isCharacterSizeRank(participant.sizeRank)
+  ) {
+    throw new Error("participant size rank must be a supported integer");
   }
 
   if (participant.characterId !== undefined) {
@@ -1745,6 +1753,32 @@ export function applyEncounterEvent(
             event.participantId,
             updatedParticipant,
           ),
+          actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
+        },
+        changed: true,
+      };
+    }
+
+    case "set-size-rank": {
+      assertNonEmpty(
+        event.participantId,
+        "participant id must be a non-empty string",
+      );
+      if (!hasOwnParticipant(state.participants, event.participantId)) {
+        throw new Error("participant was not found");
+      }
+      if (!isCharacterSizeRank(event.sizeRank)) {
+        throw new Error("participant size rank must be a supported integer");
+      }
+
+      const participants = cloneParticipants(state.participants);
+      return {
+        state: {
+          ...state,
+          participants: withParticipant(participants, event.participantId, {
+            ...participants[event.participantId],
+            sizeRank: event.sizeRank,
+          }),
           actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
         },
         changed: true,

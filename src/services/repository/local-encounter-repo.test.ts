@@ -149,6 +149,11 @@ describe("local encounter Cloud persistence", () => {
         participantId: "user-1",
         position: { x: 25, y: -10 },
       });
+      const resized = await admin.applyEvent(positioned.id, {
+        type: "set-size-rank",
+        participantId: "user-1",
+        sizeRank: 0,
+      });
       expect(storage.has("midnight-local-encounters")).toBe(true);
       expect(updates.at(-1)?.[0].state.participants["user-1"].position).toEqual(
         { x: 25, y: -10 },
@@ -165,7 +170,8 @@ describe("local encounter Cloud persistence", () => {
         x: 25,
         y: -10,
       });
-      expect(recovered?.version).toBe(positioned.version);
+      expect(recovered?.state.participants["user-1"].sizeRank).toBe(0);
+      expect(recovered?.version).toBe(resized.version);
       stop();
     } finally {
       resetLocalEncounterRepositoryForTests();

@@ -19,7 +19,9 @@ describe("EncounterSpatialPosition", () => {
     expect(source).toContain("Grid quadrado infinito");
     expect(source).toContain('data-map-cell="true"');
     expect(source).toContain("aspect-square");
-    expect(source).toContain("size-14");
+    expect(source).toContain("getTokenFootprint");
+    expect(source).toContain("sizeRank");
+    expect(source).toContain("visibleMap.cellSize");
     expect(source).toContain("rounded-md");
     expect(source).toContain("group-hover:opacity-100");
     expect(source).toContain("group-focus-within:opacity-100");
@@ -72,6 +74,14 @@ describe("EncounterSpatialPosition", () => {
     expect(source).not.toContain("Math.random");
     expect(source).not.toContain("geometry");
     expect(source).not.toContain("radius");
+  });
+
+  it("keeps size changes in the canonical encounter event boundary", () => {
+    expect(source).toContain('type: "set-size-rank"');
+    expect(source).toContain("getEffectiveCharacterSizeRank");
+    expect(source).toContain("Aumentar tamanho");
+    expect(source).toContain("Reduzir tamanho");
+    expect(source).not.toContain("setTokenScale");
   });
 
   it("exposes administrator line-of-effect blocker controls", () => {

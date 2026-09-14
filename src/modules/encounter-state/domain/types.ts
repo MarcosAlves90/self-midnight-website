@@ -46,6 +46,7 @@ import type {
   CloudAreaSchedule,
   CloudAreaScheduleState,
 } from "../../power-uses/domain/cloud-area-schedule";
+import type { CharacterSizeRank } from "./character-size";
 
 export type {
   CloudAreaResolutionRecord,
@@ -93,6 +94,8 @@ export interface EncounterParticipant {
   /** Optional visual snapshot from the selected character sheet. */
   profileImage?: string;
   initiative: number;
+  /** Effective size rank used by the engine and projected by the map token. */
+  sizeRank?: CharacterSizeRank;
   /** Optional spatial projection retained for legacy encounters when absent. */
   position?: EncounterPosition;
   /** Character backing this participant. Absent on legacy encounters. */
@@ -238,6 +241,11 @@ export type EncounterEvent =
       type: "set-position";
       participantId: string;
       position: EncounterPosition | null;
+    }
+  | {
+      type: "set-size-rank";
+      participantId: string;
+      sizeRank: CharacterSizeRank;
     }
   | {
       type: "add-line-of-effect-blocker";

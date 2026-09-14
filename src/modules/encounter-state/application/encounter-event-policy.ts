@@ -6,6 +6,7 @@ const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "remove-participant",
   "set-initiative",
   "set-position",
+  "set-size-rank",
   "start-encounter",
   "spend-action",
   "delay-turn",
@@ -82,7 +83,10 @@ export function assertEncounterEventAuthorized({
     throw new Error("participante só pode agir no próprio turno");
   }
 
-  if (event.type === "advance-turn" && state.activeParticipantId !== activeParticipantId) {
+  if (
+    event.type === "advance-turn" &&
+    state.activeParticipantId !== activeParticipantId
+  ) {
     throw new Error("participante só pode avançar o próprio turno");
   }
 }

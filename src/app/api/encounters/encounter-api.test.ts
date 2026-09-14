@@ -123,6 +123,41 @@ describe("encounter API input", () => {
     ).toThrow("posição");
   });
 
+  it("strictly parses canonical participant size events", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "set-size-rank",
+          participantId: " user-1 ",
+          sizeRank: 0,
+        },
+      }),
+    ).toEqual({
+      type: "set-size-rank",
+      participantId: "user-1",
+      sizeRank: 0,
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "set-size-rank",
+          participantId: "user-1",
+          sizeRank: 1.5,
+        },
+      }),
+    ).toThrow("rank");
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "set-size-rank",
+          participantId: "user-1",
+          sizeRank: 0,
+          scale: 2,
+        },
+      }),
+    ).toThrow("tamanho");
+  });
+
   it("strictly parses line-of-effect blocker events", () => {
     expect(
       parseEncounterEvent({
