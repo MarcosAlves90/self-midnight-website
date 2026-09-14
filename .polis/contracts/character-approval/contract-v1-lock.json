@@ -143,8 +143,8 @@
   },
   "baseline_lock": {
     "git_object_format": "sha1",
-    "base_commit": "7c17d76f1ce16e35457c9a2d48513bd6ac30c9bb",
-    "base_tree": "416fab1a6b5ed499de84eb28a5d9d8c523004dbe",
+    "base_commit": "632cfd2822ecfa295d6f7f8670566501200400d5",
+    "base_tree": "26995f8da3f7dbf84eebe6a27cf42c25f5d68d3f",
     "policy_sha256": "f28138dd436a83d57938de8aa55c0b5c1df36e5f2130b489801d2dac11137fed",
     "specification_sha256": "b5f2086f2380300bfc0ef8cb6655a88f141d895a5ae000f63667e046921badf2"
   },
