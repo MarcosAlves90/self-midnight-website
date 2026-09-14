@@ -8,6 +8,7 @@
       "src/modules/session-state/domain/session-state.ts",
       "src/modules/session-state/domain/inanimate-object.ts",
       "src/modules/session-state/domain/inanimate-object.test.ts",
+      "src/modules/session-state/domain/session-state.test.ts",
       "src/modules/session-state/index.ts",
       "src/modules/encounter-session-state/application/create-encounter-session.ts",
       "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
