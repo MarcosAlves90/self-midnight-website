@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   assetToDraft,
   createCharacterAssetFromDraft,
+  createEmptyHeadquartersProfileDraft,
   createEmptyVehicleProfileDraft,
+  getHeadquartersSizeEquipmentCost,
   validateAssetDraft,
   type AssetDraft,
 } from "./inventory-form";
@@ -126,6 +128,59 @@ describe("inventory asset form", () => {
       }),
     ).toMatchObject({
       profile: expect.stringContaining("movimento"),
+    });
+  });
+  it("normalizes and round-trips a headquarters operational profile", () => {
+    const headquartersDraft = {
+      ...baseDraft,
+      name: "Base da equipe",
+      headquartersProfile: {
+        kind: "headquarters" as const,
+        size: "large" as const,
+        toughness: "8",
+        features: "laboratório, oficina",
+      },
+    };
+
+    const asset = createCharacterAssetFromDraft(
+      headquartersDraft,
+      "headquarters-1",
+    );
+
+    expect(asset.profile).toEqual({
+      kind: "headquarters",
+      size: "large",
+      toughness: 8,
+      features: ["laboratório", "oficina"],
+    });
+    expect(assetToDraft(asset).headquartersProfile).toEqual(
+      headquartersDraft.headquartersProfile,
+    );
+  });
+
+  it("starts headquarters drafts from the canonical Small and Toughness 6 values", () => {
+    expect(createEmptyHeadquartersProfileDraft()).toEqual({
+      kind: "headquarters",
+      size: "small",
+      toughness: "6",
+      features: "",
+    });
+    expect(getHeadquartersSizeEquipmentCost("small")).toBe(0);
+  });
+
+  it("rejects invalid headquarters toughness and duplicate features", () => {
+    expect(
+      validateAssetDraft({
+        ...baseDraft,
+        headquartersProfile: {
+          kind: "headquarters",
+          size: "small",
+          toughness: "7",
+          features: "laboratório, Laboratório",
+        },
+      }),
+    ).toMatchObject({
+      profile: expect.stringContaining("Toughness"),
     });
   });
 });

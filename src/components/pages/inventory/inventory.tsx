@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import {
+  Building2,
   CarFront,
   Cpu,
   Package,
@@ -25,18 +26,24 @@ import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import type {
   CharacterAsset,
   CharacterAssetKind,
+  EquipmentHeadquartersSize,
   EquipmentVehicleMovementMode,
   EquipmentVehicleSize,
 } from "@/modules/character-assets";
-import { getVehicleSizeBaseline } from "@/modules/character-assets/domain/asset-budget";
+import {
+  getHeadquartersSizeEquipmentCost,
+  getVehicleSizeBaseline,
+} from "@/modules/character-assets/domain/asset-budget";
 import {
   assetToDraft,
   createCharacterAssetFromDraft,
   createEmptyAssetDraft,
+  createEmptyHeadquartersProfileDraft,
   createEmptyVehicleProfileDraft,
   validateAssetDraft,
   type AssetDraft,
   type AssetDraftErrors,
+  type HeadquartersProfileDraft,
   type VehicleProfileDraft,
 } from "./inventory-form";
 import { InventorySkeleton } from "./inventory-skeleton";
@@ -62,6 +69,23 @@ const VEHICLE_MOVEMENT_MODES: readonly {
   { value: "air", label: "Air" },
   { value: "space", label: "Space" },
   { value: "special", label: "Special" },
+];
+
+const HEADQUARTERS_SIZE_OPTIONS: readonly {
+  value: EquipmentHeadquartersSize;
+  label: string;
+}[] = [
+  { value: "miniscule", label: "Miniscule" },
+  { value: "fine", label: "Fine" },
+  { value: "diminutive", label: "Diminutive" },
+  { value: "tiny", label: "Tiny" },
+  { value: "small", label: "Small" },
+  { value: "medium", label: "Medium" },
+  { value: "large", label: "Large" },
+  { value: "huge", label: "Huge" },
+  { value: "gargantuan", label: "Gargantuan" },
+  { value: "colossal", label: "Colossal" },
+  { value: "awesome", label: "Awesome" },
 ];
 
 export default function Inventory() {
@@ -136,6 +160,18 @@ export default function Inventory() {
           ...previous,
           vehicleProfile:
             previous.vehicleProfile ?? createEmptyVehicleProfileDraft(),
+          headquartersProfile: null,
+          preservedProfile: undefined,
+        };
+      }
+
+      if (value === "headquarters") {
+        return {
+          ...previous,
+          vehicleProfile: null,
+          headquartersProfile:
+            previous.headquartersProfile ??
+            createEmptyHeadquartersProfileDraft(),
           preservedProfile: undefined,
         };
       }
@@ -145,6 +181,7 @@ export default function Inventory() {
       return {
         ...previous,
         vehicleProfile: null,
+        headquartersProfile: null,
         preservedProfile: undefined,
       };
     });
@@ -173,6 +210,25 @@ export default function Inventory() {
     }));
   };
 
+  const updateHeadquartersProfile = (
+    updater: (profile: HeadquartersProfileDraft) => HeadquartersProfileDraft,
+  ) => {
+    setDraft((previous) =>
+      previous.headquartersProfile === null ||
+      previous.headquartersProfile === undefined
+        ? previous
+        : {
+            ...previous,
+            headquartersProfile: updater(previous.headquartersProfile),
+          },
+    );
+    setErrors((previous) => ({ ...previous, profile: undefined }));
+  };
+
+  const changeHeadquartersSize = (size: EquipmentHeadquartersSize) => {
+    updateHeadquartersProfile((profile) => ({ ...profile, size }));
+  };
+
   const addVehicleMovement = () => {
     updateVehicleProfile((profile) => {
       const nextMode = VEHICLE_MOVEMENT_MODES.find(
@@ -189,9 +245,11 @@ export default function Inventory() {
 
   const profileChoice = draft.vehicleProfile
     ? "vehicle"
-    : draft.preservedProfile
-      ? "preserved"
-      : "none";
+    : draft.headquartersProfile
+      ? "headquarters"
+      : draft.preservedProfile
+        ? "preserved"
+        : "none";
 
   return (
     <div className="space-y-6">
@@ -298,6 +356,10 @@ export default function Inventory() {
                           kind === "device" ? previous.linkedPowerIds : [],
                         vehicleProfile:
                           kind === "equipment" ? previous.vehicleProfile : null,
+                        headquartersProfile:
+                          kind === "equipment"
+                            ? previous.headquartersProfile
+                            : null,
                         preservedProfile:
                           kind === "equipment"
                             ? previous.preservedProfile
@@ -377,6 +439,7 @@ export default function Inventory() {
                         </option>
                       )}
                       <option value="vehicle">Veículo</option>
+                      <option value="headquarters">Quartel-general</option>
                     </select>
                   </div>
 
@@ -393,6 +456,13 @@ export default function Inventory() {
                       onChange={updateVehicleProfile}
                       onSizeChange={changeVehicleSize}
                       onAddMovement={addVehicleMovement}
+                    />
+                  )}
+                  {draft.headquartersProfile && (
+                    <HeadquartersProfileFields
+                      profile={draft.headquartersProfile}
+                      onChange={updateHeadquartersProfile}
+                      onSizeChange={changeHeadquartersSize}
                     />
                   )}
                   {errors.profile && <FieldError message={errors.profile} />}
@@ -580,6 +650,13 @@ function AssetRow({
           {asset.profile.speed.map((movement) => movement.mode).join(", ")}
         </p>
       )}
+      {asset.profile?.kind === "headquarters" && (
+        <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
+          <Building2 className="size-4" aria-hidden="true" />
+          Quartel-general · {asset.profile.size} · Toughness{" "}
+          {asset.profile.toughness}
+        </p>
+      )}
       {linkedPowers.length > 0 && (
         <p className="mt-2 text-sm text-muted-foreground">
           Poderes: {linkedPowers.join(", ")}
@@ -589,6 +666,71 @@ function AssetRow({
         <p className="mt-2 whitespace-pre-wrap text-sm">{asset.notes}</p>
       )}
     </article>
+  );
+}
+
+function HeadquartersProfileFields({
+  profile,
+  onChange,
+  onSizeChange,
+}: {
+  profile: HeadquartersProfileDraft;
+  onChange: (
+    updater: (profile: HeadquartersProfileDraft) => HeadquartersProfileDraft,
+  ) => void;
+  onSizeChange: (size: EquipmentHeadquartersSize) => void;
+}) {
+  const sizeCost = getHeadquartersSizeEquipmentCost(profile.size);
+
+  return (
+    <div className="space-y-3">
+      <div className="space-y-2">
+        <Label htmlFor="headquarters-size">Size da estrutura</Label>
+        <select
+          id="headquarters-size"
+          value={profile.size}
+          onChange={(event) =>
+            onSizeChange(event.target.value as EquipmentHeadquartersSize)
+          }
+          className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
+        >
+          {HEADQUARTERS_SIZE_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <p className="text-xs text-muted-foreground">
+          Referência canônica: {sizeCost > 0 ? "+" + sizeCost : sizeCost} ponto
+          {Math.abs(sizeCost) === 1 ? "" : "s"} relativo a Small. O custo do
+          ativo continua explícito.
+        </p>
+      </div>
+
+      <VehicleNumberField
+        id="headquarters-toughness"
+        label="Toughness"
+        value={profile.toughness}
+        onChange={(value) =>
+          onChange((previous) => ({ ...previous, toughness: value }))
+        }
+      />
+
+      <div className="space-y-2">
+        <Label htmlFor="headquarters-features">Features</Label>
+        <Input
+          id="headquarters-features"
+          value={profile.features}
+          onChange={(event) =>
+            onChange((previous) => ({
+              ...previous,
+              features: event.target.value,
+            }))
+          }
+          placeholder="Separe por vírgulas"
+        />
+      </div>
+    </div>
   );
 }
 

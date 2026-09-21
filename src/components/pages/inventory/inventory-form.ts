@@ -2,6 +2,8 @@ import type {
   CharacterAsset,
   CharacterAssetKind,
   CharacterAssetOperationalProfile,
+  EquipmentHeadquartersProfile,
+  EquipmentHeadquartersSize,
   EquipmentVehicleMovementMode,
   EquipmentVehicleProfile,
   EquipmentVehicleSize,
@@ -10,6 +12,8 @@ import {
   getCharacterAssetOperationalProfileViolations,
   getVehicleSizeBaseline,
 } from "@/modules/character-assets/domain/asset-budget";
+
+export { getHeadquartersSizeEquipmentCost } from "@/modules/character-assets/domain/asset-budget";
 
 export interface VehicleMovementDraft {
   mode: EquipmentVehicleMovementMode;
@@ -27,9 +31,16 @@ export interface VehicleProfileDraft {
   features: string;
 }
 
+export interface HeadquartersProfileDraft {
+  kind: "headquarters";
+  size: EquipmentHeadquartersSize;
+  toughness: string;
+  features: string;
+}
+
 type PreservedAssetProfile = Exclude<
   CharacterAssetOperationalProfile,
-  EquipmentVehicleProfile
+  EquipmentVehicleProfile | EquipmentHeadquartersProfile
 >;
 
 export interface AssetDraft {
@@ -40,6 +51,7 @@ export interface AssetDraft {
   notes: string;
   linkedPowerIds: string[];
   vehicleProfile?: VehicleProfileDraft | null;
+  headquartersProfile?: HeadquartersProfileDraft | null;
   preservedProfile?: PreservedAssetProfile;
 }
 
@@ -58,6 +70,7 @@ export function createEmptyAssetDraft(
     notes: "",
     linkedPowerIds: [],
     vehicleProfile: null,
+    headquartersProfile: null,
   };
 }
 
@@ -76,7 +89,9 @@ export function validateAssetDraft(draft: AssetDraft): AssetDraftErrors {
 
   const profile = draft.vehicleProfile
     ? buildVehicleProfile(draft.vehicleProfile)
-    : draft.preservedProfile;
+    : draft.headquartersProfile
+      ? buildHeadquartersProfile(draft.headquartersProfile)
+      : draft.preservedProfile;
   if (profile !== undefined) {
     const violations = getCharacterAssetOperationalProfileViolations(
       { kind: draft.kind, profile },
@@ -100,7 +115,9 @@ export function createCharacterAssetFromDraft(
   const notes = draft.notes.trim();
   const profile = draft.vehicleProfile
     ? buildVehicleProfile(draft.vehicleProfile)
-    : draft.preservedProfile;
+    : draft.headquartersProfile
+      ? buildHeadquartersProfile(draft.headquartersProfile)
+      : draft.preservedProfile;
 
   return {
     id,
@@ -121,8 +138,14 @@ export function assetToDraft(asset: CharacterAsset): AssetDraft {
     asset.profile?.kind === "vehicle"
       ? vehicleProfileToDraft(asset.profile)
       : null;
+  const headquartersProfile =
+    asset.profile?.kind === "headquarters"
+      ? headquartersProfileToDraft(asset.profile)
+      : null;
   const preservedProfile =
-    asset.profile !== undefined && asset.profile.kind !== "vehicle"
+    asset.profile !== undefined &&
+    asset.profile.kind !== "vehicle" &&
+    asset.profile.kind !== "headquarters"
       ? asset.profile
       : undefined;
 
@@ -134,6 +157,7 @@ export function assetToDraft(asset: CharacterAsset): AssetDraft {
     notes: asset.notes ?? "",
     linkedPowerIds: [...(asset.linkedPowerIds ?? [])],
     vehicleProfile,
+    headquartersProfile,
     ...(preservedProfile !== undefined ? { preservedProfile } : {}),
   };
 }
@@ -149,6 +173,17 @@ export function createEmptyVehicleProfileDraft(
     speed: [{ mode: "ground", effectId: "", rank: "0" }],
     defense: String(baseline.defense),
     toughness: String(baseline.toughness),
+    features: "",
+  };
+}
+
+export function createEmptyHeadquartersProfileDraft(
+  size: EquipmentHeadquartersSize = "small",
+): HeadquartersProfileDraft {
+  return {
+    kind: "headquarters",
+    size,
+    toughness: "6",
     features: "",
   };
 }
@@ -175,6 +210,21 @@ function buildVehicleProfile(
   };
 }
 
+function buildHeadquartersProfile(
+  draft: HeadquartersProfileDraft,
+): EquipmentHeadquartersProfile {
+  const features = uniqueNonEmpty(
+    draft.features.split(",").map((feature) => feature.trim()),
+  );
+
+  return {
+    kind: "headquarters",
+    size: draft.size,
+    toughness: Number(draft.toughness),
+    ...(features.length > 0 ? { features } : {}),
+  };
+}
+
 function vehicleProfileToDraft(
   profile: EquipmentVehicleProfile,
 ): VehicleProfileDraft {
@@ -188,6 +238,17 @@ function vehicleProfileToDraft(
       rank: String(movement.rank),
     })),
     defense: String(profile.defense),
+    toughness: String(profile.toughness),
+    features: profile.features?.join(", ") ?? "",
+  };
+}
+
+function headquartersProfileToDraft(
+  profile: EquipmentHeadquartersProfile,
+): HeadquartersProfileDraft {
+  return {
+    kind: "headquarters",
+    size: profile.size,
     toughness: String(profile.toughness),
     features: profile.features?.join(", ") ?? "",
   };

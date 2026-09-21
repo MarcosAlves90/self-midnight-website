@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterAsset } from "@/modules/character-assets";
@@ -28,6 +29,18 @@ const sheetContextRef = vi.hoisted(() => ({
             features: ["alarme"],
           },
         } satisfies CharacterAsset,
+        {
+          id: "headquarters-1",
+          name: "Base da equipe",
+          kind: "equipment",
+          pointCost: 5,
+          profile: {
+            kind: "headquarters",
+            size: "medium",
+            toughness: 8,
+            features: ["laboratório"],
+          },
+        } satisfies CharacterAsset,
       ],
       powers: [{ id: "power-1", name: "Rajada ígnea" }],
     },
@@ -54,6 +67,10 @@ import Inventory from "./inventory";
 describe("Inventory", () => {
   it("renders the asset list, linked power and equipment ledger", () => {
     const markup = renderToStaticMarkup(<Inventory />);
+    const source = readFileSync(
+      new URL("./inventory.tsx", import.meta.url),
+      "utf8",
+    );
 
     expect(markup).toContain("Bens registrados");
     expect(markup).toContain("Exotraje");
@@ -62,5 +79,9 @@ describe("Inventory", () => {
     expect(markup).toContain('id="asset-name"');
     expect(markup).toContain("Veículo");
     expect(markup).toContain("ground");
+    expect(markup).toContain("Base da equipe");
+    expect(markup).toContain("Quartel-general");
+    expect(source).toContain("headquartersProfile");
+    expect(source).toContain('id="headquarters-size"');
   });
 });
