@@ -46,6 +46,9 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("renderActionPanel");
     expect(source).toContain("EncounterDamageAction");
     expect(source).toContain("EncounterTeamWeakenAction");
+    expect(source).toContain("EncounterVehicleMoveAction");
+    expect(source).toContain('case "vehicle-move"');
+    expect(source).toContain("selectedParticipantId");
   });
 
   it("exposes persisted Regeneration progress without moving rule calculation into the client", () => {

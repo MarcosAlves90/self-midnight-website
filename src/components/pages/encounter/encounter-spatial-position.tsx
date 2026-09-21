@@ -34,6 +34,7 @@ import {
   MAX_SUPPORTED_CHARACTER_SIZE_RANK,
   MIN_SUPPORTED_CHARACTER_SIZE_RANK,
 } from "@/modules/encounter-state";
+import { getEncounterActorParticipantId } from "./encounter-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -56,7 +57,8 @@ export type EncounterActionPanel =
   | "team-affliction"
   | "team-weaken"
   | "affliction"
-  | "weaken";
+  | "weaken"
+  | "vehicle-move";
 
 export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
   Record<EncounterActionPanel, string>
@@ -73,10 +75,12 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
   "team-weaken": "Team Attack · Enfraquecer",
   affliction: "Aflição",
   weaken: "Enfraquecer",
+  "vehicle-move": "Mover veículo",
 };
 
 export interface EncounterSpatialPositionProps {
   encounter: EncounterDocument;
+  currentUserId: string;
   isAdministrator: boolean;
   isApplying?: boolean;
   onApplyEvent: (event: EncounterEvent) => Promise<void>;
@@ -296,6 +300,7 @@ function createTokenActions(
   onOpenAction: (action: EncounterActionPanel) => void,
   allowNaturalDamageRecovery = false,
   allowComplication = false,
+  allowVehicleMove = false,
 ): CardAction[] {
   const nullifyActions: CardAction[] = [
     {
@@ -339,6 +344,17 @@ function createTokenActions(
   ];
 
   return [
+    ...(allowVehicleMove
+      ? [
+          {
+            id: "vehicle-move",
+            label: ENCOUNTER_ACTION_PANEL_LABELS["vehicle-move"],
+            icon: Move,
+            onSelect: () => onOpenAction("vehicle-move"),
+            separatorBefore: true,
+          } satisfies CardAction,
+        ]
+      : []),
     {
       id: "damage",
       label: ENCOUNTER_ACTION_PANEL_LABELS.damage,
@@ -414,6 +430,7 @@ function EncounterToken({
   isDragging,
   allowNaturalDamageRecovery,
   allowComplication,
+  allowVehicleMove,
 }: {
   participant: EncounterParticipant;
   cellSize: number;
@@ -426,6 +443,7 @@ function EncounterToken({
   isDragging: boolean;
   allowNaturalDamageRecovery: boolean;
   allowComplication: boolean;
+  allowVehicleMove: boolean;
 }) {
   const footprint = getTokenFootprint(participant.sizeRank);
   const tokenSize = cellSize * footprint.scale;
@@ -441,6 +459,7 @@ function EncounterToken({
         openAction,
         allowNaturalDamageRecovery,
         allowComplication,
+        allowVehicleMove,
       )}
       modal={false}
     >
@@ -503,7 +522,12 @@ function EncounterToken({
           <CardActionsButton
             menuTitle="Ações contextuais"
             ariaLabel={"Abrir ações de " + participant.label}
-            actions={createTokenActions(openAction, allowNaturalDamageRecovery)}
+            actions={createTokenActions(
+              openAction,
+              allowNaturalDamageRecovery,
+              allowComplication,
+              allowVehicleMove,
+            )}
             isBusy={isApplying}
           />
         </span>
@@ -514,6 +538,7 @@ function EncounterToken({
 
 export function EncounterSpatialPosition({
   encounter,
+  currentUserId,
   isAdministrator,
   isApplying = false,
   onApplyEvent,
@@ -563,6 +588,17 @@ export function EncounterSpatialPosition({
   const selectedParticipant = selectedId
     ? encounter.state.participants[selectedId]
     : undefined;
+  const actorParticipantId = getEncounterActorParticipantId(
+    encounter.state,
+    currentUserId,
+  );
+  const canMoveVehicle = (participant: EncounterParticipant): boolean =>
+    encounter.state.started === true &&
+    participant.id === encounter.state.activeParticipantId &&
+    (isAdministrator || participant.id === actorParticipantId) &&
+    participant.position !== undefined &&
+    participant.vehicleProfile?.kind === "vehicle" &&
+    (encounter.state.actionsByParticipant[participant.id]?.move ?? 0) > 0;
   const selectedSizeRank = selectedParticipant
     ? getEffectiveCharacterSizeRank(selectedParticipant.sizeRank)
     : null;
@@ -1035,6 +1071,7 @@ export function EncounterSpatialPosition({
     canDrag: isAdministrator,
     allowNaturalDamageRecovery: isAdministrator,
     allowComplication: isAdministrator,
+    allowVehicleMove: canMoveVehicle(participant),
     isDragging: tokenDragPreview?.participantId === participant.id,
     onSelect: () => selectParticipant(participant.id),
     onOpenAction: (action: EncounterActionPanel) => {

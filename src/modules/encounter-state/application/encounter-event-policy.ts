@@ -33,6 +33,7 @@ const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "remove-participant",
   "set-initiative",
   "set-position",
+  "move-vehicle",
   "set-size-rank",
   "start-encounter",
   "spend-action",
@@ -47,6 +48,7 @@ const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
 
 const PARTICIPANT_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "spend-action",
+  "move-vehicle",
   "delay-turn",
   "advance-turn",
 ];
@@ -121,7 +123,9 @@ export function assertEncounterEventAuthorized({
   }
 
   if (
-    (event.type === "spend-action" || event.type === "delay-turn") &&
+    (event.type === "spend-action" ||
+      event.type === "move-vehicle" ||
+      event.type === "delay-turn") &&
     event.participantId !== activeParticipantId
   ) {
     throw new Error("participante só pode agir no próprio turno");

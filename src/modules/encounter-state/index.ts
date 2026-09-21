@@ -40,6 +40,10 @@ export {
   validateLineOfEffectBlocker,
   validateShapeableArea,
 } from "./domain/area-geometry";
+export {
+  getVehicleMovementDistanceFeet,
+  isWithinVehicleMovementRange,
+} from "./domain/vehicle-movement";
 export type {
   InitiativeModifierInput,
   InitiativeOrderedParticipant,

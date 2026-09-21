@@ -47,7 +47,10 @@ import type {
   CloudAreaScheduleState,
 } from "../../power-uses/domain/cloud-area-schedule";
 import type { CharacterSizeRank } from "./character-size";
-import type { EquipmentVehicleProfile } from "../../character-assets";
+import type {
+  EquipmentVehicleMovementMode,
+  EquipmentVehicleProfile,
+} from "../../character-assets";
 
 export type {
   CloudAreaResolutionRecord,
@@ -252,6 +255,12 @@ export type EncounterEvent =
       type: "set-position";
       participantId: string;
       position: EncounterPosition | null;
+    }
+  | {
+      type: "move-vehicle";
+      participantId: string;
+      mode: EquipmentVehicleMovementMode;
+      position: EncounterPosition;
     }
   | {
       type: "set-size-rank";

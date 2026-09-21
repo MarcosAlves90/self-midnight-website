@@ -41,6 +41,13 @@ describe("EncounterSpatialPosition", () => {
     expect(source).toContain("submenu: teamAttackActions");
   });
 
+  it("offers vehicle movement through the action boundary", () => {
+    expect(source).toContain('"vehicle-move"');
+    expect(source).toContain("Mover veículo");
+    expect(source).toContain('onOpenAction("vehicle-move")');
+    expect(source).toContain("currentUserId");
+  });
+
   it("lets the administrator drag a token with smooth cell snapping", () => {
     expect(source).toContain('role="grid"');
     expect(source).toContain('role="gridcell"');

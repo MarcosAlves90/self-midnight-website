@@ -392,6 +392,45 @@ describe("encounter API input", () => {
     ).toThrow("posição");
   });
 
+  it("strictly parses vehicle movement events", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "move-vehicle",
+          participantId: " driver ",
+          mode: "ground",
+          position: { x: 900, y: 0 },
+        },
+      }),
+    ).toEqual({
+      type: "move-vehicle",
+      participantId: "driver",
+      mode: "ground",
+      position: { x: 900, y: 0 },
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "move-vehicle",
+          participantId: "driver",
+          mode: "hover",
+          position: { x: 30, y: 0 },
+        },
+      }),
+    ).toThrow(/modo/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "move-vehicle",
+          participantId: "driver",
+          mode: "ground",
+          position: { x: 30, y: 0 },
+          speedRank: 99,
+        },
+      }),
+    ).toThrow(/movimento|campos/i);
+  });
+
   it("strictly parses canonical participant size events", () => {
     expect(
       parseEncounterEvent({

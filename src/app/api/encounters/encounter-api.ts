@@ -22,6 +22,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "remove-participant",
   "set-initiative",
   "set-position",
+  "move-vehicle",
   "set-size-rank",
   "add-line-of-effect-blocker",
   "remove-line-of-effect-blocker",
@@ -590,6 +591,35 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         "participante da posição",
       ),
       position: parseSpatialPosition(event.position),
+    };
+  }
+
+  if (eventType === "move-vehicle") {
+    const event = body.event;
+    const allowedFields = new Set(["type", "participantId", "mode", "position"]);
+    const fields = Object.keys(event);
+    if (
+      fields.length !== allowedFields.size ||
+      fields.some((field) => !allowedFields.has(field))
+    ) {
+      throw new Error("evento de movimento de veículo contém campos inválidos");
+    }
+    const mode = requiredString(event.mode, "modo de movimento do veículo");
+    if (!["ground", "water", "air", "space", "special"].includes(mode)) {
+      throw new Error("modo de movimento do veículo é inválido");
+    }
+    const position = parseSpatialPosition(event.position);
+    if (position === null) {
+      throw new Error("movimento de veículo exige uma posição de destino");
+    }
+    return {
+      type: "move-vehicle",
+      participantId: requiredString(
+        event.participantId,
+        "participante do movimento de veículo",
+      ),
+      mode: mode as "ground" | "water" | "air" | "space" | "special",
+      position,
     };
   }
 

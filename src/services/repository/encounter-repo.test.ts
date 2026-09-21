@@ -1205,6 +1205,59 @@ describe("LocalEncounterRepository", () => {
     expect(cleared.state.participants["user-1"]).not.toHaveProperty("position");
   });
 
+  it("persists attached vehicle movement through the participant repository", async () => {
+    const userId = "vehicle-move-user";
+    const characterId = "vehicle-move-character";
+    const vehicle: CharacterAsset = {
+      id: "vehicle-move-asset",
+      name: "Carro de fuga",
+      kind: "equipment",
+      pointCost: 10,
+      profile: {
+        kind: "vehicle",
+        size: "medium",
+        strength: 0,
+        speed: [{ mode: "ground", effectId: "speed", rank: 5 }],
+        defense: 0,
+        toughness: 5,
+      },
+    };
+    await new LocalCharacterRepository(userId).saveCharacter(
+      character(userId, characterId, undefined, [vehicle]),
+      characterId,
+    );
+
+    const admin = new LocalEncounterRepository("vehicle-move-admin", true);
+    const participant = new LocalEncounterRepository(userId, false);
+    const created = await admin.createEncounter({
+      title: "Movimento de veículo",
+      participants: [{ userId, characterId, vehicleAssetId: vehicle.id }],
+    });
+    const participantId = getResolvedEncounterParticipantId({
+      userId,
+      characterId,
+    });
+    await admin.applyEvent(created.id, {
+      type: "set-position",
+      participantId,
+      position: { x: 0, y: 0 },
+    });
+
+    const moved = await participant.applyEvent(created.id, {
+      type: "move-vehicle",
+      participantId,
+      mode: "ground",
+      position: { x: 900, y: 0 },
+    });
+
+    expect(moved.state.participants[participantId].position).toEqual({
+      x: 900,
+      y: 0,
+    });
+    expect(moved.state.actionsByParticipant[participantId].move).toBe(0);
+    expect(moved.state.initiativeOrder).toEqual([participantId]);
+  });
+
   it("persists the canonical participant size and keeps it administrator-only", async () => {
     const admin = new LocalEncounterRepository("admin-1", true);
     const participant = new LocalEncounterRepository("user-1", false);

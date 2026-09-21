@@ -23,6 +23,10 @@ import type {
   EncounterState,
 } from "./types";
 import { validateLineOfEffectBlocker } from "./area-geometry";
+import {
+  getVehicleMovementDistanceFeet,
+  isWithinVehicleMovementRange,
+} from "./vehicle-movement";
 import { isCharacterSizeRank } from "./character-size";
 import {
   getCharacterAssetOperationalProfileViolations,
@@ -1838,6 +1842,87 @@ export function applyEncounterEvent(
             updatedParticipant,
           ),
           actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
+        },
+        changed: true,
+      };
+    }
+
+    case "move-vehicle": {
+      if (!state.started) {
+        throw new Error("encounter must be started before moving a vehicle");
+      }
+      assertNonEmpty(
+        event.participantId,
+        "vehicle movement participant id must be a non-empty string",
+      );
+      if (!hasOwnParticipant(state.participants, event.participantId)) {
+        throw new Error("vehicle movement participant was not found");
+      }
+      if (state.activeParticipantId !== event.participantId) {
+        throw new Error("only the active participant can move a vehicle");
+      }
+
+      const participant = state.participants[event.participantId];
+      if (
+        typeof participant.vehicleAssetId !== "string" ||
+        participant.vehicleAssetId.trim() === ""
+      ) {
+        throw new Error("vehicle movement requires an attached vehicle");
+      }
+      if (participant.vehicleProfile?.kind !== "vehicle") {
+        throw new Error("vehicle movement requires a vehicle profile");
+      }
+      if (participant.position === undefined) {
+        throw new Error("vehicle movement requires a current position");
+      }
+      const movement = participant.vehicleProfile.speed.find(
+        (candidate) => candidate.mode === event.mode,
+      );
+      if (movement === undefined) {
+        throw new Error("vehicle movement mode is unavailable");
+      }
+      validatePosition(event.position);
+      if (
+        participant.position.x === event.position.x &&
+        participant.position.y === event.position.y
+      ) {
+        throw new Error("vehicle movement destination must change position");
+      }
+      if (
+        !isWithinVehicleMovementRange(
+          participant.position,
+          event.position,
+          movement.rank,
+        )
+      ) {
+        throw new Error(
+          `vehicle movement exceeds the selected Speed distance of ${getVehicleMovementDistanceFeet(movement.rank)} feet`,
+        );
+      }
+
+      const currentActionsByParticipant = getValidActionBudgets(state);
+      const budget = currentActionsByParticipant[event.participantId];
+      if (budget.move === 0) {
+        throw new Error("move action has no remaining balance");
+      }
+
+      const actionsByParticipant = cloneActionBudgets(
+        currentActionsByParticipant,
+      );
+      actionsByParticipant[event.participantId] = {
+        ...budget,
+        move: budget.move - 1,
+      };
+      const participants = cloneParticipants(state.participants);
+      participants[event.participantId] = {
+        ...participant,
+        position: clonePosition(event.position),
+      };
+      return {
+        state: {
+          ...state,
+          participants,
+          actionsByParticipant,
         },
         changed: true,
       };

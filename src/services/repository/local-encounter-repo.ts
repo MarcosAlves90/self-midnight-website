@@ -2584,10 +2584,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
 
-    const actorId = this.isAdministrator
-      ? this.userId
-      : (getActiveEncounterParticipantIdForUser(current.state, this.userId) ??
-        this.userId);
+    const actorId = this.userId;
     assertEncounterEventAuthorized({
       actorId,
       isAdministrator: this.isAdministrator,

@@ -73,6 +73,7 @@ import { EncounterTeamDamageAction } from "./encounter-team-damage-action";
 import { EncounterTeamAfflictionAction } from "./encounter-team-affliction-action";
 import { EncounterTeamWeakenAction } from "./encounter-team-weaken-action";
 import { EncounterWeakenAction } from "./encounter-weaken-action";
+import { EncounterVehicleMoveAction } from "./encounter-vehicle-move-action";
 import {
   ENCOUNTER_ACTION_PANEL_LABELS,
   EncounterSpatialPosition,
@@ -215,6 +216,9 @@ export function EncounterLiveConsole({
     null,
   );
   const [duplicateTitle, setDuplicateTitle] = useState("");
+  const [selectedParticipantId, setSelectedParticipantId] = useState<
+    string | null
+  >(null);
   const apply = (event: EncounterEventCommand) => {
     if (isApplying) return;
     void onApplyEvent(event);
@@ -361,6 +365,16 @@ export function EncounterLiveConsole({
             onExecute={onExecuteWeakenAttack}
           />
         );
+      case "vehicle-move":
+        return (
+          <EncounterVehicleMoveAction
+            encounter={encounter}
+            currentUserId={currentUserId}
+            participantId={selectedParticipantId}
+            isExecuting={isApplying}
+            onApplyEvent={onApplyEvent}
+          />
+        );
     }
   };
 
@@ -372,9 +386,11 @@ export function EncounterLiveConsole({
       <EncounterSpatialPosition
         key={encounter.id}
         encounter={encounter}
+        currentUserId={currentUserId}
         isAdministrator={isAdministrator}
         isApplying={isApplying}
         onApplyEvent={onApplyEvent}
+        onSelectParticipant={setSelectedParticipantId}
         onOpenAction={setOpenAction}
       />
 
