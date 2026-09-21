@@ -1,0 +1,170 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-profile-editor/",
+      "src/components/pages/inventory/inventory-form.ts",
+      "src/components/pages/inventory/inventory-form.test.ts",
+      "src/components/pages/inventory/inventory.tsx",
+      "src/components/pages/inventory/inventory.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-profile-editor/",
+      "src/components/pages/inventory/inventory-form.test.ts",
+      "src/components/pages/inventory/inventory.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Expose the existing canonical vehicle operational profile in the Midnight inventory editor. The Deluxe Hero's Handbook PDF in Google Drive (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, Chapter 7, pp. 221-222) defines Size, Strength, Speed, Defense, Toughness and optional Features. The editor must persist the profile through the existing character assets autosave without introducing vehicle runtime mechanics.",
+    "requirements": [
+      {
+        "id": "REQ-VEHICLE-PROFILE-DRAFT",
+        "statement": "An Equipment asset can be created or edited with an optional vehicle profile containing size, strength, one or more unique speed modes with effect id and rank, defense, toughness and optional unique features."
+      },
+      {
+        "id": "REQ-CANONICAL-SIZE-BASELINE",
+        "statement": "The editor defaults vehicle Strength, Toughness and Defense from the selected canonical vehicle size baseline and delegates validation of values below that baseline to the existing character-asset domain validator."
+      },
+      {
+        "id": "REQ-PERSISTED-ROUNDTRIP",
+        "statement": "Saving and editing an inventory asset preserves the vehicle profile in the CharacterAsset stored by the existing updateAssets/autosave path."
+      },
+      {
+        "id": "REQ-UI-ERRORS",
+        "statement": "The editor exposes actionable validation feedback for incomplete vehicle fields before updateAssets is called."
+      },
+      {
+        "id": "REQ-PROFILE-DISPLAY",
+        "statement": "The inventory row identifies a vehicle asset and displays its operational summary without resolving movement, attack, defense, damage or cost mechanics in the client."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-FORM-ROUNDTRIP",
+        "statement": "Focused form tests prove a valid vehicle draft becomes a CharacterAsset and assetToDraft preserves its size, movement rows and features."
+      },
+      {
+        "id": "AC-FORM-VALIDATION",
+        "statement": "Focused form tests prove that a missing movement mode or malformed numeric vehicle value is rejected before persistence."
+      },
+      {
+        "id": "AC-UI",
+        "statement": "The inventory component renders the vehicle profile controls and a saved vehicle row summary, while existing equipment/device behavior remains available."
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS standard validation passes focused tests, complete test, lint, typecheck and build. Coverage and Knip/dependency gates remain not applicable under the explicit project instruction."
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-EQUIPMENT-ONLY",
+        "statement": "Vehicle profiles are only valid for Equipment assets, never Devices."
+      },
+      {
+        "id": "INV-UNIQUE-MODES",
+        "statement": "A vehicle cannot persist duplicate speed modes, and every mode has a non-empty effect id and non-negative integer rank."
+      },
+      {
+        "id": "INV-DOMAIN-AUTHORITY",
+        "statement": "The existing character-asset domain validator remains authoritative for canonical size baselines; the UI does not duplicate or weaken its rules."
+      },
+      {
+        "id": "INV-AUTOSAVE",
+        "statement": "A valid profile is stored only through updateAssets and remains part of the existing assets section persistence contract."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-RUNTIME-MECHANICS",
+        "statement": "Do not implement vehicle movement, chase resolution, vehicle attacks, Toughness resistance, passengers, ownership/control or encounter participation in this slice."
+      },
+      {
+        "id": "FORBID-CLIENT-RULE-RESOLUTION",
+        "statement": "Do not calculate point budgets, attack results, defenses against characters, damage or movement distance in the client."
+      },
+      {
+        "id": "FORBID-DATABASE-MIGRATION",
+        "statement": "Do not add a second vehicle persistence field or migration; the existing CharacterAsset.profile field is the storage contract."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-ASSET-DRAFT",
+        "statement": "Inventory form fields for Equipment identity, point cost, descriptors, notes and optional vehicle profile."
+      },
+      {
+        "id": "IN-POWER-CATALOG",
+        "statement": "The existing power catalog remains available for Device links and is not changed by this slice."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-ASSET",
+        "statement": "A CharacterAsset with profile.kind vehicle and a validated canonical profile."
+      },
+      {
+        "id": "OUT-UI",
+        "statement": "Vehicle profile authoring, editing, actionable errors and row summary in Inventory."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-INCOMPLETE",
+        "statement": "Incomplete vehicle profiles remain local form errors and do not invoke updateAssets."
+      },
+      {
+        "id": "FAIL-DOMAIN",
+        "statement": "A profile rejected by the existing character-asset validator remains unsaved and reports the domain violation at the profile boundary."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/components/pages/inventory/inventory-form.test.ts src/components/pages/inventory/inventory.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+    }
+  },
+  "affected": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm run type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const file='src/components/pages/inventory/inventory-form.ts'; const text=fs.existsSync(file)?fs.readFileSync(file,'utf8'):''; if(text.includes('EquipmentVehicleProfile') && text.includes('vehicleProfile')) process.exit(0); console.error('VEHICLE_PROFILE_EDITOR_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": ["VEHICLE_PROFILE_EDITOR_MISSING"]
+  }
+}
