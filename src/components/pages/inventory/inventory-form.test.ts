@@ -61,4 +61,58 @@ describe("inventory asset form", () => {
       linkedPowerIds: "Selecione ao menos um poder para o dispositivo.",
     });
   });
+
+  it("normalizes and round-trips a vehicle operational profile", () => {
+    const vehicleDraft = {
+      ...baseDraft,
+      name: "Carro de fuga",
+      profile: {
+        kind: "vehicle" as const,
+        size: "large" as const,
+        strength: "4",
+        speed: [
+          { mode: "ground" as const, effectId: "speed", rank: "6" },
+          { mode: "water" as const, effectId: "speed", rank: "4" },
+        ],
+        defense: "-1",
+        toughness: "7",
+        features: "alarme, compartimento oculto",
+      },
+    };
+
+    const asset = createCharacterAssetFromDraft(vehicleDraft, "vehicle-1");
+
+    expect(asset.profile).toEqual({
+      kind: "vehicle",
+      size: "large",
+      strength: 4,
+      speed: [
+        { mode: "ground", effectId: "speed", rank: 6 },
+        { mode: "water", effectId: "speed", rank: 4 },
+      ],
+      defense: -1,
+      toughness: 7,
+      features: ["alarme", "compartimento oculto"],
+    });
+    expect(assetToDraft(asset).profile).toEqual(vehicleDraft.profile);
+  });
+
+  it("rejects an incomplete vehicle profile before persistence", () => {
+    expect(
+      validateAssetDraft({
+        ...baseDraft,
+        profile: {
+          kind: "vehicle",
+          size: "medium",
+          strength: "0",
+          speed: [],
+          defense: "0",
+          toughness: "5",
+          features: "",
+        },
+      }),
+    ).toMatchObject({
+      profile: expect.stringContaining("movimento"),
+    });
+  });
 });

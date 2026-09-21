@@ -13,6 +13,21 @@ const sheetContextRef = vi.hoisted(() => ({
           pointCost: 4,
           linkedPowerIds: ["power-1"],
         } satisfies CharacterAsset,
+        {
+          id: "vehicle-1",
+          name: "Carro de fuga",
+          kind: "equipment",
+          pointCost: 10,
+          profile: {
+            kind: "vehicle",
+            size: "large",
+            strength: 4,
+            speed: [{ mode: "ground", effectId: "speed", rank: 6 }],
+            defense: -1,
+            toughness: 7,
+            features: ["alarme"],
+          },
+        } satisfies CharacterAsset,
       ],
       powers: [{ id: "power-1", name: "Rajada ígnea" }],
     },
@@ -45,5 +60,7 @@ describe("Inventory", () => {
     expect(markup).toContain("Poderes: Rajada ígnea");
     expect(markup).toContain("Orçamento de Equipment");
     expect(markup).toContain('id="asset-name"');
+    expect(markup).toContain("Veículo");
+    expect(markup).toContain("ground");
   });
 });
