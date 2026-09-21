@@ -1,8 +1,17 @@
 diff --git a/src/components/pages/inventory/inventory-form.test.ts b/src/components/pages/inventory/inventory-form.test.ts
-index 894370c5fee739b0558ce1915383593afe2eff4e..16835c228c548caf74990a21900a9e6bedc12142 100644
+index 894370c5fee739b0558ce1915383593afe2eff4e..426fe111aa6794973f9648b668573e10c8acb179 100644
 --- a/src/components/pages/inventory/inventory-form.test.ts
 +++ b/src/components/pages/inventory/inventory-form.test.ts
-@@ -61,4 +61,58 @@ describe("inventory asset form", () => {
+@@ -1,6 +1,8 @@
+ import { describe, expect, it } from "vitest";
+ import {
++  assetToDraft,
+   createCharacterAssetFromDraft,
++  createEmptyVehicleProfileDraft,
+   validateAssetDraft,
+   type AssetDraft,
+ } from "./inventory-form";
+@@ -61,4 +63,69 @@ describe("inventory asset form", () => {
        linkedPowerIds: "Selecione ao menos um poder para o dispositivo.",
      });
    });
@@ -11,7 +20,7 @@ index 894370c5fee739b0558ce1915383593afe2eff4e..16835c228c548caf74990a21900a9e6b
 +    const vehicleDraft = {
 +      ...baseDraft,
 +      name: "Carro de fuga",
-+      profile: {
++      vehicleProfile: {
 +        kind: "vehicle" as const,
 +        size: "large" as const,
 +        strength: "4",
@@ -39,14 +48,25 @@ index 894370c5fee739b0558ce1915383593afe2eff4e..16835c228c548caf74990a21900a9e6b
 +      toughness: 7,
 +      features: ["alarme", "compartimento oculto"],
 +    });
-+    expect(assetToDraft(asset).profile).toEqual(vehicleDraft.profile);
++    expect(assetToDraft(asset).vehicleProfile).toEqual(
++      vehicleDraft.vehicleProfile,
++    );
++  });
++
++  it("starts vehicle numeric fields from the canonical size baseline", () => {
++    expect(createEmptyVehicleProfileDraft("large")).toMatchObject({
++      size: "large",
++      strength: "4",
++      defense: "-1",
++      toughness: "7",
++    });
 +  });
 +
 +  it("rejects an incomplete vehicle profile before persistence", () => {
 +    expect(
 +      validateAssetDraft({
 +        ...baseDraft,
-+        profile: {
++        vehicleProfile: {
 +          kind: "vehicle",
 +          size: "medium",
 +          strength: "0",

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  assetToDraft,
   createCharacterAssetFromDraft,
+  createEmptyVehicleProfileDraft,
   validateAssetDraft,
   type AssetDraft,
 } from "./inventory-form";
@@ -66,7 +68,7 @@ describe("inventory asset form", () => {
     const vehicleDraft = {
       ...baseDraft,
       name: "Carro de fuga",
-      profile: {
+      vehicleProfile: {
         kind: "vehicle" as const,
         size: "large" as const,
         strength: "4",
@@ -94,14 +96,25 @@ describe("inventory asset form", () => {
       toughness: 7,
       features: ["alarme", "compartimento oculto"],
     });
-    expect(assetToDraft(asset).profile).toEqual(vehicleDraft.profile);
+    expect(assetToDraft(asset).vehicleProfile).toEqual(
+      vehicleDraft.vehicleProfile,
+    );
+  });
+
+  it("starts vehicle numeric fields from the canonical size baseline", () => {
+    expect(createEmptyVehicleProfileDraft("large")).toMatchObject({
+      size: "large",
+      strength: "4",
+      defense: "-1",
+      toughness: "7",
+    });
   });
 
   it("rejects an incomplete vehicle profile before persistence", () => {
     expect(
       validateAssetDraft({
         ...baseDraft,
-        profile: {
+        vehicleProfile: {
           kind: "vehicle",
           size: "medium",
           strength: "0",

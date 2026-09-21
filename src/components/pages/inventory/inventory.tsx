@@ -1,7 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Cpu, Package, Pencil, Plus, Trash2, Wrench } from "lucide-react";
+import {
+  CarFront,
+  Cpu,
+  Package,
+  Pencil,
+  Plus,
+  Trash2,
+  Wrench,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -17,16 +25,44 @@ import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import type {
   CharacterAsset,
   CharacterAssetKind,
+  EquipmentVehicleMovementMode,
+  EquipmentVehicleSize,
 } from "@/modules/character-assets";
+import { getVehicleSizeBaseline } from "@/modules/character-assets/domain/asset-budget";
 import {
   assetToDraft,
   createCharacterAssetFromDraft,
   createEmptyAssetDraft,
+  createEmptyVehicleProfileDraft,
   validateAssetDraft,
   type AssetDraft,
   type AssetDraftErrors,
+  type VehicleProfileDraft,
 } from "./inventory-form";
 import { InventorySkeleton } from "./inventory-skeleton";
+
+const VEHICLE_SIZE_OPTIONS: readonly {
+  value: EquipmentVehicleSize;
+  label: string;
+}[] = [
+  { value: "medium", label: "Medium" },
+  { value: "large", label: "Large" },
+  { value: "huge", label: "Huge" },
+  { value: "gargantuan", label: "Gargantuan" },
+  { value: "colossal", label: "Colossal" },
+  { value: "awesome", label: "Awesome" },
+];
+
+const VEHICLE_MOVEMENT_MODES: readonly {
+  value: EquipmentVehicleMovementMode;
+  label: string;
+}[] = [
+  { value: "ground", label: "Ground" },
+  { value: "water", label: "Water" },
+  { value: "air", label: "Air" },
+  { value: "space", label: "Space" },
+  { value: "special", label: "Special" },
+];
 
 export default function Inventory() {
   const { state, buildReport, isReady, isSyncing, updateAssets } =
@@ -92,6 +128,70 @@ export default function Inventory() {
     }));
     setErrors((previous) => ({ ...previous, linkedPowerIds: undefined }));
   };
+
+  const handleProfileKindChange = (value: string) => {
+    setDraft((previous) => {
+      if (value === "vehicle") {
+        return {
+          ...previous,
+          vehicleProfile:
+            previous.vehicleProfile ?? createEmptyVehicleProfileDraft(),
+          preservedProfile: undefined,
+        };
+      }
+
+      if (value === "preserved") return previous;
+
+      return {
+        ...previous,
+        vehicleProfile: null,
+        preservedProfile: undefined,
+      };
+    });
+    setErrors((previous) => ({ ...previous, profile: undefined }));
+  };
+
+  const updateVehicleProfile = (
+    updater: (profile: VehicleProfileDraft) => VehicleProfileDraft,
+  ) => {
+    setDraft((previous) =>
+      previous.vehicleProfile === null || previous.vehicleProfile === undefined
+        ? previous
+        : { ...previous, vehicleProfile: updater(previous.vehicleProfile) },
+    );
+    setErrors((previous) => ({ ...previous, profile: undefined }));
+  };
+
+  const changeVehicleSize = (size: EquipmentVehicleSize) => {
+    const baseline = getVehicleSizeBaseline(size);
+    updateVehicleProfile((profile) => ({
+      ...profile,
+      size,
+      strength: String(baseline.strength),
+      defense: String(baseline.defense),
+      toughness: String(baseline.toughness),
+    }));
+  };
+
+  const addVehicleMovement = () => {
+    updateVehicleProfile((profile) => {
+      const nextMode = VEHICLE_MOVEMENT_MODES.find(
+        (option) =>
+          !profile.speed.some((movement) => movement.mode === option.value),
+      )?.value;
+      if (nextMode === undefined) return profile;
+      return {
+        ...profile,
+        speed: [...profile.speed, { mode: nextMode, effectId: "", rank: "0" }],
+      };
+    });
+  };
+
+  const profileChoice = draft.vehicleProfile
+    ? "vehicle"
+    : draft.preservedProfile
+      ? "preserved"
+      : "none";
 
   return (
     <div className="space-y-6">
@@ -196,6 +296,12 @@ export default function Inventory() {
                         kind,
                         linkedPowerIds:
                           kind === "device" ? previous.linkedPowerIds : [],
+                        vehicleProfile:
+                          kind === "equipment" ? previous.vehicleProfile : null,
+                        preservedProfile:
+                          kind === "equipment"
+                            ? previous.preservedProfile
+                            : undefined,
                       }));
                       setErrors((previous) => ({
                         ...previous,
@@ -248,6 +354,50 @@ export default function Inventory() {
                   placeholder="Separe por vírgulas"
                 />
               </div>
+
+              {draft.kind === "equipment" && (
+                <fieldset className="space-y-3 rounded-md border p-3">
+                  <legend className="px-1 text-sm font-medium">
+                    Perfil operacional
+                  </legend>
+                  <div className="space-y-2">
+                    <Label htmlFor="asset-profile-kind">Perfil</Label>
+                    <select
+                      id="asset-profile-kind"
+                      value={profileChoice}
+                      onChange={(event) =>
+                        handleProfileKindChange(event.target.value)
+                      }
+                      className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
+                    >
+                      <option value="none">Sem perfil operacional</option>
+                      {draft.preservedProfile && (
+                        <option value="preserved">
+                          Perfil existente ({draft.preservedProfile.kind})
+                        </option>
+                      )}
+                      <option value="vehicle">Veículo</option>
+                    </select>
+                  </div>
+
+                  {draft.preservedProfile && !draft.vehicleProfile && (
+                    <p className="text-sm text-muted-foreground">
+                      O perfil {draft.preservedProfile.kind} será preservado ao
+                      salvar. Escolha Veículo para substituí-lo.
+                    </p>
+                  )}
+
+                  {draft.vehicleProfile && (
+                    <VehicleProfileFields
+                      profile={draft.vehicleProfile}
+                      onChange={updateVehicleProfile}
+                      onSizeChange={changeVehicleSize}
+                      onAddMovement={addVehicleMovement}
+                    />
+                  )}
+                  {errors.profile && <FieldError message={errors.profile} />}
+                </fieldset>
+              )}
 
               {draft.kind === "device" && (
                 <fieldset className="space-y-2">
@@ -423,6 +573,13 @@ function AssetRow({
           {asset.descriptors.join(" · ")}
         </p>
       )}
+      {asset.profile?.kind === "vehicle" && (
+        <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
+          <CarFront className="size-4" aria-hidden="true" />
+          Veículo · {asset.profile.size} · modos:{" "}
+          {asset.profile.speed.map((movement) => movement.mode).join(", ")}
+        </p>
+      )}
       {linkedPowers.length > 0 && (
         <p className="mt-2 text-sm text-muted-foreground">
           Poderes: {linkedPowers.join(", ")}
@@ -432,6 +589,197 @@ function AssetRow({
         <p className="mt-2 whitespace-pre-wrap text-sm">{asset.notes}</p>
       )}
     </article>
+  );
+}
+
+function VehicleProfileFields({
+  profile,
+  onChange,
+  onSizeChange,
+  onAddMovement,
+}: {
+  profile: VehicleProfileDraft;
+  onChange: (
+    updater: (profile: VehicleProfileDraft) => VehicleProfileDraft,
+  ) => void;
+  onSizeChange: (size: EquipmentVehicleSize) => void;
+  onAddMovement: () => void;
+}) {
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="vehicle-size">Size</Label>
+          <select
+            id="vehicle-size"
+            value={profile.size}
+            onChange={(event) =>
+              onSizeChange(event.target.value as EquipmentVehicleSize)
+            }
+            className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
+          >
+            {VEHICLE_SIZE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <VehicleNumberField
+          id="vehicle-strength"
+          label="Strength"
+          value={profile.strength}
+          onChange={(value) =>
+            onChange((previous) => ({ ...previous, strength: value }))
+          }
+        />
+        <VehicleNumberField
+          id="vehicle-defense"
+          label="Defense"
+          value={profile.defense}
+          onChange={(value) =>
+            onChange((previous) => ({ ...previous, defense: value }))
+          }
+        />
+        <VehicleNumberField
+          id="vehicle-toughness"
+          label="Toughness"
+          value={profile.toughness}
+          onChange={(value) =>
+            onChange((previous) => ({ ...previous, toughness: value }))
+          }
+        />
+      </div>
+
+      <fieldset className="space-y-2 rounded-md border p-3">
+        <legend className="px-1 text-sm font-medium">Speed</legend>
+        {profile.speed.map((movement, index) => (
+          <div
+            key={`${movement.mode}-${index}`}
+            className="grid gap-2 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_7rem_auto]"
+          >
+            <select
+              aria-label={`Modo de movimento ${index + 1}`}
+              value={movement.mode}
+              onChange={(event) =>
+                onChange((previous) => ({
+                  ...previous,
+                  speed: previous.speed.map((entry, entryIndex) =>
+                    entryIndex === index
+                      ? {
+                          ...entry,
+                          mode: event.target
+                            .value as EquipmentVehicleMovementMode,
+                        }
+                      : entry,
+                  ),
+                }))
+              }
+              className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+            >
+              {VEHICLE_MOVEMENT_MODES.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <Input
+              aria-label={`Efeito de movimento ${index + 1}`}
+              value={movement.effectId}
+              onChange={(event) =>
+                onChange((previous) => ({
+                  ...previous,
+                  speed: previous.speed.map((entry, entryIndex) =>
+                    entryIndex === index
+                      ? { ...entry, effectId: event.target.value }
+                      : entry,
+                  ),
+                }))
+              }
+              placeholder="ID do efeito"
+            />
+            <Input
+              aria-label={`Grau de movimento ${index + 1}`}
+              type="number"
+              min="0"
+              step="1"
+              value={movement.rank}
+              onChange={(event) =>
+                onChange((previous) => ({
+                  ...previous,
+                  speed: previous.speed.map((entry, entryIndex) =>
+                    entryIndex === index
+                      ? { ...entry, rank: event.target.value }
+                      : entry,
+                  ),
+                }))
+              }
+              placeholder="Grau"
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              disabled={profile.speed.length === 1}
+              onClick={() =>
+                onChange((previous) => ({
+                  ...previous,
+                  speed: previous.speed.filter(
+                    (_, entryIndex) => entryIndex !== index,
+                  ),
+                }))
+              }
+              aria-label={`Remover modo de movimento ${index + 1}`}
+            >
+              <Trash2 aria-hidden="true" />
+            </Button>
+          </div>
+        ))}
+        <Button type="button" variant="outline" onClick={onAddMovement}>
+          <Plus aria-hidden="true" /> Adicionar modo
+        </Button>
+      </fieldset>
+
+      <div className="space-y-2">
+        <Label htmlFor="vehicle-features">Features</Label>
+        <Input
+          id="vehicle-features"
+          value={profile.features}
+          onChange={(event) =>
+            onChange((previous) => ({
+              ...previous,
+              features: event.target.value,
+            }))
+          }
+          placeholder="Separe por vírgulas"
+        />
+      </div>
+    </div>
+  );
+}
+
+function VehicleNumberField({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        type="number"
+        step="1"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
   );
 }
 
