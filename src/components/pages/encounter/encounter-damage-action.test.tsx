@@ -54,6 +54,18 @@ describe("EncounterDamageAction", () => {
     expect(source).not.toContain("Math.random");
   });
 
+  it("exposes attached vehicle Damage targets and explicit Equipment damage modes", () => {
+    expect(source).toContain("vehicleTargets");
+    expect(source).toContain('mode: "vehicle"');
+    expect(source).toContain("vehicleAssetId");
+    expect(source).toContain("Defesa");
+    expect(source).toContain("Toughness");
+    expect(source).toContain("feature-loss");
+    expect(source).toContain("circumstance-penalty");
+    expect(source).toContain("compartilha a iniciativa");
+    expect(source).not.toContain("Math.random");
+  });
+
   it("exposes server-derived Close Burst Area Damage without client target selection", () => {
     expect(source).toContain("Dano em Área");
     expect(source).toContain('mode: "area-burst"');

@@ -19,6 +19,8 @@ import {
   executeCharacterDamageSecondary,
   executeCharacterDamageSplit,
   executeInanimateObjectDamageAttack,
+  executeVehicleDamageAttack,
+  listVehicleDamageTargets,
   listCharacterDamageAttackOptions,
   listCharacterDamageAreaOptions,
   listCharacterDamageCloseConeAreaOptions,
@@ -43,6 +45,7 @@ import type {
   ExecuteEncounterDamagePerceptionAreaInput,
   ExecuteEncounterDamagePerceptionLineAreaInput,
   ExecuteEncounterDamageInput,
+  ExecuteEncounterDamageVehicleInput,
   ExecuteEncounterDamageObjectInput,
   ExecuteEncounterDamageMultiattackInput,
   ExecuteEncounterDamageSecondaryInput,
@@ -195,6 +198,39 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     input.effectId,
     "O efeito do ataque é obrigatório",
   );
+  if (input.mode === "vehicle") {
+    const allowedFields = new Set([
+      "powerId",
+      "effectId",
+      "targetId",
+      "vehicleAssetId",
+      "mode",
+      "damageMode",
+    ]);
+    if (!hasExactFields(input, [...allowedFields])) {
+      throw new Error("O ataque contra veículo contém campos inválidos");
+    }
+    if (
+      input.damageMode !== "feature-loss" &&
+      input.damageMode !== "circumstance-penalty"
+    ) {
+      throw new Error("O modo de dano do veículo é inválido");
+    }
+    return {
+      powerId,
+      effectId,
+      targetId: requiredText(
+        input.targetId,
+        "O alvo do ataque contra veículo é obrigatório",
+      ),
+      vehicleAssetId: requiredText(
+        input.vehicleAssetId,
+        "O asset do veículo é obrigatório",
+      ),
+      mode: "vehicle",
+      damageMode: input.damageMode,
+    } satisfies ExecuteEncounterDamageVehicleInput;
+  }
   if (input.mode === "object") {
     const allowedFields = new Set([
       "powerId",
@@ -1056,6 +1092,11 @@ export async function GET(
       secondaries: listCharacterDamageSecondaryOptions(character),
       splits: listCharacterDamageSplitOptions(character),
       targets: getTargetOptions(current, actorId),
+      vehicleTargets: listVehicleDamageTargets(
+        current.state,
+        current.session,
+        actorId,
+      ),
       objectTargets: getObjectTargetOptions(current),
       areaPerceptionTargets: getAreaPerceptionTargetOptions(current),
     };
@@ -1268,6 +1309,93 @@ export async function POST(
         });
         return { encounter: updated, summary: result.summary };
       }
+      if ("mode" in input && input.mode === "vehicle") {
+        const targetId = input.targetId.trim();
+        const target = current.state.participants[targetId];
+        if (
+          !targetId ||
+          targetId === actorId ||
+          target?.kind === "object" ||
+          target?.characterId === undefined
+        ) {
+          throw new EncounterDamageHttpError(400, "Alvo do veículo inválido");
+        }
+        if (!current.session.participants[targetId]) {
+          throw new EncounterDamageHttpError(
+            409,
+            "O alvo do veículo não possui estado de sessão",
+          );
+        }
+
+        const actorCharacterReference = db
+          .collection("users")
+          .doc(user.uid)
+          .collection("characters")
+          .doc(actor.characterId!);
+        const actorCharacterSnapshot = await transaction.get(
+          actorCharacterReference,
+        );
+        if (!actorCharacterSnapshot.exists) {
+          throw new EncounterDamageHttpError(
+            404,
+            "A ficha vinculada ao ataque não foi encontrada",
+          );
+        }
+        const actorCharacter = mapFirestoreToCharacter(
+          actorCharacterSnapshot.id,
+          actorCharacterSnapshot.data()!,
+        );
+        if (
+          actorCharacter.id !== actor.characterId ||
+          actorCharacter.userId !== user.uid
+        ) {
+          throw new EncounterDamageHttpError(
+            409,
+            "A ficha vinculada ao ataque é inválida",
+          );
+        }
+
+        let result;
+        try {
+          result = executeVehicleDamageAttack(
+            current.state,
+            current.session,
+            {
+              actorId,
+              targetId,
+              vehicleAssetId: input.vehicleAssetId,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              damageMode: input.damageMode,
+              actorCharacter,
+            },
+            fixedRoller(checkRolls),
+          );
+        } catch (cause) {
+          throw new EncounterDamageHttpError(
+            400,
+            cause instanceof Error
+              ? cause.message
+              : "Ataque contra veículo inválido",
+          );
+        }
+
+        const updated: EncounterDocument = {
+          ...current,
+          state: result.encounter,
+          session: result.session,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        transaction.update(encounterReference, {
+          state: updated.state,
+          session: updated.session,
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+        });
+        return { encounter: updated, summary: result.summary };
+      }
+
       const targetIds =
         isAreaInput(input) ||
         isAreaCloseConeInput(input) ||

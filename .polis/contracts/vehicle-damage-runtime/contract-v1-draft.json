@@ -1,0 +1,209 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-damage-runtime/",
+      "src/modules/encounter-session-state/application/execute-vehicle-damage-attack.ts",
+      "src/modules/encounter-session-state/application/execute-vehicle-damage-attack.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-damage-runtime/",
+      "src/modules/encounter-session-state/application/execute-vehicle-damage-attack.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Complete the encounter runtime for an attached vehicle. The Deluxe Hero's Handbook PDF in Google Drive (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, Chapter 7, pp. 221-222) defines a vehicle's Defense, Toughness and vehicle Features; a vehicle is equipment and equipment damaged in play loses one Feature or takes a -1 circumstance penalty until repaired. The flow must resolve a standard Damage attack against the frozen vehicle profile without giving the vehicle an independent initiative or applying character damage to its owner.",
+    "requirements": [
+      {
+        "id": "REQ-VEHICLE-TARGET-OPTIONS",
+        "statement": "The encounter damage options expose every deployed vehicle whose attached participant has a frozen vehicle profile and whose session catalog still contains the selected Equipment asset, without adding a participant or turn."
+      },
+      {
+        "id": "REQ-VEHICLE-ATTACK-INPUT",
+        "statement": "The API and repository accept a vehicle damage attack input containing the power, effect, owning participant target, exact vehicle asset id and explicit canonical damage mode."
+      },
+      {
+        "id": "REQ-VEHICLE-DEFENSE-ATTACK",
+        "statement": "The server validates the selected Damage effect and resolves its standard attack against the vehicle Defense rank from the encounter's frozen profile, with the existing action, range and attack-modifier rules."
+      },
+      {
+        "id": "REQ-VEHICLE-TOUGHNESS-DAMAGE",
+        "statement": "When the vehicle attack hits, the server resolves the vehicle Toughness resistance against the Damage rank and critical-hit modifier; a failed resistance records exactly one damage-equipment lifecycle event for the selected asset and mode."
+      },
+      {
+        "id": "REQ-VEHICLE-OWNER-ISOLATION",
+        "statement": "Vehicle resistance consequences never record character damage, character conditions or character resistance penalties on the owner; the owner remains the encounter participant that supplies the shared initiative and action budget."
+      },
+      {
+        "id": "REQ-VEHICLE-UI",
+        "statement": "The encounter UI offers a vehicle attack panel with attack, deployed vehicle and damage-mode selection, and displays the persisted vehicle lifecycle result."
+      },
+      {
+        "id": "REQ-PRESERVE-EXISTING-DAMAGE",
+        "statement": "Character, inanimate-object, area, multiattack, split and secondary Damage flows retain their existing contracts and behavior."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DOMAIN-DEFENSE-TOUGHNESS",
+        "statement": "Focused domain tests prove a hit uses the vehicle Defense target and then vehicle Toughness; a failed resistance persists one selected equipment damage mode, while a resisted attack leaves the lifecycle unchanged.",
+        "requirements": ["REQ-VEHICLE-DEFENSE-ATTACK", "REQ-VEHICLE-TOUGHNESS-DAMAGE"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-OWNER-ISOLATION",
+        "statement": "Focused domain tests prove the owning character's damage, conditions and resistance modifiers are unchanged after vehicle damage, and the vehicle remains absent from initiative order.",
+        "requirements": ["REQ-VEHICLE-OWNER-ISOLATION"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BOUNDARY-VALIDATION",
+        "statement": "Focused API/repository tests reject an asset that is not the deployed vehicle, an unknown damage mode and a vehicle target without a frozen profile; valid input round-trips through the local and Firebase repository contracts.",
+        "requirements": ["REQ-VEHICLE-TARGET-OPTIONS", "REQ-VEHICLE-ATTACK-INPUT"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI",
+        "statement": "Focused component tests prove the vehicle attack panel exposes the selected vehicle and both canonical damage modes, while existing character/object attack controls remain rendered.",
+        "requirements": ["REQ-VEHICLE-UI", "REQ-PRESERVE-EXISTING-DAMAGE"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS standard validation passes focused tests, complete test, lint, typecheck and build. Coverage and Knip/dependency gates remain waived by explicit project instruction.",
+        "requirements": ["REQ-VEHICLE-DEFENSE-ATTACK", "REQ-VEHICLE-TOUGHNESS-DAMAGE", "REQ-VEHICLE-UI"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-FROZEN-PROFILE",
+        "statement": "Defense, Toughness and the asset identity come from the encounter participant's frozen vehicleProfile and vehicleAssetId; the attack does not reload or infer a different vehicle."
+      },
+      {
+        "id": "INV-SHARED-TURN",
+        "statement": "The vehicle target is keyed by its owning character participant and never enters initiativeOrder or receives an independent action budget."
+      },
+      {
+        "id": "INV-EQUIPMENT-LIFECYCLE",
+        "statement": "Vehicle damage is persisted through the existing equipment lifecycle event and state keyed by the owning participant and exact asset id; no parallel vehicle damage store is introduced."
+      },
+      {
+        "id": "INV-EXPLICIT-MODE",
+        "statement": "The actor or GM explicitly selects feature-loss or circumstance-penalty for a failed vehicle Toughness resistance; the server does not silently choose between canonical alternatives."
+      },
+      {
+        "id": "INV-CHARACTER-ISOLATION",
+        "statement": "A failed vehicle resistance produces an equipment lifecycle event only; it must not reuse character damage-resistance consequences for the owner."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-INDEPENDENT-VEHICLE",
+        "statement": "Do not create a second encounter participant, initiative entry, action budget or session participant for the attached vehicle."
+      },
+      {
+        "id": "FORBID-OWNER-DAMAGE",
+        "statement": "Do not apply the character Damage/conditions/resistance-penalty consequence engine to the owner when the selected target is the vehicle."
+      },
+      {
+        "id": "FORBID-CLIENT-RULE-RESOLUTION",
+        "statement": "Do not calculate attack totals, Defense/Toughness consequences or lifecycle state in the client; the UI only submits the explicit selection and renders the server result."
+      },
+      {
+        "id": "FORBID-UNRELATED-DAMAGE",
+        "statement": "Do not alter area, multiattack, split, secondary, character or inanimate-object Damage semantics in this slice."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-VEHICLE-PROFILE",
+        "statement": "EncounterParticipant.vehicleAssetId, vehicleLabel and frozen vehicleProfile, plus the owning session participant's equipmentAssets and equipmentLifecycle state."
+      },
+      {
+        "id": "IN-DAMAGE-ENGINE",
+        "statement": "The existing standard Damage power validation, executePowerAttack action consumption and saving-throw resolution primitives."
+      },
+      {
+        "id": "IN-EQUIPMENT-LIFECYCLE",
+        "statement": "The existing damage-equipment event with feature-loss/circumstance-penalty modes and its repair/jury-rig projection."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-VEHICLE-SUMMARY",
+        "statement": "A server-owned attack summary containing attack result, vehicle Defense/Toughness and the persisted lifecycle damage state."
+      },
+      {
+        "id": "OUT-VEHICLE-SESSION",
+        "statement": "The encounter document with the owning participant's session equipmentLifecycle updated only when the vehicle resistance fails."
+      },
+      {
+        "id": "OUT-VEHICLE-UI",
+        "statement": "An encounter panel that selects and executes vehicle attacks without adding a vehicle turn."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-INVALID-IDENTITY",
+        "statement": "A target or asset mismatch, absent frozen profile, non-vehicle asset or malformed mode is rejected before consuming the action or mutating session state."
+      },
+      {
+        "id": "FAIL-RESISTED",
+        "statement": "A successful Toughness resistance persists the consumed attack action but leaves the vehicle lifecycle state unchanged."
+      },
+      {
+        "id": "FAIL-DAMAGE",
+        "statement": "A failed Toughness resistance persists exactly one selected equipment damage event and reports the resulting vehicle lifecycle state; it does not mutate owner character damage or conditions."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": ["sh", "-c", "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/modules/encounter-session-state/application/execute-vehicle-damage-attack.test.ts src/app/api/encounters/encounter-api.test.ts src/components/pages/encounter/encounter-damage-action.test.tsx"],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+    }
+  },
+  "affected": {
+    "argv": ["sh", "-c", "npm ci --ignore-scripts --no-audit --no-fund && npm run type"],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": ["node", "-e", "const fs=require('node:fs'); const file='src/modules/encounter-session-state/application/execute-vehicle-damage-attack.ts'; const text=fs.existsSync(file)?fs.readFileSync(file,'utf8'):''; if(text.includes('executeVehicleDamageAttack') && text.includes('damage-equipment')) process.exit(0); console.error('VEHICLE_DAMAGE_RUNTIME_MISSING'); process.exit(1)"],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": ["VEHICLE_DAMAGE_RUNTIME_MISSING"]
+  }
+}

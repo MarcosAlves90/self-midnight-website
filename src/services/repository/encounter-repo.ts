@@ -36,6 +36,8 @@ import {
   type EncounterAfflictionSplitSummary,
   type EncounterDamageAttackOption,
   type EncounterDamageAttackSummary,
+  type EncounterVehicleDamageAttackSummary,
+  type EncounterVehicleDamageTargetOption,
   type EncounterObjectAttackMode,
   type EncounterObjectDamageAttackSummary,
   type EncounterDamageAreaOption,
@@ -295,6 +297,8 @@ export interface EncounterDamageTargetOption {
   label: string;
 }
 
+export type EncounterDamageVehicleTargetOption = EncounterVehicleDamageTargetOption;
+
 export interface EncounterDamageObjectTargetOption {
   participantId: string;
   label: string;
@@ -317,6 +321,7 @@ export interface EncounterDamageAttackOptions {
   splits: readonly EncounterDamageSplitOption[];
   secondaries: readonly EncounterDamageSecondaryOption[];
   targets: readonly EncounterDamageTargetOption[];
+  vehicleTargets: readonly EncounterDamageVehicleTargetOption[];
   objectTargets: readonly EncounterDamageObjectTargetOption[];
   areaPerceptionTargets: readonly EncounterDamageTargetOption[];
 }
@@ -422,6 +427,15 @@ export interface ExecuteEncounterDamageAttackInput {
   powerId: string;
   effectId: string;
   targetId: string;
+}
+
+export interface ExecuteEncounterDamageVehicleInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+  vehicleAssetId: string;
+  mode: "vehicle";
+  damageMode: "feature-loss" | "circumstance-penalty";
 }
 
 export interface ExecuteEncounterDamageObjectInput {
@@ -551,6 +565,7 @@ export interface ExecuteEncounterDamageSecondaryInput {
 
 export type ExecuteEncounterDamageInput =
   | ExecuteEncounterDamageAttackInput
+  | ExecuteEncounterDamageVehicleInput
   | ExecuteEncounterDamageObjectInput
   | ExecuteEncounterDamageAreaInput
   | ExecuteEncounterDamageCloseConeAreaInput
@@ -565,7 +580,10 @@ export type ExecuteEncounterDamageInput =
 
 export interface EncounterDamageAttackExecution {
   encounter: EncounterDocument;
-  summary: EncounterDamageAttackSummary | EncounterObjectDamageAttackSummary;
+  summary:
+    | EncounterDamageAttackSummary
+    | EncounterVehicleDamageAttackSummary
+    | EncounterObjectDamageAttackSummary;
 }
 
 export interface EncounterDamageAreaExecution {
@@ -622,6 +640,7 @@ export interface EncounterDamageExecution {
   encounter: EncounterDocument;
   summary:
     | EncounterDamageAttackSummary
+    | EncounterVehicleDamageAttackSummary
     | EncounterObjectDamageAttackSummary
     | EncounterDamageAreaSummary
     | EncounterDamageCloseConeAreaSummary

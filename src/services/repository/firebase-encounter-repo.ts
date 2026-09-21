@@ -458,6 +458,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       !Array.isArray(options.multiattacks) ||
       !Array.isArray(options.splits) ||
       !Array.isArray(options.targets) ||
+      !Array.isArray(options.vehicleTargets) ||
       !Array.isArray(options.objectTargets) ||
       !Array.isArray(options.areaPerceptionTargets)
     ) {

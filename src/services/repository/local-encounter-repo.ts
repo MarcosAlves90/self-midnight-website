@@ -77,6 +77,8 @@ import {
   listCharacterCureRestorativePersistentOptions,
   listCharacterCureStabilizeOptions,
   listCharacterDamageAttackOptions,
+  executeVehicleDamageAttack,
+  listVehicleDamageTargets,
   listCharacterDamageAreaOptions,
   listCharacterDamageCloseConeAreaOptions,
   listCharacterDamageCloseLineAreaOptions,
@@ -658,7 +660,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterDamageAttackOptions> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
-    const { actorId } = this.getCombatActor(current);
+    const { actorId, session } = this.getCombatActor(current);
     const actorCharacter = await this.loadEncounterCharacter(current, actorId);
 
     return {
@@ -676,6 +678,11 @@ export class LocalEncounterRepository implements EncounterRepository {
       splits: listCharacterDamageSplitOptions(actorCharacter),
       secondaries: listCharacterDamageSecondaryOptions(actorCharacter),
       targets: this.listCombatTargets(current, actorId),
+      vehicleTargets: listVehicleDamageTargets(
+        current.state,
+        session,
+        actorId,
+      ),
       objectTargets: this.listObjectDamageTargets(current),
       areaPerceptionTargets: this.listAfflictionAreaTargets(current),
     };
@@ -1096,6 +1103,35 @@ export class LocalEncounterRepository implements EncounterRepository {
         effectId: input.effectId,
         actorCharacter,
         targetCharacters: Object.fromEntries(targetEntries),
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "vehicle") {
+      const targetId = input.targetId.trim();
+      const actorCharacter = await this.loadEncounterCharacter(
+        current,
+        actorId,
+      );
+      const result = executeVehicleDamageAttack(current.state, session, {
+        actorId,
+        targetId,
+        vehicleAssetId: input.vehicleAssetId,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        damageMode: input.damageMode,
+        actorCharacter,
       });
 
       const updated: EncounterDocument = {

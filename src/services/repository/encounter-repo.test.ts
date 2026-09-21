@@ -592,6 +592,117 @@ describe("LocalEncounterRepository", () => {
     ).toBe(0);
   });
 
+  it("lists attached vehicles and resolves Damage through the local repository", async () => {
+    const actorUserId = "vehicle-attacker-user";
+    const actorCharacterId = "vehicle-attacker-character";
+    const targetUserId = "vehicle-target-user";
+    const targetCharacterId = "vehicle-target-character";
+    const vehicle: CharacterAsset = {
+      id: "vehicle-runtime-1",
+      name: "Carro de combate",
+      kind: "equipment",
+      pointCost: 10,
+      profile: {
+        kind: "vehicle",
+        size: "medium",
+        strength: 0,
+        speed: [{ mode: "ground", effectId: "speed", rank: 6 }],
+        defense: 0,
+        toughness: 5,
+      },
+    };
+    const actorBase = character(actorUserId, actorCharacterId);
+    await new LocalCharacterRepository(actorUserId).saveCharacter(
+      {
+        ...actorBase,
+        attributes: actorBase.attributes.map((attribute) =>
+          attribute.id === "LUT" ? { ...attribute, value: 20 } : attribute,
+        ),
+        powers: [{ ...damagePower(), rank: 20 }],
+      },
+      actorCharacterId,
+    );
+    await new LocalCharacterRepository(targetUserId).saveCharacter(
+      {
+        ...character(targetUserId, targetCharacterId, undefined, [vehicle]),
+      },
+      targetCharacterId,
+    );
+
+    const admin = new LocalEncounterRepository("vehicle-attack-admin", true);
+    const actorRepository = new LocalEncounterRepository(actorUserId, false);
+    let created = await admin.createEncounter({
+      title: "Dano no veículo",
+      participants: [
+        { userId: actorUserId, characterId: actorCharacterId },
+        {
+          userId: targetUserId,
+          characterId: targetCharacterId,
+          vehicleAssetId: vehicle.id,
+        },
+      ],
+    });
+    const actorId = getResolvedEncounterParticipantId({
+      userId: actorUserId,
+      characterId: actorCharacterId,
+    });
+    const targetId = getResolvedEncounterParticipantId({
+      userId: targetUserId,
+      characterId: targetCharacterId,
+    });
+    for (
+      let attempts = 0;
+      created.state.activeParticipantId !== actorId && attempts < 4;
+      attempts += 1
+    ) {
+      created = await admin.applyEvent(created.id, { type: "advance-turn" });
+    }
+    expect(created.state.activeParticipantId).toBe(actorId);
+
+    const options = await actorRepository.listDamageAttackOptions(created.id);
+    expect(options.vehicleTargets).toEqual([
+      expect.objectContaining({
+        participantId: targetId,
+        vehicleAssetId: vehicle.id,
+        defenseClass: 10,
+        toughness: 5,
+        condition: "intact",
+        damage: { circumstancePenalty: 0, lostFeatureCount: 0 },
+      }),
+    ]);
+
+    const execution = await actorRepository.executeDamageAttack(created.id, {
+      powerId: "object-blast",
+      effectId: "dano",
+      targetId,
+      vehicleAssetId: vehicle.id,
+      mode: "vehicle",
+      damageMode: "circumstance-penalty",
+    });
+    expect("vehicle" in execution.summary).toBe(true);
+    if (!("vehicle" in execution.summary)) return;
+    expect(execution.summary).toMatchObject({
+      targetId,
+      outcome: "hit",
+      defenseClass: 10,
+      resistance: { outcome: "failed", difficultyClass: 35 },
+      vehicle: {
+        assetId: vehicle.id,
+        damageMode: "circumstance-penalty",
+        condition: "damaged",
+        damage: { circumstancePenalty: 1, lostFeatureCount: 0 },
+      },
+    });
+    expect(execution.encounter.state.initiativeOrder).toHaveLength(2);
+    expect(
+      execution.encounter.state.actionsByParticipant[actorId].standard,
+    ).toBe(0);
+    expect(
+      execution.encounter.session?.participants[targetId]?.conditions,
+    ).toEqual([]);
+    expect(execution.encounter.session?.participants[targetId]?.damage).toBe(0);
+  });
+
   it("persists a character's Persistent Regeneration snapshot when creating an encounter", async () => {
     const regeneration: Power = {
       id: "power-persistent-regeneration",

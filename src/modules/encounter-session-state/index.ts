@@ -218,6 +218,18 @@ export {
   listCharacterDamageAttackOptions,
 } from "./application/execute-character-damage-attack";
 export {
+  executeVehicleDamageAttack,
+  listVehicleDamageTargets,
+} from "./application/execute-vehicle-damage-attack";
+export type {
+  EncounterVehicleDamageMode,
+  EncounterVehicleDamageTargetOption,
+  EncounterVehicleDamageAttackSummary,
+  ExecuteVehicleDamageAttackRequest,
+  ExecuteVehicleDamageAttackResult,
+  VehicleDamageAttackEngineResult,
+} from "./application/execute-vehicle-damage-attack";
+export {
   executeInanimateObjectDamageAttack,
 } from "./application/execute-inanimate-object-damage-attack";
 export type {
@@ -344,6 +356,7 @@ export type {
 } from "./application/execute-character-damage-secondary";
 export type EncounterDamageSummary =
   | import("./application/execute-character-damage-attack").EncounterDamageAttackSummary
+  | import("./application/execute-vehicle-damage-attack").EncounterVehicleDamageAttackSummary
   | import("./application/execute-inanimate-object-damage-attack").EncounterObjectDamageAttackSummary
   | import("./application/execute-character-damage-area").EncounterDamageAreaSummary
   | import("./application/execute-character-damage-ranged-area").EncounterDamageRangedAreaSummary

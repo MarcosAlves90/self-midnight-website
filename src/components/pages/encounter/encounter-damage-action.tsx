@@ -21,6 +21,7 @@ import {
   type EncounterDamageSummary,
   type EncounterObjectAttackMode,
   type EncounterObjectDamageAttackSummary,
+  type EncounterVehicleDamageAttackSummary,
 } from "@/modules/encounter-session-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -46,6 +47,13 @@ function errorMessage(cause: unknown): string {
 
 function attackRangeLabel(range: "close" | "ranged"): string {
   return range === "close" ? "Corpo a corpo" : "À distância";
+}
+
+function vehicleTargetKey(target: {
+  participantId: string;
+  vehicleAssetId: string;
+}): string {
+  return `${target.participantId}:${target.vehicleAssetId}`;
 }
 
 function outcomeLabel(summary: EncounterDamageAttackSummary): string {
@@ -122,6 +130,12 @@ function isObjectSummary(
   return "object" in summary;
 }
 
+function isVehicleSummary(
+  summary: EncounterDamageSummary,
+): summary is EncounterVehicleDamageAttackSummary {
+  return "vehicle" in summary;
+}
+
 function objectAttackModeLabel(
   mode: EncounterObjectAttackMode,
   holderLabel?: string,
@@ -156,6 +170,11 @@ export function EncounterDamageAction({
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
   const [selectedTargetId, setSelectedTargetId] = useState("");
+  const [selectedVehicleTargetKey, setSelectedVehicleTargetKey] =
+    useState("");
+  const [selectedVehicleDamageMode, setSelectedVehicleDamageMode] = useState<
+    "feature-loss" | "circumstance-penalty"
+  >("circumstance-penalty");
   const [selectedObjectTargetId, setSelectedObjectTargetId] = useState("");
   const [selectedObjectAttackMode, setSelectedObjectAttackMode] =
     useState<EncounterObjectAttackMode>("finishing-routine");
@@ -249,6 +268,19 @@ export function EncounterDamageAction({
           return current;
         }
         return next.targets.length === 1 ? next.targets[0].participantId : "";
+      });
+      setSelectedVehicleTargetKey((current) => {
+        if (
+          current &&
+          next.vehicleTargets.some(
+            (target) => vehicleTargetKey(target) === current,
+          )
+        ) {
+          return current;
+        }
+        return next.vehicleTargets.length === 1
+          ? vehicleTargetKey(next.vehicleTargets[0])
+          : "";
       });
       setSelectedObjectTargetId((current) => {
         if (
@@ -463,6 +495,8 @@ export function EncounterDamageAction({
       setOptions(null);
       setSelectedAttackKey("");
       setSelectedTargetId("");
+      setSelectedVehicleTargetKey("");
+      setSelectedVehicleDamageMode("circumstance-penalty");
       setSelectedObjectTargetId("");
       setSelectedObjectAttackMode("finishing-routine");
       setSelectedObjectIntent("damage");
@@ -510,6 +544,9 @@ export function EncounterDamageAction({
   );
   const selectedObjectTarget = options?.objectTargets.find(
     (target) => target.participantId === selectedObjectTargetId,
+  );
+  const selectedVehicleTarget = options?.vehicleTargets.find(
+    (target) => vehicleTargetKey(target) === selectedVehicleTargetKey,
   );
   const selectedObjectAttackModes =
     selectedObjectTarget?.objectAttackModes.filter(
@@ -583,6 +620,12 @@ export function EncounterDamageAction({
     selectedAttack !== undefined &&
     selectedObjectTarget !== undefined &&
     selectedObjectAttackModes.includes(selectedObjectAttackMode) &&
+    !isExecuting;
+  const canSubmitVehicle =
+    canAttack &&
+    loadState === "ready" &&
+    selectedAttack !== undefined &&
+    selectedVehicleTarget !== undefined &&
     !isExecuting;
   const canSubmitMultiattack =
     canAttack &&
@@ -699,6 +742,28 @@ export function EncounterDamageAction({
         cause instanceof Error && cause.message
           ? cause.message
           : "Não foi possível executar o ataque contra o objeto.",
+      );
+    }
+  };
+
+  const executeVehicle = async () => {
+    if (!canSubmitVehicle || !selectedAttack || !selectedVehicleTarget) return;
+    setActionError(null);
+    try {
+      const summary = await onExecute({
+        powerId: selectedAttack.powerId,
+        effectId: selectedAttack.effectId,
+        targetId: selectedVehicleTarget.participantId,
+        vehicleAssetId: selectedVehicleTarget.vehicleAssetId,
+        mode: "vehicle",
+        damageMode: selectedVehicleDamageMode,
+      });
+      setLastSummary(summary);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Não foi possível executar o ataque contra veículo.",
       );
     }
   };
@@ -1058,6 +1123,7 @@ export function EncounterDamageAction({
           options.multiattacks.length === 0 &&
           options.splits.length === 0 &&
           options.secondaries.length === 0 &&
+          options.vehicleTargets.length === 0 &&
           options.objectTargets.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nenhum ataque de Dano compatível
@@ -1603,10 +1669,12 @@ export function EncounterDamageAction({
             options.areaPerceptions.length > 0 ||
             options.multiattacks.length > 0 ||
             options.splits.length > 0 ||
-            options.secondaries.length > 0) &&
+            options.secondaries.length > 0 ||
+            options.vehicleTargets.length > 0) &&
           options.targets.length === 0 &&
           (options.areaPerceptions.length === 0 ||
             options.areaPerceptionTargets.length === 0) &&
+          options.vehicleTargets.length === 0 &&
           options.areaRangedBursts.length === 0 &&
           options.areaRangedLines.length === 0 && (
             <p className="text-sm text-muted-foreground">
@@ -2185,6 +2253,116 @@ export function EncounterDamageAction({
         {canAttack &&
           loadState === "ready" &&
           options &&
+          options.attacks.length > 0 &&
+          options.vehicleTargets.length > 0 && (
+            <div
+              className="space-y-4 rounded-lg border border-amber-400/30 p-4"
+              aria-label="Ataque contra veículo"
+            >
+              <div className="space-y-1">
+                <h3 className="font-medium">Atacar veículo</h3>
+                <p className="text-xs text-muted-foreground">
+                  O veículo usa a Defesa e a Toughness do perfil congelado. Ele
+                  compartilha a iniciativa do participante vinculado; uma falha
+                  de Toughness aplica um dano de Equipment escolhido abaixo.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-vehicle-damage-attack">Ataque</Label>
+                  <select
+                    id="encounter-vehicle-damage-attack"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedAttackKey}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedAttackKey(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione um ataque</option>
+                    {options.attacks.map((attack) => (
+                      <option
+                        key={`${attack.powerId}:${attack.effectId}`}
+                        value={`${attack.powerId}:${attack.effectId}`}
+                      >
+                        {attack.label} · Dano {attack.rank} ·{" "}
+                        {attackRangeLabel(attack.range)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-vehicle-damage-target">
+                    Veículo
+                  </Label>
+                  <select
+                    id="encounter-vehicle-damage-target"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedVehicleTargetKey}
+                    disabled={isExecuting}
+                    onChange={(event) => {
+                      setSelectedVehicleTargetKey(event.target.value);
+                      setActionError(null);
+                    }}
+                  >
+                    <option value="">Selecione um veículo</option>
+                    {options.vehicleTargets.map((target) => (
+                      <option
+                        key={vehicleTargetKey(target)}
+                        value={vehicleTargetKey(target)}
+                      >
+                        {target.label} · Defesa {target.defenseClass} · Toughness{" "}
+                        {target.toughness}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              {selectedVehicleTarget && (
+                <div className="space-y-2">
+                  <Label htmlFor="encounter-vehicle-damage-mode">
+                    Dano de Equipment em falha
+                  </Label>
+                  <select
+                    id="encounter-vehicle-damage-mode"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={selectedVehicleDamageMode}
+                    disabled={isExecuting}
+                    onChange={(event) =>
+                      setSelectedVehicleDamageMode(
+                        event.target.value as
+                          | "feature-loss"
+                          | "circumstance-penalty",
+                      )
+                    }
+                  >
+                    <option value="feature-loss">Perder uma Feature</option>
+                    <option value="circumstance-penalty">
+                      Penalidade circunstancial −1
+                    </option>
+                  </select>
+                  <p className="text-xs text-muted-foreground">
+                    Estado persistido: {selectedVehicleTarget.condition} ·
+                    Feature perdida {selectedVehicleTarget.damage.lostFeatureCount} ·
+                    penalidade circunstancial{" "}
+                    {selectedVehicleTarget.damage.circumstancePenalty}.
+                  </p>
+                </div>
+              )}
+              <Button
+                type="button"
+                disabled={!canSubmitVehicle}
+                onClick={executeVehicle}
+              >
+                {isExecuting ? "Resolvendo ataque contra veículo…" : "Atacar veículo"}
+              </Button>
+            </div>
+          )}
+
+        {canAttack &&
+          loadState === "ready" &&
+          options &&
           options.splits.length > 0 &&
           options.targets.length >= 2 && (
             <div className="space-y-4 rounded-lg border border-primary/20 p-4">
@@ -2452,7 +2630,8 @@ export function EncounterDamageAction({
           !isMultiattackSummary(lastSummary) &&
           !isSplitSummary(lastSummary) &&
           !isSecondarySummary(lastSummary) &&
-          !isObjectSummary(lastSummary) && (
+          !isObjectSummary(lastSummary) &&
+          !isVehicleSummary(lastSummary) && (
             <div
               role="status"
               className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
@@ -2478,6 +2657,36 @@ export function EncounterDamageAction({
               </p>
             </div>
           )}
+        {lastSummary && isVehicleSummary(lastSummary) && (
+          <div
+            role="status"
+            className="space-y-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-3 text-sm"
+          >
+            <p className="font-medium">Ataque contra veículo resolvido</p>
+            <p className="text-muted-foreground">
+              {lastSummary.outcome === "hit" ? "Acerto" : "Erro"} · ataque{" "}
+              {lastSummary.attackTotal} contra Defesa {lastSummary.defenseClass}
+              {lastSummary.criticalHit ? " · crítico" : ""}. Veículo{" "}
+              {lastSummary.vehicle.label} usa Toughness{" "}
+              {lastSummary.vehicle.toughness}.
+            </p>
+            {lastSummary.resistance && (
+              <p className="text-muted-foreground">
+                Toughness {lastSummary.resistance.total} contra CD{" "}
+                {lastSummary.resistance.difficultyClass}: {" "}
+                {lastSummary.resistance.outcome === "resisted"
+                  ? "resistiu"
+                  : `falhou (${lastSummary.vehicle.damageMode})`}
+                .
+              </p>
+            )}
+            <p className="text-muted-foreground">
+              Estado persistido: {lastSummary.vehicle.condition} · Feature
+              perdida {lastSummary.vehicle.damage.lostFeatureCount} · penalidade
+              circunstancial {lastSummary.vehicle.damage.circumstancePenalty}.
+            </p>
+          </div>
+        )}
         {lastSummary && isObjectSummary(lastSummary) && (
           <div
             role="status"
