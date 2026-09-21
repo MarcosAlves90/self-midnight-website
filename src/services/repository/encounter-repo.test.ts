@@ -227,15 +227,13 @@ describe("LocalEncounterRepository", () => {
     );
     const participantId = getResolvedEncounterParticipantId(resolved[0]);
 
-    expect(document.session?.participants[participantId].regeneration).toEqual(
-      {
-        powerId: "power-regeneration",
-        effectId: "regeneracao",
-        rank: 5,
-        penaltyProgress: 0,
-        conditionProgress: 0,
-      },
-    );
+    expect(document.session?.participants[participantId].regeneration).toEqual({
+      powerId: "power-regeneration",
+      effectId: "regeneracao",
+      rank: 5,
+      penaltyProgress: 0,
+      conditionProgress: 0,
+    });
   });
 
   it("snapshots common Equipment and applies its lifecycle through the local repository", async () => {
@@ -408,9 +406,9 @@ describe("LocalEncounterRepository", () => {
     expect(
       broken.session?.participants["object-wall"].objectDamageState,
     ).toEqual({ structuralState: "broken" });
-    await expect(participant.applyEvent(created.id, damageEvent)).rejects.toThrow(
-      /administrador|adjudicar/i,
-    );
+    await expect(
+      participant.applyEvent(created.id, damageEvent),
+    ).rejects.toThrow(/administrador|adjudicar/i);
 
     const repaired = await admin.applyEvent(created.id, {
       type: "repair-object",
@@ -462,11 +460,9 @@ describe("LocalEncounterRepository", () => {
       heldByParticipantId: holderId,
     });
     expect(
-      duplicateEncounterDocument(
-        created,
-        "encounter-held-object-copy",
-        { title: "Cópia" },
-      ).state.participants[object.participantId].heldByParticipantId,
+      duplicateEncounterDocument(created, "encounter-held-object-copy", {
+        title: "Cópia",
+      }).state.participants[object.participantId].heldByParticipantId,
     ).toBe(holderId);
 
     expect(() =>
@@ -518,7 +514,10 @@ describe("LocalEncounterRepository", () => {
       actorCharacterId,
     );
     await new LocalCharacterRepository(holderUserId).saveCharacter(
-      { ...character(holderUserId, holderCharacterId), powers: [damagePower()] },
+      {
+        ...character(holderUserId, holderCharacterId),
+        powers: [damagePower()],
+      },
       holderCharacterId,
     );
 
@@ -551,7 +550,11 @@ describe("LocalEncounterRepository", () => {
       userId: actorUserId,
       characterId: actorCharacterId,
     });
-    for (let attempts = 0; created.state.activeParticipantId !== actorId && attempts < 4; attempts += 1) {
+    for (
+      let attempts = 0;
+      created.state.activeParticipantId !== actorId && attempts < 4;
+      attempts += 1
+    ) {
       created = await admin.applyEvent(created.id, { type: "advance-turn" });
     }
     expect(created.state.activeParticipantId).toBe(actorId);
@@ -709,14 +712,14 @@ describe("LocalEncounterRepository", () => {
     } as unknown as EncounterEvent;
 
     const opened = await admin.applyEvent(created.id, openSource);
-    expect(opened.session?.participants[participantId].regeneration).toMatchObject(
-      {
-        source: "sangue",
-        sourceAvailable: true,
-        penaltyProgress: 0,
-        conditionProgress: 0,
-      },
-    );
+    expect(
+      opened.session?.participants[participantId].regeneration,
+    ).toMatchObject({
+      source: "sangue",
+      sourceAvailable: true,
+      penaltyProgress: 0,
+      conditionProgress: 0,
+    });
     await expect(
       participant.applyEvent(created.id, openSource),
     ).rejects.toThrow(/administrador/i);
@@ -726,9 +729,9 @@ describe("LocalEncounterRepository", () => {
       participantId,
       available: false,
     } as unknown as EncounterEvent);
-    expect(closed.session?.participants[participantId].regeneration).toMatchObject(
-      { sourceAvailable: false },
-    );
+    expect(
+      closed.session?.participants[participantId].regeneration,
+    ).toMatchObject({ sourceAvailable: false });
   });
 
   it("snapshots a character profile image into the encounter token projection", async () => {
@@ -753,6 +756,156 @@ describe("LocalEncounterRepository", () => {
     expect(document.state.participants[participantId].profileImage).toBe(
       "https://res.cloudinary.com/example/hero",
     );
+  });
+
+  it("deploys a selected vehicle as an owned encounter snapshot", async () => {
+    const vehicle: CharacterAsset = {
+      id: "vehicle-1",
+      name: "Carro de fuga",
+      kind: "equipment",
+      pointCost: 10,
+      profile: {
+        kind: "vehicle",
+        size: "large",
+        strength: 4,
+        speed: [{ mode: "ground", effectId: "speed", rank: 6 }],
+        defense: -1,
+        toughness: 7,
+        features: ["alarme"],
+      },
+    };
+    const resolved = await resolveEncounterParticipantDrafts(
+      [
+        {
+          userId: "user-1",
+          characterId: "character-a",
+          vehicleAssetId: vehicle.id,
+        },
+      ],
+      async (userId, characterId) =>
+        character(userId, characterId, undefined, [vehicle]),
+      () => 10,
+    );
+
+    expect(resolved[0]).toMatchObject({
+      vehicleAssetId: "vehicle-1",
+      vehicleLabel: "Carro de fuga",
+      vehicleProfile: vehicle.profile,
+    });
+    expect(resolved[0].vehicleProfile).not.toBe(vehicle.profile);
+
+    const document = createEncounterDocument(
+      { title: "Carro em cena", participants: resolved },
+      "encounter-vehicle",
+      "admin-1",
+    );
+    const participantId = getResolvedEncounterParticipantId(resolved[0]);
+    const deployed = document.state.participants[participantId];
+
+    expect(deployed).toMatchObject({
+      vehicleAssetId: "vehicle-1",
+      vehicleLabel: "Carro de fuga",
+      vehicleProfile: vehicle.profile,
+    });
+    expect(deployed.vehicleProfile).not.toBe(vehicle.profile);
+    expect(document.state.initiativeOrder).toEqual([participantId]);
+  });
+
+  it("rejects a vehicle attachment that is absent or not an Equipment vehicle", async () => {
+    await expect(
+      resolveEncounterParticipantDrafts(
+        [
+          {
+            userId: "user-1",
+            characterId: "character-a",
+            vehicleAssetId: "missing-vehicle",
+          },
+        ],
+        async (userId, characterId) => character(userId, characterId),
+        () => 10,
+      ),
+    ).rejects.toThrow(/veículo.*pertence|veículo.*encontrado/i);
+
+    const equipmentWithoutVehicle: CharacterAsset = {
+      id: "field-kit",
+      name: "Kit de campo",
+      kind: "equipment",
+      pointCost: 2,
+    };
+    await expect(
+      resolveEncounterParticipantDrafts(
+        [
+          {
+            userId: "user-1",
+            characterId: "character-a",
+            vehicleAssetId: equipmentWithoutVehicle.id,
+          },
+        ],
+        async (userId, characterId) =>
+          character(userId, characterId, undefined, [equipmentWithoutVehicle]),
+        () => 10,
+      ),
+    ).rejects.toThrow(/veículo/i);
+  });
+
+  it("lists valid vehicles through the local encounter repository", async () => {
+    const vehicle: CharacterAsset = {
+      id: "vehicle-local",
+      name: "Van de apoio",
+      kind: "equipment",
+      pointCost: 8,
+      profile: {
+        kind: "vehicle",
+        size: "medium",
+        strength: 0,
+        speed: [{ mode: "ground", effectId: "speed", rank: 4 }],
+        defense: 0,
+        toughness: 5,
+      },
+    };
+    const userId = "user-vehicle-options";
+    const characterId = "character-vehicle-options";
+    await new LocalCharacterRepository(userId).saveCharacter(
+      character(userId, characterId, undefined, [vehicle]),
+      characterId,
+    );
+
+    const admin = new LocalEncounterRepository(
+      "admin-vehicle-options",
+      true,
+    );
+    const options = await admin.listAvailableCharacters(userId);
+
+    expect(options).toEqual([
+      {
+        id: characterId,
+        userId,
+        label: characterId,
+        vehicles: [
+          {
+            id: vehicle.id,
+            label: vehicle.name,
+            profile: vehicle.profile,
+          },
+        ],
+      },
+    ]);
+
+    const created = await admin.createEncounter({
+      title: "Van em cena",
+      participants: [
+        { userId, characterId, vehicleAssetId: vehicle.id },
+      ],
+    });
+    const participantId = getResolvedEncounterParticipantId({
+      userId,
+      characterId,
+    });
+    expect(created.state.participants[participantId]).toMatchObject({
+      vehicleAssetId: vehicle.id,
+      vehicleLabel: vehicle.name,
+      vehicleProfile: vehicle.profile,
+    });
   });
 
   it("duplicates a map snapshot with an independent identity and lifecycle", () => {
@@ -1008,13 +1161,10 @@ describe("LocalEncounterRepository", () => {
       first.encounter.naturalDamageRecoveryLedger,
     );
 
-    const prototypeKey = await admin.executeNaturalDamageRecovery(
-      created.id,
-      {
-        targetId: participantId,
-        idempotencyKey: "__proto__",
-      },
-    );
+    const prototypeKey = await admin.executeNaturalDamageRecovery(created.id, {
+      targetId: participantId,
+      idempotencyKey: "__proto__",
+    });
     const prototypeRetry = await admin.executeNaturalDamageRecovery(
       created.id,
       {

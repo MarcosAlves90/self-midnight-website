@@ -25,6 +25,10 @@ import type {
 import { validateLineOfEffectBlocker } from "./area-geometry";
 import { isCharacterSizeRank } from "./character-size";
 import {
+  getCharacterAssetOperationalProfileViolations,
+  type EquipmentVehicleProfile,
+} from "../../character-assets";
+import {
   consumeCloudAreaSchedules,
   createCloudAreaScheduleState,
   validateCloudAreaResolutionRecord,
@@ -630,7 +634,10 @@ function validateParticipant(participant: EncounterParticipant): void {
     throw new Error("participant kind is invalid");
   }
   if (participant.kind === "object") {
-    if (participant.userId !== undefined || participant.characterId !== undefined) {
+    if (
+      participant.userId !== undefined ||
+      participant.characterId !== undefined
+    ) {
       throw new Error("object participant cannot have an account or character");
     }
     if (participant.heldByParticipantId !== undefined) {
@@ -644,6 +651,35 @@ function validateParticipant(participant: EncounterParticipant): void {
     }
   } else if (participant.heldByParticipantId !== undefined) {
     throw new Error("only an object participant can have a holder");
+  }
+  const hasVehicleAssetId = participant.vehicleAssetId !== undefined;
+  const hasVehicleLabel = participant.vehicleLabel !== undefined;
+  const hasVehicleProfile = participant.vehicleProfile !== undefined;
+  if (hasVehicleAssetId) {
+    assertNonEmpty(
+      participant.vehicleAssetId,
+      "vehicle asset id must be a non-empty string",
+    );
+  }
+  if (hasVehicleLabel) {
+    assertNonEmpty(
+      participant.vehicleLabel,
+      "vehicle label must be a non-empty string",
+    );
+  }
+  if (hasVehicleAssetId || hasVehicleLabel || hasVehicleProfile) {
+    if (
+      participant.kind === "object" ||
+      participant.characterId === undefined ||
+      !hasVehicleAssetId ||
+      !hasVehicleLabel ||
+      !hasVehicleProfile
+    ) {
+      throw new Error(
+        "vehicle deployment requires a character, asset id, label and profile",
+      );
+    }
+    validateVehicleProfile(participant.vehicleProfile);
   }
   if (participant.userId !== undefined) {
     assertNonEmpty(
@@ -712,7 +748,36 @@ function cloneParticipant(
             rolls: [...participant.initiativeTieBreak.rolls],
           },
         }),
+    ...(participant.vehicleProfile === undefined
+      ? {}
+      : {
+          vehicleProfile: cloneVehicleProfile(participant.vehicleProfile),
+        }),
   };
+}
+
+function cloneVehicleProfile(
+  profile: EquipmentVehicleProfile,
+): EquipmentVehicleProfile {
+  return {
+    ...profile,
+    speed: profile.speed.map((movement) => ({ ...movement })),
+    ...(profile.features === undefined
+      ? {}
+      : { features: [...profile.features] }),
+  };
+}
+
+function validateVehicleProfile(
+  profile: unknown,
+): asserts profile is EquipmentVehicleProfile {
+  const violation = getCharacterAssetOperationalProfileViolations(
+    { kind: "equipment", profile },
+    "vehicle",
+  ).find((item) => item.severity === "error");
+  if (violation !== undefined) {
+    throw new Error(`vehicle profile is invalid: ${violation.message}`);
+  }
 }
 
 function cloneParticipants(

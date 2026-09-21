@@ -7,6 +7,7 @@ import type { CharacterDocument, Folder } from "@/lib/types/character";
 import {
   createEncounterDocument,
   getEncounterCharacterLabel,
+  getEncounterVehicleOptions,
   resolveEncounterParticipantDrafts,
   type EncounterCharacterOption,
   type EncounterCharacterResolver,
@@ -153,6 +154,7 @@ export async function GET(request: Request) {
         id: character.id,
         userId,
         label: getEncounterCharacterLabel(character),
+        vehicles: getEncounterVehicleOptions(character),
       }))
       .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
 

@@ -1,4 +1,8 @@
 import type { CharacterDocument } from "@/lib/types/character";
+import {
+  getCharacterAssetOperationalProfileViolations,
+  type EquipmentVehicleProfile,
+} from "@/modules/character-assets";
 import { projectCharacterDefenses } from "@/modules/character-defense";
 import {
   createCharacterEncounterSessionRegistration,
@@ -110,12 +114,14 @@ export interface LegacyEncounterParticipantDraft {
   initiative: number;
   tiebreaker?: number;
   characterId?: never;
+  vehicleAssetId?: never;
 }
 
 export interface CharacterEncounterParticipantDraft {
   kind?: never;
   userId: string;
   characterId: string;
+  vehicleAssetId?: string;
   label?: never;
   initiative?: never;
   tiebreaker?: never;
@@ -131,6 +137,7 @@ export interface ObjectEncounterParticipantDraft {
   tiebreaker?: number;
   userId?: never;
   characterId?: never;
+  vehicleAssetId?: never;
 }
 
 export type EncounterParticipantDraft =
@@ -146,6 +153,9 @@ export interface ResolvedEncounterParticipant {
   initiative: number;
   sizeRank?: number;
   characterId?: string;
+  vehicleAssetId?: string;
+  vehicleLabel?: string;
+  vehicleProfile?: EquipmentVehicleProfile;
   objectProfile?: InanimateObjectProfile;
   heldByParticipantId?: string;
   profileImage?: string;
@@ -184,6 +194,13 @@ export interface EncounterCharacterOption {
   id: string;
   userId: string;
   label: string;
+  vehicles: readonly EncounterVehicleOption[];
+}
+
+export interface EncounterVehicleOption {
+  id: string;
+  label: string;
+  profile: EquipmentVehicleProfile;
 }
 
 export type EncounterCharacterResolver = (
@@ -1011,6 +1028,85 @@ export function getEncounterCharacterLabel(
   return "Personagem";
 }
 
+function cloneVehicleProfile(
+  profile: EquipmentVehicleProfile,
+): EquipmentVehicleProfile {
+  return {
+    ...profile,
+    speed: profile.speed.map((movement) => ({ ...movement })),
+    ...(profile.features === undefined
+      ? {}
+      : { features: [...profile.features] }),
+  };
+}
+
+function getVehicleProfileViolation(asset: unknown): string | undefined {
+  return getCharacterAssetOperationalProfileViolations(asset, "asset").find(
+    (violation) => violation.severity === "error",
+  )?.message;
+}
+
+export function getEncounterVehicleOptions(
+  character: Pick<CharacterDocument, "assets">,
+): EncounterVehicleOption[] {
+  return (character.assets ?? []).flatMap((asset) => {
+    if (
+      !asset.id.trim() ||
+      !asset.name.trim() ||
+      asset.kind !== "equipment" ||
+      asset.profile?.kind !== "vehicle"
+    ) {
+      return [];
+    }
+    if (getVehicleProfileViolation(asset) !== undefined) return [];
+    return [
+      {
+        id: asset.id,
+        label: asset.name.trim(),
+        profile: cloneVehicleProfile(asset.profile),
+      },
+    ];
+  });
+}
+
+function resolveVehicleAttachment(
+  character: CharacterDocument,
+  vehicleAssetId: string | undefined,
+):
+  | Pick<
+      ResolvedEncounterParticipant,
+      "vehicleAssetId" | "vehicleLabel" | "vehicleProfile"
+    >
+  | undefined {
+  if (vehicleAssetId === undefined) return undefined;
+  const normalizedAssetId = assertNonEmptyString(
+    vehicleAssetId,
+    "o veículo exige um ativo estável",
+  );
+  const asset = character.assets?.find(
+    (candidate) => candidate.id === normalizedAssetId,
+  );
+  if (!asset) {
+    throw new Error("o veículo selecionado não pertence à ficha");
+  }
+  if (asset.kind !== "equipment" || asset.profile?.kind !== "vehicle") {
+    throw new Error("o ativo selecionado não é um veículo de Equipment");
+  }
+  const violation = getVehicleProfileViolation(asset);
+  if (violation !== undefined) {
+    throw new Error(`o perfil do veículo é inválido: ${violation}`);
+  }
+  const label = assertNonEmptyString(
+    asset.name,
+    "o veículo exige um nome não vazio",
+  );
+  return {
+    vehicleAssetId: asset.id,
+    vehicleLabel: label,
+    vehicleProfile: cloneVehicleProfile(asset.profile),
+  };
+}
+
 function getEncounterProfileImage(
   character: CharacterDocument,
 ): string | undefined {
@@ -1080,6 +1176,9 @@ export async function resolveEncounterParticipantDrafts(
     characterId: string;
     label: string;
     profileImage?: string;
+    vehicleAssetId?: string;
+    vehicleLabel?: string;
+    vehicleProfile?: EquipmentVehicleProfile;
     initiative: ReturnType<typeof resolveInitiativeCheck>;
     sessionRegistration: EncounterSessionRegistration;
   }> = [];
@@ -1118,11 +1217,10 @@ export async function resolveEncounterParticipantDrafts(
                 "o desempate do objeto deve ser um número inteiro",
               ),
             }),
-        sessionRegistration:
-          createInanimateObjectEncounterSessionRegistration(
-            participantId,
-            participant.objectProfile,
-          ),
+        sessionRegistration: createInanimateObjectEncounterSessionRegistration(
+          participantId,
+          participant.objectProfile,
+        ),
       };
       continue;
     }
@@ -1210,6 +1308,10 @@ export async function resolveEncounterParticipantDrafts(
       roller,
     );
     const profileImage = getEncounterProfileImage(character);
+    const vehicle = resolveVehicleAttachment(
+      character,
+      participant.vehicleAssetId,
+    );
 
     characterEntries.push({
       index,
@@ -1218,6 +1320,7 @@ export async function resolveEncounterParticipantDrafts(
       characterId,
       label: getEncounterCharacterLabel(character),
       ...(profileImage === undefined ? {} : { profileImage }),
+      ...(vehicle === undefined ? {} : vehicle),
       initiative,
       sessionRegistration: createCharacterEncounterSessionRegistration(
         participantId,
@@ -1245,6 +1348,13 @@ export async function resolveEncounterParticipantDrafts(
       ...(entry.profileImage === undefined
         ? {}
         : { profileImage: entry.profileImage }),
+      ...(entry.vehicleAssetId === undefined
+        ? {}
+        : {
+            vehicleAssetId: entry.vehicleAssetId,
+            vehicleLabel: entry.vehicleLabel,
+            vehicleProfile: entry.vehicleProfile,
+          }),
       initiative: initiative.initiative,
       initiativeTieBreak: initiative.initiativeTieBreak,
       sessionRegistration: entry.sessionRegistration,
@@ -1282,6 +1392,28 @@ export function createPublishedEncounterState(
     if (participant.kind !== "object" && !participant.userId?.trim()) {
       throw new Error("o participante exige um usuário");
     }
+    if (participant.vehicleAssetId !== undefined) {
+      if (
+        participant.kind === "object" ||
+        participant.characterId === undefined
+      ) {
+        throw new Error("um veículo exige um participante com ficha vinculada");
+      }
+      if (
+        participant.vehicleLabel === undefined ||
+        participant.vehicleProfile === undefined
+      ) {
+        throw new Error("o veículo exige um rótulo e um perfil congelados");
+      }
+    }
+    if (
+      participant.vehicleLabel !== undefined ||
+      participant.vehicleProfile !== undefined
+    ) {
+      if (participant.vehicleAssetId === undefined) {
+        throw new Error("o perfil do veículo exige um ativo vinculado");
+      }
+    }
     if (!participant.label.trim()) {
       throw new Error("o participante exige um nome");
     }
@@ -1308,6 +1440,13 @@ export function createPublishedEncounterState(
         ...(participant.profileImage === undefined
           ? {}
           : { profileImage: participant.profileImage }),
+        ...(participant.vehicleAssetId === undefined
+          ? {}
+          : {
+              vehicleAssetId: participant.vehicleAssetId,
+              vehicleLabel: participant.vehicleLabel,
+              vehicleProfile: participant.vehicleProfile,
+            }),
         ...(participant.initiativeTieBreak === undefined
           ? {}
           : { initiativeTieBreak: participant.initiativeTieBreak }),
@@ -1407,7 +1546,8 @@ export function createEncounterDocument(
       participantId: getResolvedEncounterParticipantId(participant),
       ...(participant.sessionRegistration !== undefined
         ? { registration: participant.sessionRegistration }
-        : participant.kind === "object" && participant.objectProfile !== undefined
+        : participant.kind === "object" &&
+            participant.objectProfile !== undefined
           ? {
               registration: createInanimateObjectEncounterSessionRegistration(
                 getResolvedEncounterParticipantId(participant),

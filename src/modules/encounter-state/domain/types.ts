@@ -47,6 +47,7 @@ import type {
   CloudAreaScheduleState,
 } from "../../power-uses/domain/cloud-area-schedule";
 import type { CharacterSizeRank } from "./character-size";
+import type { EquipmentVehicleProfile } from "../../character-assets";
 
 export type {
   CloudAreaResolutionRecord,
@@ -104,6 +105,12 @@ export interface EncounterParticipant {
   position?: EncounterPosition;
   /** Character backing this participant. Absent on legacy encounters. */
   characterId?: string;
+  /** Stable Equipment asset selected for the character's deployed vehicle. */
+  vehicleAssetId?: string;
+  /** Frozen source-asset label shown in encounter projections. */
+  vehicleLabel?: string;
+  /** Frozen operational profile of the selected vehicle. */
+  vehicleProfile?: EquipmentVehicleProfile;
   /** Rule-faithful M&M tie-break profile. Absent on legacy encounters. */
   initiativeTieBreak?: InitiativeTieBreak;
   /** Legacy generic tie-breaker retained for persisted encounter compatibility. */

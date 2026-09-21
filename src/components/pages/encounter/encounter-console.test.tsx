@@ -47,6 +47,18 @@ describe("EncounterConsole", () => {
     expect(source).toContain("characterIds.map");
   });
 
+  it("offers an optional vehicle attachment for each selected sheet", () => {
+    const source = readFileSync(
+      new URL("./encounter-console.tsx", import.meta.url),
+      "utf8",
+    );
+
+    expect(source).toContain("selectedVehicleAssetIds");
+    expect(source).toContain("vehicleAssetId");
+    expect(source).toContain("option.vehicles");
+    expect(source).toContain("Veículo em uso");
+  });
+
   it("offers accountless inanimate object creation under administrator control", () => {
     const source = readFileSync(
       new URL("./encounter-console.tsx", import.meta.url),
@@ -107,6 +119,51 @@ describe("EncounterConsole", () => {
     expect(markup).toContain("Ação padrão");
     expect(markup).toContain("Adiar turno");
     expect(markup).toContain("Próximo turno");
+  });
+
+  it("renders a deployed vehicle declarative summary without adding a turn", () => {
+    let state = createEncounterState("encounter-vehicle");
+    state = applyEncounterEvent(state, {
+      type: "add-participant",
+      participant: {
+        id: "driver",
+        userId: "one",
+        characterId: "character-one",
+        label: "Piloto",
+        initiative: 10,
+        vehicleAssetId: "vehicle-1",
+        vehicleLabel: "Carro de fuga",
+        vehicleProfile: {
+          kind: "vehicle",
+          size: "large",
+          strength: 4,
+          speed: [{ mode: "ground", effectId: "speed", rank: 6 }],
+          defense: -1,
+          toughness: 7,
+        },
+      },
+    }).state;
+    state = applyEncounterEvent(state, {
+      type: "start-encounter",
+    }).state;
+
+    const markup = renderToStaticMarkup(
+      <EncounterTurnView
+        encounter={state}
+        currentUserId="one"
+        isAdministrator={false}
+        onAdvance={vi.fn()}
+        onDelay={vi.fn()}
+        onSpendAction={vi.fn()}
+      />,
+    );
+
+    expect(markup).toContain("Carro de fuga");
+    expect(markup).toContain("large");
+    expect(markup).toContain("ground");
+    expect(markup).toContain("Defense -1");
+    expect(markup).toContain("Toughness 7");
+    expect(state.initiativeOrder).toEqual(["driver"]);
   });
 
   it("renders the turn sidebar with named controls and responsive panels", () => {

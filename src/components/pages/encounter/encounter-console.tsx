@@ -10,6 +10,7 @@ import {
   Swords,
 } from "lucide-react";
 import type { UserProfile } from "@/services/user-service";
+import type { EquipmentVehicleProfile } from "@/modules/character-assets";
 import {
   createCharacterEncounterParticipantId,
   type ActionBudget,
@@ -71,6 +72,16 @@ function displayError(error: unknown): string {
     : "Não foi possível atualizar o encontro.";
 }
 
+function vehicleSelectionKey(userId: string, characterId: string): string {
+  return `${userId}:${characterId}`;
+}
+
+function vehicleSummary(profile: EquipmentVehicleProfile): string {
+  return `Size ${profile.size} · Speed ${profile.speed
+    .map((movement) => movement.mode)
+    .join(", ")} · Defense ${profile.defense} · Toughness ${profile.toughness}`;
+}
+
 export function EncounterConsole({
   users,
   currentUserId,
@@ -96,6 +107,9 @@ export function EncounterConsole({
   >({});
   const [selectedCharacterIds, setSelectedCharacterIds] = useState<
     Record<string, string[]>
+  >({});
+  const [selectedVehicleAssetIds, setSelectedVehicleAssetIds] = useState<
+    Record<string, string>
   >({});
   const [objectEnabled, setObjectEnabled] = useState(false);
   const [objectParticipantId, setObjectParticipantId] = useState("object-1");
@@ -162,6 +176,20 @@ export function EncounterConsole({
         else delete next[userId];
         return next;
       });
+      setSelectedVehicleAssetIds((current) => {
+        const prefix = `${userId}:`;
+        return Object.fromEntries(
+          Object.entries(current).filter(([key, assetId]) => {
+            if (!key.startsWith(prefix)) return true;
+            const characterId = key.slice(prefix.length);
+            return options.some(
+              (option) =>
+                option.id === characterId &&
+                option.vehicles.some((vehicle) => vehicle.id === assetId),
+            );
+          }),
+        );
+      });
     } catch (cause) {
       setCharacterStatusByUser((current) => ({
         ...current,
@@ -181,6 +209,14 @@ export function EncounterConsole({
         ? current.filter((id) => id !== userId)
         : [...current, userId],
     );
+    if (!selecting) {
+      const prefix = `${userId}:`;
+      setSelectedVehicleAssetIds((current) =>
+        Object.fromEntries(
+          Object.entries(current).filter(([key]) => !key.startsWith(prefix)),
+        ),
+      );
+    }
     if (
       selecting &&
       characterMode &&
@@ -201,40 +237,50 @@ export function EncounterConsole({
       const userById = new Map(users.map((user) => [user.id, user]));
       const participants: Array<CreateEncounterInput["participants"][number]> =
         characterMode
-        ? selectedUserIds.flatMap((userId) => {
-            const user = userById.get(userId);
-            if (!user) {
-              throw new Error("Um participante selecionado não existe mais.");
-            }
+          ? selectedUserIds.flatMap((userId) => {
+              const user = userById.get(userId);
+              if (!user) {
+                throw new Error("Um participante selecionado não existe mais.");
+              }
 
-            const characterIds = selectedCharacterIds[userId] ?? [];
-            if (characterIds.length === 0) {
-              throw new Error(
-                `Selecione ao menos uma ficha para ${getUserDisplayName(user)}.`,
-              );
-            }
-            return characterIds.map((characterId) => ({ userId, characterId }));
-          })
-        : selectedUserIds.map((userId) => {
-            const user = userById.get(userId);
-            if (!user) {
-              throw new Error("Um participante selecionado não existe mais.");
-            }
+              const characterIds = selectedCharacterIds[userId] ?? [];
+              if (characterIds.length === 0) {
+                throw new Error(
+                  `Selecione ao menos uma ficha para ${getUserDisplayName(user)}.`,
+                );
+              }
+              return characterIds.map((characterId) => {
+                const vehicleAssetId =
+                  selectedVehicleAssetIds[
+                    vehicleSelectionKey(userId, characterId)
+                  ];
+                return {
+                  userId,
+                  characterId,
+                  ...(vehicleAssetId === undefined ? {} : { vehicleAssetId }),
+                };
+              });
+            })
+          : selectedUserIds.map((userId) => {
+              const user = userById.get(userId);
+              if (!user) {
+                throw new Error("Um participante selecionado não existe mais.");
+              }
 
-            const initiative = parseEncounterInitiative(
-              initiativeInputs[userId] ?? "0",
-            );
-            if (initiative === null) {
-              throw new Error(
-                `Informe uma iniciativa inteira para ${getUserDisplayName(user)}.`,
+              const initiative = parseEncounterInitiative(
+                initiativeInputs[userId] ?? "0",
               );
-            }
-            return {
-              userId,
-              label: getUserDisplayName(user),
-              initiative,
-            };
-          });
+              if (initiative === null) {
+                throw new Error(
+                  `Informe uma iniciativa inteira para ${getUserDisplayName(user)}.`,
+                );
+              }
+              return {
+                userId,
+                label: getUserDisplayName(user),
+                initiative,
+              };
+            });
 
       if (objectEnabled) {
         const initiative = parseEncounterInitiative(objectInitiative);
@@ -249,7 +295,9 @@ export function EncounterConsole({
           objectThicknessRankAdjustment,
         );
         if (thicknessRankAdjustment === null) {
-          throw new Error("Informe um ajuste de espessura inteiro para o objeto.");
+          throw new Error(
+            "Informe um ajuste de espessura inteiro para o objeto.",
+          );
         }
         const objectParticipant = {
           kind: "object",
@@ -281,6 +329,7 @@ export function EncounterConsole({
       setSelectedUserIds([]);
       setInitiativeInputs({});
       setSelectedCharacterIds({});
+      setSelectedVehicleAssetIds({});
       setObjectEnabled(false);
       setObjectHeldByParticipantId("");
       setFormError(null);
@@ -363,6 +412,18 @@ export function EncounterConsole({
                 const isCurrentAdmin = user.id === currentUserId;
                 const characterStatus = characterStatusByUser[user.id];
                 const characterOptions = characterOptionsByUser[user.id] ?? [];
+                const selectedCharacterOptions = (
+                  selectedCharacterIds[user.id] ?? []
+                )
+                  .map((characterId) =>
+                    characterOptions.find(
+                      (option) => option.id === characterId,
+                    ),
+                  )
+                  .filter(
+                    (option): option is EncounterCharacterOption =>
+                      option !== undefined,
+                  );
 
                 return (
                   <div
@@ -447,6 +508,17 @@ export function EncounterConsole({
                                   ...current,
                                   [user.id]: characterIds,
                                 }));
+                                const selected = new Set(characterIds);
+                                const prefix = `${user.id}:`;
+                                setSelectedVehicleAssetIds((current) =>
+                                  Object.fromEntries(
+                                    Object.entries(current).filter(
+                                      ([key]) =>
+                                        !key.startsWith(prefix) ||
+                                        selected.has(key.slice(prefix.length)),
+                                    ),
+                                  ),
+                                );
                                 setFormError(null);
                               }}
                               className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
@@ -459,6 +531,54 @@ export function EncounterConsole({
                               ))}
                             </select>
                           )}
+                        {selectedCharacterOptions.map((option) => {
+                          const selectionKey = vehicleSelectionKey(
+                            user.id,
+                            option.id,
+                          );
+                          const vehicleSelectId = `encounter-vehicle-${user.id}-${option.id}`;
+                          return (
+                            <div
+                              key={selectionKey}
+                              className="space-y-2 rounded-md border border-primary/20 bg-background/60 p-3"
+                            >
+                              <Label htmlFor={vehicleSelectId}>
+                                Veículo em uso · {option.label}
+                              </Label>
+                              <select
+                                id={vehicleSelectId}
+                                value={
+                                  selectedVehicleAssetIds[selectionKey] ?? ""
+                                }
+                                onChange={(event) => {
+                                  const vehicleAssetId = event.target.value;
+                                  setSelectedVehicleAssetIds((current) => {
+                                    const next = { ...current };
+                                    if (vehicleAssetId === "") {
+                                      delete next[selectionKey];
+                                    } else {
+                                      next[selectionKey] = vehicleAssetId;
+                                    }
+                                    return next;
+                                  });
+                                  setFormError(null);
+                                }}
+                                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                <option value="">Sem veículo</option>
+                                {option.vehicles.map((vehicle) => (
+                                  <option key={vehicle.id} value={vehicle.id}>
+                                    {vehicle.label} · {vehicle.profile.size}
+                                  </option>
+                                ))}
+                              </select>
+                              <p className="text-xs text-muted-foreground">
+                                O perfil será congelado no encontro e
+                                compartilhará o turno da ficha.
+                              </p>
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
 
@@ -497,20 +617,27 @@ export function EncounterConsole({
                   className="mt-1 size-4 accent-primary"
                 />
                 <span>
-                  <span className="block font-medium">Adicionar objeto inanimado</span>
+                  <span className="block font-medium">
+                    Adicionar objeto inanimado
+                  </span>
                   <span className="block text-xs text-muted-foreground">
-                    Objetos não recebem conta proprietária e ficam sob adjudicação do administrador.
+                    Objetos não recebem conta proprietária e ficam sob
+                    adjudicação do administrador.
                   </span>
                 </span>
               </label>
               {objectEnabled && (
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <Label htmlFor="encounter-object-id">Identificador estável</Label>
+                    <Label htmlFor="encounter-object-id">
+                      Identificador estável
+                    </Label>
                     <Input
                       id="encounter-object-id"
                       value={objectParticipantId}
-                      onChange={(event) => setObjectParticipantId(event.target.value)}
+                      onChange={(event) =>
+                        setObjectParticipantId(event.target.value)
+                      }
                     />
                   </div>
                   <div className="space-y-2">
@@ -522,14 +649,18 @@ export function EncounterConsole({
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="encounter-object-initiative">Iniciativa</Label>
+                    <Label htmlFor="encounter-object-initiative">
+                      Iniciativa
+                    </Label>
                     <Input
                       id="encounter-object-initiative"
                       type="number"
                       step="1"
                       inputMode="numeric"
                       value={objectInitiative}
-                      onChange={(event) => setObjectInitiative(event.target.value)}
+                      onChange={(event) =>
+                        setObjectInitiative(event.target.value)
+                      }
                     />
                   </div>
                   {characterMode && (
@@ -567,11 +698,14 @@ export function EncounterConsole({
                       id="encounter-object-material"
                       value={objectMaterial}
                       onChange={(event) => {
-                        const material = event.target.value as InanimateObjectMaterial;
+                        const material = event.target
+                          .value as InanimateObjectMaterial;
                         setObjectMaterial(material);
                         if (material !== "super-alloy") {
                           setObjectBaseToughness(
-                            String(INANIMATE_OBJECT_MATERIAL_TOUGHNESS[material]),
+                            String(
+                              INANIMATE_OBJECT_MATERIAL_TOUGHNESS[material],
+                            ),
                           );
                         } else {
                           setObjectBaseToughness("20");
@@ -587,31 +721,41 @@ export function EncounterConsole({
                     </select>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="encounter-object-toughness">Toughness-base</Label>
+                    <Label htmlFor="encounter-object-toughness">
+                      Toughness-base
+                    </Label>
                     <Input
                       id="encounter-object-toughness"
                       type="number"
                       step="1"
                       inputMode="numeric"
                       value={objectBaseToughness}
-                      onChange={(event) => setObjectBaseToughness(event.target.value)}
+                      onChange={(event) =>
+                        setObjectBaseToughness(event.target.value)
+                      }
                     />
                     <p className="text-xs text-muted-foreground">
-                      A API valida a tabela canônica para o material selecionado.
+                      A API valida a tabela canônica para o material
+                      selecionado.
                     </p>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="encounter-object-thickness">Ajuste de espessura</Label>
+                    <Label htmlFor="encounter-object-thickness">
+                      Ajuste de espessura
+                    </Label>
                     <Input
                       id="encounter-object-thickness"
                       type="number"
                       step="1"
                       inputMode="numeric"
                       value={objectThicknessRankAdjustment}
-                      onChange={(event) => setObjectThicknessRankAdjustment(event.target.value)}
+                      onChange={(event) =>
+                        setObjectThicknessRankAdjustment(event.target.value)
+                      }
                     />
                     <p className="text-xs text-muted-foreground">
-                      Use +1 por duplicação e -1 por redução à metade da espessura de referência.
+                      Use +1 por duplicação e -1 por redução à metade da
+                      espessura de referência.
                     </p>
                   </div>
                 </div>
@@ -621,7 +765,8 @@ export function EncounterConsole({
         </CardContent>
         <div className="flex flex-col gap-3 border-t px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-muted-foreground">
-            Usuários fora da seleção não terão acesso ao encontro; objetos permanecem sob controle administrativo.
+            Usuários fora da seleção não terão acesso ao encontro; objetos
+            permanecem sob controle administrativo.
           </p>
           <Button
             type="button"
@@ -694,6 +839,13 @@ export function EncounterTurnView({
               {activeParticipant?.label ?? "Participante"}
             </span>
           </p>
+          {activeParticipant?.vehicleProfile &&
+            activeParticipant.vehicleLabel && (
+              <p className="text-xs text-muted-foreground">
+                Veículo: {activeParticipant.vehicleLabel} ·{" "}
+                {vehicleSummary(activeParticipant.vehicleProfile)}
+              </p>
+            )}
         </div>
         {onReset && (
           <Button type="button" variant="outline" onClick={onReset}>
@@ -741,6 +893,13 @@ export function EncounterTurnView({
                         Iniciativa {participant?.initiative ?? "—"}
                         {delayed ? " · aguardando ação" : ""}
                       </span>
+                      {participant?.vehicleProfile &&
+                        participant.vehicleLabel && (
+                          <span className="block text-[11px] text-muted-foreground">
+                            Veículo: {participant.vehicleLabel} ·{" "}
+                            {vehicleSummary(participant.vehicleProfile)}
+                          </span>
+                        )}
                     </span>
                     {isActive && (
                       <span className="rounded-full bg-primary/15 px-2 py-1 text-[10px] font-mono uppercase text-primary">
@@ -1029,6 +1188,13 @@ export function EncounterTurnSidebar({
                       Iniciativa {participant?.initiative ?? "—"}
                       {delayed ? " · aguardando ação" : ""}
                     </span>
+                    {participant?.vehicleProfile &&
+                      participant.vehicleLabel && (
+                        <span className="block truncate text-[11px] text-slate-400">
+                          Veículo: {participant.vehicleLabel} ·{" "}
+                          {vehicleSummary(participant.vehicleProfile)}
+                        </span>
+                      )}
                   </span>
                   {isActive && (
                     <span className="rounded-full bg-primary/15 px-2 py-1 text-[10px] font-mono uppercase text-primary">

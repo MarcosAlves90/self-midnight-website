@@ -105,6 +105,7 @@ import {
   createEncounterDocument,
   duplicateEncounterDocument,
   getEncounterCharacterLabel,
+  getEncounterVehicleOptions,
   resolveEncounterParticipantDrafts,
   type CreateEncounterInput,
   type DuplicateEncounterInput,
@@ -406,43 +407,42 @@ export class LocalEncounterRepository implements EncounterRepository {
         : Object.keys(document.state.participants);
     const targets: Array<EncounterComplicationTargetOption | null> =
       await Promise.all(
-      participantIds.map(async (participantId) => {
-        const participant = document.state.participants[participantId];
-        const sessionParticipant = session.participants[participantId];
-        if (
-          !participant?.characterId ||
-          participant.kind === "object" ||
-          sessionParticipant?.kind === "object"
-        ) {
-          return null;
-        }
-        const character = await this.loadEncounterCharacter(
-          document,
-          participantId,
-        );
-        const complications = (character.identity.complications ?? [])
-          .filter(
-            (complication) =>
-              complication.id.trim() !== "" &&
-              complication.name.trim() !== "" &&
-              complication.description.trim() !== "",
-          )
-          .map((complication) => ({
-            id: complication.id.trim(),
-            name: complication.name.trim(),
-            description: complication.description.trim(),
-          }));
-        if (complications.length === 0) return null;
-        return {
-          participantId,
-          label: participant.label,
-          complications,
-        } satisfies EncounterComplicationTargetOption;
+        participantIds.map(async (participantId) => {
+          const participant = document.state.participants[participantId];
+          const sessionParticipant = session.participants[participantId];
+          if (
+            !participant?.characterId ||
+            participant.kind === "object" ||
+            sessionParticipant?.kind === "object"
+          ) {
+            return null;
+          }
+          const character = await this.loadEncounterCharacter(
+            document,
+            participantId,
+          );
+          const complications = (character.identity.complications ?? [])
+            .filter(
+              (complication) =>
+                complication.id.trim() !== "" &&
+                complication.name.trim() !== "" &&
+                complication.description.trim() !== "",
+            )
+            .map((complication) => ({
+              id: complication.id.trim(),
+              name: complication.name.trim(),
+              description: complication.description.trim(),
+            }));
+          if (complications.length === 0) return null;
+          return {
+            participantId,
+            label: participant.label,
+            complications,
+          } satisfies EncounterComplicationTargetOption;
         }),
       );
     return targets.filter(
-      (target): target is EncounterComplicationTargetOption =>
-        target !== null,
+      (target): target is EncounterComplicationTargetOption => target !== null,
     );
   }
 
@@ -474,9 +474,8 @@ export class LocalEncounterRepository implements EncounterRepository {
           label: participant.label,
           step: getNaturalDamageRecoveryStep(session, participantId),
           damage: sessionParticipant.damage,
-          damageResistancePenalty: getDamageResistancePenalty(
-            sessionParticipant,
-          ),
+          damageResistancePenalty:
+            getDamageResistancePenalty(sessionParticipant),
           conditions: sessionParticipant.conditions.map(
             (condition) => condition.label,
           ),
@@ -1118,7 +1117,10 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (!targetId || targetId === actorId || target?.kind !== "object") {
         throw new Error("o alvo de ataque contra objeto é inválido");
       }
-      const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+      const actorCharacter = await this.loadEncounterCharacter(
+        current,
+        actorId,
+      );
       const holderCharacter =
         target.heldByParticipantId === undefined
           ? undefined
@@ -2518,6 +2520,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         id: character.id,
         userId,
         label: getEncounterCharacterLabel(character),
+        vehicles: getEncounterVehicleOptions(character),
       }))
       .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
   }
@@ -2561,16 +2564,17 @@ export class LocalEncounterRepository implements EncounterRepository {
     const sessionEvent = isEncounterSessionEvent(event) ? event : null;
     const encounterEvent: EncounterEvent | null =
       sessionEvent === null ? (event as EncounterEvent) : null;
-    const sourceSession = sessionEvent !== null
-      ? (() => {
-          if (current.session === undefined) {
-            throw new Error(
-              "este encontro não possui estado de combate persistido",
-            );
-          }
-          return applySessionEvent(current.session, sessionEvent).state;
-        })()
-      : undefined;
+    const sourceSession =
+      sessionEvent !== null
+        ? (() => {
+            if (current.session === undefined) {
+              throw new Error(
+                "este encontro não possui estado de combate persistido",
+              );
+            }
+            return applySessionEvent(current.session, sessionEvent).state;
+          })()
+        : undefined;
 
     const advanced =
       event.type === "advance-turn" && current.session !== undefined
@@ -2610,9 +2614,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("o encontro não está ativo");
     }
     if (!current.session) {
-      throw new Error(
-        "este encontro não possui estado de combate persistido",
-      );
+      throw new Error("este encontro não possui estado de combate persistido");
     }
     return { targets: clone(await this.getComplicationTargets(current)) };
   }
@@ -2626,9 +2628,11 @@ export class LocalEncounterRepository implements EncounterRepository {
     const complicationId = input.complicationId.trim();
     const description = input.description.trim();
     if (!occurrenceId) throw new Error("o id da ocorrência é obrigatório");
-    if (!participantId) throw new Error("o participante da complicação é obrigatório");
+    if (!participantId)
+      throw new Error("o participante da complicação é obrigatório");
     if (!complicationId) throw new Error("a complicação é obrigatória");
-    if (!description) throw new Error("a descrição da ocorrência é obrigatória");
+    if (!description)
+      throw new Error("a descrição da ocorrência é obrigatória");
 
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
@@ -2637,9 +2641,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("o encontro não está ativo");
     }
     if (!current.session) {
-      throw new Error(
-        "este encontro não possui estado de combate persistido",
-      );
+      throw new Error("este encontro não possui estado de combate persistido");
     }
 
     const existing = current.session.complicationOccurrences?.find(
@@ -2676,10 +2678,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (!complication) {
       throw new Error("a complicação não foi encontrada na ficha vinculada");
     }
-    if (
-      !complication.name.trim() ||
-      !complication.description.trim()
-    ) {
+    if (!complication.name.trim() || !complication.description.trim()) {
       throw new Error("a definição da complicação vinculada é inválida");
     }
 
@@ -2726,9 +2725,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("o encontro não está ativo");
     }
     if (!current.session) {
-      throw new Error(
-        "este encontro não possui estado de combate persistido",
-      );
+      throw new Error("este encontro não possui estado de combate persistido");
     }
     return { targets: clone(this.getNaturalDamageRecoveryTargets(current)) };
   }
@@ -2751,9 +2748,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("o encontro não está ativo");
     }
     if (!current.session) {
-      throw new Error(
-        "este encontro não possui estado de combate persistido",
-      );
+      throw new Error("este encontro não possui estado de combate persistido");
     }
 
     const ledger = current.naturalDamageRecoveryLedger ?? {};

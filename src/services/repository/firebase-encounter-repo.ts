@@ -11,6 +11,10 @@ import { getAuth } from "firebase/auth";
 import { db } from "@/lib/firebase";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import {
+  getCharacterAssetOperationalProfileViolations,
+  type EquipmentVehicleProfile,
+} from "@/modules/character-assets";
+import {
   type CreateEncounterInput,
   type DuplicateEncounterInput,
   type EncounterCureExecution,
@@ -18,6 +22,7 @@ import {
   type EncounterAfflictionAttackExecution,
   type EncounterAfflictionAttackOptions,
   type EncounterCharacterOption,
+  type EncounterVehicleOption,
   type EncounterComplicationExecution,
   type EncounterComplicationOptions,
   type EncounterDamageAttackOptions,
@@ -57,6 +62,38 @@ import {
 import type { ComplicationOccurrence } from "@/modules/session-state";
 
 const ENCOUNTERS_COLLECTION = "encounters";
+
+function parseVehicleOption(value: unknown): EncounterVehicleOption {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Veículo disponível inválido");
+  }
+  const candidate = value as Record<string, unknown>;
+  if (
+    typeof candidate.id !== "string" ||
+    candidate.id.trim() === "" ||
+    typeof candidate.label !== "string" ||
+    candidate.label.trim() === "" ||
+    !candidate.profile ||
+    typeof candidate.profile !== "object" ||
+    Array.isArray(candidate.profile)
+  ) {
+    throw new Error("Veículo disponível inválido");
+  }
+  const profile = candidate.profile as EquipmentVehicleProfile;
+  if (profile.kind !== "vehicle") {
+    throw new Error("Veículo disponível inválido");
+  }
+  const violation = getCharacterAssetOperationalProfileViolations(
+    { kind: "equipment", profile },
+    "vehicle",
+  ).find((item) => item.severity === "error");
+  if (violation) throw new Error("Veículo disponível inválido");
+  return {
+    id: candidate.id,
+    label: candidate.label,
+    profile,
+  };
+}
 
 function mapDocument(
   id: string,
@@ -220,10 +257,15 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       ) {
         throw new Error("Ficha disponível inválida");
       }
+      const vehicles = candidate.vehicles;
+      if (vehicles !== undefined && !Array.isArray(vehicles)) {
+        throw new Error("Veículos disponíveis inválidos");
+      }
       return {
         id: candidate.id,
         userId: candidate.userId,
         label: candidate.label,
+        vehicles: (vehicles ?? []).map(parseVehicleOption),
       };
     });
   }
@@ -302,7 +344,8 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     }
     return {
       encounter: mapResponse(body.encounter),
-      summary: body.summary as EncounterNaturalDamageRecoveryExecution["summary"],
+      summary:
+        body.summary as EncounterNaturalDamageRecoveryExecution["summary"],
     };
   }
 
@@ -376,13 +419,10 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       encounter: unknown;
       occurrence: unknown;
       duplicate: unknown;
-    }>(
-      `/api/encounters/${encodeURIComponent(encounterId)}/complications`,
-      {
-        method: "POST",
-        body: JSON.stringify(input),
-      },
-    );
+    }>(`/api/encounters/${encodeURIComponent(encounterId)}/complications`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
     if (typeof body.duplicate !== "boolean") {
       throw new Error("Resultado de complicação do encontro inválido");
     }

@@ -308,7 +308,10 @@ function parseEquipmentLifecycleEvent(
     type: "restore-equipment",
     participantId,
     assetId,
-    source: requiredString(event.source, "origem da restauração do equipamento"),
+    source: requiredString(
+      event.source,
+      "origem da restauração do equipamento",
+    ),
   } as EquipmentLifecycleEvent;
   validateEquipmentLifecycleEvent(parsed);
   return parsed;
@@ -360,7 +363,10 @@ export function parseCreateEncounterInput(body: unknown): {
         );
       }
       if (value.tiebreaker !== undefined) {
-        participant.tiebreaker = integer(value.tiebreaker, "desempate do objeto");
+        participant.tiebreaker = integer(
+          value.tiebreaker,
+          "desempate do objeto",
+        );
       }
       return participant;
     }
@@ -383,7 +389,18 @@ export function parseCreateEncounterInput(body: unknown): {
           "participante com ficha não pode definir nome, iniciativa ou desempate",
         );
       }
-      return { userId, characterId } satisfies EncounterParticipantDraft;
+      const participant: EncounterParticipantDraft = { userId, characterId };
+      if (value.vehicleAssetId !== undefined) {
+        participant.vehicleAssetId = requiredString(
+          value.vehicleAssetId,
+          "veículo do participante",
+        );
+      }
+      return participant;
+    }
+
+    if (value.vehicleAssetId !== undefined) {
+      throw new Error("veículo só pode ser anexado a uma ficha de personagem");
     }
 
     const participant: EncounterParticipantDraft = {
@@ -434,10 +451,7 @@ export function parseEncounterComplicationInput(
       body.complicationId,
       "complicação selecionada",
     ),
-    description: requiredString(
-      body.description,
-      "descrição da ocorrência",
-    ),
+    description: requiredString(body.description, "descrição da ocorrência"),
   };
 }
 

@@ -25,6 +25,64 @@ describe("encounter API input", () => {
     });
   });
 
+  it("accepts a vehicle attachment only on a character participant", () => {
+    expect(
+      parseCreateEncounterInput({
+        title: "Fuga",
+        participants: [
+          {
+            userId: "user-1",
+            characterId: "character-a",
+            vehicleAssetId: "vehicle-1",
+          },
+        ],
+      }),
+    ).toEqual({
+      title: "Fuga",
+      participants: [
+        {
+          userId: "user-1",
+          characterId: "character-a",
+          vehicleAssetId: "vehicle-1",
+        },
+      ],
+    });
+
+    expect(() =>
+      parseCreateEncounterInput({
+        title: "Fuga",
+        participants: [
+          {
+            userId: "user-1",
+            label: "Personagem legado",
+            initiative: 10,
+            vehicleAssetId: "vehicle-1",
+          },
+        ],
+      }),
+    ).toThrow(/veículo|vehicle/i);
+
+    expect(() =>
+      parseCreateEncounterInput({
+        title: "Fuga",
+        participants: [
+          {
+            kind: "object",
+            participantId: "object-car",
+            label: "Carro",
+            initiative: 0,
+            vehicleAssetId: "vehicle-1",
+            objectProfile: {
+              material: "steel",
+              baseToughness: 9,
+              thicknessRankAdjustment: 0,
+            },
+          },
+        ],
+      }),
+    ).toThrow(/campos inválidos/i);
+  });
+
   it("accepts a bounded participant configuration", () => {
     expect(
       parseCreateEncounterInput({
