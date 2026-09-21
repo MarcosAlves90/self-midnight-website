@@ -45,19 +45,23 @@
     "acceptance_criteria": [
       {
         "id": "AC-FORM-ROUNDTRIP",
-        "statement": "Focused form tests prove a valid vehicle draft becomes a CharacterAsset and assetToDraft preserves its size, movement rows and features."
+        "statement": "Focused form tests prove a valid vehicle draft becomes a CharacterAsset and assetToDraft preserves its size, movement rows and features.",
+        "requirements": ["REQ-VEHICLE-PROFILE-DRAFT", "REQ-PERSISTED-ROUNDTRIP"]
       },
       {
         "id": "AC-FORM-VALIDATION",
-        "statement": "Focused form tests prove that a missing movement mode or malformed numeric vehicle value is rejected before persistence."
+        "statement": "Focused form tests prove that a missing movement mode or malformed numeric vehicle value is rejected before persistence.",
+        "requirements": ["REQ-CANONICAL-SIZE-BASELINE", "REQ-UI-ERRORS"]
       },
       {
         "id": "AC-UI",
-        "statement": "The inventory component renders the vehicle profile controls and a saved vehicle row summary, while existing equipment/device behavior remains available."
+        "statement": "The inventory component renders the vehicle profile controls and a saved vehicle row summary, while existing equipment/device behavior remains available.",
+        "requirements": ["REQ-VEHICLE-PROFILE-DRAFT", "REQ-PROFILE-DISPLAY"]
       },
       {
         "id": "AC-GATES",
-        "statement": "POLIS standard validation passes focused tests, complete test, lint, typecheck and build. Coverage and Knip/dependency gates remain not applicable under the explicit project instruction."
+        "statement": "POLIS standard validation passes focused tests, complete test, lint, typecheck and build. Coverage and Knip/dependency gates remain not applicable under the explicit project instruction.",
+        "requirements": ["REQ-VEHICLE-PROFILE-DRAFT", "REQ-PERSISTED-ROUNDTRIP", "REQ-UI-ERRORS"]
       }
     ],
     "invariants": [
