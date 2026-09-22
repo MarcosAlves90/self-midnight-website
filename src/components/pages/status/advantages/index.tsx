@@ -52,6 +52,7 @@ export default function AdvantagesSection({
         violations={buildReport?.violations ?? []}
         isEditMode={isEditMode}
         advantagePointCost={advantagePointCost}
+        powerLevel={state?.status.powerLevel ?? 0}
       />
     </section>
   );

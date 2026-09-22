@@ -24,6 +24,15 @@ describe("EncounterVehicleMoveAction", () => {
     expect(source).toContain("Mover veículo");
   });
 
+  it("exposes canonical maneuver selection and the server result", () => {
+    expect(source).toContain("VEHICLE_MANEUVER_DEFINITIONS");
+    expect(source).toContain('type: "vehicle-maneuver"');
+    expect(source).toContain("difficultyClass");
+    expect(source).toContain("Uma falha consome a ação");
+    expect(source).toContain("lastVehicleManeuver");
+    expect(source).toContain("Executar manobra");
+  });
+
   it("does not resolve range or consume actions in the client", () => {
     expect(source).not.toContain("actionsByParticipant");
     expect(source).not.toContain("isWithinVehicleMovementRange");

@@ -104,6 +104,7 @@ import {
   resolveInitiativeTies,
   type EncounterEventCommand,
   type EncounterState,
+  type EncounterVehicleOperatorSnapshot,
   type InitiativeRoller,
   createEncounterState,
   getEffectiveCharacterSizeRank,
@@ -158,6 +159,7 @@ export interface ResolvedEncounterParticipant {
   vehicleAssetId?: string;
   vehicleLabel?: string;
   vehicleProfile?: EquipmentVehicleProfile;
+  vehicleOperator?: EncounterVehicleOperatorSnapshot;
   objectProfile?: InanimateObjectProfile;
   heldByParticipantId?: string;
   profileImage?: string;
@@ -297,7 +299,8 @@ export interface EncounterDamageTargetOption {
   label: string;
 }
 
-export type EncounterDamageVehicleTargetOption = EncounterVehicleDamageTargetOption;
+export type EncounterDamageVehicleTargetOption =
+  EncounterVehicleDamageTargetOption;
 
 export interface EncounterDamageObjectTargetOption {
   participantId: string;
@@ -1094,7 +1097,7 @@ function resolveVehicleAttachment(
 ):
   | Pick<
       ResolvedEncounterParticipant,
-      "vehicleAssetId" | "vehicleLabel" | "vehicleProfile"
+      "vehicleAssetId" | "vehicleLabel" | "vehicleProfile" | "vehicleOperator"
     >
   | undefined {
   if (vehicleAssetId === undefined) return undefined;
@@ -1119,10 +1122,24 @@ function resolveVehicleAttachment(
     asset.name,
     "o veículo exige um nome não vazio",
   );
+  const vehicleSkill = character.skills.find(
+    (skill) => skill.id === "VEICULOS",
+  );
+  const dexterity = character.attributes.find(
+    (attribute) => attribute.id === "DES",
+  );
   return {
     vehicleAssetId: asset.id,
     vehicleLabel: label,
     vehicleProfile: cloneVehicleProfile(asset.profile),
+    ...(vehicleSkill === undefined || dexterity === undefined
+      ? {}
+      : {
+          vehicleOperator: {
+            skill: { ...vehicleSkill },
+            attribute: { ...dexterity },
+          },
+        }),
   };
 }
 
@@ -1198,6 +1215,7 @@ export async function resolveEncounterParticipantDrafts(
     vehicleAssetId?: string;
     vehicleLabel?: string;
     vehicleProfile?: EquipmentVehicleProfile;
+    vehicleOperator?: EncounterVehicleOperatorSnapshot;
     initiative: ReturnType<typeof resolveInitiativeCheck>;
     sessionRegistration: EncounterSessionRegistration;
   }> = [];
@@ -1373,6 +1391,9 @@ export async function resolveEncounterParticipantDrafts(
             vehicleAssetId: entry.vehicleAssetId,
             vehicleLabel: entry.vehicleLabel,
             vehicleProfile: entry.vehicleProfile,
+            ...(entry.vehicleOperator === undefined
+              ? {}
+              : { vehicleOperator: entry.vehicleOperator }),
           }),
       initiative: initiative.initiative,
       initiativeTieBreak: initiative.initiativeTieBreak,
@@ -1465,6 +1486,9 @@ export function createPublishedEncounterState(
               vehicleAssetId: participant.vehicleAssetId,
               vehicleLabel: participant.vehicleLabel,
               vehicleProfile: participant.vehicleProfile,
+              ...(participant.vehicleOperator === undefined
+                ? {}
+                : { vehicleOperator: participant.vehicleOperator }),
             }),
         ...(participant.initiativeTieBreak === undefined
           ? {}

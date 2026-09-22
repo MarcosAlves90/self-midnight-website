@@ -981,10 +981,7 @@ describe("LocalEncounterRepository", () => {
       characterId,
     );
 
-    const admin = new LocalEncounterRepository(
-      "admin-vehicle-options",
-      true,
-    );
+    const admin = new LocalEncounterRepository("admin-vehicle-options", true);
     const options = await admin.listAvailableCharacters(userId);
 
     expect(options).toEqual([
@@ -1004,9 +1001,7 @@ describe("LocalEncounterRepository", () => {
 
     const created = await admin.createEncounter({
       title: "Van em cena",
-      participants: [
-        { userId, characterId, vehicleAssetId: vehicle.id },
-      ],
+      participants: [{ userId, characterId, vehicleAssetId: vehicle.id }],
     });
     const participantId = getResolvedEncounterParticipantId({
       userId,
@@ -1256,6 +1251,85 @@ describe("LocalEncounterRepository", () => {
     });
     expect(moved.state.actionsByParticipant[participantId].move).toBe(0);
     expect(moved.state.initiativeOrder).toEqual([participantId]);
+  });
+
+  it("resolves an attached vehicle maneuver from the frozen operator snapshot", async () => {
+    const userId = "vehicle-maneuver-user";
+    const characterId = "vehicle-maneuver-character";
+    const vehicle: CharacterAsset = {
+      id: "vehicle-maneuver-asset",
+      name: "Carro de fuga",
+      kind: "equipment",
+      pointCost: 10,
+      profile: {
+        kind: "vehicle",
+        size: "medium",
+        strength: 0,
+        speed: [{ mode: "ground", effectId: "speed", rank: 5 }],
+        defense: 0,
+        toughness: 5,
+      },
+    };
+    const base = character(userId, characterId, undefined, [vehicle]);
+    await new LocalCharacterRepository(userId).saveCharacter(
+      {
+        ...base,
+        attributes: base.attributes.map((attribute) =>
+          attribute.id === "DES" ? { ...attribute, value: 4 } : attribute,
+        ),
+        skills: [
+          {
+            id: "VEICULOS",
+            name: "Veículos",
+            attribute: "DES",
+            value: 8,
+            others: 2,
+            onlyTrained: true,
+            action: "movimento",
+          },
+        ],
+      },
+      characterId,
+    );
+
+    const admin = new LocalEncounterRepository("vehicle-maneuver-admin", true);
+    const participant = new LocalEncounterRepository(userId, false);
+    const created = await admin.createEncounter({
+      title: "Manobra de veículo",
+      participants: [{ userId, characterId, vehicleAssetId: vehicle.id }],
+    });
+    const participantId = getResolvedEncounterParticipantId({
+      userId,
+      characterId,
+    });
+    await admin.applyEvent(created.id, {
+      type: "set-position",
+      participantId,
+      position: { x: 0, y: 0 },
+    });
+
+    const maneuvered = await participant.applyEvent(created.id, {
+      type: "vehicle-maneuver",
+      participantId,
+      mode: "ground",
+      maneuverId: "sudden-reverse-or-dodge",
+      position: { x: 900, y: 0 },
+      d20: 1,
+    });
+
+    expect(maneuvered.state.participants[participantId].position).toEqual({
+      x: 900,
+      y: 0,
+    });
+    expect(maneuvered.state.actionsByParticipant[participantId].move).toBe(0);
+    expect(maneuvered.state.lastVehicleManeuver).toMatchObject({
+      participantId,
+      maneuverId: "sudden-reverse-or-dodge",
+      outcome: "success",
+      moved: true,
+      check: { request: { d20: 1 }, total: 15 },
+    });
+    expect(maneuvered.state.initiativeOrder).toEqual([participantId]);
   });
 
   it("persists the canonical participant size and keeps it administrator-only", async () => {

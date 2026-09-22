@@ -2,7 +2,10 @@ import type {
   EncounterEventCommand,
   EncounterEvent,
 } from "@/modules/encounter-state";
-import { getEffectiveCharacterSizeRank } from "@/modules/encounter-state";
+import {
+  getEffectiveCharacterSizeRank,
+  isVehicleManeuverId,
+} from "@/modules/encounter-state";
 import {
   validateEquipmentLifecycleEvent,
   type EquipmentLifecycleEvent,
@@ -23,6 +26,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "set-initiative",
   "set-position",
   "move-vehicle",
+  "vehicle-maneuver",
   "set-size-rank",
   "add-line-of-effect-blocker",
   "remove-line-of-effect-blocker",
@@ -596,7 +600,12 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
 
   if (eventType === "move-vehicle") {
     const event = body.event;
-    const allowedFields = new Set(["type", "participantId", "mode", "position"]);
+    const allowedFields = new Set([
+      "type",
+      "participantId",
+      "mode",
+      "position",
+    ]);
     const fields = Object.keys(event);
     if (
       fields.length !== allowedFields.size ||
@@ -619,6 +628,37 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         "participante do movimento de veículo",
       ),
       mode: mode as "ground" | "water" | "air" | "space" | "special",
+      position,
+    };
+  }
+
+  if (eventType === "vehicle-maneuver") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "mode", "maneuverId", "position"],
+      "evento de manobra de veículo contém campos inválidos",
+    );
+    const mode = requiredString(event.mode, "modo de movimento do veículo");
+    if (!["ground", "water", "air", "space", "special"].includes(mode)) {
+      throw new Error("modo de movimento do veículo é inválido");
+    }
+    const maneuverId = requiredString(event.maneuverId, "manobra de veículo");
+    if (!isVehicleManeuverId(maneuverId)) {
+      throw new Error("manobra de veículo é inválida");
+    }
+    const position = parseSpatialPosition(event.position);
+    if (position === null) {
+      throw new Error("manobra de veículo exige uma posição de destino");
+    }
+    return {
+      type: "vehicle-maneuver",
+      participantId: requiredString(
+        event.participantId,
+        "participante da manobra de veículo",
+      ),
+      mode: mode as "ground" | "water" | "air" | "space" | "special",
+      maneuverId,
       position,
     };
   }

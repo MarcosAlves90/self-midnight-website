@@ -41,9 +41,13 @@ export {
   validateShapeableArea,
 } from "./domain/area-geometry";
 export {
+  VEHICLE_MANEUVER_DEFINITIONS,
+  getVehicleManeuverDefinition,
   getVehicleMovementDistanceFeet,
+  isVehicleManeuverId,
   isWithinVehicleMovementRange,
 } from "./domain/vehicle-movement";
+export type { VehicleManeuverDefinition } from "./domain/vehicle-movement";
 export type {
   InitiativeModifierInput,
   InitiativeOrderedParticipant,
@@ -142,6 +146,9 @@ export type {
   EncounterReactionDispatchSuccessfulExecution,
   EncounterReactionTrigger,
   EncounterState,
+  EncounterVehicleManeuverResolution,
+  EncounterVehicleOperatorSnapshot,
+  VehicleManeuverId,
 } from "./domain/types";
 export {
   assertReactionDispatchExecutionAuthorized,

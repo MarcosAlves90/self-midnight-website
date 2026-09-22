@@ -28,7 +28,7 @@ const power = {
 } satisfies Power;
 
 const advantages: AdvantageInstance[] = [
-  { id: "adv-1", advantageId: "ataque_poderoso", ranks: 2 },
+  { id: "adv-1", advantageId: "ataque_corpo_a_corpo", ranks: 2 },
   { id: "adv-2", advantageId: "desconhecida", ranks: 7 },
   {
     id: "adv-3",

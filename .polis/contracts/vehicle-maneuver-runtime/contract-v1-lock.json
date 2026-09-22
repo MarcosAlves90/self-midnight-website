@@ -1,0 +1,254 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-maneuver-runtime/",
+      "next.config.ts",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/vehicle-movement.ts",
+      "src/modules/encounter-state/domain/vehicle-movement.test.ts",
+      "src/modules/encounter-state/domain/encounter-state.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/components/pages/encounter/encounter-spatial-position.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-vehicle-move-action.tsx",
+      "src/components/pages/encounter/encounter-vehicle-move-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-maneuver-runtime/",
+      "src/modules/encounter-state/domain/vehicle-movement.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-vehicle-move-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Implement dramatic maneuvers for an attached vehicle using the canonical Vehicles skill and Vehicle Difficulties while preserving normal movement.",
+    "requirements": [
+      {
+        "id": "REQ-VEHICLE-SKILL-SNAPSHOT",
+        "statement": "Deployment snapshots the character Vehicles skill and Dexterity into the encounter participant; maneuver resolution never reloads a mutable character sheet. Legacy vehicle snapshots without this profile remain valid for normal movement but cannot maneuver."
+      },
+      {
+        "id": "REQ-CANONICAL-MANEUVER-DC",
+        "statement": "The server exposes the canonical Vehicle Difficulties: low-speed turn CD 5; sudden reverse or dodging obstacles CD 10; tight turn CD 15; bootlegger reverse, loop or barrel roll CD 20; high-speed maneuver, jumping or flying around obstacles CD 25."
+      },
+      {
+        "id": "REQ-MANEUVER-CHECK",
+        "statement": "A vehicle-maneuver event resolves a server-owned d20 Vehicles check against the selected difficulty and selected Speed mode; the destination must be within that mode's canonical Speed distance."
+      },
+      {
+        "id": "REQ-MANEUVER-ACTION",
+        "statement": "A valid maneuver consumes exactly one move action on success or failure. Success updates the attached participant position; failure leaves it unchanged and records the failed check. Validation failure consumes no action."
+      },
+      {
+        "id": "REQ-SHARED-TURN",
+        "statement": "Maneuver resolution moves only the attached character participant and never creates a vehicle participant, initiative entry or independent action budget."
+      },
+      {
+        "id": "REQ-REMOTE-BOUNDARY",
+        "statement": "The parser accepts only type, participantId, mode, maneuverId and destination position, rejects unsupported fields and invalid ids, and participant authorization allows only the active participant owned by the caller; administrators may adjudicate."
+      },
+      {
+        "id": "REQ-UI",
+        "statement": "The attached-vehicle action panel lets the user choose normal movement or a canonical maneuver, shows its CD and the last server-owned result, and submits no roll or client-side authorization decision."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DOMAIN",
+        "statement": "Focused domain and repository tests prove the canonical CD catalog, frozen skill use, successful movement, failed movement with action consumption and unchanged position, range/mode/turn/operator validation, and stable shared initiative.",
+        "requirements": [
+          "REQ-VEHICLE-SKILL-SNAPSHOT",
+          "REQ-CANONICAL-MANEUVER-DC",
+          "REQ-MANEUVER-CHECK",
+          "REQ-MANEUVER-ACTION",
+          "REQ-SHARED-TURN"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BOUNDARY",
+        "statement": "Focused policy, API and route tests prove exact parsing, participant authorization and server-owned roll resolution without accepting a client d20.",
+        "requirements": [
+          "REQ-REMOTE-BOUNDARY",
+          "REQ-MANEUVER-CHECK"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI",
+        "statement": "Focused component tests prove maneuver selection, canonical CD text and result projection while spatial eligibility remains server-authorized.",
+        "requirements": [
+          "REQ-UI",
+          "REQ-REMOTE-BOUNDARY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS standard validation passes focused tests, complete test, lint, typecheck and build; coverage and dependency/Knip remain waived by policy.",
+        "requirements": [
+          "REQ-MANEUVER-CHECK",
+          "REQ-UI"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-FROZEN-OPERATOR",
+        "statement": "The maneuver check uses only the encounter participant's frozen Vehicles skill and Dexterity snapshot."
+      },
+      {
+        "id": "INV-ATOMIC-MANEUVER",
+        "statement": "The move-action decrement and successful position change are one validated state transition; failure decrements only the action and preserves position."
+      },
+      {
+        "id": "INV-NO-VEHICLE-TURN",
+        "statement": "The attached vehicle remains a profile on its owner and never becomes a participant or independent turn."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CLIENT-ROLL",
+        "statement": "The client must not submit d20, decide outcome, consume actions or bypass server range/operator checks."
+      },
+      {
+        "id": "FORBID-CANONICAL-DRIFT",
+        "statement": "Do not replace the Deluxe Hero's Handbook Vehicle Difficulties with inferred or secondary-source values."
+      },
+      {
+        "id": "FORBID-INDEPENDENT-VEHICLE",
+        "statement": "Do not add a vehicle participant, independent initiative, passenger, pursuit, weapon or vehicle-attack subsystem in this slice."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-ENCOUNTER-VEHICLE",
+        "statement": "The event uses the attached participant's frozen vehicle profile, frozen Vehicles/Dexterity snapshot, current position and started move-action budget."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-MANEUVER-RESULT",
+        "statement": "The persisted encounter contains the consumed move action, the successful destination when applicable and a lastVehicleManeuver result containing CD, d20, total and outcome."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-INVALID-MANEUVER",
+        "statement": "Malformed, unauthorized, untrained, unavailable-mode, missing-position or out-of-range maneuvers are rejected before state mutation and action consumption."
+      },
+      {
+        "id": "FAIL-CHECK",
+        "statement": "A valid maneuver below its CD consumes the move action, keeps the prior position and records failure."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "59fd38dee3a96d66e518eb3dad93556403df8bee",
+    "base_tree": "d0cd451ea7af55bb7337cb08b56425df5ac88769",
+    "policy_sha256": "b36c2cf1c12590bdf8b32e6937b3cc758e04e3bee135e3713ca02f472e6563f1",
+    "specification_sha256": "9e69f29d0537e7b8747a8b69b37f4ab54c8434709816d28cfa441681ca4c6612"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs'); const files=['src/modules/encounter-state/domain/vehicle-movement.ts','src/modules/encounter-state/domain/encounter-state.ts','src/app/api/encounters/encounter-api.ts']; if(!files.every(file=\u003efs.existsSync(file))) process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs'); const pkg=JSON.parse(fs.readFileSync('package.json','utf8')); if(pkg.scripts?.test!=='vitest run'||pkg.scripts?.type!=='tsc --noEmit') process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/encounter-state/domain/vehicle-movement.ts','src/modules/encounter-state/domain/encounter-state.ts','src/app/api/encounters/encounter-api.ts']; const text=files.map(file=\u003efs.existsSync(file)?fs.readFileSync(file,'utf8'):'').join('\\n'); if(text.includes('vehicle-maneuver') \u0026\u0026 text.includes('VEICULOS')) process.exit(0); console.error('VEHICLE_MANEUVER_RUNTIME_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "VEHICLE_MANEUVER_RUNTIME_MISSING"
+    ]
+  }
+}

@@ -99,7 +99,7 @@ const fixtureCharacter: CharacterDocument = {
   advantages: [
     {
       id: "advantage-source",
-      advantageId: "ataque_poderoso",
+      advantageId: "ataque_corpo_a_corpo",
       ranks: 2,
       notes: "Aplicado a golpes corpo a corpo.",
     },
@@ -148,7 +148,7 @@ describe("character pack export", () => {
     expect(pack.characters[0].advantages).toEqual([
       {
         id: "advantage-source",
-        advantageId: "ataque_poderoso",
+        advantageId: "ataque_corpo_a_corpo",
         ranks: 2,
         notes: "Aplicado a golpes corpo a corpo.",
       },

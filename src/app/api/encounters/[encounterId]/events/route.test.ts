@@ -18,6 +18,12 @@ describe("encounter event Cloud advancement", () => {
     expect(source).toContain("serializeEncounter(execution.document)");
   });
 
+  it("creates one server-owned maneuver roll before the transaction", () => {
+    expect(source).toContain("vehicleManeuverRoll");
+    expect(source).toContain('event.type === "vehicle-maneuver"');
+    expect(source).toContain("d20: vehicleManeuverRoll");
+  });
+
   it("persists the server-derived session after a round advancement", () => {
     expect(source).toContain("current.session");
     expect(source).toContain("session: advanced.session");
@@ -33,7 +39,9 @@ describe("encounter event Cloud advancement", () => {
 
   it("routes all session lifecycle events through the persisted session branch", () => {
     expect(source).toContain("isEncounterSessionEvent");
-    expect(source).toContain("const sessionEvent = isEncounterSessionEvent(event)");
+    expect(source).toContain(
+      "const sessionEvent = isEncounterSessionEvent(event)",
+    );
     expect(source).toContain("current.state");
     expect(source).toContain("session: sourceSession");
   });

@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
-import {
-  getEncounterActorParticipantId,
-} from "./encounter-ui";
+import { getEncounterActorParticipantId } from "./encounter-ui";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import type { EquipmentVehicleMovementMode } from "@/modules/character-assets";
-import { getVehicleMovementDistanceFeet as getCanonicalVehicleMovementDistanceFeet } from "@/modules/encounter-state";
+import {
+  VEHICLE_MANEUVER_DEFINITIONS,
+  getVehicleManeuverDefinition,
+  getVehicleMovementDistanceFeet as getCanonicalVehicleMovementDistanceFeet,
+  type VehicleManeuverId,
+} from "@/modules/encounter-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -51,41 +54,57 @@ export function EncounterVehicleMoveAction({
   const [mode, setMode] = useState<EquipmentVehicleMovementMode>(
     modes[0]?.mode ?? "ground",
   );
+  const [maneuverId, setManeuverId] = useState<VehicleManeuverId | "normal">(
+    "normal",
+  );
   const [x, setX] = useState(String(participant?.position?.x ?? ""));
   const [y, setY] = useState(String(participant?.position?.y ?? ""));
   const [validationError, setValidationError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setMode(modes[0]?.mode ?? "ground");
-    setX(String(participant?.position?.x ?? ""));
-    setY(String(participant?.position?.y ?? ""));
-    setValidationError(null);
-  }, [modes, participant?.position?.x, participant?.position?.y]);
 
   const selectedMovement = modes.find((candidate) => candidate.mode === mode);
   const selectedDistance = selectedMovement
     ? getCanonicalVehicleMovementDistanceFeet(selectedMovement.rank)
     : null;
+  const selectedManeuver =
+    maneuverId === "normal"
+      ? undefined
+      : getVehicleManeuverDefinition(maneuverId);
+  const canResolveManeuver =
+    (participant?.vehicleOperator?.skill.value ?? 0) > 0;
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!resolvedParticipantId || !selectedMovement) {
-      setValidationError("Selecione um participante com veículo e modo disponíveis.");
+      setValidationError(
+        "Selecione um participante com veículo e modo disponíveis.",
+      );
       return;
     }
     const parsedX = parseCoordinate(x);
     const parsedY = parseCoordinate(y);
     if (parsedX === null || parsedY === null) {
-      setValidationError("Informe coordenadas inteiras e seguras para o destino.");
+      setValidationError(
+        "Informe coordenadas inteiras e seguras para o destino.",
+      );
       return;
     }
     setValidationError(null);
-    void onApplyEvent({
-      type: "move-vehicle",
-      participantId: resolvedParticipantId,
-      mode,
-      position: { x: parsedX, y: parsedY },
-    });
+    void onApplyEvent(
+      maneuverId === "normal"
+        ? {
+            type: "move-vehicle",
+            participantId: resolvedParticipantId,
+            mode,
+            position: { x: parsedX, y: parsedY },
+          }
+        : {
+            type: "vehicle-maneuver",
+            participantId: resolvedParticipantId,
+            mode,
+            maneuverId,
+            position: { x: parsedX, y: parsedY },
+          },
+    );
   };
 
   if (!participant || profile?.kind !== "vehicle") {
@@ -129,6 +148,43 @@ export function EncounterVehicleMoveAction({
         </p>
       </div>
 
+      <div className="space-y-2">
+        <Label htmlFor="vehicle-maneuver-id">Operação</Label>
+        <select
+          id="vehicle-maneuver-id"
+          value={maneuverId}
+          onChange={(event) =>
+            setManeuverId(event.target.value as VehicleManeuverId | "normal")
+          }
+          disabled={isExecuting || modes.length === 0}
+          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+        >
+          <option value="normal">Movimento normal · sem teste</option>
+          {VEHICLE_MANEUVER_DEFINITIONS.map((definition) => (
+            <option
+              key={definition.id}
+              value={definition.id}
+              disabled={!canResolveManeuver}
+            >
+              {definition.label} · CD {definition.difficultyClass}
+            </option>
+          ))}
+        </select>
+        {selectedManeuver && (
+          <p className="text-xs text-muted-foreground">
+            Teste canônico de Veículos contra CD{" "}
+            {selectedManeuver.difficultyClass}. Uma falha consome a ação e
+            mantém a posição.
+          </p>
+        )}
+        {!canResolveManeuver && (
+          <p className="text-xs text-amber-300">
+            Esta ficha não possui graduação treinada em Veículos; movimento
+            normal continua disponível.
+          </p>
+        )}
+      </div>
+
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="vehicle-move-x">Destino X (pés)</Label>
@@ -160,8 +216,33 @@ export function EncounterVehicleMoveAction({
         </p>
       )}
 
+      {encounter.state.lastVehicleManeuver?.participantId ===
+        resolvedParticipantId && (
+        <p
+          role="status"
+          className="rounded-md border border-slate-700 bg-slate-900/70 px-3 py-2 text-xs text-slate-200"
+        >
+          Última manobra:{" "}
+          {encounter.state.lastVehicleManeuver.outcome === "success"
+            ? "sucesso"
+            : "falha"}{" "}
+          · d20 {encounter.state.lastVehicleManeuver.check.request.d20} +{" "}
+          {encounter.state.lastVehicleManeuver.check.modifierTotal} ={" "}
+          {encounter.state.lastVehicleManeuver.check.total}
+          {encounter.state.lastVehicleManeuver.moved
+            ? " · posição atualizada"
+            : " · posição mantida"}
+        </p>
+      )}
+
       <Button type="submit" disabled={isExecuting || modes.length === 0}>
-        {isExecuting ? "Movendo…" : "Mover veículo"}
+        {isExecuting
+          ? maneuverId === "normal"
+            ? "Movendo…"
+            : "Resolvendo manobra…"
+          : maneuverId === "normal"
+            ? "Mover veículo"
+            : "Executar manobra"}
       </Button>
     </form>
   );

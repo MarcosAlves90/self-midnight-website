@@ -431,6 +431,49 @@ describe("encounter API input", () => {
     ).toThrow(/movimento|campos/i);
   });
 
+  it("strictly parses canonical vehicle maneuver events without accepting a roll", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "vehicle-maneuver",
+          participantId: " driver ",
+          mode: "ground",
+          maneuverId: "sudden-reverse-or-dodge",
+          position: { x: 30, y: 0 },
+        },
+      }),
+    ).toEqual({
+      type: "vehicle-maneuver",
+      participantId: "driver",
+      mode: "ground",
+      maneuverId: "sudden-reverse-or-dodge",
+      position: { x: 30, y: 0 },
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "vehicle-maneuver",
+          participantId: "driver",
+          mode: "ground",
+          maneuverId: "easy-turn",
+          position: { x: 30, y: 0 },
+          d20: 20,
+        },
+      }),
+    ).toThrow(/manobra|campos/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "vehicle-maneuver",
+          participantId: "driver",
+          mode: "ground",
+          maneuverId: "stunt",
+          position: { x: 30, y: 0 },
+        },
+      }),
+    ).toThrow(/manobra/i);
+  });
+
   it("strictly parses canonical participant size events", () => {
     expect(
       parseEncounterEvent({

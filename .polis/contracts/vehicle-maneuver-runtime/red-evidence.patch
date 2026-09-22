@@ -1,0 +1,223 @@
+diff --git a/src/modules/encounter-state/domain/vehicle-movement.test.ts b/src/modules/encounter-state/domain/vehicle-movement.test.ts
+index 4b23cde318fcc0145fdb99de6150548d1f763486..b30c652fe1c9c10d1611757a80a68d78cf422996 100644
+--- a/src/modules/encounter-state/domain/vehicle-movement.test.ts
++++ b/src/modules/encounter-state/domain/vehicle-movement.test.ts
+@@ -1,6 +1,7 @@
+ import { describe, expect, it } from "vitest";
+ import { applyEncounterEvent, createEncounterState } from "./encounter-state";
+ import {
++  getVehicleManeuverDefinition,
+   getVehicleMovementDistanceFeet,
+   isWithinVehicleMovementRange,
+ } from "./vehicle-movement";
+@@ -15,6 +16,25 @@ const vehicleProfile = {
+   toughness: 5,
+ };
+ 
++const vehicleOperator = {
++  skill: {
++    id: "VEICULOS",
++    name: "Veículos",
++    attribute: "DES",
++    value: 8,
++    others: 2,
++    onlyTrained: true,
++  },
++  attribute: {
++    id: "DES",
++    name: "Destreza",
++    abbreviation: "DES",
++    color: "#000",
++    value: 4,
++    type: "attribute" as const,
++  },
++};
++
+ function startedVehicleState(): EncounterState {
+   let state = createEncounterState("encounter-vehicle-movement");
+   state = applyEncounterEvent(state, {
+@@ -29,6 +49,7 @@ function startedVehicleState(): EncounterState {
+       vehicleAssetId: "vehicle-1",
+       vehicleLabel: "Carro de fuga",
+       vehicleProfile,
++      vehicleOperator,
+     },
+   }).state;
+   return applyEncounterEvent(state, { type: "start-encounter" }).state;
+@@ -48,9 +69,15 @@ describe("vehicle movement", () => {
+   });
+ 
+   it("checks two-dimensional movement without numeric overflow", () => {
+-    expect(isWithinVehicleMovementRange({ x: 0, y: 0 }, { x: 900, y: 0 }, 5)).toBe(true);
+-    expect(isWithinVehicleMovementRange({ x: 0, y: 0 }, { x: 901, y: 0 }, 5)).toBe(false);
+-    expect(isWithinVehicleMovementRange({ x: 0, y: 0 }, { x: 636, y: 636 }, 5)).toBe(true);
++    expect(
++      isWithinVehicleMovementRange({ x: 0, y: 0 }, { x: 900, y: 0 }, 5),
++    ).toBe(true);
++    expect(
++      isWithinVehicleMovementRange({ x: 0, y: 0 }, { x: 901, y: 0 }, 5),
++    ).toBe(false);
++    expect(
++      isWithinVehicleMovementRange({ x: 0, y: 0 }, { x: 636, y: 636 }, 5),
++    ).toBe(true);
+   });
+ 
+   it("moves the attached vehicle, consumes one move action, and keeps shared initiative", () => {
+@@ -72,25 +99,45 @@ describe("vehicle movement", () => {
+   });
+ 
+   it.each([
+-    ["vehicle movement is unavailable without an attachment", (state: EncounterState) => ({
+-      ...state,
+-      participants: { driver: { ...state.participants.driver!, vehicleAssetId: undefined, vehicleProfile: undefined } },
+-    })],
+-    ["vehicle movement requires a current position", (state: EncounterState) => ({
+-      ...state,
+-      participants: { driver: { ...state.participants.driver!, position: undefined } },
+-    })],
+-    ["vehicle movement rejects an unavailable mode", (state: EncounterState) => state],
+-  ] as const)("rejects invalid vehicle movement preconditions: %s", (message, mutate) => {
+-    const state = mutate(startedVehicleState());
+-    const event = {
+-      type: "move-vehicle" as const,
+-      participantId: "driver",
+-      mode: message.includes("mode") ? ("air" as const) : ("ground" as const),
+-      position: { x: 30, y: 0 },
+-    };
+-    expect(() => applyEncounterEvent(state, event)).toThrow();
+-  });
++    [
++      "vehicle movement is unavailable without an attachment",
++      (state: EncounterState) => ({
++        ...state,
++        participants: {
++          driver: {
++            ...state.participants.driver!,
++            vehicleAssetId: undefined,
++            vehicleProfile: undefined,
++          },
++        },
++      }),
++    ],
++    [
++      "vehicle movement requires a current position",
++      (state: EncounterState) => ({
++        ...state,
++        participants: {
++          driver: { ...state.participants.driver!, position: undefined },
++        },
++      }),
++    ],
++    [
++      "vehicle movement rejects an unavailable mode",
++      (state: EncounterState) => state,
++    ],
++  ] as const)(
++    "rejects invalid vehicle movement preconditions: %s",
++    (message, mutate) => {
++      const state = mutate(startedVehicleState());
++      const event = {
++        type: "move-vehicle" as const,
++        participantId: "driver",
++        mode: message.includes("mode") ? ("air" as const) : ("ground" as const),
++        position: { x: 30, y: 0 },
++      };
++      expect(() => applyEncounterEvent(state, event)).toThrow();
++    },
++  );
+ 
+   it("rejects inactive turns and destinations beyond the selected mode range", () => {
+     const state = startedVehicleState();
+@@ -103,4 +150,92 @@ describe("vehicle movement", () => {
+       }),
+     ).toThrow(/distância|distance|alcance/i);
+   });
++
++  it("exposes the canonical Vehicle Difficulties", () => {
++    expect(getVehicleManeuverDefinition("easy-turn")).toMatchObject({
++      difficultyClass: 5,
++    });
++    expect(
++      getVehicleManeuverDefinition("sudden-reverse-or-dodge"),
++    ).toMatchObject({
++      difficultyClass: 10,
++    });
++    expect(getVehicleManeuverDefinition("tight-turn")).toMatchObject({
++      difficultyClass: 15,
++    });
++    expect(
++      getVehicleManeuverDefinition("bootlegger-reverse-loop-barrel-roll"),
++    ).toMatchObject({
++      difficultyClass: 20,
++    });
++    expect(
++      getVehicleManeuverDefinition("high-speed-jump-or-obstacles"),
++    ).toMatchObject({
++      difficultyClass: 25,
++    });
++  });
++
++  it("resolves a successful maneuver with the frozen Vehicles snapshot", () => {
++    const result = applyEncounterEvent(startedVehicleState(), {
++      type: "vehicle-maneuver",
++      participantId: "driver",
++      mode: "ground",
++      maneuverId: "sudden-reverse-or-dodge",
++      position: { x: 900, y: 0 },
++      d20: 1,
++    });
++
++    expect(result.state.participants.driver.position).toEqual({ x: 900, y: 0 });
++    expect(result.state.actionsByParticipant.driver.move).toBe(0);
++    expect(result.state.lastVehicleManeuver).toMatchObject({
++      participantId: "driver",
++      maneuverId: "sudden-reverse-or-dodge",
++      outcome: "success",
++      moved: true,
++      check: { request: { d20: 1 }, modifierTotal: 14, total: 15 },
++    });
++    expect(result.state.initiativeOrder).toEqual(["driver"]);
++  });
++
++  it("consumes the move action and keeps position when a maneuver fails", () => {
++    const state = startedVehicleState();
++    const result = applyEncounterEvent(state, {
++      type: "vehicle-maneuver",
++      participantId: "driver",
++      mode: "ground",
++      maneuverId: "high-speed-jump-or-obstacles",
++      position: { x: 900, y: 0 },
++      d20: 1,
++    });
++
++    expect(result.state.participants.driver.position).toEqual({ x: 0, y: 0 });
++    expect(result.state.actionsByParticipant.driver.move).toBe(0);
++    expect(result.state.lastVehicleManeuver).toMatchObject({
++      outcome: "failure",
++      moved: false,
++      check: { request: { d20: 1 }, total: 15 },
++    });
++  });
++
++  it("rejects a maneuver without a frozen trained operator", () => {
++    const state = startedVehicleState();
++    const participant = state.participants.driver;
++    const legacy = {
++      ...state,
++      participants: {
++        driver: { ...participant, vehicleOperator: undefined },
++      },
++    };
++
++    expect(() =>
++      applyEncounterEvent(legacy, {
++        type: "vehicle-maneuver",
++        participantId: "driver",
++        mode: "ground",
++        maneuverId: "easy-turn",
++        position: { x: 30, y: 0 },
++        d20: 20,
++      }),
++    ).toThrow(/operador|Veículos|snapshot/i);
++  });
+ });

@@ -1,5 +1,6 @@
 import {
   getAdvantageDefinition,
+  getAdvantageRankLimit,
   validateAdvantageDefinition,
 } from "@/modules/advantages";
 import {
@@ -170,17 +171,15 @@ const validateAdvantages = (input: CharacterBudgetInput): RuleViolation[] => {
       );
     }
 
-    if (
-      definition.maxRanks !== undefined &&
-      advantage.ranks > definition.maxRanks
-    ) {
+    const rankLimit = getAdvantageRankLimit(definition, input.powerLevel);
+    if (rankLimit !== undefined && advantage.ranks > rankLimit) {
       violations.push(
         makeViolation(
           "advantage.max-ranks",
           `advantages[${index}].ranks`,
           "error",
           "Graduação excede o máximo da vantagem.",
-          { actual: advantage.ranks, limit: definition.maxRanks },
+          { actual: advantage.ranks, limit: rankLimit },
         ),
       );
     }

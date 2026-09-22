@@ -104,6 +104,11 @@ export async function POST(
       event.type === "advance-turn"
         ? Math.floor(Math.random() * 0x1_0000_0000)
         : 0;
+    // Keep a maneuver roll stable if Firestore retries the transaction.
+    const vehicleManeuverRoll =
+      event.type === "vehicle-maneuver"
+        ? Math.floor(Math.random() * 20) + 1
+        : undefined;
     const execution = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(reference);
       if (!snapshot.exists)
@@ -142,7 +147,11 @@ export async function POST(
           ? event
           : sessionEvent;
       const encounterEvent: EncounterEvent | null =
-        effectiveSessionEvent === null ? (event as EncounterEvent) : null;
+        effectiveSessionEvent === null
+          ? event.type === "vehicle-maneuver"
+            ? { ...event, d20: vehicleManeuverRoll }
+            : (event as EncounterEvent)
+          : null;
       if (effectiveSessionEvent !== null && current.session === undefined) {
         throw new EncounterHttpError(
           409,
@@ -150,9 +159,10 @@ export async function POST(
         );
       }
 
-      const sourceSession = effectiveSessionEvent !== null
-        ? applySessionEvent(current.session!, effectiveSessionEvent).state
-        : undefined;
+      const sourceSession =
+        effectiveSessionEvent !== null
+          ? applySessionEvent(current.session!, effectiveSessionEvent).state
+          : undefined;
 
       const advanced =
         event.type === "advance-turn" && current.session !== undefined

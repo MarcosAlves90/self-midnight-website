@@ -45,7 +45,7 @@ const v2Pack: CharacterPack = {
       advantages: [
         {
           id: "advantage-1",
-          advantageId: "ataque_poderoso",
+          advantageId: "ataque_corpo_a_corpo",
           ranks: 2,
           notes: "Usar com ataques corpo a corpo.",
         },
@@ -170,8 +170,8 @@ describe("character pack advantages and v2 migration", () => {
       characters: [{
         ...v2Pack.characters[0],
         advantages: [
-          { id: "unranked", advantageId: "ataque_aprimorado", ranks: 2 },
-          { id: "too-many", advantageId: "sorte", ranks: 6 },
+          { id: "unranked", advantageId: "ataque_acurado", ranks: 2 },
+          { id: "too-many", advantageId: "ataque_preciso", ranks: 5 },
         ],
       }],
     }));
@@ -191,8 +191,8 @@ describe("character pack advantages and v2 migration", () => {
       characters: [{
         ...v2Pack.characters[0],
         advantages: [
-          { id: "first", advantageId: "ataque_poderoso", ranks: 1 },
-          { id: "second", advantageId: "ataque_poderoso", ranks: 2 },
+          { id: "first", advantageId: "ataque_corpo_a_corpo", ranks: 1 },
+          { id: "second", advantageId: "ataque_corpo_a_corpo", ranks: 2 },
         ],
       }],
     }));
@@ -227,7 +227,7 @@ describe("character pack advantages and v2 migration", () => {
         skills: [],
         powers: [],
         advantages: [
-          { id: "advantage-1", advantageId: "ataque_poderoso", ranks: 2 },
+          { id: "advantage-1", advantageId: "ataque_corpo_a_corpo", ranks: 2 },
           { id: "advantage-2", advantageId: "sorte", ranks: 1, notes: "Reservar para rerrolagens." },
         ],
         status: { powerLevel: 10, extraPoints: 0 },

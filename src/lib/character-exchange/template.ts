@@ -784,7 +784,7 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
         type: "array",
         required: true,
         example:
-          '[{ "id": "advantage-1", "advantageId": "ataque_poderoso", "ranks": 2, "notes": "Ataques corpo a corpo." }]',
+          '[{ "id": "advantage-1", "advantageId": "ataque_corpo_a_corpo", "ranks": 2, "notes": "Ataques corpo a corpo." }]',
       },
     ),
     effects: guideEntry(
@@ -933,7 +933,7 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
           {
             ...powerExample.characters[0],
             advantages: [
-              { id: "advantage-1", advantageId: "ataque_poderoso", ranks: 2 },
+              { id: "advantage-1", advantageId: "ataque_corpo_a_corpo", ranks: 2 },
             ],
           },
         ],

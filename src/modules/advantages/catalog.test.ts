@@ -3,12 +3,90 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   advantageCatalog,
   getAdvantageDefinition,
+  getAdvantageRankLimit,
   validateAdvantageDefinition,
 } from "./catalog";
 import { getCompanionPowerPointBudget } from "./domain/companion-budget";
 import { TEAMWORK_ADVANTAGE_ID } from "./domain/ids";
 
 describe("catálogo de vantagens", () => {
+  const canonicalIds = [
+    "ataque_acurado",
+    "ataque_tudo_ou_nada",
+    "estrangulamento",
+    "ataque_corpo_a_corpo",
+    "ataque_defensivo",
+    "rolamento_defensivo",
+    "esquiva_aprimorada",
+    "agarrar_rapido",
+    "ambiente_favorito",
+    "finesse_de_agarrar",
+    "mira_aprimorada",
+    "critico_aprimorado",
+    "defesa_aprimorada",
+    "desarme_aprimorado",
+    "agarrar_aprimorado",
+    "imobilizacao_aprimorada",
+    "iniciativa_aprimorada",
+    "quebrar_aprimorado",
+    "derrubar_aprimorado",
+    "arma_improvisada",
+    "mover_por_acao",
+    "ataque_poderoso",
+    "ataque_preciso",
+    "lutar_caido",
+    "sacar_rapido",
+    "ataque_a_distancia",
+    "redirecionar",
+    "preparar_aliado",
+    "derrubada",
+    "maestria_em_arremesso",
+    "esquiva_sobrenatural",
+    "travar_arma",
+    "quebrar_arma",
+    "sortudo_iniciante",
+    "inspiracao",
+    "lideranca",
+    "sorte",
+    "tomar_iniciativa",
+    "esforco_supremo",
+    "avaliacao",
+    "beneficio",
+    "duro_de_matar",
+    "memoria_eidetica",
+    "equipamento",
+    "esforco_extraordinario",
+    "impassivel",
+    "grande_resistencia",
+    "levantar_instantaneamente",
+    "interpor",
+    "capanga",
+    "segunda_chance",
+    "sidekick",
+    "trabalho_em_equipe",
+    "transe",
+    "finta_agil",
+    "empatia_animal",
+    "artifice",
+    "atrativo",
+    "conectado",
+    "contatos",
+    "atordoar",
+    "fascinar",
+    "inimigo_favorito",
+    "ocultar_se_a_plena_vista",
+    "ferramentas_improvisadas",
+    "inventor",
+    "faz_tudo",
+    "linguista",
+    "ritualista",
+    "maestria_em_pericia",
+    "sobressaltar",
+    "provocar",
+    "rastreamento",
+    "bem_informado",
+  ] as const;
+
   const definitions = () =>
     Object.values(advantageCatalog).filter(
       (advantage): advantage is NonNullable<typeof advantage> =>
@@ -34,11 +112,23 @@ describe("catálogo de vantagens", () => {
     ).toBe(true);
   });
 
+  it("cobre exatamente o inventário canônico das páginas 131 a 141", () => {
+    expect(
+      new Set(Object.keys(advantageCatalog)),
+      "CANONICAL_ADVANTAGE_CATALOG_INCOMPLETE",
+    ).toEqual(new Set(canonicalIds));
+    expect(Object.keys(advantageCatalog)).toHaveLength(74);
+  });
+
   it("distingue vantagens graduadas, não graduadas e seus limites", () => {
-    expect(advantageCatalog.ataque_aprimorado!.ranked).toBe(false);
-    expect(advantageCatalog.ataque_poderoso!.ranked).toBe(true);
-    expect(advantageCatalog.ataque_poderoso!.maxRanks).toBe(4);
+    expect(advantageCatalog.ataque_acurado!.ranked).toBe(false);
+    expect(advantageCatalog.ataque_poderoso!.ranked).toBe(false);
+    expect(advantageCatalog.ataque_preciso!.ranked).toBe(true);
+    expect(advantageCatalog.ataque_preciso!.maxRanks).toBe(4);
     expect(advantageCatalog.rolamento_defensivo!.ranked).toBe(true);
+    expect(advantageCatalog.sorte!.rankLimit).toEqual({
+      kind: "half_power_level",
+    });
   });
 
   it("expõe o ID canônico da vantagem Teamwork", () => {
@@ -49,6 +139,14 @@ describe("catálogo de vantagens", () => {
     });
   });
 
+  it("resolve o limite dinâmico de Sorte pelo nível de poder", () => {
+    expect(getAdvantageRankLimit(advantageCatalog.sorte!, 10)).toBe(5);
+    expect(getAdvantageRankLimit(advantageCatalog.sorte!, 11)).toBe(5);
+    expect(getAdvantageRankLimit(advantageCatalog.sorte!, 1)).toBe(0);
+    expect(getAdvantageRankLimit(advantageCatalog.atrativo!, 10)).toBe(2);
+    expect(getAdvantageRankLimit(advantageCatalog.sorte!)).toBeUndefined();
+  });
+
   it("contém nomes-base das quatro listas do livro", () => {
     const namesByCategory = (category: string) =>
       definitions()
@@ -56,7 +154,7 @@ describe("catálogo de vantagens", () => {
         .map((a) => a.name);
     expect(namesByCategory("combate")).toEqual(
       expect.arrayContaining([
-        "Ataque Aprimorado",
+        "Ataque Acurado",
         "Ataque Poderoso",
         "Defesa Aprimorada",
         "Crítico Aprimorado",
@@ -66,20 +164,18 @@ describe("catálogo de vantagens", () => {
     );
     expect(namesByCategory("pericia")).toEqual(
       expect.arrayContaining([
-        "Especialização",
         "Inventor",
-        "Memória Eidética",
         "Fascinar",
-        "Linguista",
+        "Idiomas",
         "Bem Informado",
       ]),
     );
     expect(namesByCategory("sorte")).toEqual(
       expect.arrayContaining([
         "Sorte",
-        "Esforço Extra",
-        "Esforço Extraordinário",
-        "Sorte do Aventureiro",
+        "Inspiração",
+        "Liderança",
+        "Esforço Supremo",
       ]),
     );
     expect(namesByCategory("geral")).toEqual(
@@ -88,10 +184,10 @@ describe("catálogo de vantagens", () => {
         "Capanga",
         "Sidekick",
         "Equipamento",
-        "Atrativo",
-        "Liderança",
-        "Impassível",
+        "Avaliação",
+        "Memória Eidética",
         "Trabalho em Equipe",
+        "Transe",
       ]),
     );
   });
@@ -128,7 +224,7 @@ describe("catálogo de vantagens", () => {
   });
 
   it("exige metadados completos e categorias representadas", () => {
-    expect(definitions().length).toBeGreaterThanOrEqual(40);
+    expect(definitions().length).toBe(74);
     for (const advantage of definitions()) {
       expect(advantage).toMatchObject({
         id: expect.any(String),
@@ -146,8 +242,8 @@ describe("catálogo de vantagens", () => {
     expect(getAdvantageDefinition("sorte")).toBe(advantageCatalog.sorte);
     expect(getAdvantageDefinition("inexistente")).toBeUndefined();
     expect(advantageCatalog["inexistente"]).toBeUndefined();
-    expect(getAdvantageDefinition("ferramentas_aprimoradas")).toBe(
-      advantageCatalog.ferramentas_aprimoradas,
+    expect(getAdvantageDefinition("ferramentas_improvisadas")).toBe(
+      advantageCatalog.ferramentas_improvisadas,
     );
     expect(validateAdvantageDefinition(advantageCatalog.sorte!)).toEqual({
       valid: true,
@@ -173,5 +269,11 @@ describe("catálogo de vantagens", () => {
         ranked: "sim",
       } as never),
     ).toEqual({ valid: false, reason: "ranked deve ser booleano" });
+    expect(
+      validateAdvantageDefinition({
+        ...advantageCatalog.sorte!,
+        rankLimit: { kind: "invalid" },
+      } as never),
+    ).toEqual({ valid: false, reason: "rankLimit inválido" });
   });
 });

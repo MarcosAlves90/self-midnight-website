@@ -75,7 +75,7 @@ vi.mock("next/dynamic", () => ({
 const advantages: AdvantageInstance[] = [
   {
     id: "adv-attack",
-    advantageId: "ataque_poderoso",
+    advantageId: "ataque_preciso",
     ranks: 3,
     notes: "Só com espada.",
   },
@@ -108,16 +108,18 @@ describe("AdvantagesSection", () => {
     );
 
     expect(markup).toContain("Vantagens");
-    expect(markup).toContain("Ataque Poderoso");
+    expect(markup).toContain("Ataque Preciso");
     expect(markup).toContain("Combate");
     expect(markup).toContain("3 graus");
     expect(markup).toContain("3 PP");
-    expect(markup).toContain("Aumenta o impacto dos ataques corpo a corpo.");
+    expect(markup).toContain(
+      "Ignora penalidades de ataque por cobertura ou ocultação",
+    );
     expect(markup).toContain("Buscar vantagens");
     expect(markup).toContain("Filtrar categoria");
     expect(markup).toContain("Selecionar vantagem");
-    expect(markup).toContain("Notas de Ataque Poderoso");
-    expect(markup).toContain("Remover Ataque Poderoso");
+    expect(markup).toContain("Notas de Ataque Preciso");
+    expect(markup).toContain("Remover Ataque Preciso");
     expect(markup).toContain("Total em vantagens");
     expect(markup).toContain("9 PP");
   });
@@ -155,11 +157,11 @@ describe("advantage editor helpers", () => {
   it("filters catalog definitions by category and search text", () => {
     const filtered = filterAdvantageDefinitions({
       category: "combate",
-      searchTerm: "poderoso",
+      searchTerm: "preciso",
     });
 
     expect(filtered.map((definition) => definition.id)).toEqual([
-      "ataque_poderoso",
+      "ataque_preciso",
     ]);
   });
 
@@ -173,14 +175,14 @@ describe("advantage editor helpers", () => {
     expect(
       changeAdvantageRanks(
         [
-          { id: "ranked", advantageId: "sorte", ranks: 1 },
+          { id: "ranked", advantageId: "inspiracao", ranks: 1 },
           { id: "unranked", advantageId: "interpor", ranks: 1 },
         ],
         "ranked",
         99,
       ),
     ).toEqual([
-      { id: "ranked", advantageId: "sorte", ranks: 5 },
+      { id: "ranked", advantageId: "inspiracao", ranks: 5 },
       { id: "unranked", advantageId: "interpor", ranks: 1 },
     ]);
 
@@ -196,22 +198,22 @@ describe("advantage editor helpers", () => {
   it("reconciles stale selected definitions to a visible deterministic option", () => {
     const visibleDefinitions = filterAdvantageDefinitions({
       category: "combate",
-      searchTerm: "poderoso",
+      searchTerm: "preciso",
     });
 
     expect(
       reconcileVisibleAdvantageSelection("sorte", visibleDefinitions),
-    ).toBe("ataque_poderoso");
+    ).toBe("ataque_preciso");
     expect(
-      reconcileVisibleAdvantageSelection("ataque_poderoso", visibleDefinitions),
-    ).toBe("ataque_poderoso");
+      reconcileVisibleAdvantageSelection("ataque_preciso", visibleDefinitions),
+    ).toBe("ataque_preciso");
     expect(reconcileVisibleAdvantageSelection("sorte", [])).toBe("");
   });
 
   it("adds only the currently visible selected definition", () => {
     const visibleDefinitions = filterAdvantageDefinitions({
       category: "combate",
-      searchTerm: "poderoso",
+      searchTerm: "preciso",
     });
     const original = [{ id: "adv-1", advantageId: "sorte", ranks: 1 }];
 
@@ -224,7 +226,7 @@ describe("advantage editor helpers", () => {
       }),
     ).toEqual([
       { id: "adv-1", advantageId: "sorte", ranks: 1 },
-      { id: "adv-visible", advantageId: "ataque_poderoso", ranks: 1 },
+      { id: "adv-visible", advantageId: "ataque_preciso", ranks: 1 },
     ]);
 
     expect(
@@ -240,30 +242,30 @@ describe("advantage editor helpers", () => {
   it("accumulates an already selected ranked advantage in one instance without exceeding maxRanks", () => {
     const visibleDefinitions = filterAdvantageDefinitions({
       category: "combate",
-      searchTerm: "poderoso",
+      searchTerm: "preciso",
     });
     const original = [
-      { id: "adv-1", advantageId: "ataque_poderoso", ranks: 3 },
+      { id: "adv-1", advantageId: "ataque_preciso", ranks: 3 },
     ];
 
     const increased = createVisibleAdvantageAddition({
       advantages: original,
-      selectedDefinitionId: "ataque_poderoso",
+      selectedDefinitionId: "ataque_preciso",
       visibleDefinitions,
       makeId: () => "adv-duplicate",
     });
 
     expect(increased).toEqual([
-      { id: "adv-1", advantageId: "ataque_poderoso", ranks: 4 },
+      { id: "adv-1", advantageId: "ataque_preciso", ranks: 4 },
     ]);
     expect(
       createVisibleAdvantageAddition({
         advantages: increased,
-        selectedDefinitionId: "ataque_poderoso",
+        selectedDefinitionId: "ataque_preciso",
         visibleDefinitions,
         makeId: () => "adv-over-max",
       }),
-    ).toEqual([{ id: "adv-1", advantageId: "ataque_poderoso", ranks: 4 }]);
+    ).toEqual([{ id: "adv-1", advantageId: "ataque_preciso", ranks: 4 }]);
   });
 
   it("updates notes and removes instances immutably", () => {
@@ -315,7 +317,7 @@ describe("status integration with the character build report", () => {
     );
 
     expect(markup).toMatch(
-      /aria-label="Vantagem Ataque Poderoso"[^>]*class="[^"]*min-w-0/,
+      /aria-label="Vantagem Ataque Preciso"[^>]*class="[^"]*min-w-0/,
     );
     expect(markup).toMatch(
       /id="advantage-category"[^>]*class="[^"]*min-w-0[^"]*max-w-full[^"]*w-full/,

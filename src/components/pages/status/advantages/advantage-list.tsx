@@ -7,6 +7,7 @@ import type { RuleViolation } from "@/modules/character-build";
 import {
   advantageCatalog,
   getAdvantageDefinition,
+  getAdvantageRankLimit,
   type AdvantageCategory,
   type AdvantageDefinition,
   type AdvantageInstance,
@@ -80,11 +81,13 @@ export function createVisibleAdvantageAddition({
   advantages,
   selectedDefinitionId,
   visibleDefinitions,
+  powerLevel,
   makeId = createClientAdvantageId,
 }: {
   advantages: AdvantageInstance[];
   selectedDefinitionId: string;
   visibleDefinitions: AdvantageDefinition[];
+  powerLevel?: number;
   makeId?: () => string;
 }): AdvantageInstance[] {
   const visibleSelectedDefinitionId = reconcileVisibleAdvantageSelection(
@@ -110,7 +113,7 @@ export function createVisibleAdvantageAddition({
     if (index !== existingIndex) return advantage;
     return {
       ...advantage,
-      ranks: clampAdvantageRanks(advantage.ranks + 1, definition),
+      ranks: clampAdvantageRanks(advantage.ranks + 1, definition, powerLevel),
     };
   });
 }
@@ -119,6 +122,7 @@ export function changeAdvantageRanks(
   advantages: AdvantageInstance[],
   instanceId: string,
   requestedRanks: number,
+  powerLevel?: number,
 ): AdvantageInstance[] {
   return advantages.map((advantage) => {
     if (advantage.id !== instanceId) return advantage;
@@ -126,7 +130,7 @@ export function changeAdvantageRanks(
     const definition = getAdvantageDefinition(advantage.advantageId);
     return {
       ...advantage,
-      ranks: clampAdvantageRanks(requestedRanks, definition),
+      ranks: clampAdvantageRanks(requestedRanks, definition, powerLevel),
     };
   });
 }
@@ -173,6 +177,7 @@ export function removeAdvantage(
 function clampAdvantageRanks(
   requestedRanks: number,
   definition: AdvantageDefinition | undefined,
+  powerLevel?: number,
 ): number {
   if (definition && !definition.ranked) return 1;
 
@@ -184,8 +189,11 @@ function clampAdvantageRanks(
     Number.isFinite(integerRanks) ? integerRanks : 1,
   );
 
-  if (!definition?.maxRanks) return lowerBounded;
-  return Math.min(lowerBounded, definition.maxRanks);
+  const rankLimit = definition
+    ? getAdvantageRankLimit(definition, powerLevel)
+    : undefined;
+  if (rankLimit === undefined) return lowerBounded;
+  return Math.min(lowerBounded, rankLimit);
 }
 
 function createClientAdvantageId(): string {
@@ -208,6 +216,7 @@ interface AdvantageListProps {
   violations: RuleViolation[];
   isEditMode: boolean;
   advantagePointCost: number;
+  powerLevel: number;
 }
 
 export default function AdvantageList({
@@ -216,6 +225,7 @@ export default function AdvantageList({
   violations,
   isEditMode,
   advantagePointCost,
+  powerLevel,
 }: AdvantageListProps) {
   const [searchTerm, setSearchTerm] = useState("");
   const [category, setCategory] = useState<CategoryFilter>("all");
@@ -266,6 +276,7 @@ export default function AdvantageList({
         advantages: previous,
         selectedDefinitionId: visibleSelectedDefinitionId,
         visibleDefinitions: filteredDefinitions,
+        powerLevel,
       }),
     );
   };
@@ -376,10 +387,19 @@ export default function AdvantageList({
                 definition={definition}
                 violations={instanceViolations}
                 isEditMode={isEditMode}
-                rankLimit={definition?.maxRanks}
+                rankLimit={
+                  definition
+                    ? getAdvantageRankLimit(definition, powerLevel)
+                    : undefined
+                }
                 onRanksChange={(ranks) =>
                   onAdvantagesChange((previous) =>
-                    changeAdvantageRanks(previous, advantage.id, ranks),
+                    changeAdvantageRanks(
+                      previous,
+                      advantage.id,
+                      ranks,
+                      powerLevel,
+                    ),
                   )
                 }
                 onNotesChange={(notes) =>

@@ -21,12 +21,16 @@ import type {
   EncounterReactionDispatchSuccessfulExecution,
   EncounterReactionTrigger,
   EncounterState,
+  EncounterVehicleManeuverResolution,
+  EncounterVehicleOperatorSnapshot,
 } from "./types";
 import { validateLineOfEffectBlocker } from "./area-geometry";
 import {
+  getVehicleManeuverDefinition,
   getVehicleMovementDistanceFeet,
   isWithinVehicleMovementRange,
 } from "./vehicle-movement";
+import { resolveCharacterSkillCheck } from "../../skill-resolution";
 import { isCharacterSizeRank } from "./character-size";
 import {
   getCharacterAssetOperationalProfileViolations,
@@ -685,6 +689,14 @@ function validateParticipant(participant: EncounterParticipant): void {
     }
     validateVehicleProfile(participant.vehicleProfile);
   }
+  if (participant.vehicleOperator !== undefined) {
+    if (!hasVehicleAssetId || !hasVehicleProfile) {
+      throw new Error(
+        "vehicle operator snapshot requires an attached vehicle profile",
+      );
+    }
+    validateVehicleOperatorSnapshot(participant.vehicleOperator);
+  }
   if (participant.userId !== undefined) {
     assertNonEmpty(
       participant.userId,
@@ -757,6 +769,80 @@ function cloneParticipant(
       : {
           vehicleProfile: cloneVehicleProfile(participant.vehicleProfile),
         }),
+    ...(participant.vehicleOperator === undefined
+      ? {}
+      : {
+          vehicleOperator: cloneVehicleOperatorSnapshot(
+            participant.vehicleOperator,
+          ),
+        }),
+  };
+}
+
+function validateVehicleOperatorSnapshot(
+  operator: unknown,
+): asserts operator is EncounterVehicleOperatorSnapshot {
+  if (
+    typeof operator !== "object" ||
+    operator === null ||
+    Array.isArray(operator) ||
+    !("skill" in operator) ||
+    !("attribute" in operator)
+  ) {
+    throw new Error("vehicle operator snapshot is invalid");
+  }
+  const candidate = operator as EncounterVehicleOperatorSnapshot;
+  if (
+    typeof candidate.skill !== "object" ||
+    candidate.skill === null ||
+    Array.isArray(candidate.skill) ||
+    candidate.skill.id !== "VEICULOS" ||
+    candidate.skill.attribute !== "DES" ||
+    candidate.skill.onlyTrained !== true
+  ) {
+    throw new Error("vehicle operator snapshot must contain Vehicles");
+  }
+  if (
+    typeof candidate.attribute !== "object" ||
+    candidate.attribute === null ||
+    Array.isArray(candidate.attribute) ||
+    candidate.attribute.id !== "DES"
+  ) {
+    throw new Error("vehicle operator snapshot must contain Dexterity");
+  }
+  assertNonEmpty(
+    candidate.skill.name,
+    "vehicle operator skill name must be non-empty",
+  );
+  assertNonEmpty(
+    candidate.attribute.name,
+    "vehicle operator attribute name must be non-empty",
+  );
+  assertInteger(
+    candidate.attribute.value,
+    "vehicle operator Dexterity must be an integer",
+  );
+  if (
+    candidate.skill.value !== undefined &&
+    !Number.isFinite(candidate.skill.value)
+  ) {
+    throw new Error("vehicle operator skill value must be finite");
+  }
+  if (
+    candidate.skill.others !== undefined &&
+    !Number.isFinite(candidate.skill.others)
+  ) {
+    throw new Error("vehicle operator skill bonus must be finite");
+  }
+}
+
+function cloneVehicleOperatorSnapshot(
+  operator: EncounterVehicleOperatorSnapshot,
+): EncounterVehicleOperatorSnapshot {
+  validateVehicleOperatorSnapshot(operator);
+  return {
+    skill: { ...operator.skill },
+    attribute: { ...operator.attribute },
   };
 }
 
@@ -1282,6 +1368,26 @@ function cloneCloudAreaResolutions(
   });
 }
 
+function cloneVehicleManeuverResolution(
+  resolution: EncounterVehicleManeuverResolution,
+): EncounterVehicleManeuverResolution {
+  return {
+    ...resolution,
+    from: { ...resolution.from },
+    destination: { ...resolution.destination },
+    check: {
+      ...resolution.check,
+      request: {
+        ...resolution.check.request,
+        modifiers: resolution.check.request.modifiers.map((modifier) => ({
+          ...modifier,
+        })),
+        target: { ...resolution.check.request.target },
+      },
+    },
+  };
+}
+
 function validateConcentrationAfflictionParticipants(
   state: EncounterState,
   concentrations: NonNullable<EncounterState["concentrationAfflictions"]>,
@@ -1429,6 +1535,13 @@ function cloneState(state: EncounterState): EncounterState {
       : {
           cloudAreaResolutions: cloneCloudAreaResolutions(
             state.cloudAreaResolutions,
+          ),
+        }),
+    ...(state.lastVehicleManeuver === undefined
+      ? {}
+      : {
+          lastVehicleManeuver: cloneVehicleManeuverResolution(
+            state.lastVehicleManeuver,
           ),
         }),
   };
@@ -1923,6 +2036,129 @@ export function applyEncounterEvent(
           ...state,
           participants,
           actionsByParticipant,
+        },
+        changed: true,
+      };
+    }
+
+    case "vehicle-maneuver": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before maneuvering a vehicle",
+        );
+      }
+      assertNonEmpty(
+        event.participantId,
+        "vehicle maneuver participant id must be a non-empty string",
+      );
+      if (!hasOwnParticipant(state.participants, event.participantId)) {
+        throw new Error("vehicle maneuver participant was not found");
+      }
+      if (state.activeParticipantId !== event.participantId) {
+        throw new Error("only the active participant can maneuver a vehicle");
+      }
+
+      const participant = state.participants[event.participantId];
+      if (
+        typeof participant.vehicleAssetId !== "string" ||
+        participant.vehicleAssetId.trim() === ""
+      ) {
+        throw new Error("vehicle maneuver requires an attached vehicle");
+      }
+      if (participant.vehicleProfile?.kind !== "vehicle") {
+        throw new Error("vehicle maneuver requires a vehicle profile");
+      }
+      if (participant.vehicleOperator === undefined) {
+        throw new Error(
+          "vehicle maneuver requires a frozen Vehicles operator snapshot",
+        );
+      }
+      if (participant.position === undefined) {
+        throw new Error("vehicle maneuver requires a current position");
+      }
+      const movement = participant.vehicleProfile.speed.find(
+        (candidate) => candidate.mode === event.mode,
+      );
+      if (movement === undefined) {
+        throw new Error("vehicle maneuver mode is unavailable");
+      }
+      validatePosition(event.position);
+      if (
+        participant.position.x === event.position.x &&
+        participant.position.y === event.position.y
+      ) {
+        throw new Error("vehicle maneuver destination must change position");
+      }
+      if (
+        !isWithinVehicleMovementRange(
+          participant.position,
+          event.position,
+          movement.rank,
+        )
+      ) {
+        throw new Error(
+          `vehicle maneuver exceeds the selected Speed distance of ${getVehicleMovementDistanceFeet(movement.rank)} feet`,
+        );
+      }
+
+      const currentActionsByParticipant = getValidActionBudgets(state);
+      const budget = currentActionsByParticipant[event.participantId];
+      if (budget.move === 0) {
+        throw new Error("move action has no remaining balance");
+      }
+
+      const definition = getVehicleManeuverDefinition(event.maneuverId);
+      if (
+        event.d20 !== undefined &&
+        (!Number.isInteger(event.d20) || event.d20 < 1 || event.d20 > 20)
+      ) {
+        throw new Error("vehicle maneuver d20 must be an integer from 1 to 20");
+      }
+      const skillCheck = resolveCharacterSkillCheck(
+        {
+          skillId: participant.vehicleOperator.skill.id,
+          skills: [participant.vehicleOperator.skill],
+          attributes: [participant.vehicleOperator.attribute],
+          target: {
+            label: `CD ${definition.difficultyClass} · ${definition.label}`,
+            value: definition.difficultyClass,
+            kind: "cd",
+          },
+        },
+        event.d20 === undefined ? undefined : () => event.d20 as number,
+      ).skill.check;
+
+      const moved = skillCheck.outcome === "success";
+      const actionsByParticipant = cloneActionBudgets(
+        currentActionsByParticipant,
+      );
+      actionsByParticipant[event.participantId] = {
+        ...budget,
+        move: budget.move - 1,
+      };
+      const participants = cloneParticipants(state.participants);
+      if (moved) {
+        participants[event.participantId] = {
+          ...participant,
+          position: clonePosition(event.position),
+        };
+      }
+      const lastVehicleManeuver: EncounterVehicleManeuverResolution = {
+        participantId: event.participantId,
+        maneuverId: event.maneuverId,
+        mode: event.mode,
+        from: clonePosition(participant.position),
+        destination: clonePosition(event.position),
+        moved,
+        outcome: skillCheck.outcome,
+        check: skillCheck,
+      };
+      return {
+        state: {
+          ...state,
+          participants,
+          actionsByParticipant,
+          lastVehicleManeuver,
         },
         changed: true,
       };

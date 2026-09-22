@@ -368,6 +368,7 @@ export function EncounterLiveConsole({
       case "vehicle-move":
         return (
           <EncounterVehicleMoveAction
+            key={selectedParticipantId ?? "active-participant"}
             encounter={encounter}
             currentUserId={currentUserId}
             participantId={selectedParticipantId}
@@ -581,7 +582,9 @@ export function EncounterLiveConsole({
                         })
                       }
                     >
-                      {status.sourceAvailable ? "Bloquear fonte" : "Liberar fonte"}
+                      {status.sourceAvailable
+                        ? "Bloquear fonte"
+                        : "Liberar fonte"}
                     </button>
                   )}
                 </li>

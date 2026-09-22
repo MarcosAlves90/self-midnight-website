@@ -34,6 +34,7 @@ const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "set-initiative",
   "set-position",
   "move-vehicle",
+  "vehicle-maneuver",
   "set-size-rank",
   "start-encounter",
   "spend-action",
@@ -49,6 +50,7 @@ const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
 const PARTICIPANT_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "spend-action",
   "move-vehicle",
+  "vehicle-maneuver",
   "delay-turn",
   "advance-turn",
 ];
@@ -93,7 +95,7 @@ export function assertEncounterEventAuthorized({
               ? "somente o administrador do encontro pode adjudicar o dano do objeto"
               : event.type === "repair-object"
                 ? "somente o administrador do encontro pode adjudicar o reparo do objeto"
-            : "somente o administrador do encontro pode adjudicar o ciclo de vida do equipamento",
+                : "somente o administrador do encontro pode adjudicar o ciclo de vida do equipamento",
       );
     }
     return;
@@ -125,6 +127,7 @@ export function assertEncounterEventAuthorized({
   if (
     (event.type === "spend-action" ||
       event.type === "move-vehicle" ||
+      event.type === "vehicle-maneuver" ||
       event.type === "delay-turn") &&
     event.participantId !== activeParticipantId
   ) {

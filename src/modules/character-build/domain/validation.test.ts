@@ -68,7 +68,7 @@ describe("validateCharacterBuild", () => {
       skills: [{ value: 21, others: 1 }],
       advantages: [
         { id: "unknown", advantageId: "inexistente", ranks: 1 },
-        { id: "unranked", advantageId: "ataque_aprimorado", ranks: 2 },
+        { id: "unranked", advantageId: "ataque_acurado", ranks: 2 },
         { id: "too-many", advantageId: "sorte", ranks: 6 },
         { id: "duplicate-a", advantageId: "interpor", ranks: 1 },
         { id: "duplicate-b", advantageId: "interpor", ranks: 1 },
@@ -124,12 +124,12 @@ describe("validateCharacterBuild", () => {
       advantages: [
         { id: "unknown", advantageId: "nao_existe", ranks: 0 },
         { id: "zero", advantageId: "ataque_preciso", ranks: 0 },
-        { id: "unranked", advantageId: "ferramentas_aprimoradas", ranks: 2 },
+        { id: "unranked", advantageId: "ferramentas_improvisadas", ranks: 2 },
         { id: "max", advantageId: "sorte", ranks: 6 },
         { id: "first", advantageId: "interpor", ranks: 1 },
         { id: "second", advantageId: "interpor", ranks: 1 },
-        { id: "ranked-first", advantageId: "ataque_poderoso", ranks: 1 },
-        { id: "ranked-second", advantageId: "ataque_poderoso", ranks: 2 },
+        { id: "ranked-first", advantageId: "ataque_corpo_a_corpo", ranks: 1 },
+        { id: "ranked-second", advantageId: "ataque_corpo_a_corpo", ranks: 2 },
       ],
     });
 

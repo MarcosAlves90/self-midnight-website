@@ -208,6 +208,38 @@ describe("encounter event authorization policy", () => {
     ).toThrow("próprio turno");
   });
 
+  it("allows the active participant to resolve a vehicle maneuver only on their own turn", () => {
+    const event: EncounterEventCommand = {
+      type: "vehicle-maneuver",
+      participantId: "user-1",
+      mode: "ground",
+      maneuverId: "easy-turn",
+      position: { x: 30, y: 0 },
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-2",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("próprio turno");
+  });
+
   it("allows only the encounter administrator to adjudicate Equipment lifecycle events", () => {
     const event: EncounterEventCommand = {
       type: "damage-equipment",

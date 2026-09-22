@@ -51,6 +51,8 @@ import type {
   EquipmentVehicleMovementMode,
   EquipmentVehicleProfile,
 } from "../../character-assets";
+import type { ResolutionResult } from "../../check-resolution";
+import type { Attribute, Skill } from "@/lib/types/character";
 
 export type {
   CloudAreaResolutionRecord,
@@ -63,6 +65,29 @@ export interface EncounterPosition {
   x: number;
   /** Y coordinate in integer feet on the encounter plane. */
   y: number;
+}
+
+export type VehicleManeuverId =
+  | "easy-turn"
+  | "sudden-reverse-or-dodge"
+  | "tight-turn"
+  | "bootlegger-reverse-loop-barrel-roll"
+  | "high-speed-jump-or-obstacles";
+
+export interface EncounterVehicleOperatorSnapshot {
+  skill: Skill;
+  attribute: Attribute;
+}
+
+export interface EncounterVehicleManeuverResolution {
+  participantId: string;
+  maneuverId: VehicleManeuverId;
+  mode: EquipmentVehicleMovementMode;
+  from: EncounterPosition;
+  destination: EncounterPosition;
+  moved: boolean;
+  outcome: "success" | "failure";
+  check: ResolutionResult;
 }
 
 export interface EncounterShapeableCell {
@@ -114,6 +139,8 @@ export interface EncounterParticipant {
   vehicleLabel?: string;
   /** Frozen operational profile of the selected vehicle. */
   vehicleProfile?: EquipmentVehicleProfile;
+  /** Frozen Vehicles skill and Dexterity used by dramatic maneuver checks. */
+  vehicleOperator?: EncounterVehicleOperatorSnapshot;
   /** Rule-faithful M&M tie-break profile. Absent on legacy encounters. */
   initiativeTieBreak?: InitiativeTieBreak;
   /** Legacy generic tie-breaker retained for persisted encounter compatibility. */
@@ -218,6 +245,8 @@ export interface EncounterState {
   initiativeOrder: readonly string[];
   activeParticipantId: string | null;
   actionsByParticipant: Readonly<Record<string, ActionBudget>>;
+  /** Last server-owned dramatic vehicle maneuver result, when one was resolved. */
+  lastVehicleManeuver?: EncounterVehicleManeuverResolution;
   /** Optional for legacy encounters; absent is equivalent to no blockers. */
   lineOfEffectBlockers?: readonly EncounterLineOfEffectBlocker[];
   /** Optional for legacy encounters; absent is equivalent to no sensory blockers. */
@@ -261,6 +290,15 @@ export type EncounterEvent =
       participantId: string;
       mode: EquipmentVehicleMovementMode;
       position: EncounterPosition;
+    }
+  | {
+      type: "vehicle-maneuver";
+      participantId: string;
+      mode: EquipmentVehicleMovementMode;
+      maneuverId: VehicleManeuverId;
+      position: EncounterPosition;
+      /** Internal server-owned roll; remote parsers never accept this field. */
+      d20?: number;
     }
   | {
       type: "set-size-rank";

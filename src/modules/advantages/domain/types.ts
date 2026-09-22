@@ -1,11 +1,16 @@
 export type AdvantageCategory = "combate" | "pericia" | "sorte" | "geral";
 
+export type AdvantageRankLimit = {
+  kind: "half_power_level";
+};
+
 export interface AdvantageDefinition {
   id: string;
   name: string;
   category: AdvantageCategory;
   ranked: boolean;
   maxRanks?: number;
+  rankLimit?: AdvantageRankLimit;
   costPerRank: 1;
   summary: string;
 }
