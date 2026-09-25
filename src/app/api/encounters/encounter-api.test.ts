@@ -83,6 +83,40 @@ describe("encounter API input", () => {
     ).toThrow(/campos inválidos/i);
   });
 
+  it("accepts a campaign vehicle selection using identifiers only", () => {
+    expect(
+      parseCreateEncounterInput({
+        title: "Operação noturna",
+        participants: [
+          {
+            userId: "pilot-user",
+            characterId: "pilot-character",
+            vehicleAssetId: "shared-vehicle",
+            vehicleCampaignId: "campaign-1",
+          },
+        ],
+      }).participants[0],
+    ).toEqual({
+      userId: "pilot-user",
+      characterId: "pilot-character",
+      vehicleAssetId: "shared-vehicle",
+      vehicleCampaignId: "campaign-1",
+    });
+
+    expect(() =>
+      parseCreateEncounterInput({
+        title: "Operação noturna",
+        participants: [
+          {
+            userId: "pilot-user",
+            characterId: "pilot-character",
+            vehicleCampaignId: "campaign-1",
+          },
+        ],
+      }),
+    ).toThrow(/veículo/i);
+  });
+
   it("accepts a bounded participant configuration", () => {
     expect(
       parseCreateEncounterInput({

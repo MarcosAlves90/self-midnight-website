@@ -697,6 +697,24 @@ function validateParticipant(participant: EncounterParticipant): void {
     }
     validateVehicleOperatorSnapshot(participant.vehicleOperator);
   }
+  if (participant.vehicleCampaignContext !== undefined) {
+    const context = participant.vehicleCampaignContext;
+    if (!hasVehicleAssetId || participant.kind === "object") {
+      throw new Error("campaign vehicle context requires a deployed vehicle");
+    }
+    assertNonEmpty(context.campaignId, "campaign vehicle id must be non-empty");
+    assertNonEmpty(context.campaignName, "campaign vehicle name must be non-empty");
+    assertNonEmpty(context.owner.userId, "vehicle owner user id must be non-empty");
+    assertNonEmpty(context.owner.characterId, "vehicle owner character id must be non-empty");
+    assertNonEmpty(context.owner.label, "vehicle owner label must be non-empty");
+    if (context.custody.kind === "member") {
+      assertNonEmpty(context.custody.userId, "vehicle custodian user id must be non-empty");
+      assertNonEmpty(context.custody.characterId, "vehicle custodian character id must be non-empty");
+      assertNonEmpty(context.custody.label, "vehicle custodian label must be non-empty");
+    } else if (context.custody.kind !== "campaign-storage") {
+      throw new Error("campaign vehicle custody context is invalid");
+    }
+  }
   if (participant.userId !== undefined) {
     assertNonEmpty(
       participant.userId,
@@ -821,6 +839,15 @@ function cloneParticipant(
           vehicleOperator: cloneVehicleOperatorSnapshot(
             participant.vehicleOperator,
           ),
+        }),
+    ...(participant.vehicleCampaignContext === undefined
+      ? {}
+      : {
+          vehicleCampaignContext: {
+            ...participant.vehicleCampaignContext,
+            owner: { ...participant.vehicleCampaignContext.owner },
+            custody: { ...participant.vehicleCampaignContext.custody },
+          },
         }),
   };
 }

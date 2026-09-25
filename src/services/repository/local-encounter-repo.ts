@@ -103,6 +103,7 @@ import {
 } from "@/modules/encounter-session-state";
 import { buildFolderVisibility } from "@/lib/folder-visibility";
 import type { CharacterDocument, Folder } from "@/lib/types/character";
+import { LocalCampaignRepository } from "./local-campaign-repo";
 import { LocalCharacterRepository } from "./local-character-repo";
 import {
   createEncounterDocument,
@@ -304,6 +305,13 @@ export class LocalEncounterRepository implements EncounterRepository {
           ? character
           : null;
       },
+      undefined,
+      (campaignId, vehicleAssetId, operator) =>
+        new LocalCampaignRepository(this.userId).resolveEncounterVehicle(
+          campaignId,
+          vehicleAssetId,
+          operator,
+        ),
     );
 
     const document = createEncounterDocument(
@@ -2551,15 +2559,27 @@ export class LocalEncounterRepository implements EncounterRepository {
       repository.listCharacters(),
       repository.listFolders(),
     ]);
-    return characters
-      .filter((character) => this.canUseCharacter(userId, character, folders))
-      .map((character) => ({
+    const eligibleCharacters = characters.filter((character) =>
+      this.canUseCharacter(userId, character, folders),
+    );
+    const campaignRepository = new LocalCampaignRepository(this.userId);
+    const options = await Promise.all(
+      eligibleCharacters.map(async (character) => ({
         id: character.id,
         userId,
         label: getEncounterCharacterLabel(character),
-        vehicles: getEncounterVehicleOptions(character),
-      }))
-      .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
+        vehicles: [
+          ...getEncounterVehicleOptions(character),
+          ...(await campaignRepository.listEncounterVehicleOptions(
+            userId,
+            character.id,
+          )),
+        ],
+      })),
+    );
+    return options.sort((left, right) =>
+      left.label.localeCompare(right.label, "pt-BR"),
+    );
   }
 
   onAvailableEncounters(

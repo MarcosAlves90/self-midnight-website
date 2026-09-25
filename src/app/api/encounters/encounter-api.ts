@@ -396,16 +396,37 @@ export function parseCreateEncounterInput(body: unknown): {
         );
       }
       const participant: EncounterParticipantDraft = { userId, characterId };
+      const allowedFields = new Set([
+        "userId",
+        "characterId",
+        "vehicleAssetId",
+        "vehicleCampaignId",
+      ]);
+      if (Object.keys(value).some((field) => !allowedFields.has(field))) {
+        throw new Error("participante com ficha contém campos inválidos");
+      }
       if (value.vehicleAssetId !== undefined) {
         participant.vehicleAssetId = requiredString(
           value.vehicleAssetId,
           "veículo do participante",
         );
       }
+      if (value.vehicleCampaignId !== undefined) {
+        if (participant.vehicleAssetId === undefined) {
+          throw new Error("a campanha do veículo exige um veículo selecionado");
+        }
+        participant.vehicleCampaignId = requiredString(
+          value.vehicleCampaignId,
+          "campanha do veículo",
+        );
+      }
       return participant;
     }
 
-    if (value.vehicleAssetId !== undefined) {
+    if (
+      value.vehicleAssetId !== undefined ||
+      value.vehicleCampaignId !== undefined
+    ) {
       throw new Error("veículo só pode ser anexado a uma ficha de personagem");
     }
 

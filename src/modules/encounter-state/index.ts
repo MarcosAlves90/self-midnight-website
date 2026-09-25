@@ -148,6 +148,7 @@ export type {
   EncounterReactionTrigger,
   EncounterState,
   EncounterVehicleManeuverResolution,
+  EncounterVehicleCampaignContext,
   EncounterVehicleOperatorSnapshot,
   VehicleManeuverId,
 } from "./domain/types";

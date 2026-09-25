@@ -9,8 +9,10 @@ import {
   Pencil,
   Plus,
   Trash2,
+  Users,
   Wrench,
 } from "lucide-react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -106,6 +108,14 @@ export default function Inventory() {
     () => new Map(assets.map((asset) => [asset.id, asset.name])),
     [assets],
   );
+  const campaignManagedAssetIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const asset of assets) {
+      if (asset.campaignVehicleContribution) ids.add(asset.id);
+      asset.campaignVehicleCostShare?.groupAssetIds.forEach((id) => ids.add(id));
+    }
+    return ids;
+  }, [assets]);
   const equipmentBudget = buildReport?.equipmentBudget;
 
   if (!isReady || !state) return <InventorySkeleton />;
@@ -118,6 +128,10 @@ export default function Inventory() {
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (editingId && campaignManagedAssetIds.has(editingId)) {
+      setErrors({ name: "Este ativo está gerenciado pelo rateio de uma campanha." });
+      return;
+    }
     const nextErrors = validateAssetDraft(draft, assets, editingId ?? undefined);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
@@ -135,12 +149,14 @@ export default function Inventory() {
   };
 
   const handleEdit = (asset: CharacterAsset) => {
+    if (campaignManagedAssetIds.has(asset.id)) return;
     setEditingId(asset.id);
     setDraft(assetToDraft(asset));
     setErrors({});
   };
 
   const handleRemove = (assetId: string) => {
+    if (campaignManagedAssetIds.has(assetId)) return;
     if (
       assets.some(
         (asset) => asset.alternateVehicle?.baseVehicleAssetId === assetId,
@@ -285,10 +301,19 @@ export default function Inventory() {
             ficha.
           </p>
         </div>
-        <div className="text-sm text-muted-foreground" aria-live="polite">
-          {isSyncing
-            ? "Salvando alterações…"
-            : "Alterações salvas automaticamente"}
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/campaigns"
+            className="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+          >
+            <Users className="size-4" aria-hidden="true" />
+            Campanhas e veículos compartilhados
+          </Link>
+          <div className="text-sm text-muted-foreground" aria-live="polite">
+            {isSyncing
+              ? "Salvando alterações…"
+              : "Alterações salvas automaticamente"}
+          </div>
         </div>
       </header>
 
@@ -333,6 +358,7 @@ export default function Inventory() {
                   }
                   onEdit={() => handleEdit(asset)}
                   onRemove={() => handleRemove(asset.id)}
+                  readOnly={campaignManagedAssetIds.has(asset.id)}
                   removeDisabled={assets.some(
                     (candidate) =>
                       candidate.alternateVehicle?.baseVehicleAssetId ===
@@ -712,6 +738,7 @@ function AssetRow({
   alternateBaseName,
   onEdit,
   onRemove,
+  readOnly = false,
   removeDisabled = false,
 }: {
   asset: CharacterAsset;
@@ -719,6 +746,7 @@ function AssetRow({
   alternateBaseName?: string;
   onEdit: () => void;
   onRemove: () => void;
+  readOnly?: boolean;
   removeDisabled?: boolean;
 }) {
   const linkedPowers = (asset.linkedPowerIds ?? []).map(
@@ -745,32 +773,38 @@ function AssetRow({
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onEdit}
-            aria-label={`Editar ${asset.name}`}
-          >
-            <Pencil aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onRemove}
-            disabled={removeDisabled}
-            title={
-              removeDisabled
-                ? "Remova os veículos alternativos vinculados antes do veículo-base."
-                : undefined
-            }
-            aria-label={`Remover ${asset.name}`}
-          >
-            <Trash2 aria-hidden="true" />
-          </Button>
-        </div>
+        {readOnly ? (
+          <span className="shrink-0 rounded-full border px-2 py-1 text-xs text-muted-foreground">
+            Gerenciado pela campanha
+          </span>
+        ) : (
+          <div className="flex shrink-0 gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={onEdit}
+              aria-label={`Editar ${asset.name}`}
+            >
+              <Pencil aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={onRemove}
+              disabled={removeDisabled}
+              title={
+                removeDisabled
+                  ? "Remova os veículos alternativos vinculados antes do veículo-base."
+                  : undefined
+              }
+              aria-label={`Remover ${asset.name}`}
+            >
+              <Trash2 aria-hidden="true" />
+            </Button>
+          </div>
+        )}
       </div>
       {asset.descriptors && asset.descriptors.length > 0 && (
         <p className="mt-3 text-sm text-muted-foreground">
@@ -788,6 +822,16 @@ function AssetRow({
         <p className="mt-2 text-sm text-muted-foreground">
           Veículo alternativo de {alternateBaseName ?? "veículo-base indisponível"} · custo normal{" "}
           {asset.alternateVehicle.fullPointCost} EP
+        </p>
+      )}
+      {asset.campaignVehicleCostShare && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          Cota de Equipment: {asset.campaignVehicleCostShare.contributionPoints} de {asset.campaignVehicleCostShare.canonicalEquipmentCost} pontos · compartilhado com a campanha.
+        </p>
+      )}
+      {asset.campaignVehicleContribution && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          Contribuição de {asset.campaignVehicleContribution.contributionPoints} pontos para {asset.name}.
         </p>
       )}
       {asset.profile?.kind === "headquarters" && (

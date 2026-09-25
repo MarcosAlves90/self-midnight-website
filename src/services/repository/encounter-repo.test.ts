@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { CharacterAsset } from "@/modules/character-assets";
 import type { EncounterEvent } from "@/modules/encounter-state";
@@ -13,6 +13,7 @@ import {
   LocalEncounterRepository,
   resetLocalEncounterRepositoryForTests,
 } from "./local-encounter-repo";
+import { LocalCampaignRepository } from "./local-campaign-repo";
 import { LocalCharacterRepository } from "./local-character-repo";
 
 const participants = [
@@ -162,6 +163,7 @@ function damagePower(): Power {
 describe("LocalEncounterRepository", () => {
   afterEach(() => {
     resetLocalEncounterRepositoryForTests();
+    vi.unstubAllGlobals();
   });
 
   it("keeps two different character sheets from the same account distinct", async () => {
@@ -924,6 +926,339 @@ describe("LocalEncounterRepository", () => {
     expect(document.session?.participants[participantId].onHandAssetIds).toEqual([
       vehicle.id,
     ]);
+  });
+
+  it("freezes a campaign vehicle owner and custody separately from its encounter operator", async () => {
+    const vehicle: CharacterAsset = {
+      id: "shared-vehicle-1",
+      name: "Van da equipe",
+      kind: "equipment",
+      pointCost: 12,
+      profile: {
+        kind: "vehicle",
+        size: "large",
+        strength: 4,
+        speed: [{ mode: "ground", effectId: "team-van-speed", rank: 6 }],
+        defense: -1,
+        toughness: 7,
+      },
+    };
+    const operatorBase = character("pilot-user", "pilot-character");
+    const operator: CharacterDocument = {
+      ...operatorBase,
+      attributes: operatorBase.attributes.map((attribute) =>
+        attribute.id === "DES" ? { ...attribute, value: 4 } : attribute,
+      ),
+      skills: [
+        {
+          id: "VEICULOS",
+          name: "Veículos",
+          attribute: "DES",
+          value: 6,
+          onlyTrained: true,
+        },
+      ],
+    };
+    const owner = character("owner-user", "owner-character", undefined, [vehicle]);
+    const resolved = await resolveEncounterParticipantDrafts(
+      [
+        {
+          userId: operator.userId,
+          characterId: operator.id,
+          vehicleAssetId: vehicle.id,
+          vehicleCampaignId: "campaign-1",
+        },
+      ],
+      async () => operator,
+      () => 10,
+      async (campaignId, assetId, participant) => {
+        expect(campaignId).toBe("campaign-1");
+        expect(assetId).toBe(vehicle.id);
+        expect(participant).toEqual({ userId: operator.userId, characterId: operator.id });
+        return {
+          ownerCharacter: owner,
+          context: {
+            campaignId: "campaign-1",
+            campaignName: "Midnight",
+            owner: {
+              userId: owner.userId,
+              characterId: owner.id,
+              label: "Proprietário da van",
+            },
+            custody: { kind: "campaign-storage" },
+          },
+        };
+      },
+    );
+
+    expect(resolved[0]).toMatchObject({
+      vehicleAssetId: vehicle.id,
+      vehicleLabel: "Van da equipe",
+      vehicleCampaignContext: {
+        campaignId: "campaign-1",
+        campaignName: "Midnight",
+        owner: { userId: "owner-user", characterId: "owner-character" },
+        custody: { kind: "campaign-storage" },
+      },
+      vehicleOperator: {
+        skill: { id: "VEICULOS", value: 6 },
+        attribute: { id: "DES", value: 4 },
+      },
+    });
+
+    const document = createEncounterDocument(
+      { title: "Van operada por outra pessoa", participants: resolved },
+      "campaign-vehicle-encounter",
+      "encounter-admin",
+    );
+    const participantId = getResolvedEncounterParticipantId(resolved[0]);
+    expect(document.state.participants[participantId].vehicleCampaignContext).toEqual(
+      resolved[0].vehicleCampaignContext,
+    );
+    expect(document.state.initiativeOrder).toEqual([participantId]);
+  });
+
+  it("offers personal and campaign vehicles together and revalidates the current custodian", async () => {
+    const storage = new Map<string, string>();
+    const localStorageMock = {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    };
+    vi.stubGlobal("localStorage", localStorageMock);
+    vi.stubGlobal("window", {
+      localStorage: localStorageMock,
+      location: { origin: "https://midnight.test" },
+      addEventListener: () => undefined,
+    });
+    const suffix = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const ownerUserId = `vehicle-owner-${suffix}`;
+    const operatorUserId = `vehicle-operator-${suffix}`;
+    const alternateOperatorUserId = `vehicle-alternate-operator-${suffix}`;
+    const ownerCharacterId = `owner-${suffix}`;
+    const operatorCharacterId = `operator-${suffix}`;
+    const alternateOperatorCharacterId = `alternate-operator-${suffix}`;
+    const sharedVehicle: CharacterAsset = {
+      id: `campaign-vehicle-${suffix}`,
+      name: "Van compartilhada",
+      kind: "equipment",
+      pointCost: 12,
+      profile: {
+        kind: "vehicle",
+        size: "large",
+        strength: 4,
+        speed: [{ mode: "ground", effectId: `van-speed-${suffix}`, rank: 6 }],
+        defense: -1,
+        toughness: 7,
+      },
+    };
+    const personalVehicle: CharacterAsset = {
+      id: `personal-vehicle-${suffix}`,
+      name: "Motocicleta pessoal",
+      kind: "equipment",
+      pointCost: 8,
+      profile: {
+        kind: "vehicle",
+        size: "medium",
+        strength: 1,
+        speed: [{ mode: "ground", effectId: `bike-speed-${suffix}`, rank: 5 }],
+        defense: 0,
+        toughness: 5,
+      },
+    };
+    const owner = character(ownerUserId, ownerCharacterId, undefined, [sharedVehicle]);
+    const operatorBase = character(operatorUserId, operatorCharacterId, undefined, [personalVehicle]);
+    const operator: CharacterDocument = {
+      ...operatorBase,
+      attributes: operatorBase.attributes.map((attribute) =>
+        attribute.id === "DES" ? { ...attribute, value: 4 } : attribute,
+      ),
+      skills: [
+        {
+          id: "VEICULOS",
+          name: "Veículos",
+          attribute: "DES",
+          value: 6,
+          onlyTrained: true,
+        },
+      ],
+    };
+    const otherOperator = character(alternateOperatorUserId, alternateOperatorCharacterId);
+    await new LocalCharacterRepository(ownerUserId).saveCharacter(owner, ownerCharacterId);
+    await new LocalCharacterRepository(operatorUserId).saveCharacter(operator, operatorCharacterId);
+    await new LocalCharacterRepository(alternateOperatorUserId).saveCharacter(
+      otherOperator,
+      alternateOperatorCharacterId,
+    );
+
+    const campaigns = new LocalCampaignRepository(ownerUserId);
+    let detail = await campaigns.createCampaign(`Equipe ${suffix}`);
+    const campaignId = detail.campaign.id;
+    const ownerLink = await campaigns.runCampaignCommand(campaignId, {
+      type: "link-character",
+      characterId: ownerCharacterId,
+      expectedVersion: detail.campaign.version,
+    });
+    detail = ownerLink.detail!;
+    const inviteMember = async (memberUserId: string, characterId: string) => {
+      const invitation = await campaigns.runCampaignCommand(campaignId, {
+        type: "create-invitation",
+        expectedVersion: detail.campaign.version,
+      });
+      if (!invitation.invitationUrl) throw new Error("O convite da campanha não foi criado.");
+      const token = new URL(invitation.invitationUrl).searchParams.get("invite");
+      if (!token) throw new Error("O convite da campanha não contém um token.");
+      const memberCampaigns = new LocalCampaignRepository(memberUserId);
+      await memberCampaigns.runCampaignCommand(campaignId, {
+        type: "accept-invitation",
+        token,
+      });
+      const current = await campaigns.getCampaign(campaignId);
+      const result = await memberCampaigns.runCampaignCommand(campaignId, {
+        type: "link-character",
+        characterId,
+        expectedVersion: current.campaign.version,
+      });
+      detail = result.detail!;
+    };
+    await inviteMember(operatorUserId, operatorCharacterId);
+    await inviteMember(alternateOperatorUserId, alternateOperatorCharacterId);
+
+    detail = await campaigns.runVehicleCommand(campaignId, {
+      type: "register",
+      characterId: ownerCharacterId,
+      assetId: sharedVehicle.id,
+    });
+    const registered = detail.vehicles.find(
+      (vehicle) => vehicle.record.assetId === sharedVehicle.id,
+    );
+    expect(registered).toBeDefined();
+    detail = await campaigns.runVehicleCommand(campaignId, {
+      type: "lend",
+      assetId: sharedVehicle.id,
+      custodianUserId: operatorUserId,
+      custodianCharacterId: operatorCharacterId,
+      expectedVersion: registered!.record.version,
+    });
+
+    const admin = new LocalEncounterRepository(ownerUserId, true);
+    const availableCharacters = await admin.listAvailableCharacters(operatorUserId);
+    const operatorOptions = availableCharacters.find(
+      (candidate) => candidate.id === operatorCharacterId,
+    )!.vehicles;
+    expect(
+      operatorOptions.some(
+        (vehicle) => vehicle.id === personalVehicle.id && !vehicle.campaignId,
+      ),
+    ).toBe(true);
+    expect(
+      operatorOptions.some(
+        (vehicle) => vehicle.id === sharedVehicle.id && vehicle.campaignId === campaignId,
+      ),
+    ).toBe(true);
+
+    const encounter = await admin.createEncounter({
+      title: "Veículo alternável",
+      participants: [
+        { userId: ownerUserId, characterId: ownerCharacterId },
+        {
+          userId: operatorUserId,
+          characterId: operatorCharacterId,
+          vehicleAssetId: sharedVehicle.id,
+          vehicleCampaignId: campaignId,
+        },
+      ],
+    });
+    const participantId = getResolvedEncounterParticipantId({
+      userId: operatorUserId,
+      characterId: operatorCharacterId,
+    });
+    const ownerParticipantId = getResolvedEncounterParticipantId({
+      userId: ownerUserId,
+      characterId: ownerCharacterId,
+    });
+    expect(encounter.participantUserIds).toEqual([ownerUserId, operatorUserId]);
+    expect(encounter.state.initiativeOrder).toContain(participantId);
+    expect(encounter.state.participants[participantId]).toMatchObject({
+      vehicleAssetId: sharedVehicle.id,
+      vehicleProfile: sharedVehicle.profile,
+      vehicleOperator: {
+        skill: { id: "VEICULOS", value: 6 },
+        attribute: { id: "DES", value: 4 },
+      },
+      vehicleCampaignContext: {
+        campaignId,
+        owner: { userId: ownerUserId, characterId: ownerCharacterId },
+        custody: {
+          kind: "member",
+          userId: operatorUserId,
+          characterId: operatorCharacterId,
+        },
+      },
+    });
+
+    let activeEncounter = encounter;
+    for (
+      let attempts = 0;
+      activeEncounter.state.activeParticipantId !== participantId && attempts < 4;
+      attempts += 1
+    ) {
+      activeEncounter = await admin.applyEvent(activeEncounter.id, {
+        type: "advance-turn",
+      });
+    }
+    expect(activeEncounter.state.activeParticipantId).toBe(participantId);
+
+    await admin.applyEvent(encounter.id, {
+      type: "set-position",
+      participantId,
+      position: { x: 0, y: 0 },
+    });
+    const maneuvered = await admin.applyEvent(encounter.id, {
+      type: "vehicle-maneuver",
+      participantId,
+      mode: "ground",
+      maneuverId: "sudden-reverse-or-dodge",
+      position: { x: 900, y: 0 },
+      d20: 1,
+    });
+    expect(maneuvered.state.actionsByParticipant[participantId].move).toBe(0);
+    expect(maneuvered.state.actionsByParticipant[ownerParticipantId].move).toBe(1);
+    expect(maneuvered.state.participants[participantId].vehicleCampaignContext).toMatchObject({
+      campaignId,
+      owner: { characterId: ownerCharacterId },
+      custody: { characterId: operatorCharacterId },
+    });
+
+    const returned = await campaigns.runVehicleCommand(campaignId, {
+      type: "return",
+      assetId: sharedVehicle.id,
+      expectedVersion: detail.vehicles[0].record.version,
+    });
+    const relent = await campaigns.runVehicleCommand(campaignId, {
+      type: "lend",
+      assetId: sharedVehicle.id,
+      custodianUserId: alternateOperatorUserId,
+      custodianCharacterId: alternateOperatorCharacterId,
+      expectedVersion: returned.vehicles[0].record.version,
+    });
+    expect(relent.vehicles[0].record.custody).toMatchObject({
+      kind: "member",
+      characterId: alternateOperatorCharacterId,
+    });
+    await expect(
+      admin.createEncounter({
+        title: "Custódia alterada",
+        participants: [
+          {
+            userId: operatorUserId,
+            characterId: operatorCharacterId,
+            vehicleAssetId: sharedVehicle.id,
+            vehicleCampaignId: campaignId,
+          },
+        ],
+      }),
+    ).rejects.toThrow("emprestado a outro personagem");
   });
 
   it("freezes a trained vehicle operator before a vehicle is selected for the scene", async () => {

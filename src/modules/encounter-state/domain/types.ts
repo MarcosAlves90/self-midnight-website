@@ -141,10 +141,21 @@ export interface EncounterParticipant {
   vehicleProfile?: EquipmentVehicleProfile;
   /** Frozen Vehicles skill and Dexterity used by dramatic maneuver checks. */
   vehicleOperator?: EncounterVehicleOperatorSnapshot;
+  /** Frozen campaign ownership and custody context for a shared vehicle. */
+  vehicleCampaignContext?: EncounterVehicleCampaignContext;
   /** Rule-faithful M&M tie-break profile. Absent on legacy encounters. */
   initiativeTieBreak?: InitiativeTieBreak;
   /** Legacy generic tie-breaker retained for persisted encounter compatibility. */
   tiebreaker?: number;
+}
+
+export interface EncounterVehicleCampaignContext {
+  campaignId: string;
+  campaignName: string;
+  owner: { userId: string; characterId: string; label: string };
+  custody:
+    | { kind: "campaign-storage" }
+    | { kind: "member"; userId: string; characterId: string; label: string };
 }
 
 export type EncounterActionType =

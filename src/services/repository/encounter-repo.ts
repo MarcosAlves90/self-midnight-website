@@ -106,6 +106,7 @@ import {
   type EncounterEventCommand,
   type EncounterState,
   type EncounterVehicleOperatorSnapshot,
+  type EncounterVehicleCampaignContext,
   type InitiativeRoller,
   createEncounterState,
   getEffectiveCharacterSizeRank,
@@ -128,6 +129,8 @@ export interface CharacterEncounterParticipantDraft {
   userId: string;
   characterId: string;
   vehicleAssetId?: string;
+  /** Campaign registry source for a shared vehicle; absent for personal assets. */
+  vehicleCampaignId?: string;
   label?: never;
   initiative?: never;
   tiebreaker?: never;
@@ -163,6 +166,7 @@ export interface ResolvedEncounterParticipant {
   vehicleLabel?: string;
   vehicleProfile?: EquipmentVehicleProfile;
   vehicleOperator?: EncounterVehicleOperatorSnapshot;
+  vehicleCampaignContext?: EncounterVehicleCampaignContext;
   objectProfile?: InanimateObjectProfile;
   heldByParticipantId?: string;
   profileImage?: string;
@@ -208,12 +212,24 @@ export interface EncounterVehicleOption {
   id: string;
   label: string;
   profile: EquipmentVehicleProfile;
+  campaignId?: string;
 }
 
 export type EncounterCharacterResolver = (
   userId: string,
   characterId: string,
 ) => Promise<CharacterDocument | null>;
+
+export interface EncounterCampaignVehicleSnapshot {
+  ownerCharacter: CharacterDocument;
+  context: EncounterVehicleCampaignContext;
+}
+
+export type EncounterCampaignVehicleResolver = (
+  campaignId: string,
+  vehicleAssetId: string,
+  operator: { userId: string; characterId: string },
+) => Promise<EncounterCampaignVehicleSnapshot | null>;
 
 export type EncounterStatus = "active" | "ended";
 
@@ -1216,6 +1232,7 @@ export async function resolveEncounterParticipantDrafts(
   participants: readonly EncounterParticipantDraft[],
   characterResolver?: EncounterCharacterResolver,
   roller: InitiativeRoller = defaultInitiativeRoller,
+  campaignVehicleResolver?: EncounterCampaignVehicleResolver,
 ): Promise<ResolvedEncounterParticipant[]> {
   const resolvedByIndex: Array<ResolvedEncounterParticipant | undefined> =
     new Array(participants.length);
@@ -1231,6 +1248,7 @@ export async function resolveEncounterParticipantDrafts(
     vehicleLabel?: string;
     vehicleProfile?: EquipmentVehicleProfile;
     vehicleOperator?: EncounterVehicleOperatorSnapshot;
+    vehicleCampaignContext?: EncounterVehicleCampaignContext;
     initiative: ReturnType<typeof resolveInitiativeCheck>;
     sessionRegistration: EncounterSessionRegistration;
   }> = [];
@@ -1360,8 +1378,39 @@ export async function resolveEncounterParticipantDrafts(
       roller,
     );
     const profileImage = getEncounterProfileImage(character);
+    let vehicleCharacter = character;
+    let vehicleCampaignContext: EncounterVehicleCampaignContext | undefined;
+    if (participant.vehicleCampaignId !== undefined) {
+      const campaignId = assertNonEmptyString(
+        participant.vehicleCampaignId,
+        "a campanha do veículo deve ter um identificador",
+      );
+      if (participant.vehicleAssetId === undefined) {
+        throw new Error("a seleção de campanha exige um veículo");
+      }
+      if (!campaignVehicleResolver) {
+        throw new Error("o veículo da campanha exige uma resolução autorizada");
+      }
+      const snapshot = await campaignVehicleResolver(
+        campaignId,
+        participant.vehicleAssetId,
+        { userId, characterId },
+      );
+      if (!snapshot) {
+        throw new Error("o veículo não está disponível para este operador e campanha");
+      }
+      if (
+        snapshot.context.campaignId !== campaignId ||
+        snapshot.ownerCharacter.userId !== snapshot.context.owner.userId ||
+        snapshot.ownerCharacter.id !== snapshot.context.owner.characterId
+      ) {
+        throw new Error("o registro do veículo da campanha está inconsistente");
+      }
+      vehicleCharacter = snapshot.ownerCharacter;
+      vehicleCampaignContext = snapshot.context;
+    }
     const vehicle = resolveVehicleAttachment(
-      character,
+      vehicleCharacter,
       participant.vehicleAssetId,
     );
     const vehicleOperator = resolveVehicleOperatorSnapshot(character);
@@ -1375,6 +1424,9 @@ export async function resolveEncounterParticipantDrafts(
       ...(profileImage === undefined ? {} : { profileImage }),
       ...(vehicle === undefined ? {} : vehicle),
       ...(vehicleOperator === undefined ? {} : { vehicleOperator }),
+      ...(vehicleCampaignContext === undefined
+        ? {}
+        : { vehicleCampaignContext }),
       initiative,
       sessionRegistration: createCharacterEncounterSessionRegistration(
         participantId,
@@ -1412,6 +1464,9 @@ export async function resolveEncounterParticipantDrafts(
       ...(entry.vehicleOperator === undefined
         ? {}
         : { vehicleOperator: entry.vehicleOperator }),
+      ...(entry.vehicleCampaignContext === undefined
+        ? {}
+        : { vehicleCampaignContext: entry.vehicleCampaignContext }),
       initiative: initiative.initiative,
       initiativeTieBreak: initiative.initiativeTieBreak,
       sessionRegistration: entry.sessionRegistration,
@@ -1507,6 +1562,9 @@ export function createPublishedEncounterState(
         ...(participant.vehicleOperator === undefined
           ? {}
           : { vehicleOperator: participant.vehicleOperator }),
+        ...(participant.vehicleCampaignContext === undefined
+          ? {}
+          : { vehicleCampaignContext: participant.vehicleCampaignContext }),
         ...(participant.initiativeTieBreak === undefined
           ? {}
           : { initiativeTieBreak: participant.initiativeTieBreak }),

@@ -76,10 +76,28 @@ function vehicleSelectionKey(userId: string, characterId: string): string {
   return `${userId}:${characterId}`;
 }
 
+function vehicleSelectionValue(vehicle: EncounterCharacterOption["vehicles"][number]): string {
+  return vehicle.campaignId
+    ? `campaign/${encodeURIComponent(vehicle.campaignId)}/${encodeURIComponent(vehicle.id)}`
+    : `personal/${encodeURIComponent(vehicle.id)}`;
+}
+
 function vehicleSummary(profile: EquipmentVehicleProfile): string {
   return `Size ${profile.size} · Speed ${profile.speed
     .map((movement) => movement.mode)
     .join(", ")} · Defense ${profile.defense} · Toughness ${profile.toughness}`;
+}
+
+function vehicleContextSummary(
+  participant: EncounterState["participants"][string],
+): string {
+  const context = participant.vehicleCampaignContext;
+  const owner = context?.owner.label ?? participant.label;
+  if (!context) return `Operador: ${participant.label} · Proprietário: ${owner}`;
+  const custody = context.custody.kind === "member"
+    ? context.custody.label
+    : "armazenado pela campanha";
+  return `Operador: ${participant.label} · Proprietário: ${owner} · Campanha: ${context.campaignName} · Custódia: ${custody}`;
 }
 
 export function EncounterConsole({
@@ -185,7 +203,9 @@ export function EncounterConsole({
             return options.some(
               (option) =>
                 option.id === characterId &&
-                option.vehicles.some((vehicle) => vehicle.id === assetId),
+                option.vehicles.some(
+                  (vehicle) => vehicleSelectionValue(vehicle) === assetId,
+                ),
             );
           }),
         );
@@ -250,14 +270,27 @@ export function EncounterConsole({
                 );
               }
               return characterIds.map((characterId) => {
-                const vehicleAssetId =
-                  selectedVehicleAssetIds[
-                    vehicleSelectionKey(userId, characterId)
-                  ];
+                const selectedVehicleValue = selectedVehicleAssetIds[
+                  vehicleSelectionKey(userId, characterId)
+                ];
+                const characterOption = (
+                  characterOptionsByUser[userId] ?? []
+                ).find((option) => option.id === characterId);
+                const vehicle = characterOption?.vehicles.find(
+                  (candidate) =>
+                    vehicleSelectionValue(candidate) === selectedVehicleValue,
+                );
                 return {
                   userId,
                   characterId,
-                  ...(vehicleAssetId === undefined ? {} : { vehicleAssetId }),
+                  ...(vehicle === undefined
+                    ? {}
+                    : {
+                        vehicleAssetId: vehicle.id,
+                        ...(vehicle.campaignId === undefined
+                          ? {}
+                          : { vehicleCampaignId: vehicle.campaignId }),
+                      }),
                 };
               });
             })
@@ -543,7 +576,7 @@ export function EncounterConsole({
                               className="space-y-2 rounded-md border border-primary/20 bg-background/60 p-3"
                             >
                               <Label htmlFor={vehicleSelectId}>
-                                Veículo em uso · {option.label}
+                                Veículo operado por {option.label}
                               </Label>
                               <select
                                 id={vehicleSelectId}
@@ -567,14 +600,13 @@ export function EncounterConsole({
                               >
                                 <option value="">Sem veículo</option>
                                 {option.vehicles.map((vehicle) => (
-                                  <option key={vehicle.id} value={vehicle.id}>
-                                    {vehicle.label} · {vehicle.profile.size}
+                                  <option key={vehicleSelectionValue(vehicle)} value={vehicleSelectionValue(vehicle)}>
+                                    {vehicle.campaignId ? "Campanha · " : "Pessoal · "}{vehicle.label} · {vehicle.profile.size}
                                   </option>
                                 ))}
                               </select>
                               <p className="text-xs text-muted-foreground">
-                                O perfil será congelado no encontro e
-                                compartilhará o turno da ficha.
+                                Este personagem será o operador. O perfil ficará congelado no encontro e as manobras consumirão a ação dele. Selecione novamente em cada encontro para alternar veículos.
                               </p>
                             </div>
                           );
@@ -846,6 +878,11 @@ export function EncounterTurnView({
                 {vehicleSummary(activeParticipant.vehicleProfile)}
               </p>
             )}
+          {activeParticipant?.vehicleProfile && (
+            <p className="text-xs text-muted-foreground">
+              {vehicleContextSummary(activeParticipant)}
+            </p>
+          )}
         </div>
         {onReset && (
           <Button type="button" variant="outline" onClick={onReset}>
@@ -895,11 +932,16 @@ export function EncounterTurnView({
                       </span>
                       {participant?.vehicleProfile &&
                         participant.vehicleLabel && (
-                          <span className="block text-[11px] text-muted-foreground">
+                        <span className="block text-[11px] text-muted-foreground">
                             Veículo: {participant.vehicleLabel} ·{" "}
                             {vehicleSummary(participant.vehicleProfile)}
                           </span>
                         )}
+                      {participant?.vehicleProfile && (
+                        <span className="block text-[11px] text-muted-foreground">
+                          {vehicleContextSummary(participant)}
+                        </span>
+                      )}
                     </span>
                     {isActive && (
                       <span className="rounded-full bg-primary/15 px-2 py-1 text-[10px] font-mono uppercase text-primary">
@@ -1195,6 +1237,11 @@ export function EncounterTurnSidebar({
                           {vehicleSummary(participant.vehicleProfile)}
                         </span>
                       )}
+                    {participant?.vehicleProfile && (
+                      <span className="block truncate text-[11px] text-slate-400">
+                        {vehicleContextSummary(participant)}
+                      </span>
+                    )}
                   </span>
                   {isActive && (
                     <span className="rounded-full bg-primary/15 px-2 py-1 text-[10px] font-mono uppercase text-primary">

@@ -56,7 +56,19 @@ describe("EncounterConsole", () => {
     expect(source).toContain("selectedVehicleAssetIds");
     expect(source).toContain("vehicleAssetId");
     expect(source).toContain("option.vehicles");
-    expect(source).toContain("Veículo em uso");
+    expect(source).toContain("Veículo operado por");
+  });
+
+  it("lets the encounter administrator switch between personal and campaign vehicles per operator", () => {
+    const source = readFileSync(
+      new URL("./encounter-console.tsx", import.meta.url),
+      "utf8",
+    );
+
+    expect(source).toContain("vehicleCampaignId");
+    expect(source).toContain("campaignId");
+    expect(source).toContain("vehicleSelectionValue");
+    expect(source).toContain("Operador");
   });
 
   it("offers accountless inanimate object creation under administrator control", () => {

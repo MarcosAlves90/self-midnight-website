@@ -1,0 +1,377 @@
+diff --git a/src/modules/campaigns/domain/campaign.test.ts b/src/modules/campaigns/domain/campaign.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2f6a8d91e5ec4559583b20f0c2d5e8ddcbdbfd83
+--- /dev/null
++++ b/src/modules/campaigns/domain/campaign.test.ts
+@@ -0,0 +1,128 @@
++import { describe, expect, it } from "vitest";
++import {
++  acceptCampaignInvitation,
++  createCampaign,
++  createCampaignInvitation,
++  registerCampaignCharacter,
++} from "./campaign";
++
++const now = new Date("2026-09-25T12:00:00.000Z");
++
++describe("campaign membership", () => {
++  it("creates an administrator-owned campaign and accepts a single-use invite", () => {
++    const campaign = createCampaign({
++      id: "campaign-1",
++      name: "Midnight",
++      ownerUserId: "owner-user",
++      now,
++    });
++    const invited = createCampaignInvitation(
++      campaign,
++      {
++        id: "invite-1",
++        createdBy: "owner-user",
++        tokenHash: "sha256:invite-token",
++        expiresAt: new Date("2026-10-02T12:00:00.000Z"),
++      },
++      "owner-user",
++      now,
++    );
++
++    const joined = acceptCampaignInvitation(
++      invited,
++      "sha256:invite-token",
++      "member-user",
++      now,
++    );
++
++    expect(joined.members.map(({ userId }) => userId)).toEqual([
++      "owner-user",
++      "member-user",
++    ]);
++    expect(joined.invitations[0]?.acceptedBy).toBe("member-user");
++    expect(() =>
++      acceptCampaignInvitation(
++        joined,
++        "sha256:invite-token",
++        "third-user",
++        now,
++      ),
++    ).toThrow(/usad|respondid|convite/i);
++  });
++
++  it("does not let a non-administrator create invitations or link another member's character", () => {
++    const campaign = createCampaign({
++      id: "campaign-1",
++      name: "Midnight",
++      ownerUserId: "owner-user",
++      now,
++    });
++    const joined = acceptCampaignInvitation(
++      createCampaignInvitation(
++        campaign,
++        {
++          id: "invite-1",
++          createdBy: "owner-user",
++          tokenHash: "sha256:invite-token",
++          expiresAt: new Date("2026-10-02T12:00:00.000Z"),
++        },
++        "owner-user",
++        now,
++      ),
++      "sha256:invite-token",
++      "member-user",
++      now,
++    );
++
++    expect(() =>
++      createCampaignInvitation(
++        joined,
++        {
++          id: "invite-2",
++          createdBy: "member-user",
++          tokenHash: "sha256:other-token",
++          expiresAt: new Date("2026-10-02T12:00:00.000Z"),
++        },
++        "member-user",
++        now,
++      ),
++    ).toThrow(/administrador/i);
++    expect(() =>
++      registerCampaignCharacter(
++        joined,
++        "member-user",
++        "owner-character",
++        ["member-character"],
++      ),
++    ).toThrow(/personagem|membro/i);
++  });
++
++  it("rejects expired invitations", () => {
++    const campaign = createCampaign({
++      id: "campaign-1",
++      name: "Midnight",
++      ownerUserId: "owner-user",
++      now,
++    });
++    const invited = createCampaignInvitation(
++      campaign,
++      {
++        id: "invite-1",
++        createdBy: "owner-user",
++        tokenHash: "sha256:invite-token",
++        expiresAt: new Date("2026-09-25T12:00:01.000Z"),
++      },
++      "owner-user",
++      now,
++    );
++
++    expect(() =>
++      acceptCampaignInvitation(
++        invited,
++        "sha256:invite-token",
++        "member-user",
++        new Date("2026-09-25T12:00:02.000Z"),
++      ),
++    ).toThrow(/expir|valid/i);
++  });
++});
+diff --git a/src/modules/campaigns/domain/encounter-operator.test.ts b/src/modules/campaigns/domain/encounter-operator.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..63b2c1e4241185da94808220bac4a0a2cdb3e9cf
+--- /dev/null
++++ b/src/modules/campaigns/domain/encounter-operator.test.ts
+@@ -0,0 +1,42 @@
++import { describe, expect, it } from "vitest";
++import { assignEncounterVehicleOperator } from "./encounter-operator";
++
++describe("encounter vehicle operator", () => {
++  const campaignMemberIds = ["alice", "bob"];
++  it("selects a campaign participant for this encounter without changing custody", () => {
++    const assignment = assignEncounterVehicleOperator({
++      campaignMemberIds,
++      encounterParticipants: [
++        { userId: "alice", participantId: "alice-character" },
++        { userId: "bob", participantId: "bob-character" },
++      ],
++      selectedParticipantId: "bob-character",
++    });
++
++    expect(assignment).toEqual({
++      operatorUserId: "bob",
++      operatorParticipantId: "bob-character",
++    });
++  });
++
++  it("rejects an outsider or a campaign member who is not in the encounter", () => {
++    expect(() =>
++      assignEncounterVehicleOperator({
++        campaignMemberIds,
++        encounterParticipants: [
++          { userId: "alice", participantId: "alice-character" },
++        ],
++        selectedParticipantId: "bob-character",
++      }),
++    ).toThrow(/particip|encontro/i);
++    expect(() =>
++      assignEncounterVehicleOperator({
++        campaignMemberIds,
++        encounterParticipants: [
++          { userId: "outsider", participantId: "outsider-character" },
++        ],
++        selectedParticipantId: "outsider-character",
++      }),
++    ).toThrow(/campanha|membro/i);
++  });
++});
+diff --git a/src/modules/vehicle-sharing/domain/vehicle-cost-share.test.ts b/src/modules/vehicle-sharing/domain/vehicle-cost-share.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ec97e2d5d0af07ff9553624ecaaf861dc163def8
+--- /dev/null
++++ b/src/modules/vehicle-sharing/domain/vehicle-cost-share.test.ts
+@@ -0,0 +1,36 @@
++import { describe, expect, it } from "vitest";
++import {
++  calculateAlternateVehicleGroupEquipmentCost,
++  validateVehicleCostShares,
++} from "./vehicle-cost-share";
++
++describe("vehicle Equipment cost sharing", () => {
++  it("requires integer contributions to sum to the group's current Equipment cost", () => {
++    const shares = [
++      { userId: "alice", characterId: "a", equipmentPoints: 6 },
++      { userId: "bob", characterId: "b", equipmentPoints: 3 },
++    ];
++
++    expect(validateVehicleCostShares(shares, 9, ["alice", "bob"])).toEqual({
++      valid: true,
++      total: 9,
++    });
++    expect(validateVehicleCostShares(shares, 10, ["alice", "bob"]).valid).toBe(
++      false,
++    );
++    expect(
++      validateVehicleCostShares(
++        [{ ...shares[0], equipmentPoints: 6.5 }, shares[1]],
++        9,
++        ["alice", "bob"],
++      ).valid,
++    ).toBe(false);
++  });
++
++  it("uses full base cost plus one point for each eligible alternate", () => {
++    expect(calculateAlternateVehicleGroupEquipmentCost(12, [12, 4, 1])).toBe(15);
++    expect(() => calculateAlternateVehicleGroupEquipmentCost(12, [13])).toThrow(
++      /cost|base|alternate/i,
++    );
++  });
++});
+diff --git a/src/modules/vehicle-sharing/domain/vehicle-lifecycle.test.ts b/src/modules/vehicle-sharing/domain/vehicle-lifecycle.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..04f10f7e3b5b1f2ed3e072d27ab4d92810083c97
+--- /dev/null
++++ b/src/modules/vehicle-sharing/domain/vehicle-lifecycle.test.ts
+@@ -0,0 +1,147 @@
++import { describe, expect, it } from "vitest";
++import {
++  acceptVehicleTransfer,
++  createCampaignVehicleRecord,
++  createVehicleTransferOffer,
++  lendCampaignVehicle,
++  returnCampaignVehicle,
++} from "./vehicle-lifecycle";
++import { createCampaign } from "@/modules/campaigns";
++import type { CharacterAsset } from "@/modules/character-assets";
++
++const now = new Date("2026-09-25T12:00:00.000Z");
++const vehicleAsset: CharacterAsset = {
++  id: "vehicle-1",
++  name: "Midnight Car",
++  kind: "equipment",
++  pointCost: 8,
++  profile: {
++    kind: "vehicle",
++    size: "large",
++    strength: 4,
++    speed: [{ mode: "ground", effectId: "speed", rank: 5 }],
++    defense: 8,
++    toughness: 7,
++  },
++};
++
++function campaign() {
++  return {
++    ...createCampaign({
++      id: "campaign-1",
++      name: "Midnight",
++      ownerUserId: "owner-user",
++      now,
++    }),
++    members: [
++      { userId: "owner-user", role: "administrator" as const, characterIds: ["owner-character"], joinedAt: now },
++      { userId: "member-user", role: "member" as const, characterIds: ["member-character"], joinedAt: now },
++    ],
++  };
++}
++
++describe("campaign vehicle lifecycle", () => {
++  it("keeps a stable vehicle id while custody is lent and returned", () => {
++    const group = campaign();
++    const registered = createCampaignVehicleRecord({
++      campaign: group,
++      asset: vehicleAsset,
++      ownerUserId: "owner-user",
++      ownerCharacterId: "owner-character",
++      now,
++    });
++    const loaned = lendCampaignVehicle(
++      registered,
++      group,
++      "owner-user",
++      { userId: "member-user", characterId: "member-character" },
++      now,
++    );
++    const returned = returnCampaignVehicle(
++      loaned,
++      group,
++      "member-user",
++      now,
++    );
++
++    expect(loaned.assetId).toBe("vehicle-1");
++    expect(loaned.owner).toEqual({
++      userId: "owner-user",
++      characterId: "owner-character",
++    });
++    expect(loaned.custody).toMatchObject({
++      kind: "member",
++      userId: "member-user",
++      characterId: "member-character",
++    });
++    expect(returned.assetId).toBe("vehicle-1");
++    expect(returned.custody.kind).toBe("campaign-storage");
++  });
++
++  it("prevents concurrent loans and unauthorized custody changes", () => {
++    const group = campaign();
++    const registered = createCampaignVehicleRecord({
++      campaign: group,
++      asset: vehicleAsset,
++      ownerUserId: "owner-user",
++      ownerCharacterId: "owner-character",
++      now,
++    });
++    const loaned = lendCampaignVehicle(
++      registered,
++      group,
++      "owner-user",
++      { userId: "member-user", characterId: "member-character" },
++      now,
++    );
++
++    expect(() =>
++      lendCampaignVehicle(
++        loaned,
++        group,
++        "owner-user",
++        { userId: "owner-user", characterId: "owner-character" },
++        now,
++      ),
++    ).toThrow(/devol|custódia|cessão/i);
++    expect(() =>
++      returnCampaignVehicle(loaned, group, "outsider-user", now),
++    ).toThrow(/permissão|custodiante|administrador/i);
++  });
++
++  it("requires the recipient to accept a transfer and preserves asset identity", () => {
++    const group = campaign();
++    const registered = createCampaignVehicleRecord({
++      campaign: group,
++      asset: vehicleAsset,
++      ownerUserId: "owner-user",
++      ownerCharacterId: "owner-character",
++      now,
++    });
++    const offered = createVehicleTransferOffer(
++      registered,
++      group,
++      "owner-user",
++      { userId: "member-user", characterId: "member-character" },
++      "transfer-1",
++      new Date("2026-09-26T12:00:00.000Z"),
++      now,
++    );
++
++    expect(() =>
++      acceptVehicleTransfer(offered, group, "outsider-user", now),
++    ).toThrow(/destinatário|permissão/i);
++    const transferred = acceptVehicleTransfer(
++      offered,
++      group,
++      "member-user",
++      now,
++    );
++
++    expect(transferred.assetId).toBe("vehicle-1");
++    expect(transferred.owner).toEqual({
++      userId: "member-user",
++      characterId: "member-character",
++    });
++  });
++});

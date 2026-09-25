@@ -5,7 +5,7 @@ export interface AlternateVehicleGroup {
   vehicles: readonly CharacterAsset[];
 }
 
-function isEquipmentVehicle(
+export function isEquipmentVehicle(
   asset: CharacterAsset | undefined,
 ): asset is CharacterAsset & {
   kind: "equipment";
@@ -91,9 +91,8 @@ export function getAlternateVehicleGroup(
         (asset) => asset.id === selected.alternateVehicle?.baseVehicleAssetId,
       )
     : selected;
-  if (!isEquipmentVehicle(baseVehicle) || hasAlternateMetadata(baseVehicle)) {
-    return undefined;
-  }
+  if (!isEquipmentVehicle(baseVehicle)) return undefined;
+  if (hasAlternateMetadata(baseVehicle)) return undefined;
 
   const alternates = assets.filter(
     (asset) => asset.alternateVehicle?.baseVehicleAssetId === baseVehicle.id,

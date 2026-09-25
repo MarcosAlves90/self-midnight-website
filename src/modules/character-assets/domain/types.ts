@@ -97,6 +97,24 @@ export interface AlternateVehicleEquipment {
   fullPointCost: number;
 }
 
+/** Server-managed funding applied to one canonical vehicle group for budget math. */
+export interface CampaignVehicleCostShare {
+  campaignId: string;
+  vehicleAssetId: string;
+  groupAssetIds: readonly string[];
+  canonicalEquipmentCost: number;
+  contributionPoints: number;
+}
+
+/** Read-only budget line derived from a campaign vehicle funding ledger. */
+export interface CampaignVehicleContribution {
+  campaignId: string;
+  vehicleAssetId: string;
+  groupAssetIds: readonly string[];
+  canonicalEquipmentCost: number;
+  contributionPoints: number;
+}
+
 export interface CharacterAsset {
   id: string;
   name: string;
@@ -107,6 +125,10 @@ export interface CharacterAsset {
   linkedPowerIds?: readonly string[];
   profile?: CharacterAssetOperationalProfile;
   alternateVehicle?: AlternateVehicleEquipment;
+  /** Transient metadata projected from the server-managed campaign ledger. */
+  campaignVehicleCostShare?: CampaignVehicleCostShare;
+  /** Read-only contribution asset projected from the campaign funding ledger. */
+  campaignVehicleContribution?: CampaignVehicleContribution;
 }
 
 export interface EquipmentPointBreakdown {

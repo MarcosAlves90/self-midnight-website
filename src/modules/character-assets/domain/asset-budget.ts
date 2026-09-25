@@ -747,7 +747,39 @@ export function calculateEquipmentPointBreakdown(
     return total + advantage.ranks;
   }, 0);
   const allowance = equipmentAdvantageRanks * EQUIPMENT_POINTS_PER_RANK;
+  const sharedGroupAssets = new Set<string>();
+  const sharedBaseCosts = new Map<string, number>();
+  for (const asset of assets) {
+    const share = asset.campaignVehicleCostShare;
+    if (
+      !share ||
+      share.vehicleAssetId !== asset.id ||
+      !share.groupAssetIds.includes(asset.id) ||
+      !Number.isInteger(share.canonicalEquipmentCost) ||
+      share.canonicalEquipmentCost < 0 ||
+      !Number.isInteger(share.contributionPoints) ||
+      share.contributionPoints < 0
+    ) {
+      continue;
+    }
+    share.groupAssetIds.forEach((assetId) => sharedGroupAssets.add(assetId));
+    sharedBaseCosts.set(asset.id, share.contributionPoints);
+  }
   const spent = assets.reduce((total, asset) => {
+    if (asset.campaignVehicleContribution) {
+      const contribution = asset.campaignVehicleContribution.contributionPoints;
+      if (
+        asset.kind !== "equipment" ||
+        !Number.isInteger(contribution) ||
+        contribution < 0
+      ) {
+        return total;
+      }
+      return total + contribution;
+    }
+    if (sharedGroupAssets.has(asset.id)) {
+      return total + (sharedBaseCosts.get(asset.id) ?? 0);
+    }
     if (
       asset.kind !== "equipment" ||
       !Number.isInteger(asset.pointCost) ||
