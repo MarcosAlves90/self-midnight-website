@@ -1,0 +1,283 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/alternate-vehicle-deployment/",
+      "src/modules/character-assets/domain/types.ts",
+      "src/modules/character-assets/domain/alternate-vehicles.ts",
+      "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+      "src/modules/character-assets/index.ts",
+      "src/components/pages/inventory/inventory-form.ts",
+      "src/components/pages/inventory/inventory-form.test.ts",
+      "src/components/pages/inventory/inventory.tsx",
+      "src/components/pages/inventory/inventory.test.tsx",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/encounter-state.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.ts",
+      "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/components/pages/encounter/encounter-vehicle-deployment.tsx",
+      "src/components/pages/encounter/encounter-vehicle-deployment.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/alternate-vehicle-deployment/",
+      "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+      "src/components/pages/inventory/inventory-form.test.ts",
+      "src/components/pages/inventory/inventory.test.tsx",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/components/pages/encounter/encounter-vehicle-deployment.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Add Alternate Vehicles to the character inventory and support calling and switching among those vehicles during an encounter, following the Deluxe Hero's Handbook and preserving the encounter's frozen character and action state.",
+    "requirements": [
+      {
+        "id": "REQ-CANONICAL-EQUIPMENT-COST",
+        "statement": "A vehicle alternate stores its normal Equipment point cost and the id of one non-alternate base vehicle. The base pays its full pointCost; each additional vehicle with equal or lower normal cost contributes exactly 1 Equipment point. The inventory editor shows and persists these values without calculating vehicle construction cost."
+      },
+      {
+        "id": "REQ-ALTERNATE-VALIDATION",
+        "statement": "An alternate must be an Equipment vehicle, reference an existing non-alternate Equipment vehicle on the same character, have an integer non-negative normal cost no greater than the base vehicle's full pointCost, and have pointCost equal to 1. Invalid groups cannot be saved or used in an encounter; editing or removing a base cannot leave dependent alternates invalid."
+      },
+      {
+        "id": "REQ-SESSION-SNAPSHOT",
+        "statement": "Encounter creation snapshots all Equipment assets and the character's Vehicles skill and Dexterity independently of whether a vehicle is initially attached. The vehicle chosen at encounter creation is on-hand for that encounter without spending a Hero Point."
+      },
+      {
+        "id": "REQ-DEPLOY-ALTERNATE",
+        "statement": "An authenticated character owner may call an eligible vehicle from the frozen encounter Equipment snapshot. The first call for a vehicle not already on-hand spends exactly 1 Hero Point and grants that asset on-hand; later deployments of an already on-hand vehicle in the same encounter do not spend another point. A requested vehicle must belong to a valid Alternate Vehicles group."
+      },
+      {
+        "id": "REQ-ATOMIC-SERVER-STATE",
+        "statement": "The server validates ownership, frozen asset identity, vehicle profile, group membership and Hero Point availability, then persists Hero Point/on-hand and vehicle attachment changes atomically. The client submits only participant and asset ids; it cannot supply a profile, operator, cost, roll or spending result."
+      },
+      {
+        "id": "REQ-SHARED-PARTICIPANT",
+        "statement": "Calling or switching vehicles changes only the owning character participant's frozen vehicle asset id, label and profile. It preserves participant identity, initiative, position, action budgets, turn order and frozen vehicle operator, and consumes no move, standard or full action."
+      },
+      {
+        "id": "REQ-INTERFACE",
+        "statement": "The inventory editor identifies alternate vehicles and their base/cost, and the live encounter offers eligible group vehicles with their on-hand and Hero Point state, reporting server validation failures without optimistic cost or profile changes."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DOMAIN-INVENTORY",
+        "statement": "Focused domain and inventory tests prove valid one-point alternates, equal/lower cost boundaries, invalid kind/base/cost rejection, round-trip editing, and protection of bases with dependent alternates.",
+        "requirements": [
+          "REQ-CANONICAL-EQUIPMENT-COST",
+          "REQ-ALTERNATE-VALIDATION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ENCOUNTER",
+        "statement": "Encounter and repository tests prove frozen assets/operator with and without an initial vehicle, free initial attachment, first retrieval spending one point, repeat deployment without another spend, rejection on insufficient Hero Points or invalid snapshots, and preservation of position, initiative and action budget.",
+        "requirements": [
+          "REQ-SESSION-SNAPSHOT",
+          "REQ-DEPLOY-ALTERNATE",
+          "REQ-SHARED-PARTICIPANT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-REMOTE-BOUNDARY",
+        "statement": "Parser and route tests reject client-supplied profile, cost and Hero Point fields, enforce participant ownership, and show that a failed request changes neither encounter state nor session state.",
+        "requirements": [
+          "REQ-ATOMIC-SERVER-STATE",
+          "REQ-DEPLOY-ALTERNATE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LIVE-UI",
+        "statement": "Component tests prove valid vehicle options and costs are shown, current or invalid vehicles cannot be submitted, calls send only ids, Hero Point/on-hand state is reflected, and the live console exposes the flow for the selected character.",
+        "requirements": [
+          "REQ-INTERFACE",
+          "REQ-ATOMIC-SERVER-STATE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-POLIS-GATES",
+        "statement": "POLIS validates focused regression evidence and the enabled project gates test.complete, lint, typecheck and build, followed by verify, inspect and preflight. Disabled policy gates remain not_applicable.",
+        "requirements": [
+          "REQ-CANONICAL-EQUIPMENT-COST",
+          "REQ-ATOMIC-SERVER-STATE",
+          "REQ-INTERFACE"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ONE-POINT-ALTERNATE",
+        "statement": "Each valid additional vehicle in a group contributes exactly 1 Equipment point, independent of its stored normal cost."
+      },
+      {
+        "id": "INV-SNAPSHOT-ONLY",
+        "statement": "Encounter deployment reads only the session's frozen Equipment and the participant's frozen operator; it never reloads a mutable character sheet or accepts client profile data."
+      },
+      {
+        "id": "INV-ATOMIC-SPEND",
+        "statement": "A Hero Point is spent if and only if the requested vehicle is not already on-hand and the full deployment succeeds in the same persisted encounter update."
+      },
+      {
+        "id": "INV-NO-ACTION",
+        "statement": "Vehicle retrieval consumes no encounter action budget and does not alter initiative, turn order or position."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-INVALID-GROUP",
+        "statement": "An alternate cannot reference itself, another alternate, a missing asset, a non-vehicle asset, a different character or a more expensive vehicle."
+      },
+      {
+        "id": "FORBID-CLIENT-TRUST",
+        "statement": "The API must not trust client-supplied vehicle profiles, operator snapshots, Equipment costs, Hero Point balances or on-hand status."
+      },
+      {
+        "id": "FORBID-PARTIAL-SPEND",
+        "statement": "A rejected or failed deployment cannot persist only the Hero Point spend or only the vehicle attachment."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-ASSET-GROUP",
+        "statement": "Character inventory contains Equipment vehicle profiles, their explicit normal Equipment costs and optional alternate-to-base relationships."
+      },
+      {
+        "id": "IN-ENCOUNTER",
+        "statement": "Encounter state contains a character participant and session snapshot with Hero Points, on-hand ids, Equipment assets, frozen operator and current attached vehicle."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-VEHICLE-DEPLOYMENT",
+        "statement": "The persisted encounter contains the selected frozen vehicle profile and label; the session contains a Hero Point spend and on-hand grant only when this is the vehicle's first retrieval in the encounter."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-INVALID-CALL",
+        "statement": "Malformed, unauthorized, non-vehicle, non-group, stale/missing-snapshot, or already-attached requests make no mutation; already-attached requests do not spend a Hero Point."
+      },
+      {
+        "id": "FAIL-INSUFFICIENT-HERO-POINT",
+        "statement": "A first retrieval with no Hero Points rejects without changing the vehicle, action state, position, initiative or session balance."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "f0970735fdc03271be907b78e34db87c675b95f2",
+    "base_tree": "4b13fe01d6edaca1c7bce110dba768c1912e74af",
+    "policy_sha256": "f9f5706a6144f865624537222e714229c1cdddf9b9b157602c3b64ac8f5210b8",
+    "specification_sha256": "eb1d7c6c76f95054a6165bb58ecf5709e041c7f2032d78bc62a6c0a7935633fb"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs'); const files=['src/modules/character-assets/domain/types.ts','src/modules/encounter-state/domain/encounter-state.ts','src/app/api/encounters/encounter-api.ts']; if(!files.every(file=\u003efs.existsSync(file))) process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs'); const pkg=JSON.parse(fs.readFileSync('package.json','utf8')); if(pkg.scripts?.test!=='vitest run'||pkg.scripts?.type!=='tsc --noEmit'||pkg.scripts?.lint===undefined||pkg.scripts?.build===undefined) process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const types=fs.readFileSync('src/modules/character-assets/domain/types.ts','utf8'); const api=fs.readFileSync('src/app/api/encounters/encounter-api.ts','utf8'); if(types.includes('alternateVehicle')\u0026\u0026api.includes('deploy-alternate-vehicle')) process.exit(0); console.error('ALTERNATE_VEHICLE_DEPLOYMENT_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ALTERNATE_VEHICLE_DEPLOYMENT_MISSING"
+    ]
+  }
+}

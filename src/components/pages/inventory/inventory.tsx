@@ -95,13 +95,17 @@ export default function Inventory() {
   const [draft, setDraft] = useState<AssetDraft>(() => createEmptyAssetDraft());
   const [errors, setErrors] = useState<AssetDraftErrors>({});
 
-  const assets = state?.assets ?? [];
+  const assets = useMemo(() => state?.assets ?? [], [state?.assets]);
   const powers = useMemo(() => state?.powers ?? [], [state?.powers]);
   const powerNames = useMemo(
     () => new Map(powers.map((power) => [power.id, power.name || power.id])),
     [powers],
   );
   const equipmentAssets = assets.filter((asset) => asset.kind === "equipment");
+  const assetNames = useMemo(
+    () => new Map(assets.map((asset) => [asset.id, asset.name])),
+    [assets],
+  );
   const equipmentBudget = buildReport?.equipmentBudget;
 
   if (!isReady || !state) return <InventorySkeleton />;
@@ -114,7 +118,7 @@ export default function Inventory() {
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const nextErrors = validateAssetDraft(draft);
+    const nextErrors = validateAssetDraft(draft, assets, editingId ?? undefined);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
@@ -137,6 +141,13 @@ export default function Inventory() {
   };
 
   const handleRemove = (assetId: string) => {
+    if (
+      assets.some(
+        (asset) => asset.alternateVehicle?.baseVehicleAssetId === assetId,
+      )
+    ) {
+      return;
+    }
     updateAssets((previous) =>
       previous.filter((asset) => asset.id !== assetId),
     );
@@ -168,7 +179,12 @@ export default function Inventory() {
       if (value === "headquarters") {
         return {
           ...previous,
+          pointCost: previous.alternateVehicleBaseAssetId
+            ? (previous.alternateVehicleFullPointCost ?? previous.pointCost)
+            : previous.pointCost,
           vehicleProfile: null,
+          alternateVehicleBaseAssetId: "",
+          alternateVehicleFullPointCost: "",
           headquartersProfile:
             previous.headquartersProfile ??
             createEmptyHeadquartersProfileDraft(),
@@ -180,7 +196,12 @@ export default function Inventory() {
 
       return {
         ...previous,
+        pointCost: previous.alternateVehicleBaseAssetId
+          ? (previous.alternateVehicleFullPointCost ?? previous.pointCost)
+          : previous.pointCost,
         vehicleProfile: null,
+        alternateVehicleBaseAssetId: "",
+        alternateVehicleFullPointCost: "",
         headquartersProfile: null,
         preservedProfile: undefined,
       };
@@ -303,8 +324,20 @@ export default function Inventory() {
                   key={asset.id}
                   asset={asset}
                   powerNames={powerNames}
+                  alternateBaseName={
+                    asset.alternateVehicle
+                      ? assetNames.get(
+                          asset.alternateVehicle.baseVehicleAssetId,
+                        )
+                      : undefined
+                  }
                   onEdit={() => handleEdit(asset)}
                   onRemove={() => handleRemove(asset.id)}
+                  removeDisabled={assets.some(
+                    (candidate) =>
+                      candidate.alternateVehicle?.baseVehicleAssetId ===
+                      asset.id,
+                  )}
                 />
               ))
             )}
@@ -352,6 +385,12 @@ export default function Inventory() {
                       setDraft((previous) => ({
                         ...previous,
                         kind,
+                        pointCost: previous.alternateVehicleBaseAssetId
+                          ? (previous.alternateVehicleFullPointCost ??
+                            previous.pointCost)
+                          : previous.pointCost,
+                        alternateVehicleBaseAssetId: "",
+                        alternateVehicleFullPointCost: "",
                         linkedPowerIds:
                           kind === "device" ? previous.linkedPowerIds : [],
                         vehicleProfile:
@@ -387,7 +426,10 @@ export default function Inventory() {
                     type="number"
                     min="0"
                     step="1"
-                    value={draft.pointCost}
+                    value={
+                      draft.alternateVehicleBaseAssetId ? "1" : draft.pointCost
+                    }
+                    disabled={Boolean(draft.alternateVehicleBaseAssetId)}
                     onChange={(event) =>
                       setDraft((previous) => ({
                         ...previous,
@@ -457,6 +499,88 @@ export default function Inventory() {
                       onSizeChange={changeVehicleSize}
                       onAddMovement={addVehicleMovement}
                     />
+                  )}
+                  {draft.vehicleProfile && (
+                    <fieldset className="space-y-2 rounded-md border p-3">
+                      <legend className="px-1 text-sm font-medium">
+                        Veículo alternativo
+                      </legend>
+                      <Label htmlFor="alternate-vehicle-base">
+                        Veículo-base
+                      </Label>
+                      <select
+                        id="alternate-vehicle-base"
+                        value={draft.alternateVehicleBaseAssetId ?? ""}
+                        onChange={(event) => {
+                          const baseVehicleAssetId = event.target.value;
+                          setDraft((previous) => {
+                            const fullCost = previous.alternateVehicleBaseAssetId
+                              ? (previous.alternateVehicleFullPointCost ??
+                                previous.pointCost)
+                              : previous.pointCost;
+                            return {
+                              ...previous,
+                              pointCost: baseVehicleAssetId ? "1" : fullCost,
+                              alternateVehicleBaseAssetId: baseVehicleAssetId,
+                              alternateVehicleFullPointCost: baseVehicleAssetId
+                                ? fullCost
+                                : "",
+                            };
+                          });
+                          setErrors((previous) => ({
+                            ...previous,
+                            pointCost: undefined,
+                            alternateVehicle: undefined,
+                          }));
+                        }}
+                        className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
+                      >
+                        <option value="">Veículo independente</option>
+                        {equipmentAssets
+                          .filter(
+                            (asset) =>
+                              asset.id !== editingId &&
+                              asset.profile?.kind === "vehicle" &&
+                              asset.alternateVehicle === undefined,
+                          )
+                          .map((asset) => (
+                            <option key={asset.id} value={asset.id}>
+                              {asset.name} · {asset.pointCost} EP
+                            </option>
+                          ))}
+                      </select>
+                      {draft.alternateVehicleBaseAssetId && (
+                        <>
+                          <Label htmlFor="alternate-vehicle-full-cost">
+                            Custo normal do veículo (EP)
+                          </Label>
+                          <Input
+                            id="alternate-vehicle-full-cost"
+                            type="number"
+                            min="0"
+                            step="1"
+                            required
+                            value={draft.alternateVehicleFullPointCost ?? ""}
+                            onChange={(event) =>
+                              setDraft((previous) => ({
+                                ...previous,
+                                alternateVehicleFullPointCost:
+                                  event.target.value,
+                              }))
+                            }
+                            aria-invalid={Boolean(errors.alternateVehicle)}
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            O custo normal não pode superar o veículo-base. Cada
+                            veículo adicional válido conta como 1 ponto de
+                            Equipment.
+                          </p>
+                        </>
+                      )}
+                      {errors.alternateVehicle && (
+                        <FieldError message={errors.alternateVehicle} />
+                      )}
+                    </fieldset>
                   )}
                   {draft.headquartersProfile && (
                     <HeadquartersProfileFields
@@ -585,13 +709,17 @@ export default function Inventory() {
 function AssetRow({
   asset,
   powerNames,
+  alternateBaseName,
   onEdit,
   onRemove,
+  removeDisabled = false,
 }: {
   asset: CharacterAsset;
   powerNames: ReadonlyMap<string, string>;
+  alternateBaseName?: string;
   onEdit: () => void;
   onRemove: () => void;
+  removeDisabled?: boolean;
 }) {
   const linkedPowers = (asset.linkedPowerIds ?? []).map(
     (powerId) => powerNames.get(powerId) ?? powerId,
@@ -632,6 +760,12 @@ function AssetRow({
             variant="ghost"
             size="icon"
             onClick={onRemove}
+            disabled={removeDisabled}
+            title={
+              removeDisabled
+                ? "Remova os veículos alternativos vinculados antes do veículo-base."
+                : undefined
+            }
             aria-label={`Remover ${asset.name}`}
           >
             <Trash2 aria-hidden="true" />
@@ -648,6 +782,12 @@ function AssetRow({
           <CarFront className="size-4" aria-hidden="true" />
           Veículo · {asset.profile.size} · modos:{" "}
           {asset.profile.speed.map((movement) => movement.mode).join(", ")}
+        </p>
+      )}
+      {asset.alternateVehicle && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          Veículo alternativo de {alternateBaseName ?? "veículo-base indisponível"} · custo normal{" "}
+          {asset.alternateVehicle.fullPointCost} EP
         </p>
       )}
       {asset.profile?.kind === "headquarters" && (

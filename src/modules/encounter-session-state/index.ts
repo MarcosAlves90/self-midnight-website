@@ -505,6 +505,12 @@ export {
   createEncounterSession,
 } from "./application/create-encounter-session";
 export {
+  executeAlternateVehicleDeployment,
+} from "./application/execute-alternate-vehicle-deployment";
+export type {
+  AlternateVehicleDeploymentResult,
+} from "./application/execute-alternate-vehicle-deployment";
+export {
   REGENERATION_EFFECT_ID,
   resolveCharacterRegeneration,
 } from "./application/resolve-character-regeneration";

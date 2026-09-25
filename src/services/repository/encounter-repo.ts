@@ -1,5 +1,6 @@
 import type { CharacterDocument } from "@/lib/types/character";
 import {
+  getAlternateVehicleGroup,
   getCharacterAssetOperationalProfileViolations,
   type EquipmentVehicleProfile,
 } from "@/modules/character-assets";
@@ -108,7 +109,9 @@ import {
   type InitiativeRoller,
   createEncounterState,
   getEffectiveCharacterSizeRank,
+  attachVehicleToEncounterParticipant,
 } from "@/modules/encounter-state";
+import { applySessionEvent } from "@/modules/session-state";
 
 export interface LegacyEncounterParticipantDraft {
   kind?: never;
@@ -1081,6 +1084,12 @@ export function getEncounterVehicleOptions(
       return [];
     }
     if (getVehicleProfileViolation(asset) !== undefined) return [];
+    if (
+      asset.alternateVehicle !== undefined &&
+      getAlternateVehicleGroup(character.assets ?? [], asset.id) === undefined
+    ) {
+      return [];
+    }
     return [
       {
         id: asset.id,
@@ -1114,6 +1123,12 @@ function resolveVehicleAttachment(
   if (asset.kind !== "equipment" || asset.profile?.kind !== "vehicle") {
     throw new Error("o ativo selecionado não é um veículo de Equipment");
   }
+  if (
+    asset.alternateVehicle !== undefined &&
+    getAlternateVehicleGroup(character.assets ?? [], asset.id) === undefined
+  ) {
+    throw new Error("o veículo pertence a um grupo alternativo inválido");
+  }
   const violation = getVehicleProfileViolation(asset);
   if (violation !== undefined) {
     throw new Error(`o perfil do veículo é inválido: ${violation}`);
@@ -1122,25 +1137,25 @@ function resolveVehicleAttachment(
     asset.name,
     "o veículo exige um nome não vazio",
   );
+  return {
+    vehicleAssetId: asset.id,
+    vehicleLabel: label,
+    vehicleProfile: cloneVehicleProfile(asset.profile),
+  };
+}
+
+function resolveVehicleOperatorSnapshot(
+  character: CharacterDocument,
+): EncounterVehicleOperatorSnapshot | undefined {
   const vehicleSkill = character.skills.find(
     (skill) => skill.id === "VEICULOS",
   );
   const dexterity = character.attributes.find(
     (attribute) => attribute.id === "DES",
   );
-  return {
-    vehicleAssetId: asset.id,
-    vehicleLabel: label,
-    vehicleProfile: cloneVehicleProfile(asset.profile),
-    ...(vehicleSkill === undefined || dexterity === undefined
-      ? {}
-      : {
-          vehicleOperator: {
-            skill: { ...vehicleSkill },
-            attribute: { ...dexterity },
-          },
-        }),
-  };
+  return vehicleSkill === undefined || dexterity === undefined
+    ? undefined
+    : { skill: { ...vehicleSkill }, attribute: { ...dexterity } };
 }
 
 function getEncounterProfileImage(
@@ -1349,6 +1364,7 @@ export async function resolveEncounterParticipantDrafts(
       character,
       participant.vehicleAssetId,
     );
+    const vehicleOperator = resolveVehicleOperatorSnapshot(character);
 
     characterEntries.push({
       index,
@@ -1358,6 +1374,7 @@ export async function resolveEncounterParticipantDrafts(
       label: getEncounterCharacterLabel(character),
       ...(profileImage === undefined ? {} : { profileImage }),
       ...(vehicle === undefined ? {} : vehicle),
+      ...(vehicleOperator === undefined ? {} : { vehicleOperator }),
       initiative,
       sessionRegistration: createCharacterEncounterSessionRegistration(
         participantId,
@@ -1391,10 +1408,10 @@ export async function resolveEncounterParticipantDrafts(
             vehicleAssetId: entry.vehicleAssetId,
             vehicleLabel: entry.vehicleLabel,
             vehicleProfile: entry.vehicleProfile,
-            ...(entry.vehicleOperator === undefined
-              ? {}
-              : { vehicleOperator: entry.vehicleOperator }),
           }),
+      ...(entry.vehicleOperator === undefined
+        ? {}
+        : { vehicleOperator: entry.vehicleOperator }),
       initiative: initiative.initiative,
       initiativeTieBreak: initiative.initiativeTieBreak,
       sessionRegistration: entry.sessionRegistration,
@@ -1486,10 +1503,10 @@ export function createPublishedEncounterState(
               vehicleAssetId: participant.vehicleAssetId,
               vehicleLabel: participant.vehicleLabel,
               vehicleProfile: participant.vehicleProfile,
-              ...(participant.vehicleOperator === undefined
-                ? {}
-                : { vehicleOperator: participant.vehicleOperator }),
             }),
+        ...(participant.vehicleOperator === undefined
+          ? {}
+          : { vehicleOperator: participant.vehicleOperator }),
         ...(participant.initiativeTieBreak === undefined
           ? {}
           : { initiativeTieBreak: participant.initiativeTieBreak }),
@@ -1584,7 +1601,7 @@ export function createEncounterDocument(
       ),
     ),
   ];
-  const session = createEncounterSession(
+  let session = createEncounterSession(
     input.participants.map((participant) => ({
       participantId: getResolvedEncounterParticipantId(participant),
       ...(participant.sessionRegistration !== undefined
@@ -1600,6 +1617,19 @@ export function createEncounterDocument(
           : {}),
     })),
   );
+  for (const participant of input.participants) {
+    if (
+      participant.kind === "object" ||
+      participant.vehicleAssetId === undefined
+    ) {
+      continue;
+    }
+    session = applySessionEvent(session, {
+      type: "grant-equipment-on-hand",
+      participantId: getResolvedEncounterParticipantId(participant),
+      assetId: participant.vehicleAssetId,
+    }).state;
+  }
 
   return {
     id,

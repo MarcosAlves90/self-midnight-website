@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterAsset } from "@/modules/character-assets";
+import { validateAssetDraft } from "./inventory-form";
 
 const sheetContextRef = vi.hoisted(() => ({
   current: {
@@ -13,6 +14,24 @@ const sheetContextRef = vi.hoisted(() => ({
           kind: "device",
           pointCost: 4,
           linkedPowerIds: ["power-1"],
+        } satisfies CharacterAsset,
+        {
+          id: "vehicle-alternate-1",
+          name: "Motocicleta",
+          kind: "equipment",
+          pointCost: 1,
+          alternateVehicle: {
+            baseVehicleAssetId: "vehicle-1",
+            fullPointCost: 10,
+          },
+          profile: {
+            kind: "vehicle",
+            size: "medium",
+            strength: 1,
+            speed: [{ mode: "ground", effectId: "speed-moto", rank: 6 }],
+            defense: 2,
+            toughness: 5,
+          },
         } satisfies CharacterAsset,
         {
           id: "vehicle-1",
@@ -81,7 +100,38 @@ describe("Inventory", () => {
     expect(markup).toContain("ground");
     expect(markup).toContain("Base da equipe");
     expect(markup).toContain("Quartel-general");
+    expect(markup).toContain("Motocicleta");
+    expect(markup).toContain("Veículo alternativo de Carro de fuga");
+    expect(source).toContain('id="alternate-vehicle-base"');
+    expect(source).toContain("Custo normal do veículo (EP)");
     expect(source).toContain("headquartersProfile");
     expect(source).toContain('id="headquarters-size"');
+  });
+
+  it("requires the full point cost when an additional vehicle is linked to a base", () => {
+    const result = validateAssetDraft(
+      {
+        kind: "equipment",
+        name: "Motocicleta",
+        pointCost: "1",
+        descriptors: "",
+        notes: "",
+        linkedPowerIds: [],
+        vehicleProfile: {
+          kind: "vehicle",
+          size: "medium",
+          strength: "1",
+          speed: [{ mode: "ground", effectId: "speed-moto", rank: "6" }],
+          defense: "2",
+          toughness: "5",
+          features: "",
+        },
+        alternateVehicleBaseAssetId: "vehicle-1",
+        alternateVehicleFullPointCost: "",
+      },
+      sheetContextRef.current.state.assets,
+    );
+
+    expect(result.alternateVehicle).toContain("custo normal");
   });
 });

@@ -746,3 +746,40 @@ describe("encounter API input", () => {
     ).toThrow(/Construct|campos|evento/i);
   });
 });
+
+describe("alternate vehicle event parsing", () => {
+  it("accepts only participant and asset ids", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "deploy-alternate-vehicle",
+          participantId: " hero-1 ",
+          assetId: " motorcycle-1 ",
+        },
+      }),
+    ).toEqual({
+      type: "deploy-alternate-vehicle",
+      participantId: "hero-1",
+      assetId: "motorcycle-1",
+    });
+
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "deploy-alternate-vehicle",
+          participantId: "hero-1",
+          assetId: "motorcycle-1",
+          vehicleProfile: { kind: "vehicle" },
+        },
+      }),
+    ).toThrow(/campos|veículo alternativo/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "deploy-alternate-vehicle",
+          participantId: "hero-1",
+        },
+      }),
+    ).toThrow(/ativo/i);
+  });
+});

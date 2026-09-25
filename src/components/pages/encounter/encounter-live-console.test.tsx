@@ -47,6 +47,9 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("EncounterDamageAction");
     expect(source).toContain("EncounterTeamWeakenAction");
     expect(source).toContain("EncounterVehicleMoveAction");
+    expect(source).toContain("EncounterVehicleDeployment");
+    expect(source).toContain("hasAlternateVehicleDeployments");
+    expect(source).toContain('onClick={() => setOpenAction("vehicle-move")}');
     expect(source).toContain('case "vehicle-move"');
     expect(source).toContain("selectedParticipantId");
   });

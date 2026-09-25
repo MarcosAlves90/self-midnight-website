@@ -469,3 +469,64 @@ describe("encounter event authorization policy", () => {
     ).toThrow(/administrador|encontro/i);
   });
 });
+
+describe("alternate vehicle deployment authorization", () => {
+  it("allows the owning player to call a vehicle without spending an action on their turn", () => {
+    const state: EncounterState = {
+      ...activeState(),
+      activeParticipantId: "user-2",
+      participants: {
+        ...activeState().participants,
+        "user-1": {
+          ...activeState().participants["user-1"],
+          userId: "user-1",
+          characterId: "character-1",
+        },
+      },
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state,
+        event: {
+          type: "deploy-alternate-vehicle",
+          participantId: "user-1",
+          assetId: "motorcycle",
+        },
+      }),
+    ).not.toThrow();
+  });
+
+  it("rejects calls for a character owned by another player", () => {
+    const state: EncounterState = {
+      ...activeState(),
+      participants: {
+        ...activeState().participants,
+        "user-1": {
+          ...activeState().participants["user-1"],
+          userId: "user-1",
+          characterId: "character-1",
+        },
+      },
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-2",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state,
+        event: {
+          type: "deploy-alternate-vehicle",
+          participantId: "user-1",
+          assetId: "motorcycle",
+        },
+      }),
+    ).toThrow(/própria ficha/i);
+  });
+});

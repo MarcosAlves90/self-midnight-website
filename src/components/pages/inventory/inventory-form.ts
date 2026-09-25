@@ -12,6 +12,7 @@ import {
   getCharacterAssetOperationalProfileViolations,
   getVehicleSizeBaseline,
 } from "@/modules/character-assets/domain/asset-budget";
+import { getAlternateVehicleViolation as validateAlternateVehicle } from "@/modules/character-assets/domain/alternate-vehicles";
 
 export { getHeadquartersSizeEquipmentCost } from "@/modules/character-assets/domain/asset-budget";
 
@@ -51,12 +52,17 @@ export interface AssetDraft {
   notes: string;
   linkedPowerIds: string[];
   vehicleProfile?: VehicleProfileDraft | null;
+  alternateVehicleBaseAssetId?: string;
+  alternateVehicleFullPointCost?: string;
   headquartersProfile?: HeadquartersProfileDraft | null;
   preservedProfile?: PreservedAssetProfile;
 }
 
 export type AssetDraftErrors = Partial<
-  Record<"name" | "pointCost" | "linkedPowerIds" | "profile", string>
+  Record<
+    "name" | "pointCost" | "linkedPowerIds" | "profile" | "alternateVehicle",
+    string
+  >
 >;
 
 export function createEmptyAssetDraft(
@@ -70,17 +76,31 @@ export function createEmptyAssetDraft(
     notes: "",
     linkedPowerIds: [],
     vehicleProfile: null,
+    alternateVehicleBaseAssetId: "",
+    alternateVehicleFullPointCost: "",
     headquartersProfile: null,
   };
 }
 
-export function validateAssetDraft(draft: AssetDraft): AssetDraftErrors {
+export function validateAssetDraft(
+  draft: AssetDraft,
+  assets: readonly CharacterAsset[] = [],
+  editingAssetId?: string,
+): AssetDraftErrors {
   const errors: AssetDraftErrors = {};
   if (!draft.name.trim()) errors.name = "Informe um nome para o ativo.";
 
-  const pointCost = Number(draft.pointCost);
+  const alternateBaseAssetId = draft.alternateVehicleBaseAssetId?.trim();
+  const pointCost = alternateBaseAssetId ? 1 : Number(draft.pointCost);
   if (!Number.isInteger(pointCost) || pointCost < 0) {
     errors.pointCost = "Informe um custo inteiro não negativo.";
+  }
+  if (
+    alternateBaseAssetId &&
+    !draft.alternateVehicleFullPointCost?.trim()
+  ) {
+    errors.alternateVehicle =
+      "Informe o custo normal do veículo alternativo.";
   }
 
   if (draft.kind === "device" && draft.linkedPowerIds.length === 0) {
@@ -102,6 +122,28 @@ export function validateAssetDraft(draft: AssetDraft): AssetDraftErrors {
     }
   }
 
+  const candidate = createCharacterAssetFromDraft(
+    draft,
+    editingAssetId ?? "inventory-draft",
+  );
+  const assetsWithCandidate = [
+    ...assets.filter((asset) => asset.id !== editingAssetId),
+    candidate,
+  ];
+  const alternateViolation = validateAlternateVehicle(candidate, assetsWithCandidate);
+  if (alternateViolation !== undefined) {
+    errors.alternateVehicle = alternateViolation;
+  }
+  const dependentAlternateViolation = assetsWithCandidate
+    .filter(
+      (asset) => asset.alternateVehicle?.baseVehicleAssetId === candidate.id,
+    )
+    .map((asset) => validateAlternateVehicle(asset, assetsWithCandidate))
+    .find((violation) => violation !== undefined);
+  if (dependentAlternateViolation !== undefined) {
+    errors.alternateVehicle = dependentAlternateViolation;
+  }
+
   return errors;
 }
 
@@ -118,18 +160,28 @@ export function createCharacterAssetFromDraft(
     : draft.headquartersProfile
       ? buildHeadquartersProfile(draft.headquartersProfile)
       : draft.preservedProfile;
+  const alternateBaseAssetId = draft.alternateVehicleBaseAssetId?.trim();
+  const alternateFullPointCost = Number(draft.alternateVehicleFullPointCost);
 
   return {
     id,
     name: draft.name.trim(),
     kind: draft.kind,
-    pointCost: Number(draft.pointCost),
+    pointCost: alternateBaseAssetId ? 1 : Number(draft.pointCost),
     ...(descriptors.length > 0 ? { descriptors } : {}),
     ...(notes ? { notes } : {}),
     ...(draft.kind === "device"
       ? { linkedPowerIds: uniqueNonEmpty(draft.linkedPowerIds) }
       : {}),
     ...(profile !== undefined ? { profile } : {}),
+    ...(alternateBaseAssetId
+      ? {
+          alternateVehicle: {
+            baseVehicleAssetId: alternateBaseAssetId,
+            fullPointCost: alternateFullPointCost,
+          },
+        }
+      : {}),
   };
 }
 
@@ -153,6 +205,11 @@ export function assetToDraft(asset: CharacterAsset): AssetDraft {
     kind: asset.kind,
     name: asset.name,
     pointCost: String(asset.pointCost),
+    alternateVehicleBaseAssetId: asset.alternateVehicle?.baseVehicleAssetId ?? "",
+    alternateVehicleFullPointCost:
+      asset.alternateVehicle === undefined
+        ? ""
+        : String(asset.alternateVehicle.fullPointCost),
     descriptors: asset.descriptors?.join(", ") ?? "",
     notes: asset.notes ?? "",
     linkedPowerIds: [...(asset.linkedPowerIds ?? [])],

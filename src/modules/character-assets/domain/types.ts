@@ -90,6 +90,13 @@ export type CharacterAssetOperationalProfile =
   | EquipmentVehicleProfile
   | EquipmentHeadquartersProfile;
 
+export interface AlternateVehicleEquipment {
+  /** The full-cost vehicle whose Alternate Equipment array contains this vehicle. */
+  baseVehicleAssetId: string;
+  /** This vehicle's normal Equipment point cost before the alternate discount. */
+  fullPointCost: number;
+}
+
 export interface CharacterAsset {
   id: string;
   name: string;
@@ -99,6 +106,7 @@ export interface CharacterAsset {
   notes?: string;
   linkedPowerIds?: readonly string[];
   profile?: CharacterAssetOperationalProfile;
+  alternateVehicle?: AlternateVehicleEquipment;
 }
 
 export interface EquipmentPointBreakdown {

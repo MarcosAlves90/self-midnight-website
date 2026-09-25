@@ -26,6 +26,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "set-initiative",
   "set-position",
   "move-vehicle",
+  "deploy-alternate-vehicle",
   "vehicle-maneuver",
   "set-size-rank",
   "add-line-of-effect-blocker",
@@ -660,6 +661,23 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       mode: mode as "ground" | "water" | "air" | "space" | "special",
       maneuverId,
       position,
+    };
+  }
+
+  if (eventType === "deploy-alternate-vehicle") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId"],
+      "evento de veículo alternativo contém campos inválidos",
+    );
+    return {
+      type: "deploy-alternate-vehicle",
+      participantId: requiredString(
+        event.participantId,
+        "participante do veículo alternativo",
+      ),
+      assetId: requiredString(event.assetId, "ativo do veículo alternativo"),
     };
   }
 

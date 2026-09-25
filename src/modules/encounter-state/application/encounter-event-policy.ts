@@ -9,7 +9,15 @@ export type EncounterSessionEvent =
   | Extract<SessionEvent, { type: "adjudicate-object-damage" }>
   | Extract<SessionEvent, { type: "repair-object" }>
   | EquipmentLifecycleEvent;
-export type EncounterEventCommand = EncounterEvent | EncounterSessionEvent;
+export interface DeployAlternateVehicleCommand {
+  type: "deploy-alternate-vehicle";
+  participantId: string;
+  assetId: string;
+}
+export type EncounterEventCommand =
+  | EncounterEvent
+  | EncounterSessionEvent
+  | DeployAlternateVehicleCommand;
 
 export function isEncounterSessionEvent(
   event: EncounterEventCommand,
@@ -97,6 +105,22 @@ export function assertEncounterEventAuthorized({
                 ? "somente o administrador do encontro pode adjudicar o reparo do objeto"
                 : "somente o administrador do encontro pode adjudicar o ciclo de vida do equipamento",
       );
+    }
+    return;
+  }
+
+  if (event.type === "deploy-alternate-vehicle") {
+    if (isAdministrator) return;
+    if (!participantUserIds.includes(actorId)) {
+      throw new Error("usuário não é participante deste encontro");
+    }
+    const participant = state.participants[event.participantId];
+    if (
+      !participant ||
+      participant.kind === "object" ||
+      participant.userId !== actorId
+    ) {
+      throw new Error("participante só pode chamar veículo da própria ficha");
     }
     return;
   }

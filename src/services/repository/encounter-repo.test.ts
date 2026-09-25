@@ -920,6 +920,145 @@ describe("LocalEncounterRepository", () => {
     });
     expect(deployed.vehicleProfile).not.toBe(vehicle.profile);
     expect(document.state.initiativeOrder).toEqual([participantId]);
+    expect(document.session?.participants[participantId].heroPoints).toBe(1);
+    expect(document.session?.participants[participantId].onHandAssetIds).toEqual([
+      vehicle.id,
+    ]);
+  });
+
+  it("freezes a trained vehicle operator before a vehicle is selected for the scene", async () => {
+    const userId = "vehicle-operator-user";
+    const characterId = "vehicle-operator-character";
+    const base = character(userId, characterId);
+    const pilot: CharacterDocument = {
+      ...base,
+      attributes: base.attributes.map((attribute) =>
+        attribute.id === "DES" ? { ...attribute, value: 3 } : attribute,
+      ),
+      skills: [
+        {
+          id: "VEICULOS",
+          name: "Veículos",
+          attribute: "DES",
+          value: 5,
+          onlyTrained: true,
+        },
+      ],
+    };
+    const resolved = await resolveEncounterParticipantDrafts(
+      [{ userId, characterId }],
+      async () => pilot,
+      () => 10,
+    );
+    const participantId = getResolvedEncounterParticipantId(resolved[0]);
+    const document = createEncounterDocument(
+      { title: "Piloto sem veículo inicial", participants: resolved },
+      "encounter-vehicle-operator",
+      "admin-1",
+    );
+
+    expect(resolved[0].vehicleAssetId).toBeUndefined();
+    expect(resolved[0].vehicleOperator).toMatchObject({
+      skill: { id: "VEICULOS", value: 5 },
+      attribute: { id: "DES", value: 3 },
+    });
+    expect(document.state.participants[participantId].vehicleOperator).toEqual(
+      resolved[0].vehicleOperator,
+    );
+  });
+
+  it("persists alternate vehicle deployment with Hero Point and on-hand state", async () => {
+    const baseVehicle: CharacterAsset = {
+      id: "vehicle-base",
+      name: "Sedã de apoio",
+      kind: "equipment",
+      pointCost: 10,
+      profile: {
+        kind: "vehicle",
+        size: "medium",
+        strength: 0,
+        speed: [{ mode: "ground", effectId: "speed-base", rank: 5 }],
+        defense: 0,
+        toughness: 5,
+      },
+    };
+    const alternateVehicle: CharacterAsset = {
+      id: "vehicle-alternate",
+      name: "Motocicleta",
+      kind: "equipment",
+      pointCost: 1,
+      alternateVehicle: {
+        baseVehicleAssetId: baseVehicle.id,
+        fullPointCost: baseVehicle.pointCost,
+      },
+      profile: {
+        kind: "vehicle",
+        size: "medium",
+        strength: 0,
+        speed: [{ mode: "ground", effectId: "speed-alternate", rank: 5 }],
+        defense: 0,
+        toughness: 5,
+      },
+    };
+    const userId = "alternate-vehicle-user";
+    const characterId = "alternate-vehicle-character";
+    await new LocalCharacterRepository(userId).saveCharacter(
+      character(userId, characterId, undefined, [baseVehicle, alternateVehicle]),
+      characterId,
+    );
+
+    const admin = new LocalEncounterRepository("alternate-vehicle-admin", true);
+    const owner = new LocalEncounterRepository(userId, false);
+    const created = await admin.createEncounter({
+      title: "Veículo alternativo em cena",
+      participants: [{ userId, characterId, vehicleAssetId: baseVehicle.id }],
+    });
+    const participantId = getResolvedEncounterParticipantId({
+      userId,
+      characterId,
+    });
+    const positioned = await admin.applyEvent(created.id, {
+      type: "set-position",
+      participantId,
+      position: { x: 15, y: -5 },
+    });
+    const initialActions = positioned.state.actionsByParticipant[participantId];
+    expect(positioned.session?.participants[participantId].onHandAssetIds).toEqual([
+      baseVehicle.id,
+    ]);
+
+    const deployed = await owner.applyEvent(positioned.id, {
+      type: "deploy-alternate-vehicle",
+      participantId,
+      assetId: alternateVehicle.id,
+    });
+    expect(deployed.state.participants[participantId].vehicleAssetId).toBe(
+      alternateVehicle.id,
+    );
+    expect(deployed.session?.participants[participantId].heroPoints).toBe(0);
+    expect(deployed.session?.participants[participantId].onHandAssetIds).toEqual(
+      [baseVehicle.id, alternateVehicle.id],
+    );
+    expect(deployed.state.participants[participantId].position).toEqual({
+      x: 15,
+      y: -5,
+    });
+    expect(deployed.state.actionsByParticipant[participantId]).toEqual(
+      initialActions,
+    );
+    expect(deployed.state.initiativeOrder).toEqual(
+      positioned.state.initiativeOrder,
+    );
+
+    const switchedBack = await owner.applyEvent(deployed.id, {
+      type: "deploy-alternate-vehicle",
+      participantId,
+      assetId: baseVehicle.id,
+    });
+    expect(switchedBack.state.participants[participantId].vehicleAssetId).toBe(
+      baseVehicle.id,
+    );
+    expect(switchedBack.session?.participants[participantId].heroPoints).toBe(0);
   });
 
   it("rejects a vehicle attachment that is absent or not an Equipment vehicle", async () => {

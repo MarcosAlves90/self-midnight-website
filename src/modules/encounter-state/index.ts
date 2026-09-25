@@ -59,6 +59,7 @@ export type {
 export {
   assertEncounterReactionTriggerRecorded,
   assertEncounterTeamAttackAllowed,
+  attachVehicleToEncounterParticipant,
   applyEncounterEvent,
   createEncounterState,
   isEncounterPerceptionBlocked,
@@ -194,6 +195,7 @@ export {
   isEncounterSessionEvent,
 } from "./application/encounter-event-policy";
 export type {
+  DeployAlternateVehicleCommand,
   EncounterEventCommand,
   EncounterSessionEvent,
 } from "./application/encounter-event-policy";

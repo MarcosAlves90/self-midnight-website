@@ -75,6 +75,10 @@ import { EncounterTeamWeakenAction } from "./encounter-team-weaken-action";
 import { EncounterWeakenAction } from "./encounter-weaken-action";
 import { EncounterVehicleMoveAction } from "./encounter-vehicle-move-action";
 import {
+  EncounterVehicleDeployment,
+  getEncounterAlternateVehicleDeploymentCandidates,
+} from "./encounter-vehicle-deployment";
+import {
   ENCOUNTER_ACTION_PANEL_LABELS,
   EncounterSpatialPosition,
   type EncounterActionPanel,
@@ -224,6 +228,12 @@ export function EncounterLiveConsole({
     void onApplyEvent(event);
   };
   const activeParticipantId = encounter.state.activeParticipantId;
+  const hasAlternateVehicleDeployments =
+    getEncounterAlternateVehicleDeploymentCandidates(
+      encounter,
+      currentUserId,
+      isAdministrator,
+    ).length > 0;
   const maps =
     availableMaps && availableMaps.length > 0 ? availableMaps : [encounter];
   const regenerationStatuses = getRegenerationStatuses(encounter);
@@ -367,14 +377,29 @@ export function EncounterLiveConsole({
         );
       case "vehicle-move":
         return (
-          <EncounterVehicleMoveAction
-            key={selectedParticipantId ?? "active-participant"}
-            encounter={encounter}
-            currentUserId={currentUserId}
-            participantId={selectedParticipantId}
-            isExecuting={isApplying}
-            onApplyEvent={onApplyEvent}
-          />
+          <div className="space-y-5">
+            <EncounterVehicleDeployment
+              encounter={encounter}
+              currentUserId={currentUserId}
+              isAdministrator={isAdministrator}
+              preferredParticipantId={selectedParticipantId ?? activeParticipantId}
+              isExecuting={isApplying}
+              onApplyEvent={onApplyEvent}
+            />
+            {(selectedParticipantId ?? activeParticipantId) &&
+              encounter.state.participants[
+                selectedParticipantId ?? activeParticipantId ?? ""
+              ]?.vehicleProfile?.kind === "vehicle" && (
+                <EncounterVehicleMoveAction
+                  key={selectedParticipantId ?? "active-participant"}
+                  encounter={encounter}
+                  currentUserId={currentUserId}
+                  participantId={selectedParticipantId}
+                  isExecuting={isApplying}
+                  onApplyEvent={onApplyEvent}
+                />
+              )}
+          </div>
         );
     }
   };
@@ -416,6 +441,19 @@ export function EncounterLiveConsole({
             )}
           </p>
         </div>
+
+        {hasAlternateVehicleDeployments && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="pointer-events-auto absolute right-3 top-3 z-40 sm:right-4"
+            disabled={isApplying}
+            onClick={() => setOpenAction("vehicle-move")}
+          >
+            Veículos
+          </Button>
+        )}
 
         <details className="pointer-events-auto absolute left-3 top-3 z-40 w-[min(24rem,calc(100vw-1.5rem))] rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-xl backdrop-blur sm:left-4">
           <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-4">
@@ -632,7 +670,11 @@ export function EncounterLiveConsole({
         >
           <SheetHeader>
             <SheetTitle>
-              {openAction ? ENCOUNTER_ACTION_PANEL_LABELS[openAction] : "Ação"}
+              {openAction === "vehicle-move"
+                ? "Veículos"
+                : openAction
+                  ? ENCOUNTER_ACTION_PANEL_LABELS[openAction]
+                  : "Ação"}
             </SheetTitle>
             <SheetDescription>
               Ação aberta a partir do contexto visual do mapa. As regras e

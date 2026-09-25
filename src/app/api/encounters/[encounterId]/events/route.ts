@@ -8,7 +8,10 @@ import {
   type EncounterEvent,
   type EncounterEventCommand,
 } from "@/modules/encounter-state";
-import { advanceEncounterTurn } from "@/modules/encounter-session-state";
+import {
+  advanceEncounterTurn,
+  executeAlternateVehicleDeployment,
+} from "@/modules/encounter-session-state";
 import { applySessionEvent } from "@/modules/session-state";
 import type {
   AfflictionRecoverySaveRequest,
@@ -139,6 +142,31 @@ export async function POST(
         );
       }
 
+      const vehicleDeployment =
+        event.type === "deploy-alternate-vehicle"
+          ? (() => {
+              if (current.session === undefined) {
+                throw new EncounterHttpError(
+                  409,
+                  "Este encontro não possui estado de combate persistido",
+                );
+              }
+              try {
+                return executeAlternateVehicleDeployment(
+                  current.state,
+                  current.session,
+                  event,
+                );
+              } catch (cause) {
+                throw new EncounterHttpError(
+                  409,
+                  cause instanceof Error
+                    ? cause.message
+                    : "Não foi possível chamar o veículo alternativo",
+                );
+              }
+            })()
+          : null;
       const sessionEvent = isEncounterSessionEvent(event) ? event : null;
       const effectiveSessionEvent =
         event.type === "repair-construct" ||
@@ -147,7 +175,7 @@ export async function POST(
           ? event
           : sessionEvent;
       const encounterEvent: EncounterEvent | null =
-        effectiveSessionEvent === null
+        effectiveSessionEvent === null && vehicleDeployment === null
           ? event.type === "vehicle-maneuver"
             ? { ...event, d20: vehicleManeuverRoll }
             : (event as EncounterEvent)
@@ -160,9 +188,11 @@ export async function POST(
       }
 
       const sourceSession =
-        effectiveSessionEvent !== null
-          ? applySessionEvent(current.session!, effectiveSessionEvent).state
-          : undefined;
+        vehicleDeployment !== null
+          ? vehicleDeployment.session
+          : effectiveSessionEvent !== null
+            ? applySessionEvent(current.session!, effectiveSessionEvent).state
+            : undefined;
 
       const advanced =
         event.type === "advance-turn" && current.session !== undefined
@@ -174,10 +204,12 @@ export async function POST(
             })
           : undefined;
       const nextState =
-        effectiveSessionEvent !== null
-          ? current.state
-          : (advanced?.encounter ??
-            applyEncounterEvent(current.state, encounterEvent!).state);
+        vehicleDeployment !== null
+          ? vehicleDeployment.encounter
+          : effectiveSessionEvent !== null
+            ? current.state
+            : (advanced?.encounter ??
+              applyEncounterEvent(current.state, encounterEvent!).state);
       const sessionUpdate =
         sourceSession !== undefined
           ? { session: sourceSession }

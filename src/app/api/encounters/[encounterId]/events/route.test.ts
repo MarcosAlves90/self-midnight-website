@@ -59,3 +59,21 @@ describe("encounter event Cloud advancement", () => {
     expect(source).toContain("session: sourceSession");
   });
 });
+
+describe("alternate vehicle deployment transaction", () => {
+  it("uses the frozen session to persist the vehicle and Hero Point update together", () => {
+    expect(source).toContain("executeAlternateVehicleDeployment");
+    expect(source).toContain('event.type === "deploy-alternate-vehicle"');
+    expect(source).toContain("vehicleDeployment.session");
+    expect(source).toContain("vehicleDeployment.encounter");
+    expect(source).toContain("transaction.update(reference");
+    expect(source).toContain("state: nextState");
+    expect(source).toContain("session: sourceSession");
+  });
+
+  it("does not accept a client vehicle profile in the deployment command", () => {
+    expect(source).toContain("parseEncounterEvent(await request.json())");
+    expect(source).toContain("executeAlternateVehicleDeployment(");
+    expect(source).toContain("current.session");
+  });
+});

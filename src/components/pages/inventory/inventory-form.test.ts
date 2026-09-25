@@ -103,6 +103,75 @@ describe("inventory asset form", () => {
     );
   });
 
+  it("charges one Equipment point for an alternate vehicle and round-trips its full cost and base", () => {
+    const baseVehicle = createCharacterAssetFromDraft(
+      {
+        ...baseDraft,
+        name: "Carro de fuga",
+        pointCost: "10",
+        vehicleProfile: {
+          kind: "vehicle",
+          size: "large",
+          strength: "4",
+          speed: [{ mode: "ground", effectId: "speed", rank: "6" }],
+          defense: "-1",
+          toughness: "7",
+          features: "",
+        },
+      },
+      "vehicle-1",
+    );
+    const alternateDraft: AssetDraft = {
+      ...baseDraft,
+      name: "Motocicleta",
+      pointCost: "1",
+      vehicleProfile: {
+        kind: "vehicle",
+        size: "medium",
+        strength: "1",
+        speed: [{ mode: "ground", effectId: "speed", rank: "6" }],
+        defense: "2",
+        toughness: "5",
+        features: "",
+      },
+      alternateVehicleBaseAssetId: "vehicle-1",
+      alternateVehicleFullPointCost: "10",
+    };
+    const alternate = createCharacterAssetFromDraft(
+      alternateDraft,
+      "vehicle-2",
+    );
+
+    expect(validateAssetDraft(alternateDraft, [baseVehicle])).toEqual({});
+    expect(alternate).toMatchObject({
+      pointCost: 1,
+      alternateVehicle: {
+        baseVehicleAssetId: "vehicle-1",
+        fullPointCost: 10,
+      },
+    });
+    expect(assetToDraft(alternate)).toMatchObject({
+      pointCost: "1",
+      alternateVehicleBaseAssetId: "vehicle-1",
+      alternateVehicleFullPointCost: "10",
+    });
+  });
+
+  it("rejects an alternate vehicle when its base is missing", () => {
+    expect(
+      validateAssetDraft(
+        {
+          ...baseDraft,
+          name: "Motocicleta",
+          vehicleProfile: createEmptyVehicleProfileDraft(),
+          alternateVehicleBaseAssetId: "missing",
+          alternateVehicleFullPointCost: "3",
+        },
+        [],
+      ).alternateVehicle,
+    ).toMatch(/base|veículo|vehicle/i);
+  });
+
   it("starts vehicle numeric fields from the canonical size baseline", () => {
     expect(createEmptyVehicleProfileDraft("large")).toMatchObject({
       size: "large",

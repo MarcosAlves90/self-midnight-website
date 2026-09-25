@@ -14,6 +14,7 @@ import {
 } from "@/modules/session-state";
 import {
   advanceEncounterTurn,
+  executeAlternateVehicleDeployment,
   executeCharacterCure,
   executeCharacterCureEmpathetic,
   executeCharacterCureEnergizing,
@@ -2594,11 +2595,30 @@ export class LocalEncounterRepository implements EncounterRepository {
       event,
     });
 
+    const vehicleDeployment =
+      event.type === "deploy-alternate-vehicle"
+        ? (() => {
+            if (current.session === undefined) {
+              throw new Error(
+                "este encontro não possui estado de combate persistido",
+              );
+            }
+            return executeAlternateVehicleDeployment(
+              current.state,
+              current.session,
+              event,
+            );
+          })()
+        : null;
     const sessionEvent = isEncounterSessionEvent(event) ? event : null;
     const encounterEvent: EncounterEvent | null =
-      sessionEvent === null ? (event as EncounterEvent) : null;
+      sessionEvent === null && vehicleDeployment === null
+        ? (event as EncounterEvent)
+        : null;
     const sourceSession =
-      sessionEvent !== null
+      vehicleDeployment !== null
+        ? vehicleDeployment.session
+        : sessionEvent !== null
         ? (() => {
             if (current.session === undefined) {
               throw new Error(
@@ -2614,10 +2634,12 @@ export class LocalEncounterRepository implements EncounterRepository {
         ? advanceEncounterTurn(current.state, current.session)
         : undefined;
     const nextState =
-      sessionEvent !== null
-        ? current.state
-        : (advanced?.encounter ??
-          applyEncounterEvent(current.state, encounterEvent!).state);
+      vehicleDeployment !== null
+        ? vehicleDeployment.encounter
+        : sessionEvent !== null
+          ? current.state
+          : (advanced?.encounter ??
+            applyEncounterEvent(current.state, encounterEvent!).state);
     const sessionUpdate =
       sourceSession !== undefined
         ? { session: sourceSession }

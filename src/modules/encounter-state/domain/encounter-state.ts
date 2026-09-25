@@ -690,9 +690,9 @@ function validateParticipant(participant: EncounterParticipant): void {
     validateVehicleProfile(participant.vehicleProfile);
   }
   if (participant.vehicleOperator !== undefined) {
-    if (!hasVehicleAssetId || !hasVehicleProfile) {
+    if (participant.kind === "object" || participant.characterId === undefined) {
       throw new Error(
-        "vehicle operator snapshot requires an attached vehicle profile",
+        "vehicle operator snapshot requires a character participant",
       );
     }
     validateVehicleOperatorSnapshot(participant.vehicleOperator);
@@ -746,6 +746,52 @@ function validateParticipant(participant: EncounterParticipant): void {
       "participant tiebreaker must be a finite integer",
     );
   }
+}
+
+export function attachVehicleToEncounterParticipant(
+  state: EncounterState,
+  attachment: {
+    participantId: string;
+    vehicleAssetId: string;
+    vehicleLabel: string;
+    vehicleProfile: EquipmentVehicleProfile;
+  },
+): { state: EncounterState; changed: boolean } {
+  assertNonEmpty(
+    attachment.participantId,
+    "vehicle participant id must be a non-empty string",
+  );
+  assertNonEmpty(
+    attachment.vehicleAssetId,
+    "vehicle asset id must be a non-empty string",
+  );
+  assertNonEmpty(attachment.vehicleLabel, "vehicle label must be non-empty");
+
+  const participant = state.participants[attachment.participantId];
+  if (
+    participant === undefined ||
+    participant.kind === "object" ||
+    participant.characterId === undefined
+  ) {
+    throw new Error("vehicle deployment requires a character participant");
+  }
+  if (participant.vehicleAssetId === attachment.vehicleAssetId) {
+    return { state, changed: false };
+  }
+
+  const nextParticipant: EncounterParticipant = {
+    ...participant,
+    vehicleAssetId: attachment.vehicleAssetId,
+    vehicleLabel: attachment.vehicleLabel.trim(),
+    vehicleProfile: attachment.vehicleProfile,
+  };
+  validateParticipant(nextParticipant);
+  const participants = cloneParticipants(state.participants);
+  participants[attachment.participantId] = cloneParticipant(nextParticipant);
+  return {
+    state: { ...state, participants },
+    changed: true,
+  };
 }
 
 function cloneParticipant(
