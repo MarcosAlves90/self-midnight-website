@@ -594,7 +594,7 @@ describe("LocalEncounterRepository", () => {
     ).toBe(0);
   });
 
-  it("lists attached vehicles and resolves Damage through the local repository", async () => {
+  it("lists and damages the same vehicle asset after remote movement", async () => {
     const actorUserId = "vehicle-attacker-user";
     const actorCharacterId = "vehicle-attacker-character";
     const targetUserId = "vehicle-target-user";
@@ -611,6 +611,7 @@ describe("LocalEncounterRepository", () => {
         speed: [{ mode: "ground", effectId: "speed", rank: 6 }],
         defense: 0,
         toughness: 5,
+        features: ["Remote Control"],
       },
     };
     const actorBase = character(actorUserId, actorCharacterId);
@@ -652,6 +653,33 @@ describe("LocalEncounterRepository", () => {
       userId: targetUserId,
       characterId: targetCharacterId,
     });
+    created = await admin.applyEvent(created.id, {
+      type: "set-vehicle-position",
+      participantId: targetId,
+      position: { x: 0, y: 0 },
+    });
+    for (
+      let attempts = 0;
+      created.state.activeParticipantId !== targetId && attempts < 4;
+      attempts += 1
+    ) {
+      created = await admin.applyEvent(created.id, { type: "advance-turn" });
+    }
+    expect(created.state.activeParticipantId).toBe(targetId);
+
+    created = await admin.applyEvent(created.id, {
+      type: "move-vehicle",
+      participantId: targetId,
+      mode: "ground",
+      controlMode: "remote",
+      position: { x: 30, y: 0 },
+    });
+    expect(created.state.participants[targetId]).toMatchObject({
+      vehicleAssetId: vehicle.id,
+      vehicleControlMode: "remote",
+      vehiclePosition: { x: 30, y: 0 },
+    });
+
     for (
       let attempts = 0;
       created.state.activeParticipantId !== actorId && attempts < 4;

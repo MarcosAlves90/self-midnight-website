@@ -48,6 +48,12 @@ export {
   isWithinVehicleMovementRange,
 } from "./domain/vehicle-movement";
 export type { VehicleManeuverDefinition } from "./domain/vehicle-movement";
+export {
+  isEncounterVehicleControlMode,
+  resolveVehicleControl,
+  withRemoteVehiclePosition,
+  withVehicleControlPosition,
+} from "./domain/vehicle-control";
 export type {
   InitiativeModifierInput,
   InitiativeOrderedParticipant,
@@ -150,6 +156,7 @@ export type {
   EncounterVehicleManeuverResolution,
   EncounterVehicleCampaignContext,
   EncounterVehicleOperatorSnapshot,
+  EncounterVehicleControlMode,
   VehicleManeuverId,
 } from "./domain/types";
 export {

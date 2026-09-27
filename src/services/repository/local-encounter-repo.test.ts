@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createEncounterState } from "@/modules/encounter-state";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
+import type { CharacterAsset } from "@/modules/character-assets";
 import type { CharacterData } from "@/lib/types/character";
 import { LocalCharacterRepository } from "./local-character-repo";
 import {
@@ -276,6 +277,78 @@ describe("local encounter Cloud persistence", () => {
       });
       expect(recovered?.state.participants["user-1"].sizeRank).toBe(0);
       expect(recovered?.version).toBe(resized.version);
+      stop();
+    } finally {
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("rehydrates a remotely controlled vehicle position from local storage", async () => {
+    const storage = new Map<string, string>();
+    const storageListeners = new Set<(event: { key: string | null }) => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (
+        _eventName: string,
+        listener: (event: { key: string | null }) => void,
+      ) => storageListeners.add(listener),
+    });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+
+    try {
+      const userId = `remote-vehicle-user-${Date.now()}`;
+      const vehicle: CharacterAsset = {
+        id: "local-remote-vehicle",
+        name: "Carro remoto",
+        kind: "equipment",
+        pointCost: 10,
+        profile: {
+          kind: "vehicle",
+          size: "medium",
+          strength: 0,
+          speed: [{ mode: "ground", effectId: "speed", rank: 6 }],
+          defense: 0,
+          toughness: 5,
+          features: ["Remote Control"],
+        },
+      };
+      const characterId = await new LocalCharacterRepository(userId).saveCharacter(
+        { ...complicationCharacterData(userId), assets: [vehicle] },
+      );
+      const admin = new LocalEncounterRepository("admin-1", true);
+      const participant = new LocalEncounterRepository(userId, false);
+      const updates: EncounterDocument[][] = [];
+      const stop = participant.onAvailableEncounters((items) =>
+        updates.push(items),
+      );
+      const created = await admin.createEncounter({
+        title: "Veículo remoto persistido",
+        participants: [{ userId, characterId, vehicleAssetId: vehicle.id }],
+      });
+
+      const positioned = await admin.applyEvent(created.id, {
+        type: "set-vehicle-position",
+        participantId: created.state.initiativeOrder[0],
+        position: { x: 40, y: -15 },
+      });
+      expect(storage.has("midnight-local-encounters")).toBe(true);
+
+      for (const listener of storageListeners) {
+        listener({ key: "midnight-local-encounters" });
+      }
+
+      const recovered = updates.at(-1)?.find((item) => item.id === positioned.id);
+      expect(recovered?.state.participants[created.state.initiativeOrder[0]]).toMatchObject(
+        {
+          vehicleAssetId: vehicle.id,
+          vehicleControlMode: "remote",
+          vehiclePosition: { x: 40, y: -15 },
+        },
+      );
       stop();
     } finally {
       resetLocalEncounterRepositoryForTests();

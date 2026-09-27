@@ -25,6 +25,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "remove-participant",
   "set-initiative",
   "set-position",
+  "set-vehicle-position",
   "move-vehicle",
   "deploy-alternate-vehicle",
   "vehicle-maneuver",
@@ -142,6 +143,30 @@ function parseLineOfEffectBlocker(value: unknown): {
     start,
     end,
   };
+}
+
+function assertFieldsWithOptional(
+  value: Record<string, unknown>,
+  required: readonly string[],
+  optional: readonly string[],
+  message: string,
+): void {
+  const allowed = new Set([...required, ...optional]);
+  const actual = Object.keys(value);
+  if (
+    required.some((field) => !Object.prototype.hasOwnProperty.call(value, field)) ||
+    actual.some((field) => !allowed.has(field))
+  ) {
+    throw new Error(message);
+  }
+}
+
+function parseOptionalVehicleControlMode(
+  value: unknown,
+): "attached" | "remote" | undefined {
+  if (value === undefined) return undefined;
+  if (value === "attached" || value === "remote") return value;
+  throw new Error("modo de controle do veículo é inválido");
 }
 
 function assertExactFields(
@@ -602,14 +627,11 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
 
   if (eventType === "set-position") {
     const event = body.event;
-    const allowedFields = new Set(["type", "participantId", "position"]);
-    const fields = Object.keys(event);
-    if (
-      fields.length !== allowedFields.size ||
-      fields.some((field) => !allowedFields.has(field))
-    ) {
-      throw new Error("evento de posição contém campos inválidos");
-    }
+    assertExactFields(
+      event,
+      ["type", "participantId", "position"],
+      "evento de posição contém campos inválidos",
+    );
     return {
       type: "set-position",
       participantId: requiredString(
@@ -620,21 +642,31 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     };
   }
 
+  if (eventType === "set-vehicle-position") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "position"],
+      "evento de posição do veículo contém campos inválidos",
+    );
+    return {
+      type: "set-vehicle-position",
+      participantId: requiredString(
+        event.participantId,
+        "participante da posição do veículo",
+      ),
+      position: parseSpatialPosition(event.position),
+    };
+  }
+
   if (eventType === "move-vehicle") {
     const event = body.event;
-    const allowedFields = new Set([
-      "type",
-      "participantId",
-      "mode",
-      "position",
-    ]);
-    const fields = Object.keys(event);
-    if (
-      fields.length !== allowedFields.size ||
-      fields.some((field) => !allowedFields.has(field))
-    ) {
-      throw new Error("evento de movimento de veículo contém campos inválidos");
-    }
+    assertFieldsWithOptional(
+      event,
+      ["type", "participantId", "mode", "position"],
+      ["controlMode"],
+      "evento de movimento de veículo contém campos inválidos",
+    );
     const mode = requiredString(event.mode, "modo de movimento do veículo");
     if (!["ground", "water", "air", "space", "special"].includes(mode)) {
       throw new Error("modo de movimento do veículo é inválido");
@@ -651,14 +683,18 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       ),
       mode: mode as "ground" | "water" | "air" | "space" | "special",
       position,
+      ...(event.controlMode === undefined
+        ? {}
+        : { controlMode: parseOptionalVehicleControlMode(event.controlMode) }),
     };
   }
 
   if (eventType === "vehicle-maneuver") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
       ["type", "participantId", "mode", "maneuverId", "position"],
+      ["controlMode"],
       "evento de manobra de veículo contém campos inválidos",
     );
     const mode = requiredString(event.mode, "modo de movimento do veículo");
@@ -682,6 +718,9 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       mode: mode as "ground" | "water" | "air" | "space" | "special",
       maneuverId,
       position,
+      ...(event.controlMode === undefined
+        ? {}
+        : { controlMode: parseOptionalVehicleControlMode(event.controlMode) }),
     };
   }
 

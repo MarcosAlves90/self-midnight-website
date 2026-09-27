@@ -238,4 +238,220 @@ describe("vehicle movement", () => {
       }),
     ).toThrow(/operador|Veículos|snapshot/i);
   });
+
+  it("moves a remote vehicle without moving its controller or adding a turn", () => {
+    let state = startedVehicleState();
+    const participant = state.participants.driver;
+    state = {
+      ...state,
+      participants: {
+        driver: {
+          ...participant,
+          vehicleProfile: {
+            ...participant.vehicleProfile!,
+            features: ["Remote Control"],
+          },
+        },
+      },
+    };
+
+    const result = applyEncounterEvent(state, {
+      type: "move-vehicle",
+      participantId: "driver",
+      mode: "ground",
+      controlMode: "remote",
+      position: { x: 900, y: 0 },
+    });
+
+    expect(result.state.participants.driver.position).toEqual({ x: 0, y: 0 });
+    expect(result.state.participants.driver.vehiclePosition).toEqual({
+      x: 900,
+      y: 0,
+    });
+    expect(result.state.participants.driver.vehicleControlMode).toBe("remote");
+    expect(result.state.actionsByParticipant.driver.move).toBe(0);
+    expect(result.state.initiativeOrder).toEqual(["driver"]);
+    expect(Object.keys(result.state.participants)).toEqual(["driver"]);
+  });
+
+  it("sets, updates, and clears the remote vehicle position through encounter events", () => {
+    expect(() =>
+      applyEncounterEvent(startedVehicleState(), {
+        type: "set-vehicle-position",
+        participantId: "driver",
+        position: { x: 30, y: -15 },
+      }),
+    ).toThrow(/Remote Control/i);
+
+    let state = startedVehicleState();
+    const participant = state.participants.driver;
+    state = {
+      ...state,
+      participants: {
+        driver: {
+          ...participant,
+          vehicleProfile: {
+            ...participant.vehicleProfile!,
+            features: ["Remote Control"],
+          },
+        },
+      },
+    };
+
+    const positioned = applyEncounterEvent(state, {
+      type: "set-vehicle-position",
+      participantId: "driver",
+      position: { x: 30, y: -15 },
+    });
+    expect(positioned.state.participants.driver.vehicleControlMode).toBe("remote");
+    expect(positioned.state.participants.driver.vehiclePosition).toEqual({
+      x: 30,
+      y: -15,
+    });
+    expect(positioned.state.participants.driver.position).toEqual({ x: 0, y: 0 });
+    expect(positioned.state.actionsByParticipant.driver.move).toBe(1);
+    expect(() =>
+      applyEncounterEvent(positioned.state, {
+        type: "set-vehicle-position",
+        participantId: "driver",
+        position: { x: 30.5, y: -15 },
+      }),
+    ).toThrow(/position/i);
+
+    expect(() =>
+      applyEncounterEvent(positioned.state, {
+        type: "set-vehicle-position",
+        participantId: "driver",
+        position: null,
+      }),
+    ).toThrow(/co-located/i);
+
+    const returned = applyEncounterEvent(positioned.state, {
+      type: "set-vehicle-position",
+      participantId: "driver",
+      position: { x: 0, y: 0 },
+    });
+    const attached = applyEncounterEvent(returned.state, {
+      type: "set-vehicle-position",
+      participantId: "driver",
+      position: null,
+    });
+    expect(attached.state.participants.driver.vehicleControlMode).toBe("attached");
+    expect(attached.state.participants.driver.vehiclePosition).toBeUndefined();
+  });
+
+  it("rejects remote operation without the exact feature and keeps the action", () => {
+    const state = startedVehicleState();
+    expect(() =>
+      applyEncounterEvent(state, {
+        type: "move-vehicle",
+        participantId: "driver",
+        mode: "ground",
+        controlMode: "remote",
+        position: { x: 30, y: 0 },
+      }),
+    ).toThrow(/Remote Control/i);
+    expect(state.actionsByParticipant.driver.move).toBe(1);
+  });
+
+  it("uses the remote origin for range checks and does not invent a control range", () => {
+    let state = startedVehicleState();
+    state = {
+      ...state,
+      participants: {
+        driver: {
+          ...state.participants.driver!,
+          position: { x: 100000, y: 100000 },
+          vehicleProfile: {
+            ...state.participants.driver!.vehicleProfile!,
+            features: ["Remote Control"],
+          },
+          vehicleControlMode: "remote",
+          vehiclePosition: { x: 0, y: 0 },
+        },
+      },
+    };
+
+    const result = applyEncounterEvent(state, {
+      type: "move-vehicle",
+      participantId: "driver",
+      mode: "ground",
+      position: { x: 30, y: 0 },
+    });
+    expect(result.state.participants.driver.vehiclePosition).toEqual({
+      x: 30,
+      y: 0,
+    });
+    expect(result.state.participants.driver.position).toEqual({
+      x: 100000,
+      y: 100000,
+    });
+  });
+
+  it("records remote maneuver failures against the stored vehicle position", () => {
+    let state = startedVehicleState();
+    state = {
+      ...state,
+      participants: {
+        driver: {
+          ...state.participants.driver!,
+          vehicleProfile: {
+            ...state.participants.driver!.vehicleProfile!,
+            features: ["Remote Control"],
+          },
+          vehicleControlMode: "remote",
+          vehiclePosition: { x: 30, y: 0 },
+        },
+      },
+    };
+
+    const result = applyEncounterEvent(state, {
+      type: "vehicle-maneuver",
+      participantId: "driver",
+      mode: "ground",
+      maneuverId: "high-speed-jump-or-obstacles",
+      position: { x: 60, y: 0 },
+      d20: 1,
+    });
+    expect(result.state.participants.driver.position).toEqual({ x: 0, y: 0 });
+    expect(result.state.participants.driver.vehiclePosition).toEqual({
+      x: 30,
+      y: 0,
+    });
+    expect(result.state.participants.driver.vehicleControlMode).toBe("remote");
+    expect(result.state.actionsByParticipant.driver.move).toBe(0);
+    expect(result.state.lastVehicleManeuver).toMatchObject({
+      from: { x: 30, y: 0 },
+      moved: false,
+    });
+  });
+
+  it("attaches only after the remote vehicle returns to the controller", () => {
+    let state = startedVehicleState();
+    const participant = state.participants.driver;
+    state = {
+      ...state,
+      participants: {
+        driver: {
+          ...participant,
+          vehicleProfile: {
+            ...participant.vehicleProfile!,
+            features: ["Remote Control"],
+          },
+          vehicleControlMode: "remote",
+          vehiclePosition: { x: 0, y: 0 },
+        },
+      },
+    };
+    const result = applyEncounterEvent(state, {
+      type: "move-vehicle",
+      participantId: "driver",
+      mode: "ground",
+      controlMode: "attached",
+      position: { x: 30, y: 0 },
+    });
+    expect(result.state.participants.driver.position).toEqual({ x: 30, y: 0 });
+    expect(result.state.participants.driver.vehicleControlMode).toBe("attached");
+    expect(result.state.participants.driver).not.toHaveProperty("vehiclePosition");
+  });
 });

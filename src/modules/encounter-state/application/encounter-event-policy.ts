@@ -41,6 +41,7 @@ const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "remove-participant",
   "set-initiative",
   "set-position",
+  "set-vehicle-position",
   "move-vehicle",
   "vehicle-maneuver",
   "set-size-rank",

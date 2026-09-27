@@ -96,6 +96,16 @@ describe("EncounterSpatialPosition", () => {
     expect(source).not.toContain("radius");
   });
 
+  it("shows remote vehicles separately and configures them through the encounter event boundary", () => {
+    expect(source).toContain("remoteVehicleParticipants");
+    expect(source).toContain("participant.vehiclePosition");
+    expect(source).toContain('key={participant.id + ":remote-vehicle"}');
+    expect(source).toContain('type: "set-vehicle-position"');
+    expect(source).toContain("Definir posição remota");
+    expect(source).toContain("Anexar ao personagem");
+    expect(source).toContain("vehiclePosition?.x");
+  });
+
   it("keeps size changes in the canonical encounter event boundary", () => {
     expect(source).toContain('type: "set-size-rank"');
     expect(source).toContain("getEffectiveCharacterSizeRank");

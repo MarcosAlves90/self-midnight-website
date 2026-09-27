@@ -24,7 +24,10 @@ import type {
   EncounterVehicleManeuverResolution,
   EncounterVehicleOperatorSnapshot,
 } from "./types";
-import { validateLineOfEffectBlocker } from "./area-geometry";
+import {
+  isValidEncounterPosition,
+  validateLineOfEffectBlocker,
+} from "./area-geometry";
 import {
   getVehicleManeuverDefinition,
   getVehicleMovementDistanceFeet,
@@ -34,8 +37,15 @@ import { resolveCharacterSkillCheck } from "../../skill-resolution";
 import { isCharacterSizeRank } from "./character-size";
 import {
   getCharacterAssetOperationalProfileViolations,
+  hasRemoteControlVehicleFeature,
   type EquipmentVehicleProfile,
 } from "../../character-assets";
+import {
+  isEncounterVehicleControlMode,
+  resolveVehicleControl,
+  withRemoteVehiclePosition,
+  withVehicleControlPosition,
+} from "./vehicle-control";
 import {
   consumeCloudAreaSchedules,
   createCloudAreaScheduleState,
@@ -689,6 +699,30 @@ function validateParticipant(participant: EncounterParticipant): void {
     }
     validateVehicleProfile(participant.vehicleProfile);
   }
+  if (
+    participant.vehicleControlMode !== undefined ||
+    participant.vehiclePosition !== undefined
+  ) {
+    if (
+      !hasVehicleAssetId ||
+      participant.vehicleProfile?.kind !== "vehicle" ||
+      !isEncounterVehicleControlMode(participant.vehicleControlMode ?? "attached")
+    ) {
+      throw new Error("vehicle control state requires an attached vehicle");
+    }
+    if (participant.vehicleControlMode === "remote") {
+      if (!hasRemoteControlVehicleFeature(participant.vehicleProfile)) {
+        throw new Error(
+          "remote vehicle control requires the Remote Control feature",
+        );
+      }
+      if (!isValidEncounterPosition(participant.vehiclePosition)) {
+        throw new Error("vehicle position must contain safe integer x and y");
+      }
+    } else if (participant.vehiclePosition !== undefined) {
+      throw new Error("vehicle position requires remote control mode");
+    }
+  }
   if (participant.vehicleOperator !== undefined) {
     if (participant.kind === "object" || participant.characterId === undefined) {
       throw new Error(
@@ -803,6 +837,8 @@ export function attachVehicleToEncounterParticipant(
     vehicleLabel: attachment.vehicleLabel.trim(),
     vehicleProfile: attachment.vehicleProfile,
   };
+  delete nextParticipant.vehicleControlMode;
+  delete nextParticipant.vehiclePosition;
   validateParticipant(nextParticipant);
   const participants = cloneParticipants(state.participants);
   participants[attachment.participantId] = cloneParticipant(nextParticipant);
@@ -820,6 +856,9 @@ function cloneParticipant(
     ...(participant.position === undefined
       ? {}
       : { position: clonePosition(participant.position) }),
+    ...(participant.vehiclePosition === undefined
+      ? {}
+      : { vehiclePosition: clonePosition(participant.vehiclePosition) }),
     ...(participant.initiativeTieBreak === undefined
       ? {}
       : {
@@ -2033,6 +2072,35 @@ export function applyEncounterEvent(
       };
     }
 
+    case "set-vehicle-position": {
+      assertNonEmpty(
+        event.participantId,
+        "vehicle position participant id must be a non-empty string",
+      );
+      if (!hasOwnParticipant(state.participants, event.participantId)) {
+        throw new Error("vehicle position participant was not found");
+      }
+      if (event.position !== null) {
+        validatePosition(event.position);
+      }
+
+      const participant = state.participants[event.participantId];
+      const updatedParticipant = withRemoteVehiclePosition(
+        participant,
+        event.position,
+      );
+      if (updatedParticipant === participant) {
+        return { state, changed: false };
+      }
+      validateParticipant(updatedParticipant);
+      const participants = cloneParticipants(state.participants);
+      participants[event.participantId] = cloneParticipant(updatedParticipant);
+      return {
+        state: { ...state, participants },
+        changed: true,
+      };
+    }
+
     case "move-vehicle": {
       if (!state.started) {
         throw new Error("encounter must be started before moving a vehicle");
@@ -2058,9 +2126,13 @@ export function applyEncounterEvent(
       if (participant.vehicleProfile?.kind !== "vehicle") {
         throw new Error("vehicle movement requires a vehicle profile");
       }
-      if (participant.position === undefined) {
-        throw new Error("vehicle movement requires a current position");
+      if (
+        event.controlMode !== undefined &&
+        !isEncounterVehicleControlMode(event.controlMode)
+      ) {
+        throw new Error("vehicle control mode is invalid");
       }
+      const control = resolveVehicleControl(participant, event.controlMode);
       const movement = participant.vehicleProfile.speed.find(
         (candidate) => candidate.mode === event.mode,
       );
@@ -2069,14 +2141,14 @@ export function applyEncounterEvent(
       }
       validatePosition(event.position);
       if (
-        participant.position.x === event.position.x &&
-        participant.position.y === event.position.y
+        control.origin.x === event.position.x &&
+        control.origin.y === event.position.y
       ) {
         throw new Error("vehicle movement destination must change position");
       }
       if (
         !isWithinVehicleMovementRange(
-          participant.position,
+          control.origin,
           event.position,
           movement.rank,
         )
@@ -2100,10 +2172,13 @@ export function applyEncounterEvent(
         move: budget.move - 1,
       };
       const participants = cloneParticipants(state.participants);
-      participants[event.participantId] = {
-        ...participant,
-        position: clonePosition(event.position),
-      };
+      const updatedParticipant = withVehicleControlPosition(
+        participant,
+        control.mode,
+        event.position,
+      );
+      validateParticipant(updatedParticipant);
+      participants[event.participantId] = updatedParticipant;
       return {
         state: {
           ...state,
@@ -2146,9 +2221,13 @@ export function applyEncounterEvent(
           "vehicle maneuver requires a frozen Vehicles operator snapshot",
         );
       }
-      if (participant.position === undefined) {
-        throw new Error("vehicle maneuver requires a current position");
+      if (
+        event.controlMode !== undefined &&
+        !isEncounterVehicleControlMode(event.controlMode)
+      ) {
+        throw new Error("vehicle control mode is invalid");
       }
+      const control = resolveVehicleControl(participant, event.controlMode);
       const movement = participant.vehicleProfile.speed.find(
         (candidate) => candidate.mode === event.mode,
       );
@@ -2157,14 +2236,14 @@ export function applyEncounterEvent(
       }
       validatePosition(event.position);
       if (
-        participant.position.x === event.position.x &&
-        participant.position.y === event.position.y
+        control.origin.x === event.position.x &&
+        control.origin.y === event.position.y
       ) {
         throw new Error("vehicle maneuver destination must change position");
       }
       if (
         !isWithinVehicleMovementRange(
-          participant.position,
+          control.origin,
           event.position,
           movement.rank,
         )
@@ -2210,17 +2289,18 @@ export function applyEncounterEvent(
         move: budget.move - 1,
       };
       const participants = cloneParticipants(state.participants);
-      if (moved) {
-        participants[event.participantId] = {
-          ...participant,
-          position: clonePosition(event.position),
-        };
-      }
+      const updatedParticipant = withVehicleControlPosition(
+        participant,
+        control.mode,
+        moved ? event.position : control.origin,
+      );
+      validateParticipant(updatedParticipant);
+      participants[event.participantId] = updatedParticipant;
       const lastVehicleManeuver: EncounterVehicleManeuverResolution = {
         participantId: event.participantId,
         maneuverId: event.maneuverId,
         mode: event.mode,
-        from: clonePosition(participant.position),
+        from: clonePosition(control.origin),
         destination: clonePosition(event.position),
         moved,
         outcome: skillCheck.outcome,

@@ -465,6 +465,94 @@ describe("encounter API input", () => {
     ).toThrow(/movimento|campos/i);
   });
 
+  it("parses remote vehicle positions and control modes with strict fields", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "set-vehicle-position",
+          participantId: " driver ",
+          position: { x: 30, y: -15 },
+        },
+      }),
+    ).toEqual({
+      type: "set-vehicle-position",
+      participantId: "driver",
+      position: { x: 30, y: -15 },
+    });
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "set-vehicle-position",
+          participantId: "driver",
+          position: null,
+        },
+      }),
+    ).toEqual({
+      type: "set-vehicle-position",
+      participantId: "driver",
+      position: null,
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "set-vehicle-position",
+          participantId: "driver",
+          position: { x: 30, y: -15 },
+          controlMode: "remote",
+        },
+      }),
+    ).toThrow(/campos/i);
+
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "move-vehicle",
+          participantId: "driver",
+          mode: "ground",
+          controlMode: "remote",
+          position: { x: 30, y: -15 },
+        },
+      }),
+    ).toEqual({
+      type: "move-vehicle",
+      participantId: "driver",
+      mode: "ground",
+      controlMode: "remote",
+      position: { x: 30, y: -15 },
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "move-vehicle",
+          participantId: "driver",
+          mode: "ground",
+          controlMode: "telepathic",
+          position: { x: 30, y: -15 },
+        },
+      }),
+    ).toThrow(/controle/i);
+
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "vehicle-maneuver",
+          participantId: "driver",
+          mode: "ground",
+          maneuverId: "easy-turn",
+          controlMode: "remote",
+          position: { x: 30, y: -15 },
+        },
+      }),
+    ).toEqual({
+      type: "vehicle-maneuver",
+      participantId: "driver",
+      mode: "ground",
+      maneuverId: "easy-turn",
+      controlMode: "remote",
+      position: { x: 30, y: -15 },
+    });
+  });
+
   it("strictly parses canonical vehicle maneuver events without accepting a roll", () => {
     expect(
       parseEncounterEvent({

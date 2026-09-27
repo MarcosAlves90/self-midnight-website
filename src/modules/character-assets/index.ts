@@ -11,6 +11,10 @@ export {
   isAlternateVehicleGroupMember,
 } from "./domain/alternate-vehicles";
 export type { AlternateVehicleGroup } from "./domain/alternate-vehicles";
+export {
+  hasRemoteControlVehicleFeature,
+  REMOTE_CONTROL_VEHICLE_FEATURE,
+} from "./domain/vehicle-features";
 export type {
   AlternateVehicleEquipment,
   CharacterAsset,

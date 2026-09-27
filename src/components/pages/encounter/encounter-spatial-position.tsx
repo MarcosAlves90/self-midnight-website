@@ -28,6 +28,7 @@ import type {
   EncounterParticipant,
   EncounterPosition,
 } from "@/modules/encounter-state";
+import { hasRemoteControlVehicleFeature } from "@/modules/character-assets";
 import {
   getEffectiveCharacterSizeRank,
   getTokenFootprint,
@@ -596,7 +597,9 @@ export function EncounterSpatialPosition({
     encounter.state.started === true &&
     participant.id === encounter.state.activeParticipantId &&
     (isAdministrator || participant.id === actorParticipantId) &&
-    participant.position !== undefined &&
+    (participant.position !== undefined ||
+      (participant.vehicleControlMode === "remote" &&
+        participant.vehiclePosition !== undefined)) &&
     participant.vehicleProfile?.kind === "vehicle" &&
     (encounter.state.actionsByParticipant[participant.id]?.move ?? 0) > 0;
   const selectedSizeRank = selectedParticipant
@@ -612,6 +615,13 @@ export function EncounterSpatialPosition({
     (participantId) =>
       encounter.state.participants[participantId]?.position === undefined,
   );
+  const remoteVehicleParticipants = participantIds.flatMap((participantId) => {
+    const participant = encounter.state.participants[participantId];
+    return participant?.vehicleControlMode === "remote" &&
+      participant.vehiclePosition !== undefined
+      ? [participant]
+      : [];
+  });
   const visibleMap = useMemo(
     () => getVisibleSquareMap(viewportSize, camera),
     [camera, viewportSize],
@@ -944,6 +954,38 @@ export function EncounterSpatialPosition({
     });
   };
 
+  const saveVehiclePosition = (
+    event: FormEvent<HTMLFormElement>,
+    participantId: string,
+  ) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const x = parseSafeCoordinate(String(form.get("vehicleX") ?? ""));
+    const y = parseSafeCoordinate(String(form.get("vehicleY") ?? ""));
+    if (x === null || y === null) {
+      setValidationError(
+        "Informe coordenadas inteiras e seguras para a posição do veículo.",
+      );
+      return;
+    }
+    setValidationError(null);
+    void onApplyEvent({
+      type: "set-vehicle-position",
+      participantId,
+      position: { x, y },
+    });
+  };
+
+  const clearVehiclePosition = (participantId: string) => {
+    if (!isAdministrator || isApplying) return;
+    setValidationError(null);
+    void onApplyEvent({
+      type: "set-vehicle-position",
+      participantId,
+      position: null,
+    });
+  };
+
   const changeParticipantSize = (delta: -1 | 1) => {
     if (
       !isAdministrator ||
@@ -1193,6 +1235,49 @@ export function EncounterSpatialPosition({
               </div>
             );
           })}
+          {remoteVehicleParticipants.map((participant) => {
+            const vehiclePosition = participant.vehiclePosition;
+            if (!vehiclePosition) return null;
+            const cell = getPositionCell(vehiclePosition);
+            if (!cell) return null;
+            return (
+              <div
+                key={participant.id + ":remote-vehicle"}
+                className="absolute z-30 -translate-x-1/2 -translate-y-1/2"
+                style={{
+                  left: visibleMap.originX + cell.column * visibleMap.cellSize +
+                    visibleMap.cellSize / 2,
+                  top: visibleMap.originY + cell.row * visibleMap.cellSize +
+                    visibleMap.cellSize / 2,
+                }}
+              >
+                <button
+                  type="button"
+                  data-encounter-token="true"
+                  className={
+                    "flex items-center justify-center rounded-full border-2 border-amber-300 bg-amber-950 text-xs font-bold text-amber-100 shadow-lg " +
+                    (selectedId === participant.id
+                      ? "ring-2 ring-amber-200"
+                      : "")
+                  }
+                  style={{
+                    width: visibleMap.cellSize * 0.72,
+                    height: visibleMap.cellSize * 0.72,
+                  }}
+                  aria-label={
+                    "Veículo remoto " +
+                    (participant.vehicleLabel ?? participant.label) +
+                    " de " +
+                    participant.label
+                  }
+                  aria-pressed={selectedId === participant.id}
+                  onClick={() => selectParticipant(participant.id)}
+                >
+                  V
+                </button>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -1343,6 +1428,97 @@ export function EncounterSpatialPosition({
                       </div>
                     )}
                   </div>
+                  {isAdministrator &&
+                    selectedParticipant.vehicleProfile?.kind === "vehicle" &&
+                    hasRemoteControlVehicleFeature(
+                      selectedParticipant.vehicleProfile,
+                    ) && (
+                      <form
+                        key={
+                          "vehicle-position-" +
+                          selectedParticipant.id +
+                          ":" +
+                          (selectedParticipant.vehiclePosition?.x ??
+                            selectedParticipant.position?.x ??
+                            "unset") +
+                          ":" +
+                          (selectedParticipant.vehiclePosition?.y ??
+                            selectedParticipant.position?.y ??
+                            "unset")
+                        }
+                        className="space-y-3 border-t border-border/60 pt-3"
+                        onSubmit={(event) =>
+                          saveVehiclePosition(event, selectedParticipant.id)
+                        }
+                      >
+                        <div>
+                          <p className="text-xs font-semibold text-amber-200">
+                            Posição do veículo remoto
+                          </p>
+                          <p className="text-xs text-slate-400">
+                            Ajuste a posição separada do token do personagem.
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="space-y-1">
+                            <Label htmlFor={"vehicle-position-x-" + selectedParticipant.id}>
+                              X (pés)
+                            </Label>
+                            <Input
+                              id={"vehicle-position-x-" + selectedParticipant.id}
+                              name="vehicleX"
+                              type="number"
+                              step="1"
+                              defaultValue={
+                                selectedParticipant.vehiclePosition?.x ??
+                                selectedParticipant.position?.x ??
+                                ""
+                              }
+                              disabled={isApplying}
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label htmlFor={"vehicle-position-y-" + selectedParticipant.id}>
+                              Y (pés)
+                            </Label>
+                            <Input
+                              id={"vehicle-position-y-" + selectedParticipant.id}
+                              name="vehicleY"
+                              type="number"
+                              step="1"
+                              defaultValue={
+                                selectedParticipant.vehiclePosition?.y ??
+                                selectedParticipant.position?.y ??
+                                ""
+                              }
+                              disabled={isApplying}
+                            />
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button type="submit" disabled={isApplying}>
+                            Definir posição remota
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={
+                              isApplying ||
+                              selectedParticipant.vehicleControlMode !== "remote" ||
+                              selectedParticipant.position?.x !==
+                                selectedParticipant.vehiclePosition?.x ||
+                              selectedParticipant.position?.y !==
+                                selectedParticipant.vehiclePosition?.y
+                            }
+                            onClick={() =>
+                              clearVehiclePosition(selectedParticipant.id)
+                            }
+                          >
+                            Anexar ao personagem
+                          </Button>
+                        </div>
+                      </form>
+                    )}
                   {isAdministrator && (
                     <form
                       className="space-y-3 border-t border-border/60 pt-3"

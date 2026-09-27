@@ -33,6 +33,21 @@ describe("EncounterVehicleMoveAction", () => {
     expect(source).toContain("Executar manobra");
   });
 
+  it("offers remote control only for the canonical feature and uses the vehicle origin", () => {
+    expect(source).toContain("hasRemoteControlVehicleFeature");
+    expect(source).toContain('value="remote"');
+    expect(source).toContain("vehiclePosition");
+    expect(source).toContain("controlMode");
+    expect(source).toContain("posição atual");
+    expect(source).toContain("não define alcance numérico");
+  });
+
+  it("keeps attached return disabled while the vehicle is separated", () => {
+    expect(source).toContain("vehicleIsCoLocated");
+    expect(source).toContain("canAttach");
+    expect(source).toContain("Retorne o veículo à posição do personagem");
+  });
+
   it("does not resolve range or consume actions in the client", () => {
     expect(source).not.toContain("actionsByParticipant");
     expect(source).not.toContain("isWithinVehicleMovementRange");

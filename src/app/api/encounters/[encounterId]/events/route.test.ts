@@ -1,5 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import {
+  mapStoredEncounter,
+  serializeEncounter,
+} from "../../encounter-document";
 
 const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
 
@@ -75,5 +79,40 @@ describe("alternate vehicle deployment transaction", () => {
     expect(source).toContain("parseEncounterEvent(await request.json())");
     expect(source).toContain("executeAlternateVehicleDeployment(");
     expect(source).toContain("current.session");
+  });
+
+  it("persists the reducer state to Firestore and returns the serialized encounter", () => {
+    expect(source).toContain("transaction.update(reference");
+    expect(source).toContain("state: nextState");
+    expect(source).toContain("serializeEncounter(execution.document)");
+  });
+});
+
+describe("remote vehicle state persistence", () => {
+  it("preserves the vehicle position in the stored encounter document", () => {
+    const document = mapStoredEncounter("encounter-remote-vehicle", {
+      adminId: "admin-1",
+      title: "Veículo remoto",
+      participantUserIds: ["user-1"],
+      state: {
+        participants: {
+          driver: {
+            id: "driver",
+            label: "Piloto",
+            initiative: 10,
+            vehicleControlMode: "remote",
+            vehiclePosition: { x: 30, y: -15 },
+          },
+        },
+      },
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+    });
+
+    const serialized = serializeEncounter(document);
+    expect(serialized.state.participants.driver).toMatchObject({
+      vehicleControlMode: "remote",
+      vehiclePosition: { x: 30, y: -15 },
+    });
   });
 });

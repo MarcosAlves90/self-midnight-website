@@ -115,6 +115,8 @@ export interface EncounterPerceptionBlocker {
   sense: string;
 }
 
+export type EncounterVehicleControlMode = "attached" | "remote";
+
 export interface EncounterParticipant {
   id: string;
   /** Generic inanimate objects have no owning account or character sheet. */
@@ -139,6 +141,10 @@ export interface EncounterParticipant {
   vehicleLabel?: string;
   /** Frozen operational profile of the selected vehicle. */
   vehicleProfile?: EquipmentVehicleProfile;
+  /** Optional remote-control state; absent means legacy attached operation. */
+  vehicleControlMode?: EncounterVehicleControlMode;
+  /** Separate map position for a remotely controlled vehicle. */
+  vehiclePosition?: EncounterPosition;
   /** Frozen Vehicles skill and Dexterity used by dramatic maneuver checks. */
   vehicleOperator?: EncounterVehicleOperatorSnapshot;
   /** Frozen campaign ownership and custody context for a shared vehicle. */
@@ -297,10 +303,16 @@ export type EncounterEvent =
       position: EncounterPosition | null;
     }
   | {
+      type: "set-vehicle-position";
+      participantId: string;
+      position: EncounterPosition | null;
+    }
+  | {
       type: "move-vehicle";
       participantId: string;
       mode: EquipmentVehicleMovementMode;
       position: EncounterPosition;
+      controlMode?: EncounterVehicleControlMode;
     }
   | {
       type: "vehicle-maneuver";
@@ -308,6 +320,7 @@ export type EncounterEvent =
       mode: EquipmentVehicleMovementMode;
       maneuverId: VehicleManeuverId;
       position: EncounterPosition;
+      controlMode?: EncounterVehicleControlMode;
       /** Internal server-owned roll; remote parsers never accept this field. */
       d20?: number;
     }
