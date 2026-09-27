@@ -318,6 +318,36 @@ describe("encounter event authorization policy", () => {
     ).toThrow("próprio turno");
   });
 
+  it("allows only the active pursuer to resolve a vehicle pursuit", () => {
+    const event: EncounterEventCommand = {
+      type: "resolve-vehicle-pursuit",
+      pursuerParticipantId: "user-1",
+      pursuedParticipantId: "user-2",
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-2",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("próprio turno");
+  });
+
   it("allows only the encounter administrator to adjudicate Equipment lifecycle events", () => {
     const event: EncounterEventCommand = {
       type: "damage-equipment",

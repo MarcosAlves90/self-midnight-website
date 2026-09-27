@@ -90,6 +90,26 @@ export interface EncounterVehicleManeuverResolution {
   check: ResolutionResult;
 }
 
+export interface EncounterVehiclePursuitSideCheck {
+  participantId: string;
+  participantLabel: string;
+  vehicleLabel: string;
+  d20: number;
+  modifierTotal: number;
+  total: number;
+  modifiers: readonly { label: string; value: number }[];
+}
+
+export interface EncounterVehiclePursuitResolution {
+  pursuerParticipantId: string;
+  pursuedParticipantId: string;
+  outcome: "caught" | "escaped";
+  winner: "pursuer" | "pursued";
+  pursuer: EncounterVehiclePursuitSideCheck;
+  pursued: EncounterVehiclePursuitSideCheck;
+  tieBreak?: { d20: number; winner: "pursuer" | "pursued" };
+}
+
 export interface EncounterShapeableCell {
   /** X coordinate of a one-cubic-foot Shapeable cell. */
   x: number;
@@ -266,6 +286,8 @@ export interface EncounterState {
   actionsByParticipant: Readonly<Record<string, ActionBudget>>;
   /** Last server-owned dramatic vehicle maneuver result, when one was resolved. */
   lastVehicleManeuver?: EncounterVehicleManeuverResolution;
+  /** Latest completed opposed vehicle pursuit, when one has been resolved. */
+  lastVehiclePursuit?: EncounterVehiclePursuitResolution;
   /** Optional for legacy encounters; absent is equivalent to no blockers. */
   lineOfEffectBlockers?: readonly EncounterLineOfEffectBlocker[];
   /** Optional for legacy encounters; absent is equivalent to no sensory blockers. */
@@ -325,6 +347,13 @@ export type EncounterEvent =
       controlMode?: EncounterVehicleControlMode;
       /** Internal server-owned roll; remote parsers never accept this field. */
       d20?: number;
+    }
+  | {
+      type: "resolve-vehicle-pursuit";
+      pursuerParticipantId: string;
+      pursuedParticipantId: string;
+      /** Internal server-owned rolls; remote parsers never accept this field. */
+      d20Rolls?: readonly [number, number, number];
     }
   | {
       type: "board-vehicle";

@@ -48,6 +48,7 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("EncounterTeamWeakenAction");
     expect(source).toContain("EncounterVehicleMoveAction");
     expect(source).toContain("EncounterVehiclePassengerAction");
+    expect(source).toContain("EncounterVehiclePursuitAction");
     expect(source).toContain("EncounterVehicleDeployment");
     expect(source).toContain("hasAlternateVehicleDeployments");
     expect(source).toContain("hasEncounterVehicleParticipants");

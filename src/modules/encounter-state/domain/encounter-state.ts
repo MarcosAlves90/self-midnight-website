@@ -23,6 +23,8 @@ import type {
   EncounterState,
   EncounterVehicleManeuverResolution,
   EncounterVehicleOperatorSnapshot,
+  EncounterVehiclePursuitResolution,
+  EncounterVehiclePursuitSideCheck,
 } from "./types";
 import {
   isValidEncounterPosition,
@@ -33,7 +35,10 @@ import {
   getVehicleMovementDistanceFeet,
   isWithinVehicleMovementRange,
 } from "./vehicle-movement";
-import { resolveCharacterSkillCheck } from "../../skill-resolution";
+import {
+  resolveCharacterSkillCheck,
+  resolveOpposedCharacterSkillCheck,
+} from "../../skill-resolution";
 import { isCharacterSizeRank } from "./character-size";
 import {
   getCharacterAssetOperationalProfileViolations,
@@ -1518,6 +1523,125 @@ function cloneVehicleManeuverResolution(
   };
 }
 
+function validateVehiclePursuitSideCheck(
+  check: EncounterVehiclePursuitSideCheck,
+  participantId: string,
+): void {
+  if (
+    typeof check !== "object" ||
+    check === null ||
+    check.participantId !== participantId ||
+    typeof check.participantLabel !== "string" ||
+    check.participantLabel.trim() === "" ||
+    typeof check.vehicleLabel !== "string" ||
+    check.vehicleLabel.trim() === "" ||
+    !Number.isSafeInteger(check.d20) ||
+    check.d20 < 1 ||
+    check.d20 > 20 ||
+    !Number.isSafeInteger(check.modifierTotal) ||
+    !Number.isSafeInteger(check.total) ||
+    check.total !== check.d20 + check.modifierTotal ||
+    !Array.isArray(check.modifiers) ||
+    check.modifiers.some(
+      (modifier) =>
+        typeof modifier !== "object" ||
+        modifier === null ||
+        typeof modifier.label !== "string" ||
+        modifier.label.trim() === "" ||
+        !Number.isSafeInteger(modifier.value),
+    ) ||
+    check.modifiers.reduce((sum, modifier) => sum + modifier.value, 0) !==
+      check.modifierTotal
+  ) {
+    throw new Error("vehicle pursuit check record is invalid");
+  }
+}
+
+function cloneVehiclePursuitResolution(
+  resolution: EncounterVehiclePursuitResolution,
+): EncounterVehiclePursuitResolution {
+  if (
+    typeof resolution !== "object" ||
+    resolution === null ||
+    typeof resolution.pursuerParticipantId !== "string" ||
+    resolution.pursuerParticipantId.trim() === "" ||
+    typeof resolution.pursuedParticipantId !== "string" ||
+    resolution.pursuedParticipantId.trim() === "" ||
+    resolution.pursuerParticipantId === resolution.pursuedParticipantId
+  ) {
+    throw new Error("vehicle pursuit resolution is invalid");
+  }
+  validateVehiclePursuitSideCheck(
+    resolution.pursuer,
+    resolution.pursuerParticipantId,
+  );
+  validateVehiclePursuitSideCheck(
+    resolution.pursued,
+    resolution.pursuedParticipantId,
+  );
+
+  const expectedWinner =
+    resolution.pursuer.total !== resolution.pursued.total
+      ? resolution.pursuer.total > resolution.pursued.total
+        ? "pursuer"
+        : "pursued"
+      : resolution.pursuer.modifierTotal !== resolution.pursued.modifierTotal
+        ? resolution.pursuer.modifierTotal > resolution.pursued.modifierTotal
+          ? "pursuer"
+          : "pursued"
+        : undefined;
+  if (
+    resolution.winner !== "pursuer" &&
+    resolution.winner !== "pursued"
+  ) {
+    throw new Error("vehicle pursuit winner is invalid");
+  }
+  if (expectedWinner !== undefined && resolution.winner !== expectedWinner) {
+    throw new Error("vehicle pursuit winner does not match its check totals");
+  }
+  if (
+    resolution.outcome !==
+    (resolution.winner === "pursuer" ? "caught" : "escaped")
+  ) {
+    throw new Error("vehicle pursuit outcome does not match its winner");
+  }
+
+  let tieBreak: EncounterVehiclePursuitResolution["tieBreak"];
+  if (expectedWinner === undefined) {
+    const record = resolution.tieBreak;
+    if (
+      record === undefined ||
+      !Number.isSafeInteger(record.d20) ||
+      record.d20 < 1 ||
+      record.d20 > 20 ||
+      record.winner !== (record.d20 <= 10 ? "pursuer" : "pursued") ||
+      record.winner !== resolution.winner
+    ) {
+      throw new Error("vehicle pursuit tie-break is invalid");
+    }
+    tieBreak = { ...record };
+  } else if (resolution.tieBreak !== undefined) {
+    throw new Error("vehicle pursuit has an unexpected tie-break");
+  }
+
+  return {
+    ...resolution,
+    pursuer: {
+      ...resolution.pursuer,
+      modifiers: resolution.pursuer.modifiers.map((modifier) => ({
+        ...modifier,
+      })),
+    },
+    pursued: {
+      ...resolution.pursued,
+      modifiers: resolution.pursued.modifiers.map((modifier) => ({
+        ...modifier,
+      })),
+    },
+    ...(tieBreak === undefined ? {} : { tieBreak }),
+  };
+}
+
 function validateConcentrationAfflictionParticipants(
   state: EncounterState,
   concentrations: NonNullable<EncounterState["concentrationAfflictions"]>,
@@ -1672,6 +1796,13 @@ function cloneState(state: EncounterState): EncounterState {
       : {
           lastVehicleManeuver: cloneVehicleManeuverResolution(
             state.lastVehicleManeuver,
+          ),
+        }),
+    ...(state.lastVehiclePursuit === undefined
+      ? {}
+      : {
+          lastVehiclePursuit: cloneVehiclePursuitResolution(
+            state.lastVehiclePursuit,
           ),
         }),
   };
@@ -2385,6 +2516,165 @@ export function applyEncounterEvent(
           participants: updatedParticipants,
           actionsByParticipant,
           lastVehicleManeuver,
+        },
+        changed: true,
+      };
+    }
+
+    case "resolve-vehicle-pursuit": {
+      if (!state.started) {
+        throw new Error(
+          "encounter must be started before resolving a vehicle pursuit",
+        );
+      }
+      assertNonEmpty(
+        event.pursuerParticipantId,
+        "vehicle pursuit pursuer id must be a non-empty string",
+      );
+      assertNonEmpty(
+        event.pursuedParticipantId,
+        "vehicle pursuit pursued id must be a non-empty string",
+      );
+      if (event.pursuerParticipantId === event.pursuedParticipantId) {
+        throw new Error("vehicle pursuit requires two different participants");
+      }
+      if (
+        !hasOwnParticipant(state.participants, event.pursuerParticipantId) ||
+        !hasOwnParticipant(state.participants, event.pursuedParticipantId)
+      ) {
+        throw new Error("vehicle pursuit participant was not found");
+      }
+      if (state.activeParticipantId !== event.pursuerParticipantId) {
+        throw new Error("only the active participant can start a pursuit");
+      }
+
+      const pursuer = state.participants[event.pursuerParticipantId];
+      const pursued = state.participants[event.pursuedParticipantId];
+      const getOperator = (participant: EncounterParticipant) => {
+        if (
+          participant.kind === "object" ||
+          participant.characterId === undefined ||
+          typeof participant.vehicleAssetId !== "string" ||
+          participant.vehicleAssetId.trim() === "" ||
+          participant.vehicleProfile?.kind !== "vehicle"
+        ) {
+          throw new Error(
+            "vehicle pursuit requires two participants with attached vehicles",
+          );
+        }
+        const operator = participant.vehicleOperator;
+        if (
+          operator === undefined ||
+          operator.skill.id !== "VEICULOS" ||
+          operator.skill.attribute !== "DES" ||
+          operator.attribute.id !== "DES" ||
+          operator.skill.onlyTrained !== true ||
+          typeof operator.skill.value !== "number" ||
+          !Number.isSafeInteger(operator.skill.value) ||
+          operator.skill.value <= 0
+        ) {
+          throw new Error(
+            "vehicle pursuit requires a trained Vehicles operator with Dexterity",
+          );
+        }
+        return operator;
+      };
+      const pursuerOperator = getOperator(pursuer);
+      const pursuedOperator = getOperator(pursued);
+      if (pursuer.vehicleAssetId === pursued.vehicleAssetId) {
+        throw new Error("vehicle pursuit requires two different vehicles");
+      }
+
+      if (
+        event.d20Rolls !== undefined &&
+        (!Array.isArray(event.d20Rolls) ||
+          event.d20Rolls.length !== 3 ||
+          event.d20Rolls.some(
+            (roll) => !Number.isInteger(roll) || roll < 1 || roll > 20,
+          ))
+      ) {
+        throw new Error(
+          "vehicle pursuit rolls must contain three d20 results from 1 to 20",
+        );
+      }
+
+      const currentActionsByParticipant = getValidActionBudgets(state);
+      const pursuerBudget =
+        currentActionsByParticipant[event.pursuerParticipantId];
+      if (pursuerBudget.move === 0) {
+        throw new Error("move action has no remaining balance");
+      }
+
+      let rollIndex = 0;
+      const opposed = resolveOpposedCharacterSkillCheck(
+        {
+          first: {
+            actorId: pursuer.id,
+            label: pursuer.label,
+            skill: pursuerOperator.skill,
+            attributes: [pursuerOperator.attribute],
+          },
+          second: {
+            actorId: pursued.id,
+            label: pursued.label,
+            skill: pursuedOperator.skill,
+            attributes: [pursuedOperator.attribute],
+          },
+        },
+        () => {
+          const roll = event.d20Rolls?.[rollIndex];
+          rollIndex += 1;
+          return roll ?? Math.floor(Math.random() * 20) + 1;
+        },
+      );
+      const createSideCheck = (
+        participant: EncounterParticipant,
+        check: typeof opposed.first.check,
+      ): EncounterVehiclePursuitSideCheck => ({
+        participantId: participant.id,
+        participantLabel: participant.label,
+        vehicleLabel: participant.vehicleLabel ?? participant.label,
+        d20: check.request.d20,
+        modifierTotal: check.modifierTotal,
+        total: check.total,
+        modifiers: check.request.modifiers.map((modifier) => ({
+          label: modifier.label,
+          value: modifier.value,
+        })),
+      });
+      const winner = opposed.winner === "first" ? "pursuer" : "pursued";
+      const lastVehiclePursuit: EncounterVehiclePursuitResolution = {
+        pursuerParticipantId: pursuer.id,
+        pursuedParticipantId: pursued.id,
+        winner,
+        outcome: winner === "pursuer" ? "caught" : "escaped",
+        pursuer: createSideCheck(pursuer, opposed.first.check),
+        pursued: createSideCheck(pursued, opposed.second.check),
+        ...(opposed.tieBreak === undefined
+          ? {}
+          : {
+              tieBreak: {
+                d20: opposed.tieBreak.d20,
+                winner:
+                  opposed.tieBreak.winner === "first"
+                    ? "pursuer"
+                    : "pursued",
+              },
+            }),
+      };
+      const actionsByParticipant = cloneActionBudgets(
+        currentActionsByParticipant,
+      );
+      actionsByParticipant[event.pursuerParticipantId] = {
+        ...pursuerBudget,
+        move: pursuerBudget.move - 1,
+      };
+
+      return {
+        state: {
+          ...state,
+          actionsByParticipant,
+          lastVehiclePursuit,
         },
         changed: true,
       };

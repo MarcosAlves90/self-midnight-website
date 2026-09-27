@@ -112,6 +112,15 @@ export async function POST(
       event.type === "vehicle-maneuver"
         ? Math.floor(Math.random() * 20) + 1
         : undefined;
+    // Keep both opposed rolls and the possible tie-break stable across retries.
+    const vehiclePursuitRolls =
+      event.type === "resolve-vehicle-pursuit"
+        ? ([
+            Math.floor(Math.random() * 20) + 1,
+            Math.floor(Math.random() * 20) + 1,
+            Math.floor(Math.random() * 20) + 1,
+          ] as const)
+        : undefined;
     const execution = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(reference);
       if (!snapshot.exists)
@@ -178,7 +187,10 @@ export async function POST(
         effectiveSessionEvent === null && vehicleDeployment === null
           ? event.type === "vehicle-maneuver"
             ? { ...event, d20: vehicleManeuverRoll }
-            : (event as EncounterEvent)
+            : event.type === "resolve-vehicle-pursuit" &&
+                vehiclePursuitRolls !== undefined
+              ? { ...event, d20Rolls: vehiclePursuitRolls }
+              : (event as EncounterEvent)
           : null;
       if (effectiveSessionEvent !== null && current.session === undefined) {
         throw new EncounterHttpError(

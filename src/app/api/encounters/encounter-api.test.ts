@@ -632,6 +632,42 @@ describe("encounter API input", () => {
     ).toThrow(/manobra/i);
   });
 
+  it("strictly parses vehicle pursuit participant IDs and rejects client rolls", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "resolve-vehicle-pursuit",
+          pursuerParticipantId: " pursuer ",
+          pursuedParticipantId: " quarry ",
+        },
+      }),
+    ).toEqual({
+      type: "resolve-vehicle-pursuit",
+      pursuerParticipantId: "pursuer",
+      pursuedParticipantId: "quarry",
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "resolve-vehicle-pursuit",
+          pursuerParticipantId: "pursuer",
+          pursuedParticipantId: "quarry",
+          d20Rolls: [20, 1, 12],
+        },
+      }),
+    ).toThrow(/perseguição|campos/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "resolve-vehicle-pursuit",
+          pursuerParticipantId: "pursuer",
+          pursuedParticipantId: "quarry",
+          outcome: "caught",
+        },
+      }),
+    ).toThrow(/perseguição|campos/i);
+  });
+
   it("strictly parses canonical participant size events", () => {
     expect(
       parseEncounterEvent({

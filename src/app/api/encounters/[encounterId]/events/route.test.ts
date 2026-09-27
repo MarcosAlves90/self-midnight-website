@@ -28,6 +28,12 @@ describe("encounter event Cloud advancement", () => {
     expect(source).toContain("d20: vehicleManeuverRoll");
   });
 
+  it("creates stable server-owned pursuit rolls before the transaction", () => {
+    expect(source).toContain("vehiclePursuitRolls");
+    expect(source).toContain('event.type === "resolve-vehicle-pursuit"');
+    expect(source).toContain("d20Rolls: vehiclePursuitRolls");
+  });
+
   it("persists the server-derived session after a round advancement", () => {
     expect(source).toContain("current.session");
     expect(source).toContain("session: advanced.session");
@@ -114,5 +120,52 @@ describe("remote vehicle state persistence", () => {
       vehicleControlMode: "remote",
       vehiclePosition: { x: 30, y: -15 },
     });
+  });
+
+  it("preserves the latest validated vehicle pursuit result through Firestore mapping", () => {
+    const lastVehiclePursuit = {
+      pursuerParticipantId: "pursuer",
+      pursuedParticipantId: "quarry",
+      outcome: "caught" as const,
+      winner: "pursuer" as const,
+      pursuer: {
+        participantId: "pursuer",
+        participantLabel: "Piloto perseguidor",
+        vehicleLabel: "Viatura",
+        d20: 15,
+        modifierTotal: 14,
+        total: 29,
+        modifiers: [
+          { label: "Destreza", value: 4 },
+          { label: "Veículos", value: 8 },
+          { label: "Outros", value: 2 },
+        ],
+      },
+      pursued: {
+        participantId: "quarry",
+        participantLabel: "Piloto em fuga",
+        vehicleLabel: "Carro de fuga",
+        d20: 10,
+        modifierTotal: 14,
+        total: 24,
+        modifiers: [
+          { label: "Destreza", value: 4 },
+          { label: "Veículos", value: 8 },
+          { label: "Outros", value: 2 },
+        ],
+      },
+    };
+    const document = mapStoredEncounter("encounter-vehicle-pursuit", {
+      adminId: "admin-1",
+      title: "Perseguição",
+      participantUserIds: [],
+      state: { lastVehiclePursuit },
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+    });
+
+    expect(serializeEncounter(document).state.lastVehiclePursuit).toEqual(
+      lastVehiclePursuit,
+    );
   });
 });

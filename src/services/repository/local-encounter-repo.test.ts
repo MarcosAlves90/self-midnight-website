@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createEncounterState } from "@/modules/encounter-state";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "@/modules/encounter-state";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import type { CharacterAsset } from "@/modules/character-assets";
 import type { CharacterData } from "@/lib/types/character";
@@ -500,6 +503,122 @@ describe("local encounter Cloud persistence", () => {
       expect(
         recovered?.state.participants[riderId]?.ridingVehicleParticipantId,
       ).toBe(driverId);
+    } finally {
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("persists and rehydrates a resolved vehicle pursuit", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+
+    try {
+      const vehicleProfile = {
+        kind: "vehicle" as const,
+        size: "medium" as const,
+        strength: 0,
+        speed: [{ mode: "ground" as const, effectId: "speed", rank: 5 }],
+        defense: 0,
+        toughness: 5,
+      };
+      const vehicleOperator = {
+        skill: {
+          id: "VEICULOS",
+          name: "Veículos",
+          attribute: "DES",
+          value: 8,
+          onlyTrained: true,
+        },
+        attribute: {
+          id: "DES",
+          name: "Destreza",
+          abbreviation: "DES",
+          color: "#000",
+          value: 4,
+          type: "attribute" as const,
+        },
+      };
+      const encounterId = "local-vehicle-pursuit";
+      let state = createEncounterState(encounterId);
+      state = applyEncounterEvent(state, {
+        type: "add-participant",
+        participant: {
+          id: "pursuer",
+          userId: "user-pursuer",
+          characterId: "character-pursuer",
+          label: "Piloto perseguidor",
+          initiative: 20,
+          position: { x: 0, y: 0 },
+          vehicleAssetId: "vehicle-pursuer",
+          vehicleLabel: "Viatura",
+          vehicleProfile,
+          vehicleOperator,
+        },
+      }).state;
+      state = applyEncounterEvent(state, {
+        type: "add-participant",
+        participant: {
+          id: "quarry",
+          userId: "user-quarry",
+          characterId: "character-quarry",
+          label: "Piloto em fuga",
+          initiative: 10,
+          position: { x: 1200, y: 0 },
+          vehicleAssetId: "vehicle-quarry",
+          vehicleLabel: "Carro de fuga",
+          vehicleProfile,
+          vehicleOperator,
+        },
+      }).state;
+      state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+      const now = new Date("2026-09-27T00:00:00.000Z");
+      const document: EncounterDocument = {
+        id: encounterId,
+        adminId: "admin-1",
+        title: "Perseguição",
+        participantUserIds: ["user-pursuer", "user-quarry"],
+        state,
+        status: "active",
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      };
+      storage.set("midnight-local-encounters", JSON.stringify([document]));
+
+      const admin = new LocalEncounterRepository("admin-1", true);
+      const updated = await admin.applyEvent(encounterId, {
+        type: "resolve-vehicle-pursuit",
+        pursuerParticipantId: "pursuer",
+        pursuedParticipantId: "quarry",
+        d20Rolls: [15, 10, 7],
+      });
+      const saved = storage.get("midnight-local-encounters") ?? "[]";
+      resetLocalEncounterRepositoryForTests();
+      storage.set("midnight-local-encounters", saved);
+
+      const reloadedRepository = new LocalEncounterRepository("admin-1", true);
+      const reloaded = await new Promise<EncounterDocument | undefined>(
+        (resolve) => {
+          let stop: () => void = () => undefined;
+          stop = reloadedRepository.onAvailableEncounters((items) => {
+            const item = items.find((candidate) => candidate.id === encounterId);
+            if (!item) return;
+            stop();
+            resolve(item);
+          });
+        },
+      );
+
+      expect(updated.state.lastVehiclePursuit?.outcome).toBe("caught");
+      expect(reloaded?.state.lastVehiclePursuit).toEqual(
+        updated.state.lastVehiclePursuit,
+      );
     } finally {
       resetLocalEncounterRepositoryForTests();
       vi.unstubAllGlobals();

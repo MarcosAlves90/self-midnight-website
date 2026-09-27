@@ -29,6 +29,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "move-vehicle",
   "deploy-alternate-vehicle",
   "vehicle-maneuver",
+  "resolve-vehicle-pursuit",
   "board-vehicle",
   "leave-vehicle",
   "set-size-rank",
@@ -753,6 +754,26 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       ...(event.controlMode === undefined
         ? {}
         : { controlMode: parseOptionalVehicleControlMode(event.controlMode) }),
+    };
+  }
+
+  if (eventType === "resolve-vehicle-pursuit") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "pursuerParticipantId", "pursuedParticipantId"],
+      "evento de perseguição de veículo contém campos inválidos",
+    );
+    return {
+      type: "resolve-vehicle-pursuit",
+      pursuerParticipantId: requiredString(
+        event.pursuerParticipantId,
+        "participante perseguidor",
+      ),
+      pursuedParticipantId: requiredString(
+        event.pursuedParticipantId,
+        "participante perseguido",
+      ),
     };
   }
 

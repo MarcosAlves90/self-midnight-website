@@ -75,6 +75,7 @@ import { EncounterTeamWeakenAction } from "./encounter-team-weaken-action";
 import { EncounterWeakenAction } from "./encounter-weaken-action";
 import { EncounterVehicleMoveAction } from "./encounter-vehicle-move-action";
 import { EncounterVehiclePassengerAction } from "./encounter-vehicle-passenger-action";
+import { EncounterVehiclePursuitAction } from "./encounter-vehicle-pursuit-action";
 import {
   EncounterVehicleDeployment,
   getEncounterAlternateVehicleDeploymentCandidates,
@@ -414,6 +415,13 @@ export function EncounterLiveConsole({
                   onApplyEvent={onApplyEvent}
                 />
               )}
+            <EncounterVehiclePursuitAction
+              encounter={encounter}
+              currentUserId={currentUserId}
+              isAdministrator={isAdministrator}
+              isExecuting={isApplying}
+              onApplyEvent={onApplyEvent}
+            />
           </div>
         );
     }

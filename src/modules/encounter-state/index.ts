@@ -160,6 +160,8 @@ export type {
   EncounterReactionTrigger,
   EncounterState,
   EncounterVehicleManeuverResolution,
+  EncounterVehiclePursuitResolution,
+  EncounterVehiclePursuitSideCheck,
   EncounterVehicleCampaignContext,
   EncounterVehicleOperatorSnapshot,
   EncounterVehicleControlMode,
