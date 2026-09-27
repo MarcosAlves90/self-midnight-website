@@ -80,6 +80,7 @@ describe("inventory asset form", () => {
         ],
         defense: "-1",
         toughness: "7",
+        passengerCapacity: "4",
         features: "alarme, compartimento oculto",
       },
     };
@@ -96,6 +97,7 @@ describe("inventory asset form", () => {
       ],
       defense: -1,
       toughness: 7,
+      passengerCapacity: 4,
       features: ["alarme", "compartimento oculto"],
     });
     expect(assetToDraft(asset).vehicleProfile).toEqual(

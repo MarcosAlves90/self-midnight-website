@@ -482,6 +482,20 @@ function validateOperationalProfile(
         );
       }
     }
+    if (
+      profile.passengerCapacity !== undefined &&
+      (typeof profile.passengerCapacity !== "number" ||
+        !Number.isSafeInteger(profile.passengerCapacity) ||
+        profile.passengerCapacity < 0)
+    ) {
+      addViolation(
+        violations,
+        "asset.vehicle-passenger-capacity-invalid",
+        `${path}.passengerCapacity`,
+        "error",
+        "Capacidade de passageiros deve ser um inteiro seguro não negativo.",
+      );
+    }
     return;
   }
 

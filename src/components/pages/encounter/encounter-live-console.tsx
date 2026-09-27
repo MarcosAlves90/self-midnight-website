@@ -74,6 +74,7 @@ import { EncounterTeamAfflictionAction } from "./encounter-team-affliction-actio
 import { EncounterTeamWeakenAction } from "./encounter-team-weaken-action";
 import { EncounterWeakenAction } from "./encounter-weaken-action";
 import { EncounterVehicleMoveAction } from "./encounter-vehicle-move-action";
+import { EncounterVehiclePassengerAction } from "./encounter-vehicle-passenger-action";
 import {
   EncounterVehicleDeployment,
   getEncounterAlternateVehicleDeploymentCandidates,
@@ -234,6 +235,13 @@ export function EncounterLiveConsole({
       currentUserId,
       isAdministrator,
     ).length > 0;
+  const hasEncounterVehicleParticipants = Object.values(
+    encounter.state.participants,
+  ).some(
+    (participant) =>
+      participant.vehicleAssetId !== undefined &&
+      participant.vehicleProfile?.kind === "vehicle",
+  );
   const maps =
     availableMaps && availableMaps.length > 0 ? availableMaps : [encounter];
   const regenerationStatuses = getRegenerationStatuses(encounter);
@@ -378,6 +386,13 @@ export function EncounterLiveConsole({
       case "vehicle-move":
         return (
           <div className="space-y-5">
+            <EncounterVehiclePassengerAction
+              encounter={encounter}
+              currentUserId={currentUserId}
+              isAdministrator={isAdministrator}
+              isExecuting={isApplying}
+              onApplyEvent={onApplyEvent}
+            />
             <EncounterVehicleDeployment
               encounter={encounter}
               currentUserId={currentUserId}
@@ -442,7 +457,8 @@ export function EncounterLiveConsole({
           </p>
         </div>
 
-        {hasAlternateVehicleDeployments && (
+        {(hasAlternateVehicleDeployments ||
+          hasEncounterVehicleParticipants) && (
           <Button
             type="button"
             variant="outline"

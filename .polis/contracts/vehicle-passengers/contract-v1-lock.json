@@ -1,0 +1,337 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-passengers/",
+      "src/modules/character-assets/domain/types.ts",
+      "src/modules/character-assets/domain/asset-budget.ts",
+      "src/modules/character-assets/domain/asset-budget.test.ts",
+      "src/modules/character-assets/index.ts",
+      "src/components/pages/inventory/inventory-form.ts",
+      "src/components/pages/inventory/inventory-form.test.ts",
+      "src/components/pages/inventory/inventory.tsx",
+      "src/components/pages/inventory/inventory.test.tsx",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/encounter-state.ts",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/domain/vehicle-passengers.ts",
+      "src/modules/encounter-state/domain/vehicle-passengers.test.ts",
+      "src/modules/encounter-state/domain/vehicle-movement.ts",
+      "src/modules/encounter-state/domain/vehicle-movement.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.ts",
+      "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-vehicle-passenger-action.tsx",
+      "src/components/pages/encounter/encounter-vehicle-passenger-action.test.tsx",
+      "src/lib/character-exchange/validate.ts",
+      "src/lib/character-exchange/assets.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-passengers/",
+      "src/modules/character-assets/domain/asset-budget.test.ts",
+      "src/components/pages/inventory/inventory-form.test.ts",
+      "src/components/pages/inventory/inventory.test.tsx",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/domain/vehicle-passengers.test.ts",
+      "src/modules/encounter-state/domain/vehicle-movement.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/services/repository/firebase-encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-vehicle-passenger-action.test.tsx",
+      "src/lib/character-exchange/assets.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Add complete encounter passenger transport for deployed vehicles, preserving participant identity and the existing shared turn model.",
+    "requirements": [
+      {
+        "id": "REQ-CANON",
+        "statement": "Use the Deluxe Hero's Handbook, Chapter 7, p. 222 as the canonical reference: it recognizes passengers and says vehicle defense powers may protect them, but defines no numeric passenger capacity or boarding action cost. Do not infer capacity from vehicle Size or grant automatic protection."
+      },
+      {
+        "id": "REQ-CAPACITY",
+        "statement": "The inventory editor can store an optional non-negative safe-integer passengerCapacity on an Equipment vehicle profile. This is an owner-entered count of additional passengers, excluding the operator. Undefined capacity remains unknown and prevents boarding; zero permits no passengers. Persist and validate the field across asset and encounter serialization."
+      },
+      {
+        "id": "REQ-BOARD",
+        "statement": "A character participant can board an encounter vehicle only during its active turn, when it has a remaining move action, is at the vehicle's current position, and the vehicle has a declared free passenger seat. Boarding consumes one move action and records the vehicle operator participant ID on the passenger."
+      },
+      {
+        "id": "REQ-LEAVE",
+        "statement": "A passenger can disembark only during its active turn with a remaining move action. Disembarking consumes one move action, clears the passenger relation, and leaves the character at the vehicle's current position."
+      },
+      {
+        "id": "REQ-POSITION",
+        "statement": "Passengers retain their own character participant, initiative, conditions, and action budget. Their encounter position follows the vehicle through attached movement, remote movement, successful maneuvers, and administrator position changes. Failed maneuvers do not move passengers. A passenger cannot independently change position while aboard."
+      },
+      {
+        "id": "REQ-CAPACITY-INVARIANT",
+        "statement": "A passenger belongs to at most one vehicle; the vehicle participant must exist and carry a frozen Equipment vehicle profile; boarded passenger count cannot exceed the declared capacity. Adding an already-boarded participant is rejected. Removing a vehicle operator or replacing its vehicle is rejected while passengers remain aboard."
+      },
+      {
+        "id": "REQ-PERSISTENCE",
+        "statement": "Passenger relations and positions survive encounter validation, serialization, local/Firebase repository round trips, and reloads. Legacy participants without passenger fields keep their existing behavior."
+      },
+      {
+        "id": "REQ-API",
+        "statement": "The encounter API parses only passenger and vehicle participant IDs from board/leave commands, applies the normal authenticated active-participant policy, and never accepts client action results or position overrides."
+      },
+      {
+        "id": "REQ-UI",
+        "statement": "The encounter UI exposes board/leave actions for the active participant, shows vehicle capacity and current riders, identifies an embarked participant, and keeps passengers selectable for ordinary encounter actions."
+      },
+      {
+        "id": "REQ-DECISIONS",
+        "statement": "Midnight-specific decisions are explicit: capacity is manually declared and excludes the operator; boarding and disembarking each consume one move action; co-location uses the same encounter coordinate; passengers follow the vehicle position; this slice does not transfer vehicle damage, conditions, or protection to passengers."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CANONICAL",
+        "statement": "The implementation documents the Handbook's vehicle/passenger boundary and tests prove passenger capacity is never inferred and vehicle damage is not automatically transferred.",
+        "requirements": [
+          "REQ-CANON",
+          "REQ-DECISIONS"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PROFILE",
+        "statement": "Domain, inventory, exchange, and repository tests cover valid, absent, zero, negative, fractional, unsafe, and round-tripped passenger capacities.",
+        "requirements": [
+          "REQ-CAPACITY",
+          "REQ-PERSISTENCE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BOARD-LEAVE",
+        "statement": "Focused domain tests prove active-turn and move-action requirements, co-location, capacity enforcement, single-vehicle association, board/leave position semantics, and no mutation on rejected commands.",
+        "requirements": [
+          "REQ-BOARD",
+          "REQ-LEAVE",
+          "REQ-CAPACITY-INVARIANT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MOVEMENT",
+        "statement": "Movement tests prove riders follow attached/remote vehicle movement and administrator placement, while a failed maneuver leaves rider positions unchanged.",
+        "requirements": [
+          "REQ-POSITION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-INTEGRATION",
+        "statement": "API, event-policy, local/Firebase repository, and alternate-vehicle deployment tests prove authorization, strict input parsing, persistence, and capacity-safe transitions.",
+        "requirements": [
+          "REQ-CAPACITY-INVARIANT",
+          "REQ-PERSISTENCE",
+          "REQ-API"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI",
+        "statement": "Component tests prove board/leave availability, capacity and rider feedback, participant selection, and unchanged character identity.",
+        "requirements": [
+          "REQ-UI"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS build, verify, inspect, and strict preflight pass; enabled test.complete, lint, typecheck, and build gates pass.",
+        "requirements": [
+          "REQ-PERSISTENCE",
+          "REQ-API",
+          "REQ-UI"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ONE-RIDE",
+        "statement": "A passenger has one optional vehicle participant relation; no participant can be boarded twice."
+      },
+      {
+        "id": "INV-FOLLOW",
+        "statement": "A passenger's stored position equals the passenger carrier's effective current position."
+      },
+      {
+        "id": "INV-CAPACITY",
+        "statement": "The number of passengers on a vehicle never exceeds its explicit passengerCapacity."
+      },
+      {
+        "id": "INV-ACTION-ATOMIC",
+        "statement": "Board/leave relationship changes and move-action consumption occur atomically; rejected input changes no state."
+      },
+      {
+        "id": "INV-LEGACY",
+        "statement": "Absent passengerCapacity and passenger relation fields do not alter existing vehicle or participant behavior."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CAPACITY-INFERENCE",
+        "statement": "Do not infer passenger capacity from Size, vehicle kind, or examples in the Handbook."
+      },
+      {
+        "id": "FORBID-VEHICLE-TURN",
+        "statement": "Do not create a vehicle participant, initiative entry, independent action budget, or a separate passenger actor."
+      },
+      {
+        "id": "FORBID-AUTO-PROTECTION",
+        "statement": "Do not transfer vehicle Toughness, Defense, damage, or conditions to passengers; the Handbook's optional vehicle powers are outside this slice."
+      },
+      {
+        "id": "FORBID-CLIENT-AUTH",
+        "statement": "The client must not set action balances, occupancy counts, or passenger positions."
+      },
+      {
+        "id": "FORBID-REOPEN",
+        "statement": "Do not change existing vehicle custody, alternate equipment, deployment, damage, maneuver, or remote-control rules."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-STATE",
+        "statement": "The transition uses encounter participants, frozen vehicle profile and capacity, effective attached/remote vehicle position, active participant, and remaining move-action budget."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-STATE",
+        "statement": "Encounter state persists passenger-to-vehicle relations, co-located positions, unchanged participant identity, and consumed move action."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-BOARD",
+        "statement": "Missing capacity, full vehicle, missing vehicle, invalid participant, non-co-location, inactive turn, or unavailable move action rejects the board command without mutation."
+      },
+      {
+        "id": "FAIL-LEAVE",
+        "statement": "Non-passenger, inactive turn, or unavailable move action rejects disembarkation without mutation."
+      },
+      {
+        "id": "FAIL-TRANSITION",
+        "statement": "Removing a carrier or replacing its vehicle while occupied rejects the transition; riders remain attached until they disembark."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "c83734dfadd9cb682fa7cd44834a769c9b90a98d",
+    "base_tree": "70374743744480f7f87fc859ba50beec64b16fd8",
+    "policy_sha256": "f9f5706a6144f865624537222e714229c1cdddf9b9b157602c3b64ac8f5210b8",
+    "specification_sha256": "20f54521c313888db5060a2e483252235ba725a3fe18431c42ef2b28676946ba"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs'); const files=['src/modules/encounter-state/domain/encounter-state.ts','src/modules/character-assets/domain/types.ts','src/components/pages/encounter/encounter-spatial-position.tsx']; if(!files.every(file=\u003efs.existsSync(file))) process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs'); const pkg=JSON.parse(fs.readFileSync('package.json','utf8')); if(pkg.scripts?.test!=='vitest run'||pkg.scripts?.type!=='tsc --noEmit'||pkg.scripts?.build!=='next build') process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/encounter-state/domain/vehicle-passengers.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "vehicle-passengers.test.ts"
+    ]
+  }
+}

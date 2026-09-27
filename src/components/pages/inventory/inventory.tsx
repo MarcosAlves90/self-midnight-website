@@ -975,6 +975,29 @@ function VehicleProfileFields({
             onChange((previous) => ({ ...previous, toughness: value }))
           }
         />
+        <div className="space-y-2">
+          <Label htmlFor="vehicle-passenger-capacity">
+            Passageiros (além do operador)
+          </Label>
+          <Input
+            id="vehicle-passenger-capacity"
+            type="number"
+            min="0"
+            step="1"
+            value={profile.passengerCapacity ?? ""}
+            onChange={(event) =>
+              onChange((previous) => ({
+                ...previous,
+                passengerCapacity: event.target.value,
+              }))
+            }
+            placeholder="Não informado"
+          />
+          <p className="text-xs text-muted-foreground">
+            Informe a lotação manualmente; o Handbook não define capacidade por
+            tamanho.
+          </p>
+        </div>
       </div>
 
       <fieldset className="space-y-2 rounded-md border p-3">

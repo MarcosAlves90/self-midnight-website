@@ -44,6 +44,8 @@ const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "set-vehicle-position",
   "move-vehicle",
   "vehicle-maneuver",
+  "board-vehicle",
+  "leave-vehicle",
   "set-size-rank",
   "start-encounter",
   "spend-action",
@@ -60,6 +62,8 @@ const PARTICIPANT_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "spend-action",
   "move-vehicle",
   "vehicle-maneuver",
+  "board-vehicle",
+  "leave-vehicle",
   "delay-turn",
   "advance-turn",
 ];
@@ -155,6 +159,13 @@ export function assertEncounterEventAuthorized({
       event.type === "vehicle-maneuver" ||
       event.type === "delay-turn") &&
     event.participantId !== activeParticipantId
+  ) {
+    throw new Error("participante só pode agir no próprio turno");
+  }
+
+  if (
+    (event.type === "board-vehicle" || event.type === "leave-vehicle") &&
+    event.passengerId !== activeParticipantId
   ) {
     throw new Error("participante só pode agir no próprio turno");
   }

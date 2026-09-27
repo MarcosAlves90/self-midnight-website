@@ -465,6 +465,42 @@ describe("encounter API input", () => {
     ).toThrow(/movimento|campos/i);
   });
 
+  it("strictly parses vehicle passenger events", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "board-vehicle",
+          passengerId: " rider ",
+          vehicleParticipantId: " vehicle ",
+        },
+      }),
+    ).toEqual({
+      type: "board-vehicle",
+      passengerId: "rider",
+      vehicleParticipantId: "vehicle",
+    });
+    expect(
+      parseEncounterEvent({
+        event: { type: "leave-vehicle", passengerId: "rider" },
+      }),
+    ).toEqual({ type: "leave-vehicle", passengerId: "rider" });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "board-vehicle",
+          passengerId: "rider",
+          vehicleParticipantId: "vehicle",
+          position: { x: 0, y: 0 },
+        },
+      }),
+    ).toThrow(/campos/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: { type: "leave-vehicle", passengerId: " " },
+      }),
+    ).toThrow(/passageiro/i);
+  });
+
   it("parses remote vehicle positions and control modes with strict fields", () => {
     expect(
       parseEncounterEvent({

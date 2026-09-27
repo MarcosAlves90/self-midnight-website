@@ -106,6 +106,9 @@ describe("Inventory", () => {
     expect(markup).toContain('href="/campaigns"');
     expect(source).toContain('id="alternate-vehicle-base"');
     expect(source).toContain("Custo normal do veículo (EP)");
+    expect(source).toContain('id="vehicle-passenger-capacity"');
+    expect(source).toContain("Passageiros (além do operador)");
+    expect(source).toContain("Handbook não define capacidade por");
     expect(source).toContain("headquartersProfile");
     expect(source).toContain('id="headquarters-size"');
   });

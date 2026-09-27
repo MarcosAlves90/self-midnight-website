@@ -29,6 +29,7 @@ export interface VehicleProfileDraft {
   speed: VehicleMovementDraft[];
   defense: string;
   toughness: string;
+  passengerCapacity?: string;
   features: string;
 }
 
@@ -230,6 +231,7 @@ export function createEmptyVehicleProfileDraft(
     speed: [{ mode: "ground", effectId: "", rank: "0" }],
     defense: String(baseline.defense),
     toughness: String(baseline.toughness),
+    passengerCapacity: "",
     features: "",
   };
 }
@@ -263,6 +265,9 @@ function buildVehicleProfile(
     })),
     defense: Number(draft.defense),
     toughness: Number(draft.toughness),
+    ...(draft.passengerCapacity?.trim()
+      ? { passengerCapacity: Number(draft.passengerCapacity) }
+      : {}),
     ...(features.length > 0 ? { features } : {}),
   };
 }
@@ -296,6 +301,10 @@ function vehicleProfileToDraft(
     })),
     defense: String(profile.defense),
     toughness: String(profile.toughness),
+    passengerCapacity:
+      profile.passengerCapacity === undefined
+        ? ""
+        : String(profile.passengerCapacity),
     features: profile.features?.join(", ") ?? "",
   };
 }

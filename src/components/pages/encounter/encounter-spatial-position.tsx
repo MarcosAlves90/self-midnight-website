@@ -31,6 +31,7 @@ import type {
 import { hasRemoteControlVehicleFeature } from "@/modules/character-assets";
 import {
   getEffectiveCharacterSizeRank,
+  getVehiclePassengerParticipantIds,
   getTokenFootprint,
   MAX_SUPPORTED_CHARACTER_SIZE_RANK,
   MIN_SUPPORTED_CHARACTER_SIZE_RANK,
@@ -432,6 +433,7 @@ function EncounterToken({
   allowNaturalDamageRecovery,
   allowComplication,
   allowVehicleMove,
+  passengerCarrierLabel,
 }: {
   participant: EncounterParticipant;
   cellSize: number;
@@ -445,6 +447,7 @@ function EncounterToken({
   allowNaturalDamageRecovery: boolean;
   allowComplication: boolean;
   allowVehicleMove: boolean;
+  passengerCarrierLabel?: string;
 }) {
   const footprint = getTokenFootprint(participant.sizeRank);
   const tokenSize = cellSize * footprint.scale;
@@ -480,15 +483,21 @@ function EncounterToken({
           }
           style={{ width: tokenSize, height: tokenSize }}
           aria-label={
-            "Mover " +
-            participant.label +
-            " pelo mapa; rank de tamanho " +
-            footprint.sizeRank +
-            "; informações disponíveis ao passar o cursor"
+            passengerCarrierLabel
+              ? `${participant.label}, a bordo de ${passengerCarrierLabel}; abrir ações disponíveis`
+              : "Mover " +
+                participant.label +
+                " pelo mapa; rank de tamanho " +
+                footprint.sizeRank +
+                "; informações disponíveis ao passar o cursor"
           }
           aria-pressed={isSelected}
           draggable={false}
-          onPointerDown={canDrag && !isApplying ? onPointerDown : undefined}
+          onPointerDown={
+            canDrag && !isApplying && passengerCarrierLabel === undefined
+              ? onPointerDown
+              : undefined
+          }
           onClick={onSelect}
         >
           <span className="absolute inset-0 overflow-hidden rounded-[0.35rem] border border-primary/30 bg-muted">
@@ -513,6 +522,11 @@ function EncounterToken({
               Iniciativa {participant.initiative}
               {participant.characterId ? " · ficha vinculada" : ""}
             </span>
+            {passengerCarrierLabel && (
+              <span className="block truncate text-[10px] text-amber-200">
+                A bordo de {passengerCarrierLabel} · mantém turno e ações próprios
+              </span>
+            )}
             <span className="block truncate text-[10px] text-slate-400">
               Tamanho {footprint.sizeRank} · {footprint.cellsPerSide}×
               {footprint.cellsPerSide} célula(s)
@@ -1218,19 +1232,52 @@ export function EncounterSpatialPosition({
               1,
               Math.ceil(footprint.cellsPerSide),
             );
-            const left = visibleMap.originX + cell.column * visibleMap.cellSize;
+            const carrier = participant.ridingVehicleParticipantId
+              ? encounter.state.participants[
+                  participant.ridingVehicleParticipantId
+                ]
+              : undefined;
+            const passengerIds = participant.ridingVehicleParticipantId
+              ? getVehiclePassengerParticipantIds(
+                  encounter.state.participants,
+                  participant.ridingVehicleParticipantId,
+                )
+              : [];
+            const passengerIndex = passengerIds.indexOf(participantId);
+            const passengerRing = Math.floor(passengerIndex / 8) + 1;
+            const passengerAngle =
+              ((passengerIndex % 8) * Math.PI) / 4;
+            const passengerOffsetX =
+              passengerIndex < 0
+                ? 0
+                : Math.cos(passengerAngle) * visibleMap.cellSize * passengerRing;
+            const passengerOffsetY =
+              passengerIndex < 0
+                ? 0
+                : Math.sin(passengerAngle) * visibleMap.cellSize * passengerRing;
+            const left =
+              visibleMap.originX + cell.column * visibleMap.cellSize;
             const top = visibleMap.originY + cell.row * visibleMap.cellSize;
             return (
               <div
                 key={participant.id}
                 className="absolute z-20 -translate-x-1/2 -translate-y-1/2 transition-[left,top] duration-75 ease-out"
                 style={{
-                  left: left + (visibleMap.cellSize * occupiedCells) / 2,
-                  top: top + (visibleMap.cellSize * occupiedCells) / 2,
+                  left:
+                    left +
+                    (visibleMap.cellSize * occupiedCells) / 2 +
+                    passengerOffsetX,
+                  top:
+                    top +
+                    (visibleMap.cellSize * occupiedCells) / 2 +
+                    passengerOffsetY,
                 }}
               >
                 <EncounterToken
                   {...tokenProps(participant, visibleMap.cellSize)}
+                  passengerCarrierLabel={
+                    carrier?.vehicleLabel ?? carrier?.label
+                  }
                 />
               </div>
             );
@@ -1590,7 +1637,7 @@ export function EncounterSpatialPosition({
                   )}
                   <p className="text-xs text-slate-400">
                     {isAdministrator
-                      ? "Arraste qualquer token diretamente para uma célula. A posição continua sendo um par de coordenadas inteiras persistido."
+                      ? "Arraste tokens livres diretamente para uma célula. Passageiros a bordo acompanham o veículo e podem abrir suas próprias ações."
                       : "A visualização é compartilhada; somente o administrador pode arrastar ou alterar posições."}
                   </p>
                 </div>

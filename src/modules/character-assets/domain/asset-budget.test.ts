@@ -163,6 +163,38 @@ describe("character asset budget", () => {
     expect(violations).toEqual([]);
   });
 
+  it("accepts a manually configured passenger capacity and rejects invalid values", () => {
+    const valid = getCharacterAssetValidationViolations(
+      [
+        {
+          ...equipment,
+          profile: { ...vehicleProfile, passengerCapacity: 0 },
+        },
+      ] as unknown as CharacterAsset[],
+      new Set(),
+    );
+    expect(valid).toEqual([]);
+
+    for (const passengerCapacity of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+      const violations = getCharacterAssetValidationViolations(
+        [
+          {
+            ...equipment,
+            profile: { ...vehicleProfile, passengerCapacity },
+          },
+        ] as unknown as CharacterAsset[],
+        new Set(),
+      );
+      expect(violations).toContainEqual(
+        expect.objectContaining({
+          code: "asset.vehicle-passenger-capacity-invalid",
+          path: "assets[0].profile.passengerCapacity",
+          severity: "error",
+        }),
+      );
+    }
+  });
+
   it("exposes the book's headquarters size costs", () => {
     expect(getHeadquartersSizeEquipmentCost("miniscule")).toBe(-4);
     expect(getHeadquartersSizeEquipmentCost("small")).toBe(0);

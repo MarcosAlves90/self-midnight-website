@@ -61,6 +61,8 @@ export interface EquipmentVehicleProfile {
   speed: readonly EquipmentVehicleMovementProfile[];
   defense: number;
   toughness: number;
+  /** Midnight-declared additional passenger seats; the Handbook does not set capacity by size. */
+  passengerCapacity?: number;
   features?: readonly string[];
 }
 

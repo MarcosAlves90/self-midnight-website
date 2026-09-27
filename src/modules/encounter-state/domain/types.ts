@@ -145,6 +145,8 @@ export interface EncounterParticipant {
   vehicleControlMode?: EncounterVehicleControlMode;
   /** Separate map position for a remotely controlled vehicle. */
   vehiclePosition?: EncounterPosition;
+  /** Vehicle participant carrying this character during the encounter. */
+  ridingVehicleParticipantId?: string;
   /** Frozen Vehicles skill and Dexterity used by dramatic maneuver checks. */
   vehicleOperator?: EncounterVehicleOperatorSnapshot;
   /** Frozen campaign ownership and custody context for a shared vehicle. */
@@ -324,6 +326,12 @@ export type EncounterEvent =
       /** Internal server-owned roll; remote parsers never accept this field. */
       d20?: number;
     }
+  | {
+      type: "board-vehicle";
+      passengerId: string;
+      vehicleParticipantId: string;
+    }
+  | { type: "leave-vehicle"; passengerId: string }
   | {
       type: "set-size-rank";
       participantId: string;

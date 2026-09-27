@@ -54,6 +54,12 @@ export {
   withRemoteVehiclePosition,
   withVehicleControlPosition,
 } from "./domain/vehicle-control";
+export {
+  getEncounterVehiclePosition,
+  getVehiclePassengerParticipantIds,
+  validateVehiclePassengerRelationships,
+  withVehiclePassengerPositions,
+} from "./domain/vehicle-passengers";
 export type {
   InitiativeModifierInput,
   InitiativeOrderedParticipant,

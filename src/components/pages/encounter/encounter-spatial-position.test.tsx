@@ -48,12 +48,12 @@ describe("EncounterSpatialPosition", () => {
     expect(source).toContain("currentUserId");
   });
 
-  it("lets the administrator drag a token with smooth cell snapping", () => {
+  it("lets the administrator drag a free token with smooth cell snapping", () => {
     expect(source).toContain('role="grid"');
     expect(source).toContain('role="gridcell"');
     expect(source).toContain("handleTokenPointerDown");
     expect(source).toContain(
-      "onPointerDown={canDrag && !isApplying ? onPointerDown : undefined}",
+      "canDrag && !isApplying && passengerCarrierLabel === undefined",
     );
     expect(source).toContain("setPointerCapture");
     expect(source).toContain("getPointerCell");
@@ -69,8 +69,17 @@ describe("EncounterSpatialPosition", () => {
     expect(source).not.toContain("dataTransfer");
     expect(source).not.toContain("draggable={canDrag");
     expect(source).not.toContain("onDrop=");
-    expect(source).toContain("Arraste qualquer token diretamente");
+    expect(source).toContain("Arraste tokens livres diretamente");
     expect(source).not.toContain("moveSelectedParticipant");
+  });
+
+  it("keeps embarked participants selectable for their own actions", () => {
+    expect(source).toContain("getVehiclePassengerParticipantIds");
+    expect(source).toContain("passengerCarrierLabel");
+    expect(source).toContain("A bordo de");
+    expect(source).toContain("abrir ações disponíveis");
+    expect(source).toContain("passengerOffsetX");
+    expect(source).toContain("passengerOffsetY");
   });
 
   it("windows the infinite canvas and keeps navigation local to the camera", () => {

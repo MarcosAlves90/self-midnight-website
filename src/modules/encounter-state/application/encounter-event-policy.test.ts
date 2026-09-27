@@ -64,6 +64,54 @@ describe("encounter event authorization policy", () => {
     ).toThrow("próprio turno");
   });
 
+  it("allows boarding and leaving only for the active participant", () => {
+    for (const event of [
+      {
+        type: "board-vehicle" as const,
+        passengerId: "user-1",
+        vehicleParticipantId: "vehicle-1",
+      },
+      { type: "leave-vehicle" as const, passengerId: "user-1" },
+    ]) {
+      expect(() =>
+        assertEncounterEventAuthorized({
+          actorId: "user-1",
+          isAdministrator: false,
+          adminId: "admin-1",
+          participantUserIds: ["user-1", "user-2"],
+          state: activeState(),
+          event,
+        }),
+      ).not.toThrow();
+
+      expect(() =>
+        assertEncounterEventAuthorized({
+          actorId: "user-2",
+          isAdministrator: false,
+          adminId: "admin-1",
+          participantUserIds: ["user-1", "user-2"],
+          state: activeState(),
+          event,
+        }),
+      ).toThrow("próprio turno");
+    }
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event: {
+          type: "board-vehicle",
+          passengerId: "user-2",
+          vehicleParticipantId: "vehicle-1",
+        },
+      }),
+    ).toThrow("próprio turno");
+  });
+
   it("authorizes an opaque active participant through its owning account", () => {
     const participantId = createCharacterEncounterParticipantId(
       "user-1",

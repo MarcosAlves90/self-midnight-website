@@ -355,4 +355,154 @@ describe("local encounter Cloud persistence", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("persists and rehydrates the independent passenger relationship", async () => {
+    const storage = new Map<string, string>();
+    const storageListeners = new Set<(event: { key: string | null }) => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (
+        _eventName: string,
+        listener: (event: { key: string | null }) => void,
+      ) => storageListeners.add(listener),
+    });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+
+    try {
+      const driverUserId = `passenger-driver-${Date.now()}`;
+      const riderUserId = `passenger-rider-${Date.now()}`;
+      const vehicle: CharacterAsset = {
+        id: "passenger-vehicle",
+        name: "Carro de fuga",
+        kind: "equipment",
+        pointCost: 10,
+        profile: {
+          kind: "vehicle",
+          size: "medium",
+          strength: 0,
+          speed: [{ mode: "ground", effectId: "speed", rank: 6 }],
+          defense: 0,
+          toughness: 5,
+          passengerCapacity: 1,
+        },
+      };
+      const driverCharacterId = await new LocalCharacterRepository(
+        driverUserId,
+      ).saveCharacter({
+        ...complicationCharacterData(driverUserId),
+        assets: [vehicle],
+      });
+      const riderCharacterId = await new LocalCharacterRepository(
+        riderUserId,
+      ).saveCharacter(complicationCharacterData(riderUserId));
+      const creator = new LocalEncounterRepository("admin-1", true);
+      const created = await creator.createEncounter({
+        title: "Passageiro persistido",
+        participants: [
+          {
+            userId: driverUserId,
+            characterId: driverCharacterId,
+            vehicleAssetId: vehicle.id,
+          },
+          { userId: riderUserId, characterId: riderCharacterId },
+        ],
+      });
+      const driverId = Object.values(created.state.participants).find(
+        (participant) => participant.userId === driverUserId,
+      )!.id;
+      const riderId = Object.values(created.state.participants).find(
+        (participant) => participant.userId === riderUserId,
+      )!.id;
+
+      const storedDocuments = JSON.parse(
+        storage.get("midnight-local-encounters") ?? "[]",
+      ) as EncounterDocument[];
+      const preStartDocuments = storedDocuments.map((document) =>
+        document.id === created.id
+          ? {
+              ...document,
+              state: {
+                ...document.state,
+                started: false,
+                round: 0,
+                activeParticipantId: null,
+                actionsByParticipant: {},
+              },
+            }
+          : document,
+      );
+      resetLocalEncounterRepositoryForTests();
+      storage.set(
+        "midnight-local-encounters",
+        JSON.stringify(preStartDocuments),
+      );
+      const admin = new LocalEncounterRepository("admin-1", true);
+
+      await admin.applyEvent(created.id, {
+        type: "set-position",
+        participantId: driverId,
+        position: { x: 0, y: 0 },
+      });
+      await admin.applyEvent(created.id, {
+        type: "set-position",
+        participantId: riderId,
+        position: { x: 0, y: 0 },
+      });
+      await admin.applyEvent(created.id, {
+        type: "set-initiative",
+        participantId: riderId,
+        initiative: 20,
+      });
+      await admin.applyEvent(created.id, {
+        type: "set-initiative",
+        participantId: driverId,
+        initiative: 10,
+      });
+      await admin.applyEvent(created.id, { type: "start-encounter" });
+      const boarded = await admin.applyEvent(created.id, {
+        type: "board-vehicle",
+        passengerId: riderId,
+        vehicleParticipantId: driverId,
+      });
+
+      const saved = JSON.parse(
+        storage.get("midnight-local-encounters") ?? "[]",
+      ) as EncounterDocument[];
+      expect(
+        saved.find((document) => document.id === created.id)?.state
+          .participants[riderId]?.ridingVehicleParticipantId,
+      ).toBe(driverId);
+      expect(boarded.state.participants[riderId]?.ridingVehicleParticipantId).toBe(
+        driverId,
+      );
+
+      const storedAfterBoard = storage.get("midnight-local-encounters");
+      resetLocalEncounterRepositoryForTests();
+      storage.set(
+        "midnight-local-encounters",
+        storedAfterBoard ?? "[]",
+      );
+      const riderRepository = new LocalEncounterRepository(riderUserId, false);
+      const recovered = await new Promise<EncounterDocument | undefined>(
+        (resolve) => {
+          let stop: () => void = () => undefined;
+          stop = riderRepository.onAvailableEncounters((items) => {
+            const encounter = items.find((item) => item.id === created.id);
+            if (!encounter) return;
+            stop();
+            resolve(encounter);
+          });
+        },
+      );
+      expect(
+        recovered?.state.participants[riderId]?.ridingVehicleParticipantId,
+      ).toBe(driverId);
+    } finally {
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
 });

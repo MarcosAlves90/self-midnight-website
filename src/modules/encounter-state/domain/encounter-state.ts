@@ -47,6 +47,12 @@ import {
   withVehicleControlPosition,
 } from "./vehicle-control";
 import {
+  getEncounterVehiclePosition,
+  getVehiclePassengerParticipantIds,
+  validateVehiclePassengerRelationships,
+  withVehiclePassengerPositions,
+} from "./vehicle-passengers";
+import {
   consumeCloudAreaSchedules,
   createCloudAreaScheduleState,
   validateCloudAreaResolutionRecord,
@@ -731,6 +737,15 @@ function validateParticipant(participant: EncounterParticipant): void {
     }
     validateVehicleOperatorSnapshot(participant.vehicleOperator);
   }
+  if (participant.ridingVehicleParticipantId !== undefined) {
+    assertNonEmpty(
+      participant.ridingVehicleParticipantId,
+      "passenger vehicle participant id must be non-empty",
+    );
+    if (participant.kind === "object" || participant.characterId === undefined) {
+      throw new Error("only a character participant can ride in a vehicle");
+    }
+  }
   if (participant.vehicleCampaignContext !== undefined) {
     const context = participant.vehicleCampaignContext;
     if (!hasVehicleAssetId || participant.kind === "object") {
@@ -829,6 +844,9 @@ export function attachVehicleToEncounterParticipant(
   }
   if (participant.vehicleAssetId === attachment.vehicleAssetId) {
     return { state, changed: false };
+  }
+  if (getVehiclePassengerParticipantIds(state.participants, attachment.participantId).length > 0) {
+    throw new Error("vehicle cannot be replaced while passengers are onboard");
   }
 
   const nextParticipant: EncounterParticipant = {
@@ -1913,6 +1931,7 @@ export function applyEncounterEvent(
   if (typeof event !== "object" || event === null) {
     throw new Error("encounter event must be an object");
   }
+  validateVehiclePassengerRelationships(state.participants);
 
   switch (event.type) {
     case "add-participant": {
@@ -1929,6 +1948,7 @@ export function applyEncounterEvent(
         event.participant.id,
         cloneParticipant(event.participant),
       );
+      validateVehiclePassengerRelationships(participants);
       return {
         state: {
           ...state,
@@ -1951,6 +1971,14 @@ export function applyEncounterEvent(
       if (!hasOwnParticipant(state.participants, event.participantId)) {
         return { state, changed: false };
       }
+      if (
+        getVehiclePassengerParticipantIds(
+          state.participants,
+          event.participantId,
+        ).length > 0
+      ) {
+        throw new Error("vehicle cannot be removed while passengers are onboard");
+      }
 
       const participants = Object.fromEntries(
         Object.entries(state.participants)
@@ -1960,6 +1988,7 @@ export function applyEncounterEvent(
             cloneParticipant(participant),
           ]),
       );
+      validateVehiclePassengerRelationships(participants);
       const remainingPerceptionBlockers = state.perceptionBlockers?.filter(
         (blocker) => blocker.participantId !== event.participantId,
       );
@@ -2046,6 +2075,17 @@ export function applyEncounterEvent(
 
       const participants = cloneParticipants(state.participants);
       const participant = participants[event.participantId];
+      if (participant.ridingVehicleParticipantId !== undefined) {
+        throw new Error("passenger must leave the vehicle before changing position");
+      }
+      if (
+        event.position === null &&
+        participant.vehicleControlMode !== "remote" &&
+        getVehiclePassengerParticipantIds(participants, event.participantId)
+          .length > 0
+      ) {
+        throw new Error("vehicle with passengers must keep a position");
+      }
       const updatedParticipant =
         event.position === null
           ? (() => {
@@ -2058,14 +2098,26 @@ export function applyEncounterEvent(
               position: clonePosition(event.position),
             };
 
+      let updatedParticipants = withParticipant(
+        participants,
+        event.participantId,
+        updatedParticipant,
+      );
+      if (
+        event.position !== null &&
+        participant.vehicleControlMode !== "remote"
+      ) {
+        updatedParticipants = withVehiclePassengerPositions(
+          updatedParticipants,
+          event.participantId,
+          event.position,
+        );
+      }
+      validateVehiclePassengerRelationships(updatedParticipants);
       return {
         state: {
           ...state,
-          participants: withParticipant(
-            participants,
-            event.participantId,
-            updatedParticipant,
-          ),
+          participants: updatedParticipants,
           actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
         },
         changed: true,
@@ -2095,8 +2147,17 @@ export function applyEncounterEvent(
       validateParticipant(updatedParticipant);
       const participants = cloneParticipants(state.participants);
       participants[event.participantId] = cloneParticipant(updatedParticipant);
+      const updatedParticipants =
+        event.position === null
+          ? participants
+          : withVehiclePassengerPositions(
+              participants,
+              event.participantId,
+              event.position,
+            );
+      validateVehiclePassengerRelationships(updatedParticipants);
       return {
-        state: { ...state, participants },
+        state: { ...state, participants: updatedParticipants },
         changed: true,
       };
     }
@@ -2179,10 +2240,16 @@ export function applyEncounterEvent(
       );
       validateParticipant(updatedParticipant);
       participants[event.participantId] = updatedParticipant;
+      const updatedParticipants = withVehiclePassengerPositions(
+        participants,
+        event.participantId,
+        event.position,
+      );
+      validateVehiclePassengerRelationships(updatedParticipants);
       return {
         state: {
           ...state,
-          participants,
+          participants: updatedParticipants,
           actionsByParticipant,
         },
         changed: true,
@@ -2296,6 +2363,12 @@ export function applyEncounterEvent(
       );
       validateParticipant(updatedParticipant);
       participants[event.participantId] = updatedParticipant;
+      const updatedParticipants = withVehiclePassengerPositions(
+        participants,
+        event.participantId,
+        moved ? event.position : control.origin,
+      );
+      validateVehiclePassengerRelationships(updatedParticipants);
       const lastVehicleManeuver: EncounterVehicleManeuverResolution = {
         participantId: event.participantId,
         maneuverId: event.maneuverId,
@@ -2309,7 +2382,7 @@ export function applyEncounterEvent(
       return {
         state: {
           ...state,
-          participants,
+          participants: updatedParticipants,
           actionsByParticipant,
           lastVehicleManeuver,
         },
@@ -2339,6 +2412,134 @@ export function applyEncounterEvent(
           }),
           actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
         },
+        changed: true,
+      };
+    }
+
+    case "board-vehicle": {
+      if (!state.started) {
+        throw new Error("encounter must be started before boarding a vehicle");
+      }
+      assertNonEmpty(event.passengerId, "passenger id must be non-empty");
+      assertNonEmpty(
+        event.vehicleParticipantId,
+        "vehicle participant id must be non-empty",
+      );
+      if (state.activeParticipantId !== event.passengerId) {
+        throw new Error("only the active participant can board a vehicle");
+      }
+
+      const passenger = state.participants[event.passengerId];
+      const vehicle = state.participants[event.vehicleParticipantId];
+      if (
+        passenger === undefined ||
+        passenger.kind === "object" ||
+        passenger.characterId === undefined
+      ) {
+        throw new Error("only a character participant can board a vehicle");
+      }
+      if (passenger.ridingVehicleParticipantId !== undefined) {
+        throw new Error("passenger is already riding in a vehicle");
+      }
+      if (
+        vehicle === undefined ||
+        vehicle.kind === "object" ||
+        vehicle.characterId === undefined ||
+        vehicle.vehicleAssetId === undefined ||
+        vehicle.vehicleProfile?.kind !== "vehicle"
+      ) {
+        throw new Error("boarding requires a deployed vehicle participant");
+      }
+      const capacity = vehicle.vehicleProfile.passengerCapacity;
+      if (capacity === undefined) {
+        throw new Error("vehicle passenger capacity is unknown");
+      }
+      if (!Number.isSafeInteger(capacity) || capacity < 0) {
+        throw new Error("vehicle passenger capacity must be a safe non-negative integer");
+      }
+      const vehiclePosition = getEncounterVehiclePosition(vehicle);
+      if (
+        vehiclePosition === undefined ||
+        passenger.position?.x !== vehiclePosition.x ||
+        passenger.position?.y !== vehiclePosition.y
+      ) {
+        throw new Error("passenger must be at the vehicle position to board");
+      }
+      const passengerIds = getVehiclePassengerParticipantIds(
+        state.participants,
+        vehicle.id,
+      );
+      if (passengerIds.length >= capacity) {
+        throw new Error("vehicle passenger capacity is exceeded");
+      }
+
+      const currentActionsByParticipant = getValidActionBudgets(state);
+      const budget = currentActionsByParticipant[event.passengerId];
+      if (budget.move === 0) {
+        throw new Error("move action has no remaining balance");
+      }
+      const actionsByParticipant = cloneActionBudgets(
+        currentActionsByParticipant,
+      );
+      actionsByParticipant[event.passengerId] = {
+        ...budget,
+        move: budget.move - 1,
+      };
+      const participants = cloneParticipants(state.participants);
+      participants[event.passengerId] = {
+        ...cloneParticipant(passenger),
+        ridingVehicleParticipantId: vehicle.id,
+        position: clonePosition(vehiclePosition),
+      };
+      validateVehiclePassengerRelationships(participants);
+      return {
+        state: { ...state, participants, actionsByParticipant },
+        changed: true,
+      };
+    }
+
+    case "leave-vehicle": {
+      if (!state.started) {
+        throw new Error("encounter must be started before leaving a vehicle");
+      }
+      assertNonEmpty(event.passengerId, "passenger id must be non-empty");
+      if (state.activeParticipantId !== event.passengerId) {
+        throw new Error("only the active participant can leave a vehicle");
+      }
+      const passenger = state.participants[event.passengerId];
+      if (
+        passenger === undefined ||
+        passenger.ridingVehicleParticipantId === undefined
+      ) {
+        throw new Error("participant is not riding in a vehicle");
+      }
+      const vehicle = state.participants[passenger.ridingVehicleParticipantId];
+      const vehiclePosition =
+        vehicle === undefined ? undefined : getEncounterVehiclePosition(vehicle);
+      if (vehiclePosition === undefined) {
+        throw new Error("passenger vehicle position is unavailable");
+      }
+
+      const currentActionsByParticipant = getValidActionBudgets(state);
+      const budget = currentActionsByParticipant[event.passengerId];
+      if (budget.move === 0) {
+        throw new Error("move action has no remaining balance");
+      }
+      const actionsByParticipant = cloneActionBudgets(
+        currentActionsByParticipant,
+      );
+      actionsByParticipant[event.passengerId] = {
+        ...budget,
+        move: budget.move - 1,
+      };
+      const updatedPassenger = { ...cloneParticipant(passenger) };
+      delete updatedPassenger.ridingVehicleParticipantId;
+      updatedPassenger.position = clonePosition(vehiclePosition);
+      const participants = cloneParticipants(state.participants);
+      participants[event.passengerId] = updatedPassenger;
+      validateVehiclePassengerRelationships(participants);
+      return {
+        state: { ...state, participants, actionsByParticipant },
         changed: true,
       };
     }
