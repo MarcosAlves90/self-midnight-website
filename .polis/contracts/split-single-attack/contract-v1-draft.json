@@ -1,0 +1,181 @@
+{
+  "schema_version": 5,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/split-single-attack/",
+      "src/modules/power-uses/domain/execute-power-attack-split.ts",
+      "src/modules/power-uses/domain/execute-power-attack-split.test.ts",
+      "src/modules/power-uses/domain/execute-power-attack-split-damage.test.ts",
+      "src/modules/power-uses/domain/execute-power-attack-split-affliction.test.ts",
+      "src/modules/power-uses/domain/execute-power-attack-split-weaken.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-split.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-affliction-split.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-split.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/split-single-attack/",
+      "src/modules/power-uses/domain/execute-power-attack-split.test.ts",
+      "src/modules/power-uses/domain/execute-power-attack-split-damage.test.ts",
+      "src/modules/power-uses/domain/execute-power-attack-split-affliction.test.ts",
+      "src/modules/power-uses/domain/execute-power-attack-split-weaken.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-split.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-affliction-split.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-split.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Make the existing Split attack and its Damage, Affliction, and Weaken compositions obey the Deluxe Hero's Handbook rule that one attack check is compared against every selected target, while preserving target-specific outcomes and the existing encounter/API/UI contracts.",
+    "requirements": [
+      {
+        "id": "REQ-CANONICAL-SPLIT-CHECK",
+        "statement": "The canonical source is the Deluxe Hero's Handbook, printed page 196 (PDF physical page 197): a resistible single-target effect may be split across targets, allocated ranks total the effect rank, each target receives at least one rank, and when an attack check is required the attacker makes one check and compares its result against each target."
+      },
+      {
+        "id": "REQ-SHARED-ROLL",
+        "statement": "A valid Split attack rolls one d20 once, uses the same d20 and shared attack modifiers for every target comparison, and derives a separate hit, miss, and critical outcome against each target's server-derived defense. Different defenses may yield different outcomes from the shared check."
+      },
+      {
+        "id": "REQ-COMPOSED-EFFECTS",
+        "statement": "Split Damage, Affliction, and Weaken compositions use the shared attack result for every target, preserve each allocated effect rank, and resolve each target's resistance or consequence only when that target's attack comparison hits. A miss for one target does not suppress another target's resolution."
+      },
+      {
+        "id": "REQ-ENCOUNTER-COMPATIBILITY",
+        "statement": "The Split attempt preserves target order, action nature, selected check trait, allocated ranks, target-specific defense evidence, and exactly one encounter action consumption. Existing result shapes remain consumable by the current repository, authenticated API, persisted encounter/session projection, and UI."
+      },
+      {
+        "id": "REQ-VALIDATION",
+        "statement": "Malformed targets, duplicate target IDs, invalid capacity or rank allocation, invalid checks, and invalid encounter state reject before rolling or mutating encounter/session state. Run the affected tests and all enabled POLIS gates. Do not build a consumable POLIS package."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-SHARED-CHECK",
+        "statement": "Focused tests prove the d20 roller is called once for a Split attack, all target resolutions record that same d20, and distinct defenses can produce different target outcomes from it.",
+        "requirements": ["REQ-CANONICAL-SPLIT-CHECK", "REQ-SHARED-ROLL"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-COMPOSITIONS",
+        "statement": "Damage, Affliction, and Weaken tests prove all target parcels use the one shared attack roll, preserve allocated ranks, and continue independent per-target resistance and consequence processing only after a hit.",
+        "requirements": ["REQ-COMPOSED-EFFECTS"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-FULL-STACK-COMPATIBILITY",
+        "statement": "The full test suite proves existing encounter application, repository, API, persistence, and UI integrations still consume the unchanged ordered per-target Split result and one action event.",
+        "requirements": ["REQ-ENCOUNTER-COMPATIBILITY"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-POLIS-GATES",
+        "statement": "POLIS test.complete, lint, typecheck, and build gates pass for the locked contract. No polis build or consumer artifact verification is performed.",
+        "requirements": ["REQ-VALIDATION"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ONE-CHECK",
+        "statement": "One Split use has one initial attack d20 regardless of the number of selected targets; target comparisons do not request additional random attack rolls."
+      },
+      {
+        "id": "INV-SPLIT-ALLOCATIONS",
+        "statement": "Target allocations are positive integers, preserve request order, and sum to the server-derived effect rank without exceeding Split capacity."
+      },
+      {
+        "id": "INV-ACTION-ONCE",
+        "statement": "A valid Split use spends exactly one applicable encounter action, never one action per target; rejected uses spend none."
+      },
+      {
+        "id": "INV-TARGET-OUTCOMES",
+        "statement": "Each target's outcome is derived from the common d20 and modifiers against that target's own defense; one target's miss or resistance result cannot alter another target's check comparison."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-INDEPENDENT-INITIAL-ROLLS",
+        "statement": "Do not roll an independent initial attack d20 for each Split target or describe those target comparisons as separate attack checks."
+      },
+      {
+        "id": "FORBID-IDENTICAL-OUTCOME-ASSUMPTION",
+        "statement": "Do not force all targets to share one hit/miss result; compare the same attack result to each target's own defense."
+      },
+      {
+        "id": "FORBID-CLIENT-MECHANICS",
+        "statement": "Do not accept client-supplied attack rolls, defenses, effect rank, target ownership, or outcome as mechanical authority."
+      },
+      {
+        "id": "FORBID-PARTIAL-MUTATION",
+        "statement": "Do not consume an action or mutate any target's encounter/session result before request validation succeeds."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-SPLIT-USE",
+        "statement": "The current Split request provides one effect, at least two distinct selected targets with positive allocated ranks, target defense data already derived by the trusted application boundary, shared attack modifiers, and an encounter in which the actor may use the effect."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-SPLIT-RESULT",
+        "statement": "The result preserves ordered target IDs and allocated ranks, per-target attack comparison against its defense using a common d20, per-target composed effect outcomes, and one action event in the existing serializable result shape."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-INVALID-REQUEST",
+        "statement": "Invalid effect, target, defense, rank, allocation, modifier capacity, or encounter context fails before an attack roll or state mutation."
+      },
+      {
+        "id": "FAIL-TARGET-MISS",
+        "statement": "A target-specific miss yields no effect resistance or consequence for that target, while other targets continue from the same attack d20 and their own defenses."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs'); const paths=['src/modules/power-uses/domain/execute-power-attack-split.ts','src/modules/encounter-session-state/application/execute-character-damage-split.ts','src/modules/encounter-session-state/application/execute-character-affliction-split.ts','src/modules/encounter-session-state/application/execute-character-weaken-split.ts']; if(!paths.every(path=>fs.existsSync(path))) process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs'); const pkg=JSON.parse(fs.readFileSync('package.json','utf8')); if(pkg.scripts?.test!=='vitest run'||pkg.scripts?.type!=='tsc --noEmit'||pkg.scripts?.lint!=='eslint --ext .ts,.tsx --max-warnings=0 src'||pkg.scripts?.build!=='next build') process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/modules/power-uses/domain/execute-power-attack-split.test.ts src/modules/power-uses/domain/execute-power-attack-split-damage.test.ts src/modules/power-uses/domain/execute-power-attack-split-affliction.test.ts src/modules/power-uses/domain/execute-power-attack-split-weaken.test.ts src/modules/encounter-session-state/application/execute-character-damage-split.test.ts src/modules/encounter-session-state/application/execute-character-affliction-split.test.ts src/modules/encounter-session-state/application/execute-character-weaken-split.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+      }
+    }
+  }
+}
