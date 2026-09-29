@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyEncounterEvent, createEncounterState } from "./encounter-state";
-import type { EncounterEventCommand, EncounterState } from "./types";
+import type { EncounterEvent, EncounterState } from "./types";
 
 const vehicleProfile = {
   kind: "vehicle" as const,
@@ -72,7 +72,7 @@ describe("vehicle pursuit", () => {
       pursuerParticipantId: "pursuer",
       pursuedParticipantId: "quarry",
       d20Rolls: [15, 10, 7],
-    } as unknown as EncounterEventCommand;
+    } satisfies EncounterEvent;
 
     const result = applyEncounterEvent(startedPursuitState(), event);
 
@@ -96,7 +96,7 @@ describe("vehicle pursuit", () => {
       pursuerParticipantId: "pursuer",
       pursuedParticipantId: "quarry",
       d20Rolls: [4, 16, 9],
-    } as unknown as EncounterEventCommand;
+    } satisfies EncounterEvent;
     const result = applyEncounterEvent(startedPursuitState(), event);
     const next = applyEncounterEvent(result.state, { type: "advance-turn" });
 
@@ -184,7 +184,7 @@ describe("vehicle pursuit", () => {
       pursuerParticipantId: "pursuer",
       pursuedParticipantId: "pursuer",
       d20Rolls: [20, 1, 11],
-    } as unknown as EncounterEventCommand;
+    } satisfies EncounterEvent;
 
     expect(() => applyEncounterEvent(state, invalid)).toThrow(
       "two different participants",
@@ -213,7 +213,7 @@ describe("vehicle pursuit", () => {
       pursuerParticipantId: "pursuer",
       pursuedParticipantId: "quarry",
       d20Rolls: [15, 10, 7],
-    } as unknown as EncounterEventCommand;
+    } satisfies EncounterEvent;
 
     expect(() => applyEncounterEvent(untrained, validEvent)).toThrow(
       "trained Vehicles operator",
@@ -281,7 +281,7 @@ describe("vehicle pursuit", () => {
       pursuerParticipantId: "pursuer",
       pursuedParticipantId: "quarry",
       d20Rolls: [15, 10, 7],
-    } as unknown as EncounterEventCommand;
+    } satisfies EncounterEvent;
     const noVehicle = {
       ...state,
       participants: {
