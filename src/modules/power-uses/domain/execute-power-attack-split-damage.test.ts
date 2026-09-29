@@ -126,10 +126,14 @@ function createSession(): SessionState {
   };
 }
 
-function target(targetId: string, rank: number) {
+function target(targetId: string, rank: number, defenseValue = 10) {
   return {
     targetId,
-    targetDefense: { label: "Esquiva", value: 10, kind: "defesa" as const },
+    targetDefense: {
+      label: "Esquiva",
+      value: defenseValue,
+      kind: "defesa" as const,
+    },
     rank,
     resistanceModifiers: [],
   };
@@ -163,7 +167,6 @@ describe("executePowerSplitWithDamageResistance", () => {
     const roller = vi
       .fn()
       .mockReturnValueOnce(20)
-      .mockReturnValueOnce(20)
       .mockReturnValueOnce(1)
       .mockReturnValueOnce(20);
 
@@ -195,17 +198,18 @@ describe("executePowerSplitWithDamageResistance", () => {
       participantId: "hero-1",
       actionType: "standard",
     });
-    expect(roller).toHaveBeenCalledTimes(4);
+    expect(roller).toHaveBeenCalledTimes(3);
   });
 
   it("keeps a miss free of resistance while later targets continue", () => {
-    const roller = vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20);
-    roller.mockReturnValueOnce(20);
+    const roller = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(20);
 
     const result = executePowerSplitWithDamageResistance(
       createStartedEncounter(),
       createSession(),
-      request(),
+      request({
+        targets: [target("villain-1", 2, 15), target("villain-2", 3)],
+      }),
       roller,
     );
 
@@ -214,7 +218,7 @@ describe("executePowerSplitWithDamageResistance", () => {
     expect(result.attacks[0].consequence).toBeNull();
     expect(result.attacks[1].attack.resolution.outcome).toBe("hit");
     expect(result.attacks[1].resistance).not.toBeNull();
-    expect(roller).toHaveBeenCalledTimes(3);
+    expect(roller).toHaveBeenCalledTimes(2);
   });
 
   it("emits one reduced-rank Secondary Effect schedule per hit", () => {

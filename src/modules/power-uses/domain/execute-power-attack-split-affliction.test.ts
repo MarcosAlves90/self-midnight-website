@@ -180,10 +180,14 @@ function createStartedEncounter() {
   return applyEncounterEvent(encounter, { type: "start-encounter" }).state;
 }
 
-function target(targetId: string, rank: number) {
+function target(targetId: string, rank: number, defenseValue = 10) {
   return {
     targetId,
-    targetDefense: { label: "Esquiva", value: 10, kind: "defesa" as const },
+    targetDefense: {
+      label: "Esquiva",
+      value: defenseValue,
+      kind: "defesa" as const,
+    },
     rank,
     resistanceModifiers: [],
     conditionInstanceIdPrefix: `${targetId}:split`,
@@ -235,7 +239,6 @@ describe("executePowerSplitWithAffliction", () => {
     const rollD20 = vi
       .fn<() => number>()
       .mockReturnValueOnce(12)
-      .mockReturnValueOnce(12)
       .mockReturnValueOnce(1);
 
     const result = executePowerSplitWithAfflictionOutcome(
@@ -273,13 +276,12 @@ describe("executePowerSplitWithAffliction", () => {
       ).not.toEqual([]);
       expect(result.use.action.type).toBe("spend-action");
     }
-    expect(rollD20).toHaveBeenCalledTimes(3);
+    expect(rollD20).toHaveBeenCalledTimes(2);
   });
 
   it("keeps a miss target independent from automatic and resolved targets", () => {
     const rollD20 = vi
       .fn<() => number>()
-      .mockReturnValueOnce(1)
       .mockReturnValueOnce(12)
       .mockReturnValueOnce(1);
 
@@ -288,8 +290,8 @@ describe("executePowerSplitWithAffliction", () => {
       sessionWithAbsentAbilities({ "villain-1": ["PRO"], "villain-2": [] }),
       request({
         targets: [
-          { ...request().targets[0], targetCharacter },
-          { ...request().targets[1], targetCharacter },
+          { ...target("villain-1", 2, 20), targetCharacter },
+          { ...target("villain-2", 3), targetCharacter },
         ],
       }),
       rollD20,
@@ -309,13 +311,12 @@ describe("executePowerSplitWithAffliction", () => {
         expect(resolved.application).not.toBeNull();
       }
     }
-    expect(rollD20).toHaveBeenCalledTimes(3);
+    expect(rollD20).toHaveBeenCalledTimes(2);
   });
 
   it("uses each target rank for Affliction resistance", () => {
     const roller = vi
       .fn()
-      .mockReturnValueOnce(20)
       .mockReturnValueOnce(20)
       .mockReturnValueOnce(7)
       .mockReturnValueOnce(20);
@@ -343,17 +344,18 @@ describe("executePowerSplitWithAffliction", () => {
       participantId: "hero-1",
       actionType: "standard",
     });
-    expect(roller).toHaveBeenCalledTimes(4);
+    expect(roller).toHaveBeenCalledTimes(3);
   });
 
   it("keeps a miss free of resistance while later targets continue", () => {
-    const roller = vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20);
-    roller.mockReturnValueOnce(20);
+    const roller = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(20);
 
     const result = executePowerSplitWithAffliction(
       createStartedEncounter(),
       createSessionState(),
-      request(),
+      request({
+        targets: [target("villain-1", 2, 15), target("villain-2", 3)],
+      }),
       roller,
     );
 
@@ -362,7 +364,7 @@ describe("executePowerSplitWithAffliction", () => {
     expect(result.attacks[0].application).toBeNull();
     expect(result.attacks[1].attack.resolution.outcome).toBe("hit");
     expect(result.attacks[1].resistance).not.toBeNull();
-    expect(roller).toHaveBeenCalledTimes(3);
+    expect(roller).toHaveBeenCalledTimes(2);
   });
 
   it("emits one reduced-rank Secondary Effect schedule per hit", () => {
@@ -390,12 +392,12 @@ describe("executePowerSplitWithAffliction", () => {
   });
 
   it("does not schedule a Secondary Effect for a miss", () => {
-    const roller = vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20);
-    roller.mockReturnValueOnce(20);
+    const roller = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(20);
     const result = executePowerSplitWithAffliction(
       createStartedEncounter(),
       createSessionState(),
       request({
+        targets: [target("villain-1", 2, 15), target("villain-2", 3)],
         power: {
           ...power,
           modifiers: [splitModifier, secondaryEffectModifier],
@@ -414,7 +416,6 @@ describe("executePowerSplitWithAffliction", () => {
   it("emits one reduced-rank Progressive Affliction schedule per failed target", () => {
     const roller = vi
       .fn()
-      .mockReturnValueOnce(20)
       .mockReturnValueOnce(20)
       .mockReturnValueOnce(7)
       .mockReturnValueOnce(7);
@@ -460,7 +461,6 @@ describe("executePowerSplitWithAffliction", () => {
       vi
         .fn()
         .mockReturnValueOnce(20)
-        .mockReturnValueOnce(20)
         .mockReturnValueOnce(7)
         .mockReturnValueOnce(7),
     );
@@ -489,7 +489,6 @@ describe("executePowerSplitWithAffliction", () => {
       vi
         .fn()
         .mockReturnValueOnce(20)
-        .mockReturnValueOnce(20)
         .mockReturnValueOnce(7)
         .mockReturnValueOnce(7),
     );
@@ -514,6 +513,7 @@ describe("executePowerSplitWithAffliction", () => {
       createStartedEncounter(),
       createSessionState(),
       request({
+        targets: [target("villain-1", 2, 15), target("villain-2", 3)],
         power: {
           ...power,
           modifiers: [splitModifier, concentrationAfflictionModifier],
@@ -521,8 +521,7 @@ describe("executePowerSplitWithAffliction", () => {
       }),
       vi
         .fn()
-        .mockReturnValueOnce(1)
-        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(10)
         .mockReturnValueOnce(20),
     );
 
@@ -538,6 +537,7 @@ describe("executePowerSplitWithAffliction", () => {
       createStartedEncounter(),
       createSessionState(),
       request({
+        targets: [target("villain-1", 2, 15), target("villain-2", 3)],
         power: {
           ...power,
           modifiers: [splitModifier, progressiveModifier],
@@ -545,8 +545,7 @@ describe("executePowerSplitWithAffliction", () => {
       }),
       vi
         .fn()
-        .mockReturnValueOnce(1)
-        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(10)
         .mockReturnValueOnce(20),
     );
 

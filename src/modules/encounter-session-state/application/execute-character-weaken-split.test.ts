@@ -71,7 +71,11 @@ function splitWeakenPower(overrides: Partial<Power> = {}): Power {
   };
 }
 
-function character(id: string, powers: Power[] = []): CharacterDocument {
+function character(
+  id: string,
+  powers: Power[] = [],
+  defenseOverrides: Partial<CharacterDocument["defenses"]> = {},
+): CharacterDocument {
   return {
     id: `char-${id}`,
     userId: id,
@@ -90,6 +94,7 @@ function character(id: string, powers: Power[] = []): CharacterDocument {
       fortitude: 0,
       resistencia: 0,
       vontade: 0,
+      ...defenseOverrides,
     },
     customDescriptors: [],
   };
@@ -176,14 +181,13 @@ describe("character Split Weaken encounter integration", () => {
   it("resolves allocated ranks independently and spends one action", () => {
     const actor = character("actor", [splitWeakenPower()]);
     const targetOne = character("target-1");
-    const targetTwo = character("target-2");
+    const targetTwo = character("target-2", [], { aparar: 20 });
     const actorBefore = structuredClone(actor);
     const targetOneBefore = structuredClone(targetOne);
     const targetTwoBefore = structuredClone(targetTwo);
     const roll = vi
       .fn()
-      .mockReturnValueOnce(20)
-      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(10)
       .mockReturnValueOnce(1);
 
     const result = executeCharacterWeakenSplit(
@@ -231,13 +235,12 @@ describe("character Split Weaken encounter integration", () => {
     expect(actor).toEqual(actorBefore);
     expect(targetOne).toEqual(targetOneBefore);
     expect(targetTwo).toEqual(targetTwoBefore);
-    expect(roll).toHaveBeenCalledTimes(3);
+    expect(roll).toHaveBeenCalledTimes(2);
   });
 
   it("preserves automatic failure and continues with the next allocated parcel", () => {
     const roll = vi
       .fn()
-      .mockReturnValueOnce(20)
       .mockReturnValueOnce(20)
       .mockReturnValueOnce(1);
 
@@ -269,7 +272,7 @@ describe("character Split Weaken encounter integration", () => {
       outcome: "hit",
       lostPoints: 3,
     });
-    expect(roll).toHaveBeenCalledTimes(3);
+    expect(roll).toHaveBeenCalledTimes(2);
   });
 
   it("rejects invalid allocation and capacity before rolling", () => {

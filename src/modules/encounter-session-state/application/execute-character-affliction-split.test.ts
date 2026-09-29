@@ -227,8 +227,7 @@ describe("character Split Affliction encounter integration", () => {
   it("resolves independent attacks, resistance, stages, and recovery in target order", () => {
     const rollD20 = vi
       .fn()
-      .mockReturnValueOnce(1)
-      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(12)
       .mockReturnValueOnce(8);
 
     const result = executeCharacterAfflictionSplit(
@@ -260,7 +259,7 @@ describe("character Split Affliction encounter integration", () => {
       },
     });
     expect(result.summary.attacks[1].appliedStage).not.toBeNull();
-    expect(rollD20).toHaveBeenCalledTimes(3);
+    expect(rollD20).toHaveBeenCalledTimes(2);
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
     expect(result.session.participants["target-2"]?.conditions).toEqual(
       expect.arrayContaining([
@@ -273,7 +272,6 @@ describe("character Split Affliction encounter integration", () => {
   it("preserves canonical automatic-failure outcomes without inventing a condition", () => {
     const rollD20 = vi
       .fn()
-      .mockReturnValueOnce(20)
       .mockReturnValueOnce(20)
       .mockReturnValueOnce(20);
 
@@ -298,7 +296,7 @@ describe("character Split Affliction encounter integration", () => {
       },
       appliedStage: null,
     });
-    expect(rollD20).toHaveBeenCalledTimes(3);
+    expect(rollD20).toHaveBeenCalledTimes(2);
     expect(result.session.participants["target-2"]?.conditions).toEqual([]);
   });
 

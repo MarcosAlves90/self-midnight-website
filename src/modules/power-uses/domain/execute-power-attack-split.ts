@@ -199,6 +199,7 @@ export function executePowerSplitAttack(
     createTargetUse(request, firstTarget),
     rollD20,
   );
+  const sharedAttackD20 = first.execution.resolution.check.request.d20;
   const homingApplications = countModifierApplications(
     request.power.modifiers,
     request.rule.effectId,
@@ -233,7 +234,7 @@ export function executePowerSplitAttack(
           request.rule.defenselessMode ??
           (target.targetDefense.defenseless === true ? "normal" : undefined),
       },
-      rollD20,
+      () => sharedAttackD20,
     );
     attacks.push({
       targetId: target.targetId,

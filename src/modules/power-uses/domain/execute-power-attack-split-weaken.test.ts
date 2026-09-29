@@ -146,10 +146,14 @@ function createStartedEncounter() {
   return applyEncounterEvent(encounter, { type: "start-encounter" }).state;
 }
 
-function target(targetId: string, rank: number) {
+function target(targetId: string, rank: number, defenseValue = 10) {
   return {
     targetId,
-    targetDefense: { label: "Esquiva", value: 10, kind: "defesa" as const },
+    targetDefense: {
+      label: "Esquiva",
+      value: defenseValue,
+      kind: "defesa" as const,
+    },
     rank,
     traitId: "forca",
     resistanceModifiers: [],
@@ -215,7 +219,6 @@ describe("executePowerSplitWithWeaken", () => {
     const rollD20 = vi
       .fn<() => number>()
       .mockReturnValueOnce(20)
-      .mockReturnValueOnce(20)
       .mockReturnValueOnce(1);
 
     const result = executePowerSplitWithWeakenOutcome(
@@ -250,13 +253,12 @@ describe("executePowerSplitWithWeaken", () => {
         expect(resolved.lostPoints).toBeGreaterThan(0);
       }
     }
-    expect(rollD20).toHaveBeenCalledTimes(3);
+    expect(rollD20).toHaveBeenCalledTimes(2);
   });
 
   it("uses each target rank for resistance and point loss", () => {
     const roller = vi
       .fn()
-      .mockReturnValueOnce(20)
       .mockReturnValueOnce(20)
       .mockReturnValueOnce(1)
       .mockReturnValueOnce(20);
@@ -288,7 +290,7 @@ describe("executePowerSplitWithWeaken", () => {
       participantId: "hero-1",
       actionType: "standard",
     });
-    expect(roller).toHaveBeenCalledTimes(4);
+    expect(roller).toHaveBeenCalledTimes(3);
   });
 
   it("publishes Concentration requests and maintains a Split target at its reduced rank", () => {
@@ -300,7 +302,6 @@ describe("executePowerSplitWithWeaken", () => {
       }),
       vi
         .fn()
-        .mockReturnValueOnce(20)
         .mockReturnValueOnce(20)
         .mockReturnValueOnce(11)
         .mockReturnValueOnce(20),
@@ -343,7 +344,6 @@ describe("executePowerSplitWithWeaken", () => {
       vi
         .fn()
         .mockReturnValueOnce(20)
-        .mockReturnValueOnce(20)
         .mockReturnValueOnce(1)
         .mockReturnValueOnce(1),
     );
@@ -372,14 +372,15 @@ describe("executePowerSplitWithWeaken", () => {
   it("keeps a miss free of resistance while later targets continue", () => {
     const roller = vi
       .fn()
-      .mockReturnValueOnce(1)
-      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(10)
       .mockReturnValueOnce(20);
 
     const result = executePowerSplitWithWeaken(
       createStartedEncounter(),
       createSessionState(),
-      request(),
+      request({
+        targets: [target("villain-1", 2, 15), target("villain-2", 3)],
+      }),
       roller,
     );
 
@@ -388,7 +389,7 @@ describe("executePowerSplitWithWeaken", () => {
     expect(result.attacks[0].weakenedTrait).toBeNull();
     expect(result.attacks[1].attack.resolution.outcome).toBe("hit");
     expect(result.attacks[1].resistance).not.toBeNull();
-    expect(roller).toHaveBeenCalledTimes(3);
+    expect(roller).toHaveBeenCalledTimes(2);
   });
 
   it("emits one reduced-rank Secondary Effect schedule per hit", () => {
@@ -416,12 +417,12 @@ describe("executePowerSplitWithWeaken", () => {
   });
 
   it("does not schedule a Secondary Effect for a miss", () => {
-    const roller = vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20);
-    roller.mockReturnValueOnce(20);
+    const roller = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(20);
     const result = executePowerSplitWithWeaken(
       createStartedEncounter(),
       createSessionState(),
       request({
+        targets: [target("villain-1", 2, 15), target("villain-2", 3)],
         power: {
           ...power,
           modifiers: [splitModifier, secondaryEffectModifier],
@@ -450,7 +451,6 @@ describe("executePowerSplitWithWeaken", () => {
       vi
         .fn()
         .mockReturnValueOnce(20)
-        .mockReturnValueOnce(20)
         .mockReturnValueOnce(1)
         .mockReturnValueOnce(20),
     );
@@ -466,12 +466,12 @@ describe("executePowerSplitWithWeaken", () => {
       createStartedEncounter(),
       createSessionState(),
       request({
+        targets: [target("villain-1", 2, 15), target("villain-2", 3)],
         power: { ...power, modifiers: [splitModifier, concentrationModifier] },
       }),
       vi
         .fn()
-        .mockReturnValueOnce(1)
-        .mockReturnValueOnce(20)
+        .mockReturnValueOnce(10)
         .mockReturnValueOnce(20),
     );
 

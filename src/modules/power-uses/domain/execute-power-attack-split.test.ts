@@ -133,12 +133,17 @@ function advanceToHeroTurn(
 }
 
 describe("executePowerSplitAttack", () => {
-  it("checks every target independently and consumes one action", () => {
-    const roller = vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20);
+  it("uses one attack check for every target and spends one action", () => {
+    const roller = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(20);
 
     const result = executePowerSplitAttack(
       createStartedEncounter(),
-      request(),
+      request({
+        targets: [
+          { ...target("villain-1", 10), rank: 2 },
+          { ...target("villain-2", 15), rank: 3 },
+        ],
+      }),
       roller,
     );
 
@@ -148,10 +153,18 @@ describe("executePowerSplitAttack", () => {
     ]);
     expect(result.attacks.map((attack) => attack.rank)).toEqual([2, 3]);
     expect(result.attacks.map((attack) => attack.resolution.outcome)).toEqual([
-      "miss",
       "hit",
+      "miss",
     ]);
-    expect(roller).toHaveBeenCalledTimes(2);
+    expect(
+      result.attacks.map((attack) => attack.resolution.check.request.d20),
+    ).toEqual([10, 10]);
+    expect(
+      result.attacks.map(
+        (attack) => attack.resolution.check.request.target.value,
+      ),
+    ).toEqual([10, 15]);
+    expect(roller).toHaveBeenCalledTimes(1);
     expect(result.action).toEqual({
       type: "spend-action",
       participantId: "hero-1",
@@ -207,10 +220,17 @@ describe("executePowerSplitAttack", () => {
   });
 
   it("publishes Homing with the reduced rank of each missed Split target", () => {
+    const roller = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(20);
     const initial = executePowerSplitAttack(
       createStartedEncounter(),
-      request({ power: powerWithHoming }),
-      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20),
+      request({
+        power: powerWithHoming,
+        targets: [
+          { ...target("villain-1", 15), rank: 2 },
+          { ...target("villain-2", 10), rank: 3 },
+        ],
+      }),
+      roller,
     );
 
     expect(initial.homing).toMatchObject({
@@ -222,13 +242,20 @@ describe("executePowerSplitAttack", () => {
       use: { targetId: "villain-1" },
       effectRank: 2,
     });
+    expect(roller).toHaveBeenCalledTimes(1);
   });
 
   it("executes a selected Split Homing retry as one free action", () => {
     const initial = executePowerSplitAttack(
       createStartedEncounter(),
-      request({ power: powerWithHoming }),
-      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20),
+      request({
+        power: powerWithHoming,
+        targets: [
+          { ...target("villain-1", 15), rank: 2 },
+          { ...target("villain-2", 10), rank: 3 },
+        ],
+      }),
+      vi.fn().mockReturnValueOnce(10),
     );
 
     const retry = executeHomingMultiTargetPowerAttack(

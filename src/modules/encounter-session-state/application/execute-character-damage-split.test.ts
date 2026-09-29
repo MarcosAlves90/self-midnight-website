@@ -65,7 +65,11 @@ function splitDamagePower(overrides: Partial<Power> = {}): Power {
   };
 }
 
-function character(id: string, powers: Power[] = []): CharacterDocument {
+function character(
+  id: string,
+  powers: Power[] = [],
+  defenseOverrides: Partial<CharacterDocument["defenses"]> = {},
+): CharacterDocument {
   return {
     id: `char-${id}`,
     userId: id,
@@ -84,6 +88,7 @@ function character(id: string, powers: Power[] = []): CharacterDocument {
       fortitude: 0,
       resistencia: 0,
       vontade: 0,
+      ...defenseOverrides,
     },
     customDescriptors: [],
   };
@@ -165,14 +170,13 @@ describe("character Split Damage encounter integration", () => {
   it("resolves allocated ranks independently and spends one action", () => {
     const actor = character("actor", [splitDamagePower()]);
     const targetOne = character("target-1");
-    const targetTwo = character("target-2");
+    const targetTwo = character("target-2", [], { esquiva: 20 });
     const actorBefore = structuredClone(actor);
     const targetOneBefore = structuredClone(targetOne);
     const targetTwoBefore = structuredClone(targetTwo);
     const roll = vi
       .fn()
       .mockReturnValueOnce(19)
-      .mockReturnValueOnce(1)
       .mockReturnValueOnce(1);
 
     const result = executeCharacterDamageSplit(
@@ -223,7 +227,7 @@ describe("character Split Damage encounter integration", () => {
     expect(actor).toEqual(actorBefore);
     expect(targetOne).toEqual(targetOneBefore);
     expect(targetTwo).toEqual(targetTwoBefore);
-    expect(roll).toHaveBeenCalledTimes(3);
+    expect(roll).toHaveBeenCalledTimes(2);
   });
 
   it("rejects invalid allocation and capacity before rolling", () => {
