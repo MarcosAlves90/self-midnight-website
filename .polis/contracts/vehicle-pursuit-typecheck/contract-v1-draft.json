@@ -150,7 +150,7 @@
   },
   "regression": {
     "mode": "red_green",
-    "baseline_exit_code": 1,
+    "baseline_exit_code": 2,
     "baseline_output_contains": [
       "EncounterEventCommand"
     ],
