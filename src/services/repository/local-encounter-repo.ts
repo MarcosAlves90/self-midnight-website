@@ -18,6 +18,7 @@ import {
   advanceEncounterTurn,
   executeAlternateVehicleDeployment,
   executeSeizeInitiative,
+  executeStandUp,
   executeCharacterCure,
   executeCharacterCureEmpathetic,
   executeCharacterCureEnergizing,
@@ -160,6 +161,7 @@ import {
   type EncounterWeakenAttackExecution,
   type EncounterWeakenAttackOptions,
   type ExecuteEncounterWeakenInput,
+  type EncounterStandUpExecution,
 } from "./encounter-repo";
 
 const STORAGE_KEY = "midnight-local-encounters";
@@ -2605,6 +2607,16 @@ export class LocalEncounterRepository implements EncounterRepository {
     encounterId: string,
     event: EncounterEventCommand,
   ): Promise<EncounterDocument> {
+    const result = await this.applyEventWithResult(encounterId, event);
+    return result.check === undefined
+      ? result.encounter
+      : { ...result.encounter, standUpCheck: result.check };
+  }
+
+  private async applyEventWithResult(
+    encounterId: string,
+    event: EncounterEventCommand,
+  ): Promise<EncounterStandUpExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
 
@@ -2647,6 +2659,36 @@ export class LocalEncounterRepository implements EncounterRepository {
           })()
         : null;
 
+    const standUpExecution =
+      event.type === "stand-up"
+        ? (() => {
+            if (current.session === undefined) {
+              throw new Error(
+                "este encontro não possui estado de combate persistido",
+              );
+            }
+            const roll =
+              event.method === "acrobatics"
+                ? Math.floor(Math.random() * 20) + 1
+                : undefined;
+            return executeStandUp(
+              current.state,
+              current.session,
+              {
+                participantId: event.participantId,
+                method: event.method,
+              },
+              roll === undefined ? undefined : () => roll,
+            );
+          })()
+        : null;
+    if (standUpExecution?.check?.outcome === "failure") {
+      return {
+        encounter: clone(current),
+        check: standUpExecution.check,
+      };
+    }
+
     const vehicleDeployment =
       event.type === "deploy-alternate-vehicle"
         ? (() => {
@@ -2667,7 +2709,8 @@ export class LocalEncounterRepository implements EncounterRepository {
       sessionEvent === null &&
       vehicleDeployment === null &&
       heroPointRecovery === null &&
-      seizeInitiativeExecution === null
+      seizeInitiativeExecution === null &&
+      standUpExecution === null
         ? (event as EncounterEvent)
         : null;
     const sourceSession =
@@ -2677,6 +2720,8 @@ export class LocalEncounterRepository implements EncounterRepository {
           ? heroPointRecovery.session
           : seizeInitiativeExecution !== null
             ? seizeInitiativeExecution.session
+            : standUpExecution !== null
+              ? standUpExecution.session
           : sessionEvent !== null
         ? (() => {
             if (current.session === undefined) {
@@ -2701,6 +2746,8 @@ export class LocalEncounterRepository implements EncounterRepository {
         ? vehicleDeployment.encounter
         : seizeInitiativeExecution !== null
           ? seizeInitiativeExecution.encounter
+          : standUpExecution !== null
+            ? standUpExecution.encounter
           : heroPointRecovery !== null || sessionEvent !== null
           ? current.state
           : (advanced?.encounter ??
@@ -2722,7 +2769,12 @@ export class LocalEncounterRepository implements EncounterRepository {
     encountersById.set(encounterId, updated);
     persist();
     emit();
-    return clone(updated);
+    return {
+      encounter: clone(updated),
+      ...(standUpExecution?.check === undefined
+        ? {}
+        : { check: standUpExecution.check }),
+    };
   }
 
   async listComplicationOptions(

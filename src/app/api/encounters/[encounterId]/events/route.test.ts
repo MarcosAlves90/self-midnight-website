@@ -5,7 +5,13 @@ import {
   mapStoredEncounter,
   serializeEncounter,
 } from "../../encounter-document";
-import { createCharacterEncounterParticipantId } from "@/modules/encounter-state";
+import {
+  applyEncounterEvent,
+  createCharacterEncounterParticipantId,
+  createEncounterState,
+  startEncounterStateWithInitiative,
+} from "@/modules/encounter-state";
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import { createEncounterDocument } from "@/services/repository/encounter-repo";
 
 const adminFirestore = vi.hoisted(() => {
@@ -66,6 +72,123 @@ const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
 beforeEach(() => adminFirestore.reset());
 
 describe("encounter event Cloud advancement", () => {
+  it("persists one Acrobatics stand-up roll and both encounter states atomically", async () => {
+    const participantId = createCharacterEncounterParticipantId(
+      "owner-1",
+      "hero-1",
+    );
+    const setup = applyEncounterEvent(createEncounterState("encounter-1"), {
+      type: "add-participant",
+      participant: {
+        id: participantId,
+        userId: "owner-1",
+        characterId: "hero-1",
+        label: "Hero",
+        initiative: 10,
+        standUpProfile: { agility: 2, acrobatics: { ranks: 6 } },
+      },
+    }).state;
+    const state = startEncounterStateWithInitiative(setup, () => 10).state;
+    let session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId,
+      kind: "character",
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "condition-prone",
+        participantId,
+        conditionId: "caido",
+        label: "Caído",
+        components: ["condition"],
+      },
+    }).state;
+    const initial = {
+      adminId: "admin-1",
+      title: "Levantar-se",
+      participantUserIds: ["owner-1"],
+      state,
+      session,
+      status: "active",
+      version: 1,
+      createdAt: new Date("2026-09-29T12:00:00.000Z"),
+      updatedAt: new Date("2026-09-29T12:00:00.000Z"),
+    };
+    adminFirestore.setStoredDocument(initial);
+
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.7);
+    try {
+      const response = await POST(
+        new Request("http://localhost/api/encounters/encounter-1/events", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer owner-token",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            event: { type: "stand-up", participantId, method: "acrobatics" },
+          }),
+        }),
+        { params: Promise.resolve({ encounterId: "encounter-1" }) },
+      );
+      const body = await response.json();
+      const write = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+
+      expect(response.status).toBe(200);
+      expect(random).toHaveBeenCalledOnce();
+      expect(adminFirestore.runTransaction).toHaveBeenCalledOnce();
+      expect(write).toMatchObject({
+        state: {
+          actionsByParticipant: { [participantId]: { move: 1 } },
+        },
+        session: {
+          participants: { [participantId]: { conditions: [] } },
+        },
+        version: 2,
+      });
+      expect(write).not.toHaveProperty("standUpCheck");
+      expect(body.standUpCheck).toMatchObject({
+        outcome: "success",
+        difficultyClass: 20,
+        d20: 15,
+        total: 23,
+      });
+      expect(body.encounter.standUpCheck).toBeUndefined();
+
+      adminFirestore.transactionUpdate.mockClear();
+      adminFirestore.setStoredDocument(initial);
+      random.mockReturnValueOnce(0);
+      const failedResponse = await POST(
+        new Request("http://localhost/api/encounters/encounter-1/events", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer owner-token",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            event: { type: "stand-up", participantId, method: "acrobatics" },
+          }),
+        }),
+        { params: Promise.resolve({ encounterId: "encounter-1" }) },
+      );
+      const failedBody = await failedResponse.json();
+
+      expect(failedResponse.status).toBe(200);
+      expect(adminFirestore.runTransaction).toHaveBeenCalledTimes(2);
+      expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+      expect(failedBody.encounter.version).toBe(initial.version);
+      expect(failedBody.standUpCheck).toMatchObject({
+        outcome: "failure",
+        difficultyClass: 20,
+        d20: 1,
+        total: 9,
+      });
+    } finally {
+      random.mockRestore();
+    }
+  });
+
   it("spends the owner's Hero Point and persists the election in the Firestore transaction", async () => {
     const participantId = createCharacterEncounterParticipantId(
       "owner-1",

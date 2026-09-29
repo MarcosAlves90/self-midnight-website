@@ -7,6 +7,42 @@ import {
 } from "./encounter-api";
 
 describe("encounter API input", () => {
+  it("accepts only a supported stand-up method and rejects client-supplied eligibility", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "stand-up",
+          participantId: "participant-1",
+          method: "acrobatics",
+        },
+      }),
+    ).toEqual({
+      type: "stand-up",
+      participantId: "participant-1",
+      method: "acrobatics",
+    });
+
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "stand-up",
+          participantId: "participant-1",
+          method: "acrobatics",
+          standUpProfile: { agility: 20, acrobatics: { ranks: 20 } },
+        },
+      }),
+    ).toThrow(/campos inválidos/);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "stand-up",
+          participantId: "participant-1",
+          method: "flight",
+        },
+      }),
+    ).toThrow(/método/);
+  });
+
   it("accepts multiple distinct character sheets for one account", () => {
     expect(
       parseCreateEncounterInput({

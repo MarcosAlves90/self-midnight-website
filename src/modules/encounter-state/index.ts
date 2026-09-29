@@ -154,6 +154,7 @@ export type {
   EncounterParticipant,
   EncounterPosition,
   EncounterShapeableCell,
+  EncounterStandUpProfile,
   EncounterReactionDispatch,
   EncounterReactionDispatchClaim,
   EncounterReactionDispatchExecution,
@@ -218,6 +219,8 @@ export {
 export type {
   DeployAlternateVehicleCommand,
   RecoverHeroPointCommand,
+  EncounterStandUpCommand,
+  EncounterStandUpMethod,
   EncounterEventCommand,
   EncounterSessionEvent,
 } from "./application/encounter-event-policy";

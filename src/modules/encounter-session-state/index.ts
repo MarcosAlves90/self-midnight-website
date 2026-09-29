@@ -508,6 +508,12 @@ export {
   executeAlternateVehicleDeployment,
 } from "./application/execute-alternate-vehicle-deployment";
 export { executeSeizeInitiative } from "./application/execute-seize-initiative";
+export { executeStandUp } from "./application/execute-stand-up";
+export type {
+  ExecuteStandUpRequest,
+  ExecuteStandUpResult,
+  StandUpCheckSummary,
+} from "./application/execute-stand-up";
 export type {
   ExecuteSeizeInitiativeRequest,
   ExecuteSeizeInitiativeResult,

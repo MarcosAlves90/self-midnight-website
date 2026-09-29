@@ -6,6 +6,7 @@ import {
   createEncounterState,
 } from "@/modules/encounter-state";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
+import { INITIAL_SKILLS } from "@/lib/character/skills";
 import type { CharacterAsset } from "@/modules/character-assets";
 import type { CharacterData } from "@/lib/types/character";
 import { LocalCharacterRepository } from "./local-character-repo";
@@ -188,6 +189,116 @@ describe("local encounter Cloud persistence", () => {
       );
       expect(started.session?.participants[participantId].heroPoints).toBe(0);
     } finally {
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("resolves trained Acrobatics and Instant Up, persists standing, and returns the roll only transiently", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", {
+      addEventListener: () => undefined,
+    });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.7);
+    try {
+      const userId = "stand-up-owner";
+      const data = complicationCharacterData(userId);
+      const acrobatics = INITIAL_SKILLS.find((skill) => skill.id === "ACRO");
+      if (!acrobatics) throw new Error("Acrobatics skill template is missing");
+      data.attributes = data.attributes.map((attribute) => ({
+        ...attribute,
+        value: attribute.id === "AGI" ? 2 : 0,
+      }));
+      data.skills = [{ ...acrobatics, value: 6 }];
+      data.advantages = [
+        {
+          id: "advantage-instant-up",
+          advantageId: "levantar_instantaneamente",
+          ranks: 1,
+        },
+      ];
+
+      const characters = new LocalCharacterRepository(userId);
+      const characterId = await characters.saveCharacter(data);
+      const administrator = new LocalEncounterRepository("admin-1", true);
+      const created = await administrator.createEncounter({
+        title: "Levantar-se",
+        participants: [{ userId, characterId }],
+      });
+      const participantId = created.state.initiativeOrder[0]!;
+      expect(created.state.participants[participantId]).toMatchObject({
+        standUpProfile: { agility: 2, acrobatics: { ranks: 6 } },
+        canStandUpInstantly: true,
+      });
+
+      await administrator.applyEvent(created.id, { type: "start-encounter" });
+      const key = "midnight-local-encounters";
+      const stored = JSON.parse(storage.get(key) ?? "[]") as EncounterDocument[];
+      stored[0]!.session!.participants[participantId]!.conditions = [
+        {
+          id: "condition-prone",
+          participantId,
+          conditionId: "caido",
+          label: "Caído",
+          components: ["condition"],
+        },
+      ];
+      storage.set(key, JSON.stringify(stored));
+
+      resetLocalEncounterRepositoryForTests();
+      const owner = new LocalEncounterRepository(userId, false);
+      random.mockReturnValueOnce(0);
+      const failed = await owner.applyEvent(created.id, {
+        type: "stand-up",
+        participantId,
+        method: "acrobatics",
+      });
+
+      expect(failed.standUpCheck).toMatchObject({
+        outcome: "failure",
+        difficultyClass: 20,
+        d20: 1,
+        total: 9,
+      });
+      expect(failed.version).toBe(stored[0]!.version);
+      expect(failed.session?.participants[participantId]?.conditions).toEqual([
+        expect.objectContaining({ conditionId: "caido" }),
+      ]);
+      expect(failed.state.actionsByParticipant[participantId]?.move).toBe(1);
+      expect(JSON.parse(storage.get(key) ?? "[]")).toEqual(stored);
+
+      const stood = await owner.applyEvent(created.id, {
+        type: "stand-up",
+        participantId,
+        method: "acrobatics",
+      });
+
+      expect(stood.standUpCheck).toMatchObject({
+        outcome: "success",
+        difficultyClass: 20,
+        d20: 15,
+        total: 23,
+      });
+      expect(stood.session?.participants[participantId]?.conditions).toEqual(
+        [],
+      );
+      expect(stood.state.actionsByParticipant[participantId]?.move).toBe(1);
+
+      const persisted = JSON.parse(
+        storage.get(key) ?? "[]",
+      ) as EncounterDocument[];
+      expect(persisted[0]?.session?.participants[participantId]?.conditions).toEqual(
+        [],
+      );
+      expect(persisted[0]).not.toHaveProperty("standUpCheck");
+    } finally {
+      random.mockRestore();
       resetLocalEncounterRepositoryForTests();
       vi.unstubAllGlobals();
     }

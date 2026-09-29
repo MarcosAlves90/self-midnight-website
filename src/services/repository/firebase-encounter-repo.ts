@@ -10,6 +10,7 @@ import {
 import { getAuth } from "firebase/auth";
 import { db } from "@/lib/firebase";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
+import type { StandUpCheckSummary } from "@/modules/encounter-session-state";
 import {
   getCharacterAssetOperationalProfileViolations,
   type EquipmentVehicleProfile,
@@ -30,6 +31,7 @@ import {
   type EncounterDocument,
   type EncounterNaturalDamageRecoveryExecution,
   type EncounterNaturalDamageRecoveryOptions,
+  type EncounterStandUpExecution,
   type EncounterRepository,
   type EncounterNullifyAttackExecution,
   type EncounterNullifyAttackOptions,
@@ -133,6 +135,64 @@ function mapResponse(value: unknown): EncounterDocument {
   }
   const document = value as Record<string, unknown>;
   return mapDocument(String(document.id ?? ""), document);
+}
+
+function parseStandUpCheck(value: unknown): StandUpCheckSummary | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("resultado do teste para ficar de pé é inválido");
+  }
+  const result = value as Record<string, unknown>;
+  if (
+    (result.outcome !== "success" && result.outcome !== "failure") ||
+    result.difficultyClass !== 20 ||
+    typeof result.explanation !== "string"
+  ) {
+    throw new Error("resultado do teste para ficar de pé é inválido");
+  }
+  if (result.automaticFailure === true) {
+    if (
+      result.outcome !== "failure" ||
+      result.d20 !== undefined ||
+      result.modifierTotal !== undefined ||
+      result.total !== undefined
+    ) {
+      throw new Error("falha automática de Acrobacia é inválida");
+    }
+    return {
+      outcome: "failure",
+      difficultyClass: 20,
+      automaticFailure: true,
+      explanation: result.explanation,
+    };
+  }
+  if (
+    result.automaticFailure !== undefined ||
+    typeof result.d20 !== "number" ||
+    !Number.isInteger(result.d20) ||
+    (result.d20 as number) < 1 ||
+    (result.d20 as number) > 20 ||
+    typeof result.modifierTotal !== "number" ||
+    !Number.isInteger(result.modifierTotal) ||
+    typeof result.total !== "number" ||
+    !Number.isInteger(result.total)
+  ) {
+    throw new Error("resultado do teste para ficar de pé é inválido");
+  }
+  const d20 = result.d20 as number;
+  const modifierTotal = result.modifierTotal as number;
+  const total = result.total as number;
+  if (d20 + modifierTotal !== total) {
+    throw new Error("resultado do teste para ficar de pé é inválido");
+  }
+  return {
+    outcome: result.outcome,
+    difficultyClass: 20,
+    d20,
+    modifierTotal,
+    total,
+    explanation: result.explanation,
+  };
 }
 
 function parseComplicationOccurrence(value: unknown): ComplicationOccurrence {
@@ -301,14 +361,31 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     encounterId: string,
     event: EncounterEventCommand,
   ): Promise<EncounterDocument> {
-    const body = await this.request<{ encounter: unknown }>(
+    const result = await this.applyEventWithResult(encounterId, event);
+    return result.check === undefined
+      ? result.encounter
+      : { ...result.encounter, standUpCheck: result.check };
+  }
+
+  private async applyEventWithResult(
+    encounterId: string,
+    event: EncounterEventCommand,
+  ): Promise<EncounterStandUpExecution> {
+    const body = await this.request<{
+      encounter: unknown;
+      standUpCheck?: unknown;
+    }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/events`,
       {
         method: "POST",
         body: JSON.stringify({ event }),
       },
     );
-    return mapResponse(body.encounter);
+    const response: EncounterStandUpExecution = {
+      encounter: mapResponse(body.encounter),
+    };
+    const check = parseStandUpCheck(body.standUpCheck);
+    return check === undefined ? response : { ...response, check };
   }
 
   async listNaturalDamageRecoveryOptions(

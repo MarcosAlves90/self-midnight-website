@@ -1,7 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import type { EncounterEventCommand } from "@/modules/encounter-state";
+import {
+  getEncounterParticipantUserId,
+  type EncounterEventCommand,
+} from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterAfflictionAreaSummary,
@@ -18,7 +21,9 @@ import type {
   EncounterWeakenAttackSummary,
   EncounterWeakenMultiattackSummary,
   EncounterWeakenSplitSummary,
+  StandUpCheckSummary,
 } from "@/modules/encounter-session-state";
+import { isProneCondition } from "@/modules/session-state";
 import type {
   EncounterAfflictionAttackOptions,
   EncounterCureOptions,
@@ -97,6 +102,9 @@ export interface EncounterLiveConsoleProps {
   isApplying?: boolean;
   isDuplicating?: boolean;
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
+  onApplyEventWithResult: (
+    event: EncounterEventCommand,
+  ) => Promise<EncounterDocument | undefined>;
   onLoadDamageAttackOptions: () => Promise<EncounterDamageAttackOptions>;
   onExecuteDamageAttack: (
     input: ExecuteEncounterDamageInput,
@@ -159,6 +167,141 @@ export interface EncounterLiveConsoleProps {
   onConfigureAnother?: () => void;
 }
 
+interface EncounterStandUpActionProps {
+  encounter: EncounterDocument;
+  currentUserId: string;
+  isAdministrator: boolean;
+  isApplying: boolean;
+  onApplyEvent: EncounterLiveConsoleProps["onApplyEventWithResult"];
+}
+
+function EncounterStandUpAction({
+  encounter,
+  currentUserId,
+  isAdministrator,
+  isApplying,
+  onApplyEvent,
+}: EncounterStandUpActionProps) {
+  const [checkResult, setCheckResult] = useState<{
+    check: StandUpCheckSummary;
+    version: number;
+  } | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const participantId = encounter.state.activeParticipantId;
+  const participant = participantId
+    ? encounter.state.participants[participantId]
+    : undefined;
+  const conditions = participantId
+    ? (encounter.session?.participants[participantId]?.conditions ?? [])
+    : [];
+  const isProne = conditions.some((condition) =>
+    isProneCondition(condition.conditionId),
+  );
+  const canControlParticipant =
+    participant !== undefined &&
+    participant.kind !== "object" &&
+    (isAdministrator ||
+      getEncounterParticipantUserId(participant) === currentUserId);
+  const moveActions = participantId
+    ? (encounter.state.actionsByParticipant[participantId]?.move ?? 0)
+    : 0;
+
+  if (
+    !encounter.state.started ||
+    !participantId ||
+    !participant ||
+    participant.kind === "object" ||
+    !isProne ||
+    !canControlParticipant
+  ) {
+    return null;
+  }
+
+  const stand = async (method: "move" | "acrobatics" | "instant-up") => {
+    if (isApplying || isSubmitting) return;
+    setCheckResult(null);
+    setIsSubmitting(true);
+    try {
+      const updated = await onApplyEvent({
+        type: "stand-up",
+        participantId,
+        method,
+      });
+      if (updated?.standUpCheck) {
+        setCheckResult({
+          check: updated.standUpCheck,
+          version: updated.version,
+        });
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+  const isBusy = isApplying || isSubmitting;
+
+  return (
+    <section
+      aria-label="Levantar-se de Caído"
+      className="pointer-events-auto absolute left-16 top-1/2 z-40 w-[min(20rem,calc(100vw-5rem))] -translate-y-1/2 rounded-xl border border-amber-300/30 bg-slate-950/95 p-3 text-slate-100 shadow-xl backdrop-blur sm:left-20 sm:p-4"
+    >
+      <h2 className="text-sm font-semibold">Levantar-se</h2>
+      <p className="mt-1 text-xs text-slate-300">
+        {participant.label} está Caído. Escolha uma opção:
+      </p>
+      <div className="mt-3 flex flex-col gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isBusy || moveActions < 1}
+          onClick={() => void stand("move")}
+        >
+          Ação de movimento
+        </Button>
+        {participant.standUpProfile && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isBusy}
+            onClick={() => void stand("acrobatics")}
+          >
+            Acrobacia (ação livre, CD 20)
+          </Button>
+        )}
+        {participant.canStandUpInstantly === true && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isBusy}
+            onClick={() => void stand("instant-up")}
+          >
+            Instant Up (ação livre)
+          </Button>
+        )}
+      </div>
+      {moveActions < 1 && (
+        <p className="mt-2 text-xs text-amber-200" role="status">
+          Sem ação de movimento disponível neste turno.
+        </p>
+      )}
+      {checkResult?.version === encounter.version && (
+        <p
+          className="mt-2 text-xs text-slate-200"
+          role="status"
+          aria-live="polite"
+        >
+          Acrobacia: {checkResult.check.outcome === "success" ? "sucesso" : "falha"}. {checkResult.check.explanation}
+          {checkResult.check.total === undefined
+            ? ""
+            : ` Resultado ${checkResult.check.d20} + ${checkResult.check.modifierTotal} = ${checkResult.check.total} contra CD ${checkResult.check.difficultyClass}.`}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function getRegenerationStatuses(encounter: EncounterDocument) {
   return Object.entries(encounter.session?.participants ?? {}).flatMap(
     ([participantId, participant]) => {
@@ -192,6 +335,7 @@ export function EncounterLiveConsole({
   isApplying = false,
   isDuplicating = false,
   onApplyEvent,
+  onApplyEventWithResult,
   onLoadDamageAttackOptions,
   onExecuteDamageAttack,
   onLoadCureOptions,
@@ -691,31 +835,40 @@ export function EncounterLiveConsole({
         )}
 
         {encounter.state.started && (
-          <EncounterTurnSidebar
-            encounter={encounter.state}
-            currentUserId={currentUserId}
-            isAdministrator={isAdministrator}
-            encounterVersion={encounter.version}
-            onAdvance={() => apply({ type: "advance-turn" })}
-            onDelay={() => {
-              if (activeParticipantId) {
-                apply({
-                  type: "delay-turn",
-                  participantId: activeParticipantId,
-                });
-              }
-            }}
-            onReset={onConfigureAnother}
-            onSpendAction={(actionType) => {
-              if (activeParticipantId) {
-                apply({
-                  type: "spend-action",
-                  participantId: activeParticipantId,
-                  actionType,
-                });
-              }
-            }}
-          />
+          <>
+            <EncounterStandUpAction
+              encounter={encounter}
+              currentUserId={currentUserId}
+              isAdministrator={isAdministrator}
+              isApplying={isApplying}
+              onApplyEvent={onApplyEventWithResult}
+            />
+            <EncounterTurnSidebar
+              encounter={encounter.state}
+              currentUserId={currentUserId}
+              isAdministrator={isAdministrator}
+              encounterVersion={encounter.version}
+              onAdvance={() => apply({ type: "advance-turn" })}
+              onDelay={() => {
+                if (activeParticipantId) {
+                  apply({
+                    type: "delay-turn",
+                    participantId: activeParticipantId,
+                  });
+                }
+              }}
+              onReset={onConfigureAnother}
+              onSpendAction={(actionType) => {
+                if (activeParticipantId) {
+                  apply({
+                    type: "spend-action",
+                    participantId: activeParticipantId,
+                    actionType,
+                  });
+                }
+              }}
+            />
+          </>
         )}
       </div>
 

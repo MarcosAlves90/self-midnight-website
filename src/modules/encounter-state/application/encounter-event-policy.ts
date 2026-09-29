@@ -26,12 +26,19 @@ export interface SeizeInitiativeCommand {
   type: "seize-initiative";
   participantId: string;
 }
+export type EncounterStandUpMethod = "move" | "acrobatics" | "instant-up";
+export interface EncounterStandUpCommand {
+  type: "stand-up";
+  participantId: string;
+  method: EncounterStandUpMethod;
+}
 export type EncounterEventCommand =
   | EncounterEvent
   | EncounterSessionEvent
   | DeployAlternateVehicleCommand
   | RecoverHeroPointCommand
-  | SeizeInitiativeCommand;
+  | SeizeInitiativeCommand
+  | EncounterStandUpCommand;
 
 export function isEncounterSessionEvent(
   event: EncounterEventCommand,
@@ -147,6 +154,27 @@ export function assertEncounterEventAuthorized({
     }
     if (participant.canSeizeInitiative !== true) {
       throw new Error("a ficha não possui Tomar a Iniciativa");
+    }
+    return;
+  }
+
+  if (event.type === "stand-up") {
+    const participant = state.participants[event.participantId];
+    if (
+      !participant ||
+      participant.kind === "object"
+    ) {
+      throw new Error("somente um participante personagem pode ficar de pé");
+    }
+    if (
+      !isAdministrator &&
+      (!participantUserIds.includes(actorId) ||
+        getEncounterParticipantUserId(participant) !== actorId)
+    ) {
+      throw new Error("participante só pode ficar de pé com a própria ficha");
+    }
+    if (state.activeParticipantId !== event.participantId) {
+      throw new Error("participante só pode agir no próprio turno");
     }
     return;
   }

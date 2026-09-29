@@ -34,4 +34,10 @@ describe("EncounterPage map-first composition", () => {
       "onExecuteComplication={executeComplication}",
     );
   });
+
+  it("returns server action results to the live console without widening legacy action callbacks", () => {
+    expect(source).toContain("Promise<EncounterDocument | undefined>");
+    expect(source).toContain("onApplyEventWithResult={applyEvent}");
+    expect(source).toContain("await applyEvent(event);");
+  });
 });

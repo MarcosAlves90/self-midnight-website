@@ -137,6 +137,15 @@ export interface EncounterPerceptionBlocker {
 
 export type EncounterVehicleControlMode = "attached" | "remote";
 
+/** Frozen character values required by the Acrobatics stand-up option. */
+export interface EncounterStandUpProfile {
+  agility: number;
+  acrobatics: {
+    ranks: number;
+    otherBonus?: number;
+  };
+}
+
 export interface EncounterParticipant {
   id: string;
   /** Generic inanimate objects have no owning account or character sheet. */
@@ -177,6 +186,10 @@ export interface EncounterParticipant {
   initiativeProfile?: InitiativeProfile;
   /** Server-resolved Seize Initiative eligibility; absent on legacy encounters. */
   canSeizeInitiative?: boolean;
+  /** Frozen trained Acrobatics profile; absent on legacy or untrained characters. */
+  standUpProfile?: EncounterStandUpProfile;
+  /** Server-resolved Instant Up eligibility; absent on legacy encounters. */
+  canStandUpInstantly?: boolean;
   /** Owner elected Seize Initiative and spent its Hero Point. */
   seizeInitiativeUsed?: boolean;
   /** This participant went first automatically without an initiative check. */

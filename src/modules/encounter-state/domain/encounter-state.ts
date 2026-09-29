@@ -24,6 +24,7 @@ import type {
   EncounterReactionDispatchSuccessfulExecution,
   EncounterReactionTrigger,
   EncounterState,
+  EncounterStandUpProfile,
   EncounterVehicleManeuverResolution,
   EncounterVehicleOperatorSnapshot,
   EncounterVehiclePursuitResolution,
@@ -852,6 +853,30 @@ function validateParticipant(participant: EncounterParticipant): void {
   ) {
     throw new Error("Seize Initiative eligibility requires a character profile");
   }
+  if (participant.standUpProfile !== undefined) {
+    if (
+      participant.kind === "object" ||
+      participant.characterId === undefined ||
+      participant.userId === undefined
+    ) {
+      throw new Error("stand-up profile requires a character participant");
+    }
+    validateStandUpProfile(participant.standUpProfile);
+  }
+  if (
+    participant.canStandUpInstantly !== undefined &&
+    typeof participant.canStandUpInstantly !== "boolean"
+  ) {
+    throw new Error("Instant Up eligibility must be a boolean");
+  }
+  if (
+    participant.canStandUpInstantly === true &&
+    (participant.kind === "object" ||
+      participant.characterId === undefined ||
+      participant.userId === undefined)
+  ) {
+    throw new Error("Instant Up eligibility requires a character participant");
+  }
   if (
     participant.seizeInitiativeUsed === true &&
     participant.canSeizeInitiative !== true
@@ -946,6 +971,14 @@ function cloneParticipant(
     ...(participant.initiativeProfile === undefined
       ? {}
       : { initiativeProfile: { ...participant.initiativeProfile } }),
+    ...(participant.standUpProfile === undefined
+      ? {}
+      : {
+          standUpProfile: {
+            ...participant.standUpProfile,
+            acrobatics: { ...participant.standUpProfile.acrobatics },
+          },
+        }),
     ...(participant.vehicleProfile === undefined
       ? {}
       : {
@@ -968,6 +1001,41 @@ function cloneParticipant(
           },
         }),
   };
+}
+
+function validateStandUpProfile(profile: unknown): asserts profile is EncounterStandUpProfile {
+  if (
+    typeof profile !== "object" ||
+    profile === null ||
+    Array.isArray(profile) ||
+    !("agility" in profile) ||
+    !("acrobatics" in profile)
+  ) {
+    throw new Error("stand-up profile is invalid");
+  }
+  const candidate = profile as EncounterStandUpProfile;
+  assertInteger(candidate.agility, "stand-up Agility must be a finite integer");
+  if (
+    typeof candidate.acrobatics !== "object" ||
+    candidate.acrobatics === null ||
+    Array.isArray(candidate.acrobatics) ||
+    !("ranks" in candidate.acrobatics)
+  ) {
+    throw new Error("stand-up Acrobatics profile is invalid");
+  }
+  assertNonNegativeInteger(
+    candidate.acrobatics.ranks,
+    "stand-up Acrobatics ranks must be a non-negative integer",
+  );
+  if (candidate.acrobatics.ranks === 0) {
+    throw new Error("stand-up Acrobatics profile requires training");
+  }
+  if (candidate.acrobatics.otherBonus !== undefined) {
+    assertInteger(
+      candidate.acrobatics.otherBonus,
+      "stand-up Acrobatics bonus must be a finite integer",
+    );
+  }
 }
 
 function validateVehicleOperatorSnapshot(

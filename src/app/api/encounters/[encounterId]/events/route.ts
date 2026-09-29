@@ -13,6 +13,7 @@ import {
   advanceEncounterTurn,
   executeAlternateVehicleDeployment,
   executeSeizeInitiative,
+  executeStandUp,
 } from "@/modules/encounter-session-state";
 import { applySessionEvent } from "@/modules/session-state";
 import { executeHeroPointRecovery } from "@/modules/hero-point-uses";
@@ -124,6 +125,11 @@ export async function POST(
       event.type === "vehicle-maneuver"
         ? Math.floor(Math.random() * 20) + 1
         : undefined;
+    // Keep the free Acrobatics check stable if Firestore retries this event.
+    const standUpRoll =
+      event.type === "stand-up" && event.method === "acrobatics"
+        ? Math.floor(Math.random() * 20) + 1
+        : undefined;
     // Keep both opposed rolls and the possible tie-break stable across retries.
     const vehiclePursuitRolls =
       event.type === "resolve-vehicle-pursuit"
@@ -146,7 +152,8 @@ export async function POST(
       try {
         const actorId = user.isAdministrator ||
           event.type === "recover-hero-point" ||
-          event.type === "seize-initiative"
+          event.type === "seize-initiative" ||
+          event.type === "stand-up"
           ? user.uid
           : (getActiveEncounterParticipantIdForUser(current.state, user.uid) ??
             user.uid);
@@ -213,6 +220,36 @@ export async function POST(
                     : "Não foi possível usar Tomar a Iniciativa",
                 );
               }
+          })()
+          : null;
+
+      const standUpExecution =
+        event.type === "stand-up"
+          ? (() => {
+              if (current.session === undefined) {
+                throw new EncounterHttpError(
+                  409,
+                  "Este encontro não possui estado de combate persistido",
+                );
+              }
+              try {
+                return executeStandUp(
+                  current.state,
+                  current.session,
+                  {
+                    participantId: event.participantId,
+                    method: event.method,
+                  },
+                  standUpRoll === undefined ? undefined : () => standUpRoll,
+                );
+              } catch (cause) {
+                throw new EncounterHttpError(
+                  409,
+                  cause instanceof Error
+                    ? cause.message
+                    : "Não foi possível ficar de pé",
+                );
+              }
             })()
           : null;
 
@@ -252,7 +289,8 @@ export async function POST(
         effectiveSessionEvent === null &&
         vehicleDeployment === null &&
         heroPointRecovery === null &&
-        seizeInitiativeExecution === null
+        seizeInitiativeExecution === null &&
+        standUpExecution === null
           ? event.type === "vehicle-maneuver"
             ? { ...event, d20: vehicleManeuverRoll }
             : event.type === "resolve-vehicle-pursuit" &&
@@ -272,8 +310,10 @@ export async function POST(
           ? vehicleDeployment.session
           : heroPointRecovery !== null
             ? heroPointRecovery.session
-            : seizeInitiativeExecution !== null
-              ? seizeInitiativeExecution.session
+          : seizeInitiativeExecution !== null
+            ? seizeInitiativeExecution.session
+              : standUpExecution !== null
+                ? standUpExecution.session
             : effectiveSessionEvent !== null
             ? applySessionEvent(current.session!, effectiveSessionEvent).state
             : undefined;
@@ -299,6 +339,8 @@ export async function POST(
           ? vehicleDeployment.encounter
           : seizeInitiativeExecution !== null
             ? seizeInitiativeExecution.encounter
+            : standUpExecution !== null
+              ? standUpExecution.encounter
             : heroPointRecovery !== null || effectiveSessionEvent !== null
             ? current.state
             : (advanced?.encounter ??
@@ -310,6 +352,17 @@ export async function POST(
           : advanced === undefined
             ? {}
             : { session: advanced.session };
+      const failedStandUpCheck =
+        standUpExecution?.check?.outcome === "failure"
+          ? standUpExecution.check
+          : undefined;
+      if (failedStandUpCheck !== undefined) {
+        return {
+          document: current,
+          cloudAreaResolutions: [],
+          standUpCheck: failedStandUpCheck,
+        };
+      }
       const nextDocument: EncounterDocument = {
         ...current,
         state: nextState,
@@ -326,12 +379,18 @@ export async function POST(
       return {
         document: nextDocument,
         cloudAreaResolutions: advanced?.cloudAreaResolutions ?? [],
+        ...(standUpExecution?.check === undefined
+          ? {}
+          : { standUpCheck: standUpExecution.check }),
       };
     });
 
+    const standUpCheck =
+      "standUpCheck" in execution ? execution.standUpCheck : undefined;
     return NextResponse.json({
       encounter: serializeEncounter(execution.document),
       cloudAreaResolutions: execution.cloudAreaResolutions,
+      ...(standUpCheck === undefined ? {} : { standUpCheck }),
     });
   } catch (cause) {
     if (cause instanceof EncounterHttpError) {

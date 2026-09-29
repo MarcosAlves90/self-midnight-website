@@ -64,6 +64,43 @@ describe("encounter event authorization policy", () => {
     ).toThrow("próprio turno");
   });
 
+  it("limits standing up to the active character and its owner or an administrator", () => {
+    const event: Extract<EncounterEventCommand, { type: "stand-up" }> = {
+      type: "stand-up",
+      participantId: "user-1",
+      method: "move",
+    };
+    const policyInput = {
+      adminId: "admin-1",
+      participantUserIds: ["user-1", "user-2"],
+      state: activeState(),
+      event,
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        ...policyInput,
+        actorId: "user-1",
+        isAdministrator: false,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertEncounterEventAuthorized({
+        ...policyInput,
+        actorId: "user-2",
+        isAdministrator: false,
+      }),
+    ).toThrow(/própria ficha/);
+    expect(() =>
+      assertEncounterEventAuthorized({
+        ...policyInput,
+        actorId: "admin-1",
+        isAdministrator: true,
+        event: { ...event, participantId: "user-2" },
+      }),
+    ).toThrow(/próprio turno/);
+  });
+
   it("allows Hero Point recovery off-turn only for the participant's own character", () => {
     const event: EncounterEventCommand = {
       type: "recover-hero-point",

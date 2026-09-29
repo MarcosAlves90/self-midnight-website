@@ -87,6 +87,7 @@ import {
   type EncounterWeakenMultiattackSummary,
   type EncounterWeakenSplitOption,
   type EncounterWeakenSplitSummary,
+  type StandUpCheckSummary,
 } from "@/modules/encounter-session-state";
 import type { EncounterNullifyAreaRangePerceptionInput } from "@/modules/encounter-session-state/application/execute-character-nullify-area";
 import type { TeamAttackMemberRole } from "@/modules/combat-resolution";
@@ -107,6 +108,7 @@ import {
   type EncounterState,
   type EncounterVehicleOperatorSnapshot,
   type EncounterVehicleCampaignContext,
+  type EncounterStandUpProfile,
   type InitiativeRoller,
   type InitiativeProfile,
   type InitiativeResolvedParticipant,
@@ -175,6 +177,8 @@ export interface ResolvedEncounterParticipant {
   sessionRegistration?: EncounterSessionRegistration;
   initiativeProfile?: InitiativeProfile;
   canSeizeInitiative?: boolean;
+  standUpProfile?: EncounterStandUpProfile;
+  canStandUpInstantly?: boolean;
   initiativeTieBreak?: {
     dodge: number;
     agility: number;
@@ -248,6 +252,8 @@ export interface EncounterDocument {
   version: number;
   createdAt: Date;
   updatedAt: Date;
+  /** Transient check result returned by stand-up actions; not persisted. */
+  standUpCheck?: StandUpCheckSummary;
   naturalDamageRecoveryLedger?: Readonly<
     Record<string, EncounterNaturalDamageRecoverySummary>
   >;
@@ -286,6 +292,11 @@ export interface ExecuteEncounterNaturalDamageRecoveryInput {
 export interface EncounterNaturalDamageRecoveryExecution {
   encounter: EncounterDocument;
   summary: EncounterNaturalDamageRecoverySummary;
+}
+
+export interface EncounterStandUpExecution {
+  encounter: EncounterDocument;
+  check?: StandUpCheckSummary;
 }
 
 export interface EncounterComplicationOption {
@@ -1255,6 +1266,8 @@ export async function resolveEncounterParticipantDrafts(
     vehicleCampaignContext?: EncounterVehicleCampaignContext;
     initiativeProfile: InitiativeProfile;
     canSeizeInitiative: boolean;
+    standUpProfile?: EncounterStandUpProfile;
+    canStandUpInstantly: boolean;
     sessionRegistration: EncounterSessionRegistration;
   }> = [];
 
@@ -1382,6 +1395,33 @@ export async function resolveEncounterParticipantDrafts(
     const canSeizeInitiative = character.advantages.some(
       (advantage) => advantage.advantageId === "tomar_iniciativa",
     );
+    const acrobaticsSkill = character.skills.find(
+      (skill) => skill.id === "ACRO",
+    );
+    const acrobaticsRanks = assertFiniteInteger(
+      acrobaticsSkill?.value ?? 0,
+      "as graduações de Acrobacia devem ser um número inteiro",
+    );
+    const standUpProfile: EncounterStandUpProfile | undefined =
+      acrobaticsRanks > 0
+        ? {
+            agility,
+            acrobatics: {
+              ranks: acrobaticsRanks,
+              ...(acrobaticsSkill?.others === undefined
+                ? {}
+                : {
+                    otherBonus: assertFiniteInteger(
+                      acrobaticsSkill.others,
+                      "o bônus de Acrobacia deve ser um número inteiro",
+                    ),
+                  }),
+            },
+          }
+        : undefined;
+    const canStandUpInstantly = character.advantages.some(
+      (advantage) => advantage.advantageId === "levantar_instantaneamente",
+    );
     const profileImage = getEncounterProfileImage(character);
     let vehicleCharacter = character;
     let vehicleCampaignContext: EncounterVehicleCampaignContext | undefined;
@@ -1434,6 +1474,8 @@ export async function resolveEncounterParticipantDrafts(
         : { vehicleCampaignContext }),
       initiativeProfile,
       canSeizeInitiative,
+      ...(standUpProfile === undefined ? {} : { standUpProfile }),
+      canStandUpInstantly,
       sessionRegistration: createCharacterEncounterSessionRegistration(
         participantId,
         character,
@@ -1484,6 +1526,12 @@ export async function resolveEncounterParticipantDrafts(
         ? { initiativeProfile: entry.initiativeProfile }
         : { initiativeTieBreak: initiative!.initiativeTieBreak }),
       ...(entry.canSeizeInitiative ? { canSeizeInitiative: true } : {}),
+      ...(entry.standUpProfile === undefined
+        ? {}
+        : { standUpProfile: entry.standUpProfile }),
+      ...(entry.canStandUpInstantly
+        ? { canStandUpInstantly: true }
+        : {}),
       sessionRegistration: entry.sessionRegistration,
     };
   }

@@ -221,7 +221,9 @@ export function EncounterPage() {
     return repository.listAvailableCharacters(participantUserId);
   };
 
-  const applyEvent = async (event: EncounterEventCommand) => {
+  const applyEvent = async (
+    event: EncounterEventCommand,
+  ): Promise<EncounterDocument | undefined> => {
     if (!repository || !activeEncounter) return;
     setIsApplying(true);
     setError(null);
@@ -230,6 +232,7 @@ export function EncounterPage() {
       setEncounters((current) =>
         current.map((item) => (item.id === updated.id ? updated : item)),
       );
+      return updated;
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -240,6 +243,7 @@ export function EncounterPage() {
       setIsApplying(false);
     }
   };
+
 
   const loadDamageAttackOptions = useCallback(async () => {
     if (!repository || !activeEncounter) {
@@ -807,7 +811,10 @@ export function EncounterPage() {
         isAdministrator={isAdmin}
         isApplying={isApplying}
         isDuplicating={isDuplicating}
-        onApplyEvent={applyEvent}
+        onApplyEvent={async (event) => {
+          await applyEvent(event);
+        }}
+        onApplyEventWithResult={applyEvent}
         onLoadDamageAttackOptions={loadDamageAttackOptions}
         onExecuteDamageAttack={executeDamageAttack}
         onLoadCureOptions={loadCureOptions}

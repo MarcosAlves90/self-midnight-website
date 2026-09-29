@@ -46,6 +46,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "repair-construct",
   "recover-hero-point",
   "seize-initiative",
+  "stand-up",
   "adjudicate-object-damage",
   "repair-object",
   "damage-equipment",
@@ -539,13 +540,15 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       "canSeizeInitiative",
       "seizeInitiativeUsed",
       "initiativeCheckSkipped",
+      "standUpProfile",
+      "canStandUpInstantly",
     ];
     if (
       serverOwnedFields.some((field) =>
         Object.prototype.hasOwnProperty.call(event.participant, field),
       )
     ) {
-      throw new Error("elegibilidade de iniciativa pertence ao servidor");
+      throw new Error("campos de elegibilidade pertencem ao servidor");
     }
     return event as unknown as EncounterEventCommand;
   }
@@ -627,6 +630,30 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         event.participantId,
         "participante de Tomar a Iniciativa",
       ),
+    };
+  }
+
+  if (eventType === "stand-up") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "method"],
+      "evento para ficar de pé contém campos inválidos",
+    );
+    if (
+      event.method !== "move" &&
+      event.method !== "acrobatics" &&
+      event.method !== "instant-up"
+    ) {
+      throw new Error("método para ficar de pé é inválido");
+    }
+    return {
+      type: "stand-up",
+      participantId: requiredString(
+        event.participantId,
+        "participante para ficar de pé",
+      ),
+      method: event.method,
     };
   }
 

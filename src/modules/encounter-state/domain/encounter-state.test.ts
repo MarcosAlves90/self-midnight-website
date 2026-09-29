@@ -1034,6 +1034,43 @@ describe("encounter state", () => {
     },
   );
 
+  it("validates and snapshots trained stand-up profiles and Instant Up eligibility", () => {
+    const profile = {
+      agility: 2,
+      acrobatics: { ranks: 1, otherBonus: 2 },
+    };
+    const participant = {
+      ...alice,
+      userId: "user-1",
+      characterId: "character-1",
+      standUpProfile: profile,
+      canStandUpInstantly: true,
+    };
+    const state = applyEncounterEvent(createEncounterState("scene-1"), {
+      type: "add-participant",
+      participant,
+    }).state;
+
+    profile.acrobatics.ranks = 4;
+    expect(state.participants[participant.id]?.standUpProfile).toEqual({
+      agility: 2,
+      acrobatics: { ranks: 1, otherBonus: 2 },
+    });
+    expect(
+      state.participants[participant.id]?.canStandUpInstantly,
+    ).toBe(true);
+
+    expect(() =>
+      applyEncounterEvent(createEncounterState("scene-invalid-profile"), {
+        type: "add-participant",
+        participant: {
+          ...participant,
+          standUpProfile: { agility: 2, acrobatics: { ranks: 0 } },
+        },
+      }),
+    ).toThrow(/requires training/);
+  });
+
   it("rejects an empty encounter id", () => {
     expect(() => createEncounterState("  ")).toThrow(/encounter id/);
   });

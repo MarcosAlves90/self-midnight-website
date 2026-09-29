@@ -115,4 +115,16 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("initiativeCheckSkipped");
     expect(source).toContain("sem rolagem");
   });
+
+  it("offers legal stand-up options from the active character snapshot and reports Acrobatics", () => {
+    expect(source).toContain("EncounterStandUpAction");
+    expect(source).toContain("getEncounterParticipantUserId(participant)");
+    expect(source).toContain("isProneCondition(condition.conditionId)");
+    expect(source).toContain('type: "stand-up"');
+    expect(source).toContain('stand("move")');
+    expect(source).toContain("participant.standUpProfile");
+    expect(source).toContain("participant.canStandUpInstantly === true");
+    expect(source).toContain("updated?.standUpCheck");
+    expect(source).toContain("aria-live=\"polite\"");
+  });
 });
