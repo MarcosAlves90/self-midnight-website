@@ -1,0 +1,334 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/seize-initiative/",
+      ".polis/artifacts/contracts/",
+      ".polis/artifacts/plans/",
+      ".polis/artifacts/proofs/",
+      ".polis/artifacts/diagnostics/seize-initiative/",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/encounter-state.ts",
+      "src/modules/encounter-state/domain/initiative.ts",
+      "src/modules/encounter-state/domain/initiative.node.test.ts",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/modules/encounter-session-state/application/execute-seize-initiative.ts",
+      "src/modules/encounter-session-state/application/execute-seize-initiative.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/modules/session-state/domain/types.ts",
+      "src/modules/session-state/domain/session-state.ts",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-initiative-setup.tsx",
+      "src/components/pages/encounter/encounter-initiative-setup.test.tsx",
+      "src/components/pages/encounter/index.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/seize-initiative/",
+      "src/modules/encounter-state/domain/initiative.node.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-session-state/application/execute-seize-initiative.test.ts",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-initiative-setup.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Implement the canonical Seize Initiative advantage as an owner-authorized Hero Point use before initiative checks, with a complete encounter setup, persistence, and user flow.",
+    "requirements": [
+      {
+        "id": "REQ-CANONICAL-RULE",
+        "statement": "Follow the exact Deluxe Hero's Handbook, printed page 139: a character with Seize Initiative may spend one Hero Point at the start of combat, when initiative checks would normally be made, to go first. If multiple characters use it, all make initiative checks normally, act in initiative-result order, and precede characters who did not use the advantage."
+      },
+      {
+        "id": "REQ-OWNER-CHOICE",
+        "statement": "Apply the active Midnight decision that each account may spend Hero Points only from its own linked character sheet. An administrator cannot spend another participant's Hero Point. The owner must be able to choose before initiative is rolled."
+      },
+      {
+        "id": "REQ-PRECOMBAT-TIMING",
+        "statement": "When a character with Seize Initiative is among the encounter participants, publish an unstarted encounter setup state and defer all character initiative checks until the administrator starts combat. Encounters without an eligible advantage holder retain their current publish-and-start behavior."
+      },
+      {
+        "id": "REQ-SESSION-TRANSACTION",
+        "statement": "A successful owner choice consumes exactly one Hero Point and records that participant as having used Seize Initiative in the same atomic encounter update. Reject use after combat starts, duplicate use, non-character targets, participants without the advantage, missing session state, malformed input, and insufficient Hero Points without partial persistence."
+      },
+      {
+        "id": "REQ-INITIATIVE-RESOLUTION",
+        "statement": "At combat start, roll eligible character initiative checks server-side. If exactly one participant used the advantage, place that participant first without making their initiative check. If multiple used it, roll their checks normally, order them by their results, and place the entire group before all other participants. Preserve normal tie-breaking within groups and preserve manually supplied initiative for legacy/non-character participants."
+      },
+      {
+        "id": "REQ-LOCAL-PARITY",
+        "statement": "The local repository and authenticated Firestore event route must apply the same owner checks, Hero Point spending, initiative grouping, and start behavior. Existing persisted encounters without the new optional state fields remain readable without migration."
+      },
+      {
+        "id": "REQ-USER-FLOW",
+        "statement": "Before combat starts, the owner sees an eligible action only for their own character when that character has Seize Initiative and a Hero Point. The administrator can start combat after owners have made their choices. Display remaining points, used choices, and errors clearly."
+      },
+      {
+        "id": "REQ-POLIS",
+        "statement": "Use a POLIS contract whose locked project-policy digest matches the current committed .polis/policy.json, capture a RED proof, and run configured POLIS gates. Retain POLIS artifacts in the repository and do not build a consumable POLIS package."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-SINGLE-USER",
+        "statement": "One eligible owner can spend one point before start; at start their character acts first and is not rolled for initiative.",
+        "requirements": [
+          "REQ-CANONICAL-RULE",
+          "REQ-OWNER-CHOICE",
+          "REQ-INITIATIVE-RESOLUTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MULTIPLE-USERS",
+        "statement": "Two or more owners can each spend one point; all such characters roll normally and act ahead of all non-users in initiative-result and existing tie-break order.",
+        "requirements": [
+          "REQ-CANONICAL-RULE",
+          "REQ-INITIATIVE-RESOLUTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-OWNER-AND-FAILURE",
+        "statement": "Only the linked owner can spend; malformed, duplicate, late, ineligible, object, sessionless, or unfunded requests leave both state and Hero Point balances unchanged.",
+        "requirements": [
+          "REQ-OWNER-CHOICE",
+          "REQ-SESSION-TRANSACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-TIMING-AND-START",
+        "statement": "Eligible encounters remain in pre-combat setup until admin start; character initiative checks are not rolled before owner choices. Encounters without an eligible advantage holder still start on publish.",
+        "requirements": [
+          "REQ-PRECOMBAT-TIMING",
+          "REQ-INITIATIVE-RESOLUTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PERSISTENCE-AND-UI",
+        "statement": "Firestore and local repositories persist both the Hero Point spend and election atomically, and the live encounter UI exposes the owner action and administrator start control only in pre-combat setup.",
+        "requirements": [
+          "REQ-LOCAL-PARITY",
+          "REQ-USER-FLOW"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-POLIS-GATES",
+        "statement": "All configured applicable POLIS gates pass and no consumable POLIS package is built.",
+        "requirements": [
+          "REQ-POLIS"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-OWNER",
+        "statement": "The participant owner is the only account authorized to spend that participant's Hero Points, including when the requester is an administrator."
+      },
+      {
+        "id": "INV-ONCE",
+        "statement": "One participant can elect Seize Initiative at most once per encounter."
+      },
+      {
+        "id": "INV-TIMING",
+        "statement": "No initiative check for a character-backed participant occurs before the pre-combat choices are complete."
+      },
+      {
+        "id": "INV-ORDER",
+        "statement": "A single user of the advantage is automatically first; multiple users roll normally and precede every non-user."
+      },
+      {
+        "id": "INV-IDEMPOTENT",
+        "statement": "Repeated start requests do not reroll initiative or spend Hero Points again."
+      },
+      {
+        "id": "INV-LEGACY",
+        "statement": "Older encounters without the optional initiative profile/election fields remain compatible."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-ADMIN-SPEND",
+        "statement": "An administrator spends another participant's Hero Point."
+      },
+      {
+        "id": "FORBID-PARTIAL-SPEND",
+        "statement": "A Hero Point is deducted without a matching persisted initiative election."
+      },
+      {
+        "id": "FORBID-LATE-USE",
+        "statement": "An initiative election is accepted after the encounter has started."
+      },
+      {
+        "id": "FORBID-CLIENT-ELIGIBILITY",
+        "statement": "A character is treated as eligible based only on client-provided advantage data."
+      },
+      {
+        "id": "FORBID-SINGLE-ROLL",
+        "statement": "A single Seize Initiative user receives a normal initiative roll and can lose first place."
+      },
+      {
+        "id": "FORBID-INTERLEAVE",
+        "statement": "Multiple advantage users interleave with non-users based on initiative total."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-ROSTER",
+        "statement": "An encounter containing character-backed participants with a server-resolved Seize Initiative advantage flag and frozen initiative profiles."
+      },
+      {
+        "id": "IN-OWNER-CHOICE",
+        "statement": "An authenticated participant owner choosing Seize Initiative before combat begins."
+      },
+      {
+        "id": "IN-START",
+        "statement": "An administrator start-encounter command."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-PRECOMBAT",
+        "statement": "An unstarted pre-combat encounter when at least one participant has Seize Initiative."
+      },
+      {
+        "id": "OUT-SPEND",
+        "statement": "An atomic session Hero Point debit and persisted election for each successful owner choice."
+      },
+      {
+        "id": "OUT-ORDER",
+        "statement": "A started encounter with canonical initiative ordering and server-resolved checks."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-AUTH",
+        "statement": "Unauthenticated requests return 401; unauthorized owners return 403."
+      },
+      {
+        "id": "FAIL-MALFORMED",
+        "statement": "Malformed event data returns 400."
+      },
+      {
+        "id": "FAIL-STATE",
+        "statement": "Unavailable session state, insufficient Hero Points, invalid target, duplicate/late election, or ineligible character returns a conflict without state mutation."
+      },
+      {
+        "id": "FAIL-ROLL",
+        "statement": "Character initiative is rolled server-side; transaction retries reuse the same per-request roll sequence."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "8cf4e7ed19eb4f215ae8085b896a6e847bc27527",
+    "base_tree": "961d88219ba7e8ed5c5ef9ad569cb0d57133499f",
+    "policy_sha256": "f28138dd436a83d57938de8aa55c0b5c1df36e5f2130b489801d2dac11137fed",
+    "specification_sha256": "7a1976b6e0c8e58cff88b29defa445f014533eb527842ce58d556aa9342cd7ca"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs'); if(!fs.existsSync('src/modules/encounter-state/domain/initiative.node.test.ts')) process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));if(p.scripts?.type!=='tsc --noEmit'||p.scripts?.test!=='vitest run'||p.scripts?.lint!=='eslint --ext .ts,.tsx --max-warnings=0 src'||p.scripts?.build!=='next build')process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- --run src/modules/encounter-state/domain/initiative.node.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "startEncounterWithInitiative"
+    ]
+  }
+}

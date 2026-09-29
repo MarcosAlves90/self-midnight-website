@@ -77,6 +77,7 @@ import { EncounterWeakenAction } from "./encounter-weaken-action";
 import { EncounterVehicleMoveAction } from "./encounter-vehicle-move-action";
 import { EncounterVehiclePassengerAction } from "./encounter-vehicle-passenger-action";
 import { EncounterVehiclePursuitAction } from "./encounter-vehicle-pursuit-action";
+import { EncounterInitiativeSetup } from "./encounter-initiative-setup";
 import {
   EncounterVehicleDeployment,
   getEncounterAlternateVehicleDeploymentCandidates,
@@ -247,6 +248,9 @@ export function EncounterLiveConsole({
   const maps =
     availableMaps && availableMaps.length > 0 ? availableMaps : [encounter];
   const regenerationStatuses = getRegenerationStatuses(encounter);
+  const automaticFirstParticipant = encounter.state.initiativeOrder
+    .map((participantId) => encounter.state.participants[participantId])
+    .find((participant) => participant?.initiativeCheckSkipped === true);
   const submitDuplicate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!onDuplicateMap || isDuplicating) return;
@@ -458,6 +462,16 @@ export function EncounterLiveConsole({
         onOpenAction={setOpenAction}
       />
 
+      {!encounter.state.started && (
+        <EncounterInitiativeSetup
+          encounter={encounter}
+          currentUserId={currentUserId}
+          isAdministrator={isAdministrator}
+          isApplying={isApplying}
+          onApplyEvent={onApplyEvent}
+        />
+      )}
+
       <div className="pointer-events-none absolute inset-0 z-30">
         <div className="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center px-16 sm:top-3 sm:px-24">
           <p className="max-w-[min(80vw,40rem)] truncate text-center text-[11px] leading-5 text-slate-400">
@@ -478,6 +492,12 @@ export function EncounterLiveConsole({
               </span>
             )}
           </p>
+          {encounter.state.round === 1 && automaticFirstParticipant && (
+            <p className="mt-1 max-w-[min(80vw,40rem)] truncate text-center text-xs text-emerald-300">
+              {automaticFirstParticipant.label} age primeiro por Tomar a
+              Iniciativa, sem rolagem.
+            </p>
+          )}
         </div>
 
         {(hasAlternateVehicleDeployments ||
@@ -670,31 +690,33 @@ export function EncounterLiveConsole({
           </section>
         )}
 
-        <EncounterTurnSidebar
-          encounter={encounter.state}
-          currentUserId={currentUserId}
-          isAdministrator={isAdministrator}
-          encounterVersion={encounter.version}
-          onAdvance={() => apply({ type: "advance-turn" })}
-          onDelay={() => {
-            if (activeParticipantId) {
-              apply({
-                type: "delay-turn",
-                participantId: activeParticipantId,
-              });
-            }
-          }}
-          onReset={onConfigureAnother}
-          onSpendAction={(actionType) => {
-            if (activeParticipantId) {
-              apply({
-                type: "spend-action",
-                participantId: activeParticipantId,
-                actionType,
-              });
-            }
-          }}
-        />
+        {encounter.state.started && (
+          <EncounterTurnSidebar
+            encounter={encounter.state}
+            currentUserId={currentUserId}
+            isAdministrator={isAdministrator}
+            encounterVersion={encounter.version}
+            onAdvance={() => apply({ type: "advance-turn" })}
+            onDelay={() => {
+              if (activeParticipantId) {
+                apply({
+                  type: "delay-turn",
+                  participantId: activeParticipantId,
+                });
+              }
+            }}
+            onReset={onConfigureAnother}
+            onSpendAction={(actionType) => {
+              if (activeParticipantId) {
+                apply({
+                  type: "spend-action",
+                  participantId: activeParticipantId,
+                  actionType,
+                });
+              }
+            }}
+          />
+        )}
       </div>
 
       <Sheet

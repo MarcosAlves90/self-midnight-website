@@ -5,12 +5,14 @@ import {
   assertEncounterEventAuthorized,
   getActiveEncounterParticipantIdForUser,
   isEncounterSessionEvent,
+  startEncounterStateWithInitiative,
   type EncounterEvent,
   type EncounterEventCommand,
 } from "@/modules/encounter-state";
 import {
   advanceEncounterTurn,
   executeAlternateVehicleDeployment,
+  executeSeizeInitiative,
 } from "@/modules/encounter-session-state";
 import { applySessionEvent } from "@/modules/session-state";
 import { executeHeroPointRecovery } from "@/modules/hero-point-uses";
@@ -76,6 +78,11 @@ function createEncounterCloudRoller(seed: number) {
   };
 }
 
+function createEncounterInitiativeRoller(seed: number) {
+  let index = 0;
+  return () => (hashText(`${seed}:${index++}`) % 20) + 1;
+}
+
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ encounterId: string }> },
@@ -108,6 +115,10 @@ export async function POST(
       event.type === "advance-turn"
         ? Math.floor(Math.random() * 0x1_0000_0000)
         : 0;
+    const initiativeRollSeed =
+      event.type === "start-encounter"
+        ? Math.floor(Math.random() * 0x1_0000_0000)
+        : 0;
     // Keep a maneuver roll stable if Firestore retries the transaction.
     const vehicleManeuverRoll =
       event.type === "vehicle-maneuver"
@@ -133,7 +144,9 @@ export async function POST(
       }
 
       try {
-        const actorId = user.isAdministrator || event.type === "recover-hero-point"
+        const actorId = user.isAdministrator ||
+          event.type === "recover-hero-point" ||
+          event.type === "seize-initiative"
           ? user.uid
           : (getActiveEncounterParticipantIdForUser(current.state, user.uid) ??
             user.uid);
@@ -174,6 +187,32 @@ export async function POST(
                     : "Não foi possível recuperar a condição com Hero Point",
                 );
               }
+          })()
+          : null;
+
+      const seizeInitiativeExecution =
+        event.type === "seize-initiative"
+          ? (() => {
+              if (current.session === undefined) {
+                throw new EncounterHttpError(
+                  409,
+                  "Este encontro não possui estado de combate persistido",
+                );
+              }
+              try {
+                return executeSeizeInitiative(
+                  current.state,
+                  current.session,
+                  { participantId: event.participantId },
+                );
+              } catch (cause) {
+                throw new EncounterHttpError(
+                  409,
+                  cause instanceof Error
+                    ? cause.message
+                    : "Não foi possível usar Tomar a Iniciativa",
+                );
+              }
             })()
           : null;
 
@@ -212,7 +251,8 @@ export async function POST(
       const encounterEvent: EncounterEvent | null =
         effectiveSessionEvent === null &&
         vehicleDeployment === null &&
-        heroPointRecovery === null
+        heroPointRecovery === null &&
+        seizeInitiativeExecution === null
           ? event.type === "vehicle-maneuver"
             ? { ...event, d20: vehicleManeuverRoll }
             : event.type === "resolve-vehicle-pursuit" &&
@@ -232,6 +272,8 @@ export async function POST(
           ? vehicleDeployment.session
           : heroPointRecovery !== null
             ? heroPointRecovery.session
+            : seizeInitiativeExecution !== null
+              ? seizeInitiativeExecution.session
             : effectiveSessionEvent !== null
             ? applySessionEvent(current.session!, effectiveSessionEvent).state
             : undefined;
@@ -245,12 +287,22 @@ export async function POST(
               rollCloudArea: createEncounterCloudRoller(recoveryRollSeed),
             })
           : undefined;
+      const started =
+        event.type === "start-encounter"
+          ? startEncounterStateWithInitiative(
+              current.state,
+              createEncounterInitiativeRoller(initiativeRollSeed),
+            )
+          : undefined;
       const nextState =
         vehicleDeployment !== null
           ? vehicleDeployment.encounter
-          : heroPointRecovery !== null || effectiveSessionEvent !== null
+          : seizeInitiativeExecution !== null
+            ? seizeInitiativeExecution.encounter
+            : heroPointRecovery !== null || effectiveSessionEvent !== null
             ? current.state
             : (advanced?.encounter ??
+              started?.state ??
               applyEncounterEvent(current.state, encounterEvent!).state);
       const sessionUpdate =
         sourceSession !== undefined

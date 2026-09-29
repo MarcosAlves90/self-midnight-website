@@ -107,7 +107,8 @@ export type HeroPointPurpose =
   | "edit-scene"
   | "negate-effect"
   | "recovery"
-  | "equipment-on-hand";
+  | "equipment-on-hand"
+  | "seize-initiative";
 
 export type ExtraEffortBenefit =
   | "action"

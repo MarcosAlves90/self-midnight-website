@@ -105,6 +105,69 @@ describe("encounter event authorization policy", () => {
     ).toThrow("participante");
   });
 
+  it("allows Seize Initiative only for the owning account, including when the requester is an administrator", () => {
+    const participantId = createCharacterEncounterParticipantId(
+      "user-2",
+      "character-2",
+    );
+    const state: EncounterState = {
+      ...createEncounterState("encounter-seize"),
+      participants: {
+        [participantId]: {
+          id: participantId,
+          userId: "user-2",
+          characterId: "character-2",
+          label: "Dois",
+          initiative: 0,
+          canSeizeInitiative: true,
+          initiativeProfile: {
+            id: participantId,
+            agility: 2,
+            dodge: 5,
+            awareness: 2,
+            improvedInitiativeRanks: 0,
+          },
+        },
+      },
+      initiativeOrder: [participantId],
+    };
+    const event: EncounterEventCommand = {
+      type: "seize-initiative",
+      participantId,
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-2",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-2"],
+        state,
+        event,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state,
+        event,
+      }),
+    ).toThrow("própria ficha");
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-2"],
+        state,
+        event,
+      }),
+    ).toThrow("participante");
+  });
+
   it("allows boarding and leaving only for the active participant", () => {
     for (const event of [
       {

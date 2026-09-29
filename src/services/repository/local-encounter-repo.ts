@@ -4,6 +4,7 @@ import {
   getActiveEncounterParticipantIdForUser,
   getEncounterParticipantUserId,
   isEncounterSessionEvent,
+  startEncounterStateWithInitiative,
   type EncounterEvent,
   type EncounterEventCommand,
 } from "@/modules/encounter-state";
@@ -16,6 +17,7 @@ import { executeHeroPointRecovery } from "@/modules/hero-point-uses";
 import {
   advanceEncounterTurn,
   executeAlternateVehicleDeployment,
+  executeSeizeInitiative,
   executeCharacterCure,
   executeCharacterCureEmpathetic,
   executeCharacterCureEnergizing,
@@ -2631,6 +2633,20 @@ export class LocalEncounterRepository implements EncounterRepository {
           })()
         : null;
 
+    const seizeInitiativeExecution =
+      event.type === "seize-initiative"
+        ? (() => {
+            if (current.session === undefined) {
+              throw new Error(
+                "este encontro não possui estado de combate persistido",
+              );
+            }
+            return executeSeizeInitiative(current.state, current.session, {
+              participantId: event.participantId,
+            });
+          })()
+        : null;
+
     const vehicleDeployment =
       event.type === "deploy-alternate-vehicle"
         ? (() => {
@@ -2650,7 +2666,8 @@ export class LocalEncounterRepository implements EncounterRepository {
     const encounterEvent: EncounterEvent | null =
       sessionEvent === null &&
       vehicleDeployment === null &&
-      heroPointRecovery === null
+      heroPointRecovery === null &&
+      seizeInitiativeExecution === null
         ? (event as EncounterEvent)
         : null;
     const sourceSession =
@@ -2658,6 +2675,8 @@ export class LocalEncounterRepository implements EncounterRepository {
         ? vehicleDeployment.session
         : heroPointRecovery !== null
           ? heroPointRecovery.session
+          : seizeInitiativeExecution !== null
+            ? seizeInitiativeExecution.session
           : sessionEvent !== null
         ? (() => {
             if (current.session === undefined) {
@@ -2673,12 +2692,19 @@ export class LocalEncounterRepository implements EncounterRepository {
       event.type === "advance-turn" && current.session !== undefined
         ? advanceEncounterTurn(current.state, current.session)
         : undefined;
+    const started =
+      event.type === "start-encounter"
+        ? startEncounterStateWithInitiative(current.state)
+        : undefined;
     const nextState =
       vehicleDeployment !== null
         ? vehicleDeployment.encounter
-        : heroPointRecovery !== null || sessionEvent !== null
+        : seizeInitiativeExecution !== null
+          ? seizeInitiativeExecution.encounter
+          : heroPointRecovery !== null || sessionEvent !== null
           ? current.state
           : (advanced?.encounter ??
+            started?.state ??
             applyEncounterEvent(current.state, encounterEvent!).state);
     const sessionUpdate =
       sourceSession !== undefined

@@ -3,7 +3,19 @@ export {
   compareInitiativeParticipants,
   resolveInitiativeCheck,
   resolveInitiativeTies,
+  startEncounterWithInitiative,
   validateInitiativeTieBreak,
+  validateInitiativeProfile,
+} from "./domain/initiative";
+export type {
+  InitiativeModifierInput,
+  InitiativeOrderedParticipant,
+  InitiativeProfile,
+  InitiativeResolvedParticipant,
+  InitiativeRoller,
+  InitiativeStartParticipant,
+  InitiativeStartResolution,
+  InitiativeTieBreak,
 } from "./domain/initiative";
 export {
   createCharacterEncounterParticipantId,
@@ -60,20 +72,13 @@ export {
   validateVehiclePassengerRelationships,
   withVehiclePassengerPositions,
 } from "./domain/vehicle-passengers";
-export type {
-  InitiativeModifierInput,
-  InitiativeOrderedParticipant,
-  InitiativeProfile,
-  InitiativeResolvedParticipant,
-  InitiativeRoller,
-  InitiativeTieBreak,
-} from "./domain/initiative";
 export {
   assertEncounterReactionTriggerRecorded,
   assertEncounterTeamAttackAllowed,
   attachVehicleToEncounterParticipant,
   applyEncounterEvent,
   createEncounterState,
+  startEncounterStateWithInitiative,
   isEncounterPerceptionBlocked,
   getEncounterReactionDispatchId,
   getEncounterReactionDispatchExecutionId,

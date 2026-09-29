@@ -22,11 +22,16 @@ export interface RecoverHeroPointCommand {
   participantId: string;
   conditionInstanceId: string;
 }
+export interface SeizeInitiativeCommand {
+  type: "seize-initiative";
+  participantId: string;
+}
 export type EncounterEventCommand =
   | EncounterEvent
   | EncounterSessionEvent
   | DeployAlternateVehicleCommand
-  | RecoverHeroPointCommand;
+  | RecoverHeroPointCommand
+  | SeizeInitiativeCommand;
 
 export function isEncounterSessionEvent(
   event: EncounterEventCommand,
@@ -121,6 +126,27 @@ export function assertEncounterEventAuthorized({
       throw new Error(
         "participante só pode recuperar condição usando Hero Point da própria ficha",
       );
+    }
+    return;
+  }
+
+  if (event.type === "seize-initiative") {
+    if (!participantUserIds.includes(actorId)) {
+      throw new Error("usuário não é participante deste encontro");
+    }
+    const participant = state.participants[event.participantId];
+    if (
+      !participant ||
+      participant.kind === "object" ||
+      participant.characterId === undefined ||
+      getEncounterParticipantUserId(participant) !== actorId
+    ) {
+      throw new Error(
+        "participante só pode gastar Hero Point em sua própria ficha",
+      );
+    }
+    if (participant.canSeizeInitiative !== true) {
+      throw new Error("a ficha não possui Tomar a Iniciativa");
     }
     return;
   }

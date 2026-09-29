@@ -6,6 +6,7 @@ import {
   compareInitiativeParticipants,
   resolveInitiativeCheck,
   resolveInitiativeTies,
+  startEncounterWithInitiative,
   type InitiativeOrderedParticipant,
 } from "./initiative";
 
@@ -180,6 +181,149 @@ test("remaining ties reroll only the still-tied subset until order is resolved",
   assert.deepEqual(
     [...resolved].sort(compareInitiativeParticipants).map((entry) => entry.id),
     ["bob", "alice", "cara"],
+  );
+});
+
+test("one Seize Initiative user goes first without an initiative check", () => {
+  let rollCount = 0;
+  const result = startEncounterWithInitiative(
+    [
+      {
+        id: "seizer",
+        initiative: 0,
+        initiativeProfile: {
+          id: "seizer",
+          agility: 2,
+          dodge: 4,
+          awareness: 1,
+          improvedInitiativeRanks: 0,
+        },
+        seizeInitiativeUsed: true,
+      },
+      {
+        id: "other",
+        initiative: 0,
+        initiativeProfile: {
+          id: "other",
+          agility: 1,
+          dodge: 3,
+          awareness: 1,
+          improvedInitiativeRanks: 0,
+        },
+        seizeInitiativeUsed: false,
+      },
+    ],
+    () => {
+      rollCount += 1;
+      return 5;
+    },
+  );
+
+  assert.deepEqual(result.initiativeOrder, ["seizer", "other"]);
+  assert.equal(
+    result.participants.find((participant) => participant.id === "seizer")
+      ?.initiativeCheckSkipped,
+    true,
+  );
+  assert.equal(rollCount, 1);
+});
+
+test("multiple Seize Initiative users roll normally and precede non-users", () => {
+  const rolls = [2, 20, 3];
+  const result = startEncounterWithInitiative(
+    [
+      {
+        id: "seizer-low",
+        initiative: 0,
+        initiativeProfile: {
+          id: "seizer-low",
+          agility: 0,
+          dodge: 1,
+          awareness: 0,
+          improvedInitiativeRanks: 0,
+        },
+        seizeInitiativeUsed: true,
+      },
+      {
+        id: "non-user",
+        initiative: 0,
+        initiativeProfile: {
+          id: "non-user",
+          agility: 0,
+          dodge: 1,
+          awareness: 0,
+          improvedInitiativeRanks: 0,
+        },
+        seizeInitiativeUsed: false,
+      },
+      {
+        id: "seizer-high",
+        initiative: 0,
+        initiativeProfile: {
+          id: "seizer-high",
+          agility: 0,
+          dodge: 1,
+          awareness: 0,
+          improvedInitiativeRanks: 0,
+        },
+        seizeInitiativeUsed: true,
+      },
+    ],
+    () => {
+      const next = rolls.shift();
+      assert.notEqual(next, undefined);
+      return next!;
+    },
+  );
+
+  assert.deepEqual(result.initiativeOrder, [
+    "seizer-high",
+    "seizer-low",
+    "non-user",
+  ]);
+  assert.equal(rolls.length, 0);
+  assert.ok(
+    result.participants.every(
+      (participant) => participant.initiativeCheckSkipped !== true,
+    ),
+  );
+});
+
+test("Seize Initiative elections require a matching frozen character profile", () => {
+  assert.throws(
+    () =>
+      startEncounterWithInitiative(
+        [
+          {
+            id: "seizer",
+            initiative: 0,
+            seizeInitiativeUsed: true,
+          },
+        ],
+        () => 10,
+      ),
+    /initiative profile/i,
+  );
+  assert.throws(
+    () =>
+      startEncounterWithInitiative(
+        [
+          {
+            id: "seizer",
+            initiative: 0,
+            seizeInitiativeUsed: true,
+            initiativeProfile: {
+              id: "another-id",
+              agility: 0,
+              dodge: 0,
+              awareness: 0,
+              improvedInitiativeRanks: 0,
+            },
+          },
+        ],
+        () => 10,
+      ),
+    /profile id/i,
   );
 });
 

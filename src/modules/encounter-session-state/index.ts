@@ -507,6 +507,11 @@ export {
 export {
   executeAlternateVehicleDeployment,
 } from "./application/execute-alternate-vehicle-deployment";
+export { executeSeizeInitiative } from "./application/execute-seize-initiative";
+export type {
+  ExecuteSeizeInitiativeRequest,
+  ExecuteSeizeInitiativeResult,
+} from "./application/execute-seize-initiative";
 export type {
   AlternateVehicleDeploymentResult,
 } from "./application/execute-alternate-vehicle-deployment";

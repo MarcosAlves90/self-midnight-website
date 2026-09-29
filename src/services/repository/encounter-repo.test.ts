@@ -193,6 +193,48 @@ describe("LocalEncounterRepository", () => {
     expect(document.state.participants[ids[1]].userId).toBe("user-1");
   });
 
+  it("defers every character initiative check when a participant can seize initiative", async () => {
+    const roller = vi.fn(() => 12);
+    const resolved = await resolveEncounterParticipantDrafts(
+      [
+        { userId: "user-1", characterId: "seizer" },
+        { userId: "user-2", characterId: "other" },
+      ],
+      async (userId, characterId) => ({
+        ...character(userId, characterId),
+        advantages:
+          characterId === "seizer"
+            ? [{ id: "advantage-seize", advantageId: "tomar_iniciativa", ranks: 1 }]
+            : [],
+      }),
+      roller,
+    );
+
+    expect(roller).not.toHaveBeenCalled();
+    expect(resolved[0]).toMatchObject({
+      canSeizeInitiative: true,
+      initiative: 0,
+      initiativeProfile: { agility: 2, dodge: 7, awareness: 2 },
+    });
+    expect(resolved[1]).toMatchObject({
+      initiative: 0,
+      initiativeProfile: { agility: 2, dodge: 7, awareness: 2 },
+    });
+
+    const document = createEncounterDocument(
+      { title: "Preparação", participants: resolved },
+      "encounter-seize-initiative",
+      "admin-1",
+    );
+    expect(document.state.started).toBe(false);
+    const participantId = getResolvedEncounterParticipantId(resolved[0]);
+    expect(document.state.participants[participantId]).toMatchObject({
+      canSeizeInitiative: true,
+      initiative: 0,
+    });
+    expect(document.session?.participants[participantId].heroPoints).toBe(1);
+  });
+
   it("persists a character's base Regeneration snapshot when creating an encounter", async () => {
     const regeneration: Power = {
       id: "power-regeneration",

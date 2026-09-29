@@ -107,4 +107,12 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("currentUserId={currentUserId}");
     expect(source).toContain("onApplyEvent={onApplyEvent}");
   });
+
+  it("mounts Seize Initiative setup before combat and reports automatic first action", () => {
+    expect(source).toContain("EncounterInitiativeSetup");
+    expect(source).toContain("!encounter.state.started");
+    expect(source).toContain("encounter.state.started && (");
+    expect(source).toContain("initiativeCheckSkipped");
+    expect(source).toContain("sem rolagem");
+  });
 });

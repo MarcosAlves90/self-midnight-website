@@ -1,4 +1,4 @@
-import type { InitiativeTieBreak } from "./initiative";
+import type { InitiativeProfile, InitiativeTieBreak } from "./initiative";
 import type {
   SecondaryEffectSchedule,
   SecondaryEffectScheduleState,
@@ -173,6 +173,14 @@ export interface EncounterParticipant {
   vehicleCampaignContext?: EncounterVehicleCampaignContext;
   /** Rule-faithful M&M tie-break profile. Absent on legacy encounters. */
   initiativeTieBreak?: InitiativeTieBreak;
+  /** Frozen server-resolved initiative profile used when combat starts. */
+  initiativeProfile?: InitiativeProfile;
+  /** Server-resolved Seize Initiative eligibility; absent on legacy encounters. */
+  canSeizeInitiative?: boolean;
+  /** Owner elected Seize Initiative and spent its Hero Point. */
+  seizeInitiativeUsed?: boolean;
+  /** This participant went first automatically without an initiative check. */
+  initiativeCheckSkipped?: boolean;
   /** Legacy generic tie-breaker retained for persisted encounter compatibility. */
   tiebreaker?: number;
 }
@@ -315,6 +323,7 @@ export interface EncounterState {
 export type EncounterEvent =
   | { type: "add-participant"; participant: EncounterParticipant }
   | { type: "remove-participant"; participantId: string }
+  | { type: "seize-initiative"; participantId: string }
   | {
       type: "set-initiative";
       participantId: string;

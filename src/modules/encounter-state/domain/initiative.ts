@@ -30,6 +30,17 @@ export interface InitiativeOrderedParticipant {
   initiative: number;
   initiativeTieBreak?: InitiativeTieBreak;
   tiebreaker?: number;
+  seizeInitiativeUsed?: boolean;
+}
+
+export interface InitiativeStartParticipant extends InitiativeOrderedParticipant {
+  initiativeProfile?: InitiativeProfile;
+  initiativeCheckSkipped?: boolean;
+}
+
+export interface InitiativeStartResolution {
+  participants: InitiativeStartParticipant[];
+  initiativeOrder: string[];
 }
 
 export type InitiativeRoller = () => number;
@@ -95,10 +106,7 @@ export function calculateInitiativeModifier(
   return input.agility + input.improvedInitiativeRanks * 4 + powerModifier;
 }
 
-export function resolveInitiativeCheck(
-  profile: InitiativeProfile,
-  roller: InitiativeRoller,
-): InitiativeResolvedParticipant {
+export function validateInitiativeProfile(profile: InitiativeProfile): void {
   if (typeof profile !== "object" || profile === null) {
     throw new Error("initiative profile must be an object");
   }
@@ -110,10 +118,17 @@ export function resolveInitiativeCheck(
     profile.awareness,
     "initiative Awareness must be a finite integer",
   );
+  calculateInitiativeModifier(profile);
+}
+
+export function resolveInitiativeCheck(
+  profile: InitiativeProfile,
+  roller: InitiativeRoller,
+): InitiativeResolvedParticipant {
+  validateInitiativeProfile(profile);
   if (typeof roller !== "function") {
     throw new Error("initiative roller must be a function");
   }
-
   const modifier = calculateInitiativeModifier(profile);
   const roll = roller();
   assertD20(roll);
@@ -166,6 +181,24 @@ export function compareInitiativeParticipants(
   left: InitiativeOrderedParticipant,
   right: InitiativeOrderedParticipant,
 ): number {
+  if (
+    left.seizeInitiativeUsed !== undefined &&
+    typeof left.seizeInitiativeUsed !== "boolean"
+  ) {
+    throw new Error("Seize Initiative election must be a boolean");
+  }
+  if (
+    right.seizeInitiativeUsed !== undefined &&
+    typeof right.seizeInitiativeUsed !== "boolean"
+  ) {
+    throw new Error("Seize Initiative election must be a boolean");
+  }
+  const leftUsedSeizeInitiative = left.seizeInitiativeUsed === true;
+  const rightUsedSeizeInitiative = right.seizeInitiativeUsed === true;
+  if (leftUsedSeizeInitiative !== rightUsedSeizeInitiative) {
+    return leftUsedSeizeInitiative ? -1 : 1;
+  }
+
   assertInteger(
     left.initiative,
     "participant initiative must be a finite integer",
@@ -280,4 +313,107 @@ export function resolveInitiativeTies(
   }
 
   return resolved;
+}
+
+export function startEncounterWithInitiative(
+  participants: readonly InitiativeStartParticipant[],
+  roller: InitiativeRoller,
+): InitiativeStartResolution {
+  if (!Array.isArray(participants)) {
+    throw new Error("initiative participants must be a list");
+  }
+  if (typeof roller !== "function") {
+    throw new Error("initiative roller must be a function");
+  }
+
+  const ids = new Set<string>();
+  const copied = participants.map((participant) => {
+    if (typeof participant !== "object" || participant === null) {
+      throw new Error("initiative participant must be an object");
+    }
+    if (typeof participant.id !== "string" || participant.id.trim() === "") {
+      throw new Error("initiative participant id must be a non-empty string");
+    }
+    if (ids.has(participant.id)) {
+      throw new Error("initiative participant ids must be unique");
+    }
+    ids.add(participant.id);
+    assertInteger(
+      participant.initiative,
+      "participant initiative must be a finite integer",
+    );
+    if (
+      participant.seizeInitiativeUsed !== undefined &&
+      typeof participant.seizeInitiativeUsed !== "boolean"
+    ) {
+      throw new Error("Seize Initiative election must be a boolean");
+    }
+    if (
+      participant.initiativeProfile !== undefined &&
+      participant.initiativeProfile.id !== participant.id
+    ) {
+      throw new Error("initiative profile id must match participant id");
+    }
+    if (
+      participant.seizeInitiativeUsed === true &&
+      participant.initiativeProfile === undefined
+    ) {
+      throw new Error("Seize Initiative requires an initiative profile");
+    }
+    return { ...participant };
+  });
+
+  const elected = copied.filter(
+    (participant) => participant.seizeInitiativeUsed === true,
+  );
+  const automaticFirstId = elected.length === 1 ? elected[0].id : undefined;
+  const groups =
+    elected.length > 1
+      ? [
+          copied.filter((participant) => participant.seizeInitiativeUsed),
+          copied.filter((participant) => !participant.seizeInitiativeUsed),
+        ]
+      : [copied.filter((participant) => participant.id !== automaticFirstId)];
+
+  const resolvedById = new Map<string, InitiativeResolvedParticipant>();
+  for (const group of groups) {
+    const checked = group.flatMap((participant) => {
+      if (participant.initiativeProfile === undefined) return [];
+      return [resolveInitiativeCheck(participant.initiativeProfile, roller)];
+    });
+    for (const resolved of resolveInitiativeTies(checked, roller)) {
+      resolvedById.set(resolved.id, resolved);
+    }
+  }
+
+  const resolvedParticipants = copied.map((participant) => {
+    if (participant.id === automaticFirstId) {
+      const profile = participant.initiativeProfile!;
+      return {
+        ...participant,
+        initiativeCheckSkipped: true,
+        initiativeTieBreak: {
+          dodge: profile.dodge,
+          agility: profile.agility,
+          awareness: profile.awareness,
+          rolls: [],
+        },
+      };
+    }
+    const resolved = resolvedById.get(participant.id);
+    if (resolved === undefined) {
+      return participant;
+    }
+    return {
+      ...participant,
+      initiative: resolved.initiative,
+      initiativeTieBreak: resolved.initiativeTieBreak,
+      initiativeCheckSkipped: false,
+    };
+  });
+  const initiativeOrder = [...resolvedParticipants]
+    .sort(compareInitiativeParticipants)
+    .map((participant) => participant.id);
+
+  return { participants: resolvedParticipants, initiativeOrder };
 }

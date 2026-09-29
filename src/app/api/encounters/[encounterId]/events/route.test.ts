@@ -1,13 +1,149 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { POST } from "./route";
 import {
   mapStoredEncounter,
   serializeEncounter,
 } from "../../encounter-document";
+import { createCharacterEncounterParticipantId } from "@/modules/encounter-state";
+import { createEncounterDocument } from "@/services/repository/encounter-repo";
+
+const adminFirestore = vi.hoisted(() => {
+  let storedDocument: Record<string, unknown> = {};
+  let identity = { uid: "owner-1", admin: false };
+  const reference = { id: "encounter-1" };
+  const transactionGet = vi.fn(async () => ({
+    id: reference.id,
+    exists: true,
+    data: () => storedDocument,
+  }));
+  const transactionUpdate = vi.fn();
+  const runTransaction = vi.fn(
+    async (callback: (transaction: unknown) => unknown) =>
+      callback({ get: transactionGet, update: transactionUpdate }),
+  );
+  const collection = vi.fn(() => ({
+    doc: vi.fn(() => reference),
+  }));
+  const db = { collection, runTransaction };
+  const getAdminDb = vi.fn(() => db);
+  const verifyIdToken = vi.fn(async (_token: string) => identity);
+
+  return {
+    collection,
+    db,
+    getAdminDb,
+    runTransaction,
+    setIdentity(value: { uid: string; admin: boolean }) {
+      identity = value;
+    },
+    setStoredDocument(value: Record<string, unknown>) {
+      storedDocument = value;
+    },
+    transactionGet,
+    transactionUpdate,
+    verifyIdToken,
+    reset() {
+      storedDocument = {};
+      identity = { uid: "owner-1", admin: false };
+      collection.mockClear();
+      getAdminDb.mockClear();
+      runTransaction.mockClear();
+      transactionGet.mockClear();
+      transactionUpdate.mockClear();
+      verifyIdToken.mockClear();
+    },
+  };
+});
+
+vi.mock("@/lib/firebaseAdmin", () => ({
+  getAdminDb: adminFirestore.getAdminDb,
+  verifyIdToken: adminFirestore.verifyIdToken,
+}));
 
 const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
 
+beforeEach(() => adminFirestore.reset());
+
 describe("encounter event Cloud advancement", () => {
+  it("spends the owner's Hero Point and persists the election in the Firestore transaction", async () => {
+    const participantId = createCharacterEncounterParticipantId(
+      "owner-1",
+      "hero-1",
+    );
+    const initial = createEncounterDocument(
+      {
+        title: "Tomar a Iniciativa",
+        participants: [
+          {
+            userId: "owner-1",
+            characterId: "hero-1",
+            label: "Hero",
+            initiative: 0,
+            initiativeProfile: {
+              id: participantId,
+              agility: 2,
+              dodge: 5,
+              awareness: 2,
+              improvedInitiativeRanks: 0,
+            },
+            canSeizeInitiative: true,
+          },
+        ],
+      },
+      "encounter-1",
+      "admin-1",
+      new Date("2026-09-29T12:00:00.000Z"),
+    );
+    adminFirestore.setStoredDocument({ ...initial });
+
+    const response = await POST(
+      new Request("http://localhost/api/encounters/encounter-1/events", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer owner-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          event: { type: "seize-initiative", participantId },
+        }),
+      }),
+      { params: Promise.resolve({ encounterId: "encounter-1" }) },
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(adminFirestore.runTransaction).toHaveBeenCalledOnce();
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledOnce();
+    expect(adminFirestore.transactionUpdate.mock.calls[0]?.[1]).toMatchObject({
+      state: {
+        participants: {
+          [participantId]: { seizeInitiativeUsed: true },
+        },
+      },
+      session: {
+        participants: {
+          [participantId]: { heroPoints: 0 },
+        },
+      },
+      version: initial.version + 1,
+    });
+    expect(body).toMatchObject({
+      encounter: {
+        state: {
+          participants: {
+            [participantId]: { seizeInitiativeUsed: true },
+          },
+        },
+        session: {
+          participants: {
+            [participantId]: { heroPoints: 0 },
+          },
+        },
+      },
+    });
+  });
+
   it("passes server-owned Cloud schedules and deterministic linger rolls to turn advancement", () => {
     expect(source).toContain("cloudAreaSchedule");
     expect(source).toContain("rollCloudArea");
@@ -68,6 +204,16 @@ describe("encounter event Cloud advancement", () => {
     expect(source).toContain("heroPointRecovery.session");
     expect(source).toContain("transaction.update(reference");
     expect(source).toContain("user.uid");
+  });
+
+  it("persists Seize Initiative election and Hero Point spending in one transaction", () => {
+    expect(source).toContain("executeSeizeInitiative");
+    expect(source).toContain('event.type === "seize-initiative"');
+    expect(source).toContain("seizeInitiativeExecution.session");
+    expect(source).toContain("seizeInitiativeExecution.encounter");
+    expect(source).toContain("startEncounterStateWithInitiative");
+    expect(source).toContain("initiativeRollSeed");
+    expect(source).toContain("transaction.update(reference");
   });
 
   it("routes inanimate object damage and repair through the persisted session branch", () => {

@@ -130,6 +130,69 @@ describe("local encounter Cloud persistence", () => {
     }
   });
 
+  it("lets only the owner elect Seize Initiative before rolling and persists its start order", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", {
+      addEventListener: () => undefined,
+    });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+
+    try {
+      const userId = "seize-owner";
+      const characterRepository = new LocalCharacterRepository(userId);
+      const data = complicationCharacterData(userId);
+      data.advantages = [
+        { id: "advantage-seize", advantageId: "tomar_iniciativa", ranks: 1 },
+      ];
+      const characterId = await characterRepository.saveCharacter(data);
+      const admin = new LocalEncounterRepository("admin-1", true);
+      const created = await admin.createEncounter({
+        title: "Tomar a Iniciativa",
+        participants: [{ userId, characterId }],
+      });
+      const participantId = created.state.initiativeOrder[0]!;
+
+      expect(created.state.started).toBe(false);
+      expect(created.state.participants[participantId].canSeizeInitiative).toBe(
+        true,
+      );
+      expect(created.session?.participants[participantId].heroPoints).toBe(1);
+      await expect(
+        admin.applyEvent(created.id, {
+          type: "seize-initiative",
+          participantId,
+        }),
+      ).rejects.toThrow(/participante|própria ficha/i);
+
+      const owner = new LocalEncounterRepository(userId, false);
+      const elected = await owner.applyEvent(created.id, {
+        type: "seize-initiative",
+        participantId,
+      });
+      expect(elected.state.participants[participantId].seizeInitiativeUsed).toBe(
+        true,
+      );
+      expect(elected.session?.participants[participantId].heroPoints).toBe(0);
+
+      const started = await admin.applyEvent(created.id, {
+        type: "start-encounter",
+      });
+      expect(started.state.started).toBe(true);
+      expect(started.state.activeParticipantId).toBe(participantId);
+      expect(started.state.participants[participantId].initiativeCheckSkipped).toBe(
+        true,
+      );
+      expect(started.session?.participants[participantId].heroPoints).toBe(0);
+    } finally {
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("resolves trusted complications and persists one idempotent Hero Point grant", async () => {
     const userId = `complication-user-${Date.now()}`;
     const characterRepository = new LocalCharacterRepository(userId);

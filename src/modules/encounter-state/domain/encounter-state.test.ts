@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { applyEncounterEvent, createEncounterState } from "./encounter-state";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+  startEncounterStateWithInitiative,
+} from "./encounter-state";
 import { applyAuthorizedHomingLockBreak } from "./homing-lock-break";
 import type {
   ActionBudget,
@@ -1124,6 +1128,115 @@ describe("encounter state", () => {
         },
       },
     });
+  });
+
+  it("records Seize Initiative and starts with its sole user first without rolling for them", () => {
+    const seizer: EncounterParticipant = {
+      id: "seizer",
+      userId: "user-1",
+      characterId: "character-1",
+      label: "Seizer",
+      initiative: 0,
+      initiativeProfile: {
+        id: "seizer",
+        agility: 2,
+        dodge: 5,
+        awareness: 2,
+        improvedInitiativeRanks: 0,
+      },
+      canSeizeInitiative: true,
+    };
+    const other: EncounterParticipant = {
+      id: "other",
+      userId: "user-2",
+      characterId: "character-2",
+      label: "Other",
+      initiative: 0,
+      initiativeProfile: {
+        id: "other",
+        agility: 1,
+        dodge: 4,
+        awareness: 1,
+        improvedInitiativeRanks: 0,
+      },
+    };
+    let state = apply(createEncounterState("scene-seize"), {
+      type: "add-participant",
+      participant: seizer,
+    }).state;
+    state = apply(state, { type: "add-participant", participant: other }).state;
+    state = apply(state, {
+      type: "seize-initiative",
+      participantId: "seizer",
+    }).state;
+
+    const rolls = [7];
+    const started = startEncounterStateWithInitiative(state, () => {
+      const next = rolls.shift();
+      expect(next).toBeDefined();
+      return next ?? 1;
+    });
+
+    expect(rolls).toEqual([]);
+    expect(started.changed).toBe(true);
+    expect(started.state.started).toBe(true);
+    expect(started.state.activeParticipantId).toBe("seizer");
+    expect(started.state.initiativeOrder).toEqual(["seizer", "other"]);
+    expect(started.state.participants.seizer.initiativeCheckSkipped).toBe(true);
+    expect(started.state.participants.seizer.initiative).toBe(0);
+    expect(started.state.participants.other.initiative).toBe(8);
+  });
+
+  it("rejects Seize Initiative for ineligible, repeated, and started participants", () => {
+    const eligible: EncounterParticipant = {
+      id: "eligible",
+      userId: "user-1",
+      characterId: "character-1",
+      label: "Eligible",
+      initiative: 0,
+      canSeizeInitiative: true,
+      initiativeProfile: {
+        id: "eligible",
+        agility: 0,
+        dodge: 0,
+        awareness: 0,
+        improvedInitiativeRanks: 0,
+      },
+    };
+    const ineligible: EncounterParticipant = {
+      id: "ineligible",
+      userId: "user-2",
+      characterId: "character-2",
+      label: "Ineligible",
+      initiative: 0,
+      initiativeProfile: {
+        id: "ineligible",
+        agility: 0,
+        dodge: 0,
+        awareness: 0,
+        improvedInitiativeRanks: 0,
+      },
+    };
+    let state = apply(createEncounterState("scene-seize-invalid"), {
+      type: "add-participant",
+      participant: eligible,
+    }).state;
+    state = apply(state, { type: "add-participant", participant: ineligible }).state;
+
+    expect(() =>
+      apply(state, { type: "seize-initiative", participantId: "ineligible" }),
+    ).toThrow(/does not have Seize Initiative/i);
+    state = apply(state, {
+      type: "seize-initiative",
+      participantId: "eligible",
+    }).state;
+    expect(() =>
+      apply(state, { type: "seize-initiative", participantId: "eligible" }),
+    ).toThrow(/already used/i);
+    const started = apply(state, { type: "start-encounter" }).state;
+    expect(() =>
+      apply(started, { type: "seize-initiative", participantId: "eligible" }),
+    ).toThrow(/already started/i);
   });
 
   it("rejects starting without participants and advancing before start", () => {

@@ -1,6 +1,9 @@
 import {
   compareInitiativeParticipants,
+  startEncounterWithInitiative as resolveStartInitiative,
+  validateInitiativeProfile,
   validateInitiativeTieBreak,
+  type InitiativeRoller,
 } from "./initiative";
 import type {
   ActionBudget,
@@ -812,6 +815,56 @@ function validateParticipant(participant: EncounterParticipant): void {
     validateInitiativeTieBreak(participant.initiativeTieBreak);
   }
 
+  if (participant.initiativeProfile !== undefined) {
+    validateInitiativeProfile(participant.initiativeProfile);
+    if (
+      participant.initiativeProfile.id !== participant.id ||
+      participant.characterId === undefined ||
+      participant.kind === "object"
+    ) {
+      throw new Error("initiative profile requires its character participant");
+    }
+  }
+  if (
+    participant.canSeizeInitiative !== undefined &&
+    typeof participant.canSeizeInitiative !== "boolean"
+  ) {
+    throw new Error("Seize Initiative eligibility must be a boolean");
+  }
+  if (
+    participant.seizeInitiativeUsed !== undefined &&
+    typeof participant.seizeInitiativeUsed !== "boolean"
+  ) {
+    throw new Error("Seize Initiative election must be a boolean");
+  }
+  if (
+    participant.initiativeCheckSkipped !== undefined &&
+    typeof participant.initiativeCheckSkipped !== "boolean"
+  ) {
+    throw new Error("initiative check status must be a boolean");
+  }
+  if (
+    participant.canSeizeInitiative === true &&
+    (participant.characterId === undefined ||
+      participant.userId === undefined ||
+      participant.kind === "object" ||
+      participant.initiativeProfile === undefined)
+  ) {
+    throw new Error("Seize Initiative eligibility requires a character profile");
+  }
+  if (
+    participant.seizeInitiativeUsed === true &&
+    participant.canSeizeInitiative !== true
+  ) {
+    throw new Error("Seize Initiative requires an eligible participant");
+  }
+  if (
+    participant.initiativeCheckSkipped === true &&
+    participant.seizeInitiativeUsed !== true
+  ) {
+    throw new Error("skipped initiative check requires Seize Initiative");
+  }
+
   if (participant.tiebreaker !== undefined) {
     assertInteger(
       participant.tiebreaker,
@@ -890,6 +943,9 @@ function cloneParticipant(
             rolls: [...participant.initiativeTieBreak.rolls],
           },
         }),
+    ...(participant.initiativeProfile === undefined
+      ? {}
+      : { initiativeProfile: { ...participant.initiativeProfile } }),
     ...(participant.vehicleProfile === undefined
       ? {}
       : {
@@ -1839,6 +1895,56 @@ function assertValidInitiativeOrder(state: EncounterState): void {
   }
 }
 
+function defaultInitiativeRoller(): number {
+  return Math.floor(Math.random() * 20) + 1;
+}
+
+export function startEncounterStateWithInitiative(
+  state: EncounterState,
+  roller: InitiativeRoller = defaultInitiativeRoller,
+): { state: EncounterState; changed: boolean } {
+  if (state.started) return { state, changed: false };
+
+  const resolution = resolveStartInitiative(
+    Object.values(state.participants),
+    roller,
+  );
+  const resolvedById = new Map(
+    resolution.participants.map((participant) => [
+      participant.id,
+      participant,
+    ] as const),
+  );
+  const participants = Object.fromEntries(
+    Object.entries(state.participants).map(([participantId, participant]) => {
+      const resolved = resolvedById.get(participantId);
+      if (resolved === undefined) {
+        throw new Error("initiative resolution omitted a participant");
+      }
+      const nextParticipant: EncounterParticipant = {
+        ...participant,
+        initiative: resolved.initiative,
+        ...(resolved.initiativeTieBreak === undefined
+          ? {}
+          : { initiativeTieBreak: resolved.initiativeTieBreak }),
+        ...(resolved.initiativeCheckSkipped === undefined
+          ? {}
+          : { initiativeCheckSkipped: resolved.initiativeCheckSkipped }),
+      };
+      validateParticipant(nextParticipant);
+      return [participantId, nextParticipant];
+    }),
+  );
+  return applyEncounterEvent(
+    {
+      ...state,
+      participants,
+      initiativeOrder: resolution.initiativeOrder,
+    },
+    { type: "start-encounter" },
+  );
+}
+
 export function assertEncounterTeamAttackAllowed(
   state: EncounterState,
   participantIds: readonly string[],
@@ -2086,6 +2192,44 @@ export function applyEncounterEvent(
           participants,
           initiativeOrder: sortParticipantIds(participants),
           actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
+        },
+        changed: true,
+      };
+    }
+
+    case "seize-initiative": {
+      assertNotStarted(state);
+      assertEmptyPreStartActionBudgets(state);
+      assertNonEmpty(
+        event.participantId,
+        "Seize Initiative participant id must be non-empty",
+      );
+      const participant = state.participants[event.participantId];
+      if (participant === undefined) {
+        throw new Error("participant was not found");
+      }
+      if (
+        participant.kind === "object" ||
+        participant.characterId === undefined ||
+        participant.canSeizeInitiative !== true
+      ) {
+        throw new Error("participant does not have Seize Initiative");
+      }
+      if (participant.seizeInitiativeUsed === true) {
+        throw new Error("participant already used Seize Initiative");
+      }
+      const participants = {
+        ...cloneParticipants(state.participants),
+        [event.participantId]: {
+          ...cloneParticipant(participant),
+          seizeInitiativeUsed: true,
+        },
+      };
+      return {
+        state: {
+          ...state,
+          participants,
+          initiativeOrder: sortParticipantIds(participants),
         },
         changed: true,
       };

@@ -108,6 +108,8 @@ import {
   type EncounterVehicleOperatorSnapshot,
   type EncounterVehicleCampaignContext,
   type InitiativeRoller,
+  type InitiativeProfile,
+  type InitiativeResolvedParticipant,
   createEncounterState,
   getEffectiveCharacterSizeRank,
   attachVehicleToEncounterParticipant,
@@ -171,6 +173,8 @@ export interface ResolvedEncounterParticipant {
   heldByParticipantId?: string;
   profileImage?: string;
   sessionRegistration?: EncounterSessionRegistration;
+  initiativeProfile?: InitiativeProfile;
+  canSeizeInitiative?: boolean;
   initiativeTieBreak?: {
     dodge: number;
     agility: number;
@@ -1249,7 +1253,8 @@ export async function resolveEncounterParticipantDrafts(
     vehicleProfile?: EquipmentVehicleProfile;
     vehicleOperator?: EncounterVehicleOperatorSnapshot;
     vehicleCampaignContext?: EncounterVehicleCampaignContext;
-    initiative: ReturnType<typeof resolveInitiativeCheck>;
+    initiativeProfile: InitiativeProfile;
+    canSeizeInitiative: boolean;
     sessionRegistration: EncounterSessionRegistration;
   }> = [];
 
@@ -1364,18 +1369,18 @@ export async function resolveEncounterParticipantDrafts(
       defenses.esquiva.total,
       "a Esquiva da ficha deve resultar em um número inteiro",
     );
-    const initiative = resolveInitiativeCheck(
-      {
-        id: participantId,
-        agility,
-        dodge,
-        awareness,
-        improvedInitiativeRanks: getImprovedInitiativeRanks(character),
-        // Persisted powers do not yet expose an unambiguous initiative modifier
-        // contract. Do not infer one from names or incidental power structure.
-        powerModifier: 0,
-      },
-      roller,
+    const initiativeProfile: InitiativeProfile = {
+      id: participantId,
+      agility,
+      dodge,
+      awareness,
+      improvedInitiativeRanks: getImprovedInitiativeRanks(character),
+      // Persisted powers do not yet expose an unambiguous initiative modifier
+      // contract. Do not infer one from names or incidental power structure.
+      powerModifier: 0,
+    };
+    const canSeizeInitiative = character.advantages.some(
+      (advantage) => advantage.advantageId === "tomar_iniciativa",
     );
     const profileImage = getEncounterProfileImage(character);
     let vehicleCharacter = character;
@@ -1427,7 +1432,8 @@ export async function resolveEncounterParticipantDrafts(
       ...(vehicleCampaignContext === undefined
         ? {}
         : { vehicleCampaignContext }),
-      initiative,
+      initiativeProfile,
+      canSeizeInitiative,
       sessionRegistration: createCharacterEncounterSessionRegistration(
         participantId,
         character,
@@ -1435,16 +1441,22 @@ export async function resolveEncounterParticipantDrafts(
     });
   }
 
-  const initiativeById = new Map(
-    resolveInitiativeTies(
-      characterEntries.map((entry) => entry.initiative),
-      roller,
-    ).map((entry) => [entry.id, entry] as const),
+  const deferInitiativeChecks = characterEntries.some(
+    (entry) => entry.canSeizeInitiative,
   );
+  const initiativeById = new Map<string, InitiativeResolvedParticipant>();
+  if (!deferInitiativeChecks) {
+    const checks = characterEntries.map((entry) =>
+      resolveInitiativeCheck(entry.initiativeProfile, roller),
+    );
+    for (const resolved of resolveInitiativeTies(checks, roller)) {
+      initiativeById.set(resolved.id, resolved);
+    }
+  }
 
   for (const entry of characterEntries) {
     const initiative = initiativeById.get(entry.participantId);
-    if (!initiative) {
+    if (!deferInitiativeChecks && !initiative) {
       throw new Error("não foi possível resolver a iniciativa do participante");
     }
     resolvedByIndex[entry.index] = {
@@ -1467,8 +1479,11 @@ export async function resolveEncounterParticipantDrafts(
       ...(entry.vehicleCampaignContext === undefined
         ? {}
         : { vehicleCampaignContext: entry.vehicleCampaignContext }),
-      initiative: initiative.initiative,
-      initiativeTieBreak: initiative.initiativeTieBreak,
+      initiative: initiative?.initiative ?? 0,
+      ...(deferInitiativeChecks
+        ? { initiativeProfile: entry.initiativeProfile }
+        : { initiativeTieBreak: initiative!.initiativeTieBreak }),
+      ...(entry.canSeizeInitiative ? { canSeizeInitiative: true } : {}),
       sessionRegistration: entry.sessionRegistration,
     };
   }
@@ -1565,6 +1580,12 @@ export function createPublishedEncounterState(
         ...(participant.vehicleCampaignContext === undefined
           ? {}
           : { vehicleCampaignContext: participant.vehicleCampaignContext }),
+        ...(participant.initiativeProfile === undefined
+          ? {}
+          : { initiativeProfile: participant.initiativeProfile }),
+        ...(participant.canSeizeInitiative === undefined
+          ? {}
+          : { canSeizeInitiative: participant.canSeizeInitiative }),
         ...(participant.initiativeTieBreak === undefined
           ? {}
           : { initiativeTieBreak: participant.initiativeTieBreak }),
@@ -1601,7 +1622,11 @@ export function createPublishedEncounterState(
     }
   }
 
-  return applyEncounterEvent(state, { type: "start-encounter" }).state;
+  return participants.some(
+    (participant) => participant.canSeizeInitiative === true,
+  )
+    ? state
+    : applyEncounterEvent(state, { type: "start-encounter" }).state;
 }
 
 export function assertEncounterTitle(title: string): string {

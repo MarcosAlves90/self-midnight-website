@@ -45,6 +45,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "set-regeneration-source",
   "repair-construct",
   "recover-hero-point",
+  "seize-initiative",
   "adjudicate-object-damage",
   "repair-object",
   "damage-equipment",
@@ -523,6 +524,32 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     throw new Error("evento de encontro não permitido");
   }
 
+  if (eventType === "add-participant") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participant"],
+      "evento de participante contém campos inválidos",
+    );
+    if (!isRecord(event.participant)) {
+      throw new Error("participante do encontro é inválido");
+    }
+    const serverOwnedFields = [
+      "initiativeProfile",
+      "canSeizeInitiative",
+      "seizeInitiativeUsed",
+      "initiativeCheckSkipped",
+    ];
+    if (
+      serverOwnedFields.some((field) =>
+        Object.prototype.hasOwnProperty.call(event.participant, field),
+      )
+    ) {
+      throw new Error("elegibilidade de iniciativa pertence ao servidor");
+    }
+    return event as unknown as EncounterEventCommand;
+  }
+
   if (eventType === "set-regeneration-source") {
     const event = body.event;
     const allowedFields = new Set(["type", "participantId", "available"]);
@@ -583,6 +610,22 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       conditionInstanceId: requiredString(
         event.conditionInstanceId,
         "condição para recuperação",
+      ),
+    };
+  }
+
+  if (eventType === "seize-initiative") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId"],
+      "evento Tomar a Iniciativa contém campos inválidos",
+    );
+    return {
+      type: "seize-initiative",
+      participantId: requiredString(
+        event.participantId,
+        "participante de Tomar a Iniciativa",
       ),
     };
   }

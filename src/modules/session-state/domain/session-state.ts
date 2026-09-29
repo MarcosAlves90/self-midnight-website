@@ -72,6 +72,7 @@ const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
   "negate-effect",
   "recovery",
   "equipment-on-hand",
+  "seize-initiative",
 ];
 
 const EXTRA_EFFORT_BENEFITS: readonly ExtraEffortBenefit[] = [

@@ -368,6 +368,58 @@ describe("encounter API input", () => {
     ).toThrow(/condição/i);
   });
 
+  it("strictly parses Seize Initiative without client-controlled eligibility or initiative", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "seize-initiative",
+          participantId: " hero-1 ",
+        },
+      }),
+    ).toEqual({
+      type: "seize-initiative",
+      participantId: "hero-1",
+    });
+    for (const injected of [
+      { canSeizeInitiative: true },
+      { initiative: 99 },
+      { heroPoints: 99 },
+    ]) {
+      expect(() =>
+        parseEncounterEvent({
+          event: {
+            type: "seize-initiative",
+            participantId: "hero-1",
+            ...injected,
+          },
+        }),
+      ).toThrow(/campos inválidos/i);
+    }
+  });
+
+  it("rejects client-supplied Seize Initiative eligibility on added participants", () => {
+    for (const field of [
+      "initiativeProfile",
+      "canSeizeInitiative",
+      "seizeInitiativeUsed",
+      "initiativeCheckSkipped",
+    ]) {
+      expect(() =>
+        parseEncounterEvent({
+          event: {
+            type: "add-participant",
+            participant: {
+              id: "npc-1",
+              label: "NPC",
+              initiative: 10,
+              [field]: true,
+            },
+          },
+        }),
+      ).toThrow(/pertence ao servidor/i);
+    }
+  });
+
   it("strictly parses pre-resolved inanimate object lifecycle events", () => {
     expect(
       parseEncounterEvent({
