@@ -62,6 +62,14 @@ describe("encounter event Cloud advancement", () => {
     expect(source).toContain("session: sourceSession");
   });
 
+  it("persists Hero Point recovery and the condition change in one transaction", () => {
+    expect(source).toContain("executeHeroPointRecovery");
+    expect(source).toContain('event.type === "recover-hero-point"');
+    expect(source).toContain("heroPointRecovery.session");
+    expect(source).toContain("transaction.update(reference");
+    expect(source).toContain("user.uid");
+  });
+
   it("routes inanimate object damage and repair through the persisted session branch", () => {
     expect(source).toContain("adjudicate-object-damage");
     expect(source).toContain("repair-object");

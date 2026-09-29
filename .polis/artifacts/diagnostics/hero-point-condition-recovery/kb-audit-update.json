@@ -1,0 +1,40 @@
+{
+  "id": "midnight-deluxe-handbook-gap-audit-2026-09-27",
+  "summary": "Auditoria atualizada em 2026-09-29: recuperação de condições com Hero Point agora está integrada de ponta a ponta e passou os gates POLIS 6.9.0; os demais usos de Hero Points/Extra Effort, cobertura ampla das vantagens e outros fluxos de Área seguem abertos.",
+  "references": [
+    "records/00-estado-atual-midnight.md",
+    "records/00-indice-gaps-m-m.md",
+    "records/01-fonte-mutantes-e-malfeitores-3e.md",
+    "records/02-mapa-de-cobertura-atual.md",
+    "records/03-gaps-economia-vantagens-e-avanco.md",
+    "records/04-gaps-combate-condicoes-e-recursos-de-sessao.md",
+    "records/05-gaps-poderes-limites-e-resolucao.md",
+    "records/06-gaps-equipamento-veiculos-e-estruturas.md",
+    "records/07-gaps-pericias-interacoes-e-ferramentas-de-jogo.md",
+    "records/08-gaps-complicacoes-e-narrativa.md",
+    "records/09-gaps-intercambio-e-compatibilidade.md",
+    "records/10-backlog-priorizado-plataforma-m-m.md",
+    "records/vehicle-encounter-mounted-weapon-runtime.md",
+    "records/power-level-attack-effect-validation.md",
+    "records/advantage-evasion-area-dodge-runtime.md",
+    "records/midnight-engine-coverage-estimate-2026-09-29.md",
+    "records/hero-point-condition-recovery-runtime.md"
+  ],
+  "provenance": [
+    {
+      "origin": "agent",
+      "actor": "Codex",
+      "source": "project:polis-contract:sha256-6897be66f496919d3b83594859b306577081720421e55a154ec40452c7c5f91d",
+      "captured_at": "2026-09-29T08:50:51Z",
+      "note": "Adiciona a nova fatia E2E à leitura executiva da auditoria e a liga ao registro de runtime."
+    }
+  ],
+  "history": [
+    {
+      "version": 7,
+      "changed_at": "2026-09-29T08:50:51Z",
+      "change": "Ligada a auditoria ao runtime E2E de recuperação de condições com Hero Point.",
+      "reason": "Refletir os gates POLIS 6.9.0 aprovados sem declarar completos os demais usos de recursos de sessão."
+    }
+  ]
+}

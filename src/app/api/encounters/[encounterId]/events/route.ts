@@ -13,6 +13,7 @@ import {
   executeAlternateVehicleDeployment,
 } from "@/modules/encounter-session-state";
 import { applySessionEvent } from "@/modules/session-state";
+import { executeHeroPointRecovery } from "@/modules/hero-point-uses";
 import type {
   AfflictionRecoverySaveRequest,
   CloudAreaSchedule,
@@ -132,7 +133,7 @@ export async function POST(
       }
 
       try {
-        const actorId = user.isAdministrator
+        const actorId = user.isAdministrator || event.type === "recover-hero-point"
           ? user.uid
           : (getActiveEncounterParticipantIdForUser(current.state, user.uid) ??
             user.uid);
@@ -150,6 +151,31 @@ export async function POST(
           cause instanceof Error ? cause.message : "Evento não autorizado",
         );
       }
+
+      const heroPointRecovery =
+        event.type === "recover-hero-point"
+          ? (() => {
+              if (current.session === undefined) {
+                throw new EncounterHttpError(
+                  409,
+                  "Este encontro não possui estado de combate persistido",
+                );
+              }
+              try {
+                return executeHeroPointRecovery(current.session, {
+                  participantId: event.participantId,
+                  conditionInstanceId: event.conditionInstanceId,
+                });
+              } catch (cause) {
+                throw new EncounterHttpError(
+                  409,
+                  cause instanceof Error
+                    ? cause.message
+                    : "Não foi possível recuperar a condição com Hero Point",
+                );
+              }
+            })()
+          : null;
 
       const vehicleDeployment =
         event.type === "deploy-alternate-vehicle"
@@ -184,7 +210,9 @@ export async function POST(
           ? event
           : sessionEvent;
       const encounterEvent: EncounterEvent | null =
-        effectiveSessionEvent === null && vehicleDeployment === null
+        effectiveSessionEvent === null &&
+        vehicleDeployment === null &&
+        heroPointRecovery === null
           ? event.type === "vehicle-maneuver"
             ? { ...event, d20: vehicleManeuverRoll }
             : event.type === "resolve-vehicle-pursuit" &&
@@ -202,7 +230,9 @@ export async function POST(
       const sourceSession =
         vehicleDeployment !== null
           ? vehicleDeployment.session
-          : effectiveSessionEvent !== null
+          : heroPointRecovery !== null
+            ? heroPointRecovery.session
+            : effectiveSessionEvent !== null
             ? applySessionEvent(current.session!, effectiveSessionEvent).state
             : undefined;
 
@@ -218,7 +248,7 @@ export async function POST(
       const nextState =
         vehicleDeployment !== null
           ? vehicleDeployment.encounter
-          : effectiveSessionEvent !== null
+          : heroPointRecovery !== null || effectiveSessionEvent !== null
             ? current.state
             : (advanced?.encounter ??
               applyEncounterEvent(current.state, encounterEvent!).state);

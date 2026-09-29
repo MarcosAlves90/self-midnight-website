@@ -61,6 +61,7 @@ import { EncounterTurnSidebar } from "./encounter-console";
 import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterCureAction } from "./encounter-cure-action";
 import { EncounterNaturalDamageRecoveryAction } from "./encounter-natural-damage-recovery-action";
+import { EncounterHeroPointRecoveryAction } from "./encounter-hero-point-recovery-action";
 import { EncounterEquipmentLifecycle } from "./encounter-equipment-lifecycle";
 import { EncounterConstructLifecycle } from "./encounter-construct-lifecycle";
 import { EncounterInanimateObjectLifecycle } from "./encounter-inanimate-object-lifecycle";
@@ -294,6 +295,20 @@ export function EncounterLiveConsole({
             onExecute={onExecuteNaturalDamageRecovery}
           />
         );
+      case "hero-point-recovery": {
+        const targetParticipantId = selectedParticipantId ?? activeParticipantId;
+        if (!targetParticipantId) return null;
+        return (
+          <EncounterHeroPointRecoveryAction
+            key={targetParticipantId}
+            encounter={encounter}
+            currentUserId={currentUserId}
+            participantId={targetParticipantId}
+            isExecuting={isApplying}
+            onApplyEvent={onApplyEvent}
+          />
+        );
+      }
       case "complication":
         if (!isAdministrator) return null;
         return (

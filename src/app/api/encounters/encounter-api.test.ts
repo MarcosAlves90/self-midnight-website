@@ -333,6 +333,41 @@ describe("encounter API input", () => {
     });
   });
 
+  it("strictly parses Hero Point condition recovery commands", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "recover-hero-point",
+          participantId: " hero-1 ",
+          conditionInstanceId: " condition-1 ",
+        },
+      }),
+    ).toEqual({
+      type: "recover-hero-point",
+      participantId: "hero-1",
+      conditionInstanceId: "condition-1",
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "recover-hero-point",
+          participantId: "hero-1",
+          conditionInstanceId: "condition-1",
+          heroPoints: 10,
+        },
+      }),
+    ).toThrow(/campos inválidos/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "recover-hero-point",
+          participantId: "hero-1",
+          conditionInstanceId: " ",
+        },
+      }),
+    ).toThrow(/condição/i);
+  });
+
   it("strictly parses pre-resolved inanimate object lifecycle events", () => {
     expect(
       parseEncounterEvent({

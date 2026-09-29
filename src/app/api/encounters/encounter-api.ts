@@ -44,6 +44,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "advance-turn",
   "set-regeneration-source",
   "repair-construct",
+  "recover-hero-point",
   "adjudicate-object-damage",
   "repair-object",
   "damage-equipment",
@@ -563,6 +564,26 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       ),
       check: parseTechnologyRepairCheck(event.check),
       source: "technology-check",
+    };
+  }
+
+  if (eventType === "recover-hero-point") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "conditionInstanceId"],
+      "evento de recuperação com Hero Point contém campos inválidos",
+    );
+    return {
+      type: "recover-hero-point",
+      participantId: requiredString(
+        event.participantId,
+        "participante da recuperação",
+      ),
+      conditionInstanceId: requiredString(
+        event.conditionInstanceId,
+        "condição para recuperação",
+      ),
     };
   }
 

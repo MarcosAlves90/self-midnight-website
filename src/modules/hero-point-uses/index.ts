@@ -1,5 +1,6 @@
 export { executeHeroPointReroll } from "./domain/execute-hero-point-reroll";
 export { executeHeroPointRecovery } from "./domain/execute-hero-point-recovery";
+export { isHeroPointRecoverableConditionId } from "./domain/execute-hero-point-recovery";
 export type {
   HeroPointRecoverableConditionId,
   HeroPointRecoveryRequest,

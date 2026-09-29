@@ -64,6 +64,47 @@ describe("encounter event authorization policy", () => {
     ).toThrow("próprio turno");
   });
 
+  it("allows Hero Point recovery off-turn only for the participant's own character", () => {
+    const event: EncounterEventCommand = {
+      type: "recover-hero-point",
+      participantId: "user-2",
+      conditionInstanceId: "condition-1",
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-2",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("própria ficha");
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("participante");
+  });
+
   it("allows boarding and leaving only for the active participant", () => {
     for (const event of [
       {

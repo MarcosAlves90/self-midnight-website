@@ -99,4 +99,12 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain('case "complication"');
     expect(source).toContain("isAdministrator");
   });
+
+  it("mounts Hero Point recovery for the selected encounter participant", () => {
+    expect(source).toContain("EncounterHeroPointRecoveryAction");
+    expect(source).toContain('case "hero-point-recovery"');
+    expect(source).toContain("participantId={targetParticipantId}");
+    expect(source).toContain("currentUserId={currentUserId}");
+    expect(source).toContain("onApplyEvent={onApplyEvent}");
+  });
 });

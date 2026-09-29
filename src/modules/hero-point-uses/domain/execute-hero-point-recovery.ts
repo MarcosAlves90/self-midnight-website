@@ -21,6 +21,14 @@ const RECOVERABLE_CONDITIONS: readonly HeroPointRecoverableConditionId[] = [
   "staggered",
 ];
 
+export function isHeroPointRecoverableConditionId(
+  conditionId: string,
+): conditionId is HeroPointRecoverableConditionId {
+  return RECOVERABLE_CONDITIONS.includes(
+    conditionId as HeroPointRecoverableConditionId,
+  );
+}
+
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error(message);
@@ -69,6 +77,9 @@ function getRecoverableCondition(
   if (participant === undefined) {
     throw new Error("participant must exist");
   }
+  if (participant.kind === "object") {
+    throw new Error("hero point recovery requires a character participant");
+  }
   if (!Array.isArray(participant.conditions)) {
     throw new Error("participant conditions must be a list");
   }
@@ -79,11 +90,7 @@ function getRecoverableCondition(
   if (condition === undefined) {
     throw new Error("condition instance must exist for recovery");
   }
-  if (
-    !RECOVERABLE_CONDITIONS.includes(
-      condition.conditionId as HeroPointRecoverableConditionId,
-    )
-  ) {
+  if (!isHeroPointRecoverableConditionId(condition.conditionId)) {
     throw new Error("hero point recovery condition is not recoverable");
   }
 

@@ -212,6 +212,7 @@ export {
 } from "./application/encounter-event-policy";
 export type {
   DeployAlternateVehicleCommand,
+  RecoverHeroPointCommand,
   EncounterEventCommand,
   EncounterSessionEvent,
 } from "./application/encounter-event-policy";

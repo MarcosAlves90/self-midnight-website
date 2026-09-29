@@ -11,10 +11,12 @@ import type { HeroPointRecoveryRequest } from "./types";
 function sessionWithCondition(
   conditionId: string,
   heroPoints = 1,
+  kind?: "character" | "object",
 ): SessionState {
   return {
     participants: {
       "hero-1": {
+        ...(kind === undefined ? {} : { kind }),
         conditions: [
           {
             id: "condition-1",
@@ -158,6 +160,16 @@ describe("executeHeroPointRecovery", () => {
     expect(() => executeHeroPointRecovery(session, request)).toThrow(
       "hero points balance is empty",
     );
+    expect(session.participants["hero-1"].conditions).toHaveLength(1);
+  });
+
+  it("rejects inanimate object participants without spending a point", () => {
+    const session = sessionWithCondition("tonto", 1, "object");
+
+    expect(() => executeHeroPointRecovery(session, request)).toThrow(
+      "requires a character participant",
+    );
+    expect(session.participants["hero-1"].heroPoints).toBe(1);
     expect(session.participants["hero-1"].conditions).toHaveLength(1);
   });
 

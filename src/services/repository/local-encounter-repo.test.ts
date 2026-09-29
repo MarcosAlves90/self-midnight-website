@@ -77,6 +77,59 @@ describe("local encounter Cloud persistence", () => {
     expect(source).toContain("session: advanced.session");
   });
 
+  it("spends one Hero Point and persists recovery for an off-turn owner", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", {
+      addEventListener: () => undefined,
+    });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+
+    try {
+      const admin = new LocalEncounterRepository("admin-1", true);
+      const created = await admin.createEncounter({
+        title: "Recuperação com Hero Point",
+        participants: [{ userId: "user-1", label: "Herói", initiative: 10 }],
+      });
+      const participantId = created.state.initiativeOrder[0]!;
+      const key = "midnight-local-encounters";
+      const stored = JSON.parse(storage.get(key) ?? "[]") as EncounterDocument[];
+      const storedSession = stored[0]!.session!;
+      storedSession.participants[participantId]!.conditions = [
+        {
+          id: "condition-1",
+          participantId,
+          conditionId: "tonto",
+          label: "Tonto",
+          components: ["action"],
+        },
+      ];
+      storage.set(key, JSON.stringify(stored));
+
+      resetLocalEncounterRepositoryForTests();
+      storage.set(key, JSON.stringify(stored));
+      const participant = new LocalEncounterRepository("user-1", false);
+      const recovered = await participant.applyEvent(created.id, {
+        type: "recover-hero-point",
+        participantId,
+        conditionInstanceId: "condition-1",
+      });
+
+      expect(recovered.version).toBe(created.version + 1);
+      expect(recovered.session?.participants[participantId]).toMatchObject({
+        heroPoints: 0,
+        conditions: [],
+      });
+      expect(recovered.state).toEqual(created.state);
+    } finally {
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("resolves trusted complications and persists one idempotent Hero Point grant", async () => {
     const userId = `complication-user-${Date.now()}`;
     const characterRepository = new LocalCharacterRepository(userId);

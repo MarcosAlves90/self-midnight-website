@@ -148,4 +148,11 @@ describe("EncounterSpatialPosition", () => {
     expect(source).toContain("allowComplication");
     expect(source).toContain("allowComplication: isAdministrator");
   });
+
+  it("offers Hero Point recovery only for the owning character with an eligible condition", () => {
+    expect(source).toContain('"hero-point-recovery"');
+    expect(source).toContain("getEncounterParticipantUserId(participant)");
+    expect(source).toContain("isHeroPointRecoverableConditionId");
+    expect(source).toContain("allowHeroPointRecovery,");
+  });
 });

@@ -23,11 +23,13 @@ import {
 } from "lucide-react";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import type {
-  EncounterEvent,
+  EncounterEventCommand,
   EncounterLineOfEffectBlocker,
   EncounterParticipant,
   EncounterPosition,
 } from "@/modules/encounter-state";
+import { getEncounterParticipantUserId } from "@/modules/encounter-state";
+import { isHeroPointRecoverableConditionId } from "@/modules/hero-point-uses";
 import { hasRemoteControlVehicleFeature } from "@/modules/character-assets";
 import {
   getEffectiveCharacterSizeRank,
@@ -51,6 +53,7 @@ export type EncounterActionPanel =
   | "damage"
   | "cure"
   | "natural-damage-recovery"
+  | "hero-point-recovery"
   | "complication"
   | "nullify"
   | "nullify-area"
@@ -68,6 +71,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
   damage: "Dano",
   cure: "Cura",
   "natural-damage-recovery": "Recuperação natural de Dano",
+  "hero-point-recovery": "Recuperação com Hero Point",
   complication: "Complicação / lesão duradoura",
   nullify: "Nulificar",
   "nullify-area": "Nulificar em Área",
@@ -85,7 +89,7 @@ export interface EncounterSpatialPositionProps {
   currentUserId: string;
   isAdministrator: boolean;
   isApplying?: boolean;
-  onApplyEvent: (event: EncounterEvent) => Promise<void>;
+  onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
   onSelectParticipant?: (participantId: string) => void;
   onOpenAction?: (action: EncounterActionPanel) => void;
 }
@@ -303,6 +307,7 @@ function createTokenActions(
   allowNaturalDamageRecovery = false,
   allowComplication = false,
   allowVehicleMove = false,
+  allowHeroPointRecovery = false,
 ): CardAction[] {
   const nullifyActions: CardAction[] = [
     {
@@ -379,6 +384,17 @@ function createTokenActions(
           } satisfies CardAction,
         ]
       : []),
+    ...(allowHeroPointRecovery
+      ? [
+          {
+            id: "hero-point-recovery",
+            label: ENCOUNTER_ACTION_PANEL_LABELS["hero-point-recovery"],
+            icon: HeartPulse,
+            onSelect: () => onOpenAction("hero-point-recovery"),
+            separatorBefore: true,
+          } satisfies CardAction,
+        ]
+      : []),
     ...(allowComplication
       ? [
           {
@@ -433,6 +449,7 @@ function EncounterToken({
   allowNaturalDamageRecovery,
   allowComplication,
   allowVehicleMove,
+  allowHeroPointRecovery,
   passengerCarrierLabel,
 }: {
   participant: EncounterParticipant;
@@ -447,6 +464,7 @@ function EncounterToken({
   allowNaturalDamageRecovery: boolean;
   allowComplication: boolean;
   allowVehicleMove: boolean;
+  allowHeroPointRecovery: boolean;
   passengerCarrierLabel?: string;
 }) {
   const footprint = getTokenFootprint(participant.sizeRank);
@@ -464,6 +482,7 @@ function EncounterToken({
         allowNaturalDamageRecovery,
         allowComplication,
         allowVehicleMove,
+        allowHeroPointRecovery,
       )}
       modal={false}
     >
@@ -542,6 +561,7 @@ function EncounterToken({
               allowNaturalDamageRecovery,
               allowComplication,
               allowVehicleMove,
+              allowHeroPointRecovery,
             )}
             isBusy={isApplying}
           />
@@ -1119,7 +1139,20 @@ export function EncounterSpatialPosition({
   const tokenProps = (
     participant: EncounterParticipant,
     cellSize = BASE_CELL_SIZE,
-  ) => ({
+  ) => {
+    const sessionParticipant = encounter.session?.participants[participant.id];
+    const allowHeroPointRecovery =
+      currentUserId.length > 0 &&
+      participant.kind !== "object" &&
+      getEncounterParticipantUserId(participant) === currentUserId &&
+      sessionParticipant !== undefined &&
+      sessionParticipant.kind !== "object" &&
+      (sessionParticipant.heroPoints ?? 1) > 0 &&
+      sessionParticipant.conditions.some((condition) =>
+        isHeroPointRecoverableConditionId(condition.conditionId),
+      );
+
+    return {
     participant,
     cellSize,
     isSelected: selectedId === participant.id,
@@ -1127,6 +1160,7 @@ export function EncounterSpatialPosition({
     canDrag: isAdministrator,
     allowNaturalDamageRecovery: isAdministrator,
     allowComplication: isAdministrator,
+    allowHeroPointRecovery,
     allowVehicleMove: canMoveVehicle(participant),
     isDragging: tokenDragPreview?.participantId === participant.id,
     onSelect: () => selectParticipant(participant.id),
@@ -1136,7 +1170,8 @@ export function EncounterSpatialPosition({
     },
     onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) =>
       handleTokenPointerDown(event, participant.id),
-  });
+    };
+  };
 
   return (
     <section

@@ -12,6 +12,7 @@ import {
   getNaturalDamageRecoveryStep,
   recoverNaturalDamage,
 } from "@/modules/session-state";
+import { executeHeroPointRecovery } from "@/modules/hero-point-uses";
 import {
   advanceEncounterTurn,
   executeAlternateVehicleDeployment,
@@ -2615,6 +2616,21 @@ export class LocalEncounterRepository implements EncounterRepository {
       event,
     });
 
+    const heroPointRecovery =
+      event.type === "recover-hero-point"
+        ? (() => {
+            if (current.session === undefined) {
+              throw new Error(
+                "este encontro não possui estado de combate persistido",
+              );
+            }
+            return executeHeroPointRecovery(current.session, {
+              participantId: event.participantId,
+              conditionInstanceId: event.conditionInstanceId,
+            });
+          })()
+        : null;
+
     const vehicleDeployment =
       event.type === "deploy-alternate-vehicle"
         ? (() => {
@@ -2632,13 +2648,17 @@ export class LocalEncounterRepository implements EncounterRepository {
         : null;
     const sessionEvent = isEncounterSessionEvent(event) ? event : null;
     const encounterEvent: EncounterEvent | null =
-      sessionEvent === null && vehicleDeployment === null
+      sessionEvent === null &&
+      vehicleDeployment === null &&
+      heroPointRecovery === null
         ? (event as EncounterEvent)
         : null;
     const sourceSession =
       vehicleDeployment !== null
         ? vehicleDeployment.session
-        : sessionEvent !== null
+        : heroPointRecovery !== null
+          ? heroPointRecovery.session
+          : sessionEvent !== null
         ? (() => {
             if (current.session === undefined) {
               throw new Error(
@@ -2656,7 +2676,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     const nextState =
       vehicleDeployment !== null
         ? vehicleDeployment.encounter
-        : sessionEvent !== null
+        : heroPointRecovery !== null || sessionEvent !== null
           ? current.state
           : (advanced?.encounter ??
             applyEncounterEvent(current.state, encounterEvent!).state);

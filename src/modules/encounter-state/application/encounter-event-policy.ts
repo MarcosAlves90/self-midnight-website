@@ -1,7 +1,10 @@
 import type { EncounterEvent, EncounterState } from "../domain/types";
 import type { SessionEvent } from "@/modules/session-state";
 import type { EquipmentLifecycleEvent } from "@/modules/equipment-lifecycle";
-import { getActiveEncounterParticipantIdForUser } from "../domain/participant-identity";
+import {
+  getActiveEncounterParticipantIdForUser,
+  getEncounterParticipantUserId,
+} from "../domain/participant-identity";
 
 export type EncounterSessionEvent =
   | Extract<SessionEvent, { type: "set-regeneration-source" }>
@@ -14,10 +17,16 @@ export interface DeployAlternateVehicleCommand {
   participantId: string;
   assetId: string;
 }
+export interface RecoverHeroPointCommand {
+  type: "recover-hero-point";
+  participantId: string;
+  conditionInstanceId: string;
+}
 export type EncounterEventCommand =
   | EncounterEvent
   | EncounterSessionEvent
-  | DeployAlternateVehicleCommand;
+  | DeployAlternateVehicleCommand
+  | RecoverHeroPointCommand;
 
 export function isEncounterSessionEvent(
   event: EncounterEventCommand,
@@ -97,6 +106,23 @@ export function assertEncounterEventAuthorized({
 }: EncounterEventAuthorizationInput): void {
   if (!actorId || !adminId) {
     throw new Error("o encontro exige um usuário autenticado");
+  }
+
+  if (event.type === "recover-hero-point") {
+    if (!participantUserIds.includes(actorId)) {
+      throw new Error("usuário não é participante deste encontro");
+    }
+    const participant = state.participants[event.participantId];
+    if (
+      !participant ||
+      participant.kind === "object" ||
+      getEncounterParticipantUserId(participant) !== actorId
+    ) {
+      throw new Error(
+        "participante só pode recuperar condição usando Hero Point da própria ficha",
+      );
+    }
+    return;
   }
 
   if (isEncounterSessionEvent(event)) {
