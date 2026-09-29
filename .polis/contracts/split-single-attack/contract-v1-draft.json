@@ -164,6 +164,10 @@
   },
   "regression": {
     "mode": "red_green",
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "uses one attack check for every target and spends one action"
+    ],
     "command": {
       "argv": [
         "sh",
