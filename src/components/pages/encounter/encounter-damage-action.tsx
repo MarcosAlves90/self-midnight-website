@@ -199,6 +199,7 @@ export function EncounterDamageAction({
   const [selectedMultiattackTargetIds, setSelectedMultiattackTargetIds] =
     useState<string[]>([]);
   const [selectedSplitKey, setSelectedSplitKey] = useState("");
+  const [selectedSplitPowerAttackPenalty, setSelectedSplitPowerAttackPenalty] = useState(0);
   const [selectedSplitTargetIds, setSelectedSplitTargetIds] = useState<
     string[]
   >([]);
@@ -266,6 +267,7 @@ export function EncounterDamageAction({
       setSelectedMultiattackPowerAttackPenalty(
         next.activePowerAttackPenalty ?? 0,
       );
+      setSelectedSplitPowerAttackPenalty(next.activePowerAttackPenalty ?? 0);
       setSelectedAttackKey((current) => {
         if (
           current &&
@@ -597,6 +599,14 @@ export function EncounterDamageAction({
   const selectedSplit = options?.splits.find(
     (attack) => `${attack.powerId}:${attack.effectId}` === selectedSplitKey,
   );
+  const splitPowerAttackPenalty =
+    activePowerAttackPenalty ?? selectedSplitPowerAttackPenalty;
+  const splitRankBudget =
+    (selectedSplit?.rank ?? 0) + splitPowerAttackPenalty;
+  const maxSplitPowerAttackPenalty = Math.max(
+    Math.min(options?.maxPowerAttackPenalty ?? 2, selectedSplit?.rank ?? 0),
+    activePowerAttackPenalty ?? 0,
+  );
   const selectedSecondary = options?.secondaries.find(
     (attack) => `${attack.powerId}:${attack.effectId}` === selectedSecondaryKey,
   );
@@ -629,7 +639,7 @@ export function EncounterDamageAction({
     ? orderedSplitTargetIds.map(
         (_, index) =>
           selectedSplitTargetRanks[index] ??
-          splitRanksFor(selectedSplit.rank, orderedSplitTargetIds.length)[
+          splitRanksFor(splitRankBudget, orderedSplitTargetIds.length)[
             index
           ],
       )
@@ -637,9 +647,10 @@ export function EncounterDamageAction({
   const selectedSplitRanksValid =
     selectedSplit !== undefined &&
     orderedSplitTargetIds.length >= 2 &&
+    orderedSplitTargetIds.length <= selectedSplit.maxTargets &&
     selectedSplitRanks.every((rank) => Number.isInteger(rank) && rank >= 1) &&
     selectedSplitRanks.reduce((total, rank) => total + rank, 0) ===
-      selectedSplit.rank;
+      splitRankBudget;
   const orderedMultiattackTargetIds =
     options?.targets
       .filter((target) =>
@@ -680,6 +691,7 @@ export function EncounterDamageAction({
     loadState === "ready" &&
     selectedSplit !== undefined &&
     selectedSplitRanksValid &&
+    (!hasActivePowerAttack || activePowerAttackPenalty! <= selectedSplit.rank) &&
     !isExecuting;
   const canSubmitSecondary =
     canAttack &&
@@ -844,8 +856,10 @@ export function EncounterDamageAction({
         targetIds: orderedSplitTargetIds,
         targetRanks: selectedSplitRanks,
         mode: "split",
+        powerAttackPenalty: splitPowerAttackPenalty,
       });
       setLastSummary(summary);
+      await load();
     } catch (cause) {
       setActionError(
         cause instanceof Error && cause.message
@@ -2448,9 +2462,9 @@ export function EncounterDamageAction({
               <div className="space-y-1">
                 <h3 className="font-medium">Dano Dividido</h3>
                 <p className="text-xs text-muted-foreground">
-                  Distribua todas as graduações entre pelo menos dois alvos. O
-                  ataque e a resistência são resolvidos independentemente na
-                  ordem selecionada.
+                  Distribua o orçamento total entre pelo menos dois alvos. Há
+                  uma única jogada de ataque, comparada com a defesa de cada
+                  alvo; as resistências são resolvidas na ordem selecionada.
                 </p>
               </div>
               <div className="space-y-2">
@@ -2467,10 +2481,12 @@ export function EncounterDamageAction({
                         `${attack.powerId}:${attack.effectId}` === nextKey,
                     );
                     setSelectedSplitKey(nextKey);
+                    setSelectedSplitPowerAttackPenalty(activePowerAttackPenalty ?? 0);
                     if (nextSplit) {
+                      const nextSplitBudget = nextSplit.rank + (activePowerAttackPenalty ?? 0);
                       const maxTargets = Math.min(
                         nextSplit.maxTargets,
-                        nextSplit.rank,
+                        nextSplitBudget,
                       );
                       const nextTargetIds =
                         selectedSplitTargetIds.length >= 2
@@ -2480,7 +2496,7 @@ export function EncounterDamageAction({
                               .map((target) => target.participantId);
                       setSelectedSplitTargetIds(nextTargetIds);
                       setSelectedSplitTargetRanks(
-                        splitRanksFor(nextSplit.rank, nextTargetIds.length),
+                        splitRanksFor(nextSplitBudget, nextTargetIds.length),
                       );
                     } else {
                       setSelectedSplitTargetRanks([]);
@@ -2500,6 +2516,31 @@ export function EncounterDamageAction({
                   ))}
                 </select>
               </div>
+              <div className="space-y-2">
+                <Label htmlFor="encounter-damage-split-power-attack">Ataque Poderoso</Label>
+                <select
+                  id="encounter-damage-split-power-attack"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={splitPowerAttackPenalty}
+                  disabled={isExecuting || !selectedSplit || hasActivePowerAttack}
+                  onChange={(event) => {
+                    setSelectedSplitPowerAttackPenalty(Number(event.target.value));
+                    setSelectedSplitTargetRanks([]);
+                    setActionError(null);
+                  }}
+                >
+                  {Array.from({ length: maxSplitPowerAttackPenalty + 1 }, (_, penalty) => (
+                    <option key={penalty} value={penalty}>
+                      {penalty === 0 ? "Sem Ataque Poderoso" : `−${penalty} no ataque / +${penalty} no orçamento total`}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  {hasActivePowerAttack
+                    ? `A penalidade ${activePowerAttackPenalty} se mantém até seu próximo turno.`
+                    : "O servidor valida os limites; o bônus aumenta o total antes da divisão, não cada parcela."}
+                </p>
+              </div>
               {selectedSplit && (
                 <>
                   <fieldset className="space-y-2">
@@ -2513,7 +2554,7 @@ export function EncounterDamageAction({
                         Math.max(
                           Math.min(
                             selectedSplit.maxTargets,
-                            selectedSplit.rank,
+                            splitRankBudget,
                           ),
                           2,
                         ),
@@ -2529,14 +2570,14 @@ export function EncounterDamageAction({
                         );
                         const maxTargets = Math.min(
                           selectedSplit.maxTargets,
-                          selectedSplit.rank,
+                          splitRankBudget,
                         );
                         setSelectedSplitTargetIds(
                           selectedIds.slice(0, maxTargets),
                         );
                         setSelectedSplitTargetRanks(
                           splitRanksFor(
-                            selectedSplit.rank,
+                            splitRankBudget,
                             Math.min(selectedIds.length, maxTargets),
                           ),
                         );
@@ -2559,7 +2600,7 @@ export function EncounterDamageAction({
                   </fieldset>
                   <div className="space-y-2 rounded-md border border-dashed p-3">
                     <p className="text-xs text-muted-foreground">
-                      Distribua as {selectedSplit.rank} graduações entre os
+                      Distribua as {splitRankBudget} graduações entre os
                       alvos. Cada alvo precisa receber pelo menos 1.
                     </p>
                     <div className="grid gap-2 sm:grid-cols-2">
@@ -2576,7 +2617,7 @@ export function EncounterDamageAction({
                             id={`encounter-damage-split-rank-${targetId}`}
                             type="number"
                             min={1}
-                            max={selectedSplit.rank}
+                            max={splitRankBudget}
                             className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                             value={selectedSplitRanks[index] ?? ""}
                             disabled={isExecuting}
@@ -2597,7 +2638,7 @@ export function EncounterDamageAction({
                           total + (Number.isFinite(rank) ? rank : 0),
                         0,
                       )}{" "}
-                      / {selectedSplit.rank}
+                      / {splitRankBudget}
                     </p>
                   </div>
                   <Button
@@ -3282,6 +3323,12 @@ export function EncounterDamageAction({
             className="space-y-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
           >
             <p className="font-medium">Dano Dividido resolvido</p>
+            {lastSummary.powerAttackPenalty !== undefined && lastSummary.powerAttackPenalty > 0 && (
+              <p className="text-muted-foreground">
+                Ataque Poderoso: −{lastSummary.powerAttackPenalty} no ataque;
+                orçamento total {lastSummary.effectiveDamageRank} antes da divisão.
+              </p>
+            )}
             <p className="text-muted-foreground">
               {lastSummary.attacks.length} alvos na ordem selecionada; uma ação
               padrão foi consumida.

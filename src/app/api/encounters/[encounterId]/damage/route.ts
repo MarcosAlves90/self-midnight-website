@@ -697,14 +697,25 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
       "targetIds",
       "targetRanks",
       "mode",
+      "powerAttackPenalty",
     ]);
     if (Object.keys(input).some((field) => !allowedFields.has(field))) {
       throw new Error("O Dano Dividido contém campos não permitidos");
     }
-    if (Object.keys(input).length !== allowedFields.size) {
+    if (["powerId", "effectId", "targetIds", "targetRanks", "mode"].some(
+      (field) => !Object.prototype.hasOwnProperty.call(input, field),
+    )) {
       throw new Error(
         "O Dano Dividido exige poder, efeito, alvos, graduações e modo",
       );
+    }
+    if (
+      input.powerAttackPenalty !== undefined &&
+      (typeof input.powerAttackPenalty !== "number" ||
+        !Number.isInteger(input.powerAttackPenalty) ||
+        input.powerAttackPenalty < 0 || input.powerAttackPenalty > 5)
+    ) {
+      throw new Error("A penalidade de Ataque Poderoso é inválida");
     }
     if (
       !Array.isArray(input.targetIds) ||
@@ -729,6 +740,9 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
       targetIds: input.targetIds.map((targetId) => targetId.trim()),
       targetRanks: input.targetRanks,
       mode: "split",
+      ...(input.powerAttackPenalty === undefined
+        ? {}
+        : { powerAttackPenalty: input.powerAttackPenalty }),
     } satisfies ExecuteEncounterDamageSplitInput;
   }
   if (input.mode === "multiattack") {
@@ -1184,13 +1198,14 @@ export async function POST(
     const db = getAdminDb();
     const encounterReference = db.collection("encounters").doc(encounterId);
 
-    // Firestore pode repetir a função de uma transação em contenção. Sorteamos os
-    // dados uma vez fora dela para que um retry não mude o resultado da ação.
+    // Firestore pode repetir a função da transação. Os resultados são estáveis
+    // por requisição; Split/Área reservam dados sob demanda após a validação.
     const targetCount =
       isMultiattackInput(input) || isSplitInput(input)
         ? input.targetIds.length
         : 1;
     const checkRolls =
+      isSplitInput(input) ||
       isAreaInput(input) ||
       isAreaCloseConeInput(input) ||
       isAreaCloseLineInput(input) ||
@@ -1202,6 +1217,7 @@ export async function POST(
         : Array.from({ length: Math.max(2, targetCount * 2) }, randomD20);
     const stableAreaRoller = createStableAreaRoller();
     const stableAreaPerceptionRoller = createStableAreaPerceptionRoller();
+    const stableSplitRoller = createStableAreaRoller();
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -1706,6 +1722,9 @@ export async function POST(
               targetRanks: input.targetRanks,
               powerId: input.powerId,
               effectId: input.effectId,
+              ...(input.powerAttackPenalty === undefined
+                ? {}
+                : { powerAttackPenalty: input.powerAttackPenalty }),
               actorCharacter,
               targetCharacters: Object.fromEntries(
                 targetCharacterIds.map((targetId, index) => [
@@ -1714,7 +1733,7 @@ export async function POST(
                 ]),
               ),
             },
-            fixedRoller(checkRolls),
+            stableSplitRoller(),
           );
         } else if (isMultiattackInput(input)) {
           result = executeCharacterDamageMultiattack(

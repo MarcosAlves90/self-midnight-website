@@ -84,6 +84,16 @@ describe("inanimate object Damage route", () => {
 });
 
 describe("character Split Damage route", () => {
+  it("validates optional Power Attack and dispatches its server-derived Split budget", () => {
+    const parser = source.slice(source.indexOf('if (input.mode === "split")'), source.indexOf('if (input.mode === "multiattack")'));
+    expect(parser).toContain('"powerAttackPenalty"');
+    expect(parser).toContain("Number.isInteger(input.powerAttackPenalty)");
+    const dispatch = source.slice(source.indexOf("} else if (isSplitInput(input)) {"), source.indexOf("} else if (isMultiattackInput(input)) {"));
+    expect(dispatch).toContain("powerAttackPenalty: input.powerAttackPenalty");
+    expect(dispatch).toContain("stableSplitRoller()");
+    expect(dispatch).not.toContain("hasPowerAttack");
+  });
+
   it("allowlists Split mode, targets and explicit rank allocation", () => {
     expect(source).toContain("const allowedFields = new Set([");
     expect(source).toContain('"targetRanks"');

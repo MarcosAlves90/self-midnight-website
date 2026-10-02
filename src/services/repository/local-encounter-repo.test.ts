@@ -1098,3 +1098,74 @@ describe("local encounter Cloud persistence", () => {
     }
   });
 });
+
+
+describe("Power Attack Split local persistence", () => {
+  it("persists a Split Power Attack budget and reloads its posture without partial invalid writes", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.7);
+    try {
+      const actorUserId = "split-pa-owner";
+      const targetUserIds = ["split-pa-target-1", "split-pa-target-2"];
+      const actorData = complicationCharacterData(actorUserId);
+      actorData.attributes = actorData.attributes.map((attribute) => ({
+        ...attribute,
+        value: attribute.id === "AGI" ? 5 : attribute.id === "DES" ? 6 : 0,
+      }));
+      actorData.powers = [{
+        id: "split-blast", name: "Rajada dividida", rank: 5, descriptors: [],
+        modifiers: [{ id: "split-1", modifierId: "dividido", modifier: {
+          id: "dividido", name: "Dividido", type: "extra", costPerRank: 1,
+          isFlat: true, description: "Divide a graduação entre alvos.",
+        } }],
+        effects: [{ id: "dano", name: "Dano", baseCost: 1, description: "",
+          category: "ataque", action: "padrao", range: "distancia", duration: "instantaneo" }],
+      }];
+      const actorCharacterId = await new LocalCharacterRepository(actorUserId).saveCharacter(actorData);
+      const targets = await Promise.all(targetUserIds.map(async (userId, index) => {
+        const data = complicationCharacterData(userId);
+        data.attributes = data.attributes.map((attribute) => ({
+          ...attribute, value: attribute.id === "AGI" ? index : attribute.value,
+        }));
+        return { userId, characterId: await new LocalCharacterRepository(userId).saveCharacter(data) };
+      }));
+      const admin = new LocalEncounterRepository("split-pa-admin", true);
+      const created = await admin.createEncounter({ title: "Split com Ataque Poderoso", participants: [
+        { userId: actorUserId, characterId: actorCharacterId }, ...targets,
+      ] });
+      const actorId = created.state.initiativeOrder.find((id) => created.state.participants[id].userId === actorUserId);
+      const targetIds = targetUserIds.map((userId) => created.state.initiativeOrder.find((id) => created.state.participants[id].userId === userId));
+      if (!actorId || targetIds.some((id) => !id)) throw new Error("Encounter participants missing");
+      expect(actorId).not.toBe(actorUserId);
+      const started = await admin.applyEvent(created.id, { type: "start-encounter" });
+      expect(started.state.activeParticipantId).toBe(actorId);
+      const owner = new LocalEncounterRepository(actorUserId, false);
+      const input = { powerId: "split-blast", effectId: "dano", mode: "split" as const,
+        targetIds: targetIds as string[], targetRanks: [3, 4], powerAttackPenalty: 2 };
+      const savedBefore = storage.get("midnight-local-encounters");
+      const callsBefore = random.mock.calls.length;
+      await expect(owner.executeDamageAttack(created.id, { ...input, powerAttackPenalty: 3, targetRanks: [4, 4] })).rejects.toThrow(/Power Attack/);
+      expect(storage.get("midnight-local-encounters")).toBe(savedBefore);
+      expect(random.mock.calls.length).toBe(callsBefore);
+      const result = await owner.executeDamageAttack(created.id, input);
+      expect(result.summary).toMatchObject({ mode: "split", powerAttackPenalty: 2, effectiveDamageRank: 7, targetRanks: [3, 4] });
+      const saved = JSON.parse(storage.get("midnight-local-encounters") ?? "[]") as EncounterDocument[];
+      const persisted = saved.find((item) => item.id === created.id);
+      expect(persisted?.state.participants[actorId].powerAttackManeuver).toEqual({ penalty: 2 });
+      expect(persisted?.state.actionsByParticipant[actorId].standard).toBe(0);
+      expect(persisted?.version).toBe(result.encounter.version);
+      resetLocalEncounterRepositoryForTests();
+      await expect(new LocalEncounterRepository(actorUserId, false).listDamageAttackOptions(created.id)).resolves.toMatchObject({ activePowerAttackPenalty: 2 });
+    } finally {
+      random.mockRestore();
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+});

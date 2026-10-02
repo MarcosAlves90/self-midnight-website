@@ -3,12 +3,14 @@ import type { CharacterDocument } from "@/lib/types/character";
 import {
   applyEncounterEvent,
   createEncounterState,
+  declarePowerAttackManeuver,
 } from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
 import {
   executeCharacterDamageSplit,
   listCharacterDamageSplitOptions,
+  type ExecuteCharacterDamageSplitRequest,
 } from "./execute-character-damage-split";
 
 const attributes = [
@@ -261,5 +263,160 @@ describe("character Split Damage encounter integration", () => {
       ),
     ).toThrow("target count exceeds split capacity");
     expect(roll).not.toHaveBeenCalled();
+  });
+});
+
+function powerAttackSplitRequest(
+  overrides: Partial<ExecuteCharacterDamageSplitRequest> = {},
+): ExecuteCharacterDamageSplitRequest {
+  return {
+    actorId: "actor",
+    targetIds: ["target-1", "target-2"],
+    targetRanks: [3, 4],
+    powerId: "power-split-damage-1",
+    effectId: "dano",
+    powerAttackPenalty: 2,
+    actorCharacter: character("actor", [splitDamagePower()]),
+    targetCharacters: targetCharacters(),
+    ...overrides,
+  };
+}
+
+describe("Power Attack with character Split Damage", () => {
+  it("applies Power Attack once to the Split rank budget and shares one attack roll", () => {
+    const request = powerAttackSplitRequest({
+      targetCharacters: {
+        "target-1": character("target-1", [], { esquiva: 20 }),
+        "target-2": character("target-2"),
+      },
+    });
+    const before = structuredClone(request);
+    const roll = vi.fn().mockReturnValueOnce(19).mockReturnValueOnce(1);
+    const result = executeCharacterDamageSplit(
+      startedEncounter(), session(), request, roll,
+    );
+
+    expect(result.summary).toMatchObject({
+      powerAttackPenalty: 2,
+      effectiveDamageRank: 7,
+      targetRanks: [3, 4],
+      attacks: [
+        { rank: 3, attackTotal: 21, outcome: "miss" },
+        { rank: 4, attackTotal: 21, outcome: "hit", resistance: { difficultyClass: 19 } },
+      ],
+    });
+    expect(result.encounter.participants.actor.powerAttackManeuver).toEqual({ penalty: 2 });
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(roll).toHaveBeenCalledTimes(2);
+    expect(request).toEqual(before);
+  });
+
+  it("keeps the declaration when every Split target misses", () => {
+    const roll = vi.fn().mockReturnValue(1);
+    const result = executeCharacterDamageSplit(
+      startedEncounter(), session(), powerAttackSplitRequest(), roll,
+    );
+    expect(result.summary.attacks.every((attack) => attack.outcome === "miss")).toBe(true);
+    expect(result.encounter.participants.actor.powerAttackManeuver).toEqual({ penalty: 2 });
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(roll).toHaveBeenCalledTimes(1);
+  });
+
+  it("reuses an active posture and rejects changes without rolls or mutation", () => {
+    const encounter = declarePowerAttackManeuver(startedEncounter(), "actor", 2);
+    const state = session();
+    const beforeEncounter = structuredClone(encounter);
+    const beforeSession = structuredClone(state);
+    const roll = vi.fn().mockReturnValue(19);
+    const request = powerAttackSplitRequest({ powerAttackPenalty: undefined });
+    const result = executeCharacterDamageSplit(encounter, state, request, roll);
+    expect(result.summary).toMatchObject({ powerAttackPenalty: 2, effectiveDamageRank: 7 });
+
+    roll.mockClear();
+    for (const penalty of [0, 1, 3]) {
+      expect(() => executeCharacterDamageSplit(
+        encounter, state, { ...request, powerAttackPenalty: penalty }, roll,
+      )).toThrow("cannot be changed before the next turn");
+    }
+    expect(roll).not.toHaveBeenCalled();
+    expect(encounter).toEqual(beforeEncounter);
+    expect(state).toEqual(beforeSession);
+  });
+
+  it.each([
+    { penalty: 3, rank: 5, attackBonus: 4, advantage: false },
+    { penalty: 6, rank: 10, attackBonus: 10, advantage: true },
+    { penalty: 2, rank: 1, attackBonus: 4, advantage: false },
+    { penalty: 2, rank: 5, attackBonus: 1, advantage: false },
+    { penalty: -1, rank: 5, attackBonus: 4, advantage: false },
+    { penalty: 1.5, rank: 5, attackBonus: 4, advantage: false },
+  ])("rejects invalid Power Attack limit $penalty/$rank/$attackBonus before rolls", ({ penalty, rank, attackBonus, advantage }) => {
+    const actor = character("actor", [splitDamagePower({ rank })]);
+    actor.attributes = actor.attributes.map((attribute) => ({
+      ...attribute, value: attribute.id === "DES" ? attackBonus : attribute.value,
+    }));
+    if (advantage) actor.advantages = [{ id: "pa", advantageId: "ataque_poderoso", ranks: 1 }];
+    const encounter = startedEncounter();
+    const state = session();
+    const before = structuredClone({ encounter, state });
+    const roll = vi.fn().mockReturnValue(19);
+    expect(() => executeCharacterDamageSplit(encounter, state,
+      powerAttackSplitRequest({ actorCharacter: actor, powerAttackPenalty: penalty, targetRanks: [1, 1] }), roll,
+    )).toThrow(/Power Attack/);
+    expect(roll).not.toHaveBeenCalled();
+    expect({ encounter, state }).toEqual(before);
+  });
+
+  it("allows the advantage cap and the minimum one-rank portions", () => {
+    const actor = character("actor", [splitDamagePower()]);
+    actor.advantages = [{ id: "pa", advantageId: "ataque_poderoso", ranks: 1 }];
+    actor.attributes = actor.attributes.map((attribute) => ({
+      ...attribute, value: attribute.id === "DES" ? 5 : attribute.value,
+    }));
+    const result = executeCharacterDamageSplit(startedEncounter(), session(),
+      powerAttackSplitRequest({ actorCharacter: actor, powerAttackPenalty: 5, targetRanks: [1, 9] }), () => 19,
+    );
+    expect(result.summary).toMatchObject({ powerAttackPenalty: 5, effectiveDamageRank: 10, targetRanks: [1, 9] });
+
+    const minimum = executeCharacterDamageSplit(startedEncounter(), session(),
+      powerAttackSplitRequest({ actorCharacter: character("actor", [splitDamagePower({ rank: 1 })]), powerAttackPenalty: 1, targetRanks: [1, 1] }), () => 19,
+    );
+    expect(minimum.summary).toMatchObject({ effectiveDamageRank: 2, targetRanks: [1, 1] });
+  });
+
+  it("rejects allocations that spend the old total or duplicate the bonus", () => {
+    const roll = vi.fn().mockReturnValue(19);
+    for (const ranks of [[2, 3], [4, 5]]) {
+      expect(() => executeCharacterDamageSplit(startedEncounter(), session(),
+        powerAttackSplitRequest({ targetRanks: ranks }), roll,
+      )).toThrow("target ranks must equal effect rank");
+    }
+    expect(roll).not.toHaveBeenCalled();
+  });
+
+  it("uses participant user ownership rather than its stable identifier", () => {
+    const encounter = startedEncounter();
+    encounter.participants.actor.userId = "actor-owner";
+    const actor = character("actor", [splitDamagePower()]);
+    actor.userId = "actor-owner";
+    const request = powerAttackSplitRequest({ actorCharacter: actor });
+    const result = executeCharacterDamageSplit(encounter, session(), request, () => 19);
+    expect(result.encounter.participants.actor.powerAttackManeuver).toEqual({ penalty: 2 });
+    const roll = vi.fn();
+    expect(() => executeCharacterDamageSplit(encounter, session(), {
+      ...request, actorCharacter: { ...actor, userId: "not-the-owner" },
+    }, roll)).toThrow("not linked");
+    expect(roll).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, 0])("preserves the legacy Split budget with penalty %s", (penalty) => {
+    const roll = vi.fn().mockReturnValue(19);
+    const result = executeCharacterDamageSplit(startedEncounter(), session(),
+      powerAttackSplitRequest({ powerAttackPenalty: penalty, targetRanks: [2, 3] }), roll,
+    );
+    expect(result.summary).toMatchObject({ powerAttackPenalty: 0, effectiveDamageRank: 5, targetRanks: [2, 3] });
+    expect(result.summary.attacks.map((attack) => attack.attackTotal)).toEqual([23, 23]);
+    expect(result.encounter.participants.actor.powerAttackManeuver).toBeUndefined();
+    expect(roll).toHaveBeenCalledTimes(3);
   });
 });

@@ -1,6 +1,11 @@
 import type { CharacterDocument } from "@/lib/types/character";
 import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
-import type { EncounterState } from "@/modules/encounter-state";
+import { hasPowerAttackAdvantage, resolvePowerAttackTradeoff } from "@/modules/advantages";
+import {
+  declarePowerAttackManeuver,
+  getEncounterParticipantUserId,
+  type EncounterState,
+} from "@/modules/encounter-state";
 import {
   countModifierApplications,
   getPowerEffectProfile,
@@ -43,6 +48,7 @@ export interface ExecuteCharacterDamageSplitRequest {
   targetRanks: readonly number[];
   powerId: string;
   effectId: string;
+  powerAttackPenalty?: number;
   actorCharacter: CharacterDocument;
   targetCharacters: Readonly<Record<string, CharacterDocument>>;
 }
@@ -72,6 +78,8 @@ export interface EncounterDamageSplitSummary {
   actorId: string;
   powerId: string;
   effectId: string;
+  powerAttackPenalty?: number;
+  effectiveDamageRank?: number;
   targetIds: readonly string[];
   targetRanks: readonly number[];
   attacks: readonly EncounterDamageSplitTargetSummary[];
@@ -218,7 +226,7 @@ function assertLinkedCharacter(
   }
   if (
     character.id !== participant.characterId ||
-    character.userId !== participantId
+    character.userId !== getEncounterParticipantUserId(participant)
   ) {
     throw new Error(message);
   }
@@ -326,14 +334,6 @@ export function executeCharacterDamageSplit(
   if (targetIds.length > profile.splitRank + 1) {
     throw new Error("Split Damage target count exceeds split capacity");
   }
-  const allocatedRanks = request.targetRanks.reduce(
-    (total, rank) => total + rank,
-    0,
-  );
-  if (allocatedRanks !== profile.rank) {
-    throw new Error("Split Damage target ranks must equal effect rank");
-  }
-
   const isClose = profile.range === "perto";
   const attackAbility = isClose ? "LUT" : "DES";
   const attackAbilityLabel = isClose ? "Luta" : "Destreza";
@@ -353,6 +353,37 @@ export function executeCharacterDamageSplit(
       label: "Acurado",
       value: accurateRanks * 2,
     });
+  }
+
+  const activePowerAttackPenalty = actorParticipant.powerAttackManeuver?.penalty;
+  if (
+    activePowerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== activePowerAttackPenalty
+  ) {
+    throw new Error("Power Attack cannot be changed before the next turn");
+  }
+  const tradeoff = resolvePowerAttackTradeoff({
+    attackBonus: attackModifiers.reduce((total, modifier) => total + modifier.value, 0),
+    effectRank: profile.rank,
+    hasPowerAttack: hasPowerAttackAdvantage(request.actorCharacter.advantages),
+    selectedPenalty: activePowerAttackPenalty ?? request.powerAttackPenalty ?? 0,
+  });
+  // Midnight composes the tradeoff before Split: increase one total budget,
+  // then divide it. The bonus is not duplicated across the reduced portions.
+  const allocatedRanks = request.targetRanks.reduce((total, rank) => total + rank, 0);
+  if (allocatedRanks !== tradeoff.effectRank) {
+    throw new Error("Split Damage target ranks must equal effect rank after Power Attack");
+  }
+  const effectivePower: Power = tradeoff.attackPenalty === 0 ? power : {
+    ...power,
+    effectOptions: {
+      ...(power.effectOptions ?? {}),
+      [effectId]: { ...(power.effectOptions?.[effectId] ?? {}), rank: tradeoff.effectRank },
+    },
+  };
+  if (tradeoff.attackPenalty > 0) {
+    attackModifiers.push({ label: "Ataque Poderoso", value: -tradeoff.attackPenalty });
   }
 
   if (
@@ -394,11 +425,14 @@ export function executeCharacterDamageSplit(
     };
   });
 
+  const attackEncounter = activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
+    ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
+    : encounter;
   const engine = executePowerSplitWithDamageResistance(
-    encounter,
+    attackEncounter,
     session,
     {
-      power,
+      power: effectivePower,
       actorId,
       rule: { effectId, actionType: "standard" },
       modifiers: attackModifiers,
@@ -417,6 +451,8 @@ export function executeCharacterDamageSplit(
       actorId,
       powerId,
       effectId,
+      powerAttackPenalty: tradeoff.attackPenalty,
+      effectiveDamageRank: tradeoff.effectRank,
       targetIds,
       targetRanks: [...request.targetRanks],
       attacks: engine.attacks.map((attack) =>

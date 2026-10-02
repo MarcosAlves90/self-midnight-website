@@ -597,6 +597,7 @@ export interface ExecuteEncounterDamageSplitInput {
   targetIds: readonly string[];
   targetRanks: readonly number[];
   mode: "split";
+  powerAttackPenalty?: number;
 }
 
 export interface ExecuteEncounterDamageSecondaryInput {
