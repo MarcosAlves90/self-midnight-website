@@ -346,6 +346,8 @@ export interface EncounterDamageObjectTargetOption {
 
 export interface EncounterDamageAttackOptions {
   actorId: string;
+  /** Server-resolved per-character cap: 2 for the basic maneuver, 5 with Power Attack. */
+  maxPowerAttackPenalty?: number;
   attacks: readonly EncounterDamageAttackOption[];
   areaBursts: readonly EncounterDamageAreaOption[];
   areaCloseCones: readonly EncounterDamageCloseConeAreaOption[];
@@ -464,6 +466,7 @@ export interface ExecuteEncounterDamageAttackInput {
   powerId: string;
   effectId: string;
   targetId: string;
+  powerAttackPenalty?: number;
 }
 
 export interface ExecuteEncounterDamageVehicleInput {

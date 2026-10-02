@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import { hasPowerAttackAdvantage } from "@/modules/advantages";
 import {
   getActiveEncounterParticipantIdForUser,
   getEncounterParticipantUserId,
@@ -754,17 +755,36 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     } satisfies ExecuteEncounterDamageMultiattackInput;
   }
 
-  const allowedFields = new Set(["powerId", "effectId", "targetId"]);
+  const allowedFields = new Set([
+    "powerId",
+    "effectId",
+    "targetId",
+    "powerAttackPenalty",
+  ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("O ataque de Dano contém campos não permitidos");
   }
-  if (Object.keys(input).length !== allowedFields.size) {
+  if (["powerId", "effectId", "targetId"].some(
+    (field) => !Object.prototype.hasOwnProperty.call(input, field),
+  )) {
     throw new Error("O ataque de Dano exige poder, efeito e alvo");
+  }
+  if (
+    input.powerAttackPenalty !== undefined &&
+    (typeof input.powerAttackPenalty !== "number" ||
+      !Number.isInteger(input.powerAttackPenalty) ||
+      input.powerAttackPenalty < 0 ||
+      input.powerAttackPenalty > 5)
+  ) {
+    throw new Error("A penalidade de Ataque Poderoso é inválida");
   }
   return {
     powerId,
     effectId,
     targetId: requiredText(input.targetId, "O alvo do ataque é obrigatório"),
+    ...(input.powerAttackPenalty === undefined
+      ? {}
+      : { powerAttackPenalty: input.powerAttackPenalty }),
   };
 }
 
@@ -1079,6 +1099,9 @@ export async function GET(
 
     const options: EncounterDamageAttackOptions = {
       actorId,
+      maxPowerAttackPenalty: hasPowerAttackAdvantage(character.advantages)
+        ? 5
+        : 2,
       attacks: listCharacterDamageAttackOptions(character),
       areaBursts: listCharacterDamageAreaOptions(character),
       areaCloseCones: listCharacterDamageCloseConeAreaOptions(character),
@@ -1703,6 +1726,9 @@ export async function POST(
               targetId: input.targetId,
               powerId: input.powerId,
               effectId: input.effectId,
+              ...(input.powerAttackPenalty === undefined
+                ? {}
+                : { powerAttackPenalty: input.powerAttackPenalty }),
               actorCharacter,
               targetCharacter: targetCharacters[0],
             },

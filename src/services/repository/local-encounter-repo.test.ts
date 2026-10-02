@@ -851,4 +851,109 @@ describe("local encounter Cloud persistence", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("persists the Power Attack tradeoff and Damage consequences locally", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.7);
+
+    try {
+      const actorUserId = "power-attack-owner";
+      const targetUserId = "power-attack-target";
+      const actorData = complicationCharacterData(actorUserId);
+      actorData.attributes = actorData.attributes.map((attribute) => ({
+        ...attribute,
+        value:
+          attribute.id === "AGI" ? 5 : attribute.id === "DES" ? 6 : 0,
+      }));
+      actorData.advantages = [
+        {
+          id: "advantage-power-attack",
+          advantageId: "ataque_poderoso",
+          ranks: 1,
+        },
+      ];
+      actorData.powers = [
+        {
+          id: "blast",
+          name: "Rajada",
+          rank: 5,
+          descriptors: [],
+          modifiers: [],
+          effects: [
+            {
+              id: "dano",
+              name: "Dano",
+              baseCost: 1,
+              description: "",
+              category: "ataque",
+              action: "padrao",
+              range: "distancia",
+              duration: "instantaneo",
+            },
+          ],
+        },
+      ];
+      const targetData = complicationCharacterData(targetUserId);
+      const actorCharacterId = await new LocalCharacterRepository(
+        actorUserId,
+      ).saveCharacter(actorData);
+      const targetCharacterId = await new LocalCharacterRepository(
+        targetUserId,
+      ).saveCharacter(targetData);
+
+      const admin = new LocalEncounterRepository("power-attack-admin", true);
+      const created = await admin.createEncounter({
+        title: "Ataque Poderoso local",
+        participants: [
+          { userId: actorUserId, characterId: actorCharacterId },
+          { userId: targetUserId, characterId: targetCharacterId },
+        ],
+      });
+      const actorId = created.state.initiativeOrder.find(
+        (participantId) =>
+          created.state.participants[participantId]?.userId === actorUserId,
+      );
+      const targetId = created.state.initiativeOrder.find(
+        (participantId) =>
+          created.state.participants[participantId]?.userId === targetUserId,
+      );
+      if (!actorId || !targetId) throw new Error("Encounter participants missing");
+      const started = await admin.applyEvent(created.id, {
+        type: "start-encounter",
+      });
+      expect(started.state.activeParticipantId).toBe(actorId);
+
+      const owner = new LocalEncounterRepository(actorUserId, false);
+      const result = await owner.executeDamageAttack(created.id, {
+        powerId: "blast",
+        effectId: "dano",
+        targetId,
+        powerAttackPenalty: 5,
+      });
+
+      expect(result.summary).toMatchObject({
+        powerAttackPenalty: 5,
+        effectiveDamageRank: 10,
+        outcome: "hit",
+        resistance: { difficultyClass: 25 },
+      });
+      const saved = JSON.parse(
+        storage.get("midnight-local-encounters") ?? "[]",
+      ) as EncounterDocument[];
+      const persisted = saved.find((document) => document.id === created.id);
+      expect(persisted?.version).toBe(result.encounter.version);
+      expect(persisted?.state.actionsByParticipant[actorId]?.standard).toBe(0);
+      expect(persisted?.session?.participants[targetId]?.conditions.length).toBeGreaterThan(0);
+    } finally {
+      random.mockRestore();
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
 });

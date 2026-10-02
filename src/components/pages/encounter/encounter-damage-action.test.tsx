@@ -206,4 +206,11 @@ describe("EncounterDamageAction Perception Line seam", () => {
     expect(source).toContain("selective");
     expect(source).not.toContain("Math.random");
   });
+
+  it("offers the Power Attack tradeoff only on the ordinary Damage path", () => {
+    expect(source).toContain("Ataque Poderoso");
+    expect(source).toContain("selectedPowerAttackPenalty");
+    expect(source).toContain("maxPowerAttackPenalty");
+    expect(source).toContain("powerAttackPenalty: selectedPowerAttackPenalty");
+  });
 });

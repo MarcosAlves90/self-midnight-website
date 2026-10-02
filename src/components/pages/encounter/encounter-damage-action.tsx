@@ -169,6 +169,8 @@ export function EncounterDamageAction({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
+  const [selectedPowerAttackPenalty, setSelectedPowerAttackPenalty] =
+    useState(0);
   const [selectedTargetId, setSelectedTargetId] = useState("");
   const [selectedVehicleTargetKey, setSelectedVehicleTargetKey] =
     useState("");
@@ -244,6 +246,7 @@ export function EncounterDamageAction({
     setLoadState("loading");
     setLoadError(null);
     setActionError(null);
+    setSelectedPowerAttackPenalty(0);
     try {
       const next = await onLoadOptions();
       setOptions(next);
@@ -542,6 +545,10 @@ export function EncounterDamageAction({
   const selectedAttack = options?.attacks.find(
     (attack) => `${attack.powerId}:${attack.effectId}` === selectedAttackKey,
   );
+  const maxPowerAttackPenalty = Math.min(
+    options?.maxPowerAttackPenalty ?? 2,
+    selectedAttack?.rank ?? 0,
+  );
   const selectedObjectTarget = options?.objectTargets.find(
     (target) => target.participantId === selectedObjectTargetId,
   );
@@ -713,6 +720,7 @@ export function EncounterDamageAction({
         powerId: selectedAttack.powerId,
         effectId: selectedAttack.effectId,
         targetId: selectedTargetId,
+        powerAttackPenalty: selectedPowerAttackPenalty,
       });
       setLastSummary(summary);
     } catch (cause) {
@@ -2198,6 +2206,7 @@ export function EncounterDamageAction({
                     disabled={isExecuting}
                     onChange={(event) => {
                       setSelectedAttackKey(event.target.value);
+                      setSelectedPowerAttackPenalty(0);
                       setActionError(null);
                     }}
                   >
@@ -2237,7 +2246,37 @@ export function EncounterDamageAction({
                   </select>
                 </div>
               </div>
-
+              <div className="space-y-2">
+                <Label htmlFor="encounter-damage-power-attack">
+                  Ataque Poderoso · penalidade no ataque e bônus no Dano
+                </Label>
+                <select
+                  id="encounter-damage-power-attack"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={selectedPowerAttackPenalty}
+                  disabled={isExecuting || !selectedAttack}
+                  onChange={(event) => {
+                    setSelectedPowerAttackPenalty(Number(event.target.value));
+                    setActionError(null);
+                  }}
+                >
+                  {Array.from(
+                    { length: maxPowerAttackPenalty + 1 },
+                    (_, penalty) => penalty,
+                  ).map((penalty) => (
+                    <option key={penalty} value={penalty}>
+                      {penalty === 0
+                        ? "Sem Ataque Poderoso"
+                        : `−${penalty} ataque / +${penalty} Dano`}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  O máximo é calculado pela vantagem do personagem e pela
+                  graduação do efeito; o servidor também verifica o bônus de
+                  ataque disponível antes de rolar.
+                </p>
+              </div>
               <Button type="button" disabled={!canSubmit} onClick={execute}>
                 {isExecuting ? "Resolvendo ataque…" : "Atacar"}
               </Button>
@@ -2642,6 +2681,14 @@ export function EncounterDamageAction({
                 {lastSummary.defenseClass}
                 {lastSummary.criticalHit ? " · crítico" : ""}.
               </p>
+              {lastSummary.powerAttackPenalty !== undefined &&
+                lastSummary.powerAttackPenalty > 0 && (
+                  <p className="text-muted-foreground">
+                    Ataque Poderoso: −{lastSummary.powerAttackPenalty} no ataque,
+                    +{lastSummary.powerAttackPenalty} no Dano (graduação{" "}
+                    {lastSummary.effectiveDamageRank}).
+                  </p>
+                )}
               {lastSummary.resistance && (
                 <p className="text-muted-foreground">
                   Resistência {lastSummary.resistance.total} contra CD{" "}

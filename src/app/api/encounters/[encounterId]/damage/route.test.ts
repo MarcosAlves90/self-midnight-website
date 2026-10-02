@@ -311,4 +311,17 @@ describe("character Perception Line Area Damage route", () => {
     expect(source).toContain("stableAreaPerceptionRoller");
     expect(source).toContain("transaction.update(encounterReference");
   });
+
+  it("parses and dispatches the Power Attack tradeoff without client eligibility claims", () => {
+    const parser = source.slice(
+      source.indexOf("function parseDamageInput"),
+      source.indexOf("function isMultiattackInput"),
+    );
+    expect(parser).toContain("powerAttackPenalty");
+    expect(parser).toContain("input.powerAttackPenalty");
+    expect(parser).toContain("Number.isInteger");
+    expect(parser).not.toContain("hasPowerAttack");
+    expect(source).toContain("powerAttackPenalty: input.powerAttackPenalty");
+    expect(source).toContain("executeCharacterDamageAttack(");
+  });
 });

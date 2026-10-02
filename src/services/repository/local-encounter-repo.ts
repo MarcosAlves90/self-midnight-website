@@ -8,6 +8,7 @@ import {
   type EncounterEvent,
   type EncounterEventCommand,
 } from "@/modules/encounter-state";
+import { hasPowerAttackAdvantage } from "@/modules/advantages";
 import {
   applySessionEvent,
   getNaturalDamageRecoveryStep,
@@ -679,6 +680,11 @@ export class LocalEncounterRepository implements EncounterRepository {
 
     return {
       actorId,
+      maxPowerAttackPenalty: hasPowerAttackAdvantage(
+        actorCharacter.advantages,
+      )
+        ? 5
+        : 2,
       attacks: listCharacterDamageAttackOptions(actorCharacter),
       areaBursts: listCharacterDamageAreaOptions(actorCharacter),
       areaCloseCones: listCharacterDamageCloseConeAreaOptions(actorCharacter),
@@ -1220,6 +1226,9 @@ export class LocalEncounterRepository implements EncounterRepository {
       targetId,
       powerId: input.powerId,
       effectId: input.effectId,
+      ...(input.powerAttackPenalty === undefined
+        ? {}
+        : { powerAttackPenalty: input.powerAttackPenalty }),
       actorCharacter,
       targetCharacter,
     });

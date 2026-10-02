@@ -252,4 +252,69 @@ describe("character Damage encounter integration", () => {
       }),
     ).toThrow(/active participant/i);
   });
+
+  it("applies the Power Attack tradeoff to the attack and Toughness resistance", () => {
+    const actor = character("actor");
+    actor.attributes = actor.attributes.map((attribute) =>
+      attribute.id === "DES" ? { ...attribute, value: 6 } : attribute,
+    );
+    actor.advantages = [
+      { id: "advantage-power-attack", advantageId: "ataque_poderoso", ranks: 1 },
+    ];
+    const roll = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(1);
+
+    const result = executeCharacterDamageAttack(
+      startedEncounter(),
+      session(),
+      {
+        actorId: "actor",
+        targetId: "target",
+        powerId: "blast",
+        effectId: "dano",
+        powerAttackPenalty: 5,
+        actorCharacter: actor,
+        targetCharacter: character("target"),
+      },
+      roll,
+    );
+
+    expect(result.summary).toMatchObject({
+      powerAttackPenalty: 5,
+      effectiveDamageRank: 10,
+      attackTotal: 13,
+      resistance: { difficultyClass: 25 },
+    });
+  });
+
+  it("rejects a Power Attack tradeoff beyond the unowned advantage before rolling", () => {
+    const encounter = startedEncounter();
+    const sessionState = session();
+    const beforeEncounter = structuredClone(encounter);
+    const beforeSession = structuredClone(sessionState);
+    const actor = character("actor");
+    actor.attributes = actor.attributes.map((attribute) =>
+      attribute.id === "DES" ? { ...attribute, value: 6 } : attribute,
+    );
+    const roll = vi.fn().mockReturnValue(12);
+
+    expect(() =>
+      executeCharacterDamageAttack(
+        encounter,
+        sessionState,
+        {
+          actorId: "actor",
+          targetId: "target",
+          powerId: "blast",
+          effectId: "dano",
+          powerAttackPenalty: 3,
+          actorCharacter: actor,
+          targetCharacter: character("target"),
+        },
+        roll,
+      ),
+    ).toThrow(/Power Attack tradeoff/i);
+    expect(roll).not.toHaveBeenCalled();
+    expect(encounter).toEqual(beforeEncounter);
+    expect(sessionState).toEqual(beforeSession);
+  });
 });

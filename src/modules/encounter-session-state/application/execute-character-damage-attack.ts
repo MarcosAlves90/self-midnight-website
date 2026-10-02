@@ -1,4 +1,8 @@
 import type { CharacterDocument } from "@/lib/types/character";
+import {
+  hasPowerAttackAdvantage,
+  resolvePowerAttackTradeoff,
+} from "@/modules/advantages";
 import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
 import { DAMAGE_RESISTANCE_SOURCE } from "@/modules/combat-consequences";
 import type { EncounterState } from "@/modules/encounter-state";
@@ -12,13 +16,16 @@ import {
   executePowerAttackWithDamageResistance,
   type PowerAttackWithDamageResistanceResult,
 } from "@/modules/power-uses";
-import type {
-  ParticipantSessionState,
-  SessionState,
+import {
+  collectTemporaryModifiers,
+  collectSessionAttackModifiers,
+  type ParticipantSessionState,
+  type SessionState,
 } from "@/modules/session-state";
 import type { D20Roller } from "@/modules/check-resolution";
 
 const ACCURATE_MODIFIER_ID = "acurado";
+const PENETRATING_MODIFIER_ID = "penetrante";
 const UNSUPPORTED_DAMAGE_MODIFIER_IDS = [
   "area",
   "multiataque",
@@ -42,6 +49,7 @@ export interface ExecuteCharacterDamageAttackRequest {
   targetId: string;
   powerId: string;
   effectId: string;
+  powerAttackPenalty?: number;
   actorCharacter: CharacterDocument;
   targetCharacter: CharacterDocument;
 }
@@ -66,6 +74,8 @@ export interface EncounterDamageAttackSummary {
     damageResistancePenalty: number;
     conditions: readonly string[];
   };
+  powerAttackPenalty?: number;
+  effectiveDamageRank?: number;
 }
 
 export interface ExecuteCharacterDamageAttackResult {
@@ -213,6 +223,15 @@ export function executeCharacterDamageAttack(
   if (!power)
     throw new Error("Damage attack power was not found on the actor sheet");
   const profile = getSupportedDamageProfile(power, effectId);
+  if (
+    countModifierApplications(
+      power.modifiers,
+      effectId,
+      PENETRATING_MODIFIER_ID,
+    ) > profile.rank
+  ) {
+    throw new Error("damage penetrating rank cannot exceed effect rank");
+  }
   const isClose = profile.range === "perto";
   const attackAbility = isClose ? "LUT" : "DES";
   const attackAbilityLabel = isClose ? "Luta" : "Destreza";
@@ -234,6 +253,49 @@ export function executeCharacterDamageAttack(
     });
   }
 
+  const sessionAttackModifiers = collectSessionAttackModifiers(session, {
+    attackerId: actorId,
+    targetId,
+    range: isClose ? "close" : "ranged",
+    ...(isClose ? { checkTrait: "fighting" as const } : {}),
+  });
+  const aidAttackModifiers = collectTemporaryModifiers(
+    session,
+    actorId,
+    "ataque",
+    "aid",
+    [targetId],
+  );
+  const tradeoff = resolvePowerAttackTradeoff({
+    attackBonus: [
+      ...attackModifiers,
+      ...sessionAttackModifiers,
+      ...aidAttackModifiers,
+    ].reduce((total, modifier) => total + modifier.value, 0),
+    effectRank: profile.rank,
+    hasPowerAttack: hasPowerAttackAdvantage(request.actorCharacter.advantages),
+    selectedPenalty: request.powerAttackPenalty ?? 0,
+  });
+  const effectivePower: Power =
+    tradeoff.attackPenalty === 0
+      ? power
+      : {
+          ...power,
+          effectOptions: {
+            ...(power.effectOptions ?? {}),
+            [effectId]: {
+              ...(power.effectOptions?.[effectId] ?? {}),
+              rank: tradeoff.effectRank,
+            },
+          },
+        };
+  if (tradeoff.attackPenalty > 0) {
+    attackModifiers.push({
+      label: "Ataque Poderoso",
+      value: -tradeoff.attackPenalty,
+    });
+  }
+
   const targetDefense = createCharacterDefenseTarget({
     character: request.targetCharacter,
     defense: isClose ? "aparar" : "esquiva",
@@ -246,7 +308,7 @@ export function executeCharacterDamageAttack(
     session,
     {
       use: {
-        power,
+        power: effectivePower,
         actorId,
         targetId,
         rule: { effectId, actionType: "standard" },
@@ -255,6 +317,9 @@ export function executeCharacterDamageAttack(
         ...(isClose ? { checkTrait: "fighting" as const } : {}),
       },
       resistanceModifiers: [],
+      ...(tradeoff.attackPenalty === 0
+        ? {}
+        : { damageRank: tradeoff.effectRank }),
       criticalEffect: "increased-effect",
       targetCharacter: request.targetCharacter,
     },
@@ -293,6 +358,8 @@ export function executeCharacterDamageAttack(
         damageResistancePenalty: getDamageResistancePenalty(targetState),
         conditions: targetState.conditions.map((condition) => condition.label),
       },
+      powerAttackPenalty: tradeoff.attackPenalty,
+      effectiveDamageRank: tradeoff.effectRank,
     },
     engine,
   };
