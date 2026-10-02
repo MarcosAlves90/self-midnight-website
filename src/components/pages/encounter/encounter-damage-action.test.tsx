@@ -213,4 +213,11 @@ describe("EncounterDamageAction Perception Line seam", () => {
     expect(source).toContain("maxPowerAttackPenalty");
     expect(source).toContain("powerAttackPenalty: selectedPowerAttackPenalty");
   });
+
+  it("shows and locks the server-stored Power Attack posture until the next turn", () => {
+    expect(source).toContain("activePowerAttackPenalty");
+    expect(source).toContain("powerAttackManeuver");
+    expect(source).toContain("mantém até seu próximo turno");
+    expect(source).toContain("disabled={isExecuting || !selectedAttack || hasActivePowerAttack}");
+  });
 });

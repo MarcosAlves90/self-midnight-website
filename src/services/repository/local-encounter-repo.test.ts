@@ -948,8 +948,17 @@ describe("local encounter Cloud persistence", () => {
       ) as EncounterDocument[];
       const persisted = saved.find((document) => document.id === created.id);
       expect(persisted?.version).toBe(result.encounter.version);
+      expect(persisted?.state.participants[actorId]).toMatchObject({
+        powerAttackManeuver: { penalty: 5 },
+      });
       expect(persisted?.state.actionsByParticipant[actorId]?.standard).toBe(0);
       expect(persisted?.session?.participants[targetId]?.conditions.length).toBeGreaterThan(0);
+
+      resetLocalEncounterRepositoryForTests();
+      const reloadedOwner = new LocalEncounterRepository(actorUserId, false);
+      await expect(
+        reloadedOwner.listDamageAttackOptions(created.id),
+      ).resolves.toMatchObject({ activePowerAttackPenalty: 5 });
     } finally {
       random.mockRestore();
       resetLocalEncounterRepositoryForTests();

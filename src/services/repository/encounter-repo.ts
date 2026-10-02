@@ -348,6 +348,8 @@ export interface EncounterDamageAttackOptions {
   actorId: string;
   /** Server-resolved per-character cap: 2 for the basic maneuver, 5 with Power Attack. */
   maxPowerAttackPenalty?: number;
+  /** Active server-stored tradeoff, locked until the actor's next turn. */
+  activePowerAttackPenalty?: number;
   attacks: readonly EncounterDamageAttackOption[];
   areaBursts: readonly EncounterDamageAreaOption[];
   areaCloseCones: readonly EncounterDamageCloseConeAreaOption[];

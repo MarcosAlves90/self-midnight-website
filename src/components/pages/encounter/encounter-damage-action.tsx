@@ -246,10 +246,10 @@ export function EncounterDamageAction({
     setLoadState("loading");
     setLoadError(null);
     setActionError(null);
-    setSelectedPowerAttackPenalty(0);
     try {
       const next = await onLoadOptions();
       setOptions(next);
+      setSelectedPowerAttackPenalty(next.activePowerAttackPenalty ?? 0);
       setSelectedAttackKey((current) => {
         if (
           current &&
@@ -545,9 +545,15 @@ export function EncounterDamageAction({
   const selectedAttack = options?.attacks.find(
     (attack) => `${attack.powerId}:${attack.effectId}` === selectedAttackKey,
   );
-  const maxPowerAttackPenalty = Math.min(
-    options?.maxPowerAttackPenalty ?? 2,
-    selectedAttack?.rank ?? 0,
+  // This options field projects the server-stored EncounterParticipant.powerAttackManeuver.
+  const activePowerAttackPenalty = options?.activePowerAttackPenalty;
+  const hasActivePowerAttack = activePowerAttackPenalty !== undefined;
+  const maxPowerAttackPenalty = Math.max(
+    Math.min(
+      options?.maxPowerAttackPenalty ?? 2,
+      selectedAttack?.rank ?? 0,
+    ),
+    activePowerAttackPenalty ?? 0,
   );
   const selectedObjectTarget = options?.objectTargets.find(
     (target) => target.participantId === selectedObjectTargetId,
@@ -620,6 +626,8 @@ export function EncounterDamageAction({
     loadState === "ready" &&
     selectedAttack !== undefined &&
     selectedTargetId !== "" &&
+    (!hasActivePowerAttack ||
+      activePowerAttackPenalty! <= selectedAttack.rank) &&
     !isExecuting;
   const canSubmitObject =
     canAttack &&
@@ -723,6 +731,7 @@ export function EncounterDamageAction({
         powerAttackPenalty: selectedPowerAttackPenalty,
       });
       setLastSummary(summary);
+      await load();
     } catch (cause) {
       setActionError(
         cause instanceof Error && cause.message
@@ -2206,7 +2215,9 @@ export function EncounterDamageAction({
                     disabled={isExecuting}
                     onChange={(event) => {
                       setSelectedAttackKey(event.target.value);
-                      setSelectedPowerAttackPenalty(0);
+                      setSelectedPowerAttackPenalty(
+                        activePowerAttackPenalty ?? 0,
+                      );
                       setActionError(null);
                     }}
                   >
@@ -2253,8 +2264,8 @@ export function EncounterDamageAction({
                 <select
                   id="encounter-damage-power-attack"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                  value={selectedPowerAttackPenalty}
-                  disabled={isExecuting || !selectedAttack}
+                  value={activePowerAttackPenalty ?? selectedPowerAttackPenalty}
+                  disabled={isExecuting || !selectedAttack || hasActivePowerAttack}
                   onChange={(event) => {
                     setSelectedPowerAttackPenalty(Number(event.target.value));
                     setActionError(null);
@@ -2272,9 +2283,9 @@ export function EncounterDamageAction({
                   ))}
                 </select>
                 <p className="text-xs text-muted-foreground">
-                  O máximo é calculado pela vantagem do personagem e pela
-                  graduação do efeito; o servidor também verifica o bônus de
-                  ataque disponível antes de rolar.
+                  {hasActivePowerAttack
+                    ? `Ataque Poderoso −${activePowerAttackPenalty}/+${activePowerAttackPenalty}; a escolha se mantém até seu próximo turno.`
+                    : "O máximo é calculado pela vantagem do personagem e pela graduação do efeito; o servidor também verifica o bônus de ataque disponível antes de rolar."}
                 </p>
               </div>
               <Button type="button" disabled={!canSubmit} onClick={execute}>

@@ -192,6 +192,8 @@ export interface EncounterParticipant {
   canStandUpInstantly?: boolean;
   /** Owner elected Seize Initiative and spent its Hero Point. */
   seizeInitiativeUsed?: boolean;
+  /** Power Attack tradeoff that remains active until this participant's next turn. */
+  powerAttackManeuver?: { penalty: number };
   /** This participant went first automatically without an initiative check. */
   initiativeCheckSkipped?: boolean;
   /** Legacy generic tie-breaker retained for persisted encounter compatibility. */

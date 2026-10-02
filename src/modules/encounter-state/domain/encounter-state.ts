@@ -666,6 +666,27 @@ function validateParticipant(participant: EncounterParticipant): void {
   if (participant.kind !== undefined && participant.kind !== "object") {
     throw new Error("participant kind is invalid");
   }
+  if (participant.powerAttackManeuver !== undefined) {
+    const maneuver: unknown = participant.powerAttackManeuver;
+    if (
+      typeof maneuver !== "object" ||
+      maneuver === null ||
+      Array.isArray(maneuver) ||
+      Object.keys(maneuver).length !== 1 ||
+      !Object.prototype.hasOwnProperty.call(maneuver, "penalty")
+    ) {
+      throw new Error("power attack maneuver is invalid");
+    }
+    const penalty = (maneuver as { penalty: unknown }).penalty;
+    if (
+      participant.kind === "object" ||
+      !Number.isInteger(penalty) ||
+      (penalty as number) < 1 ||
+      (penalty as number) > 5
+    ) {
+      throw new Error("power attack maneuver penalty is invalid");
+    }
+  }
   if (participant.kind === "object") {
     if (
       participant.userId !== undefined ||
@@ -954,6 +975,9 @@ function cloneParticipant(
 ): EncounterParticipant {
   return {
     ...participant,
+    ...(participant.powerAttackManeuver === undefined
+      ? {}
+      : { powerAttackManeuver: { ...participant.powerAttackManeuver } }),
     ...(participant.position === undefined
       ? {}
       : { position: clonePosition(participant.position) }),
@@ -2214,6 +2238,42 @@ export function createEncounterState(id: string): EncounterState {
     initiativeOrder: [],
     activeParticipantId: null,
     actionsByParticipant: {},
+  };
+}
+
+export function declarePowerAttackManeuver(
+  state: EncounterState,
+  participantId: string,
+  penalty: number,
+): EncounterState {
+  if (!state.started) {
+    throw new Error("encounter must be started before declaring Power Attack");
+  }
+  assertNonEmpty(participantId, "Power Attack participant id must be non-empty");
+  if (state.activeParticipantId !== participantId) {
+    throw new Error("Power Attack can only be declared on the active turn");
+  }
+  if (!Number.isInteger(penalty) || penalty < 1 || penalty > 5) {
+    throw new Error("Power Attack penalty must be between 1 and 5");
+  }
+  const participant = state.participants[participantId];
+  if (participant === undefined || participant.kind === "object") {
+    throw new Error("Power Attack requires a character participant");
+  }
+  if (participant.powerAttackManeuver !== undefined) {
+    throw new Error("Power Attack cannot be changed before the next turn");
+  }
+
+  const nextState = cloneState(state);
+  return {
+    ...nextState,
+    participants: {
+      ...nextState.participants,
+      [participantId]: {
+        ...nextState.participants[participantId]!,
+        powerAttackManeuver: { penalty },
+      },
+    },
   };
 }
 
@@ -4862,6 +4922,15 @@ export function applyEncounterEvent(
       const nextParticipantId =
         state.initiativeOrder[wrapsRound ? 0 : activeIndex + 1];
       const nextState = cloneState(state);
+      const nextParticipant = nextState.participants[nextParticipantId];
+      if (nextParticipant?.powerAttackManeuver !== undefined) {
+        const clearedParticipant = { ...nextParticipant };
+        delete clearedParticipant.powerAttackManeuver;
+        nextState.participants = {
+          ...nextState.participants,
+          [nextParticipantId]: clearedParticipant,
+        };
+      }
       nextState.activeParticipantId = nextParticipantId;
       const nextActionsByParticipant = cloneActionBudgets(
         currentActionsByParticipant,

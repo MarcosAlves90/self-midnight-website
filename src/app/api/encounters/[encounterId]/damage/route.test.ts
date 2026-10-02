@@ -324,4 +324,14 @@ describe("character Perception Line Area Damage route", () => {
     expect(source).toContain("powerAttackPenalty: input.powerAttackPenalty");
     expect(source).toContain("executeCharacterDamageAttack(");
   });
+
+  it("returns the server-stored active Power Attack posture in Damage options", () => {
+    const optionsStart = source.indexOf(
+      "const options: EncounterDamageAttackOptions =",
+    );
+    const optionsEnd = source.indexOf("return NextResponse.json", optionsStart);
+    const options = source.slice(optionsStart, optionsEnd);
+    expect(options).toContain("activePowerAttackPenalty");
+    expect(options).toContain("powerAttackManeuver");
+  });
 });

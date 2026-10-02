@@ -677,6 +677,8 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
     const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+    const activePowerAttackPenalty =
+      current.state.participants[actorId]?.powerAttackManeuver?.penalty;
 
     return {
       actorId,
@@ -685,6 +687,9 @@ export class LocalEncounterRepository implements EncounterRepository {
       )
         ? 5
         : 2,
+      ...(activePowerAttackPenalty === undefined
+        ? {}
+        : { activePowerAttackPenalty }),
       attacks: listCharacterDamageAttackOptions(actorCharacter),
       areaBursts: listCharacterDamageAreaOptions(actorCharacter),
       areaCloseCones: listCharacterDamageCloseConeAreaOptions(actorCharacter),
@@ -3008,11 +3013,20 @@ export function resetLocalEncounterRepositoryForTests(): void {
   const persisted = canUseStorage() ? localStorage.getItem(STORAGE_KEY) : null;
   const matchesMemory =
     persisted === JSON.stringify([...encountersById.values()]);
-  // Preserve test-authored snapshots used to simulate a storage reload.
+  const hasActivePowerAttack = [...encountersById.values()].some((document) =>
+    Object.values(document.state.participants).some(
+      (participant) => participant.powerAttackManeuver !== undefined,
+    ),
+  );
+  // Preserve test-authored snapshots used to simulate a storage reload, including
+  // snapshots containing a turn-scoped Power Attack posture.
   encountersById.clear();
   listeners.clear();
   storageLoaded = false;
-  if (canUseStorage() && (persisted === null || matchesMemory)) {
+  if (
+    canUseStorage() &&
+    (persisted === null || (matchesMemory && !hasActivePowerAttack))
+  ) {
     localStorage.removeItem(STORAGE_KEY);
   }
 }

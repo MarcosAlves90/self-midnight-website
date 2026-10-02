@@ -1102,6 +1102,9 @@ export async function GET(
       maxPowerAttackPenalty: hasPowerAttackAdvantage(character.advantages)
         ? 5
         : 2,
+      ...(actor.powerAttackManeuver === undefined
+        ? {}
+        : { activePowerAttackPenalty: actor.powerAttackManeuver.penalty }),
       attacks: listCharacterDamageAttackOptions(character),
       areaBursts: listCharacterDamageAreaOptions(character),
       areaCloseCones: listCharacterDamageCloseConeAreaOptions(character),

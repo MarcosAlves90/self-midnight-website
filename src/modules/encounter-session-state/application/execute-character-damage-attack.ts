@@ -5,7 +5,10 @@ import {
 } from "@/modules/advantages";
 import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
 import { DAMAGE_RESISTANCE_SOURCE } from "@/modules/combat-consequences";
-import type { EncounterState } from "@/modules/encounter-state";
+import {
+  declarePowerAttackManeuver,
+  type EncounterState,
+} from "@/modules/encounter-state";
 import {
   countModifierApplications,
   getPowerEffectProfile,
@@ -97,6 +100,29 @@ function normalizeRequiredString(value: string, message: string): string {
   const normalized = value.trim();
   if (!normalized) throw new Error(message);
   return normalized;
+}
+
+function getActivePowerAttackPenalty(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    Array.isArray(value) ||
+    Object.keys(value).length !== 1 ||
+    !Object.prototype.hasOwnProperty.call(value, "penalty")
+  ) {
+    throw new Error("Power Attack maneuver state is invalid");
+  }
+  const penalty = (value as { penalty: unknown }).penalty;
+  if (
+    typeof penalty !== "number" ||
+    !Number.isInteger(penalty) ||
+    penalty < 1 ||
+    penalty > 5
+  ) {
+    throw new Error("Power Attack maneuver penalty is invalid");
+  }
+  return penalty;
 }
 
 function getAttributeRank(
@@ -266,6 +292,16 @@ export function executeCharacterDamageAttack(
     "aid",
     [targetId],
   );
+  const activePowerAttackPenalty = getActivePowerAttackPenalty(
+    encounter.participants[actorId]?.powerAttackManeuver,
+  );
+  if (
+    activePowerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== activePowerAttackPenalty
+  ) {
+    throw new Error("Power Attack cannot be changed before the next turn");
+  }
   const tradeoff = resolvePowerAttackTradeoff({
     attackBonus: [
       ...attackModifiers,
@@ -274,8 +310,13 @@ export function executeCharacterDamageAttack(
     ].reduce((total, modifier) => total + modifier.value, 0),
     effectRank: profile.rank,
     hasPowerAttack: hasPowerAttackAdvantage(request.actorCharacter.advantages),
-    selectedPenalty: request.powerAttackPenalty ?? 0,
+    selectedPenalty:
+      activePowerAttackPenalty ?? request.powerAttackPenalty ?? 0,
   });
+  const attackEncounter =
+    activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
+      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
+      : encounter;
   const effectivePower: Power =
     tradeoff.attackPenalty === 0
       ? power
@@ -304,7 +345,7 @@ export function executeCharacterDamageAttack(
   });
 
   const engine = executePowerAttackWithDamageResistance(
-    encounter,
+    attackEncounter,
     session,
     {
       use: {

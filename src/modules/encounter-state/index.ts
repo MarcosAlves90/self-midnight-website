@@ -78,6 +78,7 @@ export {
   attachVehicleToEncounterParticipant,
   applyEncounterEvent,
   createEncounterState,
+  declarePowerAttackManeuver,
   startEncounterStateWithInitiative,
   isEncounterPerceptionBlocked,
   getEncounterReactionDispatchId,

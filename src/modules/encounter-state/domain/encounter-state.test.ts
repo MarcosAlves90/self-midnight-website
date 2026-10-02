@@ -2561,4 +2561,38 @@ describe("encounter state", () => {
       replaced.state.actionsByParticipant,
     );
   });
+
+  it("Power Attack posture survives other turns and expires at the owner's next turn", () => {
+    const started = createStartedEncounterForSchedule();
+    const actorId = started.activeParticipantId;
+    if (!actorId) throw new Error("encounter actor is missing");
+    const participant = started.participants[actorId];
+    if (!participant) throw new Error("encounter participant is missing");
+    const withPosture = {
+      ...started,
+      participants: {
+        ...started.participants,
+        [actorId]: {
+          ...participant,
+          powerAttackManeuver: { penalty: 2 },
+        },
+      },
+    } as unknown as EncounterState;
+    const readPosture = (state: EncounterState) =>
+      (
+        state.participants[actorId] as
+          | (EncounterParticipant & { powerAttackManeuver?: { penalty: number } })
+          | undefined
+      )?.powerAttackManeuver;
+
+    const otherParticipantTurn = apply(withPosture, { type: "advance-turn" });
+    expect(otherParticipantTurn.state.activeParticipantId).not.toBe(actorId);
+    expect(readPosture(otherParticipantTurn.state)).toEqual({ penalty: 2 });
+
+    const ownersNextTurn = apply(otherParticipantTurn.state, {
+      type: "advance-turn",
+    });
+    expect(ownersNextTurn.state.activeParticipantId).toBe(actorId);
+    expect(readPosture(ownersNextTurn.state)).toBeUndefined();
+  });
 });

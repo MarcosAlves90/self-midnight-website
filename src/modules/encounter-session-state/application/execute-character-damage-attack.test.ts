@@ -317,4 +317,99 @@ describe("character Damage encounter integration", () => {
     expect(encounter).toEqual(beforeEncounter);
     expect(sessionState).toEqual(beforeSession);
   });
+
+  it("Power Attack posture persists across later Damage attacks until the actor's next turn", () => {
+    const actor = character("actor");
+    actor.attributes = actor.attributes.map((attribute) =>
+      attribute.id === "DES" ? { ...attribute, value: 6 } : attribute,
+    );
+    actor.advantages = [
+      { id: "advantage-power-attack", advantageId: "ataque_poderoso", ranks: 1 },
+    ];
+    const initialEncounter = startedEncounter();
+    const initialSession = session();
+    const firstRoll = vi.fn().mockReturnValueOnce(18).mockReturnValueOnce(20);
+    const first = executeCharacterDamageAttack(
+      initialEncounter,
+      initialSession,
+      {
+        actorId: "actor",
+        targetId: "target",
+        powerId: "blast",
+        effectId: "dano",
+        powerAttackPenalty: 2,
+        actorCharacter: actor,
+        targetCharacter: character("target"),
+      },
+      firstRoll,
+    );
+
+    expect(first.encounter.participants.actor).toMatchObject({
+      powerAttackManeuver: { penalty: 2 },
+    });
+    expect(first.summary).toMatchObject({
+      powerAttackPenalty: 2,
+      effectiveDamageRank: 7,
+    });
+
+    const secondEncounter = {
+      ...first.encounter,
+      actionsByParticipant: {
+        ...first.encounter.actionsByParticipant,
+        actor: {
+          ...first.encounter.actionsByParticipant.actor!,
+          standard: 1,
+        },
+      },
+    };
+    const secondRoll = vi.fn().mockReturnValueOnce(18).mockReturnValueOnce(20);
+    const second = executeCharacterDamageAttack(
+      secondEncounter,
+      first.session,
+      {
+        actorId: "actor",
+        targetId: "target",
+        powerId: "blast",
+        effectId: "dano",
+        actorCharacter: actor,
+        targetCharacter: character("target"),
+      },
+      secondRoll,
+    );
+    expect(second.summary).toMatchObject({
+      powerAttackPenalty: 2,
+      effectiveDamageRank: 7,
+    });
+
+    const conflictingEncounter = {
+      ...second.encounter,
+      actionsByParticipant: {
+        ...second.encounter.actionsByParticipant,
+        actor: {
+          ...second.encounter.actionsByParticipant.actor!,
+          standard: 1,
+        },
+      },
+    };
+    const beforeConflict = structuredClone(conflictingEncounter);
+    const conflictRoll = vi.fn().mockReturnValue(18);
+    expect(() =>
+      executeCharacterDamageAttack(
+        conflictingEncounter,
+        second.session,
+        {
+          actorId: "actor",
+          targetId: "target",
+          powerId: "blast",
+          effectId: "dano",
+          powerAttackPenalty: 0,
+          actorCharacter: actor,
+          targetCharacter: character("target"),
+        },
+        conflictRoll,
+      ),
+    ).toThrow(/Power Attack cannot be changed/i);
+    expect(conflictRoll).not.toHaveBeenCalled();
+    expect(conflictingEncounter).toEqual(beforeConflict);
+  });
 });
