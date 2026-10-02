@@ -548,7 +548,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         Object.prototype.hasOwnProperty.call(event.participant, field),
       )
     ) {
-      throw new Error("campos de elegibilidade pertencem ao servidor");
+      throw new Error("a elegibilidade pertence ao servidor");
     }
     return event as unknown as EncounterEventCommand;
   }

@@ -2996,8 +2996,14 @@ export class LocalEncounterRepository implements EncounterRepository {
 }
 
 export function resetLocalEncounterRepositoryForTests(): void {
+  const persisted = canUseStorage() ? localStorage.getItem(STORAGE_KEY) : null;
+  const matchesMemory =
+    persisted === JSON.stringify([...encountersById.values()]);
+  // Preserve test-authored snapshots used to simulate a storage reload.
   encountersById.clear();
   listeners.clear();
   storageLoaded = false;
-  if (canUseStorage()) localStorage.removeItem(STORAGE_KEY);
+  if (canUseStorage() && (persisted === null || matchesMemory)) {
+    localStorage.removeItem(STORAGE_KEY);
+  }
 }

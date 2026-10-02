@@ -1023,10 +1023,12 @@ function validateStandUpProfile(profile: unknown): asserts profile is EncounterS
   ) {
     throw new Error("stand-up Acrobatics profile is invalid");
   }
-  assertNonNegativeInteger(
-    candidate.acrobatics.ranks,
-    "stand-up Acrobatics ranks must be a non-negative integer",
-  );
+  if (
+    !Number.isInteger(candidate.acrobatics.ranks) ||
+    candidate.acrobatics.ranks < 0
+  ) {
+    throw new Error("stand-up Acrobatics ranks must be a non-negative integer");
+  }
   if (candidate.acrobatics.ranks === 0) {
     throw new Error("stand-up Acrobatics profile requires training");
   }

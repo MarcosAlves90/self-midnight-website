@@ -1634,6 +1634,12 @@ export function createPublishedEncounterState(
         ...(participant.canSeizeInitiative === undefined
           ? {}
           : { canSeizeInitiative: participant.canSeizeInitiative }),
+        ...(participant.standUpProfile === undefined
+          ? {}
+          : { standUpProfile: participant.standUpProfile }),
+        ...(participant.canStandUpInstantly === undefined
+          ? {}
+          : { canStandUpInstantly: participant.canStandUpInstantly }),
         ...(participant.initiativeTieBreak === undefined
           ? {}
           : { initiativeTieBreak: participant.initiativeTieBreak }),

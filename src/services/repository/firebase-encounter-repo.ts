@@ -182,7 +182,11 @@ function parseStandUpCheck(value: unknown): StandUpCheckSummary | undefined {
   const d20 = result.d20 as number;
   const modifierTotal = result.modifierTotal as number;
   const total = result.total as number;
-  if (d20 + modifierTotal !== total) {
+  const expectedOutcome = total >= 20 ? "success" : "failure";
+  if (
+    d20 + modifierTotal !== total ||
+    result.outcome !== expectedOutcome
+  ) {
     throw new Error("resultado do teste para ficar de pé é inválido");
   }
   return {
