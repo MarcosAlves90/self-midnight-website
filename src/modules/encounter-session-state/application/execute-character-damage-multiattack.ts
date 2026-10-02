@@ -1,6 +1,14 @@
 import type { CharacterDocument } from "@/lib/types/character";
 import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
-import type { EncounterState } from "@/modules/encounter-state";
+import {
+  hasPowerAttackAdvantage,
+  resolvePowerAttackTradeoff,
+} from "@/modules/advantages";
+import {
+  declarePowerAttackManeuver,
+  getEncounterParticipantUserId,
+  type EncounterState,
+} from "@/modules/encounter-state";
 import {
   countModifierApplications,
   getPowerEffectProfile,
@@ -40,6 +48,7 @@ export interface ExecuteCharacterDamageMultiattackRequest {
   targetIds: readonly string[];
   powerId: string;
   effectId: string;
+  powerAttackPenalty?: number;
   actorCharacter: CharacterDocument;
   targetCharacters: Readonly<Record<string, CharacterDocument>>;
 }
@@ -68,6 +77,8 @@ export interface EncounterDamageMultiattackSummary {
   actorId: string;
   powerId: string;
   effectId: string;
+  powerAttackPenalty: number;
+  effectiveDamageRank: number;
   targetIds: readonly string[];
   attacks: readonly EncounterDamageMultiattackTargetSummary[];
 }
@@ -190,7 +201,7 @@ function assertLinkedCharacter(
   }
   if (
     character.id !== participant.characterId ||
-    character.userId !== participantId
+    character.userId !== getEncounterParticipantUserId(participant)
   ) {
     throw new Error(message);
   }
@@ -323,11 +334,56 @@ export function executeCharacterDamageMultiattack(
     });
   }
 
+  const activePowerAttackPenalty =
+    encounter.participants[actorId]?.powerAttackManeuver?.penalty;
+  if (
+    activePowerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== activePowerAttackPenalty
+  ) {
+    throw new Error("Power Attack cannot be changed before the next turn");
+  }
+  const tradeoff = resolvePowerAttackTradeoff({
+    attackBonus: attackModifiers.reduce(
+      (total, modifier) => total + modifier.value,
+      0,
+    ),
+    effectRank: profile.rank,
+    hasPowerAttack: hasPowerAttackAdvantage(
+      request.actorCharacter.advantages,
+    ),
+    selectedPenalty:
+      activePowerAttackPenalty ?? request.powerAttackPenalty ?? 0,
+  });
+  const attackEncounter =
+    activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
+      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
+      : encounter;
+  const effectivePower: Power =
+    tradeoff.attackPenalty === 0
+      ? power
+      : {
+          ...power,
+          effectOptions: {
+            ...(power.effectOptions ?? {}),
+            [effectId]: {
+              ...(power.effectOptions?.[effectId] ?? {}),
+              rank: tradeoff.effectRank,
+            },
+          },
+        };
+  if (tradeoff.attackPenalty > 0) {
+    attackModifiers.push({
+      label: "Ataque Poderoso",
+      value: -tradeoff.attackPenalty,
+    });
+  }
+
   const engine = executePowerMultiattackWithDamageResistance(
-    encounter,
+    attackEncounter,
     session,
     {
-      power,
+      power: effectivePower,
       actorId,
       rule: { effectId, actionType: "standard" },
       modifiers: attackModifiers,
@@ -360,6 +416,8 @@ export function executeCharacterDamageMultiattack(
       actorId,
       powerId,
       effectId,
+      powerAttackPenalty: tradeoff.attackPenalty,
+      effectiveDamageRank: tradeoff.effectRank,
       targetIds,
       attacks: engine.attacks.map((attack) =>
         createTargetSummary(attack, engine.session),

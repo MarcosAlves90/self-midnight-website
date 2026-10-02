@@ -965,4 +965,136 @@ describe("local encounter Cloud persistence", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("persists a Multiattack Power Attack posture locally and restores it in Damage options", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.7);
+
+    try {
+      const actorUserId = "multiattack-power-attack-owner";
+      const firstTargetUserId = "multiattack-power-attack-target-1";
+      const secondTargetUserId = "multiattack-power-attack-target-2";
+      const actorData = complicationCharacterData(actorUserId);
+      actorData.attributes = actorData.attributes.map((attribute) => ({
+        ...attribute,
+        value:
+          attribute.id === "AGI" ? 5 : attribute.id === "DES" ? 6 : 0,
+      }));
+      actorData.powers = [
+        {
+          id: "multi-blast",
+          name: "Rajada múltipla",
+          rank: 5,
+          descriptors: [],
+          modifiers: [
+            {
+              id: "multiattack-1",
+              modifierId: "multiataque",
+              modifier: {
+                id: "multiataque",
+                name: "Multiataque",
+                type: "extra",
+                costPerRank: 1,
+                description: "Atinge múltiplos alvos.",
+              },
+            },
+          ],
+          effects: [
+            {
+              id: "dano",
+              name: "Dano",
+              baseCost: 1,
+              description: "Dano físico",
+              category: "ataque",
+              action: "padrao",
+              range: "distancia",
+              duration: "instantaneo",
+            },
+          ],
+        },
+      ];
+      const actorCharacterId = await new LocalCharacterRepository(
+        actorUserId,
+      ).saveCharacter(actorData);
+      const firstTargetCharacterId = await new LocalCharacterRepository(
+        firstTargetUserId,
+      ).saveCharacter(complicationCharacterData(firstTargetUserId));
+      const secondTargetData = complicationCharacterData(secondTargetUserId);
+      secondTargetData.attributes = secondTargetData.attributes.map(
+        (attribute) => ({
+          ...attribute,
+          value: attribute.id === "AGI" ? 1 : 0,
+        }),
+      );
+      const secondTargetCharacterId = await new LocalCharacterRepository(
+        secondTargetUserId,
+      ).saveCharacter(secondTargetData);
+
+      const admin = new LocalEncounterRepository("multiattack-pa-admin", true);
+      const created = await admin.createEncounter({
+        title: "Multiattack com Ataque Poderoso",
+        participants: [
+          { userId: actorUserId, characterId: actorCharacterId },
+          { userId: firstTargetUserId, characterId: firstTargetCharacterId },
+          { userId: secondTargetUserId, characterId: secondTargetCharacterId },
+        ],
+      });
+      const participantIdFor = (userId: string) =>
+        created.state.initiativeOrder.find(
+          (participantId) =>
+            created.state.participants[participantId]?.userId === userId,
+        );
+      const actorId = participantIdFor(actorUserId);
+      const firstTargetId = participantIdFor(firstTargetUserId);
+      const secondTargetId = participantIdFor(secondTargetUserId);
+      if (!actorId || !firstTargetId || !secondTargetId) {
+        throw new Error("Encounter participants missing");
+      }
+      const started = await admin.applyEvent(created.id, {
+        type: "start-encounter",
+      });
+      expect(started.state.activeParticipantId).toBe(actorId);
+
+      const owner = new LocalEncounterRepository(actorUserId, false);
+      const result = await owner.executeDamageAttack(created.id, {
+        powerId: "multi-blast",
+        effectId: "dano",
+        targetIds: [firstTargetId, secondTargetId],
+        mode: "multiattack",
+        powerAttackPenalty: 1,
+      });
+
+      expect(result.summary).toMatchObject({
+        mode: "multiattack",
+        powerAttackPenalty: 1,
+        effectiveDamageRank: 6,
+        targetIds: [firstTargetId, secondTargetId],
+      });
+      const saved = JSON.parse(
+        storage.get("midnight-local-encounters") ?? "[]",
+      ) as EncounterDocument[];
+      const persisted = saved.find((document) => document.id === created.id);
+      expect(persisted?.version).toBe(result.encounter.version);
+      expect(persisted?.state.participants[actorId]).toMatchObject({
+        powerAttackManeuver: { penalty: 1 },
+      });
+      expect(persisted?.state.actionsByParticipant[actorId]?.standard).toBe(0);
+
+      resetLocalEncounterRepositoryForTests();
+      const reloadedOwner = new LocalEncounterRepository(actorUserId, false);
+      await expect(
+        reloadedOwner.listDamageAttackOptions(created.id),
+      ).resolves.toMatchObject({ activePowerAttackPenalty: 1 });
+    } finally {
+      random.mockRestore();
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
 });

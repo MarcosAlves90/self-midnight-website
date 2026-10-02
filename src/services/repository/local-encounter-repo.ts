@@ -1126,6 +1126,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         targetIds,
         powerId: input.powerId,
         effectId: input.effectId,
+        ...(input.powerAttackPenalty === undefined
+          ? {}
+          : { powerAttackPenalty: input.powerAttackPenalty }),
         actorCharacter,
         targetCharacters: Object.fromEntries(targetEntries),
       });

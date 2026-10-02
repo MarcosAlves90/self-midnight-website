@@ -76,6 +76,17 @@ function isSplitSummary(
   return "mode" in summary && summary.mode === "split";
 }
 
+type MultiTargetEncounterDamageSummary = Extract<
+  EncounterDamageSummary,
+  { mode: "multiattack" | "split" }
+>;
+
+function isMultiTargetEncounterDamageSummary(
+  summary: EncounterDamageSummary,
+): summary is MultiTargetEncounterDamageSummary {
+  return isMultiattackSummary(summary) || isSplitSummary(summary);
+}
+
 function isSecondarySummary(
   summary: EncounterDamageSummary,
 ): summary is Extract<EncounterDamageSummary, { mode: "secondary" }> {
@@ -183,6 +194,8 @@ export function EncounterDamageAction({
   const [selectedObjectIntent, setSelectedObjectIntent] =
     useState<InanimateObjectDamageIntent>("damage");
   const [selectedMultiattackKey, setSelectedMultiattackKey] = useState("");
+  const [selectedMultiattackPowerAttackPenalty, setSelectedMultiattackPowerAttackPenalty] =
+    useState(0);
   const [selectedMultiattackTargetIds, setSelectedMultiattackTargetIds] =
     useState<string[]>([]);
   const [selectedSplitKey, setSelectedSplitKey] = useState("");
@@ -250,6 +263,9 @@ export function EncounterDamageAction({
       const next = await onLoadOptions();
       setOptions(next);
       setSelectedPowerAttackPenalty(next.activePowerAttackPenalty ?? 0);
+      setSelectedMultiattackPowerAttackPenalty(
+        next.activePowerAttackPenalty ?? 0,
+      );
       setSelectedAttackKey((current) => {
         if (
           current &&
@@ -569,6 +585,15 @@ export function EncounterDamageAction({
     (attack) =>
       `${attack.powerId}:${attack.effectId}` === selectedMultiattackKey,
   );
+  const multiattackPowerAttackPenalty =
+    activePowerAttackPenalty ?? selectedMultiattackPowerAttackPenalty;
+  const maxMultiattackPowerAttackPenalty = Math.max(
+    Math.min(
+      options?.maxPowerAttackPenalty ?? 2,
+      selectedMultiattack?.rank ?? 0,
+    ),
+    activePowerAttackPenalty ?? 0,
+  );
   const selectedSplit = options?.splits.find(
     (attack) => `${attack.powerId}:${attack.effectId}` === selectedSplitKey,
   );
@@ -647,6 +672,8 @@ export function EncounterDamageAction({
     loadState === "ready" &&
     selectedMultiattack !== undefined &&
     orderedMultiattackTargetIds.length >= 2 &&
+    (!hasActivePowerAttack ||
+      activePowerAttackPenalty! <= selectedMultiattack.rank) &&
     !isExecuting;
   const canSubmitSplit =
     canAttack &&
@@ -794,8 +821,10 @@ export function EncounterDamageAction({
         effectId: selectedMultiattack.effectId,
         targetIds: orderedMultiattackTargetIds,
         mode: "multiattack",
+        powerAttackPenalty: multiattackPowerAttackPenalty,
       });
       setLastSummary(summary);
+      await load();
     } catch (cause) {
       setActionError(
         cause instanceof Error && cause.message
@@ -2607,6 +2636,16 @@ export function EncounterDamageAction({
                   disabled={isExecuting}
                   onChange={(event) => {
                     setSelectedMultiattackKey(event.target.value);
+                    if (activePowerAttackPenalty === undefined) {
+                      const nextAttack = options.multiattacks.find(
+                        (attack) =>
+                          `${attack.powerId}:${attack.effectId}` ===
+                          event.target.value,
+                      );
+                      setSelectedMultiattackPowerAttackPenalty((current) =>
+                        Math.min(current, nextAttack?.rank ?? 0),
+                      );
+                    }
                     setActionError(null);
                   }}
                 >
@@ -2651,6 +2690,41 @@ export function EncounterDamageAction({
                   </label>
                 ))}
               </fieldset>
+              <div className="space-y-2">
+                <Label htmlFor="encounter-damage-multiattack-power-attack">
+                  Ataque Poderoso · penalidade no ataque e bônus no Dano
+                </Label>
+                <select
+                  id="encounter-damage-multiattack-power-attack"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={multiattackPowerAttackPenalty}
+                  disabled={
+                    isExecuting || !selectedMultiattack || hasActivePowerAttack
+                  }
+                  onChange={(event) => {
+                    setSelectedMultiattackPowerAttackPenalty(
+                      Number(event.target.value),
+                    );
+                    setActionError(null);
+                  }}
+                >
+                  {Array.from(
+                    { length: maxMultiattackPowerAttackPenalty + 1 },
+                    (_, penalty) => penalty,
+                  ).map((penalty) => (
+                    <option key={penalty} value={penalty}>
+                      {penalty === 0
+                        ? "Sem Ataque Poderoso"
+                        : `−${penalty} ataque / +${penalty} Dano`}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  {hasActivePowerAttack
+                    ? `Ataque Poderoso −${activePowerAttackPenalty}/+${activePowerAttackPenalty}; a escolha se mantém até seu próximo turno.`
+                    : "O máximo é calculado pela vantagem do personagem e pela graduação do efeito; o servidor também verifica o bônus de ataque disponível antes de rolar."}
+                </p>
+              </div>
               <Button
                 type="button"
                 disabled={!canSubmitMultiattack}
@@ -2677,8 +2751,7 @@ export function EncounterDamageAction({
           !isCloseLineAreaSummary(lastSummary) &&
           !isRangedAreaSummary(lastSummary) &&
           !isRangedLineAreaSummary(lastSummary) &&
-          !isMultiattackSummary(lastSummary) &&
-          !isSplitSummary(lastSummary) &&
+          !isMultiTargetEncounterDamageSummary(lastSummary) &&
           !isSecondarySummary(lastSummary) &&
           !isObjectSummary(lastSummary) &&
           !isVehicleSummary(lastSummary) && (
@@ -3177,6 +3250,14 @@ export function EncounterDamageAction({
               {lastSummary.attacks.length} ataques na ordem selecionada; uma
               ação padrão foi consumida.
             </p>
+            {lastSummary.powerAttackPenalty > 0 && (
+              <p className="text-muted-foreground">
+                Ataque Poderoso: −{lastSummary.powerAttackPenalty} no ataque e +
+                {lastSummary.powerAttackPenalty} no Dano (graduação{" "}
+                {lastSummary.effectiveDamageRank}); postura ativa até seu próximo
+                turno.
+              </p>
+            )}
             {lastSummary.attacks.map((attack) => (
               <div key={attack.targetId} className="rounded border px-2 py-2">
                 <p className="font-medium">

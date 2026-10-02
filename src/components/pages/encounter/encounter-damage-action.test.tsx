@@ -220,4 +220,26 @@ describe("EncounterDamageAction Perception Line seam", () => {
     expect(source).toContain("mantém até seu próximo turno");
     expect(source).toContain("disabled={isExecuting || !selectedAttack || hasActivePowerAttack}");
   });
+
+  it("offers and locks Power Attack in the Multiattack flow and shows the applied rank", () => {
+    expect(source).toContain('id="encounter-damage-multiattack-power-attack"');
+    expect(source).toContain("selectedMultiattackPowerAttackPenalty");
+    expect(source).toContain(
+      "activePowerAttackPenalty ?? selectedMultiattackPowerAttackPenalty",
+    );
+
+    const executeMultiattack = source.slice(
+      source.indexOf("const executeMultiattack = async"),
+      source.indexOf("const executeSplit = async"),
+    );
+    expect(executeMultiattack).toContain("powerAttackPenalty:");
+    expect(executeMultiattack).toContain("await load()");
+
+    const multiattackSummary = source.slice(
+      source.indexOf('<p className="font-medium">Multiataque resolvido</p>'),
+      source.indexOf('<p className="font-medium">Dano Dividido resolvido</p>'),
+    );
+    expect(multiattackSummary).toContain("lastSummary.powerAttackPenalty");
+    expect(multiattackSummary).toContain("lastSummary.effectiveDamageRank");
+  });
 });

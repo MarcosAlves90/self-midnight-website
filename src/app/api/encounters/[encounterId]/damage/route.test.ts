@@ -8,11 +8,33 @@ describe("character Multiattack Damage route", () => {
     expect(source).toContain('request.headers.get("Authorization")');
     expect(source).toContain('header?.startsWith("Bearer ")');
     expect(source).toContain(
-      'new Set(["powerId", "effectId", "targetIds", "mode"])',
+      'new Set(["powerId", "effectId", "targetIds", "mode", "powerAttackPenalty"])',
     );
     expect(source).toContain('mode: "multiattack"');
     expect(source).toContain("db.runTransaction");
     expect(source).toContain("transaction.update(encounterReference");
+  });
+
+  it("validates and dispatches the optional Power Attack penalty through the authenticated Multiattack route", () => {
+    const parserStart = source.indexOf('if (input.mode === "multiattack")');
+    const parserEnd = source.indexOf(
+      "  const allowedFields = new Set([",
+      parserStart + 60,
+    );
+    const multiattackParser = source.slice(parserStart, parserEnd);
+    expect(multiattackParser).toContain("powerAttackPenalty");
+    expect(multiattackParser).toContain("input.powerAttackPenalty");
+    expect(multiattackParser).toContain("Number.isInteger");
+
+    const dispatchStart = source.indexOf(
+      "} else if (isMultiattackInput(input)) {",
+    );
+    const dispatchEnd = source.indexOf("} else {", dispatchStart + 10);
+    const multiattackDispatch = source.slice(dispatchStart, dispatchEnd);
+    expect(multiattackDispatch).toContain(
+      "powerAttackPenalty: input.powerAttackPenalty",
+    );
+    expect(multiattackDispatch).not.toContain("hasPowerAttack");
   });
 
   it("resolves every selected target sheet before invoking the character bridge", () => {

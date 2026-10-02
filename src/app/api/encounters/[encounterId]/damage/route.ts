@@ -732,12 +732,24 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     } satisfies ExecuteEncounterDamageSplitInput;
   }
   if (input.mode === "multiattack") {
-    const allowedFields = new Set(["powerId", "effectId", "targetIds", "mode"]);
-    if (Object.keys(input).some((field) => !allowedFields.has(field))) {
+    const allowedFields = new Set(["powerId", "effectId", "targetIds", "mode", "powerAttackPenalty"]);
+    const requiredFields = ["powerId", "effectId", "targetIds", "mode"];
+    if (
+      Object.keys(input).some((field) => !allowedFields.has(field)) ||
+      requiredFields.some(
+        (field) => !Object.prototype.hasOwnProperty.call(input, field),
+      )
+    ) {
       throw new Error("O Multiataque contém campos não permitidos");
     }
-    if (Object.keys(input).length !== allowedFields.size) {
-      throw new Error("O Multiataque exige poder, efeito, alvos e modo");
+    if (
+      input.powerAttackPenalty !== undefined &&
+      (typeof input.powerAttackPenalty !== "number" ||
+        !Number.isInteger(input.powerAttackPenalty) ||
+        input.powerAttackPenalty < 0 ||
+        input.powerAttackPenalty > 5)
+    ) {
+      throw new Error("A penalidade de Ataque Poderoso é inválida");
     }
     if (
       !Array.isArray(input.targetIds) ||
@@ -751,6 +763,9 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
       powerId,
       effectId,
       targetIds: input.targetIds.map((targetId) => targetId.trim()),
+      ...(input.powerAttackPenalty === undefined
+        ? {}
+        : { powerAttackPenalty: input.powerAttackPenalty }),
       mode: "multiattack",
     } satisfies ExecuteEncounterDamageMultiattackInput;
   }
@@ -1710,6 +1725,9 @@ export async function POST(
               targetIds,
               powerId: input.powerId,
               effectId: input.effectId,
+              ...(input.powerAttackPenalty === undefined
+                ? {}
+                : { powerAttackPenalty: input.powerAttackPenalty }),
               actorCharacter,
               targetCharacters: Object.fromEntries(
                 targetCharacterIds.map((targetId, index) => [

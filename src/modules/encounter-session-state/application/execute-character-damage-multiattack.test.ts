@@ -3,6 +3,7 @@ import type { CharacterDocument } from "@/lib/types/character";
 import {
   applyEncounterEvent,
   createEncounterState,
+  declarePowerAttackManeuver,
 } from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
@@ -258,5 +259,130 @@ describe("character Multiattack Damage encounter integration", () => {
         }),
       ),
     ).toThrow(/Multiattack/i);
+  });
+
+  it("applies the Power Attack penalty to each Multiattack target", () => {
+    const rollD20 = vi
+      .fn()
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(19)
+      .mockReturnValueOnce(1);
+
+    const result = executeCharacterDamageMultiattack(
+      startedEncounter(),
+      session(),
+      request({ powerAttackPenalty: 1 }),
+      rollD20,
+    );
+
+    expect(result.summary).toMatchObject({
+      powerAttackPenalty: 1,
+      effectiveDamageRank: 6,
+      attacks: [
+        { targetId: "target-1", outcome: "miss", attackTotal: 2 },
+        {
+          targetId: "target-2",
+          outcome: "hit",
+          attackTotal: 20,
+          resistance: { difficultyClass: 21 },
+        },
+      ],
+    });
+    expect(result.encounter.participants.actor?.powerAttackManeuver).toEqual({
+      penalty: 1,
+    });
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(rollD20).toHaveBeenCalledTimes(3);
+  });
+
+  it("reuses an active Power Attack posture when Multiattack omits the selection", () => {
+    const encounter = declarePowerAttackManeuver(startedEncounter(), "actor", 1);
+    const rollD20 = vi
+      .fn()
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(19)
+      .mockReturnValueOnce(1);
+
+    const result = executeCharacterDamageMultiattack(
+      encounter,
+      session(),
+      request(),
+      rollD20,
+    );
+
+    expect(result.summary).toMatchObject({
+      powerAttackPenalty: 1,
+      effectiveDamageRank: 6,
+      attacks: [{ attackTotal: 2 }, { attackTotal: 20, resistance: { difficultyClass: 21 } }],
+    });
+    expect(result.encounter.participants.actor?.powerAttackManeuver).toEqual({
+      penalty: 1,
+    });
+  });
+
+  it("keeps a declared Multiattack Power Attack posture when every target misses", () => {
+    const rollD20 = vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1);
+
+    const result = executeCharacterDamageMultiattack(
+      startedEncounter(),
+      session(),
+      request({ powerAttackPenalty: 1 }),
+      rollD20,
+    );
+
+    expect(result.summary.attacks.map((attack) => attack.outcome)).toEqual([
+      "miss",
+      "miss",
+    ]);
+    expect(result.encounter.participants.actor?.powerAttackManeuver).toEqual({
+      penalty: 1,
+    });
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+  });
+
+  it("rejects a conflicting active Multiattack Power Attack before rolling", () => {
+    const encounter = declarePowerAttackManeuver(startedEncounter(), "actor", 1);
+    const before = structuredClone(encounter);
+    const rollD20 = vi.fn();
+
+    expect(() =>
+      executeCharacterDamageMultiattack(
+        encounter,
+        session(),
+        request({ powerAttackPenalty: 0 }),
+        rollD20,
+      ),
+    ).toThrow(/Power Attack cannot be changed/i);
+    expect(rollD20).not.toHaveBeenCalled();
+    expect(encounter).toEqual(before);
+    expect(encounter.actionsByParticipant.actor.standard).toBe(1);
+  });
+
+  it("rejects a Power Attack selection above the current maneuver or attack-bonus limit", () => {
+    const rollD20 = vi.fn();
+    const advantagedActor = character("actor");
+    advantagedActor.advantages = [
+      { id: "power-attack", advantageId: "ataque_poderoso", ranks: 1 },
+    ];
+
+    expect(() =>
+      executeCharacterDamageMultiattack(
+        startedEncounter(),
+        session(),
+        request({ powerAttackPenalty: 3 }),
+        rollD20,
+      ),
+    ).toThrow(/limit/i);
+    expect(rollD20).not.toHaveBeenCalled();
+
+    expect(() =>
+      executeCharacterDamageMultiattack(
+        startedEncounter(),
+        session(),
+        request({ actorCharacter: advantagedActor, powerAttackPenalty: 5 }),
+        rollD20,
+      ),
+    ).toThrow(/limit/i);
+    expect(rollD20).not.toHaveBeenCalled();
   });
 });

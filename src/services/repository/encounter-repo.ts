@@ -588,6 +588,7 @@ export interface ExecuteEncounterDamageMultiattackInput {
   effectId: string;
   targetIds: readonly string[];
   mode: "multiattack";
+  powerAttackPenalty?: number;
 }
 
 export interface ExecuteEncounterDamageSplitInput {
