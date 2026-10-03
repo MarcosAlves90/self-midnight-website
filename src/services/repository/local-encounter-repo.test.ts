@@ -1241,3 +1241,63 @@ describe("Power Attack Split local persistence", () => {
     }
   });
 });
+
+describe("local direct Weaken Power Attack persistence", () => {
+  it("persists effective weakening and reloads locked posture without writes on rejection", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const actorUserId = "weaken-pa-actor", targetUserId = "weaken-pa-target";
+    const actorData = complicationCharacterData(actorUserId);
+    actorData.attributes = actorData.attributes.map((attribute) => ({
+      ...attribute, value: attribute.id === "LUT" ? 4 : attribute.id === "AGI" ? 5 : attribute.value,
+    }));
+    actorData.powers = [{ id: "drain", name: "Dreno de força", rank: 5, descriptors: [], modifiers: [],
+      effects: [{ id: "enfraquecer", name: "Enfraquecer", baseCost: 1, description: "", category: "ataque", action: "padrao", range: "perto", duration: "instantaneo" }],
+      effectOptions: { enfraquecer: { enfraquecerResistencia: "fortitude", enfraquecerAlvo: "forca" } },
+    }];
+    const targetData = complicationCharacterData(targetUserId);
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.7);
+    try {
+      const actorCharacterId = await new LocalCharacterRepository(actorUserId).saveCharacter(actorData);
+      const targetCharacterId = await new LocalCharacterRepository(targetUserId).saveCharacter(targetData);
+      const admin = new LocalEncounterRepository("weaken-pa-admin", true);
+      const created = await admin.createEncounter({ title: "Enfraquecer com Ataque Poderoso", participants: [
+        { userId: actorUserId, characterId: actorCharacterId }, { userId: targetUserId, characterId: targetCharacterId },
+      ] });
+      const actorId = created.state.initiativeOrder.find((id) => created.state.participants[id].userId === actorUserId);
+      const targetId = created.state.initiativeOrder.find((id) => created.state.participants[id].userId === targetUserId);
+      if (!actorId || !targetId) throw new Error("Encounter participants missing");
+      expect(actorId).not.toBe(actorUserId);
+      expect((await admin.applyEvent(created.id, { type: "start-encounter" })).state.activeParticipantId).toBe(actorId);
+      const owner = new LocalEncounterRepository(actorUserId, false);
+      const input = { powerId: "drain", effectId: "enfraquecer", targetId, powerAttackPenalty: 2 };
+      const before = storage.get("midnight-local-encounters"), callsBefore = random.mock.calls.length;
+      await expect(owner.executeWeakenAttack(created.id, { ...input, powerAttackPenalty: 3 })).rejects.toThrow(/Power Attack/);
+      expect(storage.get("midnight-local-encounters")).toBe(before);
+      expect(random.mock.calls.length).toBe(callsBefore);
+      random.mockReturnValueOnce(0.7).mockReturnValueOnce(0);
+      const result = await owner.executeWeakenAttack(created.id, input);
+      expect(result.summary).toMatchObject({ powerAttackPenalty: 2, effectiveWeakenRank: 7,
+        resistance: { difficultyClass: 17 }, target: { weakenedPoints: 7, weakenedMaximum: 7 } });
+      const saved = JSON.parse(storage.get("midnight-local-encounters") ?? "[]") as EncounterDocument[];
+      const persisted = saved.find((item) => item.id === created.id);
+      expect(persisted?.state.participants[actorId].powerAttackManeuver).toEqual({ penalty: 2 });
+      expect(persisted?.state.actionsByParticipant[actorId].standard).toBe(0);
+      expect(persisted?.session?.participants[targetId].weakenedTraits).toEqual([
+        expect.objectContaining({ points: 7, maximum: 7 }),
+      ]);
+      expect(actorData.powers[0].rank).toBe(5);
+      resetLocalEncounterRepositoryForTests();
+      await expect(new LocalEncounterRepository(actorUserId, false).listWeakenAttackOptions(created.id)).resolves.toMatchObject({
+        activePowerAttackPenalty: 2, maxPowerAttackPenalty: 2,
+      });
+    } finally {
+      random.mockRestore(); resetLocalEncounterRepositoryForTests(); vi.unstubAllGlobals();
+    }
+  });
+});

@@ -2481,6 +2481,8 @@ export class LocalEncounterRepository implements EncounterRepository {
       multiattacks: listCharacterWeakenMultiattackOptions(actorCharacter),
       splits: listCharacterWeakenSplitOptions(actorCharacter),
       targets: this.listCombatTargets(current, actorId),
+      maxPowerAttackPenalty: hasPowerAttackAdvantage(actorCharacter.advantages) ? 5 : 2,
+      activePowerAttackPenalty: current.state.participants[actorId]?.powerAttackManeuver?.penalty,
     };
   }
 
@@ -2561,6 +2563,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       targetId,
       powerId: input.powerId,
       effectId: input.effectId,
+      powerAttackPenalty: input.powerAttackPenalty,
       actorCharacter,
       targetCharacter,
     });

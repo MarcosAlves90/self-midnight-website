@@ -7,6 +7,19 @@ const source = readFileSync(
 );
 
 describe("EncounterWeakenAction", () => {
+  it("selects and locks server-owned Power Attack only for the direct flow", () => {
+    expect(source).toContain('id="encounter-weaken-power-attack"');
+    expect(source).toContain("options?.maxPowerAttackPenalty");
+    expect(source).toContain("activePowerAttackPenalty !== undefined");
+    expect(source).toContain("powerAttackPenalty: selectedPowerAttackPenalty");
+    expect(source).toContain("lastSummary.powerAttackPenalty");
+    expect(source).toContain("lastSummary.effectiveWeakenRank");
+    const multi = source.split('mode: "multiattack",')[1].split("})")[0];
+    const split = source.split('mode: "split",')[1].split("})")[0];
+    expect(multi).not.toContain("powerAttackPenalty");
+    expect(split).not.toContain("powerAttackPenalty");
+    expect(source).not.toMatch(/lostPoints\s*:/);
+  });
   it("keeps explicit loading, empty, retry and execution states", () => {
     expect(source).toContain("Carregando ataques de Enfraquecer");
     expect(source).toContain("Nenhum ataque de Enfraquecer compatível");

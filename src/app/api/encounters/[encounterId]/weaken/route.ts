@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import { hasPowerAttackAdvantage } from "@/modules/advantages";
 import {
   getActiveEncounterParticipantIdForUser,
   getEncounterParticipantUserId,
@@ -182,17 +183,23 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
     };
     return multiattackInput;
   }
-  const allowedFields = new Set(["powerId", "effectId", "targetId"]);
+  const allowedFields = new Set(["powerId", "effectId", "targetId", "powerAttackPenalty"]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("O ataque de Enfraquecer contém campos não permitidos");
   }
-  if (Object.keys(input).length !== allowedFields.size) {
+  if (Object.keys(input).length !== 3 && Object.keys(input).length !== 4) {
     throw new Error("O ataque de Enfraquecer exige poder, efeito e alvo");
+  }
+  if (input.powerAttackPenalty !== undefined &&
+      (!Number.isInteger(input.powerAttackPenalty) || (input.powerAttackPenalty as number) < 0 ||
+       (input.powerAttackPenalty as number) > 5)) {
+    throw new Error("A penalidade de Ataque Poderoso deve ser um inteiro entre 0 e 5");
   }
   return {
     powerId: requiredText(input.powerId, "O poder do ataque é obrigatório"),
     effectId: requiredText(input.effectId, "O efeito do ataque é obrigatório"),
     targetId: requiredText(input.targetId, "O alvo do ataque é obrigatório"),
+    ...(input.powerAttackPenalty === undefined ? {} : { powerAttackPenalty: input.powerAttackPenalty as number }),
   };
 }
 
@@ -268,6 +275,19 @@ function fixedRoller(values: readonly number[]) {
   };
 }
 
+function cachedDirectRoller(values: number[]) {
+  let index = 0;
+  return () => {
+    if (index >= 2) {
+      throw new Error("A resolução direta consumiu mais de dois dados");
+    }
+    const value = values[index] ?? randomD20();
+    values[index] = value;
+    index += 1;
+    return value;
+  };
+}
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ encounterId: string }> },
@@ -333,6 +353,8 @@ export async function GET(
       multiattacks: listCharacterWeakenMultiattackOptions(character),
       splits: listCharacterWeakenSplitOptions(character),
       targets: getTargetOptions(current, actorId),
+      maxPowerAttackPenalty: hasPowerAttackAdvantage(character.advantages) ? 5 : 2,
+      activePowerAttackPenalty: current.state.participants[actorId]?.powerAttackManeuver?.penalty,
     };
     return NextResponse.json({ options });
   } catch (cause) {
@@ -377,17 +399,11 @@ export async function POST(
     const db = getAdminDb();
     const encounterReference = db.collection("encounters").doc(encounterId);
 
-    // Firestore pode repetir a função de uma transação em contenção. Sorteamos os
-    // dados uma vez fora dela para que um retry não mude o resultado da ação.
-    const checkRolls = Array.from(
-      {
-        length:
-          input.mode === "multiattack" || input.mode === "split"
-            ? input.targetIds.length * 2
-            : 2,
-      },
-      randomD20,
-    );
+    // O fluxo direto só materializa dados após a validação e os reutiliza em
+    // retry. A reserva fixa dos modos especiais continua inalterada.
+    const checkRolls = input.mode === "multiattack" || input.mode === "split"
+      ? Array.from({ length: input.targetIds.length * 2 }, randomD20)
+      : [];
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -539,10 +555,11 @@ export async function POST(
               targetId: targetIds[0],
               powerId: input.powerId,
               effectId: input.effectId,
+              powerAttackPenalty: input.powerAttackPenalty,
               actorCharacter,
               targetCharacter: targetCharacters[0],
             },
-            fixedRoller(checkRolls),
+            cachedDirectRoller(checkRolls),
           );
         }
       } catch (cause) {

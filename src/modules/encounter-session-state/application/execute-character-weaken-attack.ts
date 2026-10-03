@@ -1,9 +1,10 @@
 import type { CharacterDocument } from "@/lib/types/character";
+import { hasPowerAttackAdvantage, resolvePowerAttackTradeoff } from "@/modules/advantages";
 import {
   createCharacterDefenseTarget,
   type SavingThrowKind,
 } from "@/modules/combat-resolution";
-import type { EncounterState } from "@/modules/encounter-state";
+import { declarePowerAttackManeuver, type EncounterState } from "@/modules/encounter-state";
 import {
   countModifierApplications,
   getPowerEffectProfile,
@@ -16,7 +17,7 @@ import {
 } from "@/modules/power-uses";
 import { getWeakenResistance } from "@/modules/power-uses/domain/weaken-resolution";
 import type { D20Roller } from "@/modules/check-resolution";
-import type { SessionState } from "@/modules/session-state";
+import { applySessionEvent, collectSessionAttackModifiers, collectTemporaryModifiers, type SessionState } from "@/modules/session-state";
 
 const ACCURATE_MODIFIER_ID = "acurado";
 const UNSUPPORTED_WEAKEN_MODIFIER_IDS = [
@@ -48,6 +49,7 @@ export interface ExecuteCharacterWeakenAttackRequest {
   effectId: string;
   actorCharacter: CharacterDocument;
   targetCharacter: CharacterDocument;
+  powerAttackPenalty?: number;
 }
 
 export interface EncounterWeakenAttackSummary {
@@ -76,6 +78,8 @@ export interface EncounterWeakenAttackSummary {
     weakenedPoints: number;
     weakenedMaximum: number;
   };
+  powerAttackPenalty?: number;
+  effectiveWeakenRank?: number;
 }
 
 export interface ExecuteCharacterWeakenAttackResult {
@@ -260,12 +264,50 @@ export function executeCharacterWeakenAttack(
     participantId: targetId,
   });
 
+  const activePowerAttackPenalty = encounter.participants[actorId]?.powerAttackManeuver?.penalty;
+  if (activePowerAttackPenalty !== undefined &&
+      (!Number.isInteger(activePowerAttackPenalty) || activePowerAttackPenalty < 1 || activePowerAttackPenalty > 5)) {
+    throw new Error("Power Attack maneuver penalty is invalid");
+  }
+  if (activePowerAttackPenalty !== undefined && request.powerAttackPenalty !== undefined &&
+      request.powerAttackPenalty !== activePowerAttackPenalty) {
+    throw new Error("Power Attack cannot be changed before the next turn");
+  }
+  // Eligibility uses the same modifiers the engine adds to the roll. Do not
+  // consume or inject them here: the engine owns their actual application.
+  const sessionAttackModifiers = collectSessionAttackModifiers(session, {
+    attackerId: actorId, targetId, range: isClose ? "close" : "ranged",
+    ...(isClose ? { checkTrait: "fighting" as const } : {}),
+  });
+  const aidAttackModifiers = collectTemporaryModifiers(session, actorId, "ataque", "aid", [targetId]);
+  const tradeoff = resolvePowerAttackTradeoff({
+    attackBonus: [...attackModifiers, ...sessionAttackModifiers, ...aidAttackModifiers]
+      .reduce((total, modifier) => total + modifier.value, 0),
+    effectRank: profile.rank,
+    hasPowerAttack: hasPowerAttackAdvantage(request.actorCharacter.advantages),
+    selectedPenalty: activePowerAttackPenalty ?? request.powerAttackPenalty ?? 0,
+  });
+  const attackEncounter = activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
+    ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
+    : encounter;
+  const effectivePower: Power = tradeoff.attackPenalty === 0 ? power : {
+    ...power,
+    rank: Math.max(power.rank, tradeoff.effectRank),
+    effectOptions: {
+      ...(power.effectOptions ?? {}),
+      [effectId]: { ...(power.effectOptions?.[effectId] ?? {}), rank: tradeoff.effectRank },
+    },
+  };
+  if (tradeoff.attackPenalty > 0) {
+    attackModifiers.push({ label: "Ataque Poderoso", value: -tradeoff.attackPenalty });
+  }
+
   const engine = executePowerAttackWithWeakenOutcome(
-    encounter,
+    attackEncounter,
     session,
     {
       use: {
-        power,
+        power: effectivePower,
         actorId,
         targetId,
         rule: { effectId, actionType: "standard" },
@@ -276,13 +318,20 @@ export function executeCharacterWeakenAttack(
       traitId: targetTrait,
       resistanceModifiers: [],
       targetCharacter: request.targetCharacter,
+      ...(tradeoff.attackPenalty > 0 ? { effectRank: tradeoff.effectRank } : {}),
     },
     rollD20,
   );
 
   const attack = engine.kind === "resolved" ? engine.use.attack : engine.attack;
-  const resolvedSession =
+  const effectSession =
     engine.kind === "resolved" ? engine.use.session : engine.session;
+  // Retain the attack's consumed-Aid events alongside the Weaken/save events.
+  // The correction is limited to this direct bridge, including legacy N=0.
+  const resolvedSession = attack.execution.sessionEvents.reduce(
+    (state, event) => applySessionEvent(state, event).state,
+    effectSession,
+  );
   const targetState = resolvedSession.participants[targetId];
   if (!targetState) {
     throw new Error("Weaken attack target session state was lost");
@@ -326,10 +375,12 @@ export function executeCharacterWeakenAttack(
           }
         : {}),
       lostPoints,
+      powerAttackPenalty: tradeoff.attackPenalty,
+      effectiveWeakenRank: tradeoff.effectRank,
       target: {
         traitId: targetTrait,
         weakenedPoints: weakenedTrait?.points ?? 0,
-        weakenedMaximum: weakenedTrait?.maximum ?? profile.rank,
+        weakenedMaximum: weakenedTrait?.maximum ?? tradeoff.effectRank,
       },
     },
     engine,

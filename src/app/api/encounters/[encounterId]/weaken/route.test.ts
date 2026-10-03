@@ -4,6 +4,16 @@ import { describe, expect, it } from "vitest";
 const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
 
 describe("character Multiattack Weaken route", () => {
+  it("keeps the direct Power Attack choice optional and derived mechanics server-owned", () => {
+    expect(source).toContain('"powerAttackPenalty"');
+    expect(source).toContain("Number.isInteger(input.powerAttackPenalty)");
+    expect(source).toContain("powerAttackPenalty: input.powerAttackPenalty");
+    expect(source).toContain("hasPowerAttackAdvantage(character.advantages)");
+    expect(source).toContain("current.state.participants[actorId]?.powerAttackManeuver?.penalty");
+    expect(source).toContain("cachedDirectRoller(checkRolls)");
+    expect(source).not.toMatch(/effectRank\s*:/);
+    expect(source).not.toMatch(/attackBonus\s*:/);
+  });
   it("keeps authentication, explicit mode parsing, and transactional writes", () => {
     expect(source).toContain('request.headers.get("Authorization")');
     expect(source).toContain('header?.startsWith("Bearer ")');

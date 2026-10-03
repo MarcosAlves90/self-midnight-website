@@ -922,6 +922,8 @@ export interface EncounterWeakenAttackOptions {
   multiattacks: readonly EncounterWeakenMultiattackOption[];
   splits: readonly EncounterWeakenSplitOption[];
   targets: readonly EncounterWeakenTargetOption[];
+  maxPowerAttackPenalty?: number;
+  activePowerAttackPenalty?: number;
 }
 
 export interface ExecuteEncounterWeakenAttackInput {
@@ -929,6 +931,7 @@ export interface ExecuteEncounterWeakenAttackInput {
   powerId: string;
   effectId: string;
   targetId: string;
+  powerAttackPenalty?: number;
 }
 
 export interface ExecuteEncounterWeakenMultiattackInput {
