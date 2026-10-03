@@ -63,4 +63,13 @@ describe("character Multiattack Affliction route", () => {
     expect(source).not.toMatch(/attackBonus\s*:/);
     expect(source).not.toMatch(/difficultyClass\s*:/);
   });
+
+  it("accepts only a bounded Power Attack selection on the direct bridge", () => {
+    expect(source).toContain('"powerAttackPenalty"');
+    expect(source).toContain("Number.isInteger(input.powerAttackPenalty)");
+    expect(source).toContain("powerAttackPenalty: input.powerAttackPenalty");
+    expect(source).toContain("activePowerAttackPenalty");
+    expect(source).toContain("maxPowerAttackPenalty");
+    expect(source).not.toContain("effectiveAfflictionRank: input.");
+  });
 });

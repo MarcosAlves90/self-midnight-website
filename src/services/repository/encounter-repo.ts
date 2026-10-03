@@ -772,6 +772,8 @@ export interface EncounterAfflictionAttackOptions {
   targets: readonly EncounterAfflictionTargetOption[];
   areaPerceptions: readonly EncounterAfflictionAreaOption[];
   areaTargets: readonly EncounterAfflictionAreaTargetOption[];
+  maxPowerAttackPenalty?: number;
+  activePowerAttackPenalty?: number;
 }
 
 export interface ExecuteEncounterAfflictionAttackInput {
@@ -779,6 +781,7 @@ export interface ExecuteEncounterAfflictionAttackInput {
   powerId: string;
   effectId: string;
   targetId: string;
+  powerAttackPenalty?: number;
 }
 
 export interface ExecuteEncounterAfflictionAreaInput {

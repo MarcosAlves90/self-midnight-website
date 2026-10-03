@@ -1168,4 +1168,76 @@ describe("Power Attack Split local persistence", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("persists Power Attack through the direct local Affliction path", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const actorUserId = "affliction-pa-actor";
+    const targetUserId = "affliction-pa-target";
+    const actorData = complicationCharacterData(actorUserId);
+    actorData.attributes = actorData.attributes.map((attribute) => ({
+      ...attribute,
+      value: attribute.id === "DES" ? 4 : attribute.id === "AGI" ? 5 : attribute.value,
+    }));
+    actorData.powers = [{
+      id: "stun",
+      name: "Pulso Neural",
+      rank: 5,
+      descriptors: [],
+      modifiers: [],
+      effects: [{ id: "aflicao", name: "Aflição", baseCost: 1, description: "", category: "ataque", action: "padrao", range: "distancia", duration: "instantaneo" }],
+      effectOptions: { aflicao: { aflicaoResistencia: "vontade", aflicaoGrau1: "tonto", aflicaoGrau2: "atordoado", aflicaoGrau3: "incapacitado" } },
+    }];
+    const targetData = complicationCharacterData(targetUserId);
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.7);
+
+    try {
+      const actorCharacterId = await new LocalCharacterRepository(actorUserId).saveCharacter(actorData);
+      const targetCharacterId = await new LocalCharacterRepository(targetUserId).saveCharacter(targetData);
+      const admin = new LocalEncounterRepository("affliction-pa-admin", true);
+      const created = await admin.createEncounter({
+        title: "Aflição com Ataque Poderoso",
+        participants: [
+          { userId: actorUserId, characterId: actorCharacterId },
+          { userId: targetUserId, characterId: targetCharacterId },
+        ],
+      });
+      const actorId = created.state.initiativeOrder.find(
+        (id) => created.state.participants[id].userId === actorUserId,
+      );
+      const targetId = created.state.initiativeOrder.find(
+        (id) => created.state.participants[id].userId === targetUserId,
+      );
+      if (!actorId || !targetId) throw new Error("Encounter participants missing");
+      expect(actorId).not.toBe(actorUserId);
+      const started = await admin.applyEvent(created.id, { type: "start-encounter" });
+      expect(started.state.activeParticipantId).toBe(actorId);
+      const owner = new LocalEncounterRepository(actorUserId, false);
+      const input = { powerId: "stun", effectId: "aflicao", targetId, powerAttackPenalty: 2 };
+      const storedBefore = storage.get("midnight-local-encounters");
+      const callsBefore = random.mock.calls.length;
+      await expect(owner.executeAfflictionAttack(created.id, { ...input, powerAttackPenalty: 3 })).rejects.toThrow(/Power Attack/);
+      expect(storage.get("midnight-local-encounters")).toBe(storedBefore);
+      expect(random.mock.calls.length).toBe(callsBefore);
+
+      const result = await owner.executeAfflictionAttack(created.id, input);
+      expect(result.summary).toMatchObject({ powerAttackPenalty: 2, effectiveAfflictionRank: 7, resistance: { difficultyClass: 17 } });
+      const saved = JSON.parse(storage.get("midnight-local-encounters") ?? "[]") as EncounterDocument[];
+      const persisted = saved.find((item) => item.id === created.id);
+      expect(persisted?.state.participants[actorId].powerAttackManeuver).toEqual({ penalty: 2 });
+      expect(persisted?.state.actionsByParticipant[actorId].standard).toBe(0);
+      expect(persisted?.state.afflictionRecoverySchedule?.pending[0]?.request.difficulty?.value).toBe(17);
+      resetLocalEncounterRepositoryForTests();
+      await expect(new LocalEncounterRepository(actorUserId, false).listAfflictionAttackOptions(created.id)).resolves.toMatchObject({ activePowerAttackPenalty: 2, maxPowerAttackPenalty: 2 });
+    } finally {
+      random.mockRestore();
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
 });

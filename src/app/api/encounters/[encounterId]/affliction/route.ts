@@ -1,3 +1,4 @@
+import { hasPowerAttackAdvantage } from "@/modules/advantages";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -320,17 +321,38 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
     };
     return multiattackInput;
   }
-  const allowedFields = new Set(["powerId", "effectId", "targetId"]);
+  const allowedFields = new Set([
+    "powerId",
+    "effectId",
+    "targetId",
+    "powerAttackPenalty",
+  ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("A Aflição contém campos não permitidos");
   }
-  if (Object.keys(input).length !== allowedFields.size) {
+  if (
+    !Object.prototype.hasOwnProperty.call(input, "powerId") ||
+    !Object.prototype.hasOwnProperty.call(input, "effectId") ||
+    !Object.prototype.hasOwnProperty.call(input, "targetId")
+  ) {
     throw new Error("A Aflição exige poder, efeito e alvo");
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(input, "powerAttackPenalty") &&
+    (typeof input.powerAttackPenalty !== "number" ||
+      !Number.isInteger(input.powerAttackPenalty) ||
+      input.powerAttackPenalty < 0 ||
+      input.powerAttackPenalty > 5)
+  ) {
+    throw new Error("O valor de Ataque Poderoso é inválido");
   }
   return {
     powerId: requiredText(input.powerId, "O poder da Aflição é obrigatório"),
     effectId: requiredText(input.effectId, "O efeito da Aflição é obrigatório"),
     targetId: requiredText(input.targetId, "O alvo da Aflição é obrigatório"),
+    ...(Object.prototype.hasOwnProperty.call(input, "powerAttackPenalty")
+      ? { powerAttackPenalty: input.powerAttackPenalty as number }
+      : {}),
   };
 }
 
@@ -421,6 +443,20 @@ function fixedRoller(values: readonly number[]) {
   };
 }
 
+function createStableD20RollerFactory() {
+  const rolls: number[] = [];
+  return () => {
+    let index = 0;
+    return () => {
+      const cached = rolls[index];
+      const result = cached ?? randomD20();
+      rolls[index] = result;
+      index += 1;
+      return result;
+    };
+  };
+}
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ encounterId: string }> },
@@ -484,8 +520,16 @@ export async function GET(
       );
     }
 
+    const activePowerAttackPenalty =
+      current.state.participants[actorId]?.powerAttackManeuver?.penalty;
     const options: EncounterAfflictionAttackOptions = {
       actorId,
+      maxPowerAttackPenalty: hasPowerAttackAdvantage(character.advantages)
+        ? 5
+        : 2,
+      ...(activePowerAttackPenalty === undefined
+        ? {}
+        : { activePowerAttackPenalty }),
       attacks: listCharacterAfflictionAttackOptions(character),
       secondaries: listCharacterAfflictionSecondaryOptions(character),
       multiattacks: listCharacterAfflictionMultiattackOptions(character),
@@ -537,19 +581,23 @@ export async function POST(
     const db = getAdminDb();
     const encounterReference = db.collection("encounters").doc(encounterId);
 
-    // Firestore pode repetir a callback da transação. Sorteamos o ataque e a
-    // resistência uma única vez para que a contenção não altere o resultado.
-    const checkRolls = Array.from(
-      {
-        length:
-          input.mode === "area-perception"
-            ? input.perception.targetEvidence.length
-            : input.mode === "multiattack" || input.mode === "split"
-              ? input.targetIds.length * 2
-              : 2,
-      },
-      randomD20,
-    );
+    // Firestore may retry the callback; this direct path caches rolls lazily
+    // so validation failures do not consume dice and retries stay deterministic.
+    const stableDirectAfflictionRoller = createStableD20RollerFactory();
+    const isDirectAffliction = input.mode === undefined || input.mode === "single";
+    const checkRolls = isDirectAffliction
+      ? []
+      : Array.from(
+          {
+            length:
+              input.mode === "area-perception"
+                ? input.perception.targetEvidence.length
+                : input.mode === "multiattack" || input.mode === "split"
+                  ? input.targetIds.length * 2
+                  : 2,
+          },
+          randomD20,
+        );
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -859,11 +907,12 @@ export async function POST(
               targetId: targetIds[0],
               powerId: input.powerId,
               effectId: input.effectId,
+              powerAttackPenalty: input.powerAttackPenalty,
               conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:affliction:${actorId}:${targetIds[0]}`,
               actorCharacter,
               targetCharacter: targetCharacters[0],
             },
-            fixedRoller(checkRolls),
+            stableDirectAfflictionRoller(),
           );
         }
       } catch (cause) {

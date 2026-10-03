@@ -136,6 +136,8 @@ export function EncounterAfflictionAction({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
+  const [selectedPowerAttackPenalty, setSelectedPowerAttackPenalty] =
+    useState(0);
   const [selectedTargetId, setSelectedTargetId] = useState("");
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
   const [selectedTargetRanks, setSelectedTargetRanks] = useState<number[]>([]);
@@ -164,6 +166,7 @@ export function EncounterAfflictionAction({
     try {
       const next = await onLoadOptions();
       setOptions(next);
+      setSelectedPowerAttackPenalty(next.activePowerAttackPenalty ?? 0);
       setSelectedAttackKey((current) => {
         const availableKeys = [
           ...next.attacks.map(
@@ -218,6 +221,7 @@ export function EncounterAfflictionAction({
       setLoadState("idle");
       setOptions(null);
       setSelectedAttackKey("");
+      setSelectedPowerAttackPenalty(0);
       setSelectedTargetId("");
       setSelectedTargetIds([]);
       setSelectedTargetRanks([]);
@@ -232,6 +236,16 @@ export function EncounterAfflictionAction({
   const selectedAttack = options?.attacks.find(
     (attack) =>
       `single:${attack.powerId}:${attack.effectId}` === selectedAttackKey,
+  );
+  const activePowerAttackPenalty = options?.activePowerAttackPenalty;
+  const hasActivePowerAttack = activePowerAttackPenalty !== undefined;
+  const maxSelectablePowerAttackPenalty = Math.min(
+    options?.maxPowerAttackPenalty ?? 2,
+    selectedAttack?.rank ?? 0,
+  );
+  const visiblePowerAttackMaximum = Math.max(
+    maxSelectablePowerAttackPenalty,
+    activePowerAttackPenalty ?? 0,
   );
   const selectedMultiattack = options?.multiattacks.find(
     (attack) =>
@@ -333,8 +347,10 @@ export function EncounterAfflictionAction({
                   powerId: selectedAttack!.powerId,
                   effectId: selectedAttack!.effectId,
                   targetId: selectedTargetId,
+                  powerAttackPenalty: selectedPowerAttackPenalty,
                 });
       setLastSummary(summary);
+      await load();
     } catch (cause) {
       setActionError(
         cause instanceof Error && cause.message
@@ -460,6 +476,9 @@ export function EncounterAfflictionAction({
                     onChange={(event) => {
                       const nextKey = event.target.value;
                       setSelectedAttackKey(nextKey);
+                      setSelectedPowerAttackPenalty(
+                        options.activePowerAttackPenalty ?? 0,
+                      );
                       const nextSplit = options.splits.find(
                         (attack) =>
                           `split:${attack.powerId}:${attack.effectId}` ===
@@ -721,6 +740,41 @@ export function EncounterAfflictionAction({
                     </select>
                   </div>
                 )}
+                {selectedAttack && (
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label htmlFor="encounter-affliction-power-attack">
+                      Ataque Poderoso
+                    </Label>
+                    <select
+                      id="encounter-affliction-power-attack"
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                      value={activePowerAttackPenalty ?? selectedPowerAttackPenalty}
+                      disabled={isExecuting || !selectedAttack || hasActivePowerAttack}
+                      onChange={(event) => {
+                        setSelectedPowerAttackPenalty(Number(event.target.value));
+                        setActionError(null);
+                      }}
+                    >
+                      {Array.from(
+                        { length: visiblePowerAttackMaximum + 1 },
+                        (_, penalty) => (
+                          <option key={penalty} value={penalty}>
+                            {penalty === 0
+                              ? "Sem Ataque Poderoso"
+                              : `−${penalty} no ataque / +${penalty} na graduação`}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                    <p className="text-xs text-muted-foreground">
+                      {hasActivePowerAttack
+                        ? `Postura travada: −${activePowerAttackPenalty} no ataque e +${activePowerAttackPenalty} na graduação até o início do seu próximo turno.`
+                        : selectedPowerAttackPenalty > 0
+                          ? "A postura será declarada antes da rolagem e não poderá ser alterada até o próximo turno."
+                          : "A graduação adicional da Aflição eleva também a CD de resistência."}
+                    </p>
+                  </div>
+                )}
               </div>
 
               <Button type="button" disabled={!canSubmit} onClick={execute}>
@@ -886,6 +940,14 @@ export function EncounterAfflictionAction({
                   {lastSummary.defenseClass}
                   {lastSummary.criticalHit ? " · crítico" : ""}.
                 </p>
+                {lastSummary.powerAttackPenalty !== undefined &&
+                  lastSummary.powerAttackPenalty > 0 && (
+                    <p className="text-muted-foreground">
+                      Ataque Poderoso −{lastSummary.powerAttackPenalty} / +
+                      {lastSummary.powerAttackPenalty}; graduação efetiva{" "}
+                      {lastSummary.effectiveAfflictionRank}.
+                    </p>
+                  )}
                 {lastSummary.resistance && (
                   <p className="text-muted-foreground">
                     {resistanceLabel(lastSummary.resistance.save)}{" "}

@@ -1,10 +1,15 @@
 import type { CharacterDocument } from "@/lib/types/character";
 import {
+  hasPowerAttackAdvantage,
+  resolvePowerAttackTradeoff,
+} from "@/modules/advantages";
+import {
   createCharacterDefenseTarget,
   getCharacterSavingThrowAutomaticFailureDetails,
 } from "@/modules/combat-resolution";
 import {
   applyEncounterEvent,
+  declarePowerAttackManeuver,
   type EncounterState,
 } from "@/modules/encounter-state";
 import {
@@ -21,7 +26,12 @@ import {
   type AfflictionResistance,
   type PowerAttackWithAfflictionResult,
 } from "@/modules/power-uses";
-import type { SessionState } from "@/modules/session-state";
+import {
+  applySessionEvent,
+  collectSessionAttackModifiers,
+  collectTemporaryModifiers,
+  type SessionState,
+} from "@/modules/session-state";
 import type { D20Roller } from "@/modules/check-resolution";
 
 const ACCURATE_MODIFIER_ID = "acurado";
@@ -51,6 +61,7 @@ export interface ExecuteCharacterAfflictionAttackRequest {
   targetId: string;
   powerId: string;
   effectId: string;
+  powerAttackPenalty?: number;
   conditionInstanceIdPrefix: string;
   actorCharacter: CharacterDocument;
   targetCharacter: CharacterDocument;
@@ -76,6 +87,8 @@ export interface EncounterAfflictionAttackSummary {
   target: {
     conditions: readonly string[];
   };
+  powerAttackPenalty?: number;
+  effectiveAfflictionRank?: number;
 }
 
 export interface ExecuteCharacterAfflictionAttackResult {
@@ -248,8 +261,78 @@ export function executeCharacterAfflictionAttack(
     });
   }
 
+  const activePowerAttackPenalty =
+    encounter.participants[actorId]?.powerAttackManeuver?.penalty;
+  if (
+    activePowerAttackPenalty !== undefined &&
+    (!Number.isInteger(activePowerAttackPenalty) ||
+      activePowerAttackPenalty < 1 ||
+      activePowerAttackPenalty > 5)
+  ) {
+    throw new Error("Power Attack maneuver penalty is invalid");
+  }
+  if (
+    activePowerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== activePowerAttackPenalty
+  ) {
+    throw new Error("Power Attack cannot be changed before the next turn");
+  }
+  const sessionAttackModifiers = collectSessionAttackModifiers(session, {
+    attackerId: actorId,
+    targetId,
+    range: isClose ? "close" : "ranged",
+    ...(isClose ? { checkTrait: "fighting" as const } : {}),
+  });
+  const aidAttackModifiers = collectTemporaryModifiers(
+    session,
+    actorId,
+    "ataque",
+    "aid",
+    [targetId],
+  );
+  const tradeoff = resolvePowerAttackTradeoff({
+    attackBonus: [
+      ...attackModifiers,
+      ...sessionAttackModifiers,
+      ...aidAttackModifiers,
+    ].reduce((total, modifier) => total + modifier.value, 0),
+    effectRank: profile.rank,
+    hasPowerAttack: hasPowerAttackAdvantage(request.actorCharacter.advantages),
+    selectedPenalty:
+      activePowerAttackPenalty ?? request.powerAttackPenalty ?? 0,
+  });
+  const attackEncounter =
+    activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
+      ? declarePowerAttackManeuver(
+          encounter,
+          actorId,
+          tradeoff.attackPenalty,
+        )
+      : encounter;
+  const effectivePower: Power =
+    tradeoff.attackPenalty === 0
+      ? power
+      : {
+          ...power,
+          rank: Math.max(power.rank, tradeoff.effectRank),
+          effectOptions: {
+            ...(power.effectOptions ?? {}),
+            [effectId]: {
+              ...(power.effectOptions?.[effectId] ?? {}),
+              rank: tradeoff.effectRank,
+            },
+          },
+        };
+  if (tradeoff.attackPenalty > 0) {
+    attackModifiers.push({
+      label: "Ataque Poderoso",
+      value: -tradeoff.attackPenalty,
+    });
+  }
+
   const { save } = createAfflictionStages(
-    power,
+    effectivePower,
     effectId,
     targetId,
     conditionInstanceIdPrefix,
@@ -260,7 +343,7 @@ export function executeCharacterAfflictionAttack(
     effectId,
     save,
     modifiers: [],
-    difficulty: getPowerSavingThrowDifficulty(profile.rank),
+    difficulty: getPowerSavingThrowDifficulty(tradeoff.effectRank),
     character: request.targetCharacter,
     session,
     participantId: targetId,
@@ -279,11 +362,11 @@ export function executeCharacterAfflictionAttack(
   });
 
   const engine = executePowerAttackWithAffliction(
-    encounter,
+    attackEncounter,
     session,
     {
       use: {
-        power,
+        power: effectivePower,
         actorId,
         targetId,
         rule: { effectId, actionType: "standard" },
@@ -292,6 +375,9 @@ export function executeCharacterAfflictionAttack(
         ...(isClose ? { checkTrait: "fighting" as const } : {}),
       },
       resistanceModifiers: [],
+      ...(tradeoff.attackPenalty === 0
+        ? {}
+        : { effectRank: tradeoff.effectRank }),
       conditionInstanceIdPrefix,
       criticalEffect: "increased-effect",
       targetCharacter: request.targetCharacter,
@@ -299,7 +385,13 @@ export function executeCharacterAfflictionAttack(
     rollD20,
   );
 
-  const targetState = engine.session.participants[targetId];
+  // This direct bridge must retain Aid consumption already resolved by the
+  // attack while keeping the Affliction conditions in the effect's session.
+  const resolvedSession = engine.attack.execution.sessionEvents.reduce(
+    (state, event) => applySessionEvent(state, event).state,
+    engine.session,
+  );
+  const targetState = resolvedSession.participants[targetId];
   if (!targetState) {
     throw new Error("Affliction attack target session state was lost");
   }
@@ -312,7 +404,7 @@ export function executeCharacterAfflictionAttack(
       throw new Error("Affliction recovery difficulty was not resolved");
     }
     const recoverySchedule = createAfflictionRecoverySchedule({
-      power,
+      power: effectivePower,
       actorId,
       targetId,
       effectId,
@@ -320,7 +412,7 @@ export function executeCharacterAfflictionAttack(
       difficulty: recoveryDifficulty,
     });
     const instantRecovery = modifierAppliesToEffect(
-      power,
+      effectivePower,
       effectId,
       INSTANT_RECOVERY_MODIFIER_ID,
     );
@@ -345,7 +437,7 @@ export function executeCharacterAfflictionAttack(
 
   return {
     encounter: encounterWithRecovery,
-    session: engine.session,
+    session: resolvedSession,
     summary: {
       actorId,
       targetId,
@@ -370,6 +462,8 @@ export function executeCharacterAfflictionAttack(
       target: {
         conditions: targetState.conditions.map((condition) => condition.label),
       },
+      powerAttackPenalty: tradeoff.attackPenalty,
+      effectiveAfflictionRank: tradeoff.effectRank,
     },
     engine,
   };

@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
-import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+  declarePowerAttackManeuver,
+} from "@/modules/encounter-state";
 import {
   applySessionEvent,
   createSessionState,
@@ -421,6 +425,338 @@ describe("character Affliction encounter integration", () => {
     expect(result.summary.outcome).toBe("miss");
     expect(result.summary.resistance).toBeUndefined();
     expect(result.summary.appliedStage).toBeNull();
+    expect(result.session.participants.target.conditions).toEqual([]);
+    expect(roll).toHaveBeenCalledTimes(1);
+  });
+
+  it("applies Power Attack to the direct Affliction attack and resistance", () => {
+    const roll = vi.fn().mockReturnValueOnce(11).mockReturnValueOnce(8);
+    const result = executeCharacterAfflictionAttack(
+      startedEncounter(),
+      session(),
+      {
+        actorId: "actor",
+        targetId: "target",
+        powerId: "stun",
+        effectId: "aflicao",
+        conditionInstanceIdPrefix: "encounter:power-attack-affliction",
+        powerAttackPenalty: 2,
+        actorCharacter: character("actor"),
+        targetCharacter: character("target"),
+      },
+      roll,
+    );
+
+    expect(result.summary).toMatchObject({
+      powerAttackPenalty: 2,
+      effectiveAfflictionRank: 7,
+      attackTotal: 13,
+      defenseClass: 13,
+      resistance: {
+        total: 9,
+        difficultyClass: 17,
+        outcome: "failed",
+        degree: -2,
+      },
+      appliedStage: 2,
+    });
+    expect(result.session.participants.target.conditions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ conditionId: "atordoado", stage: 2 }),
+      ]),
+    );
+    expect(
+      result.encounter.afflictionRecoverySchedule?.pending[0]?.request
+        .difficulty?.value,
+    ).toBe(17);
+    expect(result.encounter.participants.actor.powerAttackManeuver).toEqual({
+      penalty: 2,
+    });
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(roll).toHaveBeenCalledTimes(2);
+  });
+
+  it("reuses a locked posture and rejects reset before rolling", () => {
+    const encounter = declarePowerAttackManeuver(startedEncounter(), "actor", 2);
+    const state = session();
+    const request = {
+      actorId: "actor",
+      targetId: "target",
+      powerId: "stun",
+      effectId: "aflicao",
+      conditionInstanceIdPrefix: "encounter:power-attack-affliction-reuse",
+      actorCharacter: character("actor"),
+      targetCharacter: character("target"),
+    };
+    const roll = vi.fn().mockReturnValueOnce(11).mockReturnValueOnce(8);
+    const result = executeCharacterAfflictionAttack(encounter, state, request, roll);
+
+    expect(result.summary).toMatchObject({
+      powerAttackPenalty: 2,
+      effectiveAfflictionRank: 7,
+      resistance: { difficultyClass: 17 },
+    });
+    roll.mockClear();
+    expect(() => executeCharacterAfflictionAttack(
+      encounter,
+      state,
+      { ...request, powerAttackPenalty: 0 },
+      roll,
+    )).toThrow(/Power Attack/);
+    expect(roll).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { penalty: 3, rank: 5, dexterity: 4 },
+    { penalty: 2, rank: 1, dexterity: 4 },
+    { penalty: 2, rank: 5, dexterity: 1 },
+  ])("rejects unavailable Power Attack tradeoffs before rolling: $penalty/$rank/$dexterity", ({ penalty, rank, dexterity }) => {
+    const actor = character("actor", afflictionPower({ rank }));
+    actor.attributes = actor.attributes.map((attribute) => ({
+      ...attribute,
+      value: attribute.id === "DES" ? dexterity : attribute.value,
+    }));
+    const roll = vi.fn();
+    expect(() => executeCharacterAfflictionAttack(
+      startedEncounter(),
+      session(),
+      {
+        actorId: "actor",
+        targetId: "target",
+        powerId: "stun",
+        effectId: "aflicao",
+        conditionInstanceIdPrefix: "encounter:power-attack-affliction-limit",
+        powerAttackPenalty: penalty,
+        actorCharacter: actor,
+        targetCharacter: character("target"),
+      },
+      roll,
+    )).toThrow(/Power Attack/);
+    expect(roll).not.toHaveBeenCalled();
+  });
+
+  it("allows the advantage maximum of five on the direct Affliction", () => {
+    const actor = character("actor");
+    actor.attributes = actor.attributes.map((attribute) => ({
+      ...attribute,
+      value: attribute.id === "DES" ? 5 : attribute.value,
+    }));
+    actor.advantages = [
+      { id: "pa", advantageId: "ataque_poderoso", ranks: 1 },
+    ];
+    const result = executeCharacterAfflictionAttack(
+      startedEncounter(),
+      session(),
+      {
+        actorId: "actor",
+        targetId: "target",
+        powerId: "stun",
+        effectId: "aflicao",
+        conditionInstanceIdPrefix: "encounter:power-attack-affliction-max",
+        powerAttackPenalty: 5,
+        actorCharacter: actor,
+        targetCharacter: character("target"),
+      },
+      vi.fn().mockReturnValueOnce(18).mockReturnValueOnce(1),
+    );
+    expect(result.summary).toMatchObject({
+      powerAttackPenalty: 5,
+      effectiveAfflictionRank: 10,
+      attackTotal: 18,
+      resistance: { difficultyClass: 20 },
+    });
+  });
+
+  it("caps Power Attack using session attack conditions before drawing dice", () => {
+    const actor = character("actor");
+    actor.attributes = actor.attributes.map((attribute) => ({
+      ...attribute,
+      value: attribute.id === "DES" ? 2 : attribute.value,
+    }));
+    const state = applySessionEvent(session(), {
+      type: "apply-condition",
+      condition: {
+        id: "actor-impaired",
+        participantId: "actor",
+        conditionId: "impaired",
+        label: "Impaired",
+        components: ["check"],
+      },
+    }).state;
+    const encounter = startedEncounter();
+    const before = structuredClone({ encounter, state, actor });
+    const roll = vi.fn().mockReturnValue(12);
+
+    expect(() => executeCharacterAfflictionAttack(encounter, state, {
+      actorId: "actor",
+      targetId: "target",
+      powerId: "stun",
+      effectId: "aflicao",
+      conditionInstanceIdPrefix: "encounter:power-attack-affliction-impaired",
+      powerAttackPenalty: 1,
+      actorCharacter: actor,
+      targetCharacter: character("target"),
+    }, roll)).toThrow(/Power Attack/);
+    expect(roll).not.toHaveBeenCalled();
+    expect({ encounter, state, actor }).toEqual(before);
+  });
+
+  it("rejects a tradeoff unavailable after Dexterity is weakened", () => {
+    const state = applySessionEvent(session(), {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        id: "actor-weakened-dexterity",
+        participantId: "actor",
+        traitId: "DES",
+        points: 4,
+        maximum: 5,
+      },
+    }).state;
+    const roll = vi.fn().mockReturnValue(12);
+    expect(() => executeCharacterAfflictionAttack(startedEncounter(), state, {
+      actorId: "actor",
+      targetId: "target",
+      powerId: "stun",
+      effectId: "aflicao",
+      conditionInstanceIdPrefix: "encounter:power-attack-affliction-weakened",
+      powerAttackPenalty: 1,
+      actorCharacter: character("actor"),
+      targetCharacter: character("target"),
+    }, roll)).toThrow(/Power Attack/);
+    expect(roll).not.toHaveBeenCalled();
+  });
+
+  it("counts target-scoped Aid in the cap without applying its bonus twice", () => {
+    const actor = character("actor");
+    actor.attributes = actor.attributes.map((attribute) => ({
+      ...attribute,
+      value: attribute.id === "DES" ? 0 : attribute.value,
+    }));
+    const state = applySessionEvent(session(), {
+      type: "apply-temporary-modifier",
+      modifier: {
+        id: "aid:actor:target:1",
+        participantId: "actor",
+        label: "Auxílio",
+        value: 2,
+        appliesTo: ["ataque"],
+        appliesToDescriptors: ["target"],
+        consumption: "next-applicable-check",
+        source: "aid",
+      },
+    }).state;
+    const roll = vi.fn().mockReturnValueOnce(14).mockReturnValueOnce(8);
+    const result = executeCharacterAfflictionAttack(startedEncounter(), state, {
+      actorId: "actor",
+      targetId: "target",
+      powerId: "stun",
+      effectId: "aflicao",
+      conditionInstanceIdPrefix: "encounter:power-attack-affliction-aid",
+      powerAttackPenalty: 2,
+      actorCharacter: actor,
+      targetCharacter: character("target"),
+    }, roll);
+    expect(result.summary).toMatchObject({
+      attackTotal: 14,
+      powerAttackPenalty: 2,
+      resistance: { difficultyClass: 17 },
+    });
+    expect(result.session.participants.actor.temporaryModifiers).toEqual([]);
+    expect(state.participants.actor.temporaryModifiers).toHaveLength(1);
+    expect(roll).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([undefined, 0, 2])("persists consumed Aid even on a direct Affliction miss: %s", (penalty) => {
+    const state = applySessionEvent(session(), {
+      type: "apply-temporary-modifier",
+      modifier: {
+        id: "aid:actor:target:miss",
+        participantId: "actor",
+        label: "Auxílio",
+        value: 2,
+        appliesTo: ["ataque"],
+        appliesToDescriptors: ["target"],
+        consumption: "next-applicable-check",
+        source: "aid",
+      },
+    }).state;
+    const roll = vi.fn().mockReturnValueOnce(1);
+    const result = executeCharacterAfflictionAttack(startedEncounter(), state, {
+      actorId: "actor",
+      targetId: "target",
+      powerId: "stun",
+      effectId: "aflicao",
+      conditionInstanceIdPrefix: "encounter:power-attack-affliction-aid-miss",
+      ...(penalty === undefined ? {} : { powerAttackPenalty: penalty }),
+      actorCharacter: character("actor"),
+      targetCharacter: character("target"),
+    }, roll);
+    expect(result.summary.outcome).toBe("miss");
+    expect(result.session.participants.actor.temporaryModifiers).toEqual([]);
+    expect(state.participants.actor.temporaryModifiers).toHaveLength(1);
+    expect(result.session.participants.target.conditions).toEqual([]);
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(roll).toHaveBeenCalledTimes(1);
+  });
+
+  it("expires the posture at the next actor turn without lowering frozen recovery DC", () => {
+    const result = executeCharacterAfflictionAttack(startedEncounter(), session(), {
+      actorId: "actor",
+      targetId: "target",
+      powerId: "stun",
+      effectId: "aflicao",
+      conditionInstanceIdPrefix: "encounter:power-attack-affliction-expiry",
+      powerAttackPenalty: 2,
+      actorCharacter: character("actor"),
+      targetCharacter: character("target"),
+    }, vi.fn().mockReturnValueOnce(11).mockReturnValueOnce(8));
+    const targetTurn = applyEncounterEvent(result.encounter, { type: "advance-turn" }).state;
+    expect(targetTurn.participants.actor.powerAttackManeuver).toEqual({ penalty: 2 });
+    const nextActorTurn = applyEncounterEvent(targetTurn, { type: "advance-turn" }).state;
+    expect(nextActorTurn.activeParticipantId).toBe("actor");
+    expect(nextActorTurn.participants.actor.powerAttackManeuver).toBeUndefined();
+    expect(nextActorTurn.afflictionRecoverySchedule?.pending[0]?.request.difficulty?.value).toBe(17);
+  });
+
+  it.each([undefined, 0])("preserves ordinary Affliction with an omitted/zero tradeoff: %s", (penalty) => {
+    const result = executeCharacterAfflictionAttack(startedEncounter(), session(), {
+      actorId: "actor",
+      targetId: "target",
+      powerId: "stun",
+      effectId: "aflicao",
+      conditionInstanceIdPrefix: "encounter:power-attack-affliction-legacy",
+      ...(penalty === undefined ? {} : { powerAttackPenalty: penalty }),
+      actorCharacter: character("actor"),
+      targetCharacter: character("target"),
+    }, vi.fn().mockReturnValueOnce(11).mockReturnValueOnce(8));
+    expect(result.summary).toMatchObject({
+      attackTotal: 15,
+      powerAttackPenalty: 0,
+      effectiveAfflictionRank: 5,
+      resistance: { difficultyClass: 15 },
+      appliedStage: 2,
+    });
+    expect(result.encounter.participants.actor.powerAttackManeuver).toBeUndefined();
+  });
+
+  it("keeps the Power Attack posture on an Affliction miss", () => {
+    const roll = vi.fn().mockReturnValueOnce(1);
+    const result = executeCharacterAfflictionAttack(startedEncounter(), session(), {
+      actorId: "actor",
+      targetId: "target",
+      powerId: "stun",
+      effectId: "aflicao",
+      conditionInstanceIdPrefix: "encounter:power-attack-affliction-miss",
+      powerAttackPenalty: 2,
+      actorCharacter: character("actor"),
+      targetCharacter: character("target"),
+    }, roll);
+    expect(result.summary).toMatchObject({
+      outcome: "miss", powerAttackPenalty: 2, effectiveAfflictionRank: 7,
+    });
+    expect(result.summary.resistance).toBeUndefined();
+    expect(result.encounter.participants.actor.powerAttackManeuver).toEqual({ penalty: 2 });
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
     expect(result.session.participants.target.conditions).toEqual([]);
     expect(roll).toHaveBeenCalledTimes(1);
   });

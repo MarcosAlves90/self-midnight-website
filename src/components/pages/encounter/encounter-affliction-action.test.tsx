@@ -50,4 +50,14 @@ describe("EncounterAfflictionAction", () => {
     expect(source).toContain("sem teste de ataque ou Dodge");
     expect(source).not.toContain("Math.random");
   });
+
+  it("offers a locked Power Attack control for direct Affliction", () => {
+    expect(source).toContain('id="encounter-affliction-power-attack"');
+    expect(source).toContain("selectedPowerAttackPenalty");
+    expect(source).toContain("activePowerAttackPenalty");
+    expect(source).toContain("maxPowerAttackPenalty");
+    expect(source).toContain("powerAttackPenalty: selectedPowerAttackPenalty");
+    expect(source).toContain("lastSummary.effectiveAfflictionRank");
+    expect(source).toContain("lastSummary.powerAttackPenalty");
+  });
 });

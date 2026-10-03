@@ -2009,6 +2009,16 @@ export class LocalEncounterRepository implements EncounterRepository {
       targets: this.listCombatTargets(current, actorId),
       areaPerceptions: listCharacterAfflictionAreaOptions(actorCharacter),
       areaTargets: this.listAfflictionAreaTargets(current),
+      maxPowerAttackPenalty: hasPowerAttackAdvantage(actorCharacter.advantages)
+        ? 5
+        : 2,
+      ...(current.state.participants[actorId]?.powerAttackManeuver?.penalty ===
+      undefined
+        ? {}
+        : {
+            activePowerAttackPenalty:
+              current.state.participants[actorId]!.powerAttackManeuver!.penalty,
+          }),
     };
   }
 
@@ -2205,6 +2215,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       targetId,
       powerId: input.powerId,
       effectId: input.effectId,
+      powerAttackPenalty: input.powerAttackPenalty,
       conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:affliction:${actorId}:${targetId}`,
       actorCharacter,
       targetCharacter,
