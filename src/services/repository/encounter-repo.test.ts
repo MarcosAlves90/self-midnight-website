@@ -743,6 +743,9 @@ describe("LocalEncounterRepository", () => {
       }),
     ]);
 
+    // This scenario tests vehicle persistence, not random hit/miss outcomes.
+    // Pin only the attack phase; encounter initiative has already completed.
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.55);
     const execution = await actorRepository.executeDamageAttack(created.id, {
       powerId: "object-blast",
       effectId: "dano",
@@ -750,7 +753,7 @@ describe("LocalEncounterRepository", () => {
       vehicleAssetId: vehicle.id,
       mode: "vehicle",
       damageMode: "circumstance-penalty",
-    });
+    }).finally(() => random.mockRestore());
     expect("vehicle" in execution.summary).toBe(true);
     if (!("vehicle" in execution.summary)) return;
     expect(execution.summary).toMatchObject({

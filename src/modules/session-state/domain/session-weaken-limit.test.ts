@@ -41,27 +41,27 @@ function applyWeakening(
       participantId: "hero-1",
       traitId,
       points,
-      maximum: 10,
+      maximum: 20,
     },
   }).state;
 }
 
 describe("clampSessionWeakenLoss", () => {
   it("allows a loss while the effective ability rank is exactly -5", () => {
-    const session = applyWeakening(createSession(), "vig-1", "vigor", 5);
+    const session = applyWeakening(createSession(), "vig-1", "vigor", 10);
 
     expect(clampSessionWeakenLoss(session, "hero-1", "VIG", 2)).toBe(2);
   });
 
   it("blocks a new loss after the aggregate ability becomes debilitated", () => {
-    const session = applyWeakening(createSession(), "vig-1", "vigor", 6);
+    const session = applyWeakening(createSession(), "vig-1", "vigor", 12);
 
     expect(clampSessionWeakenLoss(session, "hero-1", "VIG", 2)).toBe(0);
   });
 
   it("aggregates localized and acronym trait ids through the same ability", () => {
-    const session = applyWeakening(createSession(), "vig-1", "vigor", 4);
-    const withSecondSource = applyWeakening(session, "vig-2", "VIG", 2);
+    const session = applyWeakening(createSession(), "vig-1", "vigor", 8);
+    const withSecondSource = applyWeakening(session, "vig-2", "VIG", 4);
 
     expect(clampSessionWeakenLoss(withSecondSource, "hero-1", "vigor", 2)).toBe(
       0,
@@ -91,7 +91,7 @@ describe("clampSessionWeakenLoss", () => {
   });
 
   it("does not classify non-ability traits as debilitated abilities", () => {
-    const session = applyWeakening(createSession(), "vig-1", "vigor", 6);
+    const session = applyWeakening(createSession(), "vig-1", "vigor", 12);
 
     expect(clampSessionWeakenLoss(session, "hero-1", "investigacao", 2)).toBe(
       2,
@@ -99,7 +99,7 @@ describe("clampSessionWeakenLoss", () => {
   });
 
   it("does not mutate the session while evaluating the loss", () => {
-    const session = applyWeakening(createSession(), "vig-1", "vigor", 6);
+    const session = applyWeakening(createSession(), "vig-1", "vigor", 12);
     const before = structuredClone(session);
 
     clampSessionWeakenLoss(session, "hero-1", "VIG", 2);

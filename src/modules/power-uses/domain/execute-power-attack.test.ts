@@ -482,7 +482,7 @@ describe("power attack use", () => {
 
     expect(result.execution.resolution.check.request.modifiers).toContainEqual({
       label: "Luta enfraquecida",
-      value: -2,
+      value: -1,
     });
     expect(session).toEqual(before);
   });
@@ -508,7 +508,7 @@ describe("power attack use", () => {
     );
 
     expect(result.execution.resolution.check.request.modifiers).toEqual([
-      { label: "Destreza enfraquecida", value: -3 },
+      { label: "Destreza enfraquecida", value: -1 },
     ]);
     expect(session).toEqual(before);
   });

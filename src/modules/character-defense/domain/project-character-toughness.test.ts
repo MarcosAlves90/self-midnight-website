@@ -163,8 +163,8 @@ describe("projectCharacterToughness", () => {
       session: weakenedSession,
     });
 
-    expect(projection.base.total).toBe(2);
-    expect(projection.total).toBe(2);
+    expect(projection.base.total).toBe(3);
+    expect(projection.total).toBe(3);
     expect(input).toEqual(before);
   });
 

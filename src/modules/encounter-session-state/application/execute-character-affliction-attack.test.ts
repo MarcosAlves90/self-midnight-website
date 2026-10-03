@@ -608,8 +608,8 @@ describe("character Affliction encounter integration", () => {
         id: "actor-weakened-dexterity",
         participantId: "actor",
         traitId: "DES",
-        points: 4,
-        maximum: 5,
+        points: 8,
+        maximum: 8,
       },
     }).state;
     const roll = vi.fn().mockReturnValue(12);

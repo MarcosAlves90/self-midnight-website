@@ -214,7 +214,7 @@ describe("damage resistance character integration", () => {
     );
 
     expect(result.resistance?.request.modifiers).toEqual([
-      { label: "Resistência", value: 6 },
+      { label: "Resistência", value: 7 },
     ]);
     expect(targetCharacter).toEqual(beforeCharacter);
   });

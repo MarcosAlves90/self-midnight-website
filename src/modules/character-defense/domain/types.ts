@@ -26,6 +26,7 @@ export interface ProjectedCharacterDefense {
   attributeId: string;
   base: number;
   invested: number;
+  /** Lost ranks of the underlying ability; the session ledger stores PP. */
   weakened: number;
   absentAbilities?: readonly AbsentAbilityId[];
   total: number;

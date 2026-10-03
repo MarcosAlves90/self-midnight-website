@@ -86,14 +86,14 @@ describe("createCharacterDefenseTarget", () => {
         session,
         participantId: "villain-1",
       }),
-    ).toMatchObject({ label: "Fortitude", value: 15, kind: "defesa" });
+    ).toMatchObject({ label: "Fortitude", value: 16, kind: "defesa" });
     expect(
       createCharacterDefenseTarget({
         ...request("resistencia"),
         session,
         participantId: "villain-1",
       }),
-    ).toMatchObject({ label: "Resistência", value: 16, kind: "defesa" });
+    ).toMatchObject({ label: "Resistência", value: 17, kind: "defesa" });
     expect(
       createCharacterDefenseTarget({
         ...request("esquiva"),

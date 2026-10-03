@@ -173,22 +173,22 @@ describe("session ability rank projection", () => {
   it("distinguishes exactly -5 from below -5 and sums multiple weakened traits", () => {
     const snapshot = createSnapshot();
     const atLimit = applyWeakening(
-      applyWeakening(registerCharacter(snapshot), "weak-1", 4, 4),
+      applyWeakening(registerCharacter(snapshot), "weak-1", 8, 8),
       "weak-2",
-      1,
-      1,
+      2,
+      2,
     );
     expect(getSessionAbilityRankProjection(atLimit, "hero-1", "VIG")).toEqual({
       abilityId: "VIG",
       status: "known",
       baseRank: 0,
-      weakenedPoints: 5,
+      weakenedPoints: 10,
       effectiveRank: -5,
       debilitated: false,
     });
     expect(getSessionDebilitatedAbilityIds(atLimit, "hero-1")).toEqual([]);
 
-    const belowLimit = applyWeakening(atLimit, "weak-3", 1, 1);
+    const belowLimit = applyWeakening(atLimit, "weak-3", 2, 2);
     expect(
       getSessionAbilityRankProjection(belowLimit, "hero-1", "VIG"),
     ).toMatchObject({
@@ -210,7 +210,7 @@ describe("session ability rank projection", () => {
     ).toMatchObject({
       baseRank: 2,
       weakenedPoints: 1,
-      effectiveRank: 1,
+      effectiveRank: 2,
       debilitated: false,
     });
   });
@@ -220,14 +220,14 @@ describe("session ability rank projection", () => {
     const session = applyWeakening(
       registerCharacter(snapshot),
       "weak-vigor",
-      6,
-      6,
+      12,
+      12,
       "vigor",
     );
 
     expect(getSessionAbilityRankProjection(session, "hero-1", "VIG")).toEqual(
       expect.objectContaining({
-        weakenedPoints: 6,
+        weakenedPoints: 12,
         effectiveRank: -6,
         debilitated: true,
       }),
@@ -237,14 +237,14 @@ describe("session ability rank projection", () => {
   it("removes automatic debilitation after non-progressive recovery reaches -5", () => {
     const snapshot = createSnapshot();
     let session = registerCharacter(snapshot);
-    session = applyWeakening(session, "weak-1", 6, 6);
+    session = applyWeakening(session, "weak-1", 12, 12);
     expect(getSessionDebilitatedAbilityIds(session, "hero-1")).toEqual(["VIG"]);
 
     const recovered = advanceSessionTurnDurations(session, "hero-1");
     expect(
       getSessionAbilityRankProjection(recovered, "hero-1", "VIG"),
     ).toMatchObject({
-      weakenedPoints: 5,
+      weakenedPoints: 11,
       effectiveRank: -5,
       debilitated: false,
     });

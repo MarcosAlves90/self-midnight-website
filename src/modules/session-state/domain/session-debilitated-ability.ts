@@ -1,4 +1,5 @@
 import { getWeakenedTraitPoints } from "./session-state";
+import { getWeakenedAbilityRankLoss } from "./weakened-ability-rank-loss";
 import {
   ABILITY_IDS,
   type AbilityId,
@@ -41,6 +42,7 @@ export type SessionAbilityRankProjection =
       abilityId: DebilitatedAbilityId;
       status: "known";
       baseRank: number;
+      /** Raw lost power points, not the ability-rank penalty. */
       weakenedPoints: number;
       effectiveRank: number;
       debilitated: boolean;
@@ -72,7 +74,7 @@ export function getSessionAbilityRankProjection(
     participantId,
     abilityId,
   );
-  const effectiveRank = baseRank - weakenedPoints;
+  const effectiveRank = baseRank - getWeakenedAbilityRankLoss(weakenedPoints);
   return {
     abilityId,
     status: "known",

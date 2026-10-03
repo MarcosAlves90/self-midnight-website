@@ -288,7 +288,7 @@ describe("power saving throw character integration", () => {
 
     expect(result.execution.resolution.request.modifiers[0]).toEqual({
       label: "Fortitude",
-      value: 5,
+      value: 6,
     });
     expect(request).toEqual(beforeRequest);
     expect(targetCharacter).toEqual(beforeCharacter);

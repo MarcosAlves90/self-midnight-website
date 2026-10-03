@@ -104,14 +104,14 @@ describe("createCharacterSavingThrowModifier", () => {
         session,
         participantId: "hero-1",
       }),
-    ).toEqual({ label: "Fortitude", value: 5 });
+    ).toEqual({ label: "Fortitude", value: 6 });
     expect(
       createCharacterSavingThrowModifier({
         ...request("resistencia"),
         session,
         participantId: "hero-1",
       }),
-    ).toEqual({ label: "Resistência", value: 6 });
+    ).toEqual({ label: "Resistência", value: 7 });
     expect(
       createCharacterSavingThrowModifier({
         ...request("vontade"),

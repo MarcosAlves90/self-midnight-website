@@ -9,6 +9,7 @@ import {
   getWeakenedTraitPoints,
 } from "../../session-state";
 import type { SessionState } from "../../session-state";
+import { getWeakenedAbilityRankLoss } from "../../session-state/domain/weakened-ability-rank-loss";
 import type {
   CharacterSkillCheckAutomaticFailure,
   CharacterSkillCheckRequest,
@@ -218,7 +219,11 @@ export function getCharacterSkillCheckModifiers({
   const attribute = getAttribute(attributes, skill.attribute);
   validateSkillValues(skill, attribute);
 
-  const attributeLoss = getWeakenedPoints(session, participantId, attribute.id);
+  const attributePoints = getWeakenedPoints(session, participantId, attribute.id);
+  const attributeLoss =
+    getAbilityIdFromTraitId(attribute.id) === undefined
+      ? attributePoints
+      : getWeakenedAbilityRankLoss(attributePoints);
   const skillLoss = getWeakenedPoints(session, participantId, skill.id);
 
   const modifiers = [

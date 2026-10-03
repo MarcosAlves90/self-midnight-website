@@ -363,6 +363,20 @@ describe("direct Weaken Power Attack", () => {
     expect(roll).not.toHaveBeenCalled();
   });
 
+  it("keeps a one-PP attack ability remainder out of eligibility and the actual roll", () => {
+    const input = request(2);
+    input.actorCharacter.attributes.find((attribute) => attribute.id === "LUT")!.value = 2;
+    const state = applySessionEvent(session(), { type: "apply-weakened-trait", weakenedTrait: {
+      id: "partial-LUT", participantId: "actor", traitId: "LUT", points: 1, maximum: 5,
+    } }).state;
+    const before = structuredClone(state);
+    const roll = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(1);
+    const result = executeCharacterWeakenAttack(startedEncounter(), state, input, roll);
+    expect(result.summary).toMatchObject({ powerAttackPenalty: 2, attackTotal: 12 });
+    expect(result.session.participants.actor.weakenedTraits?.[0].points).toBe(1);
+    expect(state).toEqual(before);
+  });
+
   it("includes Impaired in the available attack bonus before drawing dice", () => {
     const input = request(1);
     input.actorCharacter.attributes.find((attribute) => attribute.id === "LUT")!.value = 2;
@@ -380,7 +394,7 @@ describe("direct Weaken Power Attack", () => {
     const input = request(2, power);
     input.actorCharacter.attributes.find((attribute) => attribute.id === ability)!.value = 2;
     const state = applySessionEvent(session(), { type: "apply-weakened-trait", weakenedTrait: {
-      id: `weakened-${ability}`, participantId: "actor", traitId: ability, points: 1, maximum: 5,
+      id: `weakened-${ability}`, participantId: "actor", traitId: ability, points: 2, maximum: 5,
     } }).state;
     const roll = vi.fn();
     expect(() => executeCharacterWeakenAttack(startedEncounter(), state, input, roll)).toThrow(/Power Attack/);

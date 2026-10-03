@@ -14,6 +14,7 @@ import {
 } from "../../session-state/domain/condition-implications";
 import { isAsleepCondition } from "../../session-state/domain/sleep-condition";
 import { hasSessionDebilitatedAbility } from "../../session-state/domain/session-debilitated-ability";
+import { getWeakenedAbilityRankLoss } from "../../session-state/domain/weakened-ability-rank-loss";
 
 const DEFENSELESS_DEBILITATED_ABILITY_IDS = [
   "FOR",
@@ -60,13 +61,15 @@ function assertSessionPair(
   }
 }
 
-function getWeakenedPoints(
+function getWeakenedAbilityRanks(
   session: SessionState | undefined,
   participantId: string | undefined,
   attributeId: string,
 ): number {
   if (session === undefined || participantId === undefined) return 0;
-  return getWeakenedTraitPoints(session, participantId, attributeId);
+  return getWeakenedAbilityRankLoss(
+    getWeakenedTraitPoints(session, participantId, attributeId),
+  );
 }
 
 export function getActiveDefenseCondition(
@@ -179,7 +182,7 @@ export function projectCharacterDefenses(
       const attributeId = DEFENSE_ATTRIBUTE_IDS[id];
       const base = getAttributeValue(input, attributeId);
       const invested = input.defenses?.[id] ?? 0;
-      const weakened = getWeakenedPoints(
+      const weakened = getWeakenedAbilityRanks(
         input.session,
         input.participantId,
         attributeId,

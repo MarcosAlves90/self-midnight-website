@@ -181,7 +181,7 @@ describe("resolveCharacterSkillCheck", () => {
     });
 
     expect(projected).toEqual([
-      { label: "Intelecto", value: 1 },
+      { label: "Intelecto", value: 2 },
       { label: "Investigação", value: 3 },
       { label: "Outros", value: 1 },
     ]);
@@ -191,7 +191,7 @@ describe("resolveCharacterSkillCheck", () => {
       () => 7,
     );
 
-    expect(result.skill.check.total).toBe(14);
+    expect(result.skill.check.total).toBe(15);
   });
 
   it("projects the explicit Perception condition scope into a session skill check", () => {

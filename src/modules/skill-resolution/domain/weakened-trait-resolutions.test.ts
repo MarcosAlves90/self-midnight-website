@@ -59,7 +59,7 @@ describe("weakened trait skill resolutions", () => {
       {
         leader: participant,
         helpers: [opponent],
-        target: { label: "CD", value: 15, kind: "cd" },
+        target: { label: "CD", value: 25, kind: "cd" },
       },
       () => 10,
     );
@@ -70,11 +70,11 @@ describe("weakened trait skill resolutions", () => {
 
     expect(teamwork.leader.check.request.modifiers[0]).toEqual({
       label: "Intelecto",
-      value: 1,
+      value: 2,
     });
     expect(opposed.first.check.request.modifiers[0]).toEqual({
       label: "Intelecto",
-      value: 1,
+      value: 2,
     });
   });
 

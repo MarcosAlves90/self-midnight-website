@@ -151,14 +151,14 @@ describe("projectCharacterDefenses", () => {
     expect(result.fortitude).toMatchObject({
       base: 3,
       invested: 4,
-      weakened: 2,
-      total: 5,
+      weakened: 1,
+      total: 6,
     });
     expect(result.resistencia).toMatchObject({
       base: 3,
       invested: 5,
-      weakened: 2,
-      total: 6,
+      weakened: 1,
+      total: 7,
     });
     expect(result.aparar.weakened).toBe(0);
     expect(result.vontade.total).toBe(5);

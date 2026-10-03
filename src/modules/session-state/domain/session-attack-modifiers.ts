@@ -5,6 +5,7 @@ import type {
 import { isProneCondition } from "./condition-implications";
 import { collectSessionConditionModifiers } from "./session-condition-modifiers";
 import { getWeakenedTraitPoints } from "./session-state";
+import { getWeakenedAbilityRankLoss } from "./weakened-ability-rank-loss";
 import type { SessionState } from "./types";
 
 export type SessionAttackRange = "close" | "ranged" | "other";
@@ -65,10 +66,8 @@ export function collectSessionAttackAbilityModifiers(
   const ability = getAttackAbility(request.range);
   if (ability === undefined) return [];
 
-  const weakened = getWeakenedTraitPoints(
-    session,
-    request.attackerId,
-    ability.id,
+  const weakened = getWeakenedAbilityRankLoss(
+    getWeakenedTraitPoints(session, request.attackerId, ability.id),
   );
   return weakened === 0
     ? []

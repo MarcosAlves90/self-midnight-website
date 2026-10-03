@@ -154,7 +154,9 @@ export interface WeakenedTrait {
   id: string;
   participantId: string;
   traitId: string;
+  /** Raw lost power points, never pre-converted trait ranks. */
   points: number;
+  /** Source budget in PP (numerically set by the effective Weaken rank). */
   maximum: number;
   source?: string;
   descriptors?: readonly string[];
