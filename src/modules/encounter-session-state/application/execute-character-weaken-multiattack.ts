@@ -3,8 +3,9 @@ import {
   createCharacterDefenseTarget,
   type SavingThrowKind,
 } from "@/modules/combat-resolution";
-import type { D20Roller } from "@/modules/check-resolution";
-import type { EncounterState } from "@/modules/encounter-state";
+import { hasPowerAttackAdvantage, resolvePowerAttackTradeoff } from "@/modules/advantages";
+import { declarePowerAttackManeuver, type EncounterState } from "@/modules/encounter-state";
+import type { CheckModifier, D20Roller } from "@/modules/check-resolution";
 import {
   countModifierApplications,
   getPowerEffectProfile,
@@ -16,7 +17,12 @@ import {
   type PowerMultiattackWeakenOutcomeUse,
 } from "@/modules/power-uses";
 import { getWeakenResistance } from "@/modules/power-uses/domain/weaken-resolution";
-import type { SessionState } from "@/modules/session-state";
+import {
+  collectSessionAttackModifiers,
+  consumeTemporaryModifiersForCheck,
+  type SessionEvent,
+  type SessionState,
+} from "@/modules/session-state";
 
 const MULTIATTACK_MODIFIER_ID = "multiataque";
 const ACCURATE_MODIFIER_ID = "acurado";
@@ -52,6 +58,7 @@ export interface ExecuteCharacterWeakenMultiattackRequest {
   effectId: string;
   actorCharacter: CharacterDocument;
   targetCharacters: Readonly<Record<string, CharacterDocument>>;
+  powerAttackPenalty?: number;
 }
 
 export interface EncounterWeakenMultiattackTargetSummary {
@@ -84,6 +91,8 @@ export interface EncounterWeakenMultiattackSummary {
   actorId: string;
   powerId: string;
   effectId: string;
+  powerAttackPenalty: number;
+  effectiveWeakenRank: number;
   targetIds: readonly string[];
   attacks: readonly EncounterWeakenMultiattackTargetSummary[];
 }
@@ -303,7 +312,7 @@ export function executeCharacterWeakenMultiattack(
   ) {
     throw new Error("Multiattack Weaken target characters are required");
   }
-  const targets = targetIds.map((targetId) => {
+  const targetCharacters = targetIds.map((targetId) => {
     const participant = encounter.participants[targetId];
     const targetSession = session.participants[targetId];
     const targetCharacter = request.targetCharacters[targetId];
@@ -322,26 +331,117 @@ export function executeCharacterWeakenMultiattack(
         `Multiattack Weaken target character ${targetId} is not linked`,
       );
     }
-
-    return {
-      targetId,
-      traitId: targetTrait,
-      targetDefense: createCharacterDefenseTarget({
-        character: targetCharacter,
-        defense: isClose ? "aparar" : "esquiva",
-        session,
-        participantId: targetId,
-      }),
-      resistanceModifiers: [],
-      targetCharacter,
-    };
+    return { targetId, targetCharacter };
   });
 
-  const outcome = executePowerMultiattackWithWeakenOutcome(
-    encounter,
-    session,
+  const activePowerAttackPenalty = actorParticipant.powerAttackManeuver?.penalty;
+  if (
+    activePowerAttackPenalty !== undefined &&
+    (!Number.isInteger(activePowerAttackPenalty) ||
+      activePowerAttackPenalty < 1 ||
+      activePowerAttackPenalty > 5)
+  ) {
+    throw new Error("Power Attack maneuver penalty is invalid");
+  }
+  if (
+    request.powerAttackPenalty !== undefined &&
+    (!Number.isInteger(request.powerAttackPenalty) ||
+      request.powerAttackPenalty < 0 ||
+      request.powerAttackPenalty > 5)
+  ) {
+    throw new Error("Power Attack penalty must be an integer between 0 and 5");
+  }
+  if (
+    activePowerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== activePowerAttackPenalty
+  ) {
+    throw new Error("Power Attack cannot be changed before the next turn");
+  }
+
+  const targetAttackModifiers = new Map<string, readonly CheckModifier[]>();
+  const attackModifierEvents: SessionEvent[] = [];
+  const targetAttackBonuses: number[] = [];
+  let sessionAfterAttackModifiers = session;
+  for (const targetId of targetIds) {
+    const sessionModifiers = collectSessionAttackModifiers(
+      sessionAfterAttackModifiers,
+      {
+        attackerId: actorId,
+        targetId,
+        range: isClose ? "close" : "ranged",
+        ...(isClose ? { checkTrait: "fighting" as const } : {}),
+      },
+    );
+    const aid = consumeTemporaryModifiersForCheck(
+      sessionAfterAttackModifiers,
+      actorId,
+      "ataque",
+      [targetId],
+      "aid",
+    );
+    sessionAfterAttackModifiers = aid.state;
+    const modifiers = [...sessionModifiers, ...aid.modifiers];
+    targetAttackModifiers.set(targetId, modifiers);
+    attackModifierEvents.push(...aid.events);
+    targetAttackBonuses.push(
+      [...attackModifiers, ...modifiers].reduce(
+        (total, modifier) => total + modifier.value,
+        0,
+      ),
+    );
+  }
+
+  const tradeoff = resolvePowerAttackTradeoff({
+    attackBonus: Math.min(...targetAttackBonuses),
+    effectRank: profile.rank,
+    hasPowerAttack: hasPowerAttackAdvantage(request.actorCharacter.advantages),
+    selectedPenalty:
+      activePowerAttackPenalty ?? request.powerAttackPenalty ?? 0,
+  });
+  const attackEncounter =
+    activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
+      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
+      : encounter;
+  const effectivePower: Power =
+    tradeoff.attackPenalty === 0
+      ? power
+      : {
+          ...power,
+          effectOptions: {
+            ...(power.effectOptions ?? {}),
+            [effectId]: {
+              ...(power.effectOptions?.[effectId] ?? {}),
+              rank: tradeoff.effectRank,
+            },
+          },
+        };
+  if (tradeoff.attackPenalty > 0) {
+    attackModifiers.push({
+      label: "Ataque Poderoso",
+      value: -tradeoff.attackPenalty,
+    });
+  }
+
+  const targets = targetCharacters.map(({ targetId, targetCharacter }) => ({
+    targetId,
+    traitId: targetTrait,
+    targetDefense: createCharacterDefenseTarget({
+      character: targetCharacter,
+      defense: isClose ? "aparar" : "esquiva",
+      session: sessionAfterAttackModifiers,
+      participantId: targetId,
+    }),
+    resistanceModifiers: [],
+    targetCharacter,
+    modifiers: targetAttackModifiers.get(targetId) ?? [],
+  }));
+
+  const resolvedOutcome = executePowerMultiattackWithWeakenOutcome(
+    attackEncounter,
+    sessionAfterAttackModifiers,
     {
-      power,
+      power: effectivePower,
       actorId,
       rule: { effectId, actionType: "standard" },
       modifiers: attackModifiers,
@@ -350,11 +450,15 @@ export function executeCharacterWeakenMultiattack(
     },
     rollD20,
   );
-  if (outcome.kind !== "resolved") {
+  if (resolvedOutcome.kind !== "resolved") {
     throw new Error("Multiattack Weaken outcome was not resolved");
   }
 
-  const engine = outcome.use;
+  const resolvedEngine = resolvedOutcome.use;
+  const engine: PowerMultiattackWeakenOutcomeUse = {
+    ...resolvedEngine,
+    events: [...attackModifierEvents, ...resolvedEngine.events],
+  };
   const summaries: EncounterWeakenMultiattackTargetSummary[] = [];
 
   for (const [index, attack] of engine.attacks.entries()) {
@@ -374,7 +478,7 @@ export function executeCharacterWeakenMultiattack(
       target: {
         traitId: targetTrait,
         weakenedPoints: 0,
-        weakenedMaximum: profile.rank,
+        weakenedMaximum: tradeoff.effectRank,
       },
     };
 
@@ -402,7 +506,7 @@ export function executeCharacterWeakenMultiattack(
       target: {
         traitId: targetTrait,
         weakenedPoints: attack.weakenedTrait?.points ?? 0,
-        weakenedMaximum: attack.weakenedTrait?.maximum ?? profile.rank,
+        weakenedMaximum: attack.weakenedTrait?.maximum ?? tradeoff.effectRank,
       },
       ...(attack.resistance === null
         ? {}
@@ -426,6 +530,8 @@ export function executeCharacterWeakenMultiattack(
       actorId,
       powerId,
       effectId,
+      powerAttackPenalty: tradeoff.attackPenalty,
+      effectiveWeakenRank: tradeoff.effectRank,
       targetIds,
       attacks: summaries,
     },

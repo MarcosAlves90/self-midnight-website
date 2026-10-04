@@ -3,8 +3,9 @@ import {
   createCharacterDefenseTarget,
   type SavingThrowKind,
 } from "@/modules/combat-resolution";
-import type { D20Roller } from "@/modules/check-resolution";
-import type { EncounterState } from "@/modules/encounter-state";
+import { hasPowerAttackAdvantage, resolvePowerAttackTradeoff } from "@/modules/advantages";
+import { declarePowerAttackManeuver, type EncounterState } from "@/modules/encounter-state";
+import type { CheckModifier, D20Roller } from "@/modules/check-resolution";
 import {
   countModifierApplications,
   getPowerEffectProfile,
@@ -16,7 +17,12 @@ import {
   type PowerSplitWeakenOutcomeUse,
 } from "@/modules/power-uses";
 import { getWeakenResistance } from "@/modules/power-uses/domain/weaken-resolution";
-import type { SessionState } from "@/modules/session-state";
+import {
+  collectSessionAttackModifiers,
+  consumeTemporaryModifiersForCheck,
+  type SessionEvent,
+  type SessionState,
+} from "@/modules/session-state";
 
 const SPLIT_MODIFIER_ID = "dividido";
 const ACCURATE_MODIFIER_ID = "acurado";
@@ -55,6 +61,7 @@ export interface ExecuteCharacterWeakenSplitRequest {
   effectId: string;
   actorCharacter: CharacterDocument;
   targetCharacters: Readonly<Record<string, CharacterDocument>>;
+  powerAttackPenalty?: number;
 }
 
 export interface EncounterWeakenSplitTargetSummary {
@@ -88,6 +95,8 @@ export interface EncounterWeakenSplitSummary {
   actorId: string;
   powerId: string;
   effectId: string;
+  powerAttackPenalty: number;
+  effectiveWeakenRank: number;
   targetIds: readonly string[];
   targetRanks: readonly number[];
   attacks: readonly EncounterWeakenSplitTargetSummary[];
@@ -299,18 +308,11 @@ export function executeCharacterWeakenSplit(
   if (targetIds.length > profile.splitRank + 1) {
     throw new Error("Split Weaken target count exceeds split capacity");
   }
-  const allocatedRanks = request.targetRanks.reduce(
-    (total, rank) => total + rank,
-    0,
-  );
-  if (allocatedRanks !== profile.rank) {
-    throw new Error("Split Weaken target ranks must equal effect rank");
-  }
 
   const isClose = profile.range === "perto";
   const attackAbility = isClose ? "LUT" : "DES";
   const attackAbilityLabel = isClose ? "Luta" : "Destreza";
-  const attackModifiers = [
+  const attackModifiers: CheckModifier[] = [
     {
       label: attackAbilityLabel,
       value: getAttributeRank(request.actorCharacter, attackAbility),
@@ -325,6 +327,94 @@ export function executeCharacterWeakenSplit(
     attackModifiers.push({
       label: "Acurado",
       value: accurateRanks * 2,
+    });
+  }
+
+  const activePowerAttackPenalty = actorParticipant.powerAttackManeuver?.penalty;
+  if (
+    activePowerAttackPenalty !== undefined &&
+    (!Number.isInteger(activePowerAttackPenalty) ||
+      activePowerAttackPenalty < 1 ||
+      activePowerAttackPenalty > 5)
+  ) {
+    throw new Error("Power Attack maneuver penalty is invalid");
+  }
+  if (
+    request.powerAttackPenalty !== undefined &&
+    (!Number.isInteger(request.powerAttackPenalty) ||
+      request.powerAttackPenalty < 0 ||
+      request.powerAttackPenalty > 5)
+  ) {
+    throw new Error("Power Attack penalty must be an integer between 0 and 5");
+  }
+  if (
+    activePowerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== activePowerAttackPenalty
+  ) {
+    throw new Error("Power Attack cannot be changed before the next turn");
+  }
+
+  const firstTargetId = targetIds[0];
+  if (firstTargetId === undefined) {
+    throw new Error("Split Weaken requires at least two targets");
+  }
+  const sessionModifiers = collectSessionAttackModifiers(session, {
+    attackerId: actorId,
+    targetId: firstTargetId,
+    range: isClose ? "close" : "ranged",
+    ...(isClose ? { checkTrait: "fighting" as const } : {}),
+  });
+  const aid = consumeTemporaryModifiersForCheck(
+    session,
+    actorId,
+    "ataque",
+    [firstTargetId],
+    "aid",
+  );
+  const sessionAfterAttackModifiers = aid.state;
+  const attackModifierEvents: SessionEvent[] = [...aid.events];
+  attackModifiers.push(...sessionModifiers, ...aid.modifiers);
+  const tradeoff = resolvePowerAttackTradeoff({
+    attackBonus: attackModifiers.reduce(
+      (total, modifier) => total + modifier.value,
+      0,
+    ),
+    effectRank: profile.rank,
+    hasPowerAttack: hasPowerAttackAdvantage(request.actorCharacter.advantages),
+    selectedPenalty:
+      activePowerAttackPenalty ?? request.powerAttackPenalty ?? 0,
+  });
+  const allocatedRanks = request.targetRanks.reduce(
+    (total, rank) => total + rank,
+    0,
+  );
+  if (allocatedRanks !== tradeoff.effectRank) {
+    throw new Error(
+      "Split Weaken target ranks must equal effect rank after Power Attack",
+    );
+  }
+  const attackEncounter =
+    activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
+      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
+      : encounter;
+  const effectivePower: Power =
+    tradeoff.attackPenalty === 0
+      ? power
+      : {
+          ...power,
+          effectOptions: {
+            ...(power.effectOptions ?? {}),
+            [effectId]: {
+              ...(power.effectOptions?.[effectId] ?? {}),
+              rank: tradeoff.effectRank,
+            },
+          },
+        };
+  if (tradeoff.attackPenalty > 0) {
+    attackModifiers.push({
+      label: "Ataque Poderoso",
+      value: -tradeoff.attackPenalty,
     });
   }
 
@@ -359,7 +449,7 @@ export function executeCharacterWeakenSplit(
       targetDefense: createCharacterDefenseTarget({
         character: targetCharacter,
         defense: isClose ? "aparar" : "esquiva",
-        session,
+        session: sessionAfterAttackModifiers,
         participantId: targetId,
       }),
       resistanceModifiers: [],
@@ -368,10 +458,10 @@ export function executeCharacterWeakenSplit(
   });
 
   const outcome = executePowerSplitWithWeakenOutcome(
-    encounter,
-    session,
+    attackEncounter,
+    sessionAfterAttackModifiers,
     {
-      power,
+      power: effectivePower,
       actorId,
       rule: { effectId, actionType: "standard" },
       modifiers: attackModifiers,
@@ -384,7 +474,10 @@ export function executeCharacterWeakenSplit(
     throw new Error("Split Weaken outcome was not resolved");
   }
 
-  const engine = outcome.use;
+  const engine: PowerSplitWeakenOutcomeUse = {
+    ...outcome.use,
+    events: [...attackModifierEvents, ...outcome.use.events],
+  };
   const summaries: EncounterWeakenSplitTargetSummary[] = [];
 
   for (const [index, attack] of engine.attacks.entries()) {
@@ -457,6 +550,8 @@ export function executeCharacterWeakenSplit(
       actorId,
       powerId,
       effectId,
+      powerAttackPenalty: tradeoff.attackPenalty,
+      effectiveWeakenRank: tradeoff.effectRank,
       targetIds,
       targetRanks: [...request.targetRanks],
       attacks: summaries,

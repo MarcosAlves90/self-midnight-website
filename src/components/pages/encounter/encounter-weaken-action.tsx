@@ -216,11 +216,17 @@ export function EncounterWeakenAction({
     (attack) =>
       `split:${attack.powerId}:${attack.effectId}` === selectedAttackKey,
   );
+  const selectedSplitEffectiveRank = selectedSplit
+    ? selectedSplit.rank + selectedPowerAttackPenalty
+    : 0;
+  const selectedSplitMaxTargets = selectedSplit
+    ? Math.min(selectedSplit.maxTargets, selectedSplitEffectiveRank)
+    : 0;
   const selectedSplitRanks = selectedSplit
     ? selectedTargetIds.map(
         (_, index) =>
           selectedTargetRanks[index] ??
-          splitRanksFor(selectedSplit.rank, selectedTargetIds.length)[index],
+          splitRanksFor(selectedSplitEffectiveRank, selectedTargetIds.length)[index],
       )
     : [];
   const selectedSplitRanksValid =
@@ -228,10 +234,12 @@ export function EncounterWeakenAction({
     selectedSplitRanks.length >= 2 &&
     selectedSplitRanks.every((rank) => Number.isInteger(rank) && rank >= 1) &&
     selectedSplitRanks.reduce((total, rank) => total + rank, 0) ===
-      selectedSplit.rank;
+      selectedSplitEffectiveRank;
   const activePowerAttackPenalty = options?.activePowerAttackPenalty;
+  const selectedPowerRank =
+    selectedAttack?.rank ?? selectedMultiattack?.rank ?? selectedSplit?.rank ?? 0;
   const maxPowerAttackPenalty = Math.max(0,
-    Math.min(options?.maxPowerAttackPenalty ?? 2, selectedAttack?.rank ?? 0));
+    Math.min(options?.maxPowerAttackPenalty ?? 2, selectedPowerRank));
   useEffect(() => {
     setSelectedPowerAttackPenalty((current) =>
       activePowerAttackPenalty ?? Math.min(Math.max(current, 0), maxPowerAttackPenalty));
@@ -241,7 +249,8 @@ export function EncounterWeakenAction({
   const canSubmit =
     canAttack &&
     loadState === "ready" &&
-    ((selectedAttack !== undefined && selectedTargetId !== "" && powerAttackSelectionValid) ||
+    powerAttackSelectionValid &&
+    ((selectedAttack !== undefined && selectedTargetId !== "") ||
       (selectedMultiattack !== undefined && selectedTargetIds.length >= 2) ||
       (selectedSplit !== undefined && selectedSplitRanksValid)) &&
     !isExecuting;
@@ -260,6 +269,7 @@ export function EncounterWeakenAction({
             powerId: selectedMultiattack.powerId,
             effectId: selectedMultiattack.effectId,
             targetIds: selectedTargetIds,
+            powerAttackPenalty: selectedPowerAttackPenalty,
           })
         : selectedSplit
           ? await onExecute({
@@ -268,6 +278,7 @@ export function EncounterWeakenAction({
               effectId: selectedSplit.effectId,
               targetIds: selectedTargetIds,
               targetRanks: selectedSplitRanks,
+              powerAttackPenalty: selectedPowerAttackPenalty,
             })
           : await onExecute({
               powerId: selectedAttack!.powerId,
@@ -368,10 +379,15 @@ export function EncounterWeakenAction({
                           nextKey,
                       );
                       if (nextSplit) {
-                        const maxTargets = Math.min(
-                          nextSplit.maxTargets,
-                          nextSplit.rank,
-                        );
+                        const nextPowerAttackPenalty =
+                          activePowerAttackPenalty ??
+                          Math.min(
+                            selectedPowerAttackPenalty,
+                            Math.min(options.maxPowerAttackPenalty ?? 2, nextSplit.rank),
+                          );
+                        const nextEffectiveRank = nextSplit.rank + nextPowerAttackPenalty;
+                        const maxTargets = Math.min(nextSplit.maxTargets, nextEffectiveRank);
+                        setSelectedPowerAttackPenalty(nextPowerAttackPenalty);
                         const nextTargetIds =
                           selectedTargetIds.length >= 2
                             ? selectedTargetIds.slice(0, maxTargets)
@@ -380,7 +396,10 @@ export function EncounterWeakenAction({
                                 .map((target) => target.participantId);
                         setSelectedTargetIds(nextTargetIds);
                         setSelectedTargetRanks(
-                          splitRanksFor(nextSplit.rank, nextTargetIds.length),
+                          splitRanksFor(
+                            nextEffectiveRank,
+                            nextTargetIds.length,
+                          ),
                         );
                       } else {
                         setSelectedTargetRanks([]);
@@ -434,10 +453,7 @@ export function EncounterWeakenAction({
                       size={Math.min(
                         Math.max(
                           selectedSplit
-                            ? Math.min(
-                                selectedSplit.maxTargets,
-                                selectedSplit.rank,
-                              )
+                            ? selectedSplitMaxTargets
                             : options.targets.length,
                           2,
                         ),
@@ -452,16 +468,13 @@ export function EncounterWeakenAction({
                           (option) => option.value,
                         );
                         const maxTargets = selectedSplit
-                          ? Math.min(
-                              selectedSplit.maxTargets,
-                              selectedSplit.rank,
-                            )
+                          ? selectedSplitMaxTargets
                           : selectedIds.length;
                         setSelectedTargetIds(selectedIds.slice(0, maxTargets));
                         setSelectedTargetRanks(
                           selectedSplit
                             ? splitRanksFor(
-                                selectedSplit.rank,
+                                selectedSplit.rank + selectedPowerAttackPenalty,
                                 Math.min(selectedIds.length, maxTargets),
                               )
                             : [],
@@ -487,7 +500,7 @@ export function EncounterWeakenAction({
                     {selectedSplit && (
                       <div className="space-y-2 rounded-md border border-dashed p-3">
                         <p className="text-xs text-muted-foreground">
-                          Distribua as {selectedSplit.rank} graduações entre os
+                          Distribua as {selectedSplitEffectiveRank} graduações entre os
                           alvos. Cada alvo precisa receber pelo menos 1.
                         </p>
                         <div className="grid gap-2 sm:grid-cols-2">
@@ -504,7 +517,7 @@ export function EncounterWeakenAction({
                                 id={`encounter-weaken-split-rank-${targetId}`}
                                 type="number"
                                 min={1}
-                                max={selectedSplit.rank}
+                                max={selectedSplitEffectiveRank}
                                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                                 value={selectedSplitRanks[index] ?? ""}
                                 disabled={isExecuting}
@@ -525,7 +538,7 @@ export function EncounterWeakenAction({
                               total + (Number.isFinite(rank) ? rank : 0),
                             0,
                           )}{" "}
-                          / {selectedSplit.rank}
+                          / {selectedSplitEffectiveRank}
                         </p>
                       </div>
                     )}
@@ -556,7 +569,7 @@ export function EncounterWeakenAction({
                   </div>
                 )}
               </div>
-              {selectedAttack && (
+              {(selectedAttack || selectedMultiattack || selectedSplit) && (
                 <div className="space-y-2">
                   <Label htmlFor="encounter-weaken-power-attack">Ataque Poderoso</Label>
                   <select
@@ -564,7 +577,28 @@ export function EncounterWeakenAction({
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedPowerAttackPenalty}
                     disabled={isExecuting || activePowerAttackPenalty !== undefined}
-                    onChange={(event) => setSelectedPowerAttackPenalty(Number(event.target.value))}
+                    onChange={(event) => {
+                      const nextPenalty = Number(event.target.value);
+                      setSelectedPowerAttackPenalty(nextPenalty);
+                      if (selectedSplit) {
+                        const effectiveRank = selectedSplit.rank + nextPenalty;
+                        const maxTargets = Math.min(
+                          selectedSplit.maxTargets,
+                          effectiveRank,
+                        );
+                        const nextTargetIds = selectedTargetIds.slice(
+                          0,
+                          maxTargets,
+                        );
+                        setSelectedTargetIds(nextTargetIds);
+                        setSelectedTargetRanks(
+                          splitRanksFor(
+                            effectiveRank,
+                            nextTargetIds.length,
+                          ),
+                        );
+                      }
+                    }}
                   >
                     {Array.from({ length: maxPowerAttackPenalty + 1 }, (_, penalty) => (
                       <option key={penalty} value={penalty}>
@@ -578,11 +612,11 @@ export function EncounterWeakenAction({
                   <p className="text-xs text-muted-foreground">
                     {activePowerAttackPenalty !== undefined
                       ? "Postura mantida até o início do próximo turno; a seleção não pode ser alterada."
-                      : "O servidor valida o bônus disponível e a graduação antes de rolar. Esta seleção integra apenas o ataque direto."}
+                      : "O servidor valida o bônus disponível e a graduação antes de rolar. Esta seleção vale para o ataque escolhido."}
                   </p>
                   {!powerAttackSelectionValid && (
                     <p role="alert" className="text-sm text-destructive">
-                      A postura ativa excede o limite deste ataque. Escolha outro poder compatível ou aguarde o próximo turno.
+                      A seleção ou postura ativa excede o limite deste ataque. Escolha outro poder compatível ou aguarde o próximo turno.
                     </p>
                   )}
                 </div>
@@ -636,6 +670,12 @@ export function EncounterWeakenAction({
             {isMultiattackSummary(lastSummary) ||
             isSplitSummary(lastSummary) ? (
               <div className="space-y-2">
+                {lastSummary.powerAttackPenalty !== undefined && (
+                  <p>
+                    Ataque Poderoso: −{lastSummary.powerAttackPenalty} no ataque / +{lastSummary.powerAttackPenalty} na graduação;
+                    graduação efetiva de Enfraquecer: {lastSummary.effectiveWeakenRank}.
+                  </p>
+                )}
                 {lastSummary.attacks.map((attack) => (
                   <div key={attack.targetId} className="border-t pt-2">
                     <p className="font-medium">Alvo: {attack.targetId}</p>

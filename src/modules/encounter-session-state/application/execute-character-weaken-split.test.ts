@@ -144,6 +144,54 @@ function targetCharacters(targetCount = 2) {
   );
 }
 
+function request<T extends Record<string, unknown> = {}>(overrides?: T) {
+  return {
+    actorId: "actor",
+    targetIds: ["target-1", "target-2"],
+    targetRanks: [3, 4],
+    powerId: "power-split-weaken-1",
+    effectId: "enfraquecer",
+    actorCharacter: character("actor", [splitWeakenPower()]),
+    targetCharacters: targetCharacters(),
+    ...overrides,
+  };
+}
+
+function withWeakenedAttackAbility(
+  state: ReturnType<typeof createSessionState>,
+  points = 3,
+) {
+  return applySessionEvent(state, {
+    type: "apply-weakened-trait",
+    weakenedTrait: {
+      id: "weakened:LUT",
+      participantId: "actor",
+      traitId: "LUT",
+      points,
+      maximum: 5,
+    },
+  }).state;
+}
+
+function withAid(
+  state: ReturnType<typeof createSessionState>,
+  targetId: string,
+) {
+  return applySessionEvent(state, {
+    type: "apply-temporary-modifier",
+    modifier: {
+      id: `aid:${targetId}`,
+      participantId: "actor",
+      label: "Aid",
+      value: 2,
+      appliesTo: ["ataque"],
+      appliesToDescriptors: [targetId],
+      consumption: "next-applicable-check",
+      source: "aid",
+    },
+  }).state;
+}
+
 describe("character Split Weaken encounter integration", () => {
   it("lists only supported Split Weaken variants", () => {
     expect(
@@ -236,6 +284,60 @@ describe("character Split Weaken encounter integration", () => {
     expect(targetOne).toEqual(targetOneBefore);
     expect(targetTwo).toEqual(targetTwoBefore);
     expect(roll).toHaveBeenCalledTimes(2);
+  });
+
+  it("applies one Power Attack budget before splitting Weaken rank", () => {
+    const state = withAid(withWeakenedAttackAbility(session()), "target-1");
+    const roll = vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1).mockReturnValueOnce(1);
+    const result = executeCharacterWeakenSplit(
+      startedEncounter(),
+      state,
+      request({ powerAttackPenalty: 2 }),
+      roll,
+    );
+
+    expect(result.summary).toMatchObject({
+      powerAttackPenalty: 2,
+      effectiveWeakenRank: 7,
+      targetRanks: [3, 4],
+      attacks: [
+        { targetId: "target-1", rank: 3, attackTotal: 23, resistance: { difficultyClass: 13 } },
+        { targetId: "target-2", rank: 4, attackTotal: 23, resistance: { difficultyClass: 14 } },
+      ],
+    });
+    expect(result.session.participants.actor?.temporaryModifiers).toEqual([]);
+    expect(result.encounter.participants.actor?.powerAttackManeuver).toEqual({ penalty: 2 });
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(roll).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects an unavailable Split Power Attack bonus before rolling or mutating", () => {
+    const actor = character("actor", [splitWeakenPower()]);
+    actor.advantages = [{ id: "power-attack", advantageId: "ataque_poderoso", ranks: 1 }];
+    const encounter = startedEncounter();
+    const state = withWeakenedAttackAbility(session());
+    const before = structuredClone({ encounter, state });
+    const roll = vi.fn();
+
+    expect(() => executeCharacterWeakenSplit(
+      encounter,
+      state,
+      request({ actorCharacter: actor, powerAttackPenalty: 4, targetRanks: [2, 3] }),
+      roll,
+    )).toThrow(/Power Attack tradeoff exceeds the available limit/i);
+    expect(roll).not.toHaveBeenCalled();
+    expect({ encounter, state }).toEqual(before);
+  });
+
+  it("rejects a Split allocation that does not total R+N before rolling", () => {
+    const roll = vi.fn();
+    expect(() => executeCharacterWeakenSplit(
+      startedEncounter(),
+      session(),
+      request({ powerAttackPenalty: 2, targetRanks: [3, 3] }),
+      roll,
+    )).toThrow(/after Power Attack/i);
+    expect(roll).not.toHaveBeenCalled();
   });
 
   it("preserves automatic failure and continues with the next allocated parcel", () => {

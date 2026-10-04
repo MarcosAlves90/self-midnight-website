@@ -263,10 +263,10 @@ describe("authenticated direct Weaken Power Attack", () => {
     expect(transaction.update).not.toHaveBeenCalled(); expect(random).not.toHaveBeenCalled();
   });
 
-  it.each(["multiattack", "split"])("does not introduce N into the %s parser", async (mode) => {
+  it.each(["multiattack", "split"])("rejects server-derived mechanics in %s requests before DB access", async (mode) => {
     fixture(); const random = vi.spyOn(Math, "random").mockReturnValue(0.55);
     const response = await execute({ mode, powerId: "drain", effectId: "enfraquecer", targetIds: ["target-participant", "other-target"],
-      ...(mode === "split" ? { targetRanks: [2, 3] } : {}), powerAttackPenalty: 2 });
+      ...(mode === "split" ? { targetRanks: [2, 3] } : {}), powerAttackPenalty: 2, effectiveWeakenRank: 7 });
     expect(response.status).toBe(400); expect(mocks.getAdminDb).not.toHaveBeenCalled(); expect(random).not.toHaveBeenCalled();
   });
 });

@@ -100,14 +100,24 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
       "effectId",
       "targetIds",
       "targetRanks",
+      "powerAttackPenalty",
     ]);
+    const requiredFields = ["mode", "powerId", "effectId", "targetIds", "targetRanks"];
     if (Object.keys(input).some((field) => !allowedFields.has(field))) {
       throw new Error("O Enfraquecer Dividido contém campos não permitidos");
     }
-    if (Object.keys(input).length !== allowedFields.size) {
+    if (requiredFields.some((field) => !Object.prototype.hasOwnProperty.call(input, field))) {
       throw new Error(
         "O Enfraquecer Dividido exige modo, poder, efeito, alvos e graduações",
       );
+    }
+    if (
+      input.powerAttackPenalty !== undefined &&
+      (!Number.isInteger(input.powerAttackPenalty) ||
+        (input.powerAttackPenalty as number) < 0 ||
+        (input.powerAttackPenalty as number) > 5)
+    ) {
+      throw new Error("A penalidade de Ataque Poderoso deve ser um inteiro entre 0 e 5");
     }
     if (!Array.isArray(input.targetIds) || input.targetIds.length < 2) {
       throw new Error("O Enfraquecer Dividido exige pelo menos dois alvos");
@@ -144,18 +154,36 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
       ),
       targetIds,
       targetRanks: input.targetRanks as number[],
+      ...(input.powerAttackPenalty === undefined
+        ? {}
+        : { powerAttackPenalty: input.powerAttackPenalty as number }),
     };
     return splitInput;
   }
   if (input.mode === "multiattack") {
-    const allowedFields = new Set(["mode", "powerId", "effectId", "targetIds"]);
+    const allowedFields = new Set([
+      "mode",
+      "powerId",
+      "effectId",
+      "targetIds",
+      "powerAttackPenalty",
+    ]);
+    const requiredFields = ["mode", "powerId", "effectId", "targetIds"];
     if (Object.keys(input).some((field) => !allowedFields.has(field))) {
       throw new Error("O Enfraquecer Multiataque contém campos não permitidos");
     }
-    if (Object.keys(input).length !== allowedFields.size) {
+    if (requiredFields.some((field) => !Object.prototype.hasOwnProperty.call(input, field))) {
       throw new Error(
         "O Enfraquecer Multiataque exige modo, poder, efeito e alvos",
       );
+    }
+    if (
+      input.powerAttackPenalty !== undefined &&
+      (!Number.isInteger(input.powerAttackPenalty) ||
+        (input.powerAttackPenalty as number) < 0 ||
+        (input.powerAttackPenalty as number) > 5)
+    ) {
+      throw new Error("A penalidade de Ataque Poderoso deve ser um inteiro entre 0 e 5");
     }
     if (!Array.isArray(input.targetIds) || input.targetIds.length < 2) {
       throw new Error("O Enfraquecer Multiataque exige pelo menos dois alvos");
@@ -180,6 +208,9 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
         "O efeito do Enfraquecer Multiataque é obrigatório",
       ),
       targetIds,
+      ...(input.powerAttackPenalty === undefined
+        ? {}
+        : { powerAttackPenalty: input.powerAttackPenalty as number }),
     };
     return multiattackInput;
   }
@@ -261,16 +292,15 @@ function randomD20(): number {
   return Math.floor(Math.random() * 20) + 1;
 }
 
-function fixedRoller(values: readonly number[]) {
+function cachedSequenceRoller(values: number[], maximumRolls: number) {
   let index = 0;
   return () => {
-    const value = values[index];
-    index += 1;
-    if (value === undefined) {
-      throw new Error(
-        "A resolução consumiu mais rolagens do que o fluxo suporta",
-      );
+    if (index >= maximumRolls) {
+      throw new Error("A resolução consumiu mais rolagens do que o fluxo suporta");
     }
+    const value = values[index] ?? randomD20();
+    values[index] = value;
+    index += 1;
     return value;
   };
 }
@@ -399,11 +429,9 @@ export async function POST(
     const db = getAdminDb();
     const encounterReference = db.collection("encounters").doc(encounterId);
 
-    // O fluxo direto só materializa dados após a validação e os reutiliza em
-    // retry. A reserva fixa dos modos especiais continua inalterada.
-    const checkRolls = input.mode === "multiattack" || input.mode === "split"
-      ? Array.from({ length: input.targetIds.length * 2 }, randomD20)
-      : [];
+    // Preserve resolved d20s across retries, but draw only when a validated
+    // resolver asks for one.
+    const checkRolls: number[] = [];
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -505,6 +533,9 @@ export async function POST(
         }
       }
 
+      const rollD20 = input.mode === "multiattack" || input.mode === "split"
+        ? cachedSequenceRoller(checkRolls, targetIds.length * 2)
+        : cachedDirectRoller(checkRolls);
       let result;
       try {
         if (input.mode === "multiattack") {
@@ -516,6 +547,7 @@ export async function POST(
               targetIds,
               powerId: input.powerId,
               effectId: input.effectId,
+              powerAttackPenalty: input.powerAttackPenalty,
               actorCharacter,
               targetCharacters: Object.fromEntries(
                 targetCharacters.map((character, index) => [
@@ -524,7 +556,7 @@ export async function POST(
                 ]),
               ),
             },
-            fixedRoller(checkRolls),
+            rollD20,
           );
         } else if (input.mode === "split") {
           result = executeCharacterWeakenSplit(
@@ -536,6 +568,7 @@ export async function POST(
               targetRanks: input.targetRanks,
               powerId: input.powerId,
               effectId: input.effectId,
+              powerAttackPenalty: input.powerAttackPenalty,
               actorCharacter,
               targetCharacters: Object.fromEntries(
                 targetCharacters.map((character, index) => [
@@ -544,7 +577,7 @@ export async function POST(
                 ]),
               ),
             },
-            fixedRoller(checkRolls),
+            rollD20,
           );
         } else {
           result = executeCharacterWeakenAttack(
@@ -559,7 +592,7 @@ export async function POST(
               actorCharacter,
               targetCharacter: targetCharacters[0],
             },
-            cachedDirectRoller(checkRolls),
+            rollD20,
           );
         }
       } catch (cause) {

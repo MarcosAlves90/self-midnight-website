@@ -939,6 +939,7 @@ export interface ExecuteEncounterWeakenMultiattackInput {
   powerId: string;
   effectId: string;
   targetIds: readonly string[];
+  powerAttackPenalty?: number;
 }
 
 export interface ExecuteEncounterWeakenSplitInput {
@@ -947,6 +948,7 @@ export interface ExecuteEncounterWeakenSplitInput {
   effectId: string;
   targetIds: readonly string[];
   targetRanks: readonly number[];
+  powerAttackPenalty?: number;
 }
 
 export type ExecuteEncounterWeakenInput =

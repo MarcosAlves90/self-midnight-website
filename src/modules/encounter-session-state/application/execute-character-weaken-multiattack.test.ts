@@ -127,6 +127,56 @@ function session(targetOneAbsentFortitude = false) {
   return state;
 }
 
+function request<T extends Record<string, unknown> = {}>(overrides?: T) {
+  return {
+    actorId: "actor",
+    targetIds: ["target-1", "target-2"],
+    powerId: "power-multiattack-weaken-1",
+    effectId: "enfraquecer",
+    actorCharacter: character("actor", [weakenPower()]),
+    targetCharacters: {
+      "target-1": character("target-1"),
+      "target-2": character("target-2"),
+    },
+    ...overrides,
+  };
+}
+
+function withWeakenedAttackAbility(
+  state: ReturnType<typeof createSessionState>,
+  points = 3,
+) {
+  return applySessionEvent(state, {
+    type: "apply-weakened-trait",
+    weakenedTrait: {
+      id: "weakened:LUT",
+      participantId: "actor",
+      traitId: "LUT",
+      points,
+      maximum: 5,
+    },
+  }).state;
+}
+
+function withAid(
+  state: ReturnType<typeof createSessionState>,
+  targetId: string,
+) {
+  return applySessionEvent(state, {
+    type: "apply-temporary-modifier",
+    modifier: {
+      id: `aid:${targetId}`,
+      participantId: "actor",
+      label: "Aid",
+      value: 2,
+      appliesTo: ["ataque"],
+      appliesToDescriptors: [targetId],
+      consumption: "next-applicable-check",
+      source: "aid",
+    },
+  }).state;
+}
+
 describe("character Multiattack Weaken encounter integration", () => {
   it("lists only supported Multiattack Weaken variants", () => {
     expect(
@@ -216,6 +266,76 @@ describe("character Multiattack Weaken encounter integration", () => {
     expect(targetOne).toEqual(targetOneBefore);
     expect(targetTwo).toEqual(targetTwoBefore);
     expect(roll).toHaveBeenCalledTimes(3);
+  });
+
+  it("applies one Power Attack tradeoff per target with server-derived Multiattack modifiers", () => {
+    const actor = character("actor", [weakenPower()]);
+    actor.advantages = [{ id: "power-attack", advantageId: "ataque_poderoso", ranks: 1 }];
+    const state = withAid(withWeakenedAttackAbility(session()), "target-1");
+    const roll = vi.fn()
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(11)
+      .mockReturnValueOnce(11);
+
+    const result = executeCharacterWeakenMultiattack(
+      startedEncounter(),
+      state,
+      {
+        ...request({ actorCharacter: actor, powerAttackPenalty: 2 }),
+      },
+      roll,
+    );
+
+    expect(result.summary).toMatchObject({
+      powerAttackPenalty: 2,
+      effectiveWeakenRank: 7,
+      attacks: [
+        {
+          targetId: "target-1",
+          outcome: "hit",
+          attackTotal: 21,
+          resistance: { difficultyClass: 17 },
+          lostPoints: 4,
+          target: { weakenedMaximum: 7 },
+        },
+        {
+          targetId: "target-2",
+          outcome: "hit",
+          attackTotal: 19,
+          resistance: { difficultyClass: 17 },
+          lostPoints: 4,
+          target: { weakenedMaximum: 7 },
+        },
+      ],
+    });
+    expect(result.session.participants.actor?.weakenedTraits).toEqual([
+      expect.objectContaining({ traitId: "LUT", points: 3, maximum: 5 }),
+    ]);
+    expect(result.session.participants.actor?.temporaryModifiers).toEqual([]);
+    expect(result.encounter.participants.actor?.powerAttackManeuver).toEqual({
+      penalty: 2,
+    });
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(roll).toHaveBeenCalledTimes(4);
+  });
+
+  it("rejects shared Power Attack above the minimum target bonus before rolling", () => {
+    const actor = character("actor", [weakenPower()]);
+    actor.advantages = [{ id: "power-attack", advantageId: "ataque_poderoso", ranks: 1 }];
+    const encounter = startedEncounter();
+    const state = withAid(withWeakenedAttackAbility(session()), "target-1");
+    const before = structuredClone({ encounter, state });
+    const roll = vi.fn();
+
+    expect(() => executeCharacterWeakenMultiattack(
+      encounter,
+      state,
+      request({ actorCharacter: actor, powerAttackPenalty: 4 }),
+      roll,
+    )).toThrow(/Power Attack tradeoff exceeds the available limit/i);
+    expect(roll).not.toHaveBeenCalled();
+    expect({ encounter, state }).toEqual(before);
   });
 
   it("rejects duplicate targets before rolling or consuming the action", () => {

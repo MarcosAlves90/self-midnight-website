@@ -2523,6 +2523,7 @@ export class LocalEncounterRepository implements EncounterRepository {
               targetIds,
               powerId: input.powerId,
               effectId: input.effectId,
+              powerAttackPenalty: input.powerAttackPenalty,
               actorCharacter,
               targetCharacters,
             })
@@ -2532,6 +2533,7 @@ export class LocalEncounterRepository implements EncounterRepository {
               targetRanks: input.targetRanks,
               powerId: input.powerId,
               effectId: input.effectId,
+              powerAttackPenalty: input.powerAttackPenalty,
               actorCharacter,
               targetCharacters,
             });

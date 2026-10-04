@@ -7,7 +7,7 @@ const source = readFileSync(
 );
 
 describe("EncounterWeakenAction", () => {
-  it("selects and locks server-owned Power Attack only for the direct flow", () => {
+  it("selects and locks server-owned Power Attack in direct, Multiattack and Split flows", () => {
     expect(source).toContain('id="encounter-weaken-power-attack"');
     expect(source).toContain("options?.maxPowerAttackPenalty");
     expect(source).toContain("activePowerAttackPenalty !== undefined");
@@ -16,10 +16,19 @@ describe("EncounterWeakenAction", () => {
     expect(source).toContain("lastSummary.effectiveWeakenRank");
     const multi = source.split('mode: "multiattack",')[1].split("})")[0];
     const split = source.split('mode: "split",')[1].split("})")[0];
-    expect(multi).not.toContain("powerAttackPenalty");
-    expect(split).not.toContain("powerAttackPenalty");
+    expect(multi).toContain("powerAttackPenalty");
+    expect(split).toContain("powerAttackPenalty");
+    expect(source).toContain("selectedSplit.rank + selectedPowerAttackPenalty");
     expect(source).not.toMatch(/lostPoints\s*:/);
   });
+  it("renders zero Power Attack results and bounds Split targets by effective rank", () => {
+    const multiSplitResult = source
+      .split("isMultiattackSummary(lastSummary) ||")[1]
+      ?.split("lastSummary.attacks.map")[0] ?? "";
+    expect(multiSplitResult).toContain("lastSummary.powerAttackPenalty !== undefined");
+    expect(source).toContain("Math.min(selectedSplit.maxTargets, selectedSplitEffectiveRank)");
+  });
+
   it("keeps explicit loading, empty, retry and execution states", () => {
     expect(source).toContain("Carregando ataques de Enfraquecer");
     expect(source).toContain("Nenhum ataque de Enfraquecer compatível");

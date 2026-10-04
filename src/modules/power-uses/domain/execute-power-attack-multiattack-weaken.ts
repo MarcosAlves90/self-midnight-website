@@ -161,6 +161,12 @@ function validateTarget(target: PowerMultiattackWeakenTarget): void {
   ) {
     throw new Error("multiattack weaken target fields must be own properties");
   }
+  if (
+    !Object.prototype.hasOwnProperty.call(target, "modifiers") &&
+    "modifiers" in target
+  ) {
+    throw new Error("multiattack weaken target fields must be own properties");
+  }
   assertNonEmpty(
     target.traitId,
     "multiattack weaken trait id must not be empty",
@@ -258,9 +264,10 @@ function toAttackRequest(
     actorId: request.actorId,
     rule: request.rule,
     modifiers: request.modifiers,
-    targets: request.targets.map(({ targetId, targetDefense }) => ({
+    targets: request.targets.map(({ targetId, targetDefense, modifiers }) => ({
       targetId,
       targetDefense,
+      ...(modifiers === undefined ? {} : { modifiers }),
     })),
   };
 }
