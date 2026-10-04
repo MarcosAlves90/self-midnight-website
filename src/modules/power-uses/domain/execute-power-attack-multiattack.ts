@@ -1,4 +1,4 @@
-import type { D20Roller } from "../../check-resolution";
+import type { CheckModifier, D20Roller } from "../../check-resolution";
 import type { AttackResolution, AttackTarget } from "../../combat-resolution";
 import {
   executePowerAttack,
@@ -16,6 +16,7 @@ import {
 export interface PowerMultiattackTarget {
   targetId: string;
   targetDefense: AttackTarget;
+  modifiers?: readonly CheckModifier[];
 }
 
 export interface PowerMultiattackUseRequest extends Omit<
@@ -57,6 +58,32 @@ function assertOwnProperties(
   }
 }
 
+function validateTargetModifiers(
+  modifiers: readonly CheckModifier[] | undefined,
+): void {
+  if (modifiers === undefined) return;
+  if (!Array.isArray(modifiers)) {
+    throw new Error("multiattack target modifiers must be a list");
+  }
+  for (const modifier of modifiers) {
+    if (typeof modifier !== "object" || modifier === null) {
+      throw new Error("multiattack target modifier must be an object");
+    }
+    assertOwnProperties(
+      modifier,
+      ["label", "value"],
+      "multiattack target modifier fields must be own properties",
+    );
+    assertNonEmpty(
+      modifier.label,
+      "multiattack target modifier label must not be empty",
+    );
+    if (!Number.isFinite(modifier.value)) {
+      throw new Error("multiattack target modifier value must be finite");
+    }
+  }
+}
+
 function validateTarget(target: PowerMultiattackTarget): void {
   if (typeof target !== "object" || target === null) {
     throw new Error("multiattack target must be an object");
@@ -66,7 +93,14 @@ function validateTarget(target: PowerMultiattackTarget): void {
     ["targetId", "targetDefense"],
     "multiattack target fields must be own properties",
   );
+  if (
+    !Object.prototype.hasOwnProperty.call(target, "modifiers") &&
+    "modifiers" in target
+  ) {
+    throw new Error("multiattack target fields must be own properties");
+  }
   assertNonEmpty(target.targetId, "multiattack target id must not be empty");
+  validateTargetModifiers(target.modifiers);
   if (
     typeof target.targetDefense !== "object" ||
     target.targetDefense === null
@@ -169,6 +203,7 @@ function createTargetUse(
     rule: request.rule,
     modifiers: [
       ...request.modifiers,
+      ...(target.modifiers ?? []),
       { label: "Multiattack", value: -request.targets.length },
     ],
     targetDefense: target.targetDefense,

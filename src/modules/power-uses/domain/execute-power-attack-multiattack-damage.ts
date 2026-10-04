@@ -126,12 +126,21 @@ function validateTarget(target: PowerMultiattackDamageTarget): void {
     "multiattack damage target fields must be own properties",
   );
   if (
+    !Object.prototype.hasOwnProperty.call(target, "modifiers") &&
+    "modifiers" in target
+  ) {
+    throw new Error("multiattack damage target fields must be own properties");
+  }
+  if (
     !Object.prototype.hasOwnProperty.call(target, "targetCharacter") &&
     "targetCharacter" in target
   ) {
     throw new Error("multiattack damage target fields must be own properties");
   }
   validateModifiers(target.resistanceModifiers);
+  if (target.modifiers !== undefined) {
+    validateModifiers(target.modifiers);
+  }
   if (
     target.targetCharacter !== undefined &&
     (typeof target.targetCharacter !== "object" ||
@@ -200,9 +209,10 @@ function toAttackRequest(
     actorId: request.actorId,
     rule: request.rule,
     modifiers: request.modifiers,
-    targets: request.targets.map(({ targetId, targetDefense }) => ({
+    targets: request.targets.map(({ targetId, targetDefense, modifiers }) => ({
       targetId,
       targetDefense,
+      ...(modifiers === undefined ? {} : { modifiers }),
     })),
     ...(request.actionNature === undefined
       ? {}

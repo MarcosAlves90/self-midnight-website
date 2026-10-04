@@ -171,6 +171,44 @@ describe("executePowerMultiattack", () => {
     });
   });
 
+  it("applies target-specific modifiers before the shared target-count penalty", () => {
+    const targets = [
+      Object.assign(target("villain-1", 50), {
+        modifiers: [{ label: "DES enfraquecida", value: -2 }],
+      }),
+      Object.assign(target("villain-2", 50), {
+        modifiers: [{ label: "Aid", value: 1 }],
+      }),
+    ];
+
+    const result = executePowerMultiattack(
+      createStartedEncounter(),
+      request({
+        modifiers: [{ label: "Destreza", value: 4 }],
+        targets,
+      }),
+      vi.fn().mockReturnValue(10),
+    );
+
+    expect(
+      result.attacks.map((attack) => attack.resolution.check.total),
+    ).toEqual([10, 13]);
+    expect(
+      result.attacks.map((attack) => attack.resolution.request.modifiers),
+    ).toEqual([
+      [
+        { label: "Destreza", value: 4 },
+        { label: "DES enfraquecida", value: -2 },
+        { label: "Multiattack", value: -2 },
+      ],
+      [
+        { label: "Destreza", value: 4 },
+        { label: "Aid", value: 1 },
+        { label: "Multiattack", value: -2 },
+      ],
+    ]);
+  });
+
   it("keeps rolling later targets after an earlier target misses", () => {
     const result = executePowerMultiattack(
       createStartedEncounter(),

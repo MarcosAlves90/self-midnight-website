@@ -129,6 +129,42 @@ function session() {
   return state;
 }
 
+function withWeakenedAttackAbility(
+  state: ReturnType<typeof createSessionState>,
+  abilityId: "DES" | "LUT",
+  points = 3,
+) {
+  return applySessionEvent(state, {
+    type: "apply-weakened-trait",
+    weakenedTrait: {
+      id: `weakened:${abilityId}`,
+      participantId: "actor",
+      traitId: abilityId,
+      points,
+      maximum: 5,
+    },
+  }).state;
+}
+
+function withAid(
+  state: ReturnType<typeof createSessionState>,
+  targetId: string,
+) {
+  return applySessionEvent(state, {
+    type: "apply-temporary-modifier",
+    modifier: {
+      id: `aid:${targetId}`,
+      participantId: "actor",
+      label: "Aid",
+      value: 2,
+      appliesTo: ["ataque"],
+      appliesToDescriptors: [targetId],
+      consumption: "next-applicable-check",
+      source: "aid",
+    },
+  }).state;
+}
+
 function request(
   overrides: Partial<
     Parameters<typeof executeCharacterDamageMultiattack>[2]
@@ -384,5 +420,111 @@ describe("character Multiattack Damage encounter integration", () => {
       ),
     ).toThrow(/limit/i);
     expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("session attack modifiers change a Multiattack check", () => {
+    const state = withWeakenedAttackAbility(session(), "DES", 3);
+    const targets = {
+      "target-1": character("target-1", multiattackPower(), { esquiva: 30 }),
+      "target-2": character("target-2", multiattackPower(), { esquiva: 30 }),
+    };
+    const rollD20 = vi.fn().mockReturnValue(10);
+
+    const result = executeCharacterDamageMultiattack(
+      startedEncounter(),
+      state,
+      request({ targetCharacters: targets }),
+      rollD20,
+    );
+
+    expect(result.summary.attacks.map((attack) => attack.attackTotal)).toEqual([
+      10,
+      10,
+    ]);
+    expect(result.session.participants.actor?.weakenedTraits).toEqual([
+      expect.objectContaining({ traitId: "DES", points: 3, maximum: 5 }),
+    ]);
+    expect(rollD20).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects Power Attack after weakened attack rank lowers the available bonus", () => {
+    const actor = character("actor");
+    actor.attributes = actor.attributes.map((attribute) => ({
+      ...attribute,
+      value: attribute.id === "DES" ? 1 : attribute.value,
+    }));
+    const state = withWeakenedAttackAbility(session(), "DES", 3);
+    const encounter = startedEncounter();
+    const before = structuredClone({ encounter, state });
+    const rollD20 = vi.fn().mockReturnValue(10);
+
+    expect(() =>
+      executeCharacterDamageMultiattack(
+        encounter,
+        state,
+        request({ actorCharacter: actor, powerAttackPenalty: 1 }),
+        rollD20,
+      ),
+    ).toThrow(/Power Attack tradeoff exceeds the available limit/i);
+    expect(rollD20).not.toHaveBeenCalled();
+    expect({ encounter, state }).toEqual(before);
+  });
+
+  it("caps shared Power Attack against the lowest target-specific attack bonus", () => {
+    const state = applySessionEvent(session(), {
+      type: "apply-condition",
+      condition: {
+        id: "target-1-prone",
+        participantId: "target-1",
+        conditionId: "prone",
+        label: "Caído",
+        components: ["movement", "attack"],
+      },
+    }).state;
+    const encounter = startedEncounter();
+    const before = structuredClone({ encounter, state });
+    const rollD20 = vi.fn().mockReturnValue(10);
+
+    expect(() =>
+      executeCharacterDamageMultiattack(
+        encounter,
+        state,
+        request({ powerAttackPenalty: 1 }),
+        rollD20,
+      ),
+    ).toThrow(/Power Attack tradeoff exceeds the available limit/i);
+    expect(rollD20).not.toHaveBeenCalled();
+    expect({ encounter, state }).toEqual(before);
+  });
+
+  it("consumes Aid on the first matching Multiattack check only", () => {
+    const state = withAid(session(), "target-1");
+    const targets = {
+      "target-1": character("target-1", multiattackPower(), { esquiva: 30 }),
+      "target-2": character("target-2", multiattackPower(), { esquiva: 30 }),
+    };
+    const rollD20 = vi.fn().mockReturnValue(10);
+
+    const result = executeCharacterDamageMultiattack(
+      startedEncounter(),
+      state,
+      request({
+        targetCharacters: targets,
+        powerAttackPenalty: 1,
+      }),
+      rollD20,
+    );
+
+    expect(result.summary.attacks.map((attack) => attack.attackTotal)).toEqual([
+      13,
+      11,
+    ]);
+    expect(result.session.participants.actor?.temporaryModifiers).toEqual([]);
+    expect(result.engine.events).toContainEqual({
+      type: "remove-temporary-modifier",
+      participantId: "actor",
+      modifierId: "aid:target-1",
+    });
+    expect(rollD20).toHaveBeenCalledTimes(2);
   });
 });

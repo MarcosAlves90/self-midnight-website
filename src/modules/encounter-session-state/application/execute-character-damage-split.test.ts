@@ -129,6 +129,42 @@ function session(targetCount = 2) {
   return state;
 }
 
+function withWeakenedAttackAbility(
+  state: ReturnType<typeof createSessionState>,
+  abilityId: "DES" | "LUT",
+  points = 3,
+) {
+  return applySessionEvent(state, {
+    type: "apply-weakened-trait",
+    weakenedTrait: {
+      id: `weakened:${abilityId}`,
+      participantId: "actor",
+      traitId: abilityId,
+      points,
+      maximum: 5,
+    },
+  }).state;
+}
+
+function withAid(
+  state: ReturnType<typeof createSessionState>,
+  targetId: string,
+) {
+  return applySessionEvent(state, {
+    type: "apply-temporary-modifier",
+    modifier: {
+      id: `aid:${targetId}`,
+      participantId: "actor",
+      label: "Aid",
+      value: 2,
+      appliesTo: ["ataque"],
+      appliesToDescriptors: [targetId],
+      consumption: "next-applicable-check",
+      source: "aid",
+    },
+  }).state;
+}
+
 function targetCharacters(targetCount = 2) {
   return Object.fromEntries(
     ["target-1", "target-2", "target-3"]
@@ -418,5 +454,93 @@ describe("Power Attack with character Split Damage", () => {
     expect(result.summary.attacks.map((attack) => attack.attackTotal)).toEqual([23, 23]);
     expect(result.encounter.participants.actor.powerAttackManeuver).toBeUndefined();
     expect(roll).toHaveBeenCalledTimes(3);
+  });
+
+  it("session attack modifiers change the shared Split check", () => {
+    const state = withWeakenedAttackAbility(session(), "DES", 3);
+    const targetCharacters = {
+      "target-1": character("target-1", [], { esquiva: 30 }),
+      "target-2": character("target-2", [], { esquiva: 30 }),
+    };
+    const roll = vi.fn().mockReturnValue(10);
+
+    const result = executeCharacterDamageSplit(
+      startedEncounter(),
+      state,
+      powerAttackSplitRequest({
+        powerAttackPenalty: 0,
+        targetRanks: [2, 3],
+        targetCharacters,
+      }),
+      roll,
+    );
+
+    expect(result.summary.attacks.map((attack) => attack.attackTotal)).toEqual([
+      12,
+      12,
+    ]);
+    expect(result.session.participants.actor?.weakenedTraits).toEqual([
+      expect.objectContaining({ traitId: "DES", points: 3, maximum: 5 }),
+    ]);
+    expect(roll).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects Power Attack above the weakened shared-check bonus before rolling", () => {
+    const actor = character("actor", [splitDamagePower()]);
+    actor.attributes = actor.attributes.map((attribute) => ({
+      ...attribute,
+      value: attribute.id === "DES" ? 1 : attribute.value,
+    }));
+    const state = withWeakenedAttackAbility(session(), "DES", 3);
+    const encounter = startedEncounter();
+    const before = structuredClone({ encounter, state });
+    const roll = vi.fn().mockReturnValue(10);
+
+    expect(() =>
+      executeCharacterDamageSplit(
+        encounter,
+        state,
+        powerAttackSplitRequest({
+          actorCharacter: actor,
+          powerAttackPenalty: 1,
+          targetRanks: [3, 3],
+        }),
+        roll,
+      ),
+    ).toThrow(/Power Attack tradeoff exceeds the available limit/i);
+    expect(roll).not.toHaveBeenCalled();
+    expect({ encounter, state }).toEqual(before);
+  });
+
+  it("consumes Aid once in the shared Split attack context", () => {
+    const state = withAid(session(), "target-1");
+    const targetCharacters = {
+      "target-1": character("target-1", [], { esquiva: 30 }),
+      "target-2": character("target-2", [], { esquiva: 30 }),
+    };
+    const roll = vi.fn().mockReturnValue(10);
+
+    const result = executeCharacterDamageSplit(
+      startedEncounter(),
+      state,
+      powerAttackSplitRequest({
+        powerAttackPenalty: 1,
+        targetRanks: [3, 3],
+        targetCharacters,
+      }),
+      roll,
+    );
+
+    expect(result.summary.attacks.map((attack) => attack.attackTotal)).toEqual([
+      15,
+      15,
+    ]);
+    expect(result.session.participants.actor?.temporaryModifiers).toEqual([]);
+    expect(result.engine.events).toContainEqual({
+      type: "remove-temporary-modifier",
+      participantId: "actor",
+      modifierId: "aid:target-1",
+    });
+    expect(roll).toHaveBeenCalledTimes(1);
   });
 });

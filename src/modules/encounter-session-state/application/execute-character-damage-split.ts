@@ -17,7 +17,12 @@ import {
   type PowerSplitDamageResult,
 } from "@/modules/power-uses";
 import type { D20Roller } from "@/modules/check-resolution";
-import type { SessionState } from "@/modules/session-state";
+import {
+  collectSessionAttackModifiers,
+  consumeTemporaryModifiersForCheck,
+  type SessionEvent,
+  type SessionState,
+} from "@/modules/session-state";
 import {
   getDamageResistancePenalty,
   type EncounterDamageAttackRange,
@@ -363,6 +368,26 @@ export function executeCharacterDamageSplit(
   ) {
     throw new Error("Power Attack cannot be changed before the next turn");
   }
+  const firstTargetId = targetIds[0];
+  if (firstTargetId === undefined) {
+    throw new Error("Split Damage requires at least two targets");
+  }
+  const sessionModifiers = collectSessionAttackModifiers(session, {
+    attackerId: actorId,
+    targetId: firstTargetId,
+    range: isClose ? "close" : "ranged",
+    ...(isClose ? { checkTrait: "fighting" as const } : {}),
+  });
+  const aid = consumeTemporaryModifiersForCheck(
+    session,
+    actorId,
+    "ataque",
+    [firstTargetId],
+    "aid",
+  );
+  const sessionAfterAttackModifiers = aid.state;
+  const attackModifierEvents: SessionEvent[] = [...aid.events];
+  attackModifiers.push(...sessionModifiers, ...aid.modifiers);
   const tradeoff = resolvePowerAttackTradeoff({
     attackBonus: attackModifiers.reduce((total, modifier) => total + modifier.value, 0),
     effectRank: profile.rank,
@@ -428,9 +453,9 @@ export function executeCharacterDamageSplit(
   const attackEncounter = activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
     ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
     : encounter;
-  const engine = executePowerSplitWithDamageResistance(
+  const resolvedEngine = executePowerSplitWithDamageResistance(
     attackEncounter,
-    session,
+    sessionAfterAttackModifiers,
     {
       power: effectivePower,
       actorId,
@@ -442,6 +467,10 @@ export function executeCharacterDamageSplit(
     },
     rollD20,
   );
+  const engine: PowerSplitDamageResult = {
+    ...resolvedEngine,
+    events: [...attackModifierEvents, ...resolvedEngine.events],
+  };
 
   return {
     encounter: engine.encounter,

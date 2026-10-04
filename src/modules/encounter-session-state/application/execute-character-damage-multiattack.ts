@@ -19,8 +19,13 @@ import {
   executePowerMultiattackWithDamageResistance,
   type PowerMultiattackDamageResult,
 } from "@/modules/power-uses";
-import type { D20Roller } from "@/modules/check-resolution";
-import type { SessionState } from "@/modules/session-state";
+import type { CheckModifier, D20Roller } from "@/modules/check-resolution";
+import {
+  collectSessionAttackModifiers,
+  consumeTemporaryModifiersForCheck,
+  type SessionEvent,
+  type SessionState,
+} from "@/modules/session-state";
 import {
   getDamageResistancePenalty,
   type EncounterDamageAttackRange,
@@ -343,11 +348,40 @@ export function executeCharacterDamageMultiattack(
   ) {
     throw new Error("Power Attack cannot be changed before the next turn");
   }
+  const targetAttackModifiers = new Map<string, readonly CheckModifier[]>();
+  const attackModifierEvents: SessionEvent[] = [];
+  const targetAttackBonuses: number[] = [];
+  let sessionAfterAttackModifiers = session;
+  for (const targetId of targetIds) {
+    const sessionModifiers = collectSessionAttackModifiers(
+      sessionAfterAttackModifiers,
+      {
+        attackerId: actorId,
+        targetId,
+        range: isClose ? "close" : "ranged",
+        ...(isClose ? { checkTrait: "fighting" as const } : {}),
+      },
+    );
+    const aid = consumeTemporaryModifiersForCheck(
+      sessionAfterAttackModifiers,
+      actorId,
+      "ataque",
+      [targetId],
+      "aid",
+    );
+    sessionAfterAttackModifiers = aid.state;
+    const modifiers = [...sessionModifiers, ...aid.modifiers];
+    targetAttackModifiers.set(targetId, modifiers);
+    attackModifierEvents.push(...aid.events);
+    targetAttackBonuses.push(
+      [...attackModifiers, ...modifiers].reduce(
+        (total, modifier) => total + modifier.value,
+        0,
+      ),
+    );
+  }
   const tradeoff = resolvePowerAttackTradeoff({
-    attackBonus: attackModifiers.reduce(
-      (total, modifier) => total + modifier.value,
-      0,
-    ),
+    attackBonus: Math.min(...targetAttackBonuses),
     effectRank: profile.rank,
     hasPowerAttack: hasPowerAttackAdvantage(
       request.actorCharacter.advantages,
@@ -379,9 +413,9 @@ export function executeCharacterDamageMultiattack(
     });
   }
 
-  const engine = executePowerMultiattackWithDamageResistance(
+  const resolvedEngine = executePowerMultiattackWithDamageResistance(
     attackEncounter,
-    session,
+    sessionAfterAttackModifiers,
     {
       power: effectivePower,
       actorId,
@@ -392,7 +426,7 @@ export function executeCharacterDamageMultiattack(
         const targetDefense = createCharacterDefenseTarget({
           character: targetCharacter,
           defense: isClose ? "aparar" : "esquiva",
-          session,
+          session: sessionAfterAttackModifiers,
           participantId: targetId,
         });
         return {
@@ -400,6 +434,7 @@ export function executeCharacterDamageMultiattack(
           targetDefense,
           resistanceModifiers: [],
           targetCharacter,
+          modifiers: targetAttackModifiers.get(targetId) ?? [],
         };
       }),
       criticalEffect: "increased-effect",
@@ -407,6 +442,10 @@ export function executeCharacterDamageMultiattack(
     },
     rollD20,
   );
+  const engine: PowerMultiattackDamageResult = {
+    ...resolvedEngine,
+    events: [...attackModifierEvents, ...resolvedEngine.events],
+  };
 
   return {
     encounter: engine.encounter,
