@@ -211,11 +211,19 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
       "effectId",
       "targetIds",
       "targetRanks",
+      "powerAttackPenalty",
     ]);
     if (Object.keys(input).some((field) => !allowedFields.has(field))) {
       throw new Error("A Aflição Dividida contém campos não permitidos");
     }
-    if (Object.keys(input).length !== allowedFields.size) {
+    const hasPowerAttackPenalty = Object.prototype.hasOwnProperty.call(
+      input,
+      "powerAttackPenalty",
+    );
+    if (
+      Object.keys(input).length !==
+      allowedFields.size - 1 + Number(hasPowerAttackPenalty)
+    ) {
       throw new Error(
         "A Aflição Dividida exige modo, poder, efeito, alvos e graduações",
       );
@@ -241,6 +249,15 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
         "A Aflição Dividida exige uma graduação positiva para cada alvo",
       );
     }
+    if (
+      hasPowerAttackPenalty &&
+      (typeof input.powerAttackPenalty !== "number" ||
+        !Number.isInteger(input.powerAttackPenalty) ||
+        input.powerAttackPenalty < 0 ||
+        input.powerAttackPenalty > 5)
+    ) {
+      throw new Error("O valor de Ataque Poderoso é inválido");
+    }
     const splitInput: ExecuteEncounterAfflictionSplitInput = {
       mode: "split",
       powerId: requiredText(
@@ -253,6 +270,9 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
       ),
       targetIds,
       targetRanks: input.targetRanks,
+      ...(hasPowerAttackPenalty
+        ? { powerAttackPenalty: input.powerAttackPenalty as number }
+        : {}),
     };
     return splitInput;
   }
@@ -286,11 +306,24 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
     return secondaryInput;
   }
   if (input.mode === "multiattack") {
-    const allowedFields = new Set(["mode", "powerId", "effectId", "targetIds"]);
+    const allowedFields = new Set([
+      "mode",
+      "powerId",
+      "effectId",
+      "targetIds",
+      "powerAttackPenalty",
+    ]);
     if (Object.keys(input).some((field) => !allowedFields.has(field))) {
       throw new Error("A Aflição Multiataque contém campos não permitidos");
     }
-    if (Object.keys(input).length !== allowedFields.size) {
+    const hasPowerAttackPenalty = Object.prototype.hasOwnProperty.call(
+      input,
+      "powerAttackPenalty",
+    );
+    if (
+      Object.keys(input).length !==
+      allowedFields.size - 1 + Number(hasPowerAttackPenalty)
+    ) {
       throw new Error(
         "A Aflição Multiataque exige modo, poder, efeito e alvos",
       );
@@ -307,6 +340,15 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
     if (new Set(targetIds).size !== targetIds.length) {
       throw new Error("A Aflição Multiataque não aceita alvos duplicados");
     }
+    if (
+      hasPowerAttackPenalty &&
+      (typeof input.powerAttackPenalty !== "number" ||
+        !Number.isInteger(input.powerAttackPenalty) ||
+        input.powerAttackPenalty < 0 ||
+        input.powerAttackPenalty > 5)
+    ) {
+      throw new Error("O valor de Ataque Poderoso é inválido");
+    }
     const multiattackInput: ExecuteEncounterAfflictionMultiattackInput = {
       mode: "multiattack",
       powerId: requiredText(
@@ -318,6 +360,9 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
         "O efeito da Aflição Multiataque é obrigatório",
       ),
       targetIds,
+      ...(hasPowerAttackPenalty
+        ? { powerAttackPenalty: input.powerAttackPenalty as number }
+        : {}),
     };
     return multiattackInput;
   }
@@ -584,8 +629,11 @@ export async function POST(
     // Firestore may retry the callback; this direct path caches rolls lazily
     // so validation failures do not consume dice and retries stay deterministic.
     const stableDirectAfflictionRoller = createStableD20RollerFactory();
+    const stableMultiSplitAfflictionRoller = createStableD20RollerFactory();
     const isDirectAffliction = input.mode === undefined || input.mode === "single";
-    const checkRolls = isDirectAffliction
+    const isLazyMultiSplitAffliction =
+      input.mode === "multiattack" || input.mode === "split";
+    const checkRolls = isDirectAffliction || isLazyMultiSplitAffliction
       ? []
       : Array.from(
           {
@@ -867,6 +915,7 @@ export async function POST(
               targetRanks: input.targetRanks,
               powerId: input.powerId,
               effectId: input.effectId,
+              powerAttackPenalty: input.powerAttackPenalty,
               conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:split-affliction:${actorId}`,
               actorCharacter,
               targetCharacters: Object.fromEntries(
@@ -876,7 +925,7 @@ export async function POST(
                 ]),
               ),
             },
-            fixedRoller(checkRolls),
+            stableMultiSplitAfflictionRoller(),
           );
         } else if (input.mode === "multiattack") {
           result = executeCharacterAfflictionMultiattack(
@@ -887,6 +936,7 @@ export async function POST(
               targetIds,
               powerId: input.powerId,
               effectId: input.effectId,
+              powerAttackPenalty: input.powerAttackPenalty,
               conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:multiattack-affliction:${actorId}`,
               actorCharacter,
               targetCharacters: Object.fromEntries(
@@ -896,7 +946,7 @@ export async function POST(
                 ]),
               ),
             },
-            fixedRoller(checkRolls),
+            stableMultiSplitAfflictionRoller(),
           );
         } else {
           result = executeCharacterAfflictionAttack(

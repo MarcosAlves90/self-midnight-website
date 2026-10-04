@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
-import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+  declarePowerAttackManeuver,
+} from "@/modules/encounter-state";
 import {
   applySessionEvent,
   createSessionState,
@@ -79,6 +83,16 @@ function ordinaryAfflictionPower(): Power {
     name: "Pulso Neural",
     modifiers: [],
   });
+}
+
+function closeRangePower(power: Power): Power {
+  return {
+    ...power,
+    effects: power.effects.map((effect) => ({
+      ...effect,
+      range: "perto" as const,
+    })),
+  };
 }
 
 function powerWithModifier(modifierId: string): Power {
@@ -167,7 +181,7 @@ function session(
 function request(
   overrides: Partial<
     Parameters<typeof executeCharacterAfflictionMultiattack>[2]
-  > = {},
+  > & { powerAttackPenalty?: number } = {},
 ) {
   return {
     actorId: "actor",
@@ -329,5 +343,309 @@ describe("character Multiattack Affliction encounter integration", () => {
       ),
     ).toThrow(/Área|area/i);
     expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it("applies a shared Power Attack bonus to each Affliction Multiattack rank", () => {
+    const actorCharacter = character("actor");
+    const state = applySessionEvent(session(), {
+      type: "apply-temporary-modifier",
+      modifier: {
+        id: "aid:actor:target-1:1",
+        participantId: "actor",
+        label: "Aid",
+        value: 2,
+        appliesTo: ["ataque"],
+        appliesToDescriptors: ["target-1"],
+        consumption: "next-applicable-check",
+        source: "aid",
+      },
+    }).state;
+    const rollD20 = vi
+      .fn()
+      .mockReturnValueOnce(12)
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(8);
+
+    const result = executeCharacterAfflictionMultiattack(
+      startedEncounter(),
+      state,
+      request({
+        actorCharacter,
+        powerAttackPenalty: 1,
+      }),
+      rollD20,
+    );
+
+    expect(result.summary).toMatchObject({
+      powerAttackPenalty: 1,
+      effectiveAfflictionRank: 6,
+      attacks: [
+        { targetId: "target-1", attackTotal: 15, outcome: "miss" },
+        {
+          targetId: "target-2",
+          attackTotal: 21,
+          outcome: "hit",
+          resistance: { difficultyClass: 16, outcome: "failed" },
+        },
+      ],
+    });
+    expect(result.encounter.afflictionRecoverySchedule?.pending).toHaveLength(1);
+    expect(
+      result.encounter.afflictionRecoverySchedule?.pending[0]?.request
+        .difficulty?.value,
+    ).toBe(16);
+    expect(result.session.participants.actor?.temporaryModifiers).toEqual([]);
+    expect(rollD20).toHaveBeenCalledTimes(3);
+  });
+
+  it("caps shared N against the minimum pre-target-count bonus and reuses posture", () => {
+    const actorCharacter = character("actor");
+    actorCharacter.advantages = [
+      { id: "pa", advantageId: "ataque_poderoso", ranks: 1 },
+    ];
+    const state = applySessionEvent(session(), {
+      type: "apply-temporary-modifier",
+      modifier: {
+        id: "aid:actor:target-1:2",
+        participantId: "actor",
+        label: "Aid",
+        value: 2,
+        appliesTo: ["ataque"],
+        appliesToDescriptors: ["target-1"],
+        consumption: "next-applicable-check",
+        source: "aid",
+      },
+    }).state;
+    const invalidRoll = vi.fn();
+    const before = structuredClone(state);
+
+    expect(() =>
+      executeCharacterAfflictionMultiattack(
+        startedEncounter(),
+        state,
+        request({ actorCharacter, powerAttackPenalty: 5 }),
+        invalidRoll,
+      ),
+    ).toThrow(/Power Attack/i);
+    expect(invalidRoll).not.toHaveBeenCalled();
+    expect(state).toEqual(before);
+
+    const valid = executeCharacterAfflictionMultiattack(
+      declarePowerAttackManeuver(startedEncounter(), "actor", 4),
+      session(),
+      request({ actorCharacter }),
+      vi.fn().mockReturnValue(20),
+    );
+    expect(valid.summary).toMatchObject({
+      powerAttackPenalty: 4,
+      effectiveAfflictionRank: 9,
+    });
+  });
+
+  it("includes applicable non-Aid temporary attack modifiers in the live cap and checks", () => {
+    const actorCharacter = character("actor");
+    actorCharacter.advantages = [
+      { id: "pa", advantageId: "ataque_poderoso", ranks: 1 },
+    ];
+    const withFirstTargetBonus = applySessionEvent(session(), {
+      type: "apply-temporary-modifier",
+      modifier: {
+        id: "scene:attack:target-1",
+        participantId: "actor",
+        label: "Bônus de cena",
+        value: 1,
+        appliesTo: ["ataque"],
+        appliesToDescriptors: ["target-1"],
+        consumption: "next-applicable-check",
+        source: "scene-effect",
+      },
+    }).state;
+    const state = applySessionEvent(withFirstTargetBonus, {
+      type: "apply-temporary-modifier",
+      modifier: {
+        id: "scene:attack:target-2",
+        participantId: "actor",
+        label: "Bônus de cena",
+        value: 1,
+        appliesTo: ["ataque"],
+        appliesToDescriptors: ["target-2"],
+        consumption: "next-applicable-check",
+        source: "scene-effect",
+      },
+    }).state;
+    const rollD20 = vi.fn().mockReturnValue(20);
+
+    const result = executeCharacterAfflictionMultiattack(
+      startedEncounter(),
+      state,
+      request({ actorCharacter, powerAttackPenalty: 5 }),
+      rollD20,
+    );
+
+    expect(result.summary).toMatchObject({
+      powerAttackPenalty: 5,
+      effectiveAfflictionRank: 10,
+      attacks: [
+        { targetId: "target-1", attackTotal: 18 },
+        { targetId: "target-2", attackTotal: 18 },
+      ],
+    });
+    expect(result.session.participants.actor?.temporaryModifiers).toEqual([]);
+  });
+
+  it("rejects a malformed active Power Attack posture before rolling", () => {
+    const encounter = startedEncounter();
+    (
+      encounter.participants.actor as unknown as {
+        powerAttackManeuver: unknown;
+      }
+    ).powerAttackManeuver = {};
+    const rollD20 = vi.fn();
+
+    expect(() =>
+      executeCharacterAfflictionMultiattack(
+        encounter,
+        session(),
+        request(),
+        rollD20,
+      ),
+    ).toThrow(/Power Attack.*invalid/i);
+    expect(rollD20).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "absent Dexterity",
+      "ranged",
+      ["DES"],
+      undefined,
+      "absent Dexterity cannot make physical attacks",
+    ],
+    [
+      "absent Fighting",
+      "close",
+      ["LUT"],
+      undefined,
+      "absent Fighting cannot make close attacks",
+    ],
+    [
+      "debilitated Fighting",
+      "close",
+      [],
+      "debilitated-fighting",
+      "debilitated Fighting cannot make close attacks",
+    ],
+  ] as const)(
+    "rejects %s attack before rolling",
+    (_label, range, absentAbilities, conditionId, message) => {
+      const basePower = multiattackAfflictionPower();
+      const power = range === "close" ? closeRangePower(basePower) : basePower;
+      const actorCharacter = character("actor", power);
+      let state = session({ actor: absentAbilities });
+      if (conditionId !== undefined) {
+        state = applySessionEvent(state, {
+          type: "apply-condition",
+          condition: {
+            id: "actor-debilitated-fighting",
+            participantId: "actor",
+            conditionId,
+            label: "Debilitated Fighting",
+            components: ["condition"],
+          },
+        }).state;
+      }
+      state = applySessionEvent(state, {
+        type: "apply-temporary-modifier",
+        modifier: {
+          id: "aid:actor:target-1:attack-restriction",
+          participantId: "actor",
+          label: "Aid",
+          value: 1,
+          appliesTo: ["ataque"],
+          appliesToDescriptors: ["target-1"],
+          consumption: "next-applicable-check",
+          source: "aid",
+        },
+      }).state;
+      const encounter = startedEncounter();
+      const beforeEncounter = structuredClone(encounter);
+      const beforeSession = structuredClone(state);
+      const rollD20 = vi.fn();
+
+      expect(() =>
+        executeCharacterAfflictionMultiattack(
+          encounter,
+          state,
+          request({ actorCharacter, powerId: power.id, powerAttackPenalty: 1 }),
+          rollD20,
+        ),
+      ).toThrow(message);
+      expect(rollD20).not.toHaveBeenCalled();
+      expect(encounter).toEqual(beforeEncounter);
+      expect(state).toEqual(beforeSession);
+    },
+  );
+
+  it("applies an impaired condition once and records target-scoped modifier consumption in order", () => {
+    const actorCharacter = character("actor");
+    actorCharacter.advantages = [
+      { id: "pa", advantageId: "ataque_poderoso", ranks: 1 },
+    ];
+    let state = applySessionEvent(session(), {
+      type: "apply-condition",
+      condition: {
+        id: "actor-impaired",
+        participantId: "actor",
+        conditionId: "impaired",
+        label: "Impaired",
+        components: ["check"],
+      },
+    }).state;
+    for (const [targetId, source] of [
+      ["target-1", "scene:attack:target-1"],
+      ["target-1", "aid:actor:target-1:ordered"],
+      ["target-2", "scene:attack:target-2"],
+      ["target-2", "aid:actor:target-2:ordered"],
+    ] as const) {
+      state = applySessionEvent(state, {
+        type: "apply-temporary-modifier",
+        modifier: {
+          id: source,
+          participantId: "actor",
+          label: source.startsWith("aid:") ? "Aid" : "Bônus de cena",
+          value: 2,
+          appliesTo: ["ataque"],
+          appliesToDescriptors: [targetId],
+          consumption: "next-applicable-check",
+          source: source.startsWith("aid:") ? "aid" : "scene-effect",
+        },
+      }).state;
+    }
+
+    const result = executeCharacterAfflictionMultiattack(
+      startedEncounter(),
+      state,
+      request({ actorCharacter, powerAttackPenalty: 5 }),
+      vi.fn().mockReturnValue(20),
+    );
+
+    expect(result.summary).toMatchObject({
+      powerAttackPenalty: 5,
+      effectiveAfflictionRank: 10,
+      attacks: [
+        { targetId: "target-1", attackTotal: 19 },
+        { targetId: "target-2", attackTotal: 19 },
+      ],
+    });
+    expect(
+      result.engine.events.flatMap((event) =>
+        event.type === "remove-temporary-modifier" ? [event.modifierId] : [],
+      ),
+    ).toEqual([
+      "scene:attack:target-1",
+      "aid:actor:target-1:ordered",
+      "scene:attack:target-2",
+      "aid:actor:target-2:ordered",
+    ]);
   });
 });

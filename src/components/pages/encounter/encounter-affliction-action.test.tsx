@@ -60,4 +60,16 @@ describe("EncounterAfflictionAction", () => {
     expect(source).toContain("lastSummary.effectiveAfflictionRank");
     expect(source).toContain("lastSummary.powerAttackPenalty");
   });
+
+  it("submits Power Attack for Multiattack/Split and renders zero-N results", () => {
+    expect(source).toContain('mode: "multiattack"');
+    expect(source).toContain('mode: "split"');
+    expect(source).toContain("powerAttackPenalty: selectedPowerAttackPenalty");
+    expect(source).toContain("lastSummary.powerAttackPenalty !== undefined");
+    expect(source).toContain("lastSummary.effectiveAfflictionRank !== undefined");
+    expect(source).toContain(
+      "Math.min(split.maxTargets, effectiveAfflictionRank)",
+    );
+    expect(source).not.toContain("attackModifiers:");
+  });
 });

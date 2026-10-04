@@ -1,11 +1,16 @@
 import type { CharacterDocument } from "@/lib/types/character";
 import {
+  hasPowerAttackAdvantage,
+  resolvePowerAttackTradeoff,
+} from "@/modules/advantages";
+import {
   createCharacterDefenseTarget,
   type SavingThrowKind,
 } from "@/modules/combat-resolution";
-import type { D20Roller } from "@/modules/check-resolution";
+import type { CheckModifier, D20Roller } from "@/modules/check-resolution";
 import {
   applyEncounterEvent,
+  declarePowerAttackManeuver,
   type EncounterState,
 } from "@/modules/encounter-state";
 import {
@@ -21,7 +26,15 @@ import {
   type AfflictionResistance,
   type PowerSplitAfflictionOutcomeUse,
 } from "@/modules/power-uses";
-import type { SessionState } from "@/modules/session-state";
+import {
+  assertSessionAttackAllowed,
+  collectSessionAttackModifiers,
+  collectSessionConditionModifiers,
+  collectTemporaryModifiers,
+  consumeTemporaryModifiersForCheck,
+  type SessionEvent,
+  type SessionState,
+} from "@/modules/session-state";
 
 const SPLIT_MODIFIER_ID = "dividido";
 const ACCURATE_MODIFIER_ID = "acurado";
@@ -39,6 +52,28 @@ const UNSUPPORTED_SPLIT_AFFLICTION_MODIFIER_IDS = [
   "recuperacao-instantanea",
   "sonifero",
 ] as const;
+
+function collectTemporaryAttackModifiers(
+  session: SessionState,
+  actorId: string,
+  targetId: string,
+  checkTrait?: "fighting",
+): readonly CheckModifier[] {
+  const modifiers = collectTemporaryModifiers(
+    session,
+    actorId,
+    "ataque",
+    undefined,
+    [targetId],
+    checkTrait,
+  );
+  const actorConditionModifiers = collectSessionConditionModifiers(
+    session.participants[actorId]?.conditions ?? [],
+    "ataque",
+    checkTrait,
+  );
+  return modifiers.slice(0, modifiers.length - actorConditionModifiers.length);
+}
 
 export type EncounterAfflictionSplitRange = "close" | "ranged";
 
@@ -62,6 +97,7 @@ export interface ExecuteCharacterAfflictionSplitRequest {
   conditionInstanceIdPrefix: string;
   actorCharacter: CharacterDocument;
   targetCharacters: Readonly<Record<string, CharacterDocument>>;
+  powerAttackPenalty?: number;
 }
 
 export interface EncounterAfflictionSplitTargetSummary {
@@ -94,6 +130,8 @@ export interface EncounterAfflictionSplitSummary {
   actorId: string;
   powerId: string;
   effectId: string;
+  powerAttackPenalty: number;
+  effectiveAfflictionRank: number;
   targetIds: readonly string[];
   targetRanks: readonly number[];
   attacks: readonly EncounterAfflictionSplitTargetSummary[];
@@ -306,21 +344,11 @@ export function executeCharacterAfflictionSplit(
     throw new Error("Split Affliction power was not found on the actor sheet");
   }
   const profile = getSupportedSplitAfflictionProfile(power, effectId);
-  if (targetIds.length > profile.splitRank + 1) {
-    throw new Error("Split Affliction target count exceeds split capacity");
-  }
-  const allocatedRanks = request.targetRanks.reduce(
-    (total, rank) => total + rank,
-    0,
-  );
-  if (allocatedRanks !== profile.rank) {
-    throw new Error("Split Affliction target ranks must equal effect rank");
-  }
-
   const isClose = profile.range === "perto";
+  assertSessionAttackAllowed(session, actorId, isClose ? "close" : "ranged");
   const attackAbility = isClose ? "LUT" : "DES";
   const attackAbilityLabel = isClose ? "Luta" : "Destreza";
-  const attackModifiers = [
+  const attackModifiers: CheckModifier[] = [
     {
       label: attackAbilityLabel,
       value: getAttributeRank(request.actorCharacter, attackAbility),
@@ -344,7 +372,7 @@ export function executeCharacterAfflictionSplit(
   ) {
     throw new Error("Split Affliction target characters are required");
   }
-  const targets = targetIds.map((targetId, index) => {
+  const targetEntries = targetIds.map((targetId) => {
     const participant = encounter.participants[targetId];
     const targetSession = session.participants[targetId];
     const targetCharacter = request.targetCharacters[targetId];
@@ -366,28 +394,147 @@ export function executeCharacterAfflictionSplit(
         "Split Affliction target character " + targetId + " is not linked",
       );
     }
-
-    return {
-      targetId,
-      rank: request.targetRanks[index],
-      targetDefense: createCharacterDefenseTarget({
-        character: targetCharacter,
-        defense: isClose ? "aparar" : "esquiva",
-        session,
-        participantId: targetId,
-      }),
-      resistanceModifiers: [],
-      conditionInstanceIdPrefix:
-        conditionInstanceIdPrefix + ":" + (index + 1) + ":" + targetId,
-      targetCharacter,
-    };
+    return { targetId, targetCharacter };
   });
 
-  const outcome = executePowerSplitWithAfflictionOutcome(
-    encounter,
+  let activePowerAttackPenalty: number | undefined;
+  if (
+    Object.prototype.hasOwnProperty.call(
+      actorParticipant,
+      "powerAttackManeuver",
+    )
+  ) {
+    const maneuver: unknown = actorParticipant.powerAttackManeuver;
+    if (
+      typeof maneuver !== "object" ||
+      maneuver === null ||
+      Array.isArray(maneuver) ||
+      Object.keys(maneuver).length !== 1 ||
+      !Object.prototype.hasOwnProperty.call(maneuver, "penalty")
+    ) {
+      throw new Error("Power Attack maneuver is invalid");
+    }
+    const penalty = (maneuver as { penalty: unknown }).penalty;
+    if (
+      !Number.isInteger(penalty) ||
+      (penalty as number) < 1 ||
+      (penalty as number) > 5
+    ) {
+      throw new Error("Power Attack maneuver penalty is invalid");
+    }
+    activePowerAttackPenalty = penalty as number;
+  }
+  if (
+    request.powerAttackPenalty !== undefined &&
+    (!Number.isInteger(request.powerAttackPenalty) ||
+      request.powerAttackPenalty < 0 ||
+      request.powerAttackPenalty > 5)
+  ) {
+    throw new Error("Power Attack penalty must be an integer between 0 and 5");
+  }
+  if (
+    activePowerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== activePowerAttackPenalty
+  ) {
+    throw new Error("Power Attack cannot be changed before the next turn");
+  }
+
+  const firstTargetId = targetIds[0];
+  if (firstTargetId === undefined) {
+    throw new Error("Split Affliction requires at least two targets");
+  }
+  const checkTrait = isClose ? "fighting" : undefined;
+  const sessionModifiers = collectSessionAttackModifiers(session, {
+    attackerId: actorId,
+    targetId: firstTargetId,
+    range: isClose ? "close" : "ranged",
+    ...(checkTrait === undefined ? {} : { checkTrait }),
+  });
+  const temporaryModifiers = collectTemporaryAttackModifiers(
     session,
+    actorId,
+    firstTargetId,
+    checkTrait,
+  );
+  const consumedModifiers = consumeTemporaryModifiersForCheck(
+    session,
+    actorId,
+    "ataque",
+    [firstTargetId],
+  );
+  const sessionAfterAttackModifiers = consumedModifiers.state;
+  const attackModifierEvents: SessionEvent[] = [...consumedModifiers.events];
+  attackModifiers.push(...sessionModifiers, ...temporaryModifiers);
+  const tradeoff = resolvePowerAttackTradeoff({
+    attackBonus: attackModifiers.reduce(
+      (total, modifier) => total + modifier.value,
+      0,
+    ),
+    effectRank: profile.rank,
+    hasPowerAttack: hasPowerAttackAdvantage(request.actorCharacter.advantages),
+    selectedPenalty:
+      activePowerAttackPenalty ?? request.powerAttackPenalty ?? 0,
+  });
+  const maxTargets = Math.min(profile.splitRank + 1, tradeoff.effectRank);
+  if (targetIds.length > maxTargets) {
+    throw new Error("Split Affliction target count exceeds effective rank/capacity");
+  }
+  const allocatedRanks = request.targetRanks.reduce(
+    (total, rank) => total + rank,
+    0,
+  );
+  if (allocatedRanks !== tradeoff.effectRank) {
+    throw new Error(
+      "Split Affliction target ranks must equal effect rank after Power Attack",
+    );
+  }
+
+  const attackEncounter =
+    activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
+      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
+      : encounter;
+  const effectivePower: Power =
+    tradeoff.attackPenalty === 0
+      ? power
+      : {
+          ...power,
+          rank: Math.max(power.rank, tradeoff.effectRank),
+          effectOptions: {
+            ...(power.effectOptions ?? {}),
+            [effectId]: {
+              ...(power.effectOptions?.[effectId] ?? {}),
+              rank: tradeoff.effectRank,
+            },
+          },
+        };
+  if (tradeoff.attackPenalty > 0) {
+    attackModifiers.push({
+      label: "Ataque Poderoso",
+      value: -tradeoff.attackPenalty,
+    });
+  }
+
+  const targets = targetEntries.map(({ targetId, targetCharacter }, index) => ({
+    targetId,
+    rank: request.targetRanks[index],
+    targetDefense: createCharacterDefenseTarget({
+      character: targetCharacter,
+      defense: isClose ? "aparar" : "esquiva",
+      session: sessionAfterAttackModifiers,
+      participantId: targetId,
+    }),
+    resistanceModifiers: [],
+    conditionInstanceIdPrefix:
+      conditionInstanceIdPrefix + ":" + (index + 1) + ":" + targetId,
+    targetCharacter,
+  }));
+
+  const outcome = executePowerSplitWithAfflictionOutcome(
+    attackEncounter,
+    sessionAfterAttackModifiers,
     {
-      power,
+      power: effectivePower,
       actorId,
       rule: { effectId, actionType: "standard" },
       modifiers: attackModifiers,
@@ -400,7 +547,10 @@ export function executeCharacterAfflictionSplit(
     throw new Error("Split Affliction outcome was not resolved");
   }
 
-  const engine = outcome.use;
+  const engine: PowerSplitAfflictionOutcomeUse = {
+    ...outcome.use,
+    events: [...attackModifierEvents, ...outcome.use.events],
+  };
   let encounterWithRecovery = engine.encounter;
   const summaries: EncounterAfflictionSplitTargetSummary[] = [];
 
@@ -509,6 +659,8 @@ export function executeCharacterAfflictionSplit(
       actorId,
       powerId,
       effectId,
+      powerAttackPenalty: tradeoff.attackPenalty,
+      effectiveAfflictionRank: tradeoff.effectRank,
       targetIds,
       targetRanks: [...request.targetRanks],
       attacks: summaries,

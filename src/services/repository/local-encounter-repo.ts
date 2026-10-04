@@ -2138,6 +2138,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:split-affliction:${actorId}`,
         actorCharacter,
         targetCharacters: Object.fromEntries(targetEntries),
+        powerAttackPenalty: input.powerAttackPenalty,
       });
 
       const updated: EncounterDocument = {
@@ -2185,6 +2186,7 @@ export class LocalEncounterRepository implements EncounterRepository {
           conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:multiattack-affliction:${actorId}`,
           actorCharacter,
           targetCharacters: Object.fromEntries(targetEntries),
+          powerAttackPenalty: input.powerAttackPenalty,
         },
       );
 

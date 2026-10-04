@@ -236,9 +236,10 @@ function toAttackRequest(
     actorId: request.actorId,
     rule: request.rule,
     modifiers: request.modifiers,
-    targets: request.targets.map(({ targetId, targetDefense }) => ({
+    targets: request.targets.map(({ targetId, targetDefense, modifiers }) => ({
       targetId,
       targetDefense,
+      ...(modifiers === undefined ? {} : { modifiers }),
     })),
     ...(request.actionNature === undefined
       ? {}

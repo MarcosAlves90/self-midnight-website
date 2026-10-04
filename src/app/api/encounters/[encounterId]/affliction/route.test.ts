@@ -7,8 +7,8 @@ describe("character Multiattack Affliction route", () => {
   it("keeps authentication, explicit mode parsing, and transactional writes", () => {
     expect(source).toContain('request.headers.get("Authorization")');
     expect(source).toContain('header?.startsWith("Bearer ")');
-    expect(source).toContain(
-      'new Set(["mode", "powerId", "effectId", "targetIds"])',
+    expect(source).toMatch(
+      /new Set\(\[\s*"mode",\s*"powerId",\s*"effectId",\s*"targetIds",\s*"powerAttackPenalty"/,
     );
     expect(source).toContain('mode: "multiattack"');
     expect(source).toContain("db.runTransaction");

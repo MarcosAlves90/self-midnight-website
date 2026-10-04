@@ -237,16 +237,6 @@ export function EncounterAfflictionAction({
     (attack) =>
       `single:${attack.powerId}:${attack.effectId}` === selectedAttackKey,
   );
-  const activePowerAttackPenalty = options?.activePowerAttackPenalty;
-  const hasActivePowerAttack = activePowerAttackPenalty !== undefined;
-  const maxSelectablePowerAttackPenalty = Math.min(
-    options?.maxPowerAttackPenalty ?? 2,
-    selectedAttack?.rank ?? 0,
-  );
-  const visiblePowerAttackMaximum = Math.max(
-    maxSelectablePowerAttackPenalty,
-    activePowerAttackPenalty ?? 0,
-  );
   const selectedMultiattack = options?.multiattacks.find(
     (attack) =>
       `multi:${attack.powerId}:${attack.effectId}` === selectedAttackKey,
@@ -263,19 +253,42 @@ export function EncounterAfflictionAction({
     (attack) =>
       `area:${attack.powerId}:${attack.effectId}` === selectedAttackKey,
   );
+  const activePowerAttackPenalty = options?.activePowerAttackPenalty;
+  const hasActivePowerAttack = activePowerAttackPenalty !== undefined;
+  const selectedPowerRank =
+    selectedAttack?.rank ??
+    selectedMultiattack?.rank ??
+    selectedSplit?.rank ??
+    0;
+  const effectiveAfflictionRank =
+    selectedPowerRank +
+    (activePowerAttackPenalty ?? selectedPowerAttackPenalty);
+  const maxSelectablePowerAttackPenalty = Math.min(
+    options?.maxPowerAttackPenalty ?? 2,
+    selectedPowerRank,
+  );
+  const visiblePowerAttackMaximum = Math.max(
+    maxSelectablePowerAttackPenalty,
+    activePowerAttackPenalty ?? 0,
+  );
+  const split = selectedSplit;
+  const maxSplitTargets = split
+    ? Math.min(split.maxTargets, effectiveAfflictionRank)
+    : 0;
   const selectedSplitRanks = selectedSplit
     ? selectedTargetIds.map(
         (_, index) =>
           selectedTargetRanks[index] ??
-          splitRanksFor(selectedSplit.rank, selectedTargetIds.length)[index],
+          splitRanksFor(effectiveAfflictionRank, selectedTargetIds.length)[index],
       )
     : [];
   const selectedSplitRanksValid =
     selectedSplit !== undefined &&
     selectedSplitRanks.length >= 2 &&
+    selectedTargetIds.length <= maxSplitTargets &&
     selectedSplitRanks.every((rank) => Number.isInteger(rank) && rank >= 1) &&
     selectedSplitRanks.reduce((total, rank) => total + rank, 0) ===
-      selectedSplit.rank;
+      effectiveAfflictionRank;
   const canSubmit =
     canAfflict &&
     loadState === "ready" &&
@@ -334,6 +347,7 @@ export function EncounterAfflictionAction({
                 powerId: selectedMultiattack.powerId,
                 effectId: selectedMultiattack.effectId,
                 targetIds: selectedTargetIds,
+                powerAttackPenalty: selectedPowerAttackPenalty,
               })
             : selectedSplit
               ? await onExecute({
@@ -342,6 +356,7 @@ export function EncounterAfflictionAction({
                   effectId: selectedSplit.effectId,
                   targetIds: selectedTargetIds,
                   targetRanks: selectedSplitRanks,
+                  powerAttackPenalty: selectedPowerAttackPenalty,
                 })
               : await onExecute({
                   powerId: selectedAttack!.powerId,
@@ -485,9 +500,12 @@ export function EncounterAfflictionAction({
                           nextKey,
                       );
                       if (nextSplit) {
+                        const nextEffectiveRank =
+                          nextSplit.rank +
+                          (options.activePowerAttackPenalty ?? 0);
                         const maxTargets = Math.min(
                           nextSplit.maxTargets,
-                          nextSplit.rank,
+                          nextEffectiveRank,
                         );
                         const nextTargetIds =
                           selectedTargetIds.length >= 2
@@ -497,7 +515,12 @@ export function EncounterAfflictionAction({
                                 .map((target) => target.participantId);
                         setSelectedTargetIds(nextTargetIds);
                         setSelectedTargetRanks(
-                          splitRanksFor(nextSplit.rank, nextTargetIds.length),
+                          nextTargetIds.length >= 2
+                            ? splitRanksFor(
+                                nextEffectiveRank,
+                                nextTargetIds.length,
+                              )
+                            : [],
                         );
                       } else {
                         setSelectedTargetRanks([]);
@@ -618,12 +641,7 @@ export function EncounterAfflictionAction({
                       multiple
                       size={Math.min(
                         Math.max(
-                          selectedSplit
-                            ? Math.min(
-                                selectedSplit.maxTargets,
-                                selectedSplit.rank,
-                              )
-                            : options.targets.length,
+                          selectedSplit ? maxSplitTargets : options.targets.length,
                           2,
                         ),
                         6,
@@ -637,16 +655,13 @@ export function EncounterAfflictionAction({
                           (option) => option.value,
                         );
                         const maxTargets = selectedSplit
-                          ? Math.min(
-                              selectedSplit.maxTargets,
-                              selectedSplit.rank,
-                            )
+                          ? maxSplitTargets
                           : selectedIds.length;
                         setSelectedTargetIds(selectedIds.slice(0, maxTargets));
                         setSelectedTargetRanks(
                           selectedSplit
                             ? splitRanksFor(
-                                selectedSplit.rank,
+                                effectiveAfflictionRank,
                                 Math.min(selectedIds.length, maxTargets),
                               )
                             : [],
@@ -672,7 +687,7 @@ export function EncounterAfflictionAction({
                     {selectedSplit && (
                       <div className="space-y-2 rounded-md border border-dashed p-3">
                         <p className="text-xs text-muted-foreground">
-                          Distribua as {selectedSplit.rank} graduações entre os
+                          Distribua as {effectiveAfflictionRank} graduações entre os
                           alvos. Cada alvo precisa receber pelo menos 1.
                         </p>
                         <div className="grid gap-2 sm:grid-cols-2">
@@ -689,7 +704,7 @@ export function EncounterAfflictionAction({
                                 id={`encounter-affliction-split-rank-${targetId}`}
                                 type="number"
                                 min={1}
-                                max={selectedSplit.rank}
+                                max={effectiveAfflictionRank}
                                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                                 value={selectedSplitRanks[index] ?? ""}
                                 disabled={isExecuting}
@@ -710,7 +725,7 @@ export function EncounterAfflictionAction({
                               total + (Number.isFinite(rank) ? rank : 0),
                             0,
                           )}{" "}
-                          / {selectedSplit.rank}
+                          / {effectiveAfflictionRank}
                         </p>
                       </div>
                     )}
@@ -740,7 +755,7 @@ export function EncounterAfflictionAction({
                     </select>
                   </div>
                 )}
-                {selectedAttack && (
+                {(selectedAttack || selectedMultiattack || selectedSplit) && (
                   <div className="space-y-2 sm:col-span-2">
                     <Label htmlFor="encounter-affliction-power-attack">
                       Ataque Poderoso
@@ -749,9 +764,31 @@ export function EncounterAfflictionAction({
                       id="encounter-affliction-power-attack"
                       className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                       value={activePowerAttackPenalty ?? selectedPowerAttackPenalty}
-                      disabled={isExecuting || !selectedAttack || hasActivePowerAttack}
+                      disabled={isExecuting || hasActivePowerAttack}
                       onChange={(event) => {
-                        setSelectedPowerAttackPenalty(Number(event.target.value));
+                        const nextPenalty = Number(event.target.value);
+                        setSelectedPowerAttackPenalty(nextPenalty);
+                        if (selectedSplit) {
+                          const nextEffectiveRank =
+                            selectedSplit.rank + nextPenalty;
+                          const nextMaxTargets = Math.min(
+                            selectedSplit.maxTargets,
+                            nextEffectiveRank,
+                          );
+                          const nextTargetIds = selectedTargetIds.slice(
+                            0,
+                            nextMaxTargets,
+                          );
+                          setSelectedTargetIds(nextTargetIds);
+                          setSelectedTargetRanks(
+                            nextTargetIds.length >= 2
+                              ? splitRanksFor(
+                                  nextEffectiveRank,
+                                  nextTargetIds.length,
+                                )
+                              : [],
+                          );
+                        }
                         setActionError(null);
                       }}
                     >
@@ -897,6 +934,14 @@ export function EncounterAfflictionAction({
             ) : isMultiattackSummary(lastSummary) ||
               isSplitSummary(lastSummary) ? (
               <div className="space-y-2">
+                {lastSummary.powerAttackPenalty !== undefined &&
+                  lastSummary.effectiveAfflictionRank !== undefined && (
+                    <p className="text-muted-foreground">
+                      Ataque Poderoso −{lastSummary.powerAttackPenalty} / +
+                      {lastSummary.powerAttackPenalty}; graduação efetiva{" "}
+                      {lastSummary.effectiveAfflictionRank}.
+                    </p>
+                  )}
                 {lastSummary.attacks.map((attack) => (
                   <div key={attack.targetId} className="border-t pt-2">
                     <p className="font-medium">Alvo: {attack.targetId}</p>

@@ -1,9 +1,15 @@
 import type { CharacterDocument } from "@/lib/types/character";
+import {
+  hasPowerAttackAdvantage,
+  resolvePowerAttackTradeoff,
+} from "@/modules/advantages";
 import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
 import {
   applyEncounterEvent,
+  declarePowerAttackManeuver,
   type EncounterState,
 } from "@/modules/encounter-state";
+import type { CheckModifier, D20Roller } from "@/modules/check-resolution";
 import {
   countModifierApplications,
   getPowerEffectProfile,
@@ -17,8 +23,15 @@ import {
   type AfflictionResistance,
   type PowerMultiattackAfflictionOutcomeUse,
 } from "@/modules/power-uses";
-import type { D20Roller } from "@/modules/check-resolution";
-import type { SessionState } from "@/modules/session-state";
+import {
+  assertSessionAttackAllowed,
+  collectSessionAttackModifiers,
+  collectSessionConditionModifiers,
+  collectTemporaryModifiers,
+  consumeTemporaryModifiersForCheck,
+  type SessionEvent,
+  type SessionState,
+} from "@/modules/session-state";
 
 const MULTIATTACK_MODIFIER_ID = "multiataque";
 const ACCURATE_MODIFIER_ID = "acurado";
@@ -36,6 +49,28 @@ const UNSUPPORTED_MULTIATTACK_AFFLICTION_MODIFIER_IDS = [
   "recuperacao-instantanea",
   "sonifero",
 ] as const;
+
+function collectTemporaryAttackModifiers(
+  session: SessionState,
+  actorId: string,
+  targetId: string,
+  checkTrait?: "fighting",
+): readonly CheckModifier[] {
+  const modifiers = collectTemporaryModifiers(
+    session,
+    actorId,
+    "ataque",
+    undefined,
+    [targetId],
+    checkTrait,
+  );
+  const actorConditionModifiers = collectSessionConditionModifiers(
+    session.participants[actorId]?.conditions ?? [],
+    "ataque",
+    checkTrait,
+  );
+  return modifiers.slice(0, modifiers.length - actorConditionModifiers.length);
+}
 
 export type EncounterAfflictionMultiattackRange = "close" | "ranged";
 
@@ -56,6 +91,7 @@ export interface ExecuteCharacterAfflictionMultiattackRequest {
   conditionInstanceIdPrefix: string;
   actorCharacter: CharacterDocument;
   targetCharacters: Readonly<Record<string, CharacterDocument>>;
+  powerAttackPenalty?: number;
 }
 
 export interface EncounterAfflictionMultiattackTargetSummary {
@@ -87,6 +123,8 @@ export interface EncounterAfflictionMultiattackSummary {
   actorId: string;
   powerId: string;
   effectId: string;
+  powerAttackPenalty: number;
+  effectiveAfflictionRank: number;
   targetIds: readonly string[];
   attacks: readonly EncounterAfflictionMultiattackTargetSummary[];
 }
@@ -287,6 +325,7 @@ export function executeCharacterAfflictionMultiattack(
   }
   const profile = getSupportedMultiattackAfflictionProfile(power, effectId);
   const isClose = profile.range === "perto";
+  assertSessionAttackAllowed(session, actorId, isClose ? "close" : "ranged");
   const attackAbility = isClose ? "LUT" : "DES";
   const attackAbilityLabel = isClose ? "Luta" : "Destreza";
   const attackModifiers = [
@@ -310,7 +349,7 @@ export function executeCharacterAfflictionMultiattack(
   if (!request.targetCharacters || typeof request.targetCharacters !== "object") {
     throw new Error("Multiattack Affliction target characters are required");
   }
-  const targets = targetIds.map((targetId, index) => {
+  const targetEntries = targetIds.map((targetId) => {
     const participant = encounter.participants[targetId];
     const targetSession = session.participants[targetId];
     const targetCharacter = request.targetCharacters[targetId];
@@ -318,6 +357,9 @@ export function executeCharacterAfflictionMultiattack(
       throw new Error(
         "Multiattack Affliction targets must belong to the encounter and session",
       );
+    }
+    if (!participant.characterId || targetSession.kind !== "character") {
+      throw new Error("Multiattack Affliction targets must be characters");
     }
     if (!targetCharacter) {
       throw new Error(
@@ -329,26 +371,143 @@ export function executeCharacterAfflictionMultiattack(
         `Multiattack Affliction target character ${targetId} is not linked`,
       );
     }
-
-    return {
-      targetId,
-      targetDefense: createCharacterDefenseTarget({
-        character: targetCharacter,
-        defense: isClose ? "aparar" : "esquiva",
-        session,
-        participantId: targetId,
-      }),
-      resistanceModifiers: [],
-      conditionInstanceIdPrefix: `${conditionInstanceIdPrefix}:${index + 1}:${targetId}`,
-      targetCharacter,
-    };
+    return { targetId, targetCharacter };
   });
 
+  let activePowerAttackPenalty: number | undefined;
+  if (
+    Object.prototype.hasOwnProperty.call(
+      actorParticipant,
+      "powerAttackManeuver",
+    )
+  ) {
+    const maneuver: unknown = actorParticipant.powerAttackManeuver;
+    if (
+      typeof maneuver !== "object" ||
+      maneuver === null ||
+      Array.isArray(maneuver) ||
+      Object.keys(maneuver).length !== 1 ||
+      !Object.prototype.hasOwnProperty.call(maneuver, "penalty")
+    ) {
+      throw new Error("Power Attack maneuver is invalid");
+    }
+    const penalty = (maneuver as { penalty: unknown }).penalty;
+    if (
+      !Number.isInteger(penalty) ||
+      (penalty as number) < 1 ||
+      (penalty as number) > 5
+    ) {
+      throw new Error("Power Attack maneuver penalty is invalid");
+    }
+    activePowerAttackPenalty = penalty as number;
+  }
+  if (
+    request.powerAttackPenalty !== undefined &&
+    (!Number.isInteger(request.powerAttackPenalty) ||
+      request.powerAttackPenalty < 0 ||
+      request.powerAttackPenalty > 5)
+  ) {
+    throw new Error("Power Attack penalty must be an integer between 0 and 5");
+  }
+  if (
+    activePowerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== activePowerAttackPenalty
+  ) {
+    throw new Error("Power Attack cannot be changed before the next turn");
+  }
+
+  const targetAttackModifiers = new Map<string, readonly CheckModifier[]>();
+  const attackModifierEvents: SessionEvent[] = [];
+  const targetAttackBonuses: number[] = [];
+  let sessionAfterAttackModifiers = session;
+  for (const targetId of targetIds) {
+    const checkSession = sessionAfterAttackModifiers;
+    const checkTrait = isClose ? "fighting" : undefined;
+    const sessionModifiers = collectSessionAttackModifiers(
+      checkSession,
+      {
+        attackerId: actorId,
+        targetId,
+        range: isClose ? "close" : "ranged",
+        ...(checkTrait === undefined ? {} : { checkTrait }),
+      },
+    );
+    const temporaryModifiers = collectTemporaryAttackModifiers(
+      checkSession,
+      actorId,
+      targetId,
+      checkTrait,
+    );
+    const consumedModifiers = consumeTemporaryModifiersForCheck(
+      checkSession,
+      actorId,
+      "ataque",
+      [targetId],
+    );
+    sessionAfterAttackModifiers = consumedModifiers.state;
+    const modifiers = [...sessionModifiers, ...temporaryModifiers];
+    targetAttackModifiers.set(targetId, modifiers);
+    attackModifierEvents.push(...consumedModifiers.events);
+    targetAttackBonuses.push(
+      [...attackModifiers, ...modifiers].reduce(
+        (total, modifier) => total + modifier.value,
+        0,
+      ),
+    );
+  }
+
+  const tradeoff = resolvePowerAttackTradeoff({
+    attackBonus: Math.min(...targetAttackBonuses),
+    effectRank: profile.rank,
+    hasPowerAttack: hasPowerAttackAdvantage(request.actorCharacter.advantages),
+    selectedPenalty:
+      activePowerAttackPenalty ?? request.powerAttackPenalty ?? 0,
+  });
+  const attackEncounter =
+    activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
+      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
+      : encounter;
+  const effectivePower: Power =
+    tradeoff.attackPenalty === 0
+      ? power
+      : {
+          ...power,
+          rank: Math.max(power.rank, tradeoff.effectRank),
+          effectOptions: {
+            ...(power.effectOptions ?? {}),
+            [effectId]: {
+              ...(power.effectOptions?.[effectId] ?? {}),
+              rank: tradeoff.effectRank,
+            },
+          },
+        };
+  if (tradeoff.attackPenalty > 0) {
+    attackModifiers.push({
+      label: "Ataque Poderoso",
+      value: -tradeoff.attackPenalty,
+    });
+  }
+
+  const targets = targetEntries.map(({ targetId, targetCharacter }, index) => ({
+    targetId,
+    targetDefense: createCharacterDefenseTarget({
+      character: targetCharacter,
+      defense: isClose ? "aparar" : "esquiva",
+      session: sessionAfterAttackModifiers,
+      participantId: targetId,
+    }),
+    resistanceModifiers: [],
+    conditionInstanceIdPrefix: `${conditionInstanceIdPrefix}:${index + 1}:${targetId}`,
+    targetCharacter,
+    modifiers: targetAttackModifiers.get(targetId) ?? [],
+  }));
+
   const outcome = executePowerMultiattackWithAfflictionOutcome(
-    encounter,
-    session,
+    attackEncounter,
+    sessionAfterAttackModifiers,
     {
-      power,
+      power: effectivePower,
       actorId,
       rule: { effectId, actionType: "standard" },
       modifiers: attackModifiers,
@@ -361,7 +520,10 @@ export function executeCharacterAfflictionMultiattack(
     throw new Error("Multiattack Affliction outcome was not resolved");
   }
 
-  const engine = outcome.use;
+  const engine: PowerMultiattackAfflictionOutcomeUse = {
+    ...outcome.use,
+    events: [...attackModifierEvents, ...outcome.use.events],
+  };
   let encounterWithRecovery = engine.encounter;
   const summaries: EncounterAfflictionMultiattackTargetSummary[] = [];
 
@@ -464,6 +626,8 @@ export function executeCharacterAfflictionMultiattack(
       actorId,
       powerId,
       effectId,
+      powerAttackPenalty: tradeoff.attackPenalty,
+      effectiveAfflictionRank: tradeoff.effectRank,
       targetIds,
       attacks: summaries,
     },

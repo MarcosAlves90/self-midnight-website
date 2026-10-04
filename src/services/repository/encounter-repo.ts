@@ -808,6 +808,7 @@ export interface ExecuteEncounterAfflictionMultiattackInput {
   powerId: string;
   effectId: string;
   targetIds: readonly string[];
+  powerAttackPenalty?: number;
 }
 
 export interface ExecuteEncounterAfflictionSecondaryInput {
@@ -823,6 +824,7 @@ export interface ExecuteEncounterAfflictionSplitInput {
   effectId: string;
   targetIds: readonly string[];
   targetRanks: readonly number[];
+  powerAttackPenalty?: number;
 }
 
 export type ExecuteEncounterAfflictionInput =
