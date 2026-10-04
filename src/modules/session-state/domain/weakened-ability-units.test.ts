@@ -33,9 +33,16 @@ describe("intrinsic ability Weaken power-point units", () => {
     expect(state).toEqual(before);
   });
 
+  it("rounds remaining ability rank down for one PP", () => {
+    const state = weak(registered(), "LUT", 1);
+    expect(getSessionAbilityRankProjection(state, "hero", "LUT")).toMatchObject({
+      baseRank: 3, weakenedPoints: 1, effectiveRank: 2,
+    });
+  });
+
   describe.each(ABILITY_IDS)("ability %s", (abilityId) => {
-    it.each([[0, 0], [1, 0], [2, 1], [3, 1], [4, 2]] as const)(
-      "retains %i PP while projecting %i whole lost ranks", (points, lostRanks) => {
+    it.each([[0, 0], [1, 1], [2, 1], [3, 2], [4, 2]] as const)(
+      "retains %i PP while projecting %i whole lost ranks from the remaining rank", (points, lostRanks) => {
         const state = weak(registered(), abilityId, points);
         const before = structuredClone(state);
         expect(getSessionAbilityRankProjection(state, "hero", abilityId)).toMatchObject({
@@ -47,9 +54,9 @@ describe("intrinsic ability Weaken power-point units", () => {
     );
   });
 
-  it("aggregates two one-PP sources and aliases before flooring the loss", () => {
+  it("aggregates two one-PP sources and aliases before flooring the remaining rank", () => {
     let state = weak(registered(), "fighting", 1, "first");
-    expect(collectSessionAttackAbilityModifiers(state, attack)).toEqual([]);
+    expect(collectSessionAttackAbilityModifiers(state, attack)).toEqual([{ label: "Luta enfraquecida", value: -1 }]);
     state = weak(state, "lut", 1, "second");
     state = weak(state, "DES", 4, "unrelated-trait");
     state = weak(state, "LUT", 6, "unrelated-participant", "other");
@@ -57,28 +64,38 @@ describe("intrinsic ability Weaken power-point units", () => {
     expect(collectSessionAttackAbilityModifiers(state, attack)).toEqual([{ label: "Luta enfraquecida", value: -1 }]);
     const recovered = advanceSessionTurnDurations(state, "hero");
     expect(getWeakenedTraitPoints(recovered, "hero", "LUT")).toBe(1);
-    expect(collectSessionAttackAbilityModifiers(recovered, attack)).toEqual([]);
+    expect(collectSessionAttackAbilityModifiers(recovered, attack)).toEqual([{ label: "Luta enfraquecida", value: -1 }]);
     expect(getWeakenedTraitPoints(state, "hero", "LUT")).toBe(2);
     expect(getWeakenedTraitPoints(recovered, "other", "LUT")).toBe(6);
     expect(recovered.participants.hero.baseAbilityRanks).toEqual(state.participants.hero.baseAbilityRanks);
   });
 
-  it.each([[10, -5, false], [11, -5, false], [12, -6, true]] as const)(
-    "uses %i PP for projected rank %i and debilitation %s", (points, effectiveRank, debilitated) => {
+  it.each([[10, -5, false], [11, -6, true], [12, -6, true]] as const)(
+    "uses %i PP for remaining rank %i and debilitation %s", (points, effectiveRank, debilitated) => {
       const state = weak(registered(0), "vigor", points);
       expect(getSessionAbilityRankProjection(state, "hero", "VIG")).toMatchObject({ weakenedPoints: points, effectiveRank, debilitated });
       expect(clampSessionWeakenLoss(state, "hero", "VIG", 2)).toBe(debilitated ? 0 : 2);
     },
   );
 
-  it("floors the loss, not a negative remaining rank, and recovers raw PP", () => {
-    const partial = weak(registered(-5), "VIG", 1);
-    expect(getSessionAbilityRankProjection(partial, "hero", "VIG")).toMatchObject({ effectiveRank: -5, debilitated: false });
-    const debilitated = weak(registered(-5), "VIG", 2);
+  it("floors the remaining negative rank and reprojects after raw PP recovery", () => {
+    const debilitated = weak(registered(-5), "VIG", 1);
     expect(getSessionAbilityRankProjection(debilitated, "hero", "VIG")).toMatchObject({ effectiveRank: -6, debilitated: true });
     const recovered = advanceSessionTurnDurations(debilitated, "hero");
-    expect(getSessionAbilityRankProjection(recovered, "hero", "VIG")).toMatchObject({ weakenedPoints: 1, effectiveRank: -5, debilitated: false });
-    expect(recovered.participants.hero.weakenedTraits?.[0].maximum).toBe(24);
+    expect(getSessionAbilityRankProjection(recovered, "hero", "VIG")).toMatchObject({ weakenedPoints: 0, effectiveRank: -5, debilitated: false });
+    expect(recovered.participants.hero.weakenedTraits ?? []).toEqual([]);
+  });
+
+  it("retains the odd PP remainder so recovery restores a rank and another loss can leave rank unchanged", () => {
+    const threeLost = weak(registered(4), "LUT", 3);
+    expect(getSessionAbilityRankProjection(threeLost, "hero", "LUT")).toMatchObject({ weakenedPoints: 3, effectiveRank: 2 });
+
+    const recoveredOnePP = advanceSessionTurnDurations(threeLost, "hero");
+    expect(getSessionAbilityRankProjection(recoveredOnePP, "hero", "LUT")).toMatchObject({ weakenedPoints: 2, effectiveRank: 3 });
+
+    const oneMorePP = weak(threeLost, "LUT", 1, "second-source");
+    expect(getSessionAbilityRankProjection(oneMorePP, "hero", "LUT")).toMatchObject({ weakenedPoints: 4, effectiveRank: 2 });
+    expect(getWeakenedTraitPoints(threeLost, "hero", "LUT")).toBe(3);
   });
 
   it("does not require a snapshot to correct attacks or invent a legacy base rank", () => {
@@ -91,7 +108,7 @@ describe("intrinsic ability Weaken power-point units", () => {
     const state = applySessionEvent(weak(registered(), "AGI", 3), { type: "apply-condition", condition: {
       id: "vulnerable", participantId: "hero", conditionId: "vulnerable", label: "Vulnerable", components: ["defesa-ativa"],
     } }).state;
-    expect(projectCharacterDefenses({ attributes: [{ id: "AGI", value: 5 }], defenses: { esquiva: 1 }, session: state, participantId: "hero" }).esquiva).toMatchObject({ weakened: 1, total: 3 });
+    expect(projectCharacterDefenses({ attributes: [{ id: "AGI", value: 5 }], defenses: { esquiva: 1 }, session: state, participantId: "hero" }).esquiva).toMatchObject({ weakened: 2, total: 2 });
   });
 
   it("converts only the intrinsic ability component of a weakened skill check", () => {
@@ -99,7 +116,7 @@ describe("intrinsic ability Weaken power-point units", () => {
     const skill = { id: "INVESTIGACAO", name: "Investigação", attribute: "INT", value: 4, others: 0, onlyTrained: true };
     const attributes = [{ id: "INT", name: "Intelecto", abbreviation: "INT", color: "", value: 3, type: "attribute" as const }];
     expect(getCharacterSkillCheckModifiers({ skill, attributes, session: state, participantId: "hero" })).toEqual([
-      { label: "Intelecto", value: 2 }, { label: "Investigação", value: 2 },
+      { label: "Intelecto", value: 1 }, { label: "Investigação", value: 2 },
     ]);
     expect(getWeakenedTraitPoints(state, "hero", "INVESTIGACAO")).toBe(2);
   });
@@ -113,11 +130,11 @@ describe("intrinsic ability Weaken power-point units", () => {
     ]);
   });
 
-  it("round-trips the unchanged raw PP ledger and retains an odd remainder", () => {
+  it("round-trips the unchanged raw PP ledger and projects its retained odd remainder", () => {
     const state = weak(registered(), "LUT", 3);
     const reloaded = JSON.parse(JSON.stringify(state)) as typeof state;
     expect(reloaded.participants.hero.weakenedTraits?.[0]).toMatchObject({ points: 3, maximum: 24 });
-    expect(collectSessionAttackAbilityModifiers(reloaded, attack)).toEqual([{ label: "Luta enfraquecida", value: -1 }]);
+    expect(collectSessionAttackAbilityModifiers(reloaded, attack)).toEqual([{ label: "Luta enfraquecida", value: -2 }]);
     expect(reloaded).toEqual(state);
   });
 
@@ -126,7 +143,8 @@ describe("intrinsic ability Weaken power-point units", () => {
     expect(existsSync(path)).toBe(true);
     const text = readFileSync(path, "utf8");
     expect(text).toContain("Decisão do Midnight");
-    expect(text).toContain("floor(totalPP/2)");
+    expect(text).toContain("floor(baseRank-totalPP/2)");
     expect(text).toContain("Não é RAW confirmado");
+    expect(text).toContain("Decisão anterior supersedida");
   });
 });

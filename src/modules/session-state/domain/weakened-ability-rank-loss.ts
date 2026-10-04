@@ -1,9 +1,10 @@
 /**
- * Intrinsic abilities cost 2 PP per rank. Midnight keeps partial lost PP in
- * the ledger and projects only complete ranks after aggregating all sources.
- * This odd-PP convention is a product decision, not confirmed published RAW.
- * Call only for ability losses, not direct skill/power/defense PP losses.
+ * Project the remaining intrinsic ability rank down after PP losses aggregate.
+ * For integer base ranks, this is equivalent to losing ceil(totalPP / 2)
+ * whole ranks; the raw PP ledger preserves any odd remainder for recovery.
+ * The odd-PP convention is a Midnight product decision, not confirmed RAW.
+ * Do not use for direct skill, power, or defense PP losses.
  */
 export function getWeakenedAbilityRankLoss(lostPowerPoints: number): number {
-  return Math.floor(lostPowerPoints / 2);
+  return Math.ceil(lostPowerPoints / 2);
 }

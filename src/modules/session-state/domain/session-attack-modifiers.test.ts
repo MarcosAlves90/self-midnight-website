@@ -116,7 +116,7 @@ describe("session prone attack modifiers", () => {
         session,
         request({ range: "ranged" }),
       ),
-    ).toEqual([{ label: "Destreza enfraquecida", value: -1 }]);
+    ).toEqual([{ label: "Destreza enfraquecida", value: -2 }]);
   });
 
   it("keeps weakened attack abilities isolated by participant and range", () => {
@@ -138,13 +138,13 @@ describe("session prone attack modifiers", () => {
         session,
         request({ range: "close" }),
       ),
-    ).toEqual([{ label: "Luta enfraquecida", value: -1 }]);
+    ).toEqual([{ label: "Luta enfraquecida", value: -2 }]);
     expect(
       collectSessionAttackAbilityModifiers(
         session,
         request({ range: "ranged" }),
       ),
-    ).toEqual([{ label: "Destreza enfraquecida", value: -1 }]);
+    ).toEqual([{ label: "Destreza enfraquecida", value: -2 }]);
     expect(
       collectSessionAttackAbilityModifiers(
         session,

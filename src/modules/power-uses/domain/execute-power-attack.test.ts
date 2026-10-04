@@ -508,7 +508,7 @@ describe("power attack use", () => {
     );
 
     expect(result.execution.resolution.check.request.modifiers).toEqual([
-      { label: "Destreza enfraquecida", value: -1 },
+      { label: "Destreza enfraquecida", value: -2 },
     ]);
     expect(session).toEqual(before);
   });

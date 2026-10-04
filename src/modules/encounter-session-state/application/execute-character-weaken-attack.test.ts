@@ -363,8 +363,21 @@ describe("direct Weaken Power Attack", () => {
     expect(roll).not.toHaveBeenCalled();
   });
 
-  it("keeps a one-PP attack ability remainder out of eligibility and the actual roll", () => {
+  it("counts a one-PP ability loss when rejecting an unavailable Power Attack tradeoff", () => {
     const input = request(2);
+    input.actorCharacter.attributes.find((attribute) => attribute.id === "LUT")!.value = 2;
+    const state = applySessionEvent(session(), { type: "apply-weakened-trait", weakenedTrait: {
+      id: "partial-LUT", participantId: "actor", traitId: "LUT", points: 1, maximum: 5,
+    } }).state;
+    const before = structuredClone(state);
+    const roll = vi.fn();
+    expect(() => executeCharacterWeakenAttack(startedEncounter(), state, input, roll)).toThrow(/Power Attack/);
+    expect(roll).not.toHaveBeenCalled();
+    expect(state).toEqual(before);
+  });
+
+  it("applies the one-PP ability loss once to an eligible Power Attack roll", () => {
+    const input = request(1);
     input.actorCharacter.attributes.find((attribute) => attribute.id === "LUT")!.value = 2;
     const state = applySessionEvent(session(), { type: "apply-weakened-trait", weakenedTrait: {
       id: "partial-LUT", participantId: "actor", traitId: "LUT", points: 1, maximum: 5,
@@ -372,7 +385,7 @@ describe("direct Weaken Power Attack", () => {
     const before = structuredClone(state);
     const roll = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(1);
     const result = executeCharacterWeakenAttack(startedEncounter(), state, input, roll);
-    expect(result.summary).toMatchObject({ powerAttackPenalty: 2, attackTotal: 12 });
+    expect(result.summary).toMatchObject({ powerAttackPenalty: 1, attackTotal: 12 });
     expect(result.session.participants.actor.weakenedTraits?.[0].points).toBe(1);
     expect(state).toEqual(before);
   });

@@ -111,7 +111,21 @@ describe("authenticated direct Weaken Power Attack", () => {
     expect({ actor, data }).toEqual(before);
   });
 
-  it("uses a one-PP remainder consistently for API eligibility and roll without converting storage", async () => {
+  it("rejects N2 when one lost PP has already reduced the attack ability rank", async () => {
+    const { actor, data, transaction } = fixture();
+    actor.attributes.find((attribute) => attribute.id === "DES")!.value = 2;
+    data.session = applySessionEvent(data.session, { type: "apply-weakened-trait", weakenedTrait: {
+      id: "partial-DES", participantId: "actor-participant", traitId: "DES", points: 1, maximum: 6,
+    } }).state;
+    const before = structuredClone(data);
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.55);
+    expect((await execute()).status).toBe(400);
+    expect(random).not.toHaveBeenCalled();
+    expect(transaction.update).not.toHaveBeenCalled();
+    expect(data).toEqual(before);
+  });
+
+  it("uses the same one-PP projection for API eligibility, roll and raw storage", async () => {
     const { actor, target, data, transaction } = fixture();
     actor.attributes.find((attribute) => attribute.id === "DES")!.value = 2;
     target.attributes.find((attribute) => attribute.id === "AGI")!.value = 0;
@@ -120,25 +134,25 @@ describe("authenticated direct Weaken Power Attack", () => {
     } }).state;
     const before = structuredClone(data);
     const random = vi.spyOn(Math, "random").mockReturnValueOnce(0.55).mockReturnValueOnce(0);
-    const response = await execute();
+    const response = await execute({ ...payload, powerAttackPenalty: 1 });
     expect(response.status).toBe(200);
-    expect((await response.json()).summary).toMatchObject({ powerAttackPenalty: 2, attackTotal: 12, lostPoints: 7 });
+    expect((await response.json()).summary).toMatchObject({ powerAttackPenalty: 1, effectiveWeakenRank: 6, attackTotal: 12, lostPoints: 6 });
     expect(transaction.update.mock.calls[0][1]).toMatchObject({ session: { participants: {
       "actor-participant": { weakenedTraits: [expect.objectContaining({ points: 1, maximum: 6 })] },
-      "target-participant": { weakenedTraits: [expect.objectContaining({ points: 7, maximum: 7 })] },
+      "target-participant": { weakenedTraits: [expect.objectContaining({ points: 6, maximum: 6 })] },
     } } });
     expect(random).toHaveBeenCalledTimes(2);
     expect(data).toEqual(before);
   });
 
-  it("counts three lost PP as one rank and target-scoped Aid only once", async () => {
+  it("counts three lost PP as two ranks and target-scoped Aid only once", async () => {
     const { actor, data, transaction } = fixture();
     actor.attributes.find((attribute) => attribute.id === "DES")!.value = 2;
     data.session = applySessionEvent(data.session, { type: "apply-weakened-trait", weakenedTrait: {
       id: "weak-DES", participantId: "actor-participant", traitId: "DES", points: 3, maximum: 6,
     } }).state;
     withAid(data);
-    const random = vi.spyOn(Math, "random").mockReturnValueOnce(0.55).mockReturnValueOnce(0);
+    const random = vi.spyOn(Math, "random").mockReturnValueOnce(0.6).mockReturnValueOnce(0);
     const response = await execute();
     expect(response.status).toBe(200);
     expect((await response.json()).summary).toMatchObject({ powerAttackPenalty: 2, attackTotal: 13 });

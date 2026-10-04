@@ -53,15 +53,15 @@ describe("clampSessionWeakenLoss", () => {
     expect(clampSessionWeakenLoss(session, "hero-1", "VIG", 2)).toBe(2);
   });
 
-  it("blocks a new loss after the aggregate ability becomes debilitated", () => {
-    const session = applyWeakening(createSession(), "vig-1", "vigor", 12);
+  it("blocks a new loss after the floored remaining rank becomes debilitated", () => {
+    const session = applyWeakening(createSession(), "vig-1", "vigor", 11);
 
     expect(clampSessionWeakenLoss(session, "hero-1", "VIG", 2)).toBe(0);
   });
 
   it("aggregates localized and acronym trait ids through the same ability", () => {
     const session = applyWeakening(createSession(), "vig-1", "vigor", 8);
-    const withSecondSource = applyWeakening(session, "vig-2", "VIG", 4);
+    const withSecondSource = applyWeakening(session, "vig-2", "VIG", 3);
 
     expect(clampSessionWeakenLoss(withSecondSource, "hero-1", "vigor", 2)).toBe(
       0,

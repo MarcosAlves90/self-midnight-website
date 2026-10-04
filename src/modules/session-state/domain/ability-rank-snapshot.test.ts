@@ -188,7 +188,7 @@ describe("session ability rank projection", () => {
     });
     expect(getSessionDebilitatedAbilityIds(atLimit, "hero-1")).toEqual([]);
 
-    const belowLimit = applyWeakening(atLimit, "weak-3", 2, 2);
+    const belowLimit = applyWeakening(atLimit, "weak-3", 1, 1);
     expect(
       getSessionAbilityRankProjection(belowLimit, "hero-1", "VIG"),
     ).toMatchObject({
@@ -200,7 +200,7 @@ describe("session ability rank projection", () => {
     ]);
   });
 
-  it("uses the character rank instead of each effect maximum", () => {
+  it("floors the remaining character rank instead of rounding the lost PP down", () => {
     const snapshot = createSnapshot();
     let session = registerCharacter(snapshot);
     session = applyWeakening(session, "weak-1", 1, 1, "FOR");
@@ -210,7 +210,7 @@ describe("session ability rank projection", () => {
     ).toMatchObject({
       baseRank: 2,
       weakenedPoints: 1,
-      effectiveRank: 2,
+      effectiveRank: 1,
       debilitated: false,
     });
   });
@@ -234,17 +234,15 @@ describe("session ability rank projection", () => {
     );
   });
 
-  it("removes automatic debilitation after non-progressive recovery reaches -5", () => {
+  it("removes automatic debilitation when raw PP recovery reaches the -5 boundary", () => {
     const snapshot = createSnapshot();
     let session = registerCharacter(snapshot);
-    session = applyWeakening(session, "weak-1", 12, 12);
+    session = applyWeakening(session, "weak-1", 11, 11);
     expect(getSessionDebilitatedAbilityIds(session, "hero-1")).toEqual(["VIG"]);
 
     const recovered = advanceSessionTurnDurations(session, "hero-1");
-    expect(
-      getSessionAbilityRankProjection(recovered, "hero-1", "VIG"),
-    ).toMatchObject({
-      weakenedPoints: 11,
+    expect(getSessionAbilityRankProjection(recovered, "hero-1", "VIG")).toMatchObject({
+      weakenedPoints: 10,
       effectiveRank: -5,
       debilitated: false,
     });
