@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { RuleViolation } from "@/modules/character-build";
+import type { Skill } from "@/lib/types/character";
 import {
   advantageCatalog,
   getAdvantageDefinition,
@@ -128,11 +129,30 @@ export function changeAdvantageRanks(
     if (advantage.id !== instanceId) return advantage;
 
     const definition = getAdvantageDefinition(advantage.advantageId);
+    const ranks = clampAdvantageRanks(requestedRanks, definition, powerLevel);
     return {
       ...advantage,
-      ranks: clampAdvantageRanks(requestedRanks, definition, powerLevel),
+      ranks,
+      ...(advantage.advantageId === "maestria_em_pericia"
+        ? { masteredSkillIds: advantage.masteredSkillIds?.slice(0, ranks) }
+        : {}),
     };
   });
+}
+
+export function changeAdvantageMasteredSkillIds(
+  advantages: AdvantageInstance[],
+  instanceId: string,
+  masteredSkillIds: Array<string | null>,
+): AdvantageInstance[] {
+  return advantages.map((advantage) =>
+    advantage.id === instanceId
+      ? {
+          ...advantage,
+          masteredSkillIds: masteredSkillIds.slice(0, advantage.ranks),
+        }
+      : advantage,
+  );
 }
 
 export function changeAdvantageNotes(
@@ -208,6 +228,7 @@ function createClientAdvantageId(): string {
 
 interface AdvantageListProps {
   advantages: AdvantageInstance[];
+  skills: readonly Skill[];
   onAdvantagesChange: (
     updater:
       | AdvantageInstance[]
@@ -221,6 +242,7 @@ interface AdvantageListProps {
 
 export default function AdvantageList({
   advantages,
+  skills,
   onAdvantagesChange,
   violations,
   isEditMode,
@@ -384,6 +406,7 @@ export default function AdvantageList({
               <AdvantageCard
                 key={advantage.id}
                 advantage={advantage}
+                skills={skills}
                 definition={definition}
                 violations={instanceViolations}
                 isEditMode={isEditMode}
@@ -405,6 +428,15 @@ export default function AdvantageList({
                 onNotesChange={(notes) =>
                   onAdvantagesChange((previous) =>
                     changeAdvantageNotes(previous, advantage.id, notes),
+                  )
+                }
+                onMasteredSkillIdsChange={(skillIds) =>
+                  onAdvantagesChange((previous) =>
+                    changeAdvantageMasteredSkillIds(
+                      previous,
+                      advantage.id,
+                      skillIds,
+                    ),
                   )
                 }
                 onRemove={() =>

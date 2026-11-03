@@ -53,6 +53,7 @@ const IDENTITY_STRING_KEYS = [
 function validateAdvantages(
   value: unknown,
   path: string,
+  skillIds: ReadonlySet<string>,
   errors: CharacterPackError[],
 ): void {
   if (!Array.isArray(value)) {
@@ -118,6 +119,34 @@ function validateAdvantages(
     }
     if (item.notes !== undefined && typeof item.notes !== "string")
       add(errors, `${itemPath}.notes`, "deve ser um texto");
+    if (item.masteredSkillIds !== undefined) {
+      const masteredSkillIds = item.masteredSkillIds;
+      const selectedIds = Array.isArray(masteredSkillIds)
+        ? masteredSkillIds.filter(
+            (skillId): skillId is string => typeof skillId === "string",
+          )
+        : [];
+      if (
+        item.advantageId !== "maestria_em_pericia" ||
+        !Array.isArray(masteredSkillIds) ||
+        (typeof item.ranks === "number" &&
+          masteredSkillIds.length > item.ranks) ||
+        masteredSkillIds.some(
+          (skillId) =>
+            skillId !== null &&
+            (typeof skillId !== "string" ||
+              skillId.trim() === "" ||
+              !skillIds.has(skillId)),
+        ) ||
+        new Set(selectedIds).size !== selectedIds.length
+      ) {
+        add(
+          errors,
+          `${itemPath}.masteredSkillIds`,
+          "deve conter IDs de perícia existentes e únicas, sem exceder os graus",
+        );
+      }
+    }
   });
 }
 
@@ -612,10 +641,27 @@ export function validateCharacterPack(
       getConstructProfileViolations(
         character.constructProfile,
         `${path}.constructProfile`,
-      ).forEach((violation) =>
-        add(errors, violation.path, violation.message),
-      );
-    validateAdvantages(character.advantages, `${path}.advantages`, errors);
+      ).forEach((violation) => add(errors, violation.path, violation.message));
+    const characterSkillIds = new Set([
+      ...INITIAL_SKILLS.filter((skill) => !skill.isTemplate).map(
+        (skill) => skill.id,
+      ),
+      ...(Array.isArray(character.skills)
+        ? character.skills.flatMap((skill) => {
+            if (!isObject(skill) || typeof skill.id !== "string") return [];
+            const isTemplate = INITIAL_SKILLS.some(
+              (candidate) => candidate.id === skill.id && candidate.isTemplate,
+            );
+            return isTemplate ? [] : [skill.id];
+          })
+        : []),
+    ]);
+    validateAdvantages(
+      character.advantages,
+      `${path}.advantages`,
+      characterSkillIds,
+      errors,
+    );
     if (!isObject(character.status))
       add(errors, `${path}.status`, "deve ser um objeto");
     else

@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { Attribute, Skill } from "@/lib/types/character";
 import {
   getCharacterSkillCheckModifiers,
   resolveCharacterRoutineSkillCheckOutcome,
+  resolveCharacterSkillMasteryCheckOutcome,
   resolveCharacterSkillCheckOutcome,
   type CharacterFixedSkillCheckOutcome,
+  type CharacterSkillMasteryCheckOutcome,
   type CharacterSkillCheckOutcome,
 } from "@/modules/skill-resolution";
 import { rollDice } from "@/lib/dice-system";
@@ -27,6 +29,8 @@ export interface SkillCheckDialogProps {
   onOpenChange: (open: boolean) => void;
   skill: Skill | null;
   attributes: readonly Attribute[];
+  masteredSkillIds?: readonly string[];
+  initialUnderPressure?: boolean;
 }
 
 export interface SkillCheckResultViewModel {
@@ -51,27 +55,44 @@ export function parseSkillCheckDifficulty(value: string): number | null {
 }
 
 export function presentSkillCheckOutcome(
-  outcome: CharacterSkillCheckOutcome | CharacterFixedSkillCheckOutcome,
+  outcome:
+    | CharacterSkillCheckOutcome
+    | CharacterFixedSkillCheckOutcome
+    | CharacterSkillMasteryCheckOutcome,
 ): SkillCheckResultViewModel {
   if (outcome.kind === "automatic-failure") {
     return {
       status: "automatic-failure",
       title: "Falha automática",
-      ...("mode" in outcome && outcome.mode === "routine"
-        ? { methodLabel: "Falha automática (teste de rotina)" }
-        : {}),
+      ...("mode" in outcome && outcome.mode === "skill-mastery"
+        ? {
+            methodLabel: "Falha automática (Maestria em Perícia sob pressão)",
+          }
+        : "mode" in outcome && outcome.mode === "routine"
+          ? { methodLabel: "Falha automática (teste de rotina)" }
+          : {}),
       explanation: outcome.explanation,
     };
   }
 
   const check = outcome.result.skill.check;
+  const isSkillMastery =
+    "mode" in outcome.result.skill &&
+    outcome.result.skill.mode === "skill-mastery";
   const isRoutine =
     "mode" in outcome.result.skill && outcome.result.skill.mode === "routine";
 
   return {
     status: check.outcome,
     title: check.outcome === "success" ? "Sucesso" : "Falha",
-    ...(isRoutine ? { methodLabel: "Teste de rotina (d20 = 10)" } : {}),
+    ...(isSkillMastery
+      ? {
+          methodLabel:
+            "Teste de rotina sob pressão (Maestria em Perícia; d20 = 10)",
+        }
+      : isRoutine
+        ? { methodLabel: "Teste de rotina (d20 = 10)" }
+        : {}),
     d20: check.request.d20,
     modifierTotal: check.modifierTotal,
     total: check.total,
@@ -79,6 +100,49 @@ export function presentSkillCheckOutcome(
     degree: check.degree,
     explanation: check.explanation,
   };
+}
+
+type SkillRoutineRequest = Parameters<
+  typeof resolveCharacterRoutineSkillCheckOutcome
+>[0];
+
+interface SkillRoutineEligibilityInput {
+  skillId: string;
+  canAttemptCheck: boolean;
+  underPressure: boolean;
+  taskNormallyAllowsRoutine: boolean;
+  masteredSkillIds: readonly string[];
+}
+
+export function canUseSkillRoutine({
+  skillId,
+  canAttemptCheck,
+  underPressure,
+  taskNormallyAllowsRoutine,
+  masteredSkillIds,
+}: SkillRoutineEligibilityInput): boolean {
+  return (
+    canAttemptCheck &&
+    (!underPressure ||
+      (taskNormallyAllowsRoutine && masteredSkillIds.includes(skillId)))
+  );
+}
+
+export function resolveSkillRoutineCheck({
+  request,
+  ...eligibility
+}: SkillRoutineEligibilityInput & { request: SkillRoutineRequest }):
+  | CharacterSkillCheckOutcome
+  | CharacterFixedSkillCheckOutcome
+  | CharacterSkillMasteryCheckOutcome
+  | null {
+  if (!canUseSkillRoutine(eligibility)) return null;
+  return eligibility.underPressure
+    ? resolveCharacterSkillMasteryCheckOutcome({
+        skill: request,
+        masteredSkillIds: eligibility.masteredSkillIds,
+      })
+    : resolveCharacterRoutineSkillCheckOutcome(request);
 }
 
 function formatSigned(value: number): string {
@@ -90,11 +154,22 @@ export function SkillCheckDialog({
   onOpenChange,
   skill,
   attributes,
+  masteredSkillIds = [],
+  initialUnderPressure = false,
 }: SkillCheckDialogProps) {
+  const underPressureId = useId();
+  const taskRoutineId = useId();
+  const taskRoutineHelpId = useId();
   const [difficulty, setDifficulty] = useState("15");
+  const [underPressure, setUnderPressure] = useState(initialUnderPressure);
+  const [taskNormallyAllowsRoutine, setTaskNormallyAllowsRoutine] =
+    useState(false);
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<
-    CharacterSkillCheckOutcome | CharacterFixedSkillCheckOutcome | undefined
+    | CharacterSkillCheckOutcome
+    | CharacterFixedSkillCheckOutcome
+    | CharacterSkillMasteryCheckOutcome
+    | undefined
   >();
 
   if (!skill) return null;
@@ -112,6 +187,14 @@ export function SkillCheckDialog({
   })();
 
   const canAttemptCheck = !skill.onlyTrained || (skill.value ?? 0) > 0;
+  const canUseRoutine = canUseSkillRoutine({
+    skillId: skill.id,
+    canAttemptCheck,
+    underPressure,
+    taskNormallyAllowsRoutine,
+    masteredSkillIds,
+  });
+  const isMastered = masteredSkillIds.includes(skill.id);
   const isExpertise =
     skill.id === "ESPECIALIDADE" || skill.parentId === "ESPECIALIDADE";
 
@@ -160,13 +243,19 @@ export function SkillCheckDialog({
   };
 
   const handleRoutine = () => {
-    if (!canAttemptCheck) return;
-
     const request = buildRequest();
     if (request === null) return;
 
     try {
-      const nextOutcome = resolveCharacterRoutineSkillCheckOutcome(request);
+      const nextOutcome = resolveSkillRoutineCheck({
+        request,
+        skillId: skill.id,
+        canAttemptCheck,
+        underPressure,
+        taskNormallyAllowsRoutine,
+        masteredSkillIds,
+      });
+      if (nextOutcome === null) return;
       setError(null);
       setOutcome(nextOutcome);
     } catch (cause) {
@@ -183,6 +272,8 @@ export function SkillCheckDialog({
     if (!nextOpen) {
       setError(null);
       setOutcome(undefined);
+      setUnderPressure(false);
+      setTaskNormallyAllowsRoutine(false);
     }
     onOpenChange(nextOpen);
   };
@@ -196,7 +287,9 @@ export function SkillCheckDialog({
             A CD é definida pelo mestre. Quando permitidos e sem pressão, testes
             de rotina usam 10 no d20; se o resultado for insuficiente, você
             ainda pode fazer uma rolagem normal. O bônus e o resultado vêm do
-            motor de regras da ficha.
+            motor de regras da ficha. Sob pressão, Maestria em Perícia só
+            permite rotina quando a tarefa normalmente admite essa opção,
+            conforme o mestre.
           </DialogDescription>
         </DialogHeader>
 
@@ -256,6 +349,69 @@ export function SkillCheckDialog({
             >
               Use a CD da tarefa, conforme a decisão do mestre.
             </p>
+          </div>
+
+          <div className="rounded-md border border-border/60 bg-muted/20 p-3">
+            <label
+              htmlFor={underPressureId}
+              className="flex cursor-pointer items-center gap-2 text-sm"
+            >
+              <input
+                id={underPressureId}
+                type="checkbox"
+                checked={underPressure}
+                onChange={(event) => {
+                  setUnderPressure(event.target.checked);
+                  if (!event.target.checked)
+                    setTaskNormallyAllowsRoutine(false);
+                  setError(null);
+                  setOutcome(undefined);
+                }}
+              />
+              Teste sob pressão
+            </label>
+            {underPressure && (
+              <div className="mt-3 border-t border-border/60 pt-3">
+                <label
+                  htmlFor={taskRoutineId}
+                  className="flex cursor-pointer items-center gap-2 text-sm"
+                >
+                  <input
+                    id={taskRoutineId}
+                    type="checkbox"
+                    checked={taskNormallyAllowsRoutine}
+                    aria-describedby={taskRoutineHelpId}
+                    onChange={(event) => {
+                      setTaskNormallyAllowsRoutine(event.target.checked);
+                      setError(null);
+                      setOutcome(undefined);
+                    }}
+                  />
+                  A tarefa normalmente permite teste de rotina
+                </label>
+                <p
+                  id={taskRoutineHelpId}
+                  className="mt-2 text-xs text-muted-foreground"
+                >
+                  Marque somente se o mestre permitir rotina para esta tarefa.
+                </p>
+              </div>
+            )}
+            {underPressure && canAttemptCheck && !isMastered && (
+              <p role="status" className="mt-2 text-xs text-muted-foreground">
+                Rotina sob pressão exige Maestria em Perícia para esta perícia e
+                que a tarefa normalmente admita rotina.
+              </p>
+            )}
+            {underPressure &&
+              canAttemptCheck &&
+              isMastered &&
+              !taskNormallyAllowsRoutine && (
+                <p role="status" className="mt-2 text-xs text-muted-foreground">
+                  Maestria em Perícia não torna rotineira uma tarefa que não
+                  admite teste de rotina; confirme com o mestre.
+                </p>
+              )}
           </div>
 
           {error && (
@@ -318,9 +474,11 @@ export function SkillCheckDialog({
         </div>
 
         <DialogFooter>
-          {canAttemptCheck && (
+          {canUseRoutine && (
             <Button type="button" variant="outline" onClick={handleRoutine}>
-              Testar como rotina
+              {underPressure
+                ? "Usar Maestria em Perícia"
+                : "Testar como rotina"}
             </Button>
           )}
           {canAttemptCheck && (

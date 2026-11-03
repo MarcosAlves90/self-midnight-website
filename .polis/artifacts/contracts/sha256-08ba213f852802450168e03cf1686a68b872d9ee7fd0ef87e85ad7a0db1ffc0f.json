@@ -1,0 +1,302 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/artifacts/",
+      "src/modules/advantages/domain/types.ts",
+      "src/lib/character-exchange/validate.ts",
+      "src/lib/character-exchange/advantages.test.ts",
+      "src/components/pages/status/advantages/advantage-card.tsx",
+      "src/components/pages/status/advantages/advantage-list.tsx",
+      "src/components/pages/status/advantages/advantages.test.tsx",
+      "src/components/pages/status/advantages/index.tsx",
+      "src/components/pages/status/skills/index.tsx",
+      "src/components/pages/status/skills/skill-check-dialog.tsx",
+      "src/components/pages/status/skills/skill-check-dialog.test.tsx",
+      "src/contexts/SkillsContext.tsx",
+      "src/contexts/skills-context.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/artifacts/",
+      "src/lib/character-exchange/advantages.test.ts",
+      "src/components/pages/status/advantages/advantages.test.tsx",
+      "src/components/pages/status/skills/skill-check-dialog.test.tsx",
+      "src/contexts/skills-context.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Finish the Skill Mastery character-sheet and skill-check slice with valid portable mastery selections, safe specialization removal, and Handbook-compliant routine resolution under pressure.",
+    "requirements": [
+      {
+        "id": "REQ-MASTERY-CONFIG",
+        "statement": "A Skill Mastery advantage stores selected skill IDs by rank, presents accessible per-rank skill selectors, preserves configuration through character-pack export/import, and trims selections when ranks decrease. Unconfigured ranks remain empty and never grant mastery."
+      },
+      {
+        "id": "REQ-MASTERY-ELIGIBILITY",
+        "statement": "Mastered IDs may refer to any non-template built-in skill, including a zero-rank skill omitted from the portable skills array, or to a valid custom specialization present on the character; reject template skills, unknown IDs, and duplicate assignments."
+      },
+      {
+        "id": "REQ-PRESSURE-ELIGIBILITY",
+        "statement": "Routine checks remain available without pressure as before. Under pressure, routine resolution requires both a configured Skill Mastery for the selected skill and an explicit GM/context confirmation that this task normally allows routine checks; normal rolling remains available for otherwise eligible skills."
+      },
+      {
+        "id": "REQ-PRESSURE-ACCESSIBILITY",
+        "statement": "Each mounted skill-check dialog has distinct IDs and accessible label associations for its pressure and task-routine-eligibility checkboxes."
+      },
+      {
+        "id": "REQ-MASTERY-RESOLUTION",
+        "statement": "An eligible routine check under pressure uses resolveCharacterSkillMasteryCheckOutcome and shows a Skill Mastery-specific result label; it does not recalculate the check or fabricate a d20 on automatic failure."
+      },
+      {
+        "id": "REQ-TRAINING",
+        "statement": "Skill Mastery does not bypass existing trained-only eligibility or make an untrained Expertise check available in this task-agnostic dialog."
+      },
+      {
+        "id": "REQ-CANON",
+        "statement": "Follow Deluxe Hero's Handbook (2013), Chapter 5, p. 140 and Chapter 1, p. 13: Skill Mastery does not make a non-routine task routine; the GM decides when a task normally permits routine checks, and the dialog captures that decision separately from pressure/mastery."
+      },
+      {
+        "id": "REQ-GATES",
+        "statement": "The focused regressions, enabled test.complete, lint, typecheck, and build gates pass on the exact target tree; retain POLIS 6.12 evidence in the repository."
+      },
+      {
+        "id": "REQ-MASTERY-LIFECYCLE",
+        "statement": "Removing a custom specialization clears that skill ID from every Skill Mastery rank slot while preserving other assigned skills and rank positions, so subsequent export/import remains valid."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CONFIGURATION",
+        "statement": "Each Skill Mastery rank has an accessible selector; selecting distinct IDs stores them by rank, and rank reduction trims out-of-range selections while blank ranks grant no mastery.",
+        "requirements": [
+          "REQ-MASTERY-CONFIG"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-INTERCHANGE",
+        "statement": "Configured base and existing custom-specialization IDs survive character-pack export and parse/import; duplicate assignments and IDs that are neither built-in non-template skills nor valid character specializations are rejected.",
+        "requirements": [
+          "REQ-MASTERY-CONFIG",
+          "REQ-MASTERY-ELIGIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MASTERY-ELIGIBILITY",
+        "statement": "An assigned custom specialization survives export and parse/import, zero-rank built-in mastery remains valid when omitted from the packed skill list, and template skill assignments are rejected.",
+        "requirements": [
+          "REQ-MASTERY-ELIGIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UNDER-PRESSURE",
+        "statement": "Routine remains available without pressure; under pressure the UI requires both mastery of the selected skill and explicit confirmation that this task normally permits routine, then reuses the Skill Mastery resolver with d20=10.",
+        "requirements": [
+          "REQ-PRESSURE-ELIGIBILITY",
+          "REQ-MASTERY-RESOLUTION",
+          "REQ-CANON"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UNIQUE-PRESSURE-ID",
+        "statement": "When two skill-check dialogs are rendered in the same React tree, pressure and task-routine-eligibility checkbox IDs are distinct and each input remains associated with its label.",
+        "requirements": [
+          "REQ-PRESSURE-ACCESSIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-TRAINED-ONLY",
+        "statement": "The routine-eligibility decision remains false for an untrained onlyTrained skill even if it is mastered; normal check eligibility is unchanged.",
+        "requirements": [
+          "REQ-TRAINING"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-POLIS-GATES",
+        "statement": "The scoped regression is genuinely red on the locked baseline and green on the exact target tree; all enabled POLIS gates pass.",
+        "requirements": [
+          "REQ-GATES"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MASTERY-LIFECYCLE",
+        "statement": "Removing a mastered custom specialization clears only its rank slot; other selected skills stay in their slots and the resulting character pack exports and imports successfully.",
+        "requirements": [
+          "REQ-MASTERY-LIFECYCLE",
+          "REQ-MASTERY-CONFIG"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-NO-IMPLICIT-MASTERY",
+        "statement": "Missing or incomplete Skill Mastery configuration never grants a routine check under pressure."
+      },
+      {
+        "id": "INV-ONE-SKILL-PER-RANK",
+        "statement": "A Skill Mastery instance cannot configure the same skill more than once and cannot configure more skills than its ranks."
+      },
+      {
+        "id": "INV-TRAINING",
+        "statement": "Skill Mastery never bypasses the existing trained-only guard."
+      },
+      {
+        "id": "INV-NO-STALE-MASTERY",
+        "statement": "Removing a custom specialization never leaves an unavailable skill ID assigned to Skill Mastery."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-OTHER-SKILL",
+        "statement": "Do not allow a mastery configured for one skill to enable routine checks under pressure for another skill."
+      },
+      {
+        "id": "FORBID-UNTRAINED",
+        "statement": "Do not allow Skill Mastery to bypass onlyTrained or task-context eligibility."
+      },
+      {
+        "id": "FORBID-REIMPLEMENT-MATH",
+        "statement": "Do not duplicate skill-resolution arithmetic in the UI."
+      },
+      {
+        "id": "FORBID-NON-ROUTINE-TASK",
+        "statement": "Do not allow Skill Mastery to turn a task that normally disallows routine checks into a routine check."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-ADVANTAGE",
+        "statement": "The character sheet provides Skill Mastery ranks and the configured skill IDs for each rank."
+      },
+      {
+        "id": "IN-SKILL",
+        "statement": "The dialog receives the selected skill and its character-sheet mastered skill IDs."
+      },
+      {
+        "id": "IN-PRESSURE",
+        "statement": "The dialog user explicitly marks whether the task is under pressure and whether its context normally permits routine checks."
+      },
+      {
+        "id": "IN-ROUTINE-CONTEXT",
+        "statement": "For an under-pressure task, the GM/context explicitly confirms whether it would normally permit a routine check; this is separate from Skill Mastery."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CONFIG",
+        "statement": "A typed, portable list of zero or more selected skill IDs on the Skill Mastery advantage instance."
+      },
+      {
+        "id": "OUT-RESOLUTION",
+        "statement": "A rules-engine outcome for normal, routine, or eligible Skill Mastery routine resolution, presented with accurate method labeling."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-NO-MASTERY",
+        "statement": "Under pressure without a configured mastery for the selected skill, hide/disable routine resolution and show localized guidance; leave normal rolling unchanged."
+      },
+      {
+        "id": "FAIL-NOT-ROUTINE-ELIGIBLE",
+        "statement": "Under pressure, without explicit task-routine eligibility or mastery for the selected skill, routine resolution is unavailable and localized guidance explains the missing condition; normal rolling remains unchanged."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "9788d4f523c6d3d703b892ae0ac67a4f17429539",
+    "base_tree": "65faf97619539e743a46fae32c4f30bd96a7f7dd",
+    "policy_sha256": "174b033c3091bb8f9a741d3158bb57acd05169119b30d204f3584dea8f06e039",
+    "specification_sha256": "7541577cf8d4e39f0c0110a4c5ab5459f1447d2d48670e3ce038fd66fe79f1b3"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const{spawnSync}=require('node:child_process');const run=(command,args)=\u003e{const result=spawnSync(command,args,{stdio:'inherit'});if(result.status!==0)process.exit(result.status??1)};run('npm',['ci','--ignore-scripts','--no-audit','--no-fund']);run('npm',['test','--','src/components/pages/status/advantages/advantages.test.tsx','src/components/pages/status/skills/skill-check-dialog.test.tsx','src/lib/character-exchange/advantages.test.ts','src/contexts/skills-context.test.tsx'])"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const{spawnSync}=require('node:child_process');const run=(command,args)=\u003e{const result=spawnSync(command,args,{stdio:'inherit'});if(result.status!==0)process.exit(result.status??1)};run('npm',['ci','--ignore-scripts','--no-audit','--no-fund']);run('npm',['test','--','src/components/pages/status/advantages/advantages.test.tsx','src/components/pages/status/skills/skill-check-dialog.test.tsx','src/lib/character-exchange/advantages.test.ts','src/contexts/skills-context.test.tsx'])"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "requires ordinary routine eligibility and mastery for under-pressure checks"
+    ]
+  }
+}

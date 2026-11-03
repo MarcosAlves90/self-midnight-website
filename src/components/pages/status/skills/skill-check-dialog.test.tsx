@@ -113,6 +113,41 @@ describe("SkillCheckDialog", () => {
     expect(markup).toContain('value="15"');
     expect(markup).toContain("Rolar perícia");
     expect(markup).toContain("A CD é definida pelo mestre");
+    expect(markup).toContain("Teste sob pressão");
+  });
+
+  it("keeps pressure and task routine eligibility checkbox IDs unique across mounted dialogs", () => {
+    const markup = renderToStaticMarkup(
+      <>
+        <SkillCheckDialog
+          open
+          onOpenChange={() => undefined}
+          skill={skill}
+          attributes={attributes}
+          initialUnderPressure
+          masteredSkillIds={[skill.id]}
+        />
+        <SkillCheckDialog
+          open
+          onOpenChange={() => undefined}
+          skill={skill}
+          attributes={attributes}
+          initialUnderPressure
+          masteredSkillIds={[skill.id]}
+        />
+      </>,
+    );
+    const checkboxIds = Array.from(
+      markup.matchAll(/<input\b([^>]*)>/g),
+      ([, attributes]) => attributes,
+    )
+      .filter((attributes) => attributes.includes('type="checkbox"'))
+      .map((attributes) => attributes.match(/\bid="([^"]+)"/)?.[1])
+      .filter((id): id is string => id !== undefined);
+
+    expect(checkboxIds).toHaveLength(4);
+    expect(new Set(checkboxIds).size).toBe(4);
+    checkboxIds.forEach((id) => expect(markup).toContain(`for="${id}"`));
   });
 
   it("offers a routine action for an eligible trained skill", () => {
@@ -246,6 +281,85 @@ describe("SkillCheckDialog", () => {
       d20: 10,
       total: 24,
     });
+  });
+
+  it("requires ordinary routine eligibility and mastery for under-pressure checks", async () => {
+    const request = {
+      skillId: skill.id,
+      skills: [skill],
+      attributes,
+      target: { label: "CD 20", value: 20, kind: "cd" as const },
+    };
+    type EligibilityInput = {
+      skillId: string;
+      canAttemptCheck: boolean;
+      underPressure: boolean;
+      taskNormallyAllowsRoutine: boolean;
+      masteredSkillIds: readonly string[];
+    };
+    type ResolutionInput = EligibilityInput & { request: typeof request };
+    type RoutineHelpers = {
+      canUseSkillRoutine?: (input: EligibilityInput) => boolean;
+      resolveSkillRoutineCheck?: (input: ResolutionInput) => unknown;
+    };
+    const loadedModule =
+      (await import("./skill-check-dialog")) as unknown as RoutineHelpers;
+    const canUse = loadedModule.canUseSkillRoutine;
+    const resolve = loadedModule.resolveSkillRoutineCheck;
+    expect(typeof canUse).toBe("function");
+    expect(typeof resolve).toBe("function");
+    if (!canUse || !resolve) {
+      throw new Error("expected Skill Mastery routine helpers to exist");
+    }
+
+    const base = {
+      skillId: skill.id,
+      canAttemptCheck: true,
+      underPressure: true,
+      taskNormallyAllowsRoutine: true,
+      masteredSkillIds: [skill.id],
+    };
+    expect(canUse({ ...base, masteredSkillIds: [] })).toBe(false);
+    expect(canUse({ ...base, taskNormallyAllowsRoutine: false })).toBe(false);
+    expect(canUse(base)).toBe(true);
+    expect(
+      canUse({
+        ...base,
+        underPressure: false,
+        taskNormallyAllowsRoutine: false,
+        masteredSkillIds: [],
+      }),
+    ).toBe(true);
+    expect(canUse({ ...base, canAttemptCheck: false })).toBe(false);
+
+    const masteredOutcome = resolve({ ...base, request });
+    expect(masteredOutcome).not.toBeNull();
+    expect(
+      presentSkillCheckOutcome(
+        masteredOutcome as Parameters<typeof presentSkillCheckOutcome>[0],
+      ),
+    ).toMatchObject({
+      methodLabel:
+        "Teste de rotina sob pressão (Maestria em Perícia; d20 = 10)",
+      d20: 10,
+    });
+    expect(
+      resolve({ ...base, taskNormallyAllowsRoutine: false, request }),
+    ).toBeNull();
+    expect(resolve({ ...base, masteredSkillIds: [], request })).toBeNull();
+
+    const normalOutcome = resolve({
+      ...base,
+      underPressure: false,
+      masteredSkillIds: [],
+      request,
+    });
+    expect(normalOutcome).not.toBeNull();
+    expect(
+      presentSkillCheckOutcome(
+        normalOutcome as Parameters<typeof presentSkillCheckOutcome>[0],
+      ),
+    ).toMatchObject({ methodLabel: "Teste de rotina (d20 = 10)", d20: 10 });
   });
 
   it("presents automatic failures without inventing a d20 result", () => {

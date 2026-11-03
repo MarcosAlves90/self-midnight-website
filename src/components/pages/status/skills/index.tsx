@@ -5,6 +5,7 @@ import { ChevronDown, Search, X, Plus } from "lucide-react";
 import { EditToggle } from "@/components/ui/edit-toggle";
 import SkillCard from "./skill-card";
 import { useSkillsContext } from "@/contexts/SkillsContext";
+import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import { useAttributesContext } from "@/contexts/AttributesContext";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { cn } from "@/lib/utils";
@@ -38,6 +39,7 @@ function SkillsList({
 }) {
   const { skills, updateSkill, addSpecialization, removeSkill } =
     useSkillsContext();
+  const { state } = useCharacterSheet();
   const { attributes } = useAttributesContext();
   const [isEditMode, setIsEditMode] = useState(initialIsEditMode);
   const [isControlsOpen, setIsControlsOpen] = useState(false);
@@ -49,6 +51,10 @@ function SkillsList({
   const [selectedTemplate, setSelectedTemplate] = useState("");
   const [specName, setSpecName] = useState("");
   const [skillToCheck, setSkillToCheck] = useState<Skill | null>(null);
+  const masteredSkillIds = (state?.advantages ?? [])
+    .filter((advantage) => advantage.advantageId === "maestria_em_pericia")
+    .flatMap((advantage) => advantage.masteredSkillIds ?? [])
+    .filter((skillId): skillId is string => typeof skillId === "string");
 
   const templates = useMemo(
     () => INITIAL_SKILLS.filter((s) => s.isTemplate),
@@ -326,6 +332,7 @@ function SkillsList({
         }}
         skill={skillToCheck}
         attributes={attributes}
+        masteredSkillIds={masteredSkillIds}
       />
       {sortedSkills.length === 0 && (
         <div className="text-center py-8 text-muted-foreground">

@@ -48,6 +48,7 @@ export default function AdvantagesSection({
       </div>
       <AdvantageList
         advantages={advantages}
+        skills={state?.skills ?? []}
         onAdvantagesChange={handleAdvantagesChange}
         violations={buildReport?.violations ?? []}
         isEditMode={isEditMode}

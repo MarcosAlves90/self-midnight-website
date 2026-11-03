@@ -3,7 +3,9 @@ import { exportCharacterPack } from "./export";
 import { migrateCharacterPack } from "./migrations";
 import { parseCharacterPack } from "./parse";
 import { serializeCharacterPack } from "./serialize";
+import type { CharacterDocument } from "@/lib/types/character";
 import type { CharacterPack } from "./types";
+import { toCharacterImportPlan } from "./validate";
 
 const baseCharacter = {
   identity: {
@@ -55,6 +57,161 @@ const v2Pack: CharacterPack = {
 };
 
 describe("character pack advantages and v2 migration", () => {
+  it("round-trips configured Skill Mastery skill IDs", () => {
+    const advantages = [
+      {
+        id: "mastery",
+        advantageId: "maestria_em_pericia",
+        ranks: 2,
+        masteredSkillIds: ["ATLETISMO", null],
+      },
+    ];
+    const pack = {
+      ...v2Pack,
+      characters: [{ ...v2Pack.characters[0], advantages }],
+    };
+    const result = parseCharacterPack(serializeCharacterPack(pack));
+
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) throw new Error("expected configured mastery pack to parse");
+    expect(result.pack.characters[0].advantages).toEqual(advantages);
+  });
+
+  it("allows a mastered zero-rank base skill to survive pack export and import", () => {
+    const advantages = [
+      {
+        id: "mastery",
+        advantageId: "maestria_em_pericia",
+        ranks: 1,
+        masteredSkillIds: ["ATLETISMO"],
+      },
+    ];
+    const sourcePack: CharacterPack = {
+      ...v2Pack,
+      characters: [
+        {
+          ...v2Pack.characters[0],
+          skills: [],
+          advantages,
+        },
+      ],
+    };
+    const importedData = toCharacterImportPlan(sourcePack).characters[0].data;
+    const character: CharacterDocument = {
+      ...importedData,
+      id: "zero-rank-mastery",
+      userId: "user-1",
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+      version: 1,
+    };
+
+    const exported = exportCharacterPack({ characters: [character], folders: [] });
+    const result = parseCharacterPack(serializeCharacterPack(exported));
+
+    expect(exported.characters[0].skills.map((skill) => skill.id)).not.toContain(
+      "ATLETISMO",
+    );
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) throw new Error("expected zero-rank mastery export to parse");
+    expect(result.plan.characters[0].data.advantages).toEqual(advantages);
+  });
+
+  it("rejects duplicate skills assigned to Skill Mastery ranks", () => {
+    const result = parseCharacterPack(
+      JSON.stringify({
+        ...v2Pack,
+        characters: [
+          {
+            ...v2Pack.characters[0],
+            advantages: [
+              {
+                id: "mastery",
+                advantageId: "maestria_em_pericia",
+                ranks: 2,
+                masteredSkillIds: ["ATLETISMO", "ATLETISMO"],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(result).toMatchObject({
+      ok: false,
+      errors: expect.arrayContaining([
+        expect.objectContaining({
+          path: "characters[0].advantages[0].masteredSkillIds",
+          message: expect.stringContaining("únicas"),
+        }),
+      ]),
+    });
+  });
+
+  it("rejects a Skill Mastery ID absent from the character skills", () => {
+    const result = parseCharacterPack(
+      JSON.stringify({
+        ...v2Pack,
+        characters: [
+          {
+            ...v2Pack.characters[0],
+            advantages: [
+              {
+                id: "mastery",
+                advantageId: "maestria_em_pericia",
+                ranks: 1,
+                masteredSkillIds: ["NAO_EXISTE"],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(result).toMatchObject({
+      ok: false,
+      errors: expect.arrayContaining([
+        expect.objectContaining({
+          path: "characters[0].advantages[0].masteredSkillIds",
+        }),
+      ]),
+    });
+  });
+
+  it("rejects a template skill assigned to Skill Mastery", () => {
+    const result = parseCharacterPack(
+      serializeCharacterPack({
+        ...v2Pack,
+        characters: [
+          {
+            ...v2Pack.characters[0],
+            skills: [
+              ...v2Pack.characters[0].skills,
+              { id: "ESPECIALIDADE", value: 0, others: 0 },
+            ],
+            advantages: [
+              {
+                id: "mastery",
+                advantageId: "maestria_em_pericia",
+                ranks: 1,
+                masteredSkillIds: ["ESPECIALIDADE"],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(result).toMatchObject({
+      ok: false,
+      errors: expect.arrayContaining([
+        expect.objectContaining({
+          path: "characters[0].advantages[0].masteredSkillIds",
+        }),
+      ]),
+    });
+  });
+
   it("migrates v1 packs to canonical v2 by adding empty advantages without dropping unknown fields", () => {
     const v1Pack = {
       ...v2Pack,
@@ -208,7 +365,7 @@ describe("character pack advantages and v2 migration", () => {
     });
   });
 
-  it("round-trips exported advantages without creating duplicate instances", () => {
+  it("round-trips exported advantages and a mastered specialization", () => {
     const exported = exportCharacterPack({
       folders: [],
       characters: [{
@@ -224,11 +381,27 @@ describe("character pack advantages and v2 migration", () => {
         attributes: [
           { id: "forca", name: "Força", abbreviation: "FOR", color: "red", value: 4, type: "attribute" },
         ],
-        skills: [],
+        skills: [
+          {
+            id: "ESPECIALIDADE-CIENCIA",
+            name: "Especialidade: Ciência",
+            attribute: "INT",
+            value: 2,
+            others: 0,
+            parentId: "ESPECIALIDADE",
+            specialization: "Ciência",
+          },
+        ],
         powers: [],
         advantages: [
           { id: "advantage-1", advantageId: "ataque_corpo_a_corpo", ranks: 2 },
           { id: "advantage-2", advantageId: "sorte", ranks: 1, notes: "Reservar para rerrolagens." },
+          {
+            id: "mastery-1",
+            advantageId: "maestria_em_pericia",
+            ranks: 1,
+            masteredSkillIds: ["ESPECIALIDADE-CIENCIA"],
+          },
         ],
         status: { powerLevel: 10, extraPoints: 0 },
         defenses: baseCharacter.defenses,
@@ -240,7 +413,21 @@ describe("character pack advantages and v2 migration", () => {
 
     expect(result).toMatchObject({ ok: true });
     if (!result.ok) throw new Error("expected exported v2 pack to parse");
-    expect(result.pack.characters[0].advantages).toHaveLength(2);
+    expect(result.pack.characters[0].advantages).toHaveLength(3);
     expect(result.plan.characters[0].data.advantages).toEqual(exported.characters[0].advantages);
+    expect(result.pack.characters[0].skills).toContainEqual({
+      id: "ESPECIALIDADE-CIENCIA",
+      value: 2,
+      others: 0,
+      parentId: "ESPECIALIDADE",
+      specialization: "Ciência",
+    });
+    expect(result.plan.characters[0].data.skills).toContainEqual(
+      expect.objectContaining({
+        id: "ESPECIALIDADE-CIENCIA",
+        parentId: "ESPECIALIDADE",
+        specialization: "Ciência",
+      }),
+    );
   });
 });

@@ -7,6 +7,7 @@ import type {
 import type { CharacterBuildReport } from "@/modules/character-build";
 import { validateCharacterBuild } from "@/modules/character-build";
 import type { AdvantageInstance } from "@/modules/advantages";
+import type { Skill } from "@/lib/types/character";
 import AdvancedStatus from "@/components/pages/status/advanced-status/advanced-status";
 import StatusPageContent from "@/components/pages/status/status-page-content";
 import AdvantagesSection from "./index";
@@ -88,6 +89,68 @@ const advantages: AdvantageInstance[] = [
 ];
 
 describe("AdvantagesSection", () => {
+  it("renders an accessible mastered-skill selector for every Skill Mastery rank", () => {
+    const mastery: AdvantageInstance = {
+      id: "adv-mastery",
+      advantageId: "maestria_em_pericia",
+      ranks: 2,
+    };
+    const skills: Skill[] = [
+      { id: "INVESTIGACAO", name: "Investigação", attribute: "INT" },
+      { id: "INTIMIDACAO", name: "Intimidação", attribute: "PRE" },
+    ];
+    setSheetContext({
+      advantages: [mastery],
+      skills,
+      report: buildReport({ advantages: [mastery], skills }),
+    });
+
+    const markup = renderToStaticMarkup(
+      <AdvantagesSection initialIsEditMode />,
+    );
+
+    expect(markup).toContain("Perícias dominadas");
+    expect(markup).toContain('aria-label="Perícia dominada (grau 1)"');
+    expect(markup).toContain('aria-label="Perícia dominada (grau 2)"');
+    expect(markup).toContain("Investigação");
+    expect(markup).toContain("Intimidação");
+  });
+
+  it("stores selected mastery skills by rank and trims selections when ranks decrease", async () => {
+    const mastery: AdvantageInstance = {
+      id: "adv-mastery",
+      advantageId: "maestria_em_pericia",
+      ranks: 2,
+      masteredSkillIds: [null, null],
+    };
+    type ChangeMasteredSkills = (
+      advantages: AdvantageInstance[],
+      instanceId: string,
+      skillIds: Array<string | null>,
+    ) => AdvantageInstance[];
+    const loadedModule = (await import("./advantage-list")) as unknown as {
+      changeAdvantageMasteredSkillIds?: ChangeMasteredSkills;
+    };
+    const changeMasteredSkillIds = loadedModule.changeAdvantageMasteredSkillIds;
+    expect(typeof changeMasteredSkillIds).toBe("function");
+    if (!changeMasteredSkillIds) {
+      throw new Error("expected the Skill Mastery update helper to exist");
+    }
+    const assigned = changeMasteredSkillIds(
+      [mastery],
+      mastery.id,
+      ["INVESTIGACAO", "INTIMIDACAO"],
+    );
+
+    expect(assigned[0].masteredSkillIds).toEqual([
+      "INVESTIGACAO",
+      "INTIMIDACAO",
+    ]);
+    expect(
+      changeAdvantageRanks(assigned, mastery.id, 1)[0].masteredSkillIds,
+    ).toEqual(["INVESTIGACAO"]);
+  });
+
   it("renders catalog advantages with category, ranks, cost, summary and accessible edit controls", () => {
     setSheetContext({
       advantages,
@@ -358,16 +421,18 @@ describe("status integration with the character build report", () => {
 
 function setSheetContext({
   advantages = [],
+  skills = [],
   report = buildReport({ advantages }),
 }: {
   advantages?: AdvantageInstance[];
+  skills?: Skill[];
   report?: CharacterBuildReport;
 }) {
   sheetContextRef.current = {
     state: {
       identity: {} as CharacterSheetState["identity"],
       attributes: [],
-      skills: [],
+      skills,
       powers: [],
       advantages,
       assets: [],

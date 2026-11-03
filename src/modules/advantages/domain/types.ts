@@ -21,5 +21,6 @@ export interface AdvantageInstance {
   ranks: number;
   notes?: string;
   extension?: string;
+  masteredSkillIds?: Array<string | null>;
   [key: string]: unknown;
 }

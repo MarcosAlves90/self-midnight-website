@@ -5,6 +5,7 @@ import type {
   AdvantageDefinition,
   AdvantageInstance,
 } from "@/modules/advantages";
+import type { Skill } from "@/lib/types/character";
 import { AlertTriangle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -23,23 +24,27 @@ export function getAdvantageCategoryLabel(
 
 interface AdvantageCardProps {
   advantage: AdvantageInstance;
+  skills: readonly Skill[];
   definition: AdvantageDefinition | undefined;
   violations: RuleViolation[];
   isEditMode: boolean;
   rankLimit: number | undefined;
   onRanksChange: (ranks: number) => void;
   onNotesChange: (notes: string) => void;
+  onMasteredSkillIdsChange: (skillIds: Array<string | null>) => void;
   onRemove: () => void;
 }
 
 export default function AdvantageCard({
   advantage,
+  skills,
   definition,
   violations,
   isEditMode,
   rankLimit,
   onRanksChange,
   onNotesChange,
+  onMasteredSkillIdsChange,
   onRemove,
 }: AdvantageCardProps) {
   const displayName = definition?.name ?? advantage.advantageId;
@@ -101,6 +106,16 @@ export default function AdvantageCard({
         </p>
       )}
 
+      {advantage.advantageId === "maestria_em_pericia" && !isEditMode && (
+        <p className="break-words border-l border-white/10 pl-3 text-xs text-muted-foreground">
+          Perícias dominadas:{" "}
+          {advantage.masteredSkillIds
+            ?.filter((id): id is string => id !== null)
+            .map((id) => skills.find((skill) => skill.id === id)?.name ?? id)
+            .join(", ") || "não configuradas"}
+        </p>
+      )}
+
       {isEditMode && (
         <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,8rem)_minmax(0,1fr)_auto] sm:items-end">
           <div className="min-w-0 space-y-1.5">
@@ -122,6 +137,58 @@ export default function AdvantageCard({
               className="h-9 w-full border border-white/5 bg-zinc-900/50 px-3 text-sm font-mono text-foreground outline-none transition-colors focus:border-blue-500/50 disabled:opacity-50"
             />
           </div>
+          {advantage.advantageId === "maestria_em_pericia" && (
+            <fieldset className="min-w-0 space-y-1.5 sm:col-span-2">
+              <legend className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                Perícias dominadas
+              </legend>
+              {Array.from({ length: advantage.ranks }, (_, index) => {
+                const selectedSkillId =
+                  advantage.masteredSkillIds?.[index] ?? "";
+                const selectedElsewhere = new Set(
+                  advantage.masteredSkillIds?.filter(
+                    (id, otherIndex): id is string =>
+                      id !== null && otherIndex !== index,
+                  ),
+                );
+                return (
+                  <select
+                    key={index}
+                    value={selectedSkillId}
+                    onChange={(event) => {
+                      const nextIds = Array.from(
+                        { length: advantage.ranks },
+                        (_, rankIndex) =>
+                          advantage.masteredSkillIds?.[rankIndex] ?? null,
+                      );
+                      nextIds[index] = event.target.value || null;
+                      onMasteredSkillIdsChange(nextIds);
+                    }}
+                    aria-label={`Perícia dominada (grau ${index + 1})`}
+                    className="h-9 min-w-0 w-full border border-white/5 bg-zinc-900/50 px-3 text-xs text-foreground outline-none transition-colors focus:border-blue-500/50"
+                  >
+                    <option value="">Escolha uma perícia</option>
+                    {skills
+                      .filter(
+                        (skill) =>
+                          !skill.isTemplate &&
+                          (!selectedElsewhere.has(skill.id) ||
+                            skill.id === selectedSkillId),
+                      )
+                      .map((skill) => (
+                        <option key={skill.id} value={skill.id}>
+                          {skill.name}
+                        </option>
+                      ))}
+                  </select>
+                );
+              })}
+              <p className="text-xs text-muted-foreground">
+                Cada grau escolhe uma perícia diferente. A maestria não libera
+                testes de rotina que a perícia não permitiria normalmente.
+              </p>
+            </fieldset>
+          )}
           <div className="min-w-0 space-y-1.5">
             <label
               htmlFor={`${advantage.id}-notes`}
