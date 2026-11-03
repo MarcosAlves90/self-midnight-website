@@ -150,13 +150,16 @@ export async function POST(
       }
 
       try {
-        const actorId = user.isAdministrator ||
+        const actorId =
+          user.isAdministrator ||
           event.type === "recover-hero-point" ||
           event.type === "seize-initiative" ||
           event.type === "stand-up"
-          ? user.uid
-          : (getActiveEncounterParticipantIdForUser(current.state, user.uid) ??
-            user.uid);
+            ? user.uid
+            : (getActiveEncounterParticipantIdForUser(
+                current.state,
+                user.uid,
+              ) ?? user.uid);
         assertEncounterEventAuthorized({
           actorId,
           isAdministrator: user.isAdministrator,
@@ -194,7 +197,7 @@ export async function POST(
                     : "Não foi possível recuperar a condição com Hero Point",
                 );
               }
-          })()
+            })()
           : null;
 
       const seizeInitiativeExecution =
@@ -207,11 +210,9 @@ export async function POST(
                 );
               }
               try {
-                return executeSeizeInitiative(
-                  current.state,
-                  current.session,
-                  { participantId: event.participantId },
-                );
+                return executeSeizeInitiative(current.state, current.session, {
+                  participantId: event.participantId,
+                });
               } catch (cause) {
                 throw new EncounterHttpError(
                   409,
@@ -220,7 +221,7 @@ export async function POST(
                     : "Não foi possível usar Tomar a Iniciativa",
                 );
               }
-          })()
+            })()
           : null;
 
       const standUpExecution =
@@ -310,13 +311,14 @@ export async function POST(
           ? vehicleDeployment.session
           : heroPointRecovery !== null
             ? heroPointRecovery.session
-          : seizeInitiativeExecution !== null
-            ? seizeInitiativeExecution.session
+            : seizeInitiativeExecution !== null
+              ? seizeInitiativeExecution.session
               : standUpExecution !== null
                 ? standUpExecution.session
-            : effectiveSessionEvent !== null
-            ? applySessionEvent(current.session!, effectiveSessionEvent).state
-            : undefined;
+                : effectiveSessionEvent !== null
+                  ? applySessionEvent(current.session!, effectiveSessionEvent)
+                      .state
+                  : undefined;
 
       const advanced =
         event.type === "advance-turn" && current.session !== undefined
@@ -341,11 +343,15 @@ export async function POST(
             ? seizeInitiativeExecution.encounter
             : standUpExecution !== null
               ? standUpExecution.encounter
-            : heroPointRecovery !== null || effectiveSessionEvent !== null
-            ? current.state
-            : (advanced?.encounter ??
-              started?.state ??
-              applyEncounterEvent(current.state, encounterEvent!).state);
+              : heroPointRecovery !== null || effectiveSessionEvent !== null
+                ? current.state
+                : (advanced?.encounter ??
+                  started?.state ??
+                  applyEncounterEvent(
+                    current.state,
+                    encounterEvent!,
+                    current.session,
+                  ).state);
       const sessionUpdate =
         sourceSession !== undefined
           ? { session: sourceSession }

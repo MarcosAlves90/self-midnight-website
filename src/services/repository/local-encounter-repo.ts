@@ -682,9 +682,7 @@ export class LocalEncounterRepository implements EncounterRepository {
 
     return {
       actorId,
-      maxPowerAttackPenalty: hasPowerAttackAdvantage(
-        actorCharacter.advantages,
-      )
+      maxPowerAttackPenalty: hasPowerAttackAdvantage(actorCharacter.advantages)
         ? 5
         : 2,
       ...(activePowerAttackPenalty === undefined
@@ -703,11 +701,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       splits: listCharacterDamageSplitOptions(actorCharacter),
       secondaries: listCharacterDamageSecondaryOptions(actorCharacter),
       targets: this.listCombatTargets(current, actorId),
-      vehicleTargets: listVehicleDamageTargets(
-        current.state,
-        session,
-        actorId,
-      ),
+      vehicleTargets: listVehicleDamageTargets(current.state, session, actorId),
       objectTargets: this.listObjectDamageTargets(current),
       areaPerceptionTargets: this.listAfflictionAreaTargets(current),
     };
@@ -2483,8 +2477,11 @@ export class LocalEncounterRepository implements EncounterRepository {
       multiattacks: listCharacterWeakenMultiattackOptions(actorCharacter),
       splits: listCharacterWeakenSplitOptions(actorCharacter),
       targets: this.listCombatTargets(current, actorId),
-      maxPowerAttackPenalty: hasPowerAttackAdvantage(actorCharacter.advantages) ? 5 : 2,
-      activePowerAttackPenalty: current.state.participants[actorId]?.powerAttackManeuver?.penalty,
+      maxPowerAttackPenalty: hasPowerAttackAdvantage(actorCharacter.advantages)
+        ? 5
+        : 2,
+      activePowerAttackPenalty:
+        current.state.participants[actorId]?.powerAttackManeuver?.penalty,
     };
   }
 
@@ -2760,16 +2757,17 @@ export class LocalEncounterRepository implements EncounterRepository {
             ? seizeInitiativeExecution.session
             : standUpExecution !== null
               ? standUpExecution.session
-          : sessionEvent !== null
-        ? (() => {
-            if (current.session === undefined) {
-              throw new Error(
-                "este encontro não possui estado de combate persistido",
-              );
-            }
-            return applySessionEvent(current.session, sessionEvent).state;
-          })()
-        : undefined;
+              : sessionEvent !== null
+                ? (() => {
+                    if (current.session === undefined) {
+                      throw new Error(
+                        "este encontro não possui estado de combate persistido",
+                      );
+                    }
+                    return applySessionEvent(current.session, sessionEvent)
+                      .state;
+                  })()
+                : undefined;
 
     const advanced =
       event.type === "advance-turn" && current.session !== undefined
@@ -2786,11 +2784,15 @@ export class LocalEncounterRepository implements EncounterRepository {
           ? seizeInitiativeExecution.encounter
           : standUpExecution !== null
             ? standUpExecution.encounter
-          : heroPointRecovery !== null || sessionEvent !== null
-          ? current.state
-          : (advanced?.encounter ??
-            started?.state ??
-            applyEncounterEvent(current.state, encounterEvent!).state);
+            : heroPointRecovery !== null || sessionEvent !== null
+              ? current.state
+              : (advanced?.encounter ??
+                started?.state ??
+                applyEncounterEvent(
+                  current.state,
+                  encounterEvent!,
+                  current.session,
+                ).state);
     const sessionUpdate =
       sourceSession !== undefined
         ? { session: sourceSession }

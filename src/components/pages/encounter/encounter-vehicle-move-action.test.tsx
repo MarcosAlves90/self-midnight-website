@@ -33,6 +33,12 @@ describe("EncounterVehicleMoveAction", () => {
     expect(source).toContain("Executar manobra");
   });
 
+  it("shows automatic failure without requiring a numeric check", () => {
+    expect(source).toContain("automaticFailure");
+    expect(source).toContain("Falha automática");
+    expect(source).toContain("lastVehicleManeuver.check");
+  });
+
   it("offers remote control only for the canonical feature and uses the vehicle origin", () => {
     expect(source).toContain("hasRemoteControlVehicleFeature");
     expect(source).toContain('value="remote"');

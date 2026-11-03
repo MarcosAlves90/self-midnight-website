@@ -70,10 +70,9 @@ export function EncounterVehicleMoveAction({
   const [mode, setMode] = useState<EquipmentVehicleMovementMode>(
     modes[0]?.mode ?? "ground",
   );
-  const [controlMode, setControlMode] =
-    useState<EncounterVehicleControlMode>(
-      participant?.vehicleControlMode ?? "attached",
-    );
+  const [controlMode, setControlMode] = useState<EncounterVehicleControlMode>(
+    participant?.vehicleControlMode ?? "attached",
+  );
   const [maneuverId, setManeuverId] = useState<VehicleManeuverId | "normal">(
     "normal",
   );
@@ -204,8 +203,8 @@ export function EncounterVehicleMoveAction({
         )}
         {!canAttach && (
           <p role="status" className="text-xs text-amber-300">
-            O veículo está separado; mova-o até a posição do personagem antes
-            de anexá-lo.
+            O veículo está separado; mova-o até a posição do personagem antes de
+            anexá-lo.
           </p>
         )}
       </div>
@@ -311,9 +310,22 @@ export function EncounterVehicleMoveAction({
           {encounter.state.lastVehicleManeuver.outcome === "success"
             ? "sucesso"
             : "falha"}{" "}
-          · d20 {encounter.state.lastVehicleManeuver.check.request.d20} +{" "}
-          {encounter.state.lastVehicleManeuver.check.modifierTotal} ={" "}
-          {encounter.state.lastVehicleManeuver.check.total}
+          {encounter.state.lastVehicleManeuver.check ? (
+            <>
+              · d20 {encounter.state.lastVehicleManeuver.check.request.d20} +{" "}
+              {encounter.state.lastVehicleManeuver.check.modifierTotal} ={" "}
+              {encounter.state.lastVehicleManeuver.check.total}
+            </>
+          ) : (
+            <>
+              · Falha automática: habilidade{" "}
+              {
+                encounter.state.lastVehicleManeuver.automaticFailure
+                  .requiredAbilityId
+              }{" "}
+              ausente
+            </>
+          )}
           {encounter.state.lastVehicleManeuver.moved
             ? " · posição atualizada"
             : " · posição mantida"}

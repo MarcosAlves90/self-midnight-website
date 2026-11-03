@@ -446,3 +446,111 @@ describe("remote vehicle state persistence", () => {
     );
   });
 });
+
+describe("vehicle maneuver session resolution", () => {
+  it("records an automatic failure for a vehicle maneuver when Dexterity is absent", async () => {
+    const participantId = "owner-1";
+    let state = applyEncounterEvent(createEncounterState("encounter-1"), {
+      type: "add-participant",
+      participant: {
+        id: participantId,
+        userId: "owner-1",
+        characterId: "hero-1",
+        label: "Piloto",
+        initiative: 10,
+        position: { x: 0, y: 0 },
+        vehicleAssetId: "vehicle-1",
+        vehicleLabel: "Viatura",
+        vehicleProfile: {
+          kind: "vehicle",
+          size: "medium",
+          strength: 0,
+          speed: [{ mode: "ground", effectId: "speed", rank: 5 }],
+          defense: 0,
+          toughness: 5,
+        },
+        vehicleOperator: {
+          skill: {
+            id: "VEICULOS",
+            name: "Veículos",
+            attribute: "DES",
+            value: 8,
+            onlyTrained: true,
+          },
+          attribute: {
+            id: "DES",
+            name: "Destreza",
+            abbreviation: "DES",
+            color: "#000",
+            value: 4,
+            type: "attribute",
+          },
+        },
+      },
+    }).state;
+    state = startEncounterStateWithInitiative(state, () => 10).state;
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId,
+      kind: "character",
+      absentAbilities: ["DES"],
+    }).state;
+    adminFirestore.setStoredDocument({
+      adminId: "admin-1",
+      title: "Manobra",
+      participantUserIds: ["owner-1"],
+      state,
+      session,
+      status: "active",
+      version: 1,
+      createdAt: new Date("2026-09-29T12:00:00.000Z"),
+      updatedAt: new Date("2026-09-29T12:00:00.000Z"),
+    });
+
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
+    try {
+      const response = await POST(
+        new Request("http://localhost/api/encounters/encounter-1/events", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer owner-token",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            event: {
+              type: "vehicle-maneuver",
+              participantId,
+              mode: "ground",
+              maneuverId: "tight-turn",
+              position: { x: 1, y: 0 },
+            },
+          }),
+        }),
+        { params: Promise.resolve({ encounterId: "encounter-1" }) },
+      );
+      const body = await response.json();
+      const write = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+
+      expect(response.status).toBe(200);
+      expect(write).toMatchObject({
+        state: {
+          actionsByParticipant: { [participantId]: { move: 0 } },
+          lastVehicleManeuver: {
+            moved: false,
+            outcome: "failure",
+            automaticFailure: { requiredAbilityId: "DES" },
+          },
+        },
+      });
+      expect(write?.state).not.toHaveProperty(
+        "lastVehicleManeuver.check.request.d20",
+      );
+      expect(body.encounter.state.lastVehicleManeuver).toMatchObject({
+        moved: false,
+        automaticFailure: { requiredAbilityId: "DES" },
+      });
+    } finally {
+      random.mockRestore();
+    }
+  });
+});

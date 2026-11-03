@@ -117,6 +117,40 @@ describe("vehicle pursuit", () => {
     ).not.toBe(result.state.lastVehiclePursuit?.pursuer.modifiers);
   });
 
+  it("keeps legacy numeric pursuit records without kind readable", () => {
+    const result = applyEncounterEvent(startedPursuitState(), {
+      type: "resolve-vehicle-pursuit",
+      pursuerParticipantId: "pursuer",
+      pursuedParticipantId: "quarry",
+      d20Rolls: [4, 16, 9],
+    });
+    const pursuit = result.state.lastVehiclePursuit;
+    if (
+      pursuit === undefined ||
+      pursuit.pursuer.kind !== "resolved" ||
+      pursuit.pursued.kind !== "resolved"
+    ) {
+      throw new Error("expected resolved vehicle pursuit checks");
+    }
+    const legacyPursuer = { ...pursuit.pursuer };
+    const legacyPursued = { ...pursuit.pursued };
+    delete legacyPursuer.kind;
+    delete legacyPursued.kind;
+    const legacyPursuit = {
+      ...pursuit,
+      pursuer: legacyPursuer,
+      pursued: legacyPursued,
+    };
+
+    const next = applyEncounterEvent(
+      { ...result.state, lastVehiclePursuit: legacyPursuit },
+      { type: "advance-turn" },
+    );
+
+    expect(next.state.lastVehiclePursuit).toEqual(legacyPursuit);
+    expect(next.state.lastVehiclePursuit?.pursuer).not.toHaveProperty("kind");
+  });
+
   it("uses the canonical d20 tie-break when totals and bonuses tie", () => {
     const result = applyEncounterEvent(startedPursuitState(), {
       type: "resolve-vehicle-pursuit",

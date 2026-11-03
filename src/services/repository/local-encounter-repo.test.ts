@@ -9,6 +9,7 @@ import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import type { CharacterAsset } from "@/modules/character-assets";
 import type { CharacterData } from "@/lib/types/character";
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import { LocalCharacterRepository } from "./local-character-repo";
 import {
   LocalEncounterRepository,
@@ -736,7 +737,7 @@ describe("local encounter Cloud persistence", () => {
     }
   });
 
-  it("persists and rehydrates a resolved vehicle pursuit", async () => {
+  it("persists and rehydrates an automatic-failure vehicle pursuit", async () => {
     const storage = new Map<string, string>();
     vi.stubGlobal("window", { addEventListener: () => undefined });
     vi.stubGlobal("localStorage", {
@@ -804,6 +805,17 @@ describe("local encounter Cloud persistence", () => {
         },
       }).state;
       state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+      let session = applySessionEvent(createSessionState(), {
+        type: "register-participant",
+        participantId: "pursuer",
+        kind: "character",
+        absentAbilities: ["DES"],
+      }).state;
+      session = applySessionEvent(session, {
+        type: "register-participant",
+        participantId: "quarry",
+        kind: "character",
+      }).state;
       const now = new Date("2026-09-27T00:00:00.000Z");
       const document: EncounterDocument = {
         id: encounterId,
@@ -811,6 +823,7 @@ describe("local encounter Cloud persistence", () => {
         title: "Perseguição",
         participantUserIds: ["user-pursuer", "user-quarry"],
         state,
+        session,
         status: "active",
         version: 1,
         createdAt: now,
@@ -842,7 +855,15 @@ describe("local encounter Cloud persistence", () => {
         },
       );
 
-      expect(updated.state.lastVehiclePursuit?.outcome).toBe("caught");
+      expect(updated.state.lastVehiclePursuit).toMatchObject({
+        outcome: "escaped",
+        winner: "pursued",
+        pursuer: { kind: "automatic-failure", requiredAbilityId: "DES" },
+        pursued: { kind: "not-rolled" },
+      });
+      expect(updated.state.lastVehiclePursuit?.pursuer).not.toHaveProperty(
+        "d20",
+      );
       expect(reloaded?.state.lastVehiclePursuit).toEqual(
         updated.state.lastVehiclePursuit,
       );

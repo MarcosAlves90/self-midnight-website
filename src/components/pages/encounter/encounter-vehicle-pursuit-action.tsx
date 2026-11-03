@@ -39,8 +39,16 @@ function hasTrainedVehicleOperator(
 }
 
 function formatCheck(
-  check: NonNullable<EncounterDocument["state"]["lastVehiclePursuit"]>["pursuer"],
+  check: NonNullable<
+    EncounterDocument["state"]["lastVehiclePursuit"]
+  >["pursuer"],
 ): string {
+  if (check.kind === "automatic-failure") {
+    return `${check.participantLabel} · ${check.vehicleLabel}: falha automática (${check.requiredAbilityId} ausente)`;
+  }
+  if (check.kind === "not-rolled") {
+    return `${check.participantLabel} · ${check.vehicleLabel}: sem rolagem`;
+  }
   return `${check.participantLabel} · ${check.vehicleLabel}: d20 ${check.d20} + ${check.modifierTotal} = ${check.total}`;
 }
 
@@ -160,9 +168,11 @@ export function EncounterVehiclePursuitAction({
           className="space-y-1 rounded-md border border-slate-700 bg-slate-950/70 px-3 py-2 text-xs text-slate-200"
         >
           <p className="font-medium">
-            {lastPursuit.outcome === "caught"
-              ? `${lastPursuit.pursued.vehicleLabel} foi alcançado.`
-              : `${lastPursuit.pursued.vehicleLabel} escapou.`}
+            {lastPursuit.outcome === "unresolved"
+              ? "Perseguição não resolvida: ambos os motoristas falharam automaticamente."
+              : lastPursuit.outcome === "caught"
+                ? `${lastPursuit.pursued.vehicleLabel} foi alcançado.`
+                : `${lastPursuit.pursued.vehicleLabel} escapou.`}
           </p>
           <p>{formatCheck(lastPursuit.pursuer)}</p>
           <p>{formatCheck(lastPursuit.pursued)}</p>

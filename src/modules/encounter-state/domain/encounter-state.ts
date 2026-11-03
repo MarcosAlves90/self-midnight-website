@@ -25,6 +25,7 @@ import type {
   EncounterReactionTrigger,
   EncounterState,
   EncounterStandUpProfile,
+  EncounterVehicleAutomaticFailure,
   EncounterVehicleManeuverResolution,
   EncounterVehicleOperatorSnapshot,
   EncounterVehiclePursuitResolution,
@@ -40,9 +41,16 @@ import {
   isWithinVehicleMovementRange,
 } from "./vehicle-movement";
 import {
-  resolveCharacterSkillCheck,
-  resolveOpposedCharacterSkillCheck,
+  resolveCharacterSkillCheckOutcome,
+  resolveOpposedCharacterSkillCheckOutcome,
 } from "../../skill-resolution";
+import { isCheckTrait, resolveCheck } from "../../check-resolution";
+import type {
+  CheckKind,
+  CheckRequest,
+  ResolutionResult,
+} from "../../check-resolution";
+import type { SessionState } from "../../session-state";
 import { isCharacterSizeRank } from "./character-size";
 import {
   getCharacterAssetOperationalProfileViolations,
@@ -742,7 +750,9 @@ function validateParticipant(participant: EncounterParticipant): void {
     if (
       !hasVehicleAssetId ||
       participant.vehicleProfile?.kind !== "vehicle" ||
-      !isEncounterVehicleControlMode(participant.vehicleControlMode ?? "attached")
+      !isEncounterVehicleControlMode(
+        participant.vehicleControlMode ?? "attached",
+      )
     ) {
       throw new Error("vehicle control state requires an attached vehicle");
     }
@@ -760,7 +770,10 @@ function validateParticipant(participant: EncounterParticipant): void {
     }
   }
   if (participant.vehicleOperator !== undefined) {
-    if (participant.kind === "object" || participant.characterId === undefined) {
+    if (
+      participant.kind === "object" ||
+      participant.characterId === undefined
+    ) {
       throw new Error(
         "vehicle operator snapshot requires a character participant",
       );
@@ -772,7 +785,10 @@ function validateParticipant(participant: EncounterParticipant): void {
       participant.ridingVehicleParticipantId,
       "passenger vehicle participant id must be non-empty",
     );
-    if (participant.kind === "object" || participant.characterId === undefined) {
+    if (
+      participant.kind === "object" ||
+      participant.characterId === undefined
+    ) {
       throw new Error("only a character participant can ride in a vehicle");
     }
   }
@@ -782,14 +798,35 @@ function validateParticipant(participant: EncounterParticipant): void {
       throw new Error("campaign vehicle context requires a deployed vehicle");
     }
     assertNonEmpty(context.campaignId, "campaign vehicle id must be non-empty");
-    assertNonEmpty(context.campaignName, "campaign vehicle name must be non-empty");
-    assertNonEmpty(context.owner.userId, "vehicle owner user id must be non-empty");
-    assertNonEmpty(context.owner.characterId, "vehicle owner character id must be non-empty");
-    assertNonEmpty(context.owner.label, "vehicle owner label must be non-empty");
+    assertNonEmpty(
+      context.campaignName,
+      "campaign vehicle name must be non-empty",
+    );
+    assertNonEmpty(
+      context.owner.userId,
+      "vehicle owner user id must be non-empty",
+    );
+    assertNonEmpty(
+      context.owner.characterId,
+      "vehicle owner character id must be non-empty",
+    );
+    assertNonEmpty(
+      context.owner.label,
+      "vehicle owner label must be non-empty",
+    );
     if (context.custody.kind === "member") {
-      assertNonEmpty(context.custody.userId, "vehicle custodian user id must be non-empty");
-      assertNonEmpty(context.custody.characterId, "vehicle custodian character id must be non-empty");
-      assertNonEmpty(context.custody.label, "vehicle custodian label must be non-empty");
+      assertNonEmpty(
+        context.custody.userId,
+        "vehicle custodian user id must be non-empty",
+      );
+      assertNonEmpty(
+        context.custody.characterId,
+        "vehicle custodian character id must be non-empty",
+      );
+      assertNonEmpty(
+        context.custody.label,
+        "vehicle custodian label must be non-empty",
+      );
     } else if (context.custody.kind !== "campaign-storage") {
       throw new Error("campaign vehicle custody context is invalid");
     }
@@ -872,7 +909,9 @@ function validateParticipant(participant: EncounterParticipant): void {
       participant.kind === "object" ||
       participant.initiativeProfile === undefined)
   ) {
-    throw new Error("Seize Initiative eligibility requires a character profile");
+    throw new Error(
+      "Seize Initiative eligibility requires a character profile",
+    );
   }
   if (participant.standUpProfile !== undefined) {
     if (
@@ -949,7 +988,12 @@ export function attachVehicleToEncounterParticipant(
   if (participant.vehicleAssetId === attachment.vehicleAssetId) {
     return { state, changed: false };
   }
-  if (getVehiclePassengerParticipantIds(state.participants, attachment.participantId).length > 0) {
+  if (
+    getVehiclePassengerParticipantIds(
+      state.participants,
+      attachment.participantId,
+    ).length > 0
+  ) {
     throw new Error("vehicle cannot be replaced while passengers are onboard");
   }
 
@@ -1027,7 +1071,9 @@ function cloneParticipant(
   };
 }
 
-function validateStandUpProfile(profile: unknown): asserts profile is EncounterStandUpProfile {
+function validateStandUpProfile(
+  profile: unknown,
+): asserts profile is EncounterStandUpProfile {
   if (
     typeof profile !== "object" ||
     profile === null ||
@@ -1656,6 +1702,48 @@ function cloneCloudAreaResolutions(
 function cloneVehicleManeuverResolution(
   resolution: EncounterVehicleManeuverResolution,
 ): EncounterVehicleManeuverResolution {
+  if (typeof resolution !== "object" || resolution === null) {
+    throw new Error("vehicle maneuver resolution is invalid");
+  }
+  const hasCheck = Object.prototype.hasOwnProperty.call(resolution, "check");
+  const hasAutomaticFailure = Object.prototype.hasOwnProperty.call(
+    resolution,
+    "automaticFailure",
+  );
+  if (hasAutomaticFailure) {
+    validateVehicleAutomaticFailure(resolution.automaticFailure);
+    if (
+      hasCheck ||
+      resolution.moved !== false ||
+      resolution.outcome !== "failure"
+    ) {
+      throw new Error(
+        "vehicle maneuver automatic failure result is inconsistent",
+      );
+    }
+    return {
+      ...resolution,
+      from: { ...resolution.from },
+      destination: { ...resolution.destination },
+      automaticFailure: { ...resolution.automaticFailure },
+    };
+  }
+  if (
+    !hasCheck ||
+    typeof resolution.check !== "object" ||
+    resolution.check === null
+  ) {
+    throw new Error("vehicle maneuver resolution has no check result");
+  }
+  validateVehicleManeuverCheck(resolution.check);
+  const checkOutcome = resolution.check.outcome;
+  if (
+    (checkOutcome !== "success" && checkOutcome !== "failure") ||
+    resolution.outcome !== checkOutcome ||
+    resolution.moved !== (checkOutcome === "success")
+  ) {
+    throw new Error("vehicle maneuver outcome does not match its check result");
+  }
   return {
     ...resolution,
     from: { ...resolution.from },
@@ -1673,6 +1761,157 @@ function cloneVehicleManeuverResolution(
   };
 }
 
+function validateVehicleManeuverCheck(
+  check: unknown,
+): asserts check is ResolutionResult {
+  if (typeof check !== "object" || check === null) {
+    throw new Error("vehicle maneuver check result is invalid");
+  }
+  const candidate = check as Record<string, unknown>;
+  assertVehicleFields(
+    candidate,
+    [
+      "request",
+      "modifierTotal",
+      "total",
+      "margin",
+      "degree",
+      "outcome",
+      "naturalResult",
+      "explanation",
+    ],
+    "vehicle maneuver check result is invalid",
+    [
+      "request",
+      "modifierTotal",
+      "total",
+      "margin",
+      "degree",
+      "outcome",
+      "naturalResult",
+      "explanation",
+    ],
+  );
+  const request = candidate.request;
+  if (
+    typeof request !== "object" ||
+    request === null ||
+    Array.isArray(request)
+  ) {
+    throw new Error("vehicle maneuver check request is invalid");
+  }
+  const checkRequest = request as Record<string, unknown>;
+  assertVehicleFields(
+    checkRequest,
+    ["kind", "checkTrait", "d20", "modifiers", "target"],
+    "vehicle maneuver check request is invalid",
+    ["kind", "d20", "modifiers", "target"],
+  );
+  const target = checkRequest.target;
+  if (
+    !["pericia", "ataque", "salvamento", "defesa"].includes(
+      checkRequest.kind as CheckKind,
+    ) ||
+    (checkRequest.checkTrait !== undefined &&
+      (!Object.prototype.hasOwnProperty.call(checkRequest, "checkTrait") ||
+        !isCheckTrait(checkRequest.checkTrait))) ||
+    !Array.isArray(checkRequest.modifiers) ||
+    checkRequest.modifiers.some(
+      (modifier) =>
+        typeof modifier !== "object" ||
+        modifier === null ||
+        Array.isArray(modifier) ||
+        typeof (modifier as Record<string, unknown>).label !== "string" ||
+        ((modifier as Record<string, unknown>).label as string).trim() === "" ||
+        !Number.isFinite((modifier as Record<string, unknown>).value),
+    ) ||
+    typeof target !== "object" ||
+    target === null ||
+    Array.isArray(target) ||
+    typeof (target as Record<string, unknown>).label !== "string" ||
+    ((target as Record<string, unknown>).label as string).trim() === "" ||
+    !["cd", "defesa"].includes(
+      (target as Record<string, unknown>).kind as string,
+    )
+  ) {
+    throw new Error("vehicle maneuver check request is invalid");
+  }
+  for (const modifier of checkRequest.modifiers) {
+    assertVehicleFields(
+      modifier as unknown as Record<string, unknown>,
+      ["label", "value"],
+      "vehicle maneuver check request is invalid",
+      ["label", "value"],
+    );
+  }
+  assertVehicleFields(
+    target as Record<string, unknown>,
+    ["label", "value", "kind"],
+    "vehicle maneuver check request is invalid",
+    ["label", "value", "kind"],
+  );
+
+  let expected: ResolutionResult;
+  try {
+    expected = resolveCheck(request as CheckRequest);
+  } catch {
+    throw new Error("vehicle maneuver check request is invalid");
+  }
+  if (
+    candidate.modifierTotal !== expected.modifierTotal ||
+    candidate.total !== expected.total ||
+    candidate.margin !== expected.margin ||
+    candidate.degree !== expected.degree ||
+    candidate.outcome !== expected.outcome ||
+    candidate.naturalResult !== expected.naturalResult ||
+    candidate.explanation !== expected.explanation
+  ) {
+    throw new Error("vehicle maneuver check result is inconsistent");
+  }
+}
+
+function assertVehicleFields(
+  record: Record<string, unknown>,
+  allowed: readonly string[],
+  message: string,
+  required: readonly string[] = [],
+): void {
+  if (
+    Reflect.ownKeys(record).some(
+      (field) => typeof field !== "string" || !allowed.includes(field),
+    ) ||
+    required.some(
+      (field) => !Object.prototype.hasOwnProperty.call(record, field),
+    )
+  ) {
+    throw new Error(message);
+  }
+}
+
+function validateVehicleAutomaticFailure(
+  failure: unknown,
+  allowedExtraFields: readonly string[] = [],
+): asserts failure is EncounterVehicleAutomaticFailure {
+  if (typeof failure !== "object" || failure === null) {
+    throw new Error("vehicle automatic failure record is invalid");
+  }
+  const candidate = failure as Record<string, unknown>;
+  assertVehicleFields(
+    candidate,
+    ["requiredAbilityId", "outcome", "explanation", ...allowedExtraFields],
+    "vehicle automatic failure record is invalid",
+  );
+  if (
+    typeof candidate.requiredAbilityId !== "string" ||
+    candidate.requiredAbilityId.trim() === "" ||
+    candidate.outcome !== "failure" ||
+    typeof candidate.explanation !== "string" ||
+    candidate.explanation.trim() === ""
+  ) {
+    throw new Error("vehicle automatic failure record is invalid");
+  }
+}
+
 function validateVehiclePursuitSideCheck(
   check: EncounterVehiclePursuitSideCheck,
   participantId: string,
@@ -1680,11 +1919,93 @@ function validateVehiclePursuitSideCheck(
   if (
     typeof check !== "object" ||
     check === null ||
+    Array.isArray(check) ||
     check.participantId !== participantId ||
     typeof check.participantLabel !== "string" ||
     check.participantLabel.trim() === "" ||
     typeof check.vehicleLabel !== "string" ||
-    check.vehicleLabel.trim() === "" ||
+    check.vehicleLabel.trim() === ""
+  ) {
+    throw new Error("vehicle pursuit check record is invalid");
+  }
+  const hasRollData = ["d20", "modifierTotal", "total", "modifiers"].some(
+    (key) => Object.prototype.hasOwnProperty.call(check, key),
+  );
+  if (check.kind === "automatic-failure") {
+    if (hasRollData) {
+      throw new Error(
+        "automatic vehicle pursuit failure cannot include a roll",
+      );
+    }
+    validateVehicleAutomaticFailure(check, [
+      "participantId",
+      "participantLabel",
+      "vehicleLabel",
+      "kind",
+    ]);
+    assertVehicleFields(
+      check as unknown as Record<string, unknown>,
+      [
+        "participantId",
+        "participantLabel",
+        "vehicleLabel",
+        "kind",
+        "requiredAbilityId",
+        "outcome",
+        "explanation",
+      ],
+      "vehicle pursuit check has unsupported fields",
+      [
+        "participantId",
+        "participantLabel",
+        "vehicleLabel",
+        "kind",
+        "requiredAbilityId",
+        "outcome",
+        "explanation",
+      ],
+    );
+    return;
+  }
+  if (check.kind === "not-rolled") {
+    if (hasRollData) {
+      throw new Error("unrolled vehicle pursuit check cannot include a roll");
+    }
+    assertVehicleFields(
+      check as unknown as Record<string, unknown>,
+      ["participantId", "participantLabel", "vehicleLabel", "kind"],
+      "vehicle pursuit check has unsupported fields",
+      ["participantId", "participantLabel", "vehicleLabel", "kind"],
+    );
+    return;
+  }
+  if (check.kind !== undefined && check.kind !== "resolved") {
+    throw new Error("vehicle pursuit check kind is invalid");
+  }
+  assertVehicleFields(
+    check as unknown as Record<string, unknown>,
+    [
+      "participantId",
+      "participantLabel",
+      "vehicleLabel",
+      "kind",
+      "d20",
+      "modifierTotal",
+      "total",
+      "modifiers",
+    ],
+    "vehicle pursuit check has unsupported fields",
+    [
+      "participantId",
+      "participantLabel",
+      "vehicleLabel",
+      "d20",
+      "modifierTotal",
+      "total",
+      "modifiers",
+    ],
+  );
+  if (
     !Number.isSafeInteger(check.d20) ||
     check.d20 < 1 ||
     check.d20 > 20 ||
@@ -1705,6 +2026,20 @@ function validateVehiclePursuitSideCheck(
   ) {
     throw new Error("vehicle pursuit check record is invalid");
   }
+  for (const modifier of check.modifiers) {
+    assertVehicleFields(
+      modifier as unknown as Record<string, unknown>,
+      ["label", "value"],
+      "vehicle pursuit check has unsupported fields",
+      ["label", "value"],
+    );
+  }
+}
+
+function isResolvedVehiclePursuitSide(
+  check: EncounterVehiclePursuitSideCheck,
+): check is Extract<EncounterVehiclePursuitSideCheck, { kind?: "resolved" }> {
+  return check.kind === undefined || check.kind === "resolved";
 }
 
 function cloneVehiclePursuitResolution(
@@ -1713,6 +2048,7 @@ function cloneVehiclePursuitResolution(
   if (
     typeof resolution !== "object" ||
     resolution === null ||
+    Array.isArray(resolution) ||
     typeof resolution.pursuerParticipantId !== "string" ||
     resolution.pursuerParticipantId.trim() === "" ||
     typeof resolution.pursuedParticipantId !== "string" ||
@@ -1721,6 +2057,27 @@ function cloneVehiclePursuitResolution(
   ) {
     throw new Error("vehicle pursuit resolution is invalid");
   }
+  assertVehicleFields(
+    resolution as unknown as Record<string, unknown>,
+    [
+      "pursuerParticipantId",
+      "pursuedParticipantId",
+      "outcome",
+      "winner",
+      "pursuer",
+      "pursued",
+      "tieBreak",
+    ],
+    "vehicle pursuit resolution has unsupported fields",
+    [
+      "pursuerParticipantId",
+      "pursuedParticipantId",
+      "outcome",
+      "winner",
+      "pursuer",
+      "pursued",
+    ],
+  );
   validateVehiclePursuitSideCheck(
     resolution.pursuer,
     resolution.pursuerParticipantId,
@@ -1730,29 +2087,56 @@ function cloneVehiclePursuitResolution(
     resolution.pursuedParticipantId,
   );
 
-  const expectedWinner =
-    resolution.pursuer.total !== resolution.pursued.total
-      ? resolution.pursuer.total > resolution.pursued.total
-        ? "pursuer"
-        : "pursued"
-      : resolution.pursuer.modifierTotal !== resolution.pursued.modifierTotal
-        ? resolution.pursuer.modifierTotal > resolution.pursued.modifierTotal
+  let expectedWinner: EncounterVehiclePursuitResolution["winner"] | undefined;
+  if (
+    isResolvedVehiclePursuitSide(resolution.pursuer) &&
+    isResolvedVehiclePursuitSide(resolution.pursued)
+  ) {
+    expectedWinner =
+      resolution.pursuer.total !== resolution.pursued.total
+        ? resolution.pursuer.total > resolution.pursued.total
           ? "pursuer"
           : "pursued"
-        : undefined;
+        : resolution.pursuer.modifierTotal !== resolution.pursued.modifierTotal
+          ? resolution.pursuer.modifierTotal > resolution.pursued.modifierTotal
+            ? "pursuer"
+            : "pursued"
+          : undefined;
+  } else if (
+    resolution.pursuer.kind === "automatic-failure" &&
+    resolution.pursued.kind === "not-rolled"
+  ) {
+    expectedWinner = "pursued";
+  } else if (
+    resolution.pursued.kind === "automatic-failure" &&
+    resolution.pursuer.kind === "not-rolled"
+  ) {
+    expectedWinner = "pursuer";
+  } else if (
+    resolution.pursuer.kind === "automatic-failure" &&
+    resolution.pursued.kind === "automatic-failure"
+  ) {
+    expectedWinner = "none";
+  } else {
+    throw new Error("vehicle pursuit check results are inconsistent");
+  }
   if (
     resolution.winner !== "pursuer" &&
-    resolution.winner !== "pursued"
+    resolution.winner !== "pursued" &&
+    resolution.winner !== "none"
   ) {
     throw new Error("vehicle pursuit winner is invalid");
   }
   if (expectedWinner !== undefined && resolution.winner !== expectedWinner) {
-    throw new Error("vehicle pursuit winner does not match its check totals");
+    throw new Error("vehicle pursuit winner does not match its check results");
   }
-  if (
-    resolution.outcome !==
-    (resolution.winner === "pursuer" ? "caught" : "escaped")
-  ) {
+  const expectedOutcome =
+    resolution.winner === "none"
+      ? "unresolved"
+      : resolution.winner === "pursuer"
+        ? "caught"
+        : "escaped";
+  if (resolution.outcome !== expectedOutcome) {
     throw new Error("vehicle pursuit outcome does not match its winner");
   }
 
@@ -1761,6 +2145,19 @@ function cloneVehiclePursuitResolution(
     const record = resolution.tieBreak;
     if (
       record === undefined ||
+      typeof record !== "object" ||
+      record === null ||
+      Array.isArray(record)
+    ) {
+      throw new Error("vehicle pursuit tie-break is invalid");
+    }
+    assertVehicleFields(
+      record as unknown as Record<string, unknown>,
+      ["d20", "winner"],
+      "vehicle pursuit tie-break is invalid",
+      ["d20", "winner"],
+    );
+    if (
       !Number.isSafeInteger(record.d20) ||
       record.d20 < 1 ||
       record.d20 > 20 ||
@@ -1774,20 +2171,20 @@ function cloneVehiclePursuitResolution(
     throw new Error("vehicle pursuit has an unexpected tie-break");
   }
 
+  const cloneSideCheck = (
+    check: EncounterVehiclePursuitSideCheck,
+  ): EncounterVehiclePursuitSideCheck =>
+    isResolvedVehiclePursuitSide(check)
+      ? {
+          ...check,
+          modifiers: check.modifiers.map((modifier) => ({ ...modifier })),
+        }
+      : { ...check };
+
   return {
     ...resolution,
-    pursuer: {
-      ...resolution.pursuer,
-      modifiers: resolution.pursuer.modifiers.map((modifier) => ({
-        ...modifier,
-      })),
-    },
-    pursued: {
-      ...resolution.pursued,
-      modifiers: resolution.pursued.modifiers.map((modifier) => ({
-        ...modifier,
-      })),
-    },
+    pursuer: cloneSideCheck(resolution.pursuer),
+    pursued: cloneSideCheck(resolution.pursued),
     ...(tieBreak === undefined ? {} : { tieBreak }),
   };
 }
@@ -2004,10 +2401,9 @@ export function startEncounterStateWithInitiative(
     roller,
   );
   const resolvedById = new Map(
-    resolution.participants.map((participant) => [
-      participant.id,
-      participant,
-    ] as const),
+    resolution.participants.map(
+      (participant) => [participant.id, participant] as const,
+    ),
   );
   const participants = Object.fromEntries(
     Object.entries(state.participants).map(([participantId, participant]) => {
@@ -2249,7 +2645,10 @@ export function declarePowerAttackManeuver(
   if (!state.started) {
     throw new Error("encounter must be started before declaring Power Attack");
   }
-  assertNonEmpty(participantId, "Power Attack participant id must be non-empty");
+  assertNonEmpty(
+    participantId,
+    "Power Attack participant id must be non-empty",
+  );
   if (state.activeParticipantId !== participantId) {
     throw new Error("Power Attack can only be declared on the active turn");
   }
@@ -2294,6 +2693,7 @@ function applyEncounterEvents(
 export function applyEncounterEvent(
   state: EncounterState,
   event: EncounterEvent,
+  session?: SessionState,
 ): { state: EncounterState; changed: boolean } {
   if (typeof event !== "object" || event === null) {
     throw new Error("encounter event must be an object");
@@ -2382,7 +2782,9 @@ export function applyEncounterEvent(
           event.participantId,
         ).length > 0
       ) {
-        throw new Error("vehicle cannot be removed while passengers are onboard");
+        throw new Error(
+          "vehicle cannot be removed while passengers are onboard",
+        );
       }
 
       const participants = Object.fromEntries(
@@ -2481,7 +2883,9 @@ export function applyEncounterEvent(
       const participants = cloneParticipants(state.participants);
       const participant = participants[event.participantId];
       if (participant.ridingVehicleParticipantId !== undefined) {
-        throw new Error("passenger must leave the vehicle before changing position");
+        throw new Error(
+          "passenger must leave the vehicle before changing position",
+        );
       }
       if (
         event.position === null &&
@@ -2738,11 +3142,14 @@ export function applyEncounterEvent(
       ) {
         throw new Error("vehicle maneuver d20 must be an integer from 1 to 20");
       }
-      const skillCheck = resolveCharacterSkillCheck(
+      const skillOutcome = resolveCharacterSkillCheckOutcome(
         {
           skillId: participant.vehicleOperator.skill.id,
           skills: [participant.vehicleOperator.skill],
           attributes: [participant.vehicleOperator.attribute],
+          ...(session === undefined
+            ? {}
+            : { session, participantId: event.participantId }),
           target: {
             label: `CD ${definition.difficultyClass} · ${definition.label}`,
             value: definition.difficultyClass,
@@ -2750,9 +3157,11 @@ export function applyEncounterEvent(
           },
         },
         event.d20 === undefined ? undefined : () => event.d20 as number,
-      ).skill.check;
+      );
 
-      const moved = skillCheck.outcome === "success";
+      const moved =
+        skillOutcome.kind === "resolved" &&
+        skillOutcome.result.skill.check.outcome === "success";
       const actionsByParticipant = cloneActionBudgets(
         currentActionsByParticipant,
       );
@@ -2774,16 +3183,31 @@ export function applyEncounterEvent(
         moved ? event.position : control.origin,
       );
       validateVehiclePassengerRelationships(updatedParticipants);
-      const lastVehicleManeuver: EncounterVehicleManeuverResolution = {
+      const maneuverResult = {
         participantId: event.participantId,
         maneuverId: event.maneuverId,
         mode: event.mode,
         from: clonePosition(control.origin),
         destination: clonePosition(event.position),
-        moved,
-        outcome: skillCheck.outcome,
-        check: skillCheck,
       };
+      const lastVehicleManeuver: EncounterVehicleManeuverResolution =
+        skillOutcome.kind === "resolved"
+          ? {
+              ...maneuverResult,
+              moved,
+              outcome: skillOutcome.result.skill.check.outcome,
+              check: skillOutcome.result.skill.check,
+            }
+          : {
+              ...maneuverResult,
+              moved: false,
+              outcome: "failure",
+              automaticFailure: {
+                requiredAbilityId: skillOutcome.requiredAbilityId,
+                outcome: skillOutcome.outcome,
+                explanation: skillOutcome.explanation,
+              },
+            };
       return {
         state: {
           ...state,
@@ -2880,19 +3304,21 @@ export function applyEncounterEvent(
       }
 
       let rollIndex = 0;
-      const opposed = resolveOpposedCharacterSkillCheck(
+      const opposedOutcome = resolveOpposedCharacterSkillCheckOutcome(
         {
           first: {
             actorId: pursuer.id,
             label: pursuer.label,
             skill: pursuerOperator.skill,
             attributes: [pursuerOperator.attribute],
+            ...(session === undefined ? {} : { session }),
           },
           second: {
             actorId: pursued.id,
             label: pursued.label,
             skill: pursuedOperator.skill,
             attributes: [pursuedOperator.attribute],
+            ...(session === undefined ? {} : { session }),
           },
         },
         () => {
@@ -2903,8 +3329,9 @@ export function applyEncounterEvent(
       );
       const createSideCheck = (
         participant: EncounterParticipant,
-        check: typeof opposed.first.check,
+        check: ResolutionResult,
       ): EncounterVehiclePursuitSideCheck => ({
+        kind: "resolved",
         participantId: participant.id,
         participantLabel: participant.label,
         vehicleLabel: participant.vehicleLabel ?? participant.label,
@@ -2916,26 +3343,70 @@ export function applyEncounterEvent(
           value: modifier.value,
         })),
       });
-      const winner = opposed.winner === "first" ? "pursuer" : "pursued";
-      const lastVehiclePursuit: EncounterVehiclePursuitResolution = {
-        pursuerParticipantId: pursuer.id,
-        pursuedParticipantId: pursued.id,
-        winner,
-        outcome: winner === "pursuer" ? "caught" : "escaped",
-        pursuer: createSideCheck(pursuer, opposed.first.check),
-        pursued: createSideCheck(pursued, opposed.second.check),
-        ...(opposed.tieBreak === undefined
-          ? {}
-          : {
-              tieBreak: {
-                d20: opposed.tieBreak.d20,
-                winner:
-                  opposed.tieBreak.winner === "first"
-                    ? "pursuer"
-                    : "pursued",
-              },
-            }),
-      };
+      let lastVehiclePursuit: EncounterVehiclePursuitResolution;
+      if (opposedOutcome.kind === "resolved") {
+        const opposed = opposedOutcome.result;
+        const winner = opposed.winner === "first" ? "pursuer" : "pursued";
+        lastVehiclePursuit = {
+          pursuerParticipantId: pursuer.id,
+          pursuedParticipantId: pursued.id,
+          winner,
+          outcome: winner === "pursuer" ? "caught" : "escaped",
+          pursuer: createSideCheck(pursuer, opposed.first.check),
+          pursued: createSideCheck(pursued, opposed.second.check),
+          ...(opposed.tieBreak === undefined
+            ? {}
+            : {
+                tieBreak: {
+                  d20: opposed.tieBreak.d20,
+                  winner:
+                    opposed.tieBreak.winner === "first" ? "pursuer" : "pursued",
+                },
+              }),
+        };
+      } else {
+        const createFailedSide = (
+          participant: EncounterParticipant,
+          side: "first" | "second",
+        ): EncounterVehiclePursuitSideCheck => {
+          const base = {
+            participantId: participant.id,
+            participantLabel: participant.label,
+            vehicleLabel: participant.vehicleLabel ?? participant.label,
+          };
+          const failure = opposedOutcome.failures.find(
+            (candidate) => candidate.side === side,
+          );
+          return failure === undefined
+            ? { ...base, kind: "not-rolled" }
+            : {
+                ...base,
+                kind: "automatic-failure",
+                requiredAbilityId: failure.requiredAbilityId,
+                outcome: failure.outcome,
+                explanation: failure.explanation,
+              };
+        };
+        const winner =
+          opposedOutcome.winner === "first"
+            ? "pursuer"
+            : opposedOutcome.winner === "second"
+              ? "pursued"
+              : "none";
+        lastVehiclePursuit = {
+          pursuerParticipantId: pursuer.id,
+          pursuedParticipantId: pursued.id,
+          winner,
+          outcome:
+            winner === "none"
+              ? "unresolved"
+              : winner === "pursuer"
+                ? "caught"
+                : "escaped",
+          pursuer: createFailedSide(pursuer, "first"),
+          pursued: createFailedSide(pursued, "second"),
+        };
+      }
       const actionsByParticipant = cloneActionBudgets(
         currentActionsByParticipant,
       );
@@ -3019,7 +3490,9 @@ export function applyEncounterEvent(
         throw new Error("vehicle passenger capacity is unknown");
       }
       if (!Number.isSafeInteger(capacity) || capacity < 0) {
-        throw new Error("vehicle passenger capacity must be a safe non-negative integer");
+        throw new Error(
+          "vehicle passenger capacity must be a safe non-negative integer",
+        );
       }
       const vehiclePosition = getEncounterVehiclePosition(vehicle);
       if (
@@ -3079,7 +3552,9 @@ export function applyEncounterEvent(
       }
       const vehicle = state.participants[passenger.ridingVehicleParticipantId];
       const vehiclePosition =
-        vehicle === undefined ? undefined : getEncounterVehiclePosition(vehicle);
+        vehicle === undefined
+          ? undefined
+          : getEncounterVehiclePosition(vehicle);
       if (vehiclePosition === undefined) {
         throw new Error("passenger vehicle position is unavailable");
       }

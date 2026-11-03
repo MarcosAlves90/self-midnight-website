@@ -79,32 +79,72 @@ export interface EncounterVehicleOperatorSnapshot {
   attribute: Attribute;
 }
 
-export interface EncounterVehicleManeuverResolution {
+export interface EncounterVehicleAutomaticFailure {
+  requiredAbilityId: string;
+  outcome: "failure";
+  explanation: string;
+}
+
+interface EncounterVehicleManeuverResolutionBase {
   participantId: string;
   maneuverId: VehicleManeuverId;
   mode: EquipmentVehicleMovementMode;
   from: EncounterPosition;
   destination: EncounterPosition;
-  moved: boolean;
-  outcome: "success" | "failure";
-  check: ResolutionResult;
 }
 
-export interface EncounterVehiclePursuitSideCheck {
+export type EncounterVehicleManeuverResolution =
+  | (EncounterVehicleManeuverResolutionBase & {
+      moved: boolean;
+      outcome: "success" | "failure";
+      check: ResolutionResult;
+      automaticFailure?: never;
+    })
+  | (EncounterVehicleManeuverResolutionBase & {
+      moved: false;
+      outcome: "failure";
+      check?: never;
+      automaticFailure: EncounterVehicleAutomaticFailure;
+    });
+
+interface EncounterVehiclePursuitSideCheckBase {
   participantId: string;
   participantLabel: string;
   vehicleLabel: string;
-  d20: number;
-  modifierTotal: number;
-  total: number;
-  modifiers: readonly { label: string; value: number }[];
 }
+
+export type EncounterVehiclePursuitSideCheck =
+  | (EncounterVehiclePursuitSideCheckBase & {
+      /** Missing on legacy numeric records. */
+      kind?: "resolved";
+      d20: number;
+      modifierTotal: number;
+      total: number;
+      modifiers: readonly { label: string; value: number }[];
+    })
+  | (EncounterVehiclePursuitSideCheckBase & {
+      kind: "automatic-failure";
+      requiredAbilityId: string;
+      outcome: "failure";
+      explanation: string;
+      d20?: never;
+      modifierTotal?: never;
+      total?: never;
+      modifiers?: never;
+    })
+  | (EncounterVehiclePursuitSideCheckBase & {
+      kind: "not-rolled";
+      d20?: never;
+      modifierTotal?: never;
+      total?: never;
+      modifiers?: never;
+    });
 
 export interface EncounterVehiclePursuitResolution {
   pursuerParticipantId: string;
   pursuedParticipantId: string;
-  outcome: "caught" | "escaped";
-  winner: "pursuer" | "pursued";
+  outcome: "caught" | "escaped" | "unresolved";
+  winner: "pursuer" | "pursued" | "none";
   pursuer: EncounterVehiclePursuitSideCheck;
   pursued: EncounterVehiclePursuitSideCheck;
   tieBreak?: { d20: number; winner: "pursuer" | "pursued" };

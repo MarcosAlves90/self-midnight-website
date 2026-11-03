@@ -16,7 +16,9 @@ describe("EncounterVehiclePursuitAction", () => {
 
   it("offers only other participants with trained Vehicles operator snapshots", () => {
     expect(source).toContain("hasTrainedVehicleOperator");
-    expect(source).toContain("participant.vehicleAssetId !== pursuer.vehicleAssetId");
+    expect(source).toContain(
+      "participant.vehicleAssetId !== pursuer.vehicleAssetId",
+    );
     expect(source).toContain('id="vehicle-pursuit-target"');
   });
 
@@ -26,5 +28,11 @@ describe("EncounterVehiclePursuitAction", () => {
     expect(source).toContain("lastVehiclePursuit");
     expect(source).toContain("d20 ${check.d20}");
     expect(source).toContain("Desempate canônico");
+  });
+
+  it("reports automatic failures and pursuits without a numeric roll", () => {
+    expect(source).toContain('check.kind === "automatic-failure"');
+    expect(source).toContain('check.kind === "not-rolled"');
+    expect(source).toContain('lastPursuit.outcome === "unresolved"');
   });
 });
