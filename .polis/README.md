@@ -1,15 +1,16 @@
-# POLIS documentation and external delivery packages
+# POLIS documentation and retained development evidence
 
 Keep textual project evidence in this directory: policy, contracts, plans,
-proof patches, validation reports, and documentation. Do not store `.polis`
-delivery packages in the repository. The repository-wide `*.polis` ignore rule
-prevents accidental additions; it does not remove previously tracked files.
+proof patches, validation reports, and documentation. The committed
+`artifact-retention.json` uses `mode: repository`, so POLIS retains contracts,
+plans, proofs, and evidence under `.polis/artifacts/` for review and versioning.
 
-The committed `artifact-retention.json` uses `mode: external`. Write all new
-producer outputs, including packages, to a durable directory outside the project
-with `polis build --out <external-output-dir>`. Verify and inspect the exact
-external package before recording a successful delivery. Retention configuration
-does not disable policy gates and does not automatically remove legacy packages.
+Do not retain `.polis` delivery packages in the repository. The repository-wide
+`*.polis` ignore rule prevents accidental additions; it does not remove previously
+tracked files. Write producer packages to an external directory with
+`polis build --out <external-output-dir>`, then verify and inspect the exact
+external package before recording delivery. Retention configuration does not
+disable policy gates or remove legacy packages.
 
 ## Archived legacy packages
 
@@ -25,7 +26,8 @@ SHA-256 values checked before removal from the current tree:
 
 The archival inventory and checked copies live under the active Hermes profile's
 `archive/midnight-package-cleanup-2026-10-03/`, outside the application tree.
-Existing textual evidence and configuration remain unchanged.
+The current retention preference applies to new contracts, plans, proofs, and
+evidence; packages remain external.
 
 Removing packages from the current tree does not erase git history or shrink
 historical clones automatically. No history rewrite or remote push is part of
