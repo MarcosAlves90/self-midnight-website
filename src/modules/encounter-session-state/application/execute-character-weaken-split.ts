@@ -5,6 +5,7 @@ import {
 } from "@/modules/combat-resolution";
 import { hasPowerAttackAdvantage, resolvePowerAttackTradeoff } from "@/modules/advantages";
 import { declarePowerAttackManeuver, type EncounterState } from "@/modules/encounter-state";
+import { getWeakenDefenseTargetInvestment } from "@/modules/character-defense/domain/project-character-defenses";
 import type { CheckModifier, D20Roller } from "@/modules/check-resolution";
 import {
   countModifierApplications,
@@ -308,6 +309,32 @@ export function executeCharacterWeakenSplit(
   if (targetIds.length > profile.splitRank + 1) {
     throw new Error("Split Weaken target count exceeds split capacity");
   }
+  if (
+    !request.targetCharacters ||
+    typeof request.targetCharacters !== "object"
+  ) {
+    throw new Error("Split Weaken target characters are required");
+  }
+  const targetCharacterEntries = targetIds.map((targetId) => {
+    const participant = encounter.participants[targetId];
+    const targetSession = session.participants[targetId];
+    const targetCharacter = request.targetCharacters[targetId];
+    if (!participant || !targetSession) {
+      throw new Error(
+        "Split Weaken targets must belong to the encounter and session",
+      );
+    }
+    if (!targetCharacter) {
+      throw new Error(`Split Weaken target character ${targetId} is required`);
+    }
+    if (participant.characterId !== targetCharacter.id) {
+      throw new Error(
+        `Split Weaken target character ${targetId} is not linked`,
+      );
+    }
+    getWeakenDefenseTargetInvestment(targetTrait, targetCharacter);
+    return { targetId, targetCharacter };
+  });
 
   const isClose = profile.range === "perto";
   const attackAbility = isClose ? "LUT" : "DES";
@@ -418,30 +445,7 @@ export function executeCharacterWeakenSplit(
     });
   }
 
-  if (
-    !request.targetCharacters ||
-    typeof request.targetCharacters !== "object"
-  ) {
-    throw new Error("Split Weaken target characters are required");
-  }
-  const targets = targetIds.map((targetId, index) => {
-    const participant = encounter.participants[targetId];
-    const targetSession = session.participants[targetId];
-    const targetCharacter = request.targetCharacters[targetId];
-    if (!participant || !targetSession) {
-      throw new Error(
-        "Split Weaken targets must belong to the encounter and session",
-      );
-    }
-    if (!targetCharacter) {
-      throw new Error(`Split Weaken target character ${targetId} is required`);
-    }
-    if (participant.characterId !== targetCharacter.id) {
-      throw new Error(
-        `Split Weaken target character ${targetId} is not linked`,
-      );
-    }
-
+  const targets = targetCharacterEntries.map(({ targetId, targetCharacter }, index) => {
     return {
       targetId,
       rank: request.targetRanks[index],

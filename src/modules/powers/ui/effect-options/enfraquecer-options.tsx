@@ -1,6 +1,7 @@
 "use client";
 
 import { FC } from "react";
+import { CHARACTER_DEFENSE_IDS } from "@/modules/character-defense";
 import { EffectOptions } from "../types";
 
 interface EnfraquecerOptionsProps {
@@ -61,12 +62,18 @@ export const EnfraquecerOptions: FC<EnfraquecerOptionsProps> = ({
             </span>
             <input
               value={trait}
+              list="enfraquecer-target-options"
               onChange={(event) =>
                 onChange({ ...options, enfraquecerAlvo: event.target.value })
               }
               placeholder="ex.: FOR"
               className="w-full h-8 px-2 bg-background/50 border border-white/10 text-[11px] text-foreground outline-none focus:border-amber-500/40"
             />
+            <datalist id="enfraquecer-target-options">
+              {CHARACTER_DEFENSE_IDS.map((defenseId) => (
+                <option key={defenseId} value={defenseId} />
+              ))}
+            </datalist>
           </label>
         </div>
         <p className="text-[10px] text-muted-foreground mt-2">

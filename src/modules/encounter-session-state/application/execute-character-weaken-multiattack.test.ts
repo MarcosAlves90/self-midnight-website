@@ -320,6 +320,49 @@ describe("character Multiattack Weaken encounter integration", () => {
     expect(roll).toHaveBeenCalledTimes(4);
   });
 
+  it("caps each Multiattack defense Weaken loss at that target's purchased ranks", () => {
+    const power = weakenPower({
+      effectOptions: {
+        enfraquecer: {
+          enfraquecerResistencia: "fortitude",
+          enfraquecerAlvo: "esquiva",
+        },
+      },
+    });
+    const actor = character("actor", [power]);
+    const targetOne = character("target-1");
+    const targetTwo = character("target-2");
+    targetOne.defenses!.esquiva = 1;
+    targetTwo.defenses!.esquiva = 3;
+    const roll = vi.fn()
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(1);
+
+    const result = executeCharacterWeakenMultiattack(
+      startedEncounter(),
+      session(),
+      request({
+        actorCharacter: actor,
+        targetCharacters: { "target-1": targetOne, "target-2": targetTwo },
+      }),
+      roll,
+    );
+
+    expect(result.summary.attacks).toMatchObject([
+      { targetId: "target-1", outcome: "hit", lostPoints: 1, target: { traitId: "esquiva", weakenedPoints: 1 } },
+      { targetId: "target-2", outcome: "hit", lostPoints: 3, target: { traitId: "esquiva", weakenedPoints: 3 } },
+    ]);
+    expect(result.session.participants["target-1"]?.weakenedTraits).toEqual([
+      expect.objectContaining({ traitId: "esquiva", points: 1, maximum: 5 }),
+    ]);
+    expect(result.session.participants["target-2"]?.weakenedTraits).toEqual([
+      expect.objectContaining({ traitId: "esquiva", points: 3, maximum: 5 }),
+    ]);
+    expect(roll).toHaveBeenCalledTimes(4);
+  });
+
   it("rejects shared Power Attack above the minimum target bonus before rolling", () => {
     const actor = character("actor", [weakenPower()]);
     actor.advantages = [{ id: "power-attack", advantageId: "ataque_poderoso", ranks: 1 }];

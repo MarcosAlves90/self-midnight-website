@@ -111,6 +111,45 @@ describe("authenticated direct Weaken Power Attack", () => {
     expect({ actor, data }).toEqual(before);
   });
 
+  it("caps authenticated defense-target Weaken loss to purchased investment", async () => {
+    const { actor, target, transaction } = fixture();
+    const options = actor.powers[0].effectOptions ?? {};
+    actor.powers[0].effectOptions = {
+      ...options,
+      enfraquecer: {
+        enfraquecerResistencia: "fortitude",
+        enfraquecerAlvo: "esquiva",
+      },
+    };
+    target.defenses = {
+      aparar: target.defenses?.aparar ?? 0,
+      esquiva: 2,
+      fortitude: target.defenses?.fortitude ?? 0,
+      resistencia: target.defenses?.resistencia ?? 0,
+      vontade: target.defenses?.vontade ?? 0,
+    };
+    const random = vi.spyOn(Math, "random").mockReturnValueOnce(0.65).mockReturnValueOnce(0);
+
+    const response = await execute();
+    expect(response.status).toBe(200);
+    expect((await response.json()).summary).toMatchObject({
+      powerAttackPenalty: 2,
+      effectiveWeakenRank: 7,
+      lostPoints: 2,
+      target: { traitId: "esquiva", weakenedPoints: 2, weakenedMaximum: 7 },
+    });
+    expect(transaction.update.mock.calls[0][1]).toMatchObject({
+      session: {
+        participants: {
+          "target-participant": {
+            weakenedTraits: [expect.objectContaining({ traitId: "esquiva", points: 2, maximum: 7 })],
+          },
+        },
+      },
+    });
+    expect(random).toHaveBeenCalledTimes(2);
+  });
+
   it("rejects N2 when one lost PP has already reduced the attack ability rank", async () => {
     const { actor, data, transaction } = fixture();
     actor.attributes.find((attribute) => attribute.id === "DES")!.value = 2;

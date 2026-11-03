@@ -7,6 +7,7 @@ import {
 import {
   applySessionEvent,
   createSessionState,
+  getWeakenedTraitPoints,
   type AbilityId,
 } from "../../session-state";
 import type { Effect, ModifierInstance, Power } from "../../powers";
@@ -452,6 +453,203 @@ describe("executePowerAttackWithWeaken", () => {
       expect(result.use.status).toBe("weakened");
     }
     expect(roller).toHaveBeenCalledTimes(2);
+  });
+
+  it("caps defense-target Weaken loss at remaining purchased ranks across sources", () => {
+    const defenseTarget = {
+      ...targetCharacter,
+      defenses: { ...targetCharacter.defenses, esquiva: 2 },
+    };
+    const state = applySessionEvent(createSessionState(), {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        id: "legacy-defense-weaken",
+        participantId: "villain-1",
+        traitId: "esquiva",
+        points: 1,
+        maximum: 5,
+        source: "power:legacy:effect:enfraquecer",
+      },
+    }).state;
+    const result = executePowerAttackWithWeakenOutcome(
+      createStartedEncounter(),
+      state,
+      { ...request(), traitId: "esquiva", targetCharacter: defenseTarget },
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
+    );
+
+    expect(result.kind).toBe("resolved");
+    if (result.kind === "resolved") {
+      expect(result.use).toMatchObject({
+        status: "weakened",
+        lostPoints: 1,
+        weakenedTrait: { traitId: "esquiva", points: 1, maximum: 5 },
+      });
+      expect(result.use.session.participants["villain-1"]?.weakenedTraits).toHaveLength(2);
+    }
+  });
+
+  it("keeps the per-source defense Weaken cap when target ID casing changes", () => {
+    const defenseTarget = {
+      ...targetCharacter,
+      defenses: { ...targetCharacter.defenses, esquiva: 10 },
+    };
+    const lowerCasePower: Power = {
+      ...power,
+      effectOptions: {
+        enfraquecer: {
+          enfraquecerResistencia: "fortitude",
+          enfraquecerAlvo: "esquiva",
+        },
+      },
+    };
+    const firstBaseRequest = request({
+      traitId: "esquiva",
+      targetCharacter: defenseTarget,
+    });
+    const firstRequest: PowerAttackWithWeakenRequest = {
+      ...firstBaseRequest,
+      use: { ...firstBaseRequest.use, power: lowerCasePower },
+    };
+    const first = executePowerAttackWithWeakenOutcome(
+      createStartedEncounter(),
+      createSessionState(),
+      firstRequest,
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
+    );
+
+    expect(first.kind).toBe("resolved");
+    if (first.kind !== "resolved") return;
+    expect(first.use.lostPoints).toBe(5);
+
+    const upperCasePower: Power = {
+      ...lowerCasePower,
+      effectOptions: {
+        enfraquecer: {
+          enfraquecerResistencia: "fortitude",
+          enfraquecerAlvo: "ESQUIVA",
+        },
+      },
+    };
+    const secondBaseRequest = request({
+      traitId: "ESQUIVA",
+      targetCharacter: defenseTarget,
+    });
+    const secondRequest: PowerAttackWithWeakenRequest = {
+      ...secondBaseRequest,
+      use: { ...secondBaseRequest.use, power: upperCasePower },
+    };
+    const second = executePowerAttackWithWeakenOutcome(
+      createStartedEncounter(),
+      first.use.session,
+      secondRequest,
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
+    );
+
+    expect(second.kind).toBe("resolved");
+    if (second.kind !== "resolved") return;
+    expect(second.use).toMatchObject({
+      status: "capped",
+      lostPoints: 0,
+      weakenedTrait: {
+        traitId: "esquiva",
+        points: 5,
+        maximum: 5,
+      },
+    });
+    expect(second.use.session.participants["villain-1"]?.weakenedTraits).toHaveLength(1);
+  });
+
+  it("caps per-source defense Weaken across pre-existing mixed-case ledger entries", () => {
+    const defenseTarget = {
+      ...targetCharacter,
+      defenses: { ...targetCharacter.defenses, esquiva: 10 },
+    };
+    const source = `power:${power.id}:effect:${effect.id}`;
+    const lowerCaseTrait = {
+      id: `${source}:trait:esquiva`,
+      participantId: "villain-1",
+      traitId: "esquiva",
+      points: 3,
+      maximum: 5,
+      source,
+    };
+    const upperCaseTrait = {
+      ...lowerCaseTrait,
+      id: `${source}:trait:ESQUIVA`,
+      traitId: "ESQUIVA",
+      points: 1,
+    };
+    const legacyState = applySessionEvent(
+      applySessionEvent(createSessionState(), {
+        type: "apply-weakened-trait",
+        weakenedTrait: lowerCaseTrait,
+      }).state,
+      { type: "apply-weakened-trait", weakenedTrait: upperCaseTrait },
+    ).state;
+    const selectedPower: Power = {
+      ...power,
+      effectOptions: {
+        enfraquecer: {
+          enfraquecerResistencia: "fortitude",
+          enfraquecerAlvo: "ESQUIVA",
+        },
+      },
+    };
+    const firstBaseRequest = request({
+      traitId: "ESQUIVA",
+      targetCharacter: defenseTarget,
+    });
+    const firstRequest: PowerAttackWithWeakenRequest = {
+      ...firstBaseRequest,
+      use: { ...firstBaseRequest.use, power: selectedPower },
+    };
+    const first = executePowerAttackWithWeakenOutcome(
+      createStartedEncounter(),
+      legacyState,
+      firstRequest,
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
+    );
+
+    expect(first.kind).toBe("resolved");
+    if (first.kind !== "resolved") return;
+    expect(first.use).toMatchObject({ status: "weakened", lostPoints: 1 });
+    expect(
+      getWeakenedTraitPoints(first.use.session, "villain-1", "esquiva"),
+    ).toBe(5);
+    const firstLedger = first.use.session.participants["villain-1"]?.weakenedTraits ?? [];
+    expect(
+      firstLedger
+        .filter((trait) => trait.source === source)
+        .reduce((total, trait) => total + trait.points, 0),
+    ).toBe(5);
+
+    const secondBaseRequest = request({
+      traitId: "esquiva",
+      targetCharacter: defenseTarget,
+    });
+    const secondRequest: PowerAttackWithWeakenRequest = {
+      ...secondBaseRequest,
+      use: { ...secondBaseRequest.use, power },
+    };
+    const second = executePowerAttackWithWeakenOutcome(
+      createStartedEncounter(),
+      first.use.session,
+      secondRequest,
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
+    );
+
+    expect(second.kind).toBe("resolved");
+    if (second.kind !== "resolved") return;
+    expect(second.use).toMatchObject({ status: "capped", lostPoints: 0 });
+    expect(
+      getWeakenedTraitPoints(second.use.session, "villain-1", "esquiva"),
+    ).toBe(5);
+    expect(
+      (second.use.session.participants["villain-1"]?.weakenedTraits ?? [])
+        .filter((trait) => trait.source === source)
+        .reduce((total, trait) => total + trait.points, 0),
+    ).toBe(5);
   });
 
   it("detects an absent Will for Alternate Resistance", () => {
@@ -1103,5 +1301,57 @@ describe("executePowerAttackWithWeaken", () => {
       source: "power:power-progressive-weaken-1:effect:enfraquecer",
       descriptors: ["sombrio"],
     });
+  });
+
+  it("applies the source cap to a legacy defense ledger ID using source metadata", () => {
+    const defenseTarget = {
+      ...targetCharacter,
+      defenses: { ...targetCharacter.defenses, esquiva: 10 },
+    };
+    const source = `power:${power.id}:effect:${effect.id}`;
+    const state = applySessionEvent(createSessionState(), {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        id: "legacy-weakened-esquiva",
+        participantId: "villain-1",
+        traitId: "ESQUIVA",
+        points: 4,
+        maximum: 5,
+        source,
+      },
+    }).state;
+    const selectedPower: Power = {
+      ...power,
+      effectOptions: {
+        enfraquecer: {
+          enfraquecerResistencia: "fortitude",
+          enfraquecerAlvo: "esquiva",
+        },
+      },
+    };
+    const baseRequest = request({
+      traitId: "esquiva",
+      targetCharacter: defenseTarget,
+    });
+    const selectedRequest: PowerAttackWithWeakenRequest = {
+      ...baseRequest,
+      use: { ...baseRequest.use, power: selectedPower },
+    };
+    const result = executePowerAttackWithWeakenOutcome(
+      createStartedEncounter(),
+      state,
+      selectedRequest,
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
+    );
+
+    expect(result.kind).toBe("resolved");
+    if (result.kind !== "resolved") return;
+    expect(result.use.lostPoints).toBe(1);
+    expect(getWeakenedTraitPoints(result.use.session, "villain-1", "esquiva")).toBe(5);
+    expect(
+      result.use.session.participants["villain-1"]?.weakenedTraits
+        ?.filter((trait) => trait.source === source)
+        .reduce((total, trait) => total + trait.points, 0),
+    ).toBe(5);
   });
 });

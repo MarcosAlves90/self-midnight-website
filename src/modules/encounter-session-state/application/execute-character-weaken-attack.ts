@@ -16,6 +16,7 @@ import {
   type PowerAttackWithWeakenOutcomeResult,
 } from "@/modules/power-uses";
 import { getWeakenResistance } from "@/modules/power-uses/domain/weaken-resolution";
+import { getWeakenDefenseTargetInvestment } from "@/modules/character-defense/domain/project-character-defenses";
 import type { D20Roller } from "@/modules/check-resolution";
 import { applySessionEvent, collectSessionAttackModifiers, collectTemporaryModifiers, type SessionState } from "@/modules/session-state";
 
@@ -235,6 +236,7 @@ export function executeCharacterWeakenAttack(
   }
   const profile = getSupportedWeakenProfile(power, effectId);
   const targetTrait = getTargetTrait(power, effectId);
+  getWeakenDefenseTargetInvestment(targetTrait, request.targetCharacter);
   const resistance = getWeakenResistance(power, effectId);
   const isClose = profile.range === "perto";
   const attackAbility = isClose ? "LUT" : "DES";

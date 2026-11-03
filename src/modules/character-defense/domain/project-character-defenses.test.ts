@@ -56,6 +56,62 @@ describe("projectCharacterDefenses", () => {
     });
   });
 
+  it("projects direct Weaken PP loss onto purchased defense ranks without reducing the ability base", () => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        id: "weaken-esquiva",
+        participantId: "hero-1",
+        traitId: "esquiva",
+        points: 2,
+        maximum: 5,
+      },
+    }).state;
+    const result = projectCharacterDefenses({
+      attributes,
+      defenses: { ...defenses, esquiva: 4 },
+      session,
+      participantId: "hero-1",
+    });
+
+    expect(result.esquiva).toMatchObject({
+      base: 5,
+      invested: 4,
+      weakened: 0,
+      total: 7,
+    });
+    expect(result.aparar.total).toBe(6);
+    expect(defenses.esquiva).toBe(1);
+  });
+
+  it.each([
+    ["aparar", 5],
+    ["esquiva", 5],
+    ["fortitude", 6],
+    ["resistencia", 7],
+    ["vontade", 4],
+  ] as const)("subtracts direct Weaken PP from purchased %s ranks", (defenseId, expectedTotal) => {
+    const session = applySessionEvent(createSessionState(), {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        id: `weaken-${defenseId}`,
+        participantId: "hero-1",
+        traitId: defenseId,
+        points: 1,
+        maximum: 5,
+      },
+    }).state;
+    const result = projectCharacterDefenses({
+      attributes,
+      defenses,
+      session,
+      participantId: "hero-1",
+    });
+
+    expect(result[defenseId].total).toBe(expectedTotal);
+    expect(result[defenseId].weakened).toBe(0);
+  });
+
   it("sets defenses without explicit abilities to zero and preserves their evidence", () => {
     const session = applySessionEvent(createSessionState(), {
       type: "register-participant",

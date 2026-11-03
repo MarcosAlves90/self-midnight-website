@@ -1,4 +1,5 @@
 import type { CheckModifier, D20Roller } from "../../check-resolution";
+import { getWeakenDefenseTargetInvestment } from "../../character-defense/domain/project-character-defenses";
 import {
   createCharacterSavingThrowModifier,
   getCharacterSavingThrowAutomaticFailureDetails,
@@ -19,6 +20,7 @@ import {
   applySessionEvent,
   clampSessionWeakenLoss,
   consumeTemporaryModifiersForCheck,
+  getWeakenedTraitPoints,
   type AbsentAbilityId,
   type SessionEvent,
   type SessionState,
@@ -383,6 +385,10 @@ export function validatePowerAttackWithWeakenRequest(
   if (request.use.rule.effectId !== WEAKEN_EFFECT_ID) {
     throw new Error("power effect is not weaken");
   }
+  getWeakenDefenseTargetInvestment(
+    request.traitId,
+    request.targetCharacter,
+  );
   getWeakenResistance(request.use.power, request.use.rule.effectId);
   getWeakenEffectiveRank(
     request.use.power,
@@ -516,21 +522,53 @@ export function resolvePowerWeakenAfterHit(
     };
   }
 
-  const weakenedTraitId = getWeakenedTraitId(
+  const defenseTarget = getWeakenDefenseTargetInvestment(
+    request.traitId,
+    request.targetCharacter,
+  );
+  const traitId = defenseTarget?.defenseId ?? request.traitId;
+  const canonicalWeakenedTraitId = getWeakenedTraitId(
     attack.powerId,
     attack.effectId,
-    request.traitId,
+    traitId,
   );
-  const current = resistanceModifiers.state.participants[
-    request.use.targetId
-  ]?.weakenedTraits?.find(
-    (weakenedTrait) => weakenedTrait.id === weakenedTraitId,
-  );
-  const alreadyLost = current?.points ?? 0;
-  const loss = clampSessionWeakenLoss(
+  const source = `power:${attack.powerId}:effect:${attack.effectId}`;
+  const legacySourcePrefix = `${source}:trait:`;
+  const currentTraits =
+    resistanceModifiers.state.participants[request.use.targetId]?.weakenedTraits ??
+    [];
+  const matchingTraits =
+    defenseTarget === undefined
+      ? currentTraits.filter(
+          (weakenedTrait) => weakenedTrait.id === canonicalWeakenedTraitId,
+        )
+      : currentTraits.filter(
+          (weakenedTrait) =>
+            (weakenedTrait.source === source ||
+              (weakenedTrait.source === undefined &&
+                weakenedTrait.id.startsWith(legacySourcePrefix))) &&
+            getWeakenDefenseTargetInvestment(
+              weakenedTrait.traitId,
+              request.targetCharacter,
+            )?.defenseId === defenseTarget.defenseId,
+        );
+  const current =
+    matchingTraits.find(
+      (weakenedTrait) => weakenedTrait.id === canonicalWeakenedTraitId,
+    ) ?? matchingTraits[0];
+  const weakenedTraitId = current?.id ?? canonicalWeakenedTraitId;
+  const currentPoints = current?.points ?? 0;
+  const alreadyLost =
+    defenseTarget === undefined
+      ? currentPoints
+      : matchingTraits.reduce(
+          (total, weakenedTrait) => total + weakenedTrait.points,
+          0,
+        );
+  const resistanceMarginLoss = clampSessionWeakenLoss(
     resistanceModifiers.state,
     request.use.targetId,
-    request.traitId,
+    traitId,
     getWeakenLoss(
       resistance.check.request.target.value,
       resistance.check.total,
@@ -538,6 +576,19 @@ export function resolvePowerWeakenAfterHit(
       alreadyLost,
     ),
   );
+  const remainingDefenseInvestment =
+    defenseTarget === undefined
+      ? resistanceMarginLoss
+      : Math.max(
+          0,
+          defenseTarget.investment -
+            getWeakenedTraitPoints(
+              resistanceModifiers.state,
+              request.use.targetId,
+              defenseTarget.defenseId,
+            ),
+        );
+  const loss = Math.min(resistanceMarginLoss, remainingDefenseInvestment);
 
   if (loss === 0) {
     return {
@@ -553,10 +604,10 @@ export function resolvePowerWeakenAfterHit(
   const weakenedTrait: WeakenedTrait = {
     id: weakenedTraitId,
     participantId: request.use.targetId,
-    traitId: request.traitId,
-    points: alreadyLost + loss,
+    traitId,
+    points: currentPoints + loss,
     maximum: effectiveRank,
-    source: `power:${attack.powerId}:effect:${attack.effectId}`,
+    source,
     descriptors: [...attack.request.power.descriptors],
     ...(hasPowerModifier(
       attack.request.power,

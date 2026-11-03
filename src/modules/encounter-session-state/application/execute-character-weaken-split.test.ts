@@ -311,6 +311,46 @@ describe("character Split Weaken encounter integration", () => {
     expect(roll).toHaveBeenCalledTimes(3);
   });
 
+  it("caps each Split defense Weaken loss independently by purchased ranks", () => {
+    const power = splitWeakenPower({
+      effectOptions: {
+        enfraquecer: {
+          enfraquecerResistencia: "fortitude",
+          enfraquecerAlvo: "esquiva",
+        },
+      },
+    });
+    const actor = character("actor", [power]);
+    const targetOne = character("target-1");
+    const targetTwo = character("target-2");
+    targetOne.defenses!.esquiva = 1;
+    targetTwo.defenses!.esquiva = 3;
+    const roll = vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1).mockReturnValueOnce(1);
+
+    const result = executeCharacterWeakenSplit(
+      startedEncounter(),
+      session(),
+      request({
+        actorCharacter: actor,
+        targetRanks: [2, 3],
+        targetCharacters: { "target-1": targetOne, "target-2": targetTwo },
+      }),
+      roll,
+    );
+
+    expect(result.summary.attacks).toMatchObject([
+      { targetId: "target-1", rank: 2, outcome: "hit", lostPoints: 1, target: { traitId: "esquiva", weakenedPoints: 1 } },
+      { targetId: "target-2", rank: 3, outcome: "hit", lostPoints: 3, target: { traitId: "esquiva", weakenedPoints: 3 } },
+    ]);
+    expect(result.session.participants["target-1"]?.weakenedTraits).toEqual([
+      expect.objectContaining({ traitId: "esquiva", points: 1, maximum: 2 }),
+    ]);
+    expect(result.session.participants["target-2"]?.weakenedTraits).toEqual([
+      expect.objectContaining({ traitId: "esquiva", points: 3, maximum: 3 }),
+    ]);
+    expect(roll).toHaveBeenCalledTimes(3);
+  });
+
   it("rejects an unavailable Split Power Attack bonus before rolling or mutating", () => {
     const actor = character("actor", [splitWeakenPower()]);
     actor.advantages = [{ id: "power-attack", advantageId: "ataque_poderoso", ranks: 1 }];
@@ -408,5 +448,64 @@ describe("character Split Weaken encounter integration", () => {
       ),
     ).toThrow("target count exceeds split capacity");
     expect(roll).not.toHaveBeenCalled();
+  });
+
+  it("caps each Split target by its remaining purchased defense ranks", () => {
+    const power = splitWeakenPower({
+      effectOptions: {
+        enfraquecer: {
+          enfraquecerResistencia: "fortitude",
+          enfraquecerAlvo: "esquiva",
+        },
+      },
+    });
+    const actor = character("actor", [power]);
+    const targetOne = character("target-1", [], { esquiva: 4 });
+    const targetTwo = character("target-2", [], { esquiva: 3 });
+    const state = applySessionEvent(session(), {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        id: "prior-source-esquiva",
+        participantId: "target-1",
+        traitId: "esquiva",
+        points: 3,
+        maximum: 5,
+        source: "power:prior:effect:enfraquecer",
+      },
+    }).state;
+    const roll = vi
+      .fn()
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(1);
+
+    const result = executeCharacterWeakenSplit(
+      startedEncounter(),
+      state,
+      request({
+        actorCharacter: actor,
+        targetRanks: [2, 3],
+        targetCharacters: { "target-1": targetOne, "target-2": targetTwo },
+      }),
+      roll,
+    );
+
+    expect(result.summary.attacks).toMatchObject([
+      { targetId: "target-1", rank: 2, lostPoints: 1 },
+      { targetId: "target-2", rank: 3, lostPoints: 3 },
+    ]);
+    expect(
+      result.session.participants["target-1"]?.weakenedTraits?.reduce(
+        (total, trait) => total + trait.points,
+        0,
+      ),
+    ).toBe(4);
+    expect(
+      result.session.participants["target-2"]?.weakenedTraits?.reduce(
+        (total, trait) => total + trait.points,
+        0,
+      ),
+    ).toBe(3);
+    expect(roll).toHaveBeenCalledTimes(3);
   });
 });

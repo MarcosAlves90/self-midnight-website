@@ -61,6 +61,46 @@ function assertSessionPair(
   }
 }
 
+export function getWeakenDefenseTargetInvestment(
+  traitId: string,
+  targetCharacter:
+    | { defenses?: Partial<Record<CharacterDefenseId, number>> }
+    | undefined,
+): { defenseId: CharacterDefenseId; investment: number } | undefined {
+  if (typeof traitId !== "string" || traitId.trim() === "") {
+    throw new Error("Weaken defense target trait must be a non-empty string");
+  }
+  const normalized = traitId.trim().toLocaleLowerCase();
+  const defenseId = CHARACTER_DEFENSE_IDS.find(
+    (candidate) => candidate === normalized,
+  );
+  if (defenseId === undefined) return undefined;
+  if (
+    typeof targetCharacter !== "object" ||
+    targetCharacter === null ||
+    Array.isArray(targetCharacter)
+  ) {
+    throw new Error("Weaken defense target requires a character sheet");
+  }
+  const defenses = targetCharacter.defenses;
+  if (
+    defenses !== undefined &&
+    (typeof defenses !== "object" || defenses === null || Array.isArray(defenses))
+  ) {
+    throw new Error("Weaken defense investment object is invalid");
+  }
+  const stored = defenses?.[defenseId];
+  const investment = stored === undefined ? 0 : stored;
+  if (
+    typeof investment !== "number" ||
+    !Number.isInteger(investment) ||
+    investment < 0
+  ) {
+    throw new Error("Weaken defense investment must be a non-negative integer");
+  }
+  return { defenseId, investment };
+}
+
 function getWeakenedAbilityRanks(
   session: SessionState | undefined,
   participantId: string | undefined,
@@ -187,12 +227,20 @@ export function projectCharacterDefenses(
         input.participantId,
         attributeId,
       );
+      const weakenedDefensePoints =
+        input.session === undefined || input.participantId === undefined
+          ? 0
+          : getWeakenedTraitPoints(input.session, input.participantId, id);
+      const appliedDefenseLoss = Math.min(
+        Math.max(0, invested),
+        weakenedDefensePoints,
+      );
       const absentAbilities = getAbsentAbilitiesForDefense(
         input.session,
         input.participantId,
         id,
       );
-      const total = base - weakened + invested;
+      const total = base - weakened + invested - appliedDefenseLoss;
       return [
         id,
         {

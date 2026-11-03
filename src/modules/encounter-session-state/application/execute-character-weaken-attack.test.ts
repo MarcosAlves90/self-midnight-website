@@ -279,6 +279,76 @@ describe("direct Weaken Power Attack", () => {
     expect(roll).toHaveBeenCalledTimes(2);
   });
 
+  it("caps direct defense Weaken loss at the target's purchased investment", () => {
+    const power = weakenPower({
+      effectOptions: {
+        enfraquecer: {
+          enfraquecerResistencia: "fortitude",
+          enfraquecerAlvo: "esquiva",
+        },
+      },
+    });
+    const input = request(2, power);
+    input.targetCharacter.defenses!.esquiva = 2;
+    const state = applySessionEvent(session(), {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        id: "prior-weakened-esquiva",
+        participantId: "target",
+        traitId: "esquiva",
+        points: 1,
+        maximum: 5,
+      },
+    }).state;
+    const roll = vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1);
+
+    const result = executeCharacterWeakenAttack(
+      startedEncounter(),
+      state,
+      input,
+      roll,
+    );
+
+    expect(result.summary).toMatchObject({
+      powerAttackPenalty: 2,
+      effectiveWeakenRank: 7,
+      lostPoints: 1,
+      target: {
+        traitId: "esquiva",
+        weakenedPoints: 1,
+        weakenedMaximum: 7,
+      },
+    });
+    expect(result.session.participants.target?.weakenedTraits).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "prior-weakened-esquiva", points: 1 }),
+        expect.objectContaining({ traitId: "esquiva", points: 1, maximum: 7 }),
+      ]),
+    );
+    expect(roll).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([1.5, -1])("rejects malformed direct defense investment %s before rolling", (investment) => {
+    const power = weakenPower({
+      effectOptions: {
+        enfraquecer: {
+          enfraquecerResistencia: "fortitude",
+          enfraquecerAlvo: "esquiva",
+        },
+      },
+    });
+    const input = request(2, power);
+    input.targetCharacter.defenses!.esquiva = investment;
+    const encounter = startedEncounter();
+    const state = session();
+    const before = structuredClone({ input, encounter, state });
+    const roll = vi.fn();
+
+    expect(() => executeCharacterWeakenAttack(encounter, state, input, roll)).toThrow(/defense investment/i);
+    expect(roll).not.toHaveBeenCalled();
+    expect({ input, encounter, state }).toEqual(before);
+  });
+
   it("uses the resistance margin rather than granting N extra lost points", () => {
     const result = executeCharacterWeakenAttack(startedEncounter(), session(), request(2),
       vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(12));

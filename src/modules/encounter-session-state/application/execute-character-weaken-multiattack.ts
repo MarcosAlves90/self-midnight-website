@@ -17,6 +17,7 @@ import {
   type PowerMultiattackWeakenOutcomeUse,
 } from "@/modules/power-uses";
 import { getWeakenResistance } from "@/modules/power-uses/domain/weaken-resolution";
+import { getWeakenDefenseTargetInvestment } from "@/modules/character-defense/domain/project-character-defenses";
 import {
   collectSessionAttackModifiers,
   consumeTemporaryModifiersForCheck,
@@ -333,6 +334,9 @@ export function executeCharacterWeakenMultiattack(
     }
     return { targetId, targetCharacter };
   });
+  for (const { targetCharacter } of targetCharacters) {
+    getWeakenDefenseTargetInvestment(targetTrait, targetCharacter);
+  }
 
   const activePowerAttackPenalty = actorParticipant.powerAttackManeuver?.penalty;
   if (

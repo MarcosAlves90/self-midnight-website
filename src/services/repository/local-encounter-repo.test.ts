@@ -1243,7 +1243,7 @@ describe("Power Attack Split local persistence", () => {
 });
 
 describe("local direct Weaken Power Attack persistence", () => {
-  it("persists effective weakening and reloads locked posture without writes on rejection", async () => {
+  it("persists defense-target Weaken loss and reloads posture without writes on rejection", async () => {
     const storage = new Map<string, string>();
     vi.stubGlobal("window", { addEventListener: () => undefined });
     vi.stubGlobal("localStorage", {
@@ -1258,9 +1258,10 @@ describe("local direct Weaken Power Attack persistence", () => {
     }));
     actorData.powers = [{ id: "drain", name: "Dreno de força", rank: 5, descriptors: [], modifiers: [],
       effects: [{ id: "enfraquecer", name: "Enfraquecer", baseCost: 1, description: "", category: "ataque", action: "padrao", range: "perto", duration: "instantaneo" }],
-      effectOptions: { enfraquecer: { enfraquecerResistencia: "fortitude", enfraquecerAlvo: "forca" } },
+      effectOptions: { enfraquecer: { enfraquecerResistencia: "fortitude", enfraquecerAlvo: "esquiva" } },
     }];
     const targetData = complicationCharacterData(targetUserId);
+    targetData.defenses = { aparar: 0, esquiva: 2, fortitude: 0, resistencia: 0, vontade: 0 };
     const random = vi.spyOn(Math, "random").mockReturnValue(0.7);
     try {
       const actorCharacterId = await new LocalCharacterRepository(actorUserId).saveCharacter(actorData);
@@ -1283,13 +1284,14 @@ describe("local direct Weaken Power Attack persistence", () => {
       random.mockReturnValueOnce(0.7).mockReturnValueOnce(0);
       const result = await owner.executeWeakenAttack(created.id, input);
       expect(result.summary).toMatchObject({ powerAttackPenalty: 2, effectiveWeakenRank: 7,
-        resistance: { difficultyClass: 17 }, target: { weakenedPoints: 7, weakenedMaximum: 7 } });
+        resistance: { difficultyClass: 17 }, lostPoints: 2,
+        target: { traitId: "esquiva", weakenedPoints: 2, weakenedMaximum: 7 } });
       const saved = JSON.parse(storage.get("midnight-local-encounters") ?? "[]") as EncounterDocument[];
       const persisted = saved.find((item) => item.id === created.id);
       expect(persisted?.state.participants[actorId].powerAttackManeuver).toEqual({ penalty: 2 });
       expect(persisted?.state.actionsByParticipant[actorId].standard).toBe(0);
       expect(persisted?.session?.participants[targetId].weakenedTraits).toEqual([
-        expect.objectContaining({ points: 7, maximum: 7 }),
+        expect.objectContaining({ traitId: "esquiva", points: 2, maximum: 7 }),
       ]);
       expect(actorData.powers[0].rank).toBe(5);
       resetLocalEncounterRepositoryForTests();
