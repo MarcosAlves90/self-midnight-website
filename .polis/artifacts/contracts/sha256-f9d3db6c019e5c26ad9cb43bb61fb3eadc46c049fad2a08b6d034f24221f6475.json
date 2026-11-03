@@ -1,0 +1,216 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      "src/components/pages/status/skills/skill-check-dialog.tsx",
+      "src/components/pages/status/skills/skill-check-dialog.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/components/pages/status/skills/skill-check-dialog.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose routine checks in the character-sheet skill dialog without offering the mode to a trained-only skill at zero ranks. The Deluxe Hero's Handbook (2013), Chapter 1, pp. 12-13 says a routine check substitutes 10 for the d20 when the hero is under no pressure and a normal roll remains available if insufficient. Chapter 4, pp. 113-114 says trained-only checks automatically fail untrained; Chapter 4, p. 120 explicitly says an untrained Expertise check cannot be routine. The p.114 table marks Acrobatics 'No' for untrained use, so this slice does not change its existing trained-only catalog status. Untrained basic Expertise adjudication is an explicit later gap, not claimed as implemented here.",
+    "requirements": [
+      {
+        "id": "REQ-ROUTINE-CHOICE",
+        "statement": "The dialog exposes a routine-check action for skills eligible at their current rank, resolves the selected skill, attributes, modifiers, and entered difficulty through the existing routine resolver, and does not roll random dice."
+      },
+      {
+        "id": "REQ-ROUTINE-ELIGIBILITY",
+        "statement": "The routine action is not offered when a skill is marked onlyTrained and has zero or fewer ranks; this includes untrained Expertise. Skills allowed untrained remain eligible for routine checks when the scene is without pressure."
+      },
+      {
+        "id": "REQ-ROLL-FALLBACK",
+        "statement": "The normal d20 roll remains available after any routine result, including a routine failure, so the player can roll when the routine result is insufficient."
+      },
+      {
+        "id": "REQ-RULE-COPY",
+        "statement": "Dialog guidance accurately limits routine checks to eligible, unpressured circumstances, states that they use d20=10, and preserves the option to roll normally if insufficient."
+      },
+      {
+        "id": "REQ-RESULT-PRESENTATION",
+        "statement": "The dialog presents outcomes from the engine result; an automatic failure does not invent a d20 result."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-ELIGIBLE-ROUTINE-AND-ROLL",
+        "statement": "For a trained skill or a skill usable untrained, the accessible dialog offers routine and normal-roll actions, explains the no-pressure d20=10 rule, and leaves normal rolling available after a routine failure.",
+        "requirements": [
+          "REQ-ROUTINE-CHOICE",
+          "REQ-ROLL-FALLBACK",
+          "REQ-RULE-COPY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-TRAINED-ONLY-GATE",
+        "statement": "For an untrained trained-only skill (including Expertise), no routine action is rendered; trained Expertise and untrained-allowed skills retain the routine option.",
+        "requirements": [
+          "REQ-ROUTINE-ELIGIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ENGINE-OUTCOME",
+        "statement": "A routine result uses the existing engine's fixed d20=10 outcome, while automatic failures are shown without a die result.",
+        "requirements": [
+          "REQ-ROUTINE-CHOICE",
+          "REQ-RESULT-PRESENTATION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "The focused dialog regression and POLIS-enabled test.complete, lint, typecheck, and build gates pass.",
+        "requirements": [
+          "REQ-ROUTINE-CHOICE",
+          "REQ-ROUTINE-ELIGIBILITY",
+          "REQ-RESULT-PRESENTATION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ENGINE-OWNS-RULE",
+        "statement": "The component delegates routine arithmetic, trained-only failure, totals, degrees, and outcomes to the existing skill-resolution engine; it does not duplicate calculations."
+      },
+      {
+        "id": "INV-NORMAL-ROLL-REMAINS",
+        "statement": "Selecting a routine result never consumes or disables the user's option to make a normal d20 roll."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-ROUTINE-UNDER-PRESSURE",
+        "statement": "Do not imply routine checks are appropriate under pressure or that a failed routine result prevents a normal roll."
+      },
+      {
+        "id": "FORBID-ROUTINE-UNTRAINED-EXPERTISE",
+        "statement": "Do not offer routine checks to an untrained Expertise skill, even for a basic task that the GM might allow untrained."
+      },
+      {
+        "id": "FORBID-DUPLICATED-RESOLUTION",
+        "statement": "Do not compute routine totals or automatic failures in the UI instead of using skill-resolution."
+      },
+      {
+        "id": "FORBID-SCOPE-EXPANSION",
+        "statement": "Do not add opposed, comparative, teamwork, Skill Mastery, encounter-persisted, or untrained-Expertise exception workflows in this slice."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-SKILL-DIALOG",
+        "statement": "The dialog receives the selected skill and current character attributes plus a non-negative integer difficulty entered for the task."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-SKILL-DIALOG",
+        "statement": "The dialog displays the selected eligible resolution method and engine-provided check result."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-INVALID-CD",
+        "statement": "An empty, negative, or non-integer difficulty shows the existing validation error and does not resolve either check mode."
+      },
+      {
+        "id": "FAIL-AUTOMATIC-ABILITY",
+        "statement": "When the existing engine reports an automatic failure because the required ability is absent, show the engine explanation without fabricating a die result."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "e200d295723946dc35dd554538693d18177acd0a",
+    "base_tree": "845741032087c53c0a0a72eea27a82a1753be483",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "10078b29ee5235a7ad3e502039129f2ea25f2497f8213a54e11e6129b5d78f8c"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const{spawnSync}=require('node:child_process');const install=spawnSync('npm',['ci','--ignore-scripts','--no-audit','--no-fund'],{stdio:'inherit'});if(install.status!==0)process.exit(install.status??1);const test=spawnSync('npm',['test','--','src/components/pages/status/skills/skill-check-dialog.test.tsx'],{stdio:'inherit'});process.exit(test.status??1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const{spawnSync}=require('node:child_process');const install=spawnSync('npm',['ci','--ignore-scripts','--no-audit','--no-fund'],{stdio:'inherit'});if(install.status!==0)process.exit(install.status??1);const test=spawnSync('npm',['test','--','src/components/pages/status/skills/skill-check-dialog.test.tsx'],{stdio:'inherit'});process.exit(test.status??1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "Testar como rotina"
+    ]
+  }
+}

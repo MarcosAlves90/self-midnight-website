@@ -4,7 +4,9 @@ import { useState } from "react";
 import type { Attribute, Skill } from "@/lib/types/character";
 import {
   getCharacterSkillCheckModifiers,
+  resolveCharacterRoutineSkillCheckOutcome,
   resolveCharacterSkillCheckOutcome,
+  type CharacterFixedSkillCheckOutcome,
   type CharacterSkillCheckOutcome,
 } from "@/modules/skill-resolution";
 import { rollDice } from "@/lib/dice-system";
@@ -30,6 +32,7 @@ export interface SkillCheckDialogProps {
 export interface SkillCheckResultViewModel {
   status: "success" | "failure" | "automatic-failure";
   title: string;
+  methodLabel?: string;
   d20?: number;
   modifierTotal?: number;
   total?: number;
@@ -48,21 +51,27 @@ export function parseSkillCheckDifficulty(value: string): number | null {
 }
 
 export function presentSkillCheckOutcome(
-  outcome: CharacterSkillCheckOutcome,
+  outcome: CharacterSkillCheckOutcome | CharacterFixedSkillCheckOutcome,
 ): SkillCheckResultViewModel {
   if (outcome.kind === "automatic-failure") {
     return {
       status: "automatic-failure",
       title: "Falha automática",
+      ...("mode" in outcome && outcome.mode === "routine"
+        ? { methodLabel: "Falha automática (teste de rotina)" }
+        : {}),
       explanation: outcome.explanation,
     };
   }
 
   const check = outcome.result.skill.check;
+  const isRoutine =
+    "mode" in outcome.result.skill && outcome.result.skill.mode === "routine";
 
   return {
     status: check.outcome,
     title: check.outcome === "success" ? "Sucesso" : "Falha",
+    ...(isRoutine ? { methodLabel: "Teste de rotina (d20 = 10)" } : {}),
     d20: check.request.d20,
     modifierTotal: check.modifierTotal,
     total: check.total,
@@ -85,7 +94,7 @@ export function SkillCheckDialog({
   const [difficulty, setDifficulty] = useState("15");
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<
-    CharacterSkillCheckOutcome | undefined
+    CharacterSkillCheckOutcome | CharacterFixedSkillCheckOutcome | undefined
   >();
 
   if (!skill) return null;
@@ -102,26 +111,35 @@ export function SkillCheckDialog({
     }
   })();
 
-  const handleRoll = () => {
+  const canUseRoutine = !skill.onlyTrained || (skill.value ?? 0) > 0;
+
+  const buildRequest = () => {
     const targetValue = parseSkillCheckDifficulty(difficulty);
     if (targetValue === null) {
       setError("Informe uma CD inteira maior ou igual a 0.");
       setOutcome(undefined);
-      return;
+      return null;
     }
+
+    return {
+      skillId: skill.id,
+      skills: [skill],
+      attributes,
+      target: {
+        label: `CD ${targetValue}`,
+        value: targetValue,
+        kind: "cd" as const,
+      },
+    };
+  };
+
+  const handleRoll = () => {
+    const request = buildRequest();
+    if (request === null) return;
 
     try {
       const nextOutcome = resolveCharacterSkillCheckOutcome(
-        {
-          skillId: skill.id,
-          skills: [skill],
-          attributes,
-          target: {
-            label: `CD ${targetValue}`,
-            value: targetValue,
-            kind: "cd",
-          },
-        },
+        request,
         () => rollDice({ count: 1, faces: 20 }).selected,
       );
 
@@ -133,6 +151,24 @@ export function SkillCheckDialog({
         cause instanceof Error
           ? cause.message
           : "Não foi possível resolver o teste de perícia.",
+      );
+    }
+  };
+
+  const handleRoutine = () => {
+    const request = buildRequest();
+    if (request === null) return;
+
+    try {
+      const nextOutcome = resolveCharacterRoutineSkillCheckOutcome(request);
+      setError(null);
+      setOutcome(nextOutcome);
+    } catch (cause) {
+      setOutcome(undefined);
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível resolver o teste de rotina.",
       );
     }
   };
@@ -151,8 +187,10 @@ export function SkillCheckDialog({
         <DialogHeader>
           <DialogTitle>Teste de {skill.name}</DialogTitle>
           <DialogDescription>
-            A CD é definida pelo mestre. O bônus e o resultado vêm do motor de
-            regras da ficha.
+            A CD é definida pelo mestre. Quando permitidos e sem pressão, testes
+            de rotina usam 10 no d20; se o resultado for insuficiente, você
+            ainda pode fazer uma rolagem normal. O bônus e o resultado vêm do
+            motor de regras da ficha.
           </DialogDescription>
         </DialogHeader>
 
@@ -218,6 +256,11 @@ export function SkillCheckDialog({
                   </span>
                 )}
               </div>
+              {result.methodLabel && (
+                <p className="mt-2 text-xs font-medium text-muted-foreground">
+                  {result.methodLabel}
+                </p>
+              )}
               {result.d20 !== undefined ? (
                 <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-muted-foreground">
                   <div>
@@ -252,6 +295,11 @@ export function SkillCheckDialog({
         </div>
 
         <DialogFooter>
+          {canUseRoutine && (
+            <Button type="button" variant="outline" onClick={handleRoutine}>
+              Testar como rotina
+            </Button>
+          )}
           <Button type="button" onClick={handleRoll}>
             Rolar perícia
           </Button>
