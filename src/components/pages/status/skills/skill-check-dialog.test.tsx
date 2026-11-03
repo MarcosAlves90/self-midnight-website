@@ -116,6 +116,45 @@ describe("SkillCheckDialog", () => {
     expect(markup).toContain("Teste sob pressão");
   });
 
+  it("offers a labeled optional opponent name for passive opposition", () => {
+    const markup = renderToStaticMarkup(
+      <>
+        <SkillCheckDialog
+          open
+          onOpenChange={() => undefined}
+          skill={skill}
+          attributes={attributes}
+        />
+        <SkillCheckDialog
+          open
+          onOpenChange={() => undefined}
+          skill={skill}
+          attributes={attributes}
+        />
+      </>,
+    );
+    const passiveControlIds = Array.from(
+      markup.matchAll(/<(?:select|input)\b([^>]*)>/g),
+      ([, attributes]) => {
+        if (
+          !/name="skill-check-(?:target-mode|opponent-label|opposition-modifier)"/.test(
+            attributes,
+          )
+        ) {
+          return undefined;
+        }
+        return attributes.match(/\bid="([^"]+)"/)?.[1];
+      },
+    ).filter((id): id is string => id !== undefined);
+
+    expect(markup).toContain("Tipo de alvo");
+    expect(markup).toContain("Oponente passivo (opcional)");
+    expect(markup).toContain("Modificador passivo do oponente");
+    expect(passiveControlIds).toHaveLength(6);
+    expect(new Set(passiveControlIds).size).toBe(6);
+    passiveControlIds.forEach((id) => expect(markup).toContain(`for="${id}"`));
+  });
+
   it("keeps pressure and task routine eligibility checkbox IDs unique across mounted dialogs", () => {
     const markup = renderToStaticMarkup(
       <>
@@ -242,6 +281,53 @@ describe("SkillCheckDialog", () => {
     );
 
     expect(markup).toContain("Testar como rotina");
+  });
+
+  it("parses signed integer modifiers for passive opposition", async () => {
+    type ModifierParser = (value: string) => number | null;
+    const modifierHelpers =
+      (await import("./skill-check-dialog")) as unknown as {
+        parseSkillCheckOppositionModifier?: ModifierParser;
+      };
+    const parse = modifierHelpers.parseSkillCheckOppositionModifier;
+
+    expect(typeof parse).toBe("function");
+    if (!parse)
+      throw new Error("passive-opposition modifier parser is missing");
+
+    expect(parse("+5")).toBe(5);
+    expect(parse("-2")).toBe(-2);
+    expect(parse("0")).toBe(0);
+    expect(parse("")).toBeNull();
+    expect(parse("1.5")).toBeNull();
+  });
+
+  it("uses an optional opponent label without changing the passive target", async () => {
+    type PassiveTargetBuilder = (
+      opponentLabel: string,
+      modifier: number,
+    ) => {
+      label: string;
+      modifierTotal: number;
+      total: number;
+      mode: "routine";
+    };
+    const dialogHelpers = (await import("./skill-check-dialog")) as unknown as {
+      buildSkillCheckPassiveTarget?: PassiveTargetBuilder;
+    };
+    const build = dialogHelpers.buildSkillCheckPassiveTarget;
+
+    expect(typeof build).toBe("function");
+    if (!build) throw new Error("passive target builder is missing");
+
+    expect(build("Sentinela", 5)).toMatchObject({
+      label: "Sentinela",
+      total: 15,
+    });
+    expect(build(" ", 5)).toMatchObject({
+      label: "Oposição passiva",
+      total: 15,
+    });
   });
 
   it("normalizes only non-negative integer difficulties", () => {

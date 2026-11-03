@@ -355,6 +355,51 @@ describe("resolveCheck", () => {
   });
 });
 
+describe("resolveRoutineOpposedSide", () => {
+  it("resolves the passive target as ten plus the modifier", async () => {
+    type RoutineSideResolver = (request: {
+      label: string;
+      kind: "pericia";
+      modifiers: readonly { label: string; value: number }[];
+    }) => {
+      label: string;
+      modifierTotal: number;
+      total: number;
+      mode: "routine";
+    };
+    const resolverHelpers = (await import("./resolve-check")) as unknown as {
+      resolveRoutineOpposedSide?: RoutineSideResolver;
+    };
+    const resolve = resolverHelpers.resolveRoutineOpposedSide;
+
+    expect(typeof resolve).toBe("function");
+    if (!resolve) throw new Error("routine-side resolver is missing");
+
+    expect(
+      resolve({
+        label: "Percepção",
+        kind: "pericia",
+        modifiers: [{ label: "Percepção", value: 5 }],
+      }),
+    ).toEqual({
+      label: "Percepção",
+      modifierTotal: 5,
+      total: 15,
+      mode: "routine",
+    });
+    expect(
+      resolve({
+        label: "Percepção",
+        kind: "pericia",
+        modifiers: [{ label: "Percepção", value: -2 }],
+      }).total,
+    ).toBe(8);
+    expect(() =>
+      resolve({ label: " ", kind: "pericia", modifiers: [] }),
+    ).toThrow();
+  });
+});
+
 describe("resolveRoutineOpposedCheck", () => {
   const request: RoutineOpposedCheckRequest = {
     active: {

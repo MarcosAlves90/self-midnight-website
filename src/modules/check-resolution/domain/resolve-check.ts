@@ -308,8 +308,7 @@ export function resolveRoutineOpposedCheck(
     throw new Error("roller must be a function");
   }
 
-  const routineModifierTotal = getModifierTotal(request.routine.modifiers);
-  const routineTotal = 10 + routineModifierTotal;
+  const routine = resolveRoutineOpposedSide(request.routine);
   const activeD20 = rollD20();
   validateD20(activeD20);
   const active = resolveCheck({
@@ -320,8 +319,8 @@ export function resolveRoutineOpposedCheck(
     d20: activeD20,
     modifiers: request.active.modifiers,
     target: {
-      label: request.routine.label,
-      value: routineTotal,
+      label: routine.label,
+      value: routine.total,
       kind: "cd",
     },
   });
@@ -329,13 +328,22 @@ export function resolveRoutineOpposedCheck(
   return {
     request,
     active,
-    routine: {
-      label: request.routine.label,
-      modifierTotal: routineModifierTotal,
-      total: routineTotal,
-      mode: "routine",
-    },
+    routine,
     winner: active.outcome === "success" ? "active" : "routine",
+  };
+}
+
+export function resolveRoutineOpposedSide(
+  side: RoutineOpposedCheckRequest["routine"],
+): RoutineOpposedCheckResolution["routine"] {
+  validateOpposedSide(side);
+  const modifierTotal = getModifierTotal(side.modifiers);
+
+  return {
+    label: side.label,
+    modifierTotal,
+    total: 10 + modifierTotal,
+    mode: "routine",
   };
 }
 

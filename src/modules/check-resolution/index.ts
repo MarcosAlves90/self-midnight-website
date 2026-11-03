@@ -3,6 +3,7 @@ export {
   resolveComparativeCheck,
   resolveOpposedCheck,
   resolveRoutineOpposedCheck,
+  resolveRoutineOpposedSide,
   resolveTeamworkCheck,
 } from "./domain/resolve-check";
 export { rerollCheck } from "./domain/reroll-check";

@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import type { Attribute, Skill } from "@/lib/types/character";
+import { resolveRoutineOpposedSide } from "@/modules/check-resolution";
 import {
   getCharacterSkillCheckModifiers,
   resolveCharacterRoutineSkillCheckOutcome,
@@ -52,6 +53,32 @@ export function parseSkillCheckDifficulty(value: string): number | null {
   if (!Number.isInteger(parsed) || parsed < 0) return null;
 
   return parsed;
+}
+
+export function parseSkillCheckOppositionModifier(
+  value: string,
+): number | null {
+  const normalized = value.trim();
+  if (!/^[+-]?\d+$/.test(normalized)) return null;
+
+  const parsed = Number(normalized);
+  if (!Number.isSafeInteger(parsed) || !Number.isSafeInteger(10 + parsed)) {
+    return null;
+  }
+
+  return parsed;
+}
+
+export function buildSkillCheckPassiveTarget(
+  opponentLabel: string,
+  modifier: number,
+) {
+  const label = opponentLabel.trim() || "Oposição passiva";
+  return resolveRoutineOpposedSide({
+    label,
+    kind: "pericia",
+    modifiers: [{ label: "Modificador passivo", value: modifier }],
+  });
 }
 
 export function presentSkillCheckOutcome(
@@ -157,10 +184,18 @@ export function SkillCheckDialog({
   masteredSkillIds = [],
   initialUnderPressure = false,
 }: SkillCheckDialogProps) {
+  const targetModeId = useId();
+  const opponentLabelId = useId();
+  const oppositionModifierId = useId();
   const underPressureId = useId();
   const taskRoutineId = useId();
   const taskRoutineHelpId = useId();
   const [difficulty, setDifficulty] = useState("15");
+  const [targetMode, setTargetMode] = useState<
+    "difficulty" | "passive-opposition"
+  >("difficulty");
+  const [opponentLabel, setOpponentLabel] = useState("");
+  const [oppositionModifier, setOppositionModifier] = useState("0");
   const [underPressure, setUnderPressure] = useState(initialUnderPressure);
   const [taskNormallyAllowsRoutine, setTaskNormallyAllowsRoutine] =
     useState(false);
@@ -197,13 +232,35 @@ export function SkillCheckDialog({
   const isMastered = masteredSkillIds.includes(skill.id);
   const isExpertise =
     skill.id === "ESPECIALIDADE" || skill.parentId === "ESPECIALIDADE";
+  const parsedOppositionModifier =
+    parseSkillCheckOppositionModifier(oppositionModifier);
+  const passiveTarget =
+    parsedOppositionModifier === null
+      ? null
+      : buildSkillCheckPassiveTarget(opponentLabel, parsedOppositionModifier);
 
   const buildRequest = () => {
-    const targetValue = parseSkillCheckDifficulty(difficulty);
-    if (targetValue === null) {
-      setError("Informe uma CD inteira maior ou igual a 0.");
-      setOutcome(undefined);
-      return null;
+    let targetValue: number;
+    let targetLabel: string;
+    if (targetMode === "difficulty") {
+      const difficultyValue = parseSkillCheckDifficulty(difficulty);
+      if (difficultyValue === null) {
+        setError("Informe uma CD inteira maior ou igual a 0.");
+        setOutcome(undefined);
+        return null;
+      }
+      targetValue = difficultyValue;
+      targetLabel = `CD ${difficultyValue}`;
+    } else {
+      if (passiveTarget === null) {
+        setError(
+          "Informe um modificador inteiro válido para a oposição passiva.",
+        );
+        setOutcome(undefined);
+        return null;
+      }
+      targetValue = passiveTarget.total;
+      targetLabel = passiveTarget.label;
     }
 
     return {
@@ -211,7 +268,7 @@ export function SkillCheckDialog({
       skills: [skill],
       attributes,
       target: {
-        label: `CD ${targetValue}`,
+        label: targetLabel,
         value: targetValue,
         kind: "cd" as const,
       },
@@ -274,6 +331,9 @@ export function SkillCheckDialog({
       setOutcome(undefined);
       setUnderPressure(false);
       setTaskNormallyAllowsRoutine(false);
+      setTargetMode("difficulty");
+      setOpponentLabel("");
+      setOppositionModifier("0");
     }
     onOpenChange(nextOpen);
   };
@@ -284,12 +344,13 @@ export function SkillCheckDialog({
         <DialogHeader>
           <DialogTitle>Teste de {skill.name}</DialogTitle>
           <DialogDescription>
-            A CD é definida pelo mestre. Quando permitidos e sem pressão, testes
-            de rotina usam 10 no d20; se o resultado for insuficiente, você
-            ainda pode fazer uma rolagem normal. O bônus e o resultado vêm do
-            motor de regras da ficha. Sob pressão, Maestria em Perícia só
-            permite rotina quando a tarefa normalmente admite essa opção,
-            conforme o mestre.
+            A CD é definida pelo mestre. Em oposição passiva, quando o oponente
+            não rolar, use 10 + o modificador passivo dele. Quando permitidos e
+            sem pressão, testes de rotina usam 10 no d20; se o resultado for
+            insuficiente, você ainda pode fazer uma rolagem normal. O bônus e o
+            resultado vêm do motor de regras da ficha. Sob pressão, Maestria em
+            Perícia só permite rotina quando a tarefa normalmente admite essa
+            opção, conforme o mestre.
           </DialogDescription>
         </DialogHeader>
 
@@ -325,6 +386,31 @@ export function SkillCheckDialog({
           )}
 
           <div className="grid gap-2">
+            <Label htmlFor={targetModeId}>Tipo de alvo</Label>
+            <select
+              id={targetModeId}
+              name="skill-check-target-mode"
+              value={targetMode}
+              onChange={(event) => {
+                setTargetMode(
+                  event.target.value === "passive-opposition"
+                    ? "passive-opposition"
+                    : "difficulty",
+                );
+                setError(null);
+                setOutcome(undefined);
+              }}
+              className="border-input bg-transparent text-foreground focus-visible:ring-ring h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs outline-none focus-visible:ring-[3px]"
+            >
+              <option value="difficulty">Classe de Dificuldade</option>
+              <option value="passive-opposition">Oposição passiva</option>
+            </select>
+          </div>
+
+          <div
+            className={targetMode === "difficulty" ? "grid gap-2" : "hidden"}
+            hidden={targetMode !== "difficulty"}
+          >
             <Label htmlFor="skill-check-difficulty">
               Classe de Dificuldade
             </Label>
@@ -348,6 +434,54 @@ export function SkillCheckDialog({
               className="text-xs text-muted-foreground"
             >
               Use a CD da tarefa, conforme a decisão do mestre.
+            </p>
+          </div>
+
+          <div
+            className={
+              targetMode === "passive-opposition" ? "grid gap-2" : "hidden"
+            }
+            hidden={targetMode !== "passive-opposition"}
+          >
+            <Label htmlFor={opponentLabelId}>Oponente passivo (opcional)</Label>
+            <Input
+              id={opponentLabelId}
+              name="skill-check-opponent-label"
+              type="text"
+              value={opponentLabel}
+              onChange={(event) => {
+                setOpponentLabel(event.target.value);
+                setError(null);
+                setOutcome(undefined);
+              }}
+            />
+            <Label htmlFor={oppositionModifierId}>
+              Modificador passivo do oponente
+            </Label>
+            <Input
+              id={oppositionModifierId}
+              name="skill-check-opposition-modifier"
+              type="text"
+              inputMode="numeric"
+              value={oppositionModifier}
+              onChange={(event) => {
+                setOppositionModifier(event.target.value);
+                setError(null);
+                setOutcome(undefined);
+              }}
+            />
+            <p
+              role="status"
+              aria-live="polite"
+              className="text-xs text-muted-foreground"
+            >
+              {passiveTarget
+                ? `Alvo passivo: ${passiveTarget.label} ${passiveTarget.total} (10 + modificador).`
+                : "Informe um modificador inteiro válido."}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Use oposição passiva somente quando o oponente não fizer uma
+              rolagem.
             </p>
           </div>
 
