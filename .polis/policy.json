@@ -7,9 +7,8 @@
       "mode": "command",
       "command": {
         "argv": [
-          "sh",
-          "-c",
-          "npm ci --ignore-scripts --no-audit --no-fund && npm test"
+          "npm",
+          "test"
         ],
         "cwd": ".",
         "timeout_seconds": 1200,
@@ -40,9 +39,9 @@
       "mode": "command",
       "command": {
         "argv": [
-          "sh",
-          "-c",
-          "npm ci --ignore-scripts --no-audit --no-fund && npm run lint"
+          "npm",
+          "run",
+          "lint"
         ],
         "cwd": ".",
         "timeout_seconds": 1200,
@@ -68,9 +67,9 @@
       "mode": "command",
       "command": {
         "argv": [
-          "sh",
-          "-c",
-          "npm ci --ignore-scripts --no-audit --no-fund && npm run type"
+          "npm",
+          "run",
+          "type"
         ],
         "cwd": ".",
         "timeout_seconds": 1200,
@@ -96,9 +95,9 @@
       "mode": "command",
       "command": {
         "argv": [
-          "sh",
-          "-c",
-          "npm ci --ignore-scripts --no-audit --no-fund && npm run build"
+          "npm",
+          "run",
+          "build"
         ],
         "cwd": ".",
         "timeout_seconds": 1200,
