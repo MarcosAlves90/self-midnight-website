@@ -131,7 +131,7 @@ describe("SkillCheckDialog", () => {
     expect(markup).toContain("ainda pode fazer uma rolagem normal");
   });
 
-  it("does not offer a routine action for untrained Expertise", () => {
+  it("explains Expertise's untrained exception without offering roll actions", () => {
     const expertise: Skill = {
       ...skill,
       id: "ESPECIALIDADE-1",
@@ -150,7 +150,34 @@ describe("SkillCheckDialog", () => {
     );
 
     expect(markup).not.toContain("Testar como rotina");
-    expect(markup).toContain("Rolar perícia");
+    expect(markup).not.toContain("Rolar perícia");
+    expect(markup).toContain(
+      "Algumas tarefas básicas de Especialidade podem ser feitas sem treinamento",
+    );
+    expect(markup).toContain(
+      "Este diálogo não tem contexto de tarefa para aplicar essa exceção.",
+    );
+  });
+
+  it("explains why Acrobatics cannot be rolled without training", () => {
+    const acrobatics: Skill = {
+      ...skill,
+      id: "ACROBACIA",
+      name: "Acrobacia",
+      value: 0,
+    };
+    const markup = renderToStaticMarkup(
+      <SkillCheckDialog
+        open
+        onOpenChange={() => undefined}
+        skill={acrobatics}
+        attributes={attributes}
+      />,
+    );
+
+    expect(markup).toContain("Esta perícia exige pelo menos uma graduação.");
+    expect(markup).not.toContain("Testar como rotina");
+    expect(markup).not.toContain("Rolar perícia");
   });
 
   it("offers a routine action for a skill usable untrained", () => {

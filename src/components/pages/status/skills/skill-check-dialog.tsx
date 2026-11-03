@@ -111,7 +111,9 @@ export function SkillCheckDialog({
     }
   })();
 
-  const canUseRoutine = !skill.onlyTrained || (skill.value ?? 0) > 0;
+  const canAttemptCheck = !skill.onlyTrained || (skill.value ?? 0) > 0;
+  const isExpertise =
+    skill.id === "ESPECIALIDADE" || skill.parentId === "ESPECIALIDADE";
 
   const buildRequest = () => {
     const targetValue = parseSkillCheckDifficulty(difficulty);
@@ -134,6 +136,8 @@ export function SkillCheckDialog({
   };
 
   const handleRoll = () => {
+    if (!canAttemptCheck) return;
+
     const request = buildRequest();
     if (request === null) return;
 
@@ -156,6 +160,8 @@ export function SkillCheckDialog({
   };
 
   const handleRoutine = () => {
+    if (!canAttemptCheck) return;
+
     const request = buildRequest();
     if (request === null) return;
 
@@ -207,6 +213,23 @@ export function SkillCheckDialog({
               rolagem.
             </p>
           </div>
+
+          {!canAttemptCheck && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-md border border-border/60 bg-muted/20 p-3 text-sm"
+            >
+              <p>Esta perícia exige pelo menos uma graduação.</p>
+              {isExpertise && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Algumas tarefas básicas de Especialidade podem ser feitas sem
+                  treinamento (CD 10–15), conforme decisão do mestre. Este
+                  diálogo não tem contexto de tarefa para aplicar essa exceção.
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="grid gap-2">
             <Label htmlFor="skill-check-difficulty">
@@ -295,14 +318,16 @@ export function SkillCheckDialog({
         </div>
 
         <DialogFooter>
-          {canUseRoutine && (
+          {canAttemptCheck && (
             <Button type="button" variant="outline" onClick={handleRoutine}>
               Testar como rotina
             </Button>
           )}
-          <Button type="button" onClick={handleRoll}>
-            Rolar perícia
-          </Button>
+          {canAttemptCheck && (
+            <Button type="button" onClick={handleRoll}>
+              Rolar perícia
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
