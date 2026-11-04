@@ -135,6 +135,61 @@ describe("FirebaseEncounterRepository stand-up response", () => {
     ]);
   });
 
+  it("preserves an unawarded complication in the Firebase response", async () => {
+    const occurrence = {
+      id: "occurrence-1",
+      sceneId: "encounter-1",
+      participantId: "hero-1",
+      complicationId: "complication-1",
+      complicationName: "Proteção",
+      complicationDescription: "Protege uma pessoa vulnerável.",
+      description: "A pessoa ficou em perigo.",
+      heroPointAwarded: false,
+    };
+    const encounter = {
+      id: "encounter-1",
+      adminId: "owner:1",
+      title: "Teste",
+      participantUserIds: ["owner:1"],
+      state: { participants: {}, initiativeOrder: [], actionsByParticipant: {} },
+      session: {
+        participants: {},
+        complicationOccurrences: [occurrence],
+      },
+      status: "active",
+      version: 2,
+      createdAt: "2026-09-29T12:00:00.000Z",
+      updatedAt: "2026-09-29T12:01:00.000Z",
+    };
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ encounter, occurrence, duplicate: false }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const repository = new FirebaseEncounterRepository("owner:1", true);
+    const result = await repository.executeComplication("encounter-1", {
+      occurrenceId: "occurrence-1",
+      participantId: "hero-1",
+      complicationId: "complication-1",
+      description: "A pessoa ficou em perigo.",
+    });
+
+    expect(result.occurrence).toEqual(occurrence);
+    expect(result.occurrence.heroPointAwarded).toBe(false);
+    expect(result.occurrence).not.toHaveProperty("heroPointAwardReason");
+    const sessionOccurrence =
+      result.encounter.session?.complicationOccurrences?.[0];
+    expect(result.encounter.session?.complicationOccurrences).toEqual([
+      occurrence,
+    ]);
+    expect(sessionOccurrence).toEqual(occurrence);
+    expect(sessionOccurrence?.heroPointAwarded).toBe(false);
+    expect(sessionOccurrence).not.toHaveProperty("heroPointAwardReason");
+  });
+
   it("rejects an internally inconsistent server roll summary", async () => {
     const fetchMock = vi.fn(async () =>
       new Response(

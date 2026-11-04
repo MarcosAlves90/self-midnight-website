@@ -1,0 +1,162 @@
+{
+  "schema_version": 6,
+  "kind": "behavior_preserving",
+  "scope": {
+    "allowed_paths": [
+      "src/services/repository/firebase-encounter-repo.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/services/repository/firebase-encounter-repo.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Close the non-blocking review gap by characterizing Firebase response parsing of an unawarded complication occurrence, without changing production behavior.",
+    "requirements": [
+      {
+        "id": "REQ-FIREBASE-UNAWARDED",
+        "statement": "A Firebase executeComplication response containing heroPointAwarded=false must preserve that state in both the top-level occurrence and encounter.session.complicationOccurrences, without adding heroPointAwardReason."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-FIREBASE-UNAWARDED",
+        "statement": "A focused repository test returns the same unawarded occurrence at the top level and inside the session, and asserts both remain exactly heroPointAwarded=false with no award-reason property.",
+        "requirements": [
+          "REQ-FIREBASE-UNAWARDED"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SCOPE",
+        "statement": "Only the focused Firebase repository test file changes; runtime parsing and user-visible behavior remain unchanged.",
+        "requirements": [
+          "REQ-FIREBASE-UNAWARDED"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-UNAWARDED-PRESERVED",
+        "statement": "An unawarded occurrence remains unawarded and has no reason in either parsed response location."
+      },
+      {
+        "id": "INV-TEST-ONLY",
+        "statement": "No production code, dependency, policy, or unrelated test changes are introduced."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-FALSE-BRANCH-UNTESTED",
+        "statement": "The regression test must not construct an unawarded occurrence and then only return its awarded variant."
+      },
+      {
+        "id": "FORBID-PRODUCTION-CHANGE",
+        "statement": "Do not change the Firebase parser or alter any runtime behavior for this coverage-only finding."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-FIREBASE-RESPONSE",
+        "statement": "An executeComplication response with occurrence.heroPointAwarded=false and the same object inside encounter.session.complicationOccurrences."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-PARSED-OCCURRENCE",
+        "statement": "The repository result preserves the unawarded occurrence in both locations without heroPointAwardReason."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-MISSING-ASSERTION",
+        "statement": "If either parsed location changes the false value, adds a reason, or differs from the input occurrence, the focused test fails."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "b2ec8308d0becc762ce8ac4bace578d3f145fa4c",
+    "base_tree": "9fa09817fbbf16e69076997640be9d472b92c082",
+    "policy_sha256": "174b033c3091bb8f9a741d3158bb57acd05169119b30d204f3584dea8f06e039",
+    "specification_sha256": "77b82ba755b15ab2aa058c86bed00f33d06ad6194e9b645d231fdb898363b2e1"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npm test -- src/services/repository/firebase-encounter-repo.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "git",
+      "diff",
+      "--check"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 120,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "green_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npm test -- src/services/repository/firebase-encounter-repo.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    }
+  }
+}
