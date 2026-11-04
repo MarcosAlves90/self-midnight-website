@@ -219,7 +219,11 @@ function parseComplicationOccurrence(value: unknown): ComplicationOccurrence {
         typeof occurrence[field] !== "string" ||
         (occurrence[field] as string).trim() === "",
     ) ||
-    occurrence.heroPointAwarded !== true
+    typeof occurrence.heroPointAwarded !== "boolean" ||
+    (occurrence.heroPointAwardReason !== undefined &&
+      (typeof occurrence.heroPointAwardReason !== "string" ||
+        occurrence.heroPointAwardReason.trim() === "" ||
+        occurrence.heroPointAwarded !== true))
   ) {
     throw new Error("Ocorrência de complicação inválida");
   }
@@ -231,7 +235,10 @@ function parseComplicationOccurrence(value: unknown): ComplicationOccurrence {
     complicationName: occurrence.complicationName as string,
     complicationDescription: occurrence.complicationDescription as string,
     description: occurrence.description as string,
-    heroPointAwarded: true,
+    heroPointAwarded: occurrence.heroPointAwarded as boolean,
+    ...(occurrence.heroPointAwardReason === undefined
+      ? {}
+      : { heroPointAwardReason: occurrence.heroPointAwardReason as string }),
   };
 }
 

@@ -6,6 +6,7 @@ import {
   type EncounterState,
 } from "@/modules/encounter-state";
 import {
+  grantEncounterHeroPoint,
   recordEncounterComplication,
 } from "@/modules/encounter-session-state";
 import type { SessionState } from "@/modules/session-state";
@@ -365,9 +366,14 @@ export async function POST(
             duplicate: true,
           };
         }
+        const award = grantEncounterHeroPoint(result.session, {
+          occurrenceId: input.occurrenceId,
+          participantId: input.participantId,
+          reason: input.description,
+        });
         const updated: EncounterDocument = {
           ...current,
-          session: result.session,
+          session: award.session,
           version: current.version + 1,
           updatedAt: new Date(),
         };
@@ -378,7 +384,7 @@ export async function POST(
         });
         return {
           encounter: updated,
-          occurrence: result.occurrence,
+          occurrence: award.occurrence,
           duplicate: false,
         };
       },

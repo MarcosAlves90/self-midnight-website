@@ -13,6 +13,7 @@ describe("encounter complication API", () => {
     expect(source).toContain("getEncounterParticipantUserId");
     expect(source).toContain("getComplicationDefinitions");
     expect(source).toContain("recordEncounterComplication");
+    expect(source).toContain("grantEncounterHeroPoint");
     expect(source).toContain("transaction.update(encounterReference");
     expect(source).toContain("duplicate");
   });

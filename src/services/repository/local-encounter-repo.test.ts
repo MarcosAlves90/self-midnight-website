@@ -305,7 +305,7 @@ describe("local encounter Cloud persistence", () => {
     }
   });
 
-  it("resolves trusted complications and persists one idempotent Hero Point grant", async () => {
+  it("records a trusted complication and grants its explicit Hero Point once", async () => {
     const userId = `complication-user-${Date.now()}`;
     const characterRepository = new LocalCharacterRepository(userId);
     const characterId = await characterRepository.saveCharacter(
@@ -347,7 +347,13 @@ describe("local encounter Cloud persistence", () => {
     expect(second.encounter.version).toBe(first.encounter.version);
     expect(first.encounter.session?.participants[input.participantId]?.heroPoints).toBe(2);
     expect(second.encounter.session?.participants[input.participantId]?.heroPoints).toBe(2);
-    expect(first.encounter.session?.complicationOccurrences).toHaveLength(1);
+    expect(first.encounter.session?.complicationOccurrences).toMatchObject([
+      {
+        id: input.occurrenceId,
+        heroPointAwarded: true,
+        heroPointAwardReason: input.description,
+      },
+    ]);
   });
 
   it("does not expose or execute the administrator complication surface to participants", async () => {

@@ -180,7 +180,8 @@ export interface ComplicationOccurrence {
   complicationName: string;
   complicationDescription: string;
   description: string;
-  heroPointAwarded: true;
+  heroPointAwarded: boolean;
+  heroPointAwardReason?: string;
 }
 
 export interface SessionState {
@@ -262,7 +263,13 @@ export type SessionEvent =
       description: string;
       source: "gm-complication";
     }
-  | { type: "grant-hero-point"; participantId: string; source: "complication" }
+  | {
+      type: "grant-hero-point";
+      participantId: string;
+      occurrenceId: string;
+      reason: string;
+      source: "complication";
+    }
   | {
       type: "spend-hero-point";
       participantId: string;

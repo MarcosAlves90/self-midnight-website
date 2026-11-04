@@ -61,6 +61,7 @@ import {
   executeCharacterWeakenAttack,
   executeCharacterWeakenMultiattack,
   executeCharacterWeakenSplit,
+  grantEncounterHeroPoint,
   recordEncounterComplication,
   getDamageResistancePenalty,
   listCharacterAfflictionAttackOptions,
@@ -2911,10 +2912,15 @@ export class LocalEncounterRepository implements EncounterRepository {
         duplicate: true,
       };
     }
+    const award = grantEncounterHeroPoint(result.session, {
+      occurrenceId,
+      participantId,
+      reason: description,
+    });
 
     const updated: EncounterDocument = {
       ...current,
-      session: result.session,
+      session: award.session,
       version: current.version + 1,
       updatedAt: new Date(),
     };
@@ -2923,7 +2929,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     emit();
     return {
       encounter: clone(updated),
-      occurrence: clone(result.occurrence),
+      occurrence: clone(award.occurrence),
       duplicate: false,
     };
   }

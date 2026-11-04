@@ -1013,8 +1013,17 @@ function validateComplicationOccurrence(
     occurrence.description,
     "complication occurrence description must not be empty",
   );
-  if (occurrence.heroPointAwarded !== true) {
-    throw new Error("complication occurrence hero point must be awarded");
+  if (typeof occurrence.heroPointAwarded !== "boolean") {
+    throw new Error("complication occurrence hero point award status is invalid");
+  }
+  if (occurrence.heroPointAwardReason !== undefined) {
+    assertNonEmpty(
+      occurrence.heroPointAwardReason,
+      "complication hero point award reason must not be empty",
+    );
+    if (!occurrence.heroPointAwarded) {
+      throw new Error("unawarded complication cannot have an award reason");
+    }
   }
 }
 
@@ -1022,7 +1031,7 @@ function cloneComplicationOccurrence(
   occurrence: ComplicationOccurrence,
 ): ComplicationOccurrence {
   validateComplicationOccurrence(occurrence);
-  return { ...occurrence, heroPointAwarded: true };
+  return { ...occurrence };
 }
 
 function cloneComplicationOccurrences(
@@ -1054,8 +1063,7 @@ function areComplicationOccurrencesEqual(
     left.complicationId === right.complicationId &&
     left.complicationName === right.complicationName &&
     left.complicationDescription === right.complicationDescription &&
-    left.description === right.description &&
-    left.heroPointAwarded === right.heroPointAwarded
+    left.description === right.description
   );
 }
 
@@ -2069,7 +2077,7 @@ export function applySessionEvent(
         complicationName: event.complicationName,
         complicationDescription: event.complicationDescription,
         description: event.description,
-        heroPointAwarded: true,
+        heroPointAwarded: false,
       };
       const existing = occurrences.find(
         (candidate) => candidate.id === occurrence.id,
@@ -2090,16 +2098,9 @@ export function applySessionEvent(
       if (participant.kind === "object") {
         throw new Error("complication participant must be a character");
       }
-      const nextParticipant = cloneParticipant(participant);
-      nextParticipant.heroPoints += 1;
-      const nextState = withParticipant(
-        state,
-        event.participantId,
-        nextParticipant,
-      );
       return {
         state: {
-          ...nextState,
+          ...state,
           complicationOccurrences: [...occurrences, occurrence],
         },
         changed: true,
@@ -2108,18 +2109,54 @@ export function applySessionEvent(
 
     case "grant-hero-point": {
       assertNonEmpty(event.participantId, "participant id must not be empty");
+      assertNonEmpty(event.occurrenceId, "complication occurrence id must not be empty");
+      assertNonEmpty(event.reason, "hero point award reason must not be empty");
       if (event.source !== "complication") {
         throw new Error("hero point source is invalid");
+      }
+      const occurrences = cloneComplicationOccurrences(
+        state.complicationOccurrences,
+      ) ?? [];
+      const occurrenceIndex = occurrences.findIndex(
+        (occurrence) => occurrence.id === event.occurrenceId,
+      );
+      if (occurrenceIndex < 0) {
+        throw new Error("complication occurrence must exist");
+      }
+      const occurrence = occurrences[occurrenceIndex];
+      if (occurrence.participantId !== event.participantId) {
+        throw new Error("hero point award participant does not match complication occurrence");
+      }
+      if (occurrence.heroPointAwarded) {
+        if (
+          occurrence.heroPointAwardReason === undefined ||
+          occurrence.heroPointAwardReason === event.reason
+        ) {
+          return { state, changed: false };
+        }
+        throw new Error("hero point award conflicts with an existing adjudication");
       }
       const participant = hasOwnParticipant(state, event.participantId)
         ? state.participants[event.participantId]
         : undefined;
-      const nextParticipant = participant
-        ? cloneParticipant(participant)
-        : emptyParticipant();
+      if (participant === undefined) {
+        throw new Error("participant must exist");
+      }
+      if (participant.kind === "object") {
+        throw new Error("hero point recipient must be a character");
+      }
+      const nextParticipant = cloneParticipant(participant);
       nextParticipant.heroPoints += 1;
+      occurrences[occurrenceIndex] = {
+        ...occurrence,
+        heroPointAwarded: true,
+        heroPointAwardReason: event.reason,
+      };
       return {
-        state: withParticipant(state, event.participantId, nextParticipant),
+        state: {
+          ...withParticipant(state, event.participantId, nextParticipant),
+          complicationOccurrences: occurrences,
+        },
         changed: true,
       };
     }
