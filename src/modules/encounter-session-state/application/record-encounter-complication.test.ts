@@ -3,6 +3,7 @@ import {
   advanceSessionDurations,
   applySessionEvent,
   createSessionState,
+  endSessionScene,
   type ComplicationOccurrence,
   type SessionEvent,
   type SessionState,
@@ -49,7 +50,7 @@ function createCharacterSession() {
 }
 
 describe("recordEncounterComplication", () => {
-  it("records a trusted complication occurrence without awarding a Hero Point", () => {
+  it("keeps a recorded complication unawarded through scene end", () => {
     const result = recordEncounterComplication(createCharacterSession(), {
       sceneId: "encounter-1",
       occurrenceId: "occurrence-1",
@@ -81,9 +82,15 @@ describe("recordEncounterComplication", () => {
     });
     expect(result.session.participants["hero-1"]?.heroPoints).toBe(1);
     expect(result.session.complicationOccurrences).toHaveLength(1);
-    expect(advanceSessionDurations(result.session).complicationOccurrences).toEqual(
-      result.session.complicationOccurrences,
-    );
+    const endedScene = endSessionScene(result.session);
+    expect(endedScene.participants["hero-1"]?.heroPoints).toBe(1);
+    expect(endedScene.complicationOccurrences?.[0]).toMatchObject({
+      id: "occurrence-1",
+      heroPointAwarded: false,
+    });
+    expect(
+      advanceSessionDurations(result.session).complicationOccurrences,
+    ).toEqual(result.session.complicationOccurrences);
   });
 
   it("does not award a second point when the same occurrence is retried", () => {
