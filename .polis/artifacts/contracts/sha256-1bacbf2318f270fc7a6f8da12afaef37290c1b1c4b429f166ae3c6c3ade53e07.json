@@ -1,0 +1,184 @@
+{
+  "schema_version": 6,
+  "kind": "behavior_preserving",
+  "scope": {
+    "allowed_paths": [
+      ".gitignore",
+      ".github/ISSUE_TEMPLATE/standard.md"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".github/ISSUE_TEMPLATE/standard.md"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Add a concise Portuguese GitHub Issue template and the minimum ignore exception required for the template to be tracked.",
+    "requirements": [
+      {
+        "id": "REQ-ISSUE-TEMPLATE",
+        "statement": "The repository provides a standard Markdown issue template at .github/ISSUE_TEMPLATE/standard.md with valid GitHub front matter and concise Portuguese prompts for issue type, summary, context, expected outcome, reproduction/details, and evidence."
+      },
+      {
+        "id": "REQ-ISSUE-TRACKING",
+        "statement": "The .gitignore rules allow the standard Issue template to be tracked while leaving unrelated .github content ignored."
+      },
+      {
+        "id": "REQ-ISSUE-FLEXIBILITY",
+        "statement": "The template supports bug reports and feature, improvement, documentation, or other requests without requiring irrelevant fields or assigning unsupported labels."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-GITHUB-TEMPLATE",
+        "statement": "GitHub can discover the Markdown template from .github/ISSUE_TEMPLATE/standard.md; its YAML front matter has non-empty name and about keys, and the body is written in Portuguese with the requested report sections.",
+        "requirements": [
+          "REQ-ISSUE-TEMPLATE",
+          "REQ-ISSUE-FLEXIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-TRACKABLE-ONLY-TEMPLATE",
+        "statement": "The standard Issue template is not ignored by Git, while unrelated .github files remain ignored.",
+        "requirements": [
+          "REQ-ISSUE-TRACKING"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-NO-APP-REGRESSION",
+        "statement": "The existing project test suite and configured policy gates pass unchanged on the locked baseline and target.",
+        "requirements": [
+          "REQ-ISSUE-TEMPLATE",
+          "REQ-ISSUE-TRACKING"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-SCOPE",
+        "statement": "Only .gitignore and the standard Issue template are changed; application behavior, dependencies, labels, repository settings, and existing user work remain unchanged."
+      },
+      {
+        "id": "INV-IGNORE-BOUNDARY",
+        "statement": "The exception to ignoring .github is limited to the standard Issue template path."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-UNSUPPORTED-LABELS",
+        "statement": "The template must not reference labels that have not been verified to exist in the repository."
+      },
+      {
+        "id": "FORBID-OUT-OF-SCOPE",
+        "statement": "No application code, package manifests, repository settings, or unrelated files are modified."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-REPOSITORY",
+        "statement": "The clean isolated worktree is based on the user-authorized commit 56f08caf0969a00a49e008a92d409df22be8621f."
+      },
+      {
+        "id": "IN-GITHUB-DOCS",
+        "statement": "GitHub documents .github/ISSUE_TEMPLATE as the repository location for issue templates and requires valid name and about front matter for Markdown templates."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-ISSUE-TEMPLATE",
+        "statement": "One reusable Markdown Issue template at .github/ISSUE_TEMPLATE/standard.md, eligible for Git tracking."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-VALIDATION",
+        "statement": "If template metadata, Git tracking, scope, whitespace, or configured project gates fail validation, do not claim the template is complete."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "56f08caf0969a00a49e008a92d409df22be8621f",
+    "base_tree": "a83132b8c09adcc5715d4d75683339b9e7f4024f",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "bcd297e024d5541dd0eb031e302af4a1a4bb58ac6882b85cff1ab713950bf7b4"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1800,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "git",
+      "diff",
+      "--check"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "green_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm test"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1800,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    }
+  }
+}
