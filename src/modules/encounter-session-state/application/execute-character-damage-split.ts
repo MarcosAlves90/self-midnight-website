@@ -16,9 +16,11 @@ import {
   executePowerSplitWithDamageResistance,
   type PowerSplitDamageResult,
 } from "@/modules/power-uses";
-import type { D20Roller } from "@/modules/check-resolution";
+import type { CheckModifier, D20Roller } from "@/modules/check-resolution";
 import {
   collectSessionAttackModifiers,
+  collectSessionConditionModifiers,
+  collectTemporaryModifiers,
   consumeTemporaryModifiersForCheck,
   type SessionEvent,
   type SessionState,
@@ -187,6 +189,28 @@ function getSupportedSplitDamageProfile(
 
 function getPowerLabel(power: Power, profile: PowerEffectProfile): string {
   return power.name.trim() || profile.effect.name.trim() || "Dano Dividido";
+}
+
+function collectTemporaryAttackModifiers(
+  session: SessionState,
+  actorId: string,
+  targetId: string,
+  checkTrait?: "fighting",
+): readonly CheckModifier[] {
+  const modifiers = collectTemporaryModifiers(
+    session,
+    actorId,
+    "ataque",
+    undefined,
+    [targetId],
+    checkTrait,
+  );
+  const actorConditionModifiers = collectSessionConditionModifiers(
+    session.participants[actorId]?.conditions ?? [],
+    "ataque",
+    checkTrait,
+  );
+  return modifiers.slice(0, modifiers.length - actorConditionModifiers.length);
 }
 
 export function listCharacterDamageSplitOptions(
@@ -378,16 +402,21 @@ export function executeCharacterDamageSplit(
     range: isClose ? "close" : "ranged",
     ...(isClose ? { checkTrait: "fighting" as const } : {}),
   });
-  const aid = consumeTemporaryModifiersForCheck(
+  const temporaryModifiers = collectTemporaryAttackModifiers(
+    session,
+    actorId,
+    firstTargetId,
+    isClose ? "fighting" : undefined,
+  );
+  const consumedModifiers = consumeTemporaryModifiersForCheck(
     session,
     actorId,
     "ataque",
     [firstTargetId],
-    "aid",
   );
-  const sessionAfterAttackModifiers = aid.state;
-  const attackModifierEvents: SessionEvent[] = [...aid.events];
-  attackModifiers.push(...sessionModifiers, ...aid.modifiers);
+  const sessionAfterAttackModifiers = consumedModifiers.state;
+  const attackModifierEvents: SessionEvent[] = [...consumedModifiers.events];
+  attackModifiers.push(...sessionModifiers, ...temporaryModifiers);
   const tradeoff = resolvePowerAttackTradeoff({
     attackBonus: attackModifiers.reduce((total, modifier) => total + modifier.value, 0),
     effectRank: profile.rank,

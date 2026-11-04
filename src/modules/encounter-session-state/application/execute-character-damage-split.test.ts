@@ -5,7 +5,11 @@ import {
   createEncounterState,
   declarePowerAttackManeuver,
 } from "@/modules/encounter-state";
-import { applySessionEvent, createSessionState } from "@/modules/session-state";
+import {
+  applySessionEvent,
+  createSessionState,
+  type TemporaryModifier,
+} from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
 import {
   executeCharacterDamageSplit,
@@ -162,6 +166,16 @@ function withAid(
       consumption: "next-applicable-check",
       source: "aid",
     },
+  }).state;
+}
+
+function withTemporaryModifier(
+  state: ReturnType<typeof createSessionState>,
+  modifier: TemporaryModifier,
+) {
+  return applySessionEvent(state, {
+    type: "apply-temporary-modifier",
+    modifier,
   }).state;
 }
 
@@ -540,6 +554,156 @@ describe("Power Attack with character Split Damage", () => {
       type: "remove-temporary-modifier",
       participantId: "actor",
       modifierId: "aid:target-1",
+    });
+    expect(roll).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["nonstandard source", "hero-point"],
+    ["absent source", undefined],
+  ] as const)(
+    "includes and consumes applicable temporary attack modifiers with %s",
+    (_label, source) => {
+      const applicable: TemporaryModifier = {
+        id: "temporary:attack:first-target",
+        participantId: "actor",
+        label: "Bônus temporário",
+        value: 2,
+        appliesTo: ["ataque"],
+        appliesToDescriptors: ["target-1"],
+        consumption: "next-applicable-check",
+        ...(source === undefined ? {} : { source }),
+      };
+      const unrelated: TemporaryModifier = {
+        id: "temporary:defense",
+        participantId: "actor",
+        label: "Defesa temporária",
+        value: 3,
+        appliesTo: ["defesa"],
+        consumption: "next-applicable-check",
+        source: "scene-effect",
+      };
+      const otherTarget: TemporaryModifier = {
+        id: "temporary:attack:second-target",
+        participantId: "actor",
+        label: "Bônus contra outro alvo",
+        value: 4,
+        appliesTo: ["ataque"],
+        appliesToDescriptors: ["target-2"],
+        consumption: "next-applicable-check",
+        source: "scene-effect",
+      };
+      let state = session();
+      for (const modifier of [applicable, unrelated, otherTarget]) {
+        state = withTemporaryModifier(state, modifier);
+      }
+      const roll = vi.fn().mockReturnValue(10);
+
+      const result = executeCharacterDamageSplit(
+        startedEncounter(),
+        state,
+        powerAttackSplitRequest({
+          powerAttackPenalty: 0,
+          targetRanks: [2, 3],
+          targetCharacters: {
+            "target-1": character("target-1", [], { esquiva: 30 }),
+            "target-2": character("target-2", [], { esquiva: 30 }),
+          },
+        }),
+        roll,
+      );
+
+      expect(result.summary).toMatchObject({
+        powerAttackPenalty: 0,
+        effectiveDamageRank: 5,
+        targetRanks: [2, 3],
+      });
+      expect(result.summary.attacks.map((attack) => attack.attackTotal)).toEqual([
+        16,
+        16,
+      ]);
+      expect(result.session.participants.actor?.temporaryModifiers).toEqual([
+        unrelated,
+        otherTarget,
+      ]);
+      expect(result.engine.events).toContainEqual({
+        type: "remove-temporary-modifier",
+        participantId: "actor",
+        modifierId: applicable.id,
+      });
+      expect(result.engine.events).not.toContainEqual({
+        type: "remove-temporary-modifier",
+        participantId: "actor",
+        modifierId: unrelated.id,
+      });
+      expect(result.engine.events).not.toContainEqual({
+        type: "remove-temporary-modifier",
+        participantId: "actor",
+        modifierId: otherTarget.id,
+      });
+      expect(roll).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("counts a temporary attack modifier when enforcing the Power Attack limit", () => {
+    const actor = character("actor", [splitDamagePower()]);
+    actor.attributes = actor.attributes.map((attribute) => ({
+      ...attribute,
+      value: attribute.id === "DES" ? 1 : attribute.value,
+    }));
+    const request = powerAttackSplitRequest({
+      actorCharacter: actor,
+      powerAttackPenalty: 2,
+      targetRanks: [3, 4],
+      targetCharacters: {
+        "target-1": character("target-1", [], { esquiva: 30 }),
+        "target-2": character("target-2", [], { esquiva: 30 }),
+      },
+    });
+    const rejectedRoll = vi.fn();
+    expect(() =>
+      executeCharacterDamageSplit(
+        startedEncounter(),
+        session(),
+        request,
+        rejectedRoll,
+      ),
+    ).toThrow(/Power Attack tradeoff exceeds the available limit/i);
+    expect(rejectedRoll).not.toHaveBeenCalled();
+
+    const state = withTemporaryModifier(session(), {
+      id: "temporary:attack:power-attack-limit",
+      participantId: "actor",
+      label: "Bônus temporário",
+      value: 2,
+      appliesTo: ["ataque"],
+      appliesToDescriptors: ["target-1"],
+      consumption: "next-applicable-check",
+      source: "hero-point",
+    });
+    const roll = vi.fn().mockReturnValue(10);
+
+    const result = executeCharacterDamageSplit(
+      startedEncounter(),
+      state,
+      request,
+      roll,
+    );
+
+    expect(result.summary).toMatchObject({
+      powerAttackPenalty: 2,
+      effectiveDamageRank: 7,
+      targetRanks: [3, 4],
+    });
+    expect(result.summary.attacks.map((attack) => attack.attackTotal)).toEqual([
+      11,
+      11,
+    ]);
+    expect(result.session.participants.actor?.temporaryModifiers).toEqual([]);
+    expect(result.engine.events).toContainEqual({
+      type: "remove-temporary-modifier",
+      participantId: "actor",
+      modifierId: "temporary:attack:power-attack-limit",
     });
     expect(roll).toHaveBeenCalledTimes(1);
   });
