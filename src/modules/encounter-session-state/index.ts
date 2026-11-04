@@ -555,9 +555,12 @@ export type {
   IssueConstructOrderResult,
 } from "./domain/construct-command";
 export {
+  grantEncounterHeroPoint,
   recordEncounterComplication,
 } from "./application/record-encounter-complication";
 export type {
+  GrantEncounterHeroPointRequest,
+  GrantEncounterHeroPointResult,
   RecordEncounterComplicationRequest,
   RecordEncounterComplicationResult,
 } from "./application/record-encounter-complication";

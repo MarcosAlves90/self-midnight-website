@@ -1,0 +1,295 @@
+diff --git a/src/modules/encounter-session-state/application/record-encounter-complication.test.ts b/src/modules/encounter-session-state/application/record-encounter-complication.test.ts
+index bc681db2c5215b5d8754cbd9412f53d63e777380..17552ab5f69b98a5159d0fbb8a2054d31526c33e 100644
+--- a/src/modules/encounter-session-state/application/record-encounter-complication.test.ts
++++ b/src/modules/encounter-session-state/application/record-encounter-complication.test.ts
+@@ -3,8 +3,42 @@ import {
+   advanceSessionDurations,
+   applySessionEvent,
+   createSessionState,
++  type ComplicationOccurrence,
++  type SessionEvent,
++  type SessionState,
+ } from "@/modules/session-state";
+ import { recordEncounterComplication } from "./record-encounter-complication";
++import * as complicationApplication from "./record-encounter-complication";
++
++type GrantRequest = {
++  occurrenceId: string;
++  participantId: string;
++  reason: string;
++};
++
++type GrantResult = {
++  session: SessionState;
++  event: SessionEvent;
++  occurrence: ComplicationOccurrence;
++  changed: boolean;
++  duplicate: boolean;
++};
++
++function grantEncounterHeroPoint() {
++  const grant = (
++    complicationApplication as unknown as {
++      grantEncounterHeroPoint?: (
++        session: SessionState,
++        request: GrantRequest,
++      ) => GrantResult;
++    }
++  ).grantEncounterHeroPoint;
++  expect(grant).toBeTypeOf("function");
++  if (grant === undefined) {
++    throw new Error("grantEncounterHeroPoint is not implemented");
++  }
++  return grant;
++}
+ 
+ function createCharacterSession() {
+   return applySessionEvent(createSessionState(), {
+@@ -15,7 +49,7 @@ function createCharacterSession() {
+ }
+ 
+ describe("recordEncounterComplication", () => {
+-  it("records a trusted complication occurrence and awards one Hero Point", () => {
++  it("records a trusted complication occurrence without awarding a Hero Point", () => {
+     const result = recordEncounterComplication(createCharacterSession(), {
+       sceneId: "encounter-1",
+       occurrenceId: "occurrence-1",
+@@ -43,9 +77,9 @@ describe("recordEncounterComplication", () => {
+       complicationName: "Proteção aos inocentes",
+       complicationDescription: "O herói não abandona quem precisa de ajuda.",
+       description: "Uma criança ficou presa durante a fuga.",
+-      heroPointAwarded: true,
++      heroPointAwarded: false,
+     });
+-    expect(result.session.participants["hero-1"]?.heroPoints).toBe(2);
++    expect(result.session.participants["hero-1"]?.heroPoints).toBe(1);
+     expect(result.session.complicationOccurrences).toHaveLength(1);
+     expect(advanceSessionDurations(result.session).complicationOccurrences).toEqual(
+       result.session.complicationOccurrences,
+@@ -70,10 +104,79 @@ describe("recordEncounterComplication", () => {
+     expect(second.changed).toBe(false);
+     expect(second.duplicate).toBe(true);
+     expect(second.session).toBe(first.session);
+-    expect(second.session.participants["hero-1"]?.heroPoints).toBe(2);
++    expect(second.session.participants["hero-1"]?.heroPoints).toBe(1);
+     expect(second.session.complicationOccurrences).toHaveLength(1);
+   });
+ 
++  it("grants an adjudicated Hero Point once and records its reason", () => {
++    const recorded = recordEncounterComplication(createCharacterSession(), {
++      sceneId: "encounter-1",
++      occurrenceId: "occurrence-award-1",
++      participantId: "hero-1",
++      complicationId: "complication-1",
++      complicationName: "Proteção aos inocentes",
++      complicationDescription: "O herói não abandona quem precisa de ajuda.",
++      description: "Uma criança ficou presa durante a fuga.",
++    });
++    const request: GrantRequest = {
++      occurrenceId: "occurrence-award-1",
++      participantId: "hero-1",
++      reason: "O GM confirmou que a complicação satisfez o gatilho.",
++    };
++    const before = structuredClone(recorded.session);
++    const grant = grantEncounterHeroPoint();
++    const first = grant(recorded.session, request);
++    const retry = grant(first.session, request);
++
++    expect(recorded.session).toEqual(before);
++    expect(first).toMatchObject({ changed: true, duplicate: false });
++    expect(first.event).toMatchObject({
++      type: "grant-hero-point",
++      participantId: request.participantId,
++      occurrenceId: request.occurrenceId,
++      reason: request.reason,
++    });
++    expect(first.occurrence).toMatchObject({
++      id: request.occurrenceId,
++      participantId: request.participantId,
++      heroPointAwarded: true,
++      heroPointAwardReason: request.reason,
++    });
++    expect(first.session.participants["hero-1"]?.heroPoints).toBe(2);
++    expect(retry).toMatchObject({ changed: false, duplicate: true });
++    expect(retry.session).toBe(first.session);
++    expect(retry.session.participants["hero-1"]?.heroPoints).toBe(2);
++  });
++
++  it("rejects blank reasons and conflicting grants without partial changes", () => {
++    const recorded = recordEncounterComplication(createCharacterSession(), {
++      sceneId: "encounter-1",
++      occurrenceId: "occurrence-award-2",
++      participantId: "hero-1",
++      complicationId: "complication-1",
++      complicationName: "Proteção aos inocentes",
++      complicationDescription: "O herói não abandona quem precisa de ajuda.",
++      description: "Uma criança ficou presa durante a fuga.",
++    });
++    const request: GrantRequest = {
++      occurrenceId: "occurrence-award-2",
++      participantId: "hero-1",
++      reason: "Adjudicação explícita.",
++    };
++    const grant = grantEncounterHeroPoint();
++    const awarded = grant(recorded.session, request);
++    const beforeConflict = structuredClone(awarded.session);
++
++    expect(() => grant(recorded.session, { ...request, reason: " " })).toThrow(
++      "hero point award reason must not be empty",
++    );
++    expect(() =>
++      grant(awarded.session, { ...request, reason: "Outra adjudicação." }),
++    ).toThrow("hero point award conflicts with an existing adjudication");
++    expect(awarded.session).toEqual(beforeConflict);
++    expect(awarded.session.participants["hero-1"]?.heroPoints).toBe(2);
++  });
++
+   it("rejects conflicting retries and object participants", () => {
+     const session = applySessionEvent(createSessionState(), {
+       type: "register-participant",
+diff --git a/src/modules/session-state/domain/session-state.test.ts b/src/modules/session-state/domain/session-state.test.ts
+index 80bdfa37a421c08a49de794f7d4e3b19ea5eb957..bdcca660784f7272f1af99fa81e4a5ec0c49b21e 100644
+--- a/src/modules/session-state/domain/session-state.test.ts
++++ b/src/modules/session-state/domain/session-state.test.ts
+@@ -1084,17 +1084,29 @@ describe("session state", () => {
+     });
+   });
+ 
+-  it("grants and spends hero points for a valid purpose", () => {
++  it("records an adjudicated Hero Point and spends it for a valid purpose", () => {
+     const initial = applySessionEvent(createSessionState(), {
+-      type: "record-damage",
++      type: "register-participant",
+       participantId: "hero-1",
+-      amount: 1,
++      kind: "character",
+     }).state;
+-
+-    const granted = applySessionEvent(initial, {
++    const recorded = applySessionEvent(initial, {
++      type: "record-complication",
++      occurrenceId: "occurrence-1",
++      sceneId: "scene-1",
++      participantId: "hero-1",
++      complicationId: "complication-1",
++      complicationName: "Proteção",
++      complicationDescription: "Protege alguém vulnerável.",
++      description: "A pessoa ficou em perigo.",
++      source: "gm-complication",
++    }).state;
++    const granted = applySessionEvent(recorded, {
+       type: "grant-hero-point",
+       participantId: "hero-1",
+       source: "complication",
++      occurrenceId: "occurrence-1",
++      reason: "O GM confirmou a adjudicação da complicação.",
+     });
+     const spent = applySessionEvent(granted.state, {
+       type: "spend-hero-point",
+@@ -1459,6 +1471,8 @@ describe("session state", () => {
+       applySessionEvent(initial, {
+         type: "grant-hero-point",
+         participantId: "hero-1",
++        occurrenceId: "occurrence-1",
++        reason: "GM adjudication",
+         source: "attack" as "complication",
+       }),
+     ).toThrow("hero point source is invalid");
+@@ -1526,10 +1540,28 @@ describe("session state", () => {
+       type: "apply-extra-effort-fatigue",
+       participantId: "__proto__",
+     });
+-    const granted = applySessionEvent(recorded.state, {
++    const registered = applySessionEvent(recorded.state, {
++      type: "register-participant",
++      participantId: "constructor",
++      kind: "character",
++    }).state;
++    const complication = applySessionEvent(registered, {
++      type: "record-complication",
++      occurrenceId: "occurrence-constructor",
++      sceneId: "scene-1",
++      participantId: "constructor",
++      complicationId: "complication-1",
++      complicationName: "Complicação",
++      complicationDescription: "Descrição da complicação.",
++      description: "Ocorrência registrada.",
++      source: "gm-complication",
++    }).state;
++    const granted = applySessionEvent(complication, {
+       type: "grant-hero-point",
+       participantId: "constructor",
+       source: "complication",
++      occurrenceId: "occurrence-constructor",
++      reason: "Adjudicação do GM.",
+     });
+ 
+     expect(recorded.state.participants["__proto__"].damage).toBe(1);
+diff --git a/src/services/repository/firebase-encounter-repo.test.ts b/src/services/repository/firebase-encounter-repo.test.ts
+index 25e294832e0ea1f60e8756b75228cdb001656b8e..32ac5f0f81cba8508d31ca50a9d8f6f09ac13a60 100644
+--- a/src/services/repository/firebase-encounter-repo.test.ts
++++ b/src/services/repository/firebase-encounter-repo.test.ts
+@@ -78,6 +78,63 @@ describe("FirebaseEncounterRepository stand-up response", () => {
+     );
+   });
+ 
++  it("preserves an unawarded complication and its later adjudication reason", async () => {
++    const occurrence = {
++      id: "occurrence-1",
++      sceneId: "encounter-1",
++      participantId: "hero-1",
++      complicationId: "complication-1",
++      complicationName: "Proteção",
++      complicationDescription: "Protege uma pessoa vulnerável.",
++      description: "A pessoa ficou em perigo.",
++      heroPointAwarded: false,
++    };
++    const awardedOccurrence = {
++      ...occurrence,
++      heroPointAwarded: true,
++      heroPointAwardReason: "O GM confirmou o gatilho da regra.",
++    };
++    const encounter = {
++      id: "encounter-1",
++      adminId: "owner:1",
++      title: "Teste",
++      participantUserIds: ["owner:1"],
++      state: { participants: {}, initiativeOrder: [], actionsByParticipant: {} },
++      session: {
++        participants: {},
++        complicationOccurrences: [awardedOccurrence],
++      },
++      status: "active",
++      version: 2,
++      createdAt: "2026-09-29T12:00:00.000Z",
++      updatedAt: "2026-09-29T12:01:00.000Z",
++    };
++    const fetchMock = vi.fn(async () =>
++      new Response(
++        JSON.stringify({
++          encounter,
++          occurrence: awardedOccurrence,
++          duplicate: false,
++        }),
++        { status: 200 },
++      ),
++    );
++    vi.stubGlobal("fetch", fetchMock);
++
++    const repository = new FirebaseEncounterRepository("owner:1", true);
++    const result = await repository.executeComplication("encounter-1", {
++      occurrenceId: "occurrence-1",
++      participantId: "hero-1",
++      complicationId: "complication-1",
++      description: "A pessoa ficou em perigo.",
++    });
++
++    expect(result.occurrence).toEqual(awardedOccurrence);
++    expect(result.encounter.session?.complicationOccurrences).toEqual([
++      awardedOccurrence,
++    ]);
++  });
++
+   it("rejects an internally inconsistent server roll summary", async () => {
+     const fetchMock = vi.fn(async () =>
+       new Response(

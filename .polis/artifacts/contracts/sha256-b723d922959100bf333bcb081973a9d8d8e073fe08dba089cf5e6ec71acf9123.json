@@ -1,0 +1,262 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      "src/modules/session-state/domain/types.ts",
+      "src/modules/session-state/domain/session-state.ts",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/modules/encounter-session-state/application/record-encounter-complication.ts",
+      "src/modules/encounter-session-state/application/record-encounter-complication.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/[encounterId]/complications/route.ts",
+      "src/app/api/encounters/[encounterId]/complications/route.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/modules/encounter-session-state/application/record-encounter-complication.test.ts",
+      "src/services/repository/firebase-encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/[encounterId]/complications/route.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Supersedes the v2 draft/lock: preserve the pure rule that recording alone does not award, while making the existing explicit administrator action ‘Registrar complicação e conceder 1 Hero Point’ persist the occurrence, Hero Point balance, and GM rationale atomically and idempotently in Firebase and local storage. Keep Firebase response parsing compatible with awarded and unawarded occurrences; do not infer narrative triggers or accept browser-authored point totals.",
+    "requirements": [
+      {
+        "id": "REQ-EXPLICIT-AWARD",
+        "statement": "Recording a complication stores its occurrence without increasing Hero Points; only the explicit grant-hero-point event awards the point."
+      },
+      {
+        "id": "REQ-ATOMIC-RECORD",
+        "statement": "A grant requires an existing complication occurrence for the same character and a non-empty adjudication reason; the balance and occurrence award status/reason change together in the immutable session state."
+      },
+      {
+        "id": "REQ-IDEMPOTENT",
+        "statement": "Repeating the same grant for the same occurrence and reason does not increment the balance again; conflicting retries and grants for unknown/mismatched occurrences are rejected."
+      },
+      {
+        "id": "REQ-PERSISTENCE",
+        "statement": "The existing administrator-only executeComplication operation composes recording with one explicit grant, uses the submitted complication description as its adjudication reason, and persists occurrence plus balance in the same Firestore transaction and local repository update. Firebase parsing preserves awarded and unawarded state."
+      },
+      {
+        "id": "REQ-NO-NARRATIVE-AUTOMATION",
+        "statement": "The software records a GM-supplied adjudication reason; it does not infer or generate narrative triggers."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-EXPLICIT",
+        "statement": "A recorded complication leaves the participant Hero Point balance unchanged and the occurrence unawarded.",
+        "requirements": [
+          "REQ-EXPLICIT-AWARD"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ATOMIC",
+        "statement": "An explicit valid grant stores participant, occurrence and reason while incrementing the existing balance in one state transition.",
+        "requirements": [
+          "REQ-ATOMIC-RECORD"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-RETRY",
+        "statement": "An identical grant retry is unchanged; conflicting, unknown-occurrence, mismatched-participant, or empty-reason grants fail without partial state changes.",
+        "requirements": [
+          "REQ-IDEMPOTENT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-FIREBASE",
+        "statement": "Firebase response parsing preserves heroPointAwarded=false and the optional GM reason.",
+        "requirements": [
+          "REQ-PERSISTENCE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PERSISTED-AWARD",
+        "statement": "The existing administrator action returns a stored awarded occurrence and increments the balance once; repeating its request returns the same version and balance, with the rationale retained.",
+        "requirements": [
+          "REQ-PERSISTENCE",
+          "REQ-IDEMPOTENT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "The configured POLIS test, lint, typecheck and build gates pass without expanding beyond the locked issue scope.",
+        "requirements": [
+          "REQ-NO-NARRATIVE-AUTOMATION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ONE-CREDIT",
+        "statement": "At most one Hero Point is granted for one complication occurrence."
+      },
+      {
+        "id": "INV-IMMUTABLE",
+        "statement": "Invalid or duplicate award attempts do not mutate the input session."
+      },
+      {
+        "id": "INV-EXPLICIT",
+        "statement": "Complication recording and narrative trigger detection never automatically award a Hero Point."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-AUTO-AWARD",
+        "statement": "A complication occurrence exists with an incremented Hero Point balance but no explicit grant event."
+      },
+      {
+        "id": "FORBID-UNTRACKED-CREDIT",
+        "statement": "A Hero Point credit exists without an occurrence, participant, and adjudication reason in its record."
+      },
+      {
+        "id": "FORBID-PARTIAL",
+        "statement": "A failed or conflicting grant changes either the participant balance or the occurrence record."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-COMPLICATION",
+        "statement": "An existing session state and a validated complication occurrence."
+      },
+      {
+        "id": "IN-GRANT",
+        "statement": "An explicit grant event with participantId, occurrenceId, source=complication, and a GM-supplied reason."
+      },
+      {
+        "id": "IN-FIREBASE",
+        "statement": "Serialized encounter response containing complication occurrence award fields."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-SESSION",
+        "statement": "An immutable session state with exactly one credited Hero Point and corresponding occurrence/reason record, or unchanged state for an idempotent retry."
+      },
+      {
+        "id": "OUT-RESPONSE",
+        "statement": "Firebase-parsed occurrence preserving its stored award state and reason."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-REASON",
+        "statement": "A blank adjudication reason is rejected before any state change."
+      },
+      {
+        "id": "FAIL-OCCURRENCE",
+        "statement": "A missing occurrence or participant mismatch is rejected before any state change."
+      },
+      {
+        "id": "FAIL-CONFLICT",
+        "statement": "A second grant for the same occurrence with a conflicting adjudication is rejected and does not add credit."
+      },
+      {
+        "id": "FAIL-BASELINE",
+        "statement": "Before implementation, integration tests fail because the explicit admin flow does not store the adjudication reason alongside the grant, and the local repository has no proven persisted/idempotent award result."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "e9a4ee148a1549eee0e664e6d3d7be6d46aa02db",
+    "base_tree": "e2b736e6e91ffae9be3f20b42c3d514ed66bd071",
+    "policy_sha256": "174b033c3091bb8f9a741d3158bb57acd05169119b30d204f3584dea8f06e039",
+    "specification_sha256": "82d0e08e6c852ecd0b65878e7f06132bf33cd5b1fc14c0105a19c46d39dbf956"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));if(p.scripts?.test!=='vitest run'||!fs.existsSync('src/modules/encounter-session-state/application/record-encounter-complication.test.ts'))process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const p=JSON.parse(require('node:fs').readFileSync('package.json','utf8'));if(p.scripts?.type!=='tsc --noEmit'||p.scripts?.lint!=='eslint --ext .ts,.tsx --max-warnings=0 src'||p.scripts?.build!=='next build')process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/session-state/domain/session-state.test.ts src/modules/encounter-session-state/application/record-encounter-complication.test.ts src/services/repository/firebase-encounter-repo.test.ts src/services/repository/local-encounter-repo.test.ts 'src/app/api/encounters/[encounterId]/complications/route.test.ts'"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "grantEncounterHeroPoint"
+    ]
+  }
+}
