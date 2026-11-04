@@ -1,0 +1,319 @@
+diff --git a/src/app/api/encounters/[encounterId]/damage/route.test.ts b/src/app/api/encounters/[encounterId]/damage/route.test.ts
+index e0dbc17c0768fdc71cba1a784dcbed985d0dc711..5c9cc88a058f95edcd2112c574d6f62f0eed91da 100644
+--- a/src/app/api/encounters/[encounterId]/damage/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/damage/route.test.ts
+@@ -311,4 +311,17 @@ describe("character Perception Line Area Damage route", () => {
+     expect(source).toContain("stableAreaPerceptionRoller");
+     expect(source).toContain("transaction.update(encounterReference");
+   });
++
++  it("parses and dispatches the Power Attack tradeoff without client eligibility claims", () => {
++    const parser = source.slice(
++      source.indexOf("function parseDamageInput"),
++      source.indexOf("function isMultiattackInput"),
++    );
++    expect(parser).toContain("powerAttackPenalty");
++    expect(parser).toContain("input.powerAttackPenalty");
++    expect(parser).toContain("Number.isInteger");
++    expect(parser).not.toContain("hasPowerAttack");
++    expect(source).toContain("powerAttackPenalty: input.powerAttackPenalty");
++    expect(source).toContain("executeCharacterDamageAttack(");
++  });
+ });
+diff --git a/src/components/pages/encounter/encounter-damage-action.test.tsx b/src/components/pages/encounter/encounter-damage-action.test.tsx
+index e4fe84eae324f77315308068e7d1502f402e0877..8a12b9fe0d19ed38ef69b59e397bc825404e1c70 100644
+--- a/src/components/pages/encounter/encounter-damage-action.test.tsx
++++ b/src/components/pages/encounter/encounter-damage-action.test.tsx
+@@ -206,4 +206,11 @@ describe("EncounterDamageAction Perception Line seam", () => {
+     expect(source).toContain("selective");
+     expect(source).not.toContain("Math.random");
+   });
++
++  it("offers the Power Attack tradeoff only on the ordinary Damage path", () => {
++    expect(source).toContain("Ataque Poderoso");
++    expect(source).toContain("selectedPowerAttackPenalty");
++    expect(source).toContain("maxPowerAttackPenalty");
++    expect(source).toContain("powerAttackPenalty: selectedPowerAttackPenalty");
++  });
+ });
+diff --git a/src/modules/advantages/domain/power-attack.test.ts b/src/modules/advantages/domain/power-attack.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..638d22b3bc073f3bf81b04587d29b548199200b8
+--- /dev/null
++++ b/src/modules/advantages/domain/power-attack.test.ts
+@@ -0,0 +1,87 @@
++import { describe, expect, it } from "vitest";
++import {
++  hasPowerAttackAdvantage,
++  resolvePowerAttackTradeoff,
++} from "../index";
++
++const powerAttack = {
++  id: "advantage-power-attack",
++  advantageId: "ataque_poderoso",
++  ranks: 1,
++};
++
++describe("Power Attack tradeoff", () => {
++  it("limits the basic maneuver to two and exchanges the same amount", () => {
++    expect(
++      resolvePowerAttackTradeoff({
++        attackBonus: 8,
++        effectRank: 4,
++        hasPowerAttack: false,
++        selectedPenalty: 2,
++      }),
++    ).toEqual({
++      maximumPenalty: 2,
++      attackPenalty: 2,
++      effectRank: 6,
++    });
++  });
++
++  it("lets the owned advantage extend the tradeoff to five", () => {
++    expect(hasPowerAttackAdvantage([powerAttack])).toBe(true);
++    expect(
++      resolvePowerAttackTradeoff({
++        attackBonus: 8,
++        effectRank: 5,
++        hasPowerAttack: true,
++        selectedPenalty: 5,
++      }),
++    ).toEqual({
++      maximumPenalty: 5,
++      attackPenalty: 5,
++      effectRank: 10,
++    });
++  });
++
++  it("caps the tradeoff by both available attack bonus and the doubled effect rank", () => {
++    expect(
++      resolvePowerAttackTradeoff({
++        attackBonus: 1,
++        effectRank: 5,
++        hasPowerAttack: true,
++        selectedPenalty: 1,
++      }).maximumPenalty,
++    ).toBe(1);
++    expect(
++      resolvePowerAttackTradeoff({
++        attackBonus: 9,
++        effectRank: 2,
++        hasPowerAttack: true,
++        selectedPenalty: 2,
++      }),
++    ).toEqual({
++      maximumPenalty: 2,
++      attackPenalty: 2,
++      effectRank: 4,
++    });
++  });
++
++  it.each([-1, 1.5, 3])("rejects an illegal basic tradeoff %s", (penalty) => {
++    expect(() =>
++      resolvePowerAttackTradeoff({
++        attackBonus: 8,
++        effectRank: 5,
++        hasPowerAttack: false,
++        selectedPenalty: penalty,
++      }),
++    ).toThrow(/Power Attack tradeoff/i);
++  });
++
++  it("treats an absent advantage as unavailable and rejects malformed ranks", () => {
++    expect(hasPowerAttackAdvantage(undefined)).toBe(false);
++    expect(() =>
++      hasPowerAttackAdvantage([
++        { ...powerAttack, ranks: 2 },
++      ]),
++    ).toThrow(/Power Attack advantage/i);
++  });
++});
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts
+index 13e71bf1f9be4b35266d4d18297506ed5f397066..9d24433b3c533eed3733197cf23395d7068de564 100644
+--- a/src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts
+@@ -252,4 +252,69 @@ describe("character Damage encounter integration", () => {
+       }),
+     ).toThrow(/active participant/i);
+   });
++
++  it("applies the Power Attack tradeoff to the attack and Toughness resistance", () => {
++    const actor = character("actor");
++    actor.attributes = actor.attributes.map((attribute) =>
++      attribute.id === "DES" ? { ...attribute, value: 6 } : attribute,
++    );
++    actor.advantages = [
++      { id: "advantage-power-attack", advantageId: "ataque_poderoso", ranks: 1 },
++    ];
++    const roll = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(1);
++
++    const result = executeCharacterDamageAttack(
++      startedEncounter(),
++      session(),
++      {
++        actorId: "actor",
++        targetId: "target",
++        powerId: "blast",
++        effectId: "dano",
++        powerAttackPenalty: 5,
++        actorCharacter: actor,
++        targetCharacter: character("target"),
++      },
++      roll,
++    );
++
++    expect(result.summary).toMatchObject({
++      powerAttackPenalty: 5,
++      effectiveDamageRank: 10,
++      attackTotal: 13,
++      resistance: { difficultyClass: 25 },
++    });
++  });
++
++  it("rejects a Power Attack tradeoff beyond the unowned advantage before rolling", () => {
++    const encounter = startedEncounter();
++    const sessionState = session();
++    const beforeEncounter = structuredClone(encounter);
++    const beforeSession = structuredClone(sessionState);
++    const actor = character("actor");
++    actor.attributes = actor.attributes.map((attribute) =>
++      attribute.id === "DES" ? { ...attribute, value: 6 } : attribute,
++    );
++    const roll = vi.fn().mockReturnValue(12);
++
++    expect(() =>
++      executeCharacterDamageAttack(
++        encounter,
++        sessionState,
++        {
++          actorId: "actor",
++          targetId: "target",
++          powerId: "blast",
++          effectId: "dano",
++          powerAttackPenalty: 3,
++          actorCharacter: actor,
++          targetCharacter: character("target"),
++        },
++        roll,
++      ),
++    ).toThrow(/Power Attack tradeoff/i);
++    expect(roll).not.toHaveBeenCalled();
++    expect(encounter).toEqual(beforeEncounter);
++    expect(sessionState).toEqual(beforeSession);
++  });
+ });
+diff --git a/src/services/repository/local-encounter-repo.test.ts b/src/services/repository/local-encounter-repo.test.ts
+index 1aaca8408a780c24d83dd6aa48f039f2535504c7..8d253d3b811be8bcd1a38c38530e33a5965256aa 100644
+--- a/src/services/repository/local-encounter-repo.test.ts
++++ b/src/services/repository/local-encounter-repo.test.ts
+@@ -851,4 +851,109 @@ describe("local encounter Cloud persistence", () => {
+       vi.unstubAllGlobals();
+     }
+   });
++
++  it("persists the Power Attack tradeoff and Damage consequences locally", async () => {
++    const storage = new Map<string, string>();
++    vi.stubGlobal("window", { addEventListener: () => undefined });
++    vi.stubGlobal("localStorage", {
++      getItem: (key: string) => storage.get(key) ?? null,
++      setItem: (key: string, value: string) => storage.set(key, value),
++      removeItem: (key: string) => storage.delete(key),
++    });
++    const random = vi.spyOn(Math, "random").mockReturnValue(0.7);
++
++    try {
++      const actorUserId = "power-attack-owner";
++      const targetUserId = "power-attack-target";
++      const actorData = complicationCharacterData(actorUserId);
++      actorData.attributes = actorData.attributes.map((attribute) => ({
++        ...attribute,
++        value:
++          attribute.id === "AGI" ? 5 : attribute.id === "DES" ? 6 : 0,
++      }));
++      actorData.advantages = [
++        {
++          id: "advantage-power-attack",
++          advantageId: "ataque_poderoso",
++          ranks: 1,
++        },
++      ];
++      actorData.powers = [
++        {
++          id: "blast",
++          name: "Rajada",
++          rank: 5,
++          descriptors: [],
++          modifiers: [],
++          effects: [
++            {
++              id: "dano",
++              name: "Dano",
++              baseCost: 1,
++              description: "",
++              category: "ataque",
++              action: "padrao",
++              range: "distancia",
++              duration: "instantaneo",
++            },
++          ],
++        },
++      ];
++      const targetData = complicationCharacterData(targetUserId);
++      const actorCharacterId = await new LocalCharacterRepository(
++        actorUserId,
++      ).saveCharacter(actorData);
++      const targetCharacterId = await new LocalCharacterRepository(
++        targetUserId,
++      ).saveCharacter(targetData);
++
++      const admin = new LocalEncounterRepository("power-attack-admin", true);
++      const created = await admin.createEncounter({
++        title: "Ataque Poderoso local",
++        participants: [
++          { userId: actorUserId, characterId: actorCharacterId },
++          { userId: targetUserId, characterId: targetCharacterId },
++        ],
++      });
++      const actorId = created.state.initiativeOrder.find(
++        (participantId) =>
++          created.state.participants[participantId]?.userId === actorUserId,
++      );
++      const targetId = created.state.initiativeOrder.find(
++        (participantId) =>
++          created.state.participants[participantId]?.userId === targetUserId,
++      );
++      if (!actorId || !targetId) throw new Error("Encounter participants missing");
++      const started = await admin.applyEvent(created.id, {
++        type: "start-encounter",
++      });
++      expect(started.state.activeParticipantId).toBe(actorId);
++
++      const owner = new LocalEncounterRepository(actorUserId, false);
++      const result = await owner.executeDamageAttack(created.id, {
++        powerId: "blast",
++        effectId: "dano",
++        targetId,
++        powerAttackPenalty: 5,
++      });
++
++      expect(result.summary).toMatchObject({
++        powerAttackPenalty: 5,
++        effectiveDamageRank: 10,
++        outcome: "hit",
++        resistance: { difficultyClass: 25 },
++      });
++      const saved = JSON.parse(
++        storage.get("midnight-local-encounters") ?? "[]",
++      ) as EncounterDocument[];
++      const persisted = saved.find((document) => document.id === created.id);
++      expect(persisted?.version).toBe(result.encounter.version);
++      expect(persisted?.state.actionsByParticipant[actorId]?.standard).toBe(0);
++      expect(persisted?.session?.participants[targetId]?.conditions.length).toBeGreaterThan(0);
++    } finally {
++      random.mockRestore();
++      resetLocalEncounterRepositoryForTests();
++      vi.unstubAllGlobals();
++    }
++  });
+ });

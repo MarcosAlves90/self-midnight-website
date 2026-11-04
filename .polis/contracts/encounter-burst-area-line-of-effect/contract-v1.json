@@ -1,0 +1,264 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-burst-area-line-of-effect/",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/area-geometry.ts",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-state/domain/encounter-state.ts",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/components/pages/encounter/encounter-spatial-position.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-burst-area-line-of-effect/",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Add a minimal server-authoritative line-of-effect model to the existing character-backed Burst Nullify geometry flow. The immutable Mutants \u0026 Masterminds Deluxe Hero's Handbook Drive PDF (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0), pages 190-191, is canonical: Area fills its designated volume, and conventional area effects are blocked by solid barriers; the PDF's cover discussion states that only targets behind total cover are unaffected.",
+    "requirements": [
+      {
+        "id": "REQ-BURST-LOE-MODEL",
+        "statement": "An encounter may persist zero or more administrator-managed line-of-effect blockers as non-zero closed segments with an id and two safe-integer endpoints on the existing encounter plane."
+      },
+      {
+        "id": "REQ-BURST-LOE-EVENTS",
+        "statement": "The server accepts strict add-line-of-effect-blocker and remove-line-of-effect-blocker events, validates them in the domain, authorizes them only for administrators, and persists their state through the existing encounter event repository paths."
+      },
+      {
+        "id": "REQ-BURST-LOE-GEOMETRY",
+        "statement": "A Burst target is line-of-effect blocked when the closed segment from the submitted origin to the target's persisted position intersects any persisted blocker segment, including endpoint and collinear boundary contact."
+      },
+      {
+        "id": "REQ-BURST-LOE-SELECTION",
+        "statement": "In character-backed Burst geometry, a compatible target is selected only when it is inside the existing effective Burst radius and its origin-to-position segment is not blocked; blocked targets are reported as not-selected."
+      },
+      {
+        "id": "REQ-BURST-LOE-AUTHORITY",
+        "statement": "The client submits only the existing Burst origin and target effect records; the server derives blockers and the selected target set from the authorized encounter state and linked characters."
+      },
+      {
+        "id": "REQ-BURST-LOE-UI",
+        "statement": "The administrator encounter UI can add and remove explicit blockers, displays their endpoints, and explains that Burst excludes targets whose line of effect intersects a blocker."
+      },
+      {
+        "id": "REQ-BURST-LOE-COMPATIBILITY",
+        "statement": "Existing position events, radius and short-range derivation, Dodge and Nullify resolution, manual Area selection, legacy encounters without blockers, action consumption, and character immutability remain compatible."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-BURST-LOE-DOMAIN",
+        "statement": "Geometry tests prove crossing, non-crossing, endpoint, collinear, empty-blocker, and invalid-segment behavior deterministically.",
+        "requirements": [
+          "REQ-BURST-LOE-MODEL",
+          "REQ-BURST-LOE-GEOMETRY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BURST-LOE-STATE",
+        "statement": "State tests prove add/remove persistence, duplicate and degenerate blocker rejection, clone isolation, and no change to participant positions or action budgets.",
+        "requirements": [
+          "REQ-BURST-LOE-MODEL",
+          "REQ-BURST-LOE-EVENTS"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BURST-LOE-BOUNDARY",
+        "statement": "API and authorization tests prove strict endpoint parsing, administrator-only blocker events, participant rejection, and unchanged position event parsing.",
+        "requirements": [
+          "REQ-BURST-LOE-EVENTS",
+          "REQ-BURST-LOE-AUTHORITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BURST-LOE-APPLICATION",
+        "statement": "Application tests prove a target inside the Burst radius is not selected behind a blocker, a target with an unobstructed line remains selectable, an outside target remains unselected, and the manual path is unchanged.",
+        "requirements": [
+          "REQ-BURST-LOE-GEOMETRY",
+          "REQ-BURST-LOE-SELECTION",
+          "REQ-BURST-LOE-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BURST-LOE-UI",
+        "statement": "Spatial-position UI tests prove administrator add/remove controls and blocker event payloads, while no client-side radius, roll, or selection override is introduced.",
+        "requirements": [
+          "REQ-BURST-LOE-UI",
+          "REQ-BURST-LOE-AUTHORITY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-BURST-LOE-CLOSED",
+        "statement": "Blocker intersection is inclusive: endpoint contact and collinear overlap count as blocked."
+      },
+      {
+        "id": "INV-BURST-LOE-RANGE",
+        "statement": "Line-of-effect filtering applies after the existing server-derived origin short-range and Burst-radius checks; it never changes either distance."
+      },
+      {
+        "id": "INV-BURST-LOE-LEGACY",
+        "statement": "An absent blocker collection is equivalent to an empty collection for legacy encounter documents."
+      },
+      {
+        "id": "INV-BURST-LOE-AUTHORITY",
+        "statement": "Only the authorized persisted encounter blockers affect selection; client input cannot add, remove, or replace blockers during a power request."
+      },
+      {
+        "id": "INV-BURST-LOE-IMMUTABILITY",
+        "statement": "Applying blocker events does not mutate participant positions, action budgets, sessions, or character sheets."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-BURST-LOE-CLIENT",
+        "statement": "A power request cannot contain blocker definitions, selected target overrides, radius overrides, rank overrides, rolls, or outcome overrides."
+      },
+      {
+        "id": "FORBID-BURST-LOE-SCOPE",
+        "statement": "This slice does not claim to implement partial-cover bonuses, concealment, perception-area senses, 3D or height, movement collision, map obstacles for non-Burst actions, or Cone, Cylinder, Line, Cloud, or Shapeable geometry."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-BURST-LOE-EVENT",
+        "statement": "Administrator blocker events contain only the event type, a non-empty blocker id, and two safe-integer endpoints; removal contains only the event type and blocker id."
+      },
+      {
+        "id": "IN-BURST-LOE-POWER",
+        "statement": "The existing strict Burst geometry object and identifier-only target effect records remain the only power-execution inputs."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-BURST-LOE-STATE",
+        "statement": "Encounter documents expose the persisted blocker collection through the existing state serialization and real-time repository projections."
+      },
+      {
+        "id": "OUT-BURST-LOE-RESOLUTION",
+        "statement": "A blocked Burst target follows the existing not-selected outcome and receives no Dodge, counter, or Nullify roll."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-BURST-LOE-BLOCKER",
+        "statement": "Malformed, duplicate, degenerate, or unknown blocker events fail before changing encounter state."
+      },
+      {
+        "id": "FAIL-BURST-LOE-POWER",
+        "statement": "Missing or invalid authorized positions, effect data, or linked characters preserve the existing fail-before-roll, fail-before-action, and fail-before-persistence behavior."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "568fd57b4ecb10ffd479576cffbf230e00f564c1",
+    "base_tree": "91f8394d3a813fe6e4c2ca6efa3f0ab6c84441f9",
+    "policy_sha256": "7b37f9523aa5dc76d28d0d9d372d44336a89f63180910dcebded1f9f9fc36236",
+    "specification_sha256": "440d3e6cd5bf812c60ac2a11587514d16e2317e39aa5c820ed4ef4ea1b9d46fb"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/encounter-state/domain/area-geometry.test.ts src/modules/encounter-state/domain/encounter-state.test.ts src/modules/encounter-state/application/encounter-event-policy.test.ts src/app/api/encounters/encounter-api.test.ts src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts src/components/pages/encounter/encounter-spatial-position.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-state/domain/area-geometry.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('export function isLineOfEffectBlocked') \u0026\u0026 s.includes('lineOfEffectBlockers')) process.exit(0); console.error('ENCOUNTER_BURST_AREA_LOE_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_BURST_AREA_LOE_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

@@ -11,6 +11,11 @@ import { EffectModifierManager } from "../effect-modifier-manager";
 import { Effect, EffectOptions, Modifier, ModifierInstance } from "../types";
 import { calculatePowerCost } from "@/modules/powers";
 import { usePowerBuilderContext } from "../context/PowerBuilderContext";
+import {
+  countModifierApplications,
+  getAfflictionMaximumDegree,
+} from "../../domain/modifier-applications";
+import { getEffectivePowerEffectAction } from "../../domain/power-effect-profile";
 
 interface HubEffectItemProps {
   effect: Effect;
@@ -56,6 +61,35 @@ export const HubEffectItem = memo(({
     overrideHandlers?.availableExtras ?? context.availableExtras;
   const resolvedFlaws =
     overrideHandlers?.availableFlaws ?? context.availableFlaws;
+
+  const extraConditionCount = useMemo(
+    () =>
+      countModifierApplications(
+        selectedModifierInstances,
+        effect.id,
+        "condicao-extra",
+      ),
+    [effect.id, selectedModifierInstances],
+  );
+
+  const maxAfflictionDegree = useMemo(
+    () =>
+      getAfflictionMaximumDegree(
+        countModifierApplications(
+          selectedModifierInstances,
+          effect.id,
+          "grau-limitado",
+        ),
+      ),
+    [effect.id, selectedModifierInstances],
+  );
+
+  const currentEffectOptions = effectOptions[effect.id] || {};
+  const effectiveAction = getEffectivePowerEffectAction(
+    effect.id,
+    currentEffectOptions.action ?? effect.action,
+    selectedModifierInstances,
+  );
   
   const currentEffectCost = useMemo(() => calculatePowerCost(
     [effect],
@@ -121,8 +155,11 @@ export const HubEffectItem = memo(({
           <div className="space-y-4">
             <QuickEffectOptions
               effect={effect}
-              options={effectOptions[effect.id] || {}}
+              options={currentEffectOptions}
+              effectiveAction={effectiveAction}
               rank={rank}
+              extraConditionCount={extraConditionCount}
+              maxAfflictionDegree={maxAfflictionDegree}
               onUpdate={(opts) =>
                 onUpdateEffectOptions(effect.id, opts)
               }
@@ -132,6 +169,10 @@ export const HubEffectItem = memo(({
           <div className="space-y-4">
             <EffectModifierManager
               effectId={effect.id}
+              effect={effect}
+              effectRank={currentEffectOptions.rank ?? rank}
+              effectOptions={currentEffectOptions}
+              effectiveAction={effectiveAction}
               selectedModifierInstances={selectedModifierInstances}
               onAddModifier={onAddModifier}
               onRemoveModifier={onRemoveModifier}

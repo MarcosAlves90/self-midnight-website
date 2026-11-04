@@ -34,15 +34,39 @@ import type {
   CharacterImportResult,
 } from "@/lib/character-exchange";
 import {
+  remapImportedAssets,
   remapImportedPowers,
   sanitizeImportedIdentity,
 } from "@/lib/character-exchange";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
+import {
+  projectCampaignVehicleFunding,
+  stripProjectedCampaignAssets,
+} from "./campaign-repo";
 
 const USERS_COLLECTION = "users";
 const CHARACTERS_SUBCOLLECTION = "characters";
 const FOLDERS_SUBCOLLECTION = "folders";
+const IMPORT_RESERVED_KEYS = new Set([
+  "id",
+  "userId",
+  "createdAt",
+  "updatedAt",
+  "version",
+  "adminHidden",
+  "folderId",
+  "identity",
+  "attributes",
+  "skills",
+  "powers",
+  "advantages",
+  "assets",
+  "status",
+  "defenses",
+  "customDescriptors",
+  "campaignVehicleFunding",
+]);
 
 function createImportId(prefix: string): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
@@ -133,6 +157,20 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     );
   }
 
+  private mapCharacter(
+    id: string,
+    data: Record<string, unknown>,
+  ): CharacterDocument {
+    const character = mapFirestoreToCharacter(id, data);
+    const funding = Array.isArray(data.campaignVehicleFunding)
+      ? data.campaignVehicleFunding
+      : [];
+    return projectCampaignVehicleFunding(
+      character,
+      funding as NonNullable<CharacterDocument["campaignVehicleFunding"]>,
+    );
+  }
+
   async saveCharacter(
     data: CharacterData,
     characterId?: string,
@@ -217,14 +255,14 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     const docRef = this.getDocRef(characterId);
     const snap = await getDoc(docRef);
     if (!snap.exists()) return null;
-    return mapFirestoreToCharacter(snap.id, snap.data());
+    return this.mapCharacter(snap.id, snap.data());
   }
 
   async listCharacters(): Promise<CharacterDocument[]> {
     const q = query(this.characterCollection);
     const snapshot = await getDocs(q);
     return snapshot.docs
-      .map((d) => mapFirestoreToCharacter(d.id, d.data()))
+      .map((d) => this.mapCharacter(d.id, d.data()))
       .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
   }
 
@@ -252,7 +290,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       ) {
         return {
           success: false as const,
-          conflict: mapFirestoreToCharacter(snap.id, serverData),
+          conflict: this.mapCharacter(snap.id, serverData),
         };
       }
 
@@ -296,7 +334,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       query(this.characterCollection),
       (snapshot) => {
         const chars = snapshot.docs
-          .map((d) => mapFirestoreToCharacter(d.id, d.data()))
+          .map((d) => this.mapCharacter(d.id, d.data()))
           .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
         callback(chars);
       },
@@ -323,7 +361,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       ),
       (snapshot) => {
         callback(
-          snapshot.docs.map((d) => mapFirestoreToCharacter(d.id, d.data())),
+          snapshot.docs.map((d) => this.mapCharacter(d.id, d.data())),
         );
       },
       (error) => {
@@ -343,7 +381,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     return onSnapshot(this.getDocRef(characterId), (snapshot) => {
       callback(
         snapshot.exists()
-          ? mapFirestoreToCharacter(snapshot.id, snapshot.data())
+          ? this.mapCharacter(snapshot.id, snapshot.data())
           : null,
       );
     });
@@ -493,7 +531,21 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     options: { now?: Date; importMode?: boolean } = {},
   ) {
     const now = options.now ?? new Date();
+    const source = data as Record<string, unknown>;
+    const unknownFields = Object.fromEntries(
+      Object.entries(source).filter(([key]) => !IMPORT_RESERVED_KEYS.has(key)),
+    );
+    const powerIdMap = new Map<string, string>();
+    const powers = options.importMode
+      ? remapImportedPowers(data.powers ?? [], createImportId, powerIdMap)
+      : (data.powers ?? []);
+    const sourceAssets = options.importMode
+      ? remapImportedAssets(data.assets, powerIdMap)
+      : data.assets;
+    const assets = stripProjectedCampaignAssets(sourceAssets);
+
     return {
+      ...unknownFields,
       id,
       userId: this.userId,
       createdAt: options.importMode ? now : (data.createdAt ?? now),
@@ -505,9 +557,9 @@ export class FirebaseCharacterRepository implements CharacterRepository {
         (data.attributes as Attribute[]) ?? INITIAL_ATTRIBUTES,
       ),
       skills: serializeSkills((data.skills as Skill[]) ?? INITIAL_SKILLS),
-      powers: options.importMode
-        ? remapImportedPowers(data.powers ?? [], createImportId)
-        : (data.powers ?? []),
+      powers,
+      advantages: structuredClone(data.advantages ?? []),
+      ...(assets === undefined ? {} : { assets: structuredClone(assets) }),
       status: data.status ?? { powerLevel: 10, extraPoints: 0 },
       defenses: data.defenses ?? {
         aparar: 0,
@@ -586,8 +638,17 @@ export class FirebaseCharacterRepository implements CharacterRepository {
         val === undefined ||
         key === "attributes" ||
         key === "skills" ||
-        key === "defenses"
+        key === "defenses" ||
+        key === "campaignVehicleFunding"
       ) {
+        return;
+      }
+
+      if (key === "assets") {
+        const assets = stripProjectedCampaignAssets(
+          val as CharacterData["assets"],
+        );
+        if (assets !== undefined) payload.assets = structuredClone(assets);
         return;
       }
 

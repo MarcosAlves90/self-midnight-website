@@ -1,0 +1,200 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/headquarters-profile-editor/",
+      "src/components/pages/inventory/inventory-form.ts",
+      "src/components/pages/inventory/inventory-form.test.ts",
+      "src/components/pages/inventory/inventory.tsx",
+      "src/components/pages/inventory/inventory.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/headquarters-profile-editor/",
+      "src/components/pages/inventory/inventory-form.test.ts",
+      "src/components/pages/inventory/inventory.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Expose the already persisted canonical headquarters operational profile in the Midnight inventory editor. The Deluxe Hero's Handbook PDF in Google Drive (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, Chapter 7, p. 226) defines headquarters by Size, Toughness and optional Features: Small starts at 0 equipment points, Toughness starts at 6, each +2 Toughness costs 1 equipment point and each selected Feature costs 1 equipment point. The editor must persist the profile through the existing CharacterAsset updateAssets/autosave path without changing the domain validator or adding headquarters runtime.",
+    "requirements": [
+      {
+        "id": "REQ-HQ-PROFILE-DRAFT",
+        "statement": "An Equipment asset can be created or edited with an optional headquarters profile containing a known structure size, Toughness and optional unique Features."
+      },
+      {
+        "id": "REQ-CANONICAL-HQ-DEFAULTS",
+        "statement": "A new headquarters profile starts at the canonical Small structure size and Toughness 6; the UI exposes the canonical size equipment-cost reference without silently recalculating the asset pointCost."
+      },
+      {
+        "id": "REQ-PERSISTED-ROUNDTRIP",
+        "statement": "Saving and editing an inventory asset preserves the headquarters profile in CharacterAsset.profile through the existing updateAssets/autosave path."
+      },
+      {
+        "id": "REQ-UI-ERRORS",
+        "statement": "The editor exposes actionable validation feedback for malformed headquarters size, invalid Toughness or duplicate/empty Features before updateAssets is called."
+      },
+      {
+        "id": "REQ-PROFILE-DISPLAY",
+        "statement": "The inventory row identifies a headquarters asset and displays its operational summary without resolving access, permissions, shared/alternate headquarters, effects, damage or encounter mechanics."
+      },
+      {
+        "id": "REQ-PRESERVE-EXISTING",
+        "statement": "Existing vehicle, device and previously persisted non-headquarters/non-vehicle profile behavior remains available, including preservation of profiles that this form does not edit."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-FORM-ROUNDTRIP",
+        "statement": "Focused form tests prove a valid headquarters draft becomes a CharacterAsset and assetToDraft preserves its size, Toughness and Features.",
+        "requirements": ["REQ-HQ-PROFILE-DRAFT", "REQ-PERSISTED-ROUNDTRIP"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-FORM-DEFAULTS",
+        "statement": "Focused form tests prove a new headquarters draft uses Small and Toughness 6, and exposes the canonical Small equipment cost reference.",
+        "requirements": ["REQ-CANONICAL-HQ-DEFAULTS"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-FORM-VALIDATION",
+        "statement": "Focused form tests prove an invalid headquarters Toughness or malformed Features is rejected before persistence.",
+        "requirements": ["REQ-UI-ERRORS", "REQ-HQ-PROFILE-DRAFT"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI",
+        "statement": "The inventory component renders headquarters profile controls and a saved headquarters row summary while existing equipment/device and vehicle behavior remains available.",
+        "requirements": ["REQ-PROFILE-DISPLAY", "REQ-PRESERVE-EXISTING"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS standard validation passes focused tests, complete test, lint, typecheck and build. Coverage and Knip/dependency gates remain not applicable under the explicit project instruction.",
+        "requirements": ["REQ-HQ-PROFILE-DRAFT", "REQ-PERSISTED-ROUNDTRIP", "REQ-UI-ERRORS"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-EQUIPMENT-ONLY",
+        "statement": "A headquarters profile is valid only for an Equipment asset, never a Device."
+      },
+      {
+        "id": "INV-HQ-DOMAIN-AUTHORITY",
+        "statement": "The existing character-asset domain validator remains authoritative for headquarters size categories, Toughness increments and Feature uniqueness; the UI does not duplicate or weaken those rules."
+      },
+      {
+        "id": "INV-HQ-DEFAULT",
+        "statement": "The new headquarters draft defaults to Small and Toughness 6, matching the canonical p. 226 starting values."
+      },
+      {
+        "id": "INV-EXPLICIT-COST",
+        "statement": "The headquarters size cost is a displayed canonical reference only; pointCost remains the explicit asset cost and is not silently rewritten by changing size."
+      },
+      {
+        "id": "INV-AUTOSAVE",
+        "statement": "A valid profile is stored only through updateAssets and remains part of the existing assets persistence contract."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-HQ-RUNTIME",
+        "statement": "Do not implement headquarters access, permissions, shared or alternate bases, rooms, effects, security, damage, repair or encounter mechanics in this slice."
+      },
+      {
+        "id": "FORBID-NARRATIVE-MIGRATION",
+        "statement": "Do not automatically convert IdentityData.baseOfOperations narrative text into a structured headquarters profile."
+      },
+      {
+        "id": "FORBID-CLIENT-RULE-RESOLUTION",
+        "statement": "Do not replace the domain validator or resolve campaign authority, budget legality, access or effects in the client."
+      },
+      {
+        "id": "FORBID-DATABASE-MIGRATION",
+        "statement": "Do not add a parallel headquarters persistence field or migration; CharacterAsset.profile remains the storage contract."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-ASSET-DRAFT",
+        "statement": "Inventory form fields for Equipment identity, point cost, descriptors, notes and optional operational profiles."
+      },
+      {
+        "id": "IN-HQ-DOMAIN",
+        "statement": "The existing EquipmentHeadquartersProfile type, size-cost table and operational-profile validator."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-ASSET",
+        "statement": "A CharacterAsset with profile.kind headquarters and a validated canonical profile."
+      },
+      {
+        "id": "OUT-UI",
+        "statement": "Headquarters profile authoring, editing, actionable errors and row summary in Inventory."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-INCOMPLETE",
+        "statement": "Incomplete headquarters profiles remain local form errors and do not invoke updateAssets."
+      },
+      {
+        "id": "FAIL-DOMAIN",
+        "statement": "A profile rejected by the existing character-asset validator remains unsaved and reports the domain violation at the profile boundary."
+      },
+      {
+        "id": "FAIL-PRESERVE",
+        "statement": "Editing an asset with an unsupported existing profile preserves that profile unless the user explicitly chooses a supported replacement."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/components/pages/inventory/inventory-form.test.ts src/components/pages/inventory/inventory.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+    }
+  },
+  "affected": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm run type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const file='src/components/pages/inventory/inventory-form.ts'; const text=fs.existsSync(file)?fs.readFileSync(file,'utf8'):''; if(text.includes('EquipmentHeadquartersProfile') && text.includes('headquartersProfile')) process.exit(0); console.error('HEADQUARTERS_PROFILE_EDITOR_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": ["HEADQUARTERS_PROFILE_EDITOR_MISSING"]
+  }
+}

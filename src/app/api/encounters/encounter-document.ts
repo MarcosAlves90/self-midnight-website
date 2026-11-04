@@ -1,0 +1,63 @@
+import type { EncounterState } from "@/modules/encounter-state";
+import type { SessionState } from "@/modules/session-state";
+import type {
+  EncounterDocument,
+  EncounterNaturalDamageRecoverySummary,
+} from "@/services/repository/encounter-repo";
+
+function toDate(value: unknown): Date {
+  if (
+    value &&
+    typeof value === "object" &&
+    "toDate" in value &&
+    typeof value.toDate === "function"
+  ) {
+    return value.toDate();
+  }
+  return value instanceof Date ? value : new Date(String(value ?? Date.now()));
+}
+
+export function mapStoredEncounter(
+  id: string,
+  data: Record<string, unknown>,
+): EncounterDocument {
+  return {
+    id,
+    adminId: String(data.adminId ?? ""),
+    title: String(data.title ?? "Encontro"),
+    participantUserIds: Array.isArray(data.participantUserIds)
+      ? data.participantUserIds.filter(
+          (value): value is string => typeof value === "string",
+        )
+      : [],
+    state: data.state as EncounterState,
+    ...(data.session === undefined
+      ? {}
+      : { session: data.session as SessionState }),
+    status: data.status === "ended" ? "ended" : "active",
+    version: Number(data.version ?? 1),
+    createdAt: toDate(data.createdAt),
+    updatedAt: toDate(data.updatedAt),
+    ...(data.naturalDamageRecoveryLedger !== undefined &&
+    data.naturalDamageRecoveryLedger !== null &&
+    typeof data.naturalDamageRecoveryLedger === "object" &&
+    !Array.isArray(data.naturalDamageRecoveryLedger)
+      ? {
+          naturalDamageRecoveryLedger:
+            data.naturalDamageRecoveryLedger as Readonly<
+              Record<string, EncounterNaturalDamageRecoverySummary>
+            >,
+        }
+      : {}),
+  };
+}
+
+export function serializeEncounter(document: EncounterDocument) {
+  const serialized = { ...document };
+  delete serialized.naturalDamageRecoveryLedger;
+  return {
+    ...serialized,
+    createdAt: serialized.createdAt.toISOString(),
+    updatedAt: serialized.updatedAt.toISOString(),
+  };
+}

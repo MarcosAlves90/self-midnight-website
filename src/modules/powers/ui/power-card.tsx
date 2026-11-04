@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { ParameterGrid } from "./components/parameter-grid";
 import { cn } from "@/lib/utils";
+import { getEffectivePowerEffectAction } from "../domain/power-effect-profile";
 
 interface PowerCardProps {
   power: Power;
@@ -336,7 +337,11 @@ export function PowerCard({
                         (m) => m.appliesTo && m.appliesTo.includes(effect.id),
                       );
 
-                      const eAction = opts?.action || effect.action;
+                      const eAction = getEffectivePowerEffectAction(
+                        effect.id,
+                        opts?.action ?? effect.action,
+                        arrangement.modifiers,
+                      );
                       const eRange = opts?.range || effect.range;
                       const eDuration = opts?.duration || effect.duration;
 

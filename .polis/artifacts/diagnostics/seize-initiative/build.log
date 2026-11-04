@@ -1,0 +1,72 @@
+
+> midnight-blue@2.1.0-BETA build
+> next build
+
+▲ Next.js 16.1.6 (Turbopack)
+- Experiments (use with caution):
+  ✓ turbopackUseSystemTlsCerts
+
+  Creating an optimized production build ...
+(node:33967) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:33971) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+✓ Compiled successfully in 4.7s
+  Running TypeScript ...
+  Collecting page data using 9 workers ...
+⚠ Using edge runtime on a page currently disables static generation for that page
+  Generating static pages using 9 workers (0/23) ...
+  Generating static pages using 9 workers (5/23) 
+  Generating static pages using 9 workers (11/23) 
+  Generating static pages using 9 workers (17/23) 
+✓ Generating static pages using 9 workers (23/23) in 202.8ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/admin/users/[userId]
+├ ƒ /api/campaigns
+├ ƒ /api/campaigns/[campaignId]
+├ ƒ /api/campaigns/[campaignId]/vehicles
+├ ƒ /api/encounters
+├ ƒ /api/encounters/[encounterId]/affliction
+├ ƒ /api/encounters/[encounterId]/complications
+├ ƒ /api/encounters/[encounterId]/cure
+├ ƒ /api/encounters/[encounterId]/damage
+├ ƒ /api/encounters/[encounterId]/duplicate
+├ ƒ /api/encounters/[encounterId]/events
+├ ƒ /api/encounters/[encounterId]/nullify
+├ ƒ /api/encounters/[encounterId]/nullify-area
+├ ƒ /api/encounters/[encounterId]/nullify-simultaneous
+├ ƒ /api/encounters/[encounterId]/recover-damage
+├ ƒ /api/encounters/[encounterId]/team-affliction
+├ ƒ /api/encounters/[encounterId]/team-damage
+├ ƒ /api/encounters/[encounterId]/team-weaken
+├ ƒ /api/encounters/[encounterId]/weaken
+├ ƒ /api/upload
+├ ○ /campaigns
+├ ○ /dashboard
+├ ○ /dashboard/conta
+├ ○ /dashboard/galeria
+├ ○ /dashboard/loja
+├ ○ /dashboard/personagem
+├ ○ /dashboard/personagem/anotacoes
+├ ○ /dashboard/personagem/encontro
+├ ○ /dashboard/personagem/individual
+├ ƒ /dashboard/personagem/individual/[id]
+├ ○ /dashboard/personagem/inventario
+├ ƒ /dashboard/personagem/inventario/[id]
+├ ○ /dashboard/personagem/novo
+├ ○ /dashboard/personagem/skills
+├ ○ /dashboard/personagem/status
+├ ƒ /dashboard/personagem/status/[id]
+├ ○ /login
+├ ƒ /og
+├ ○ /politica-de-privacidade
+└ ○ /signup
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

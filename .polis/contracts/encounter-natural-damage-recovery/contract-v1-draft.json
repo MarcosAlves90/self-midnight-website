@@ -1,0 +1,266 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-natural-damage-recovery/",
+      "src/modules/session-state/domain/damage-recovery.ts",
+      "src/modules/session-state/domain/damage-recovery.test.ts",
+      "src/modules/session-state/domain/types.ts",
+      "src/modules/session-state/domain/session-state.ts",
+      "src/modules/session-state/index.ts",
+      "src/modules/combat-consequences/domain/apply-damage-resistance-consequences.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/app/api/encounters/encounter-document.ts",
+      "src/app/api/encounters/[encounterId]/recover-damage/route.ts",
+      "src/app/api/encounters/[encounterId]/recover-damage/route.test.ts",
+      "src/components/pages/encounter/encounter-natural-damage-recovery-action.tsx",
+      "src/components/pages/encounter/encounter-natural-damage-recovery-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-page.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-natural-damage-recovery/",
+      "src/modules/session-state/domain/damage-recovery.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/[encounterId]/recover-damage/route.test.ts",
+      "src/components/pages/encounter/encounter-natural-damage-recovery-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Implement the first complete natural Damage recovery slice in the character-backed encounter flow. The immutable Google Drive Deluxe Hero's Handbook PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, page 156, defines one minute of rest as one damage condition recovered from worst to least severe, followed by one -1 Toughness check penalty per minute. This product slice exposes one minute at a time through an administrator-controlled, authenticated, transactional action.",
+    "requirements": [
+      {
+        "id": "REQ-DOMAIN-ORDER",
+        "statement": "The session domain recovers exactly one source=damage-resistance condition per invocation in the canonical order incapacitado, abatido, tonto; only after no eligible condition remains does it remove exactly one -1 damage-resistance penalty that applies to salvamento. It never changes the historical numeric damage counter."
+      },
+      {
+        "id": "REQ-DOMAIN-LIVING",
+        "statement": "Natural recovery applies to character participants, including damage marked Incurable because the canonical modifier requires normal recovery; objects, moribundo and morto are ineligible and are never silently healed by this slice. Unrelated conditions and modifiers remain unchanged."
+      },
+      {
+        "id": "REQ-TRANSACTION",
+        "statement": "The new authenticated recover-damage endpoint derives the encounter administrator from the verified token and persisted adminId, validates a character-backed target from persisted encounter/session state, applies the domain transition inside a Firestore transaction and persists the session, version and recovery idempotency ledger."
+      },
+      {
+        "id": "REQ-IDEMPOTENCY",
+        "statement": "Every execution carries a non-empty idempotencyKey; the same key returns the original receipt without applying another minute, while a new key represents a new minute. The ledger is reset for duplicated encounter documents."
+      },
+      {
+        "id": "REQ-REPOSITORY",
+        "statement": "Local, Firebase and lazy repositories expose matching list and execute methods, preserve existing repository contracts, persist local state and return server-derived target options and recovery receipts."
+      },
+      {
+        "id": "REQ-UI",
+        "statement": "The encounter UI exposes natural recovery only to the administrator, loads character-backed targets, shows the server-derived next step and current damage state, submits only targetId plus idempotencyKey, disables stale/ineligible targets and displays the receipt without calculating outcomes in the client."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DOMAIN",
+        "statement": "Focused domain tests prove worst-first condition recovery, transition to penalties, one-unit behavior, Incurable normal recovery, object/dead exclusions, preservation of unrelated state, numeric damage preservation and idempotent no-op behavior when no recovery remains.",
+        "requirements": ["REQ-DOMAIN-ORDER", "REQ-DOMAIN-LIVING"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BACKEND",
+        "statement": "Repository and route tests prove strict input validation, authentication, administrator ownership, character-backed target validation, transaction update, persisted ledger replay and no second recovery for a repeated key.",
+        "requirements": ["REQ-TRANSACTION", "REQ-IDEMPOTENCY", "REQ-REPOSITORY"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI",
+        "statement": "Component tests prove the action is mounted from the encounter context menu only for administrators, sends the declared repository input, communicates one-minute canonical ordering and renders loading, empty, error, stale and receipt states.",
+        "requirements": ["REQ-UI"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-FULL",
+        "statement": "Focused tests, typecheck, lint, build, coverage and dependency gates pass without modifying the known skip-worktree .vscode/settings.json divergence or unrelated behavior.",
+        "requirements": ["REQ-DOMAIN-ORDER", "REQ-TRANSACTION", "REQ-UI"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-SERVER-AUTHORITY",
+        "statement": "The client cannot provide the recovery outcome, condition id, modifier id, damage total, target eligibility or resulting state; the server derives all of them from persisted state."
+      },
+      {
+        "id": "INV-ONE-MINUTE",
+        "statement": "One accepted idempotency key can remove at most one damage condition or one damage-resistance penalty."
+      },
+      {
+        "id": "INV-WORST-FIRST",
+        "statement": "An eligible less severe damage condition or penalty cannot be recovered while an eligible more severe source=damage-resistance condition remains."
+      },
+      {
+        "id": "INV-NO-CROSS-TARGET",
+        "statement": "A recovery request changes only its persisted target participant and the encounter's idempotency ledger."
+      },
+      {
+        "id": "INV-LEGACY",
+        "statement": "Legacy session participants without kind continue to be treated as characters by the existing session fallback, while explicit objects remain excluded."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CLIENT-OUTCOME",
+        "statement": "No request may contain an authoritative condition, penalty, result, roll, damage total or state patch."
+      },
+      {
+        "id": "FORBID-OBJECT-RECOVERY",
+        "statement": "An object participant cannot be listed as an executable natural recovery target or have damage removed by this action."
+      },
+      {
+        "id": "FORBID-DEAD-RECOVERY",
+        "statement": "Moribundo and morto participants cannot have natural recovery applied by this action."
+      },
+      {
+        "id": "FORBID-DOUBLE-APPLY",
+        "statement": "A repeated idempotency key cannot advance a target a second time, including after a client retry."
+      },
+      {
+        "id": "FORBID-SCOPE",
+        "statement": "Do not implement Healing checks, Regeneration, stabilization, resurrection, object repair, lasting injuries, campaign rest clocks, replay or a new combat rule in this slice."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-REQUEST",
+        "statement": "An authenticated administrator submits a targetId and a non-empty idempotencyKey for one minute of rest."
+      },
+      {
+        "id": "IN-PERSISTED",
+        "statement": "The encounter document contains active status, persisted administrator identity, character-backed participants, session state and optional recovery ledger."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-OPTIONS",
+        "statement": "The server returns character-backed targets with current damage conditions, penalty total and the derived next recovery step."
+      },
+      {
+        "id": "OUT-RECEIPT",
+        "statement": "The server returns the updated encounter and a receipt identifying the target, the one recovered condition or penalty, and the resulting target summary."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-AUTH",
+        "statement": "Missing or invalid authentication returns 401; a non-administrator or administrator who does not own the encounter returns 403 before state mutation."
+      },
+      {
+        "id": "FAIL-INPUT",
+        "statement": "Unknown fields, missing fields, blank identifiers and malformed JSON return 400 before transaction mutation."
+      },
+      {
+        "id": "FAIL-TARGET",
+        "statement": "Unknown, non-character-backed, object, moribundo or morto targets fail explicitly with no state mutation."
+      },
+      {
+        "id": "FAIL-EMPTY",
+        "statement": "A valid character with no eligible condition or penalty returns an explicit none receipt and records the accepted key without changing the session state."
+      },
+      {
+        "id": "FAIL-LEGACY",
+        "statement": "An active encounter without session state returns an explicit conflict and does not synthesize a session."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/session-state/domain/damage-recovery.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/[encounterId]/recover-damage/route.test.ts",
+      "src/components/pages/encounter/encounter-natural-damage-recovery-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": ["npm", "run", "type"],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/session-state/domain/damage-recovery.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if(s.includes('recoverNaturalDamage')) process.exit(0); console.error('NATURAL_DAMAGE_RECOVERY_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": ["NATURAL_DAMAGE_RECOVERY_IMPLEMENTATION_MISSING"]
+  }
+}

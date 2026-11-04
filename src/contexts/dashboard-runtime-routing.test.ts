@@ -18,17 +18,28 @@ describe("getDashboardPageKind", () => {
   });
 
   it("selects the status provider for status character pages", () => {
-    expect(getDashboardPageKind("/dashboard/personagem/status")).toBe(
-      "status",
-    );
+    expect(getDashboardPageKind("/dashboard/personagem/status")).toBe("status");
     expect(
       getDashboardPageKind("/dashboard/personagem/status/character-1"),
     ).toBe("status");
   });
 
   it("selects the skills provider only for skills pages", () => {
-    expect(getDashboardPageKind("/dashboard/personagem/skills")).toBe(
-      "skills",
+    expect(getDashboardPageKind("/dashboard/personagem/skills")).toBe("skills");
+  });
+
+  it("selects the inventory provider for inventory character pages", () => {
+    expect(getDashboardPageKind("/dashboard/personagem/inventario")).toBe(
+      "inventory",
+    );
+    expect(
+      getDashboardPageKind("/dashboard/personagem/inventario/character-1"),
+    ).toBe("inventory");
+  });
+
+  it("keeps the encounter route on the base runtime without sheet providers", () => {
+    expect(getDashboardPageKind("/dashboard/personagem/encontro")).toBe(
+      "encounter",
     );
   });
 });

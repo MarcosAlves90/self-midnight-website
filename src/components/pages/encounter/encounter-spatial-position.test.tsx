@@ -1,0 +1,158 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const source = readFileSync(
+  new URL("./encounter-spatial-position.tsx", import.meta.url),
+  "utf8",
+);
+
+describe("EncounterSpatialPosition", () => {
+  it("exposes readable legacy and coordinate states", () => {
+    expect(source).toContain("Coordenadas espaciais");
+    expect(source).toContain("pés · y");
+    expect(source).toContain("posição não definida");
+    expect(source).toContain("Salvar posição");
+    expect(source).toContain("Limpar posição");
+  });
+
+  it("renders square cells and square tokens with hover details", () => {
+    expect(source).toContain(
+      "absolute bottom-16 left-3 max-w-[calc(100%-1.5rem)] text-slate-400",
+    );
+    expect(source).not.toContain("Crosshair");
+    expect(source).not.toContain("border-primary/25 bg-slate-950/85 px-3 py-2");
+    expect(source).toContain('data-map-cell="true"');
+    expect(source).toContain("aspect-square");
+    expect(source).toContain("getTokenFootprint");
+    expect(source).toContain("sizeRank");
+    expect(source).toContain("visibleMap.cellSize");
+    expect(source).toContain("rounded-md");
+    expect(source).toContain("group-hover:opacity-100");
+    expect(source).toContain("group-focus-within:opacity-100");
+    expect(source).not.toContain("HEX_CLIP_PATH");
+    expect(source).not.toContain("clipPath");
+    expect(source).not.toContain("MAP_COLUMNS");
+  });
+
+  it("groups uncommon action variants without hiding the action families", () => {
+    expect(source).toContain('id: "nullify-group"');
+    expect(source).toContain('id: "team-attack-group"');
+    expect(source).toContain("submenu: nullifyActions");
+    expect(source).toContain("submenu: teamAttackActions");
+  });
+
+  it("offers vehicle movement through the action boundary", () => {
+    expect(source).toContain('"vehicle-move"');
+    expect(source).toContain("Mover veículo");
+    expect(source).toContain('onOpenAction("vehicle-move")');
+    expect(source).toContain("currentUserId");
+  });
+
+  it("lets the administrator drag a free token with smooth cell snapping", () => {
+    expect(source).toContain('role="grid"');
+    expect(source).toContain('role="gridcell"');
+    expect(source).toContain("handleTokenPointerDown");
+    expect(source).toContain(
+      "canDrag && !isApplying && passengerCarrierLabel === undefined",
+    );
+    expect(source).toContain("setPointerCapture");
+    expect(source).toContain("getPointerCell");
+    expect(source).toContain("tokenDragPreview");
+    expect(source).toContain('data-map-drag-preview="true"');
+    expect(source).toContain("transition-[left,top]");
+    expect(source).toContain("onPointerUp={handlePointerUp}");
+    expect(source).toContain("onPointerCancel={handlePointerCancel}");
+    expect(source).toContain(
+      "onContextMenu={(event) => event.preventDefault()}",
+    );
+    expect(source).toContain("modal={false}");
+    expect(source).not.toContain("dataTransfer");
+    expect(source).not.toContain("draggable={canDrag");
+    expect(source).not.toContain("onDrop=");
+    expect(source).toContain("Arraste tokens livres diretamente");
+    expect(source).not.toContain("moveSelectedParticipant");
+  });
+
+  it("keeps embarked participants selectable for their own actions", () => {
+    expect(source).toContain("getVehiclePassengerParticipantIds");
+    expect(source).toContain("passengerCarrierLabel");
+    expect(source).toContain("A bordo de");
+    expect(source).toContain("abrir ações disponíveis");
+    expect(source).toContain("passengerOffsetX");
+    expect(source).toContain("passengerOffsetY");
+  });
+
+  it("windows the infinite canvas and keeps navigation local to the camera", () => {
+    expect(source).toContain("getVisibleSquareMap");
+    expect(source).toContain("visibleMap.cells.map");
+    expect(source).toContain("onPointerMove={handlePointerMove}");
+    expect(source).toContain("onWheel={handleWheel}");
+    expect(source).toContain("ResizeObserver");
+    expect(source).toContain("MIN_ZOOM");
+    expect(source).toContain("MAX_ZOOM");
+    expect(source).toContain("event.ctrlKey || event.metaKey");
+    expect(source).not.toContain("MAP_ROWS");
+  });
+
+  it("sends only administrator set-position events", () => {
+    expect(source).toContain('type: "set-position"');
+    expect(source).toContain("position: { x, y }");
+    expect(source).toContain("position: null");
+    expect(source).toContain("isAdministrator");
+    expect(source).toContain("disabled={isApplying}");
+    expect(source).not.toContain("Math.random");
+    expect(source).not.toContain("geometry");
+    expect(source).not.toContain("radius");
+  });
+
+  it("shows remote vehicles separately and configures them through the encounter event boundary", () => {
+    expect(source).toContain("remoteVehicleParticipants");
+    expect(source).toContain("participant.vehiclePosition");
+    expect(source).toContain('key={participant.id + ":remote-vehicle"}');
+    expect(source).toContain('type: "set-vehicle-position"');
+    expect(source).toContain("Definir posição remota");
+    expect(source).toContain("Anexar ao personagem");
+    expect(source).toContain("vehiclePosition?.x");
+  });
+
+  it("keeps size changes in the canonical encounter event boundary", () => {
+    expect(source).toContain('type: "set-size-rank"');
+    expect(source).toContain("getEffectiveCharacterSizeRank");
+    expect(source).toContain("Aumentar tamanho");
+    expect(source).toContain("Reduzir tamanho");
+    expect(source).not.toContain("setTokenScale");
+  });
+
+  it("exposes administrator line-of-effect blocker controls", () => {
+    expect(source).toContain("Barreiras de linha de efeito");
+    expect(source).toContain('type: "add-line-of-effect-blocker"');
+    expect(source).toContain('type: "remove-line-of-effect-blocker"');
+    expect(source).toContain("lineOfEffectBlockers");
+    expect(source).toContain("Ponto inicial X (pés)");
+    expect(source).toContain("Ponto final Y (pés)");
+    expect(source).toContain("linha de efeito");
+  });
+
+  it("exposes administrator per-sense concealment controls", () => {
+    expect(source).toContain("Ocultação por sentido");
+    expect(source).toContain("perceptionBlockers");
+    expect(source).toContain('type: "add-perception-blocker"');
+    expect(source).toContain('type: "remove-perception-blocker"');
+    expect(source).toContain("sentido");
+    expect(source).toContain("participantId");
+  });
+
+  it("exposes complication adjudication only to the administrator action menu", () => {
+    expect(source).toContain('"complication"');
+    expect(source).toContain("Complicação / lesão duradoura");
+    expect(source).toContain("allowComplication");
+    expect(source).toContain("allowComplication: isAdministrator");
+  });
+
+  it("offers Hero Point recovery only for the owning character with an eligible condition", () => {
+    expect(source).toContain('"hero-point-recovery"');
+    expect(source).toContain("getEncounterParticipantUserId(participant)");
+    expect(source).toContain("isHeroPointRecoverableConditionId");
+    expect(source).toContain("allowHeroPointRecovery,");
+  });
+});

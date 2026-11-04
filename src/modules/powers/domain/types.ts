@@ -27,6 +27,14 @@ export type EffectCategory =
   | "movimento"
   | "sensorial";
 
+export type ModifierRankBasis = "modifier" | "effect";
+
+export interface ModifierEffectPricing {
+  costPerRank?: number;
+  isFlat?: boolean;
+  rankBasis?: ModifierRankBasis;
+}
+
 export interface Modifier {
   id: string;
   name: string;
@@ -35,6 +43,7 @@ export interface Modifier {
   isFlat?: boolean;
   description: string;
   appliesTo?: string[];
+  pricingByEffect?: Record<string, ModifierEffectPricing>;
 }
 
 export interface ModifierInstance {
@@ -66,7 +75,13 @@ export interface EffectOptions {
   action?: ActionType;
   range?: RangeType;
   duration?: DurationType;
+  reactionTrigger?: ReactionTriggerDefinition;
   [key: string]: unknown;
+}
+
+export interface ReactionTriggerDefinition {
+  kind: string;
+  description: string;
 }
 
 export interface PowerImage {

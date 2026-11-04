@@ -1,0 +1,250 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-range-perception-cover/",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-range-perception-cover/",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Extend the bounded character-backed Nullify Area Range Perception Burst slice with the canonical cover blocking mode. The immutable Google Drive PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0 states that Perception area effects use either concealment or cover, that cover ignores concealment and only total cover blocks the effect, and that transparent barriers do not block it. The product has no 3D cover model, so this contract maps total cover only to explicit solid line-of-effect segments in the persisted 2D encounter state.",
+    "requirements": [
+      {
+        "id": "REQ-RP-COVER-PROFILE",
+        "statement": "A Range Perception Nullify Area profile may use perceptionBlockMode cover only when its effective range is percepcao, the Area modifier has exactly one application, the Area shape is burst and a non-empty textual perceptionSense is configured; an absent mode remains concealment, while an invalid persisted mode is rejected rather than guessed."
+      },
+      {
+        "id": "REQ-RP-COVER-SELECTION",
+        "statement": "In cover mode the server derives the one-Area Burst radius, requires valid persisted x/y positions for eligible target points and excludes a target only when its origin-to-target segment intersects an explicit solid line-of-effect blocker; persisted perception blockers are ignored."
+      },
+      {
+        "id": "REQ-RP-COVER-AUTHORITY",
+        "statement": "The requested perception payload remains exactly sense, originPerceived true and targetEvidence; the client cannot submit or override perceptionBlockMode, cover results, blockers, target positions, roster, radius, rolls, resistance, Dodge or outcomes. The server derives the mode from the authenticated actor's persisted power modifier."
+      },
+      {
+        "id": "REQ-RP-COVER-RESOLUTION",
+        "statement": "Cover-mode Range Perception preserves the existing no-attack/no-Dodge selection boundary, shared Area power check, standard-action consumption, target resistance, Nullify opposition, persistence and not-selected outcomes."
+      },
+      {
+        "id": "REQ-RP-COVER-UI",
+        "statement": "The modifier editor exposes a selectable Range Perception blocking mode with concealment as the backward-compatible default, and the encounter option/summary identifies cover mode without client-side resolution or conflation with Shape Perception."
+      },
+      {
+        "id": "REQ-RP-COVER-REGRESSION",
+        "statement": "Focused domain, route and component tests prove cover selection, concealment independence, invalid configuration rejection, server-derived mode, strict payload preservation and compatibility with the existing concealment, Shape Perception and distance-range paths."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-RP-COVER-CONTRACT",
+        "statement": "Domain and route tests prove the cover mode is derived from the actor sheet, malformed or invalid configuration is rejected before rolls and action mutation, and the client cannot authorize cover or change the perception payload shape.",
+        "requirements": [
+          "REQ-RP-COVER-PROFILE",
+          "REQ-RP-COVER-AUTHORITY",
+          "REQ-RP-COVER-REGRESSION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-RP-COVER-SEMANTICS",
+        "statement": "Application tests prove a target inside the Burst remains selectable when only its persisted perception blocker matches the configured sense, while a target behind an explicit total-cover segment is not selected; targets without valid server positions are rejected.",
+        "requirements": [
+          "REQ-RP-COVER-SELECTION",
+          "REQ-RP-COVER-RESOLUTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-RP-COVER-FULL-STACK",
+        "statement": "Modifier and encounter component tests prove the mode can be configured and is reported as cover without changing Shape Perception, legacy Burst or manual controls.",
+        "requirements": [
+          "REQ-RP-COVER-UI",
+          "REQ-RP-COVER-REGRESSION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-RP-COVER-CANONICAL",
+        "statement": "Range Perception cover mode ignores concealment blockers and only the product's explicit solid line-of-effect blockers can exclude a target; no partial-cover bonus or new line-of-sight inference is introduced."
+      },
+      {
+        "id": "INV-RP-COVER-SERVER-AUTHORITY",
+        "statement": "The server derives the mode, eligible roster, positions, Burst radius, blocker result, rolls, outcomes and state transitions; the client supplies only the declared perception observation and target intent."
+      },
+      {
+        "id": "INV-RP-COVER-COMPATIBILITY",
+        "statement": "Missing perceptionBlockMode means concealment, and existing concealment Range Perception behavior, Shape Perception Dodge behavior, distance-range area forms, persistence and manual fallback remain unchanged."
+      },
+      {
+        "id": "INV-RP-COVER-NO-DODGE",
+        "statement": "Neither Range Perception cover nor concealment mode creates or consumes a Dodge check; selected targets retain only their normal resistance/opposition resolution."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-RP-COVER-CLIENT-MODE",
+        "statement": "A client-supplied perceptionBlockMode, blocker list, cover result, target position, radius, roster, roll, resistance, Dodge result or outcome cannot become authoritative."
+      },
+      {
+        "id": "FORBID-RP-COVER-PARTIAL",
+        "statement": "This slice does not implement partial cover modifiers, cover bonuses, transparent-barrier metadata, elevation/volume 3D, height, concealment degrees or a general line-of-sight engine."
+      },
+      {
+        "id": "FORBID-RP-COVER-SCOPE",
+        "statement": "This change does not extend Range Perception to non-Area effects, non-Burst shapes, Shape Perception, other powers, other ranges or unrelated modifiers."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-RP-COVER-POWER",
+        "statement": "The actor has a character-backed Nullify power with one Area application, effective range percepcao, Burst shape, non-empty perceptionSense and optional perceptionBlockMode concealment or cover."
+      },
+      {
+        "id": "IN-RP-COVER-PAYLOAD",
+        "statement": "The client submits the existing strict Range Perception payload and Burst origin; it does not submit the blocking mode or any geometry/blocker authority."
+      },
+      {
+        "id": "IN-RP-COVER-STATE",
+        "statement": "The encounter state supplies eligible linked character participants, persisted positions, optional perception blockers and explicit solid line-of-effect blockers."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-RP-COVER-OPTIONS",
+        "statement": "The actor option exposes the derived perceptionBlockMode and the configured textual perception sense without exposing client-controlled geometry authority."
+      },
+      {
+        "id": "OUT-RP-COVER-SUMMARY",
+        "statement": "The execution summary identifies Range Perception Burst, its configured sense and blocking mode, with selected and not-selected target outcomes and no Dodge result."
+      },
+      {
+        "id": "OUT-RP-COVER-PERSISTENCE",
+        "statement": "Only the existing encounter/session state projection is persisted; no new client-controlled perception or cover state is created."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-RP-COVER-CONFIG",
+        "statement": "An invalid persisted perceptionBlockMode, missing sense, unsupported range/shape/Area count or malformed perception payload is rejected before rolls and action consumption."
+      },
+      {
+        "id": "FAIL-RP-COVER-POSITION",
+        "statement": "An eligible target without a valid server-side x/y position cannot be evaluated for cover or Burst membership and causes rejection rather than inference."
+      },
+      {
+        "id": "FAIL-RP-COVER-SELECTION",
+        "statement": "A valid cover-mode activation may return targets outside the Burst or behind explicit total-cover segments as not-selected; a perception blocker alone must not exclude a cover-mode target."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "bc116a2873e34e619d98e3d8c3e19c69e9f9704c",
+    "base_tree": "c9af77b9022005796eb2ce1d136324a3ede4afb7",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "75133bf6078e227227e6de081ff7b040491fc9b73cfbfff4d914d9432ddeb67d"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/encounter-session-state/application/execute-character-nullify-area.ts','src/app/api/encounters/[encounterId]/nullify-area/route.ts','src/components/pages/encounter/encounter-nullify-area-action.tsx','src/modules/powers/ui/effect-modifier-manager.tsx']; const s=files.map(function(p){ return fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; }).join('\\n'); const required=['RANGE_PERCEPTION_COVER_MODE','perceptionBlockMode','isLineOfEffectBlocked']; let ok=true; for (const token of required) { if (s.indexOf(token) === -1) ok=false; } if (ok) process.exit(0); console.error('ENCOUNTER_AREA_RANGE_PERCEPTION_COVER_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_AREA_RANGE_PERCEPTION_COVER_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

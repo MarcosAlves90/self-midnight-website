@@ -1,0 +1,302 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-perception-line-damage/",
+      "src/modules/power-uses/domain/execute-power-saving-damage-perception-area.ts",
+      "src/modules/power-uses/domain/execute-power-saving-damage-perception-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-perception-line-damage/",
+      "src/modules/power-uses/domain/execute-power-saving-damage-perception-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Implement a character-backed Perception Line Damage Area flow using the immutable Google Drive Mutants & Masterminds Deluxe Hero's Handbook PDF as the canonical rules source. The PDF defines Line Area as a straight path 6 feet wide and 30 feet long at the base application, with additional Area ranks increasing length and separately purchased ranks increasing width. Perception Area placement uses a point the user can accurately perceive, does not allow an Area Dodge resistance check, keeps normal Damage resistance, and is blocked by the acquired concealment or cover mode. This slice uses only the existing integer x/y planar encounter model and the existing character-backed Perception Area resistance pipeline.",
+    "requirements": [
+      {
+        "id": "REQ-DAMAGE-PERCEPTION-LINE-PROFILE",
+        "statement": "The character-backed Perception Line Damage option is exposed only for Damage with standard action, instantaneous duration, Perception effect range, at least one Area application, Line shape and no unsupported modifier combination. The existing Perception Burst option remains available and continues to require its current Burst profile and one-application contract."
+      },
+      {
+        "id": "REQ-DAMAGE-PERCEPTION-LINE-EVIDENCE",
+        "statement": "The authenticated activation declares the configured perception sense, originPerceived true and one unique targetEvidence entry with the same sense and targetPointPerceived true for every server-derived character-backed roster participant, matching the existing Perception Burst evidence boundary. Evidence is validated for shape and sense before rolls or action consumption."
+      },
+      {
+        "id": "REQ-DAMAGE-PERCEPTION-LINE-GEOMETRY",
+        "statement": "The authenticated activation declares exactly a safe-integer planar origin and a non-zero safe-integer planar direction inside geometry with shape line. The server validates positions and derives Line membership and dimensions from the persisted power and encounter state; the client cannot choose dimensions, target positions or selected target ids. The origin is authorized only by the contracted perception evidence, not by a client-supplied range override."
+      },
+      {
+        "id": "REQ-DAMAGE-PERCEPTION-LINE-DIMENSIONS",
+        "statement": "For one Area application the Line derives 6 feet of width and 30 feet of length. Additional Area applications increase length after the optional width allocation; an optional width rank consumes part of the same Area budget, and the server rejects a width rank outside the purchased budget. The summary exposes the allocation and resulting dimensions without accepting them from the client."
+      },
+      {
+        "id": "REQ-DAMAGE-PERCEPTION-LINE-SELECTION",
+        "statement": "The server derives the complete character-backed non-object roster in deterministic initiative order, includes the actor consistently with the existing Perception Burst semantics, validates every required persisted x/y position and selects participants whose persisted point lies inside or on the inclusive planar Line boundary and is not blocked by the configured concealment or cover rule. No client target list or selection is authoritative."
+      },
+      {
+        "id": "REQ-DAMAGE-PERCEPTION-LINE-RESISTANCE",
+        "statement": "Each selected participant receives no attack check and no Area Dodge resistance check because the effect uses Perception range; each selected participant receives exactly one normal Damage resistance check using the existing effect rank, impervious, penetrating and consequence rules."
+      },
+      {
+        "id": "REQ-DAMAGE-PERCEPTION-LINE-ACTION",
+        "statement": "A valid Perception Line Damage activation consumes exactly one standard action, resolves selected participants in initiative order, persists the existing encounter/session projections and does not consume an additional action for multiple targets."
+      },
+      {
+        "id": "REQ-DAMAGE-PERCEPTION-LINE-FULL-STACK",
+        "statement": "Local and Firebase repository boundaries transport the distinct Perception Line option and exact origin/direction/evidence input, the authenticated route derives the actor and target character sheets inside its transaction, and the encounter UI exposes only the contracted geometry and perception evidence controls while rendering the server summary."
+      },
+      {
+        "id": "REQ-DAMAGE-PERCEPTION-LINE-STRICT-FAILURE",
+        "statement": "Malformed or unsupported mode, shape, range, action, duration or modifier, missing Area application, invalid origin, zero or unsafe direction, missing perception evidence, missing persisted position, missing linked sheet or forged geometry/target/dimension/result field fails before rolls, action consumption or persistence."
+      },
+      {
+        "id": "REQ-DAMAGE-PERCEPTION-LINE-COMPATIBILITY",
+        "statement": "Existing Perception Burst, Ranged Line, Close Line, Close Cone, Burst, single-target, Secondary, Split and Multiattack behavior, including Perception no-Dodge resistance and concealment/cover mode handling, remains compatible."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DAMAGE-PERCEPTION-LINE-ENGINE",
+        "statement": "Power-use and application tests prove Line profile validation, one- and multi-application dimension derivation, width-rank allocation, inclusive planar membership, actor inclusion, object exclusion, deterministic initiative order, concealment/cover blocking, missing evidence rejection, no Dodge, normal Damage resistance, one action and persisted consequences. Invalid profile, origin, direction, position, evidence or width allocation is rejected before rolls or mutation."
+        ,"requirements": [
+          "REQ-DAMAGE-PERCEPTION-LINE-PROFILE",
+          "REQ-DAMAGE-PERCEPTION-LINE-EVIDENCE",
+          "REQ-DAMAGE-PERCEPTION-LINE-GEOMETRY",
+          "REQ-DAMAGE-PERCEPTION-LINE-DIMENSIONS",
+          "REQ-DAMAGE-PERCEPTION-LINE-SELECTION",
+          "REQ-DAMAGE-PERCEPTION-LINE-RESISTANCE",
+          "REQ-DAMAGE-PERCEPTION-LINE-ACTION",
+          "REQ-DAMAGE-PERCEPTION-LINE-STRICT-FAILURE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE-PERCEPTION-LINE-API",
+        "statement": "Route tests prove strict Perception Line input with exactly shape line, origin, direction and the contracted perception evidence, rejection of target ids, positions, dimensions, ranks, rolls and results, server-side linked-sheet loading for the complete roster including the actor path, stable Perception rolling and transactional dispatch/persistence."
+        ,"requirements": [
+          "REQ-DAMAGE-PERCEPTION-LINE-EVIDENCE",
+          "REQ-DAMAGE-PERCEPTION-LINE-GEOMETRY",
+          "REQ-DAMAGE-PERCEPTION-LINE-FULL-STACK",
+          "REQ-DAMAGE-PERCEPTION-LINE-STRICT-FAILURE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE-PERCEPTION-LINE-UI",
+        "statement": "Encounter component tests prove the distinct Perception Line controls send only the contracted mode, shape, origin, direction and perception evidence, display sense, block mode and derived Line dimensions, render the actor-inclusive normal resistance summary and preserve existing Perception Burst and other Damage flows."
+        ,"requirements": [
+          "REQ-DAMAGE-PERCEPTION-LINE-PROFILE",
+          "REQ-DAMAGE-PERCEPTION-LINE-EVIDENCE",
+          "REQ-DAMAGE-PERCEPTION-LINE-GEOMETRY",
+          "REQ-DAMAGE-PERCEPTION-LINE-DIMENSIONS",
+          "REQ-DAMAGE-PERCEPTION-LINE-FULL-STACK"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE-PERCEPTION-LINE-COMPATIBILITY",
+        "statement": "Focused and full test suites prove Perception Burst, Ranged Line, Close Line, Close Cone, Burst, strict profile restrictions, type safety, lint, build, formatting and diff checks remain valid."
+        ,"requirements": [
+          "REQ-DAMAGE-PERCEPTION-LINE-RESISTANCE",
+          "REQ-DAMAGE-PERCEPTION-LINE-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-DAMAGE-PERCEPTION-LINE-NO-DODGE",
+        "statement": "Perception Line Area Damage never performs an attack check or Area Dodge resistance check; each selected target receives only normal Damage resistance."
+      },
+      {
+        "id": "INV-DAMAGE-PERCEPTION-LINE-EVIDENCE",
+        "statement": "The origin and target evidence use the power's configured sense, are unique and complete for the server-derived character roster, and cannot be replaced by client target selection."
+      },
+      {
+        "id": "INV-DAMAGE-PERCEPTION-LINE-DIMENSIONS",
+        "statement": "Line width and length are derived exclusively from the persisted Area application budget and width allocation; one application is 6 by 30 feet and no client dimension is authoritative."
+      },
+      {
+        "id": "INV-DAMAGE-PERCEPTION-LINE-ACTOR",
+        "statement": "Perception Area includes the actor when the actor's persisted point lies in the selected Line and is not blocked, matching the existing Perception Burst implementation; Close Area exclusion is not imported into this flow."
+      },
+      {
+        "id": "INV-DAMAGE-PERCEPTION-LINE-SINGLE-ACTION",
+        "statement": "One valid activation consumes one standard action, and all target resistances and consequences belong to that same action and transaction."
+      },
+      {
+        "id": "INV-DAMAGE-PERCEPTION-LINE-LEGACY",
+        "statement": "Existing Perception Burst, Ranged Line, Close Line, Close Cone, Burst, single-target, Secondary, Split, Multiattack, Affliction, Nullify, Shapeable and Infinity/admin behavior retain their current contracts."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-DAMAGE-PERCEPTION-LINE-CLIENT-AUTHORITY",
+        "statement": "The client cannot provide or override effect rank, Area allocation, width, length, target positions, target eligibility, selected target ids, resistance DCs, rolls, effective rank, consequences or final outcomes."
+      },
+      {
+        "id": "FORBID-DAMAGE-PERCEPTION-LINE-DODGE",
+        "statement": "The implementation cannot add an Area Dodge resistance check or attack check to this Perception range flow."
+      },
+      {
+        "id": "FORBID-DAMAGE-PERCEPTION-LINE-BLOCKING",
+        "statement": "The implementation cannot silently change the configured concealment/cover blocking semantics, infer new line-of-effect or three-dimensional occlusion behavior, or treat client evidence as proof of a different sense."
+      },
+      {
+        "id": "FORBID-DAMAGE-PERCEPTION-LINE-3D",
+        "statement": "This slice cannot infer or claim elevation, volume, cover geometry or three-dimensional behavior beyond the existing Perception block modes; participant positions remain the existing integer x/y projection on a level encounter plane."
+      },
+      {
+        "id": "FORBID-DAMAGE-PERCEPTION-LINE-SCOPE",
+        "statement": "This change cannot implement other Area shapes, Ranged/Perception 3D, new coverage/occlusion rules, Shapeable, Selective, Include Self, combos, objects, Strength-based Damage, duration or combined Area modifiers."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-DAMAGE-PERCEPTION-LINE-POWER",
+        "statement": "The actor owns a Damage power effect with standard action, instantaneous duration, Perception effect range, one or more Area applications and Line shape, plus the configured perception sense and concealment/cover block mode."
+      },
+      {
+        "id": "IN-DAMAGE-PERCEPTION-LINE-MODE",
+        "statement": "The authenticated boundary submits exactly { powerId, effectId, mode: \"area-perception-line\", geometry: { shape: \"line\", origin: { x, y }, direction: { x, y } }, perception: { sense, originPerceived: true, targetEvidence: [{ targetId, sense, targetPointPerceived: true }] } }."
+      },
+      {
+        "id": "IN-DAMAGE-PERCEPTION-LINE-STATE",
+        "statement": "Encounter state supplies the active actor, character-backed session roster, safe persisted integer x/y positions and the existing action/session projections; the actor sheet is loaded separately and may be used for the actor target."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-DAMAGE-PERCEPTION-LINE-OPTIONS",
+        "statement": "The actor option exposes Perception Line Damage with sense, blocking mode, Area application count, width/length rank allocation and derived feet dimensions; roster and outcome authority remain server-side."
+      },
+      {
+        "id": "OUT-DAMAGE-PERCEPTION-LINE-RESOLUTION",
+        "statement": "The summary identifies area-perception-line, reports validated origin, submitted direction, perception sense, block mode, Area allocation and resulting dimensions, and includes ordered actor-inclusive target entries with selected status, normal Damage resistance result and persisted Damage state."
+      },
+      {
+        "id": "OUT-DAMAGE-PERCEPTION-LINE-PERSISTENCE",
+        "statement": "Only the existing encounter/session repository projection is persisted; client geometry and perception evidence are request context and no client-derived roster or outcome is stored as a parallel authority."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-DAMAGE-PERCEPTION-LINE-CONTRACT",
+        "statement": "Malformed input, unsupported range/shape/action/duration, missing Area application, unsupported modifier or forged field is rejected before rolls and action consumption, leaving encounter and session unchanged."
+      },
+      {
+        "id": "FAIL-DAMAGE-PERCEPTION-LINE-EVIDENCE",
+        "statement": "Missing, incomplete, duplicated, mismatched or invalid perception evidence is rejected before action consumption and before any target resistance roll."
+      },
+      {
+        "id": "FAIL-DAMAGE-PERCEPTION-LINE-PLACEMENT",
+        "statement": "A missing, invalid or unsafe origin, or a missing, zero, non-finite or unsafe direction, is rejected before action consumption and before any target resistance roll."
+      },
+      {
+        "id": "FAIL-DAMAGE-PERCEPTION-LINE-POSITION",
+        "statement": "A missing or invalid persisted position for any derived character-backed participant rejects the activation rather than inferring geometry from client input."
+      },
+      {
+        "id": "FAIL-DAMAGE-PERCEPTION-LINE-TARGET",
+        "statement": "Participants outside the inclusive Line boundary, blocked participants and character-backed objects are returned as not-selected or excluded without resistance rolls; selected participants, including the actor when inside and unblocked, resolve normal Damage resistance independently in initiative order."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/modules/power-uses/domain/execute-power-saving-damage-perception-area.test.ts src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.test.ts src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts src/app/api/encounters/[encounterId]/damage/route.test.ts src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_PERCEPTION_LINE_DAMAGE_IMPLEMENTATION_MISSING"
+    ],
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.ts','src/modules/encounter-session-state/index.ts','src/services/repository/encounter-repo.ts','src/app/api/encounters/[encounterId]/damage/route.ts','src/components/pages/encounter/encounter-damage-action.tsx']; const s=files.map(p=>fs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); const required=['area-perception-line','executeCharacterDamagePerceptionLineArea','listCharacterDamagePerceptionLineAreaOptions']; if (required.every(token=>s.includes(token))) process.exit(0); console.error('ENCOUNTER_PERCEPTION_LINE_DAMAGE_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    }
+  }
+}

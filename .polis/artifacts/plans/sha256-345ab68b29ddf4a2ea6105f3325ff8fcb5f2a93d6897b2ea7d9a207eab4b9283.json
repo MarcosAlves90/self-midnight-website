@@ -1,0 +1,391 @@
+{
+  "schema_version": 1,
+  "change_contract_sha256": "5fc53e1736e77dc01a76635c23ff5d6c64748e520d2fd12511c5c48347c6828e",
+  "git_object_format": "sha1",
+  "base_commit": "ddeb53ab8aab6870275185b43af8848f4a66a470",
+  "base_tree": "776d0a97be46876769aa75a4c80ddbdef384aff3",
+  "strategy": "red_green",
+  "steps": [
+    {
+      "id": "PLAN-001",
+      "kind": "test",
+      "objective": "Add or update tests for AC-BASE",
+      "requirements": [
+        "REQ-CANON",
+        "REQ-TRADEOFF",
+        "REQ-RESOLUTION"
+      ],
+      "acceptance_criteria": [
+        "AC-BASE"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/advantages/domain/power-attack.test.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+        "src/components/pages/encounter/encounter-damage-action.test.tsx"
+      ]
+    },
+    {
+      "id": "PLAN-002",
+      "kind": "test",
+      "objective": "Add or update tests for AC-ADVANTAGE",
+      "requirements": [
+        "REQ-CANON",
+        "REQ-TRADEOFF",
+        "REQ-AUTHORITY"
+      ],
+      "acceptance_criteria": [
+        "AC-ADVANTAGE"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/advantages/domain/power-attack.test.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+        "src/components/pages/encounter/encounter-damage-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-001"
+      ]
+    },
+    {
+      "id": "PLAN-003",
+      "kind": "test",
+      "objective": "Add or update tests for AC-DAMAGE",
+      "requirements": [
+        "REQ-RESOLUTION"
+      ],
+      "acceptance_criteria": [
+        "AC-DAMAGE"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/advantages/domain/power-attack.test.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+        "src/components/pages/encounter/encounter-damage-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-002"
+      ]
+    },
+    {
+      "id": "PLAN-004",
+      "kind": "test",
+      "objective": "Add or update tests for AC-UI-API",
+      "requirements": [
+        "REQ-SCOPE",
+        "REQ-AUTHORITY",
+        "REQ-FULL-STACK",
+        "REQ-ERRORS"
+      ],
+      "acceptance_criteria": [
+        "AC-UI-API"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/advantages/domain/power-attack.test.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+        "src/components/pages/encounter/encounter-damage-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-003"
+      ]
+    },
+    {
+      "id": "PLAN-005",
+      "kind": "test",
+      "objective": "Add or update tests for AC-PERSIST",
+      "requirements": [
+        "REQ-FULL-STACK",
+        "REQ-ERRORS"
+      ],
+      "acceptance_criteria": [
+        "AC-PERSIST"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/advantages/domain/power-attack.test.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+        "src/components/pages/encounter/encounter-damage-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-004"
+      ]
+    },
+    {
+      "id": "PLAN-006",
+      "kind": "test",
+      "objective": "Add or update tests for AC-COMPAT",
+      "requirements": [
+        "REQ-TRADEOFF",
+        "REQ-RESOLUTION",
+        "REQ-ERRORS"
+      ],
+      "acceptance_criteria": [
+        "AC-COMPAT"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/advantages/domain/power-attack.test.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+        "src/components/pages/encounter/encounter-damage-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-005"
+      ]
+    },
+    {
+      "id": "PLAN-007",
+      "kind": "proof",
+      "objective": "Capture the contract's Red regression proof",
+      "depends_on": [
+        "PLAN-006"
+      ],
+      "contract_proofs": [
+        "regression"
+      ]
+    },
+    {
+      "id": "PLAN-008",
+      "kind": "implementation",
+      "objective": "Implement REQ-CANON",
+      "requirements": [
+        "REQ-CANON"
+      ],
+      "acceptance_criteria": [
+        "AC-BASE",
+        "AC-ADVANTAGE"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/advantages/domain/power-attack.ts",
+        "src/modules/advantages/domain/power-attack.test.ts",
+        "src/modules/advantages/index.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+        "src/components/pages/encounter/encounter-damage-action.tsx",
+        "src/components/pages/encounter/encounter-damage-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-007"
+      ]
+    },
+    {
+      "id": "PLAN-009",
+      "kind": "implementation",
+      "objective": "Implement REQ-SCOPE",
+      "requirements": [
+        "REQ-SCOPE"
+      ],
+      "acceptance_criteria": [
+        "AC-UI-API"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/advantages/domain/power-attack.ts",
+        "src/modules/advantages/domain/power-attack.test.ts",
+        "src/modules/advantages/index.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+        "src/components/pages/encounter/encounter-damage-action.tsx",
+        "src/components/pages/encounter/encounter-damage-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-008"
+      ]
+    },
+    {
+      "id": "PLAN-010",
+      "kind": "implementation",
+      "objective": "Implement REQ-TRADEOFF",
+      "requirements": [
+        "REQ-TRADEOFF"
+      ],
+      "acceptance_criteria": [
+        "AC-BASE",
+        "AC-ADVANTAGE",
+        "AC-COMPAT"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/advantages/domain/power-attack.ts",
+        "src/modules/advantages/domain/power-attack.test.ts",
+        "src/modules/advantages/index.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+        "src/components/pages/encounter/encounter-damage-action.tsx",
+        "src/components/pages/encounter/encounter-damage-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-009"
+      ]
+    },
+    {
+      "id": "PLAN-011",
+      "kind": "implementation",
+      "objective": "Implement REQ-AUTHORITY",
+      "requirements": [
+        "REQ-AUTHORITY"
+      ],
+      "acceptance_criteria": [
+        "AC-ADVANTAGE",
+        "AC-UI-API"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/advantages/domain/power-attack.ts",
+        "src/modules/advantages/domain/power-attack.test.ts",
+        "src/modules/advantages/index.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+        "src/components/pages/encounter/encounter-damage-action.tsx",
+        "src/components/pages/encounter/encounter-damage-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-010"
+      ]
+    },
+    {
+      "id": "PLAN-012",
+      "kind": "implementation",
+      "objective": "Implement REQ-RESOLUTION",
+      "requirements": [
+        "REQ-RESOLUTION"
+      ],
+      "acceptance_criteria": [
+        "AC-BASE",
+        "AC-DAMAGE",
+        "AC-COMPAT"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/advantages/domain/power-attack.ts",
+        "src/modules/advantages/domain/power-attack.test.ts",
+        "src/modules/advantages/index.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+        "src/components/pages/encounter/encounter-damage-action.tsx",
+        "src/components/pages/encounter/encounter-damage-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-011"
+      ]
+    },
+    {
+      "id": "PLAN-013",
+      "kind": "implementation",
+      "objective": "Implement REQ-FULL-STACK",
+      "requirements": [
+        "REQ-FULL-STACK"
+      ],
+      "acceptance_criteria": [
+        "AC-UI-API",
+        "AC-PERSIST"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/advantages/domain/power-attack.ts",
+        "src/modules/advantages/domain/power-attack.test.ts",
+        "src/modules/advantages/index.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+        "src/components/pages/encounter/encounter-damage-action.tsx",
+        "src/components/pages/encounter/encounter-damage-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-012"
+      ]
+    },
+    {
+      "id": "PLAN-014",
+      "kind": "implementation",
+      "objective": "Implement REQ-ERRORS",
+      "requirements": [
+        "REQ-ERRORS"
+      ],
+      "acceptance_criteria": [
+        "AC-UI-API",
+        "AC-PERSIST",
+        "AC-COMPAT"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/advantages/domain/power-attack.ts",
+        "src/modules/advantages/domain/power-attack.test.ts",
+        "src/modules/advantages/index.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.ts",
+        "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+        "src/components/pages/encounter/encounter-damage-action.tsx",
+        "src/components/pages/encounter/encounter-damage-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-013"
+      ]
+    },
+    {
+      "id": "PLAN-015",
+      "kind": "validation",
+      "objective": "Run the locked proof commands and enabled Project Policy gates",
+      "depends_on": [
+        "PLAN-014"
+      ],
+      "contract_proofs": [
+        "regression",
+        "behavior",
+        "affected"
+      ],
+      "project_gates": [
+        "test.complete",
+        "lint",
+        "typecheck",
+        "build"
+      ]
+    }
+  ]
+}

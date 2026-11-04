@@ -1,0 +1,224 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-burst-area-radius/",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-burst-area-radius/",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Make the already server-derived extra Area distance operational in character-backed Burst Nullify by using it as the Burst radius. The immutable Mutants & Masterminds Deluxe Hero's Handbook Drive PDF (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0), pages 190-191, is canonical: Burst is a 30-foot-radius sphere at distance rank 0, and each +1 point per rank of Area increases that radius's distance rank by 1; a ranged Area effect can be placed anywhere within the effect's range.",
+    "requirements": [
+      {
+        "id": "REQ-BURST-RADIUS-DERIVED",
+        "statement": "The server uses the validated actor power's existing areaDistanceFeet as the effective Burst radius; one Area application is 30 feet, two are 60 feet, and three are 120 feet."
+      },
+      {
+        "id": "REQ-BURST-RADIUS-SELECTION",
+        "statement": "In geometry mode, every compatible character participant whose persisted position is within the inclusive effective Burst radius is selected, and every compatible participant outside it is reported as not-selected."
+      },
+      {
+        "id": "REQ-BURST-RADIUS-RANGE",
+        "statement": "For a ranged Area effect, the origin remains valid when it is within the existing server-derived short range of the effect; the Area radius does not replace or extend that origin range."
+      },
+      {
+        "id": "REQ-BURST-RADIUS-AUTHORITY",
+        "statement": "The server derives the effective radius and target set from the authorized power, encounter positions, session eligibility, and linked characters; the client submits no radius, Area rank, distance rank, or selected target override."
+      },
+      {
+        "id": "REQ-BURST-RADIUS-OUTPUT",
+        "statement": "Options, the accepted geometry summary, and the live UI expose the effective Burst radius consistently with the derived Area distance rank and feet."
+      },
+      {
+        "id": "REQ-BURST-RADIUS-COMPATIBILITY",
+        "statement": "The existing base Burst behavior, server-authoritative Dodge and Nullify resolution, manual identifier-only path, action consumption, encounter/session persistence, and character immutability remain compatible."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-BURST-RADIUS-APPLICATION",
+        "statement": "Application tests prove the base 30-foot radius and an extra-rank boundary case at 120 feet, with a target beyond the radius remaining not-selected and no change to origin short-range validation.",
+        "requirements": [
+          "REQ-BURST-RADIUS-DERIVED",
+          "REQ-BURST-RADIUS-SELECTION",
+          "REQ-BURST-RADIUS-RANGE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BURST-RADIUS-BOUNDARY",
+        "statement": "Route tests prove the request remains strict and identifier/origin-only, with no client-controlled radius or Area distance fields.",
+        "requirements": [
+          "REQ-BURST-RADIUS-AUTHORITY",
+          "REQ-BURST-RADIUS-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BURST-RADIUS-UI",
+        "statement": "UI tests prove the button, explanatory copy, and summary use response-derived radius values and the execution payload contains no radius or rank field.",
+        "requirements": [
+          "REQ-BURST-RADIUS-OUTPUT",
+          "REQ-BURST-RADIUS-AUTHORITY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-BURST-RADIUS-BASE",
+        "statement": "A supported Burst with exactly one Area application always uses an inclusive 30-foot radius."
+      },
+      {
+        "id": "INV-BURST-RADIUS-EXTRAS",
+        "statement": "Each additional Area application increases the effective Burst radius to the next canonical distance rank: 60 feet, then 120 feet, and so forth."
+      },
+      {
+        "id": "INV-BURST-RADIUS-RANGED",
+        "statement": "The origin check uses only the effect's existing ranged short distance, while target membership uses only the effective Burst radius."
+      },
+      {
+        "id": "INV-BURST-RADIUS-ELIGIBILITY",
+        "statement": "The submitted target records must equal the server-derived compatible character participant set; geometric membership alone cannot authorize an ineligible participant."
+      },
+      {
+        "id": "INV-BURST-RADIUS-IMMUTABILITY",
+        "statement": "Only encounter/session projections and returned resolution metadata change; character sheets, powers, positions, and defenses remain unchanged."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-BURST-RADIUS-CLIENT",
+        "statement": "Client input cannot choose or forge the Burst radius, Area rank, distance rank, short range, eligibility, selected ids, rolls, Dodge, outcomes, or action result."
+      },
+      {
+        "id": "FORBID-BURST-RADIUS-RANGE-DRIFT",
+        "statement": "The effective Area radius cannot be used as the origin range, and the effect short range cannot be used as the Area radius."
+      },
+      {
+        "id": "FORBID-BURST-RADIUS-SCOPE",
+        "statement": "This slice does not claim to implement cover, concealment, line of effect, Cloud, Cone, Cylinder, Line, Shapeable, Perception, medium/long range, or other unimplemented modifiers."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-BURST-RADIUS-EXISTING",
+        "statement": "The existing strict Burst geometry object and identifier-only target records remain the only client-provided inputs."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-BURST-RADIUS-OPTIONS",
+        "statement": "Each supported Area option reports areaDistanceRank, areaDistanceFeet, and areaRadiusFeet with the same server-derived effective value."
+      },
+      {
+        "id": "OUT-BURST-RADIUS-SUMMARY",
+        "statement": "An accepted geometry result reports the effective Burst radius together with Area distance rank/feet, effect short range, origin, and target outcomes."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-BURST-RADIUS-STATE",
+        "statement": "Missing or invalid authorized characters, positions, eligibility, or effect/range data fail before rolling, action consumption, or persistence."
+      },
+      {
+        "id": "FAIL-BURST-RADIUS-MANUAL",
+        "statement": "Omitting geometry preserves the existing explicit target-set Area resolution and does not infer geometry."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts src/app/api/encounters/[encounterId]/nullify-area/route.test.ts src/components/pages/encounter/encounter-nullify-area-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-nullify-area.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('areaRadiusFeet: areaDistance.areaDistanceFeet') && s.includes('isWithinDistance(geometry.origin, position, areaRadiusFeet)')) process.exit(0); console.error('ENCOUNTER_BURST_AREA_RADIUS_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_BURST_AREA_RADIUS_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+diff --git a/src/modules/encounter-state/domain/vehicle-pursuit.test.ts b/src/modules/encounter-state/domain/vehicle-pursuit.test.ts
+index d5928f74891eb36cca6808c501da6d50b66cd047..e9f33424a637965c52991b39354d5d257a9bfde3 100644
+--- a/src/modules/encounter-state/domain/vehicle-pursuit.test.ts
++++ b/src/modules/encounter-state/domain/vehicle-pursuit.test.ts
+@@ -1,6 +1,6 @@
+ import { describe, expect, it } from "vitest";
+ import { applyEncounterEvent, createEncounterState } from "./encounter-state";
+-import type { EncounterEventCommand, EncounterState } from "./types";
++import type { EncounterEvent, EncounterState } from "./types";
+ 
+ const vehicleProfile = {
+   kind: "vehicle" as const,

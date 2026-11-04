@@ -1,0 +1,246 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-nullify/",
+      "src/modules/encounter-session-state/application/execute-character-nullify.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify.test.ts",
+      "src/modules/encounter-session-state/application/character-nullify-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/nullify/",
+      "src/app/api/encounters/[encounterId]/nullify/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-page.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-nullify/",
+      "src/modules/encounter-session-state/application/execute-character-nullify.test.ts",
+      "src/modules/encounter-session-state/application/character-nullify-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Integrate ordinary character-backed Nullify into the encounter session without mutating character sheets or inventing persistent suppression state.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-NULLIFY-OPTIONS",
+        "statement": "The encounter boundary lists only the active participant's ordinary Standard/Ranged/Instant Nullify powers with declared descriptors and only compatible, non-Innate effects from each eligible target character."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-RESOLUTION",
+        "statement": "The application resolves one ranged attack against the target's projected Dodge and delegates the Nullify opposition to the canonical power-use resolver, using the target's projected Will or configured Fortitude as applicable."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-ACTION",
+        "statement": "A valid character-backed Nullify consumes one standard action from the active participant and returns the canonical miss, not-nullified, or nullified outcome as one observable encounter result."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-BOUNDARY",
+        "statement": "The repository, API, and live encounter UI expose only encounter members, linked character sheets, declared powers, compatible descriptors, and selected target effects authorized by the current encounter."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-COMPATIBILITY",
+        "statement": "Existing ordinary Damage, Weaken, Affliction, Team Attack, and power-use behavior remains compatible while Nullify variants outside this slice remain unavailable."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-NULLIFY-RESOLUTION",
+        "statement": "The live encounter flow exposes a selected Nullify power and target effect, resolves ranged attack and canonical effect opposition, and reports the target effect and resulting outcome.",
+        "requirements": [
+          "REQ-CHARACTER-NULLIFY-OPTIONS",
+          "REQ-CHARACTER-NULLIFY-RESOLUTION",
+          "REQ-CHARACTER-NULLIFY-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-NULLIFY-BOUNDARY",
+        "statement": "Unknown participants, forged powers or effects, descriptor mismatches, Innate effects, unsupported modifiers, invalid targets, and malformed HTTP payloads fail before persistence.",
+        "requirements": [
+          "REQ-CHARACTER-NULLIFY-BOUNDARY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-NULLIFY-COMPATIBILITY",
+        "statement": "Existing focused and full test suites remain green, and advanced Nullify variants are not silently exposed by the new options boundary.",
+        "requirements": [
+          "REQ-CHARACTER-NULLIFY-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-NULLIFY-AUTHORIZED-SHEETS",
+        "statement": "The actor and target belong to the encounter and session, and power/effect data are resolved from their linked character documents rather than from client-supplied ranks or descriptors."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-ORDINARY-PROFILE",
+        "statement": "Only Nullify with Standard action, Ranged range, Instant duration, declared compatible descriptors, and no excluded modifier is available in this flow."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-ATOMIC-ACTION",
+        "statement": "Validation failures do not persist a partial encounter update; a valid attempt consumes exactly one standard action through the existing canonical attack resolver."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-SHEET-IMMUTABILITY",
+        "statement": "Character documents remain read-only inputs; the feature records the canonical result and encounter action state without changing a permanent sheet or adding a new suppression ledger."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-ONE-EFFECT",
+        "statement": "Each attempt targets exactly one non-Innate effect owned by the selected target character and uses the effect rank or projected target defense required by the canonical resolver."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-ADVANCED",
+        "statement": "The new boundary must not expose Area, Simultaneous, Broad, Precise, Concentration, Sustained, Randomize, Side Effect, retry, indirect-user, or multiple-effect Nullify flows."
+      },
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-FORGED-DATA",
+        "statement": "A client must not choose or override the actor's power rank, descriptor set, target effect rank, target descriptors, Innate flag, or projected defenses."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-NULLIFY-SESSION",
+        "statement": "The encounter and session are active, consistent, and include the active participant and the selected target."
+      },
+      {
+        "id": "IN-CHARACTER-NULLIFY-SELECTION",
+        "statement": "The action selection identifies one ordinary Nullify power/effect from the actor sheet and one compatible non-Innate effect from the target sheet."
+      },
+      {
+        "id": "IN-CHARACTER-NULLIFY-ROLLER",
+        "statement": "The ranged attack and Nullify opposition rolls are supplied by the existing d20 roller boundary."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-NULLIFY-SUMMARY",
+        "statement": "The result reports the ranged attack, selected target effect, canonical opposition, outcome, and final encounter/session state."
+      },
+      {
+        "id": "OUT-CHARACTER-NULLIFY-HTTP",
+        "statement": "The repository and API expose a validated options/execute contract for the live encounter console."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-NULLIFY-VALIDATION",
+        "statement": "Malformed, unauthorized, incompatible, unsupported, or inconsistent requests fail with a domain or HTTP error before state persistence."
+      },
+      {
+        "id": "FAIL-CHARACTER-NULLIFY-MISS",
+        "statement": "A ranged attack miss consumes the standard action through the canonical resolver and does not execute effect opposition."
+      },
+      {
+        "id": "FAIL-CHARACTER-NULLIFY-OPPOSITION",
+        "statement": "A lost Nullify opposition returns not-nullified and does not claim suppression; any side-effect handoff remains the canonical domain result and is not expanded by this slice."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "769eb0b5b70e3cc91a49c09bf2776df2f27b9fd4",
+    "base_tree": "2368cc52ba26ee9cb5ef0393b916f84ce073605d",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "0543acd21b21b67a60d16f91446b3c271e40aca7e5496299a70c4b056ec855a0"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-nullify.test.ts",
+      "src/modules/encounter-session-state/application/character-nullify-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); if (fs.existsSync('src/modules/encounter-session-state/application/execute-character-nullify.ts')) process.exit(0); console.error('CHARACTER_NULLIFY_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_NULLIFY_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

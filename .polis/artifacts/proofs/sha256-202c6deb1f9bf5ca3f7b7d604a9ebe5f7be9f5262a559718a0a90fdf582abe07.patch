@@ -1,0 +1,204 @@
+diff --git a/src/app/api/encounters/[encounterId]/damage/route.test.ts b/src/app/api/encounters/[encounterId]/damage/route.test.ts
+index 5c9cc88a058f95edcd2112c574d6f62f0eed91da..5b005f85d7cdb421114b3ec04955d92f8be9ae21 100644
+--- a/src/app/api/encounters/[encounterId]/damage/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/damage/route.test.ts
+@@ -324,4 +324,14 @@ describe("character Perception Line Area Damage route", () => {
+     expect(source).toContain("powerAttackPenalty: input.powerAttackPenalty");
+     expect(source).toContain("executeCharacterDamageAttack(");
+   });
++
++  it("returns the server-stored active Power Attack posture in Damage options", () => {
++    const optionsStart = source.indexOf(
++      "const options: EncounterDamageAttackOptions =",
++    );
++    const optionsEnd = source.indexOf("return NextResponse.json", optionsStart);
++    const options = source.slice(optionsStart, optionsEnd);
++    expect(options).toContain("activePowerAttackPenalty");
++    expect(options).toContain("powerAttackManeuver");
++  });
+ });
+diff --git a/src/components/pages/encounter/encounter-damage-action.test.tsx b/src/components/pages/encounter/encounter-damage-action.test.tsx
+index 8a12b9fe0d19ed38ef69b59e397bc825404e1c70..cb101119026c2c7158e23157898081a9f61f37be 100644
+--- a/src/components/pages/encounter/encounter-damage-action.test.tsx
++++ b/src/components/pages/encounter/encounter-damage-action.test.tsx
+@@ -213,4 +213,11 @@ describe("EncounterDamageAction Perception Line seam", () => {
+     expect(source).toContain("maxPowerAttackPenalty");
+     expect(source).toContain("powerAttackPenalty: selectedPowerAttackPenalty");
+   });
++
++  it("shows and locks the server-stored Power Attack posture until the next turn", () => {
++    expect(source).toContain("activePowerAttackPenalty");
++    expect(source).toContain("powerAttackManeuver");
++    expect(source).toContain("mantém até seu próximo turno");
++    expect(source).toContain("disabled={isExecuting || !selectedAttack || hasActivePowerAttack}");
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts
+index 9d24433b3c533eed3733197cf23395d7068de564..c74a375cd1e7d44e6aaceca4a15250981addde3a 100644
+--- a/src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts
+@@ -317,4 +317,99 @@ describe("character Damage encounter integration", () => {
+     expect(encounter).toEqual(beforeEncounter);
+     expect(sessionState).toEqual(beforeSession);
+   });
++
++  it("Power Attack posture persists across later Damage attacks until the actor's next turn", () => {
++    const actor = character("actor");
++    actor.attributes = actor.attributes.map((attribute) =>
++      attribute.id === "DES" ? { ...attribute, value: 6 } : attribute,
++    );
++    actor.advantages = [
++      { id: "advantage-power-attack", advantageId: "ataque_poderoso", ranks: 1 },
++    ];
++    const initialEncounter = startedEncounter();
++    const initialSession = session();
++    const firstRoll = vi.fn().mockReturnValueOnce(18).mockReturnValueOnce(20);
++    const first = executeCharacterDamageAttack(
++      initialEncounter,
++      initialSession,
++      {
++        actorId: "actor",
++        targetId: "target",
++        powerId: "blast",
++        effectId: "dano",
++        powerAttackPenalty: 2,
++        actorCharacter: actor,
++        targetCharacter: character("target"),
++      },
++      firstRoll,
++    );
++
++    expect(first.encounter.participants.actor).toMatchObject({
++      powerAttackManeuver: { penalty: 2 },
++    });
++    expect(first.summary).toMatchObject({
++      powerAttackPenalty: 2,
++      effectiveDamageRank: 7,
++    });
++
++    const secondEncounter = {
++      ...first.encounter,
++      actionsByParticipant: {
++        ...first.encounter.actionsByParticipant,
++        actor: {
++          ...first.encounter.actionsByParticipant.actor!,
++          standard: 1,
++        },
++      },
++    };
++    const secondRoll = vi.fn().mockReturnValueOnce(18).mockReturnValueOnce(20);
++    const second = executeCharacterDamageAttack(
++      secondEncounter,
++      first.session,
++      {
++        actorId: "actor",
++        targetId: "target",
++        powerId: "blast",
++        effectId: "dano",
++        actorCharacter: actor,
++        targetCharacter: character("target"),
++      },
++      secondRoll,
++    );
++    expect(second.summary).toMatchObject({
++      powerAttackPenalty: 2,
++      effectiveDamageRank: 7,
++    });
++
++    const conflictingEncounter = {
++      ...second.encounter,
++      actionsByParticipant: {
++        ...second.encounter.actionsByParticipant,
++        actor: {
++          ...second.encounter.actionsByParticipant.actor!,
++          standard: 1,
++        },
++      },
++    };
++    const beforeConflict = structuredClone(conflictingEncounter);
++    const conflictRoll = vi.fn().mockReturnValue(18);
++    expect(() =>
++      executeCharacterDamageAttack(
++        conflictingEncounter,
++        second.session,
++        {
++          actorId: "actor",
++          targetId: "target",
++          powerId: "blast",
++          effectId: "dano",
++          powerAttackPenalty: 0,
++          actorCharacter: actor,
++          targetCharacter: character("target"),
++        },
++        conflictRoll,
++      ),
++    ).toThrow(/Power Attack cannot be changed/i);
++    expect(conflictRoll).not.toHaveBeenCalled();
++    expect(conflictingEncounter).toEqual(beforeConflict);
++  });
+ });
+diff --git a/src/modules/encounter-state/domain/encounter-state.test.ts b/src/modules/encounter-state/domain/encounter-state.test.ts
+index 52d65c6d992c9c499f998ad3c0aec6bc7eb94712..398ccaccbade97e405382dbae06ed048b8da510d 100644
+--- a/src/modules/encounter-state/domain/encounter-state.test.ts
++++ b/src/modules/encounter-state/domain/encounter-state.test.ts
+@@ -2561,4 +2561,38 @@ describe("encounter state", () => {
+       replaced.state.actionsByParticipant,
+     );
+   });
++
++  it("Power Attack posture survives other turns and expires at the owner's next turn", () => {
++    const started = createStartedEncounterForSchedule();
++    const actorId = started.activeParticipantId;
++    if (!actorId) throw new Error("encounter actor is missing");
++    const participant = started.participants[actorId];
++    if (!participant) throw new Error("encounter participant is missing");
++    const withPosture = {
++      ...started,
++      participants: {
++        ...started.participants,
++        [actorId]: {
++          ...participant,
++          powerAttackManeuver: { penalty: 2 },
++        },
++      },
++    } as unknown as EncounterState;
++    const readPosture = (state: EncounterState) =>
++      (
++        state.participants[actorId] as
++          | (EncounterParticipant & { powerAttackManeuver?: { penalty: number } })
++          | undefined
++      )?.powerAttackManeuver;
++
++    const otherParticipantTurn = apply(withPosture, { type: "advance-turn" });
++    expect(otherParticipantTurn.state.activeParticipantId).not.toBe(actorId);
++    expect(readPosture(otherParticipantTurn.state)).toEqual({ penalty: 2 });
++
++    const ownersNextTurn = apply(otherParticipantTurn.state, {
++      type: "advance-turn",
++    });
++    expect(ownersNextTurn.state.activeParticipantId).toBe(actorId);
++    expect(readPosture(ownersNextTurn.state)).toBeUndefined();
++  });
+ });
+diff --git a/src/services/repository/local-encounter-repo.test.ts b/src/services/repository/local-encounter-repo.test.ts
+index 8d253d3b811be8bcd1a38c38530e33a5965256aa..7e3b20aa67777458f6aeb52a838bef8c63d8c16c 100644
+--- a/src/services/repository/local-encounter-repo.test.ts
++++ b/src/services/repository/local-encounter-repo.test.ts
+@@ -948,8 +948,17 @@ describe("local encounter Cloud persistence", () => {
+       ) as EncounterDocument[];
+       const persisted = saved.find((document) => document.id === created.id);
+       expect(persisted?.version).toBe(result.encounter.version);
++      expect(persisted?.state.participants[actorId]).toMatchObject({
++        powerAttackManeuver: { penalty: 5 },
++      });
+       expect(persisted?.state.actionsByParticipant[actorId]?.standard).toBe(0);
+       expect(persisted?.session?.participants[targetId]?.conditions.length).toBeGreaterThan(0);
++
++      resetLocalEncounterRepositoryForTests();
++      const reloadedOwner = new LocalEncounterRepository(actorUserId, false);
++      await expect(
++        reloadedOwner.listDamageAttackOptions(created.id),
++      ).resolves.toMatchObject({ activePowerAttackPenalty: 5 });
+     } finally {
+       random.mockRestore();
+       resetLocalEncounterRepositoryForTests();

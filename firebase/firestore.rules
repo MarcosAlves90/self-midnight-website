@@ -21,6 +21,13 @@ service cloud.firestore {
         ]);
     }
 
+    function isCampaignMember(campaignId) {
+      let campaignPath = /databases/$(database)/documents/campaigns/$(campaignId);
+      return request.auth != null
+        && exists(campaignPath)
+        && request.auth.uid in get(campaignPath).data.memberUserIds;
+    }
+
     // Permitir leitura e escrita apenas para usuários autenticados em seus próprios documentos ou admins
     match /users/{userId} {
       allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
@@ -32,8 +39,20 @@ service cloud.firestore {
       // Subcoleção de personagens do usuário
       match /characters/{characterId} {
         allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
-        allow create: if (request.auth != null && request.auth.uid == userId && request.resource.data.userId == request.auth.uid) || isAdmin();
-        allow update: if (request.auth != null && request.auth.uid == userId && (resource.data.userId == request.auth.uid || isAdmin())) || isAdmin();
+        allow create: if (
+          request.auth != null
+          && request.auth.uid == userId
+          && request.resource.data.userId == request.auth.uid
+          && !("campaignVehicleFunding" in request.resource.data)
+        ) || (
+          isAdmin()
+          && !("campaignVehicleFunding" in request.resource.data)
+        );
+        allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(["campaignVehicleFunding"])
+          && (
+            (request.auth != null && request.auth.uid == userId && resource.data.userId == request.auth.uid)
+            || isAdmin()
+          );
         allow delete: if (request.auth != null && request.auth.uid == userId && resource.data.userId == request.auth.uid) || isAdmin();
       }
 
@@ -52,6 +71,29 @@ service cloud.firestore {
       match /note_folders/{folderId} {
         allow read, write: if (request.auth != null && request.auth.uid == userId) || isAdmin();
       }
+    }
+
+    // Campanhas e veículos são escritos somente pela API autenticada, que
+    // aplica autorização e atualizações atômicas entre campanha e fichas.
+    match /campaigns/{campaignId} {
+      allow read: if request.auth != null
+        && request.auth.uid in resource.data.memberUserIds;
+      allow write: if false;
+    }
+
+    match /vehicleRegistry/{assetId} {
+      allow read: if isCampaignMember(resource.data.campaignId);
+      allow write: if false;
+    }
+
+    // Encontros: leitura em tempo real para o admin ou usuários convidados;
+    // toda mutação passa pela API autenticada, que aplica o motor em transação.
+    match /encounters/{encounterId} {
+      allow read: if isAdmin()
+        || (request.auth != null
+          && (resource.data.adminId == request.auth.uid
+            || request.auth.uid in resource.data.participantUserIds));
+      allow create, update, delete: if isAdmin();
     }
 
     // Bloquear tudo mais por padrão

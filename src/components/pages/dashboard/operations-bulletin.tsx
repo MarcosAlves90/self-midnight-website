@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { NewsItem, generateNewsItem } from "@/lib/news-service";
 import { useStableId } from "@/hooks/use-stable-id";
+import { usePageVisibility } from "@/hooks/use-page-visibility";
 
 const INITIAL_NEWS_1: NewsItem = {
   title: "SISTEMA INICIALIZADO",
@@ -46,12 +47,27 @@ export const OperationsBulletin = memo(function OperationsBulletin({
   const [fade2, setFade2] = useState(true);
   const terminalIdSeed = useStableId(3);
   const terminalId = `SEV-${terminalIdSeed}-INF`;
+  const isPageVisible = usePageVisibility();
 
   const news1Ref = useRef<NewsItem>(INITIAL_NEWS_1);
   const news2Ref = useRef<NewsItem>(INITIAL_NEWS_2);
+  const wasPageHiddenRef = useRef(false);
 
   useEffect(() => {
+    if (!isPageVisible) {
+      wasPageHiddenRef.current = true;
+      return;
+    }
     const pendingTimeouts = new Set<ReturnType<typeof setTimeout>>();
+    if (wasPageHiddenRef.current) {
+      const restoreFadeTimeout = setTimeout(() => {
+        pendingTimeouts.delete(restoreFadeTimeout);
+        setFade1(true);
+        setFade2(true);
+        wasPageHiddenRef.current = false;
+      }, 0);
+      pendingTimeouts.add(restoreFadeTimeout);
+    }
 
     const scheduleNewsUpdate = (
       setFade: Dispatch<SetStateAction<boolean>>,
@@ -90,7 +106,7 @@ export const OperationsBulletin = memo(function OperationsBulletin({
       clearInterval(interval2);
       pendingTimeouts.forEach(clearTimeout);
     };
-  }, []);
+  }, [isPageVisible]);
 
   const renderNews = (item: NewsItem, isVisible: boolean) => {
     return (

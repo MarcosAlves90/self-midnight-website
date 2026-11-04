@@ -1,0 +1,246 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-burst-area-dodge/",
+      "src/modules/power-uses/domain/execute-power-nullify.ts",
+      "src/modules/power-uses/domain/execute-power-nullify.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-burst-area-dodge/",
+      "src/modules/power-uses/domain/execute-power-nullify.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Add server-authoritative Dodge resistance to the already published Burst geometry mode of character-backed Area Nullify. The immutable Mutants \u0026 Masterminds Deluxe Hero's Handbook Drive PDF (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0), pages 190-191, is the canonical source for the Dodge resistance DC 10 plus effect rank and for reducing the Area effect to half rank, rounded down with a minimum of 1, after a successful Dodge check.",
+    "requirements": [
+      {
+        "id": "REQ-BURST-DODGE",
+        "statement": "Every selected target in Burst geometry mode makes one server-side Defense check using projected Esquiva against CD 10 + the full Nullify effect rank; success changes only that target's effective Nullify rank to max(1, floor(rank / 2)), while failure keeps the full rank."
+      },
+      {
+        "id": "REQ-BURST-DODGE-AUTHORITY",
+        "statement": "The server derives target defenses, session condition adjustments, the Dodge DC, d20 values, outcomes, and effective ranks; the client submits no Dodge result, defense value, rank override, modifier, or roll."
+      },
+      {
+        "id": "REQ-BURST-DODGE-ENGINE",
+        "statement": "The existing shared Area power check remains shared; each selected target's Dodge result is resolved before that target's independent Nullify opposition, and the effective rank is used only for that target's first opposition side."
+      },
+      {
+        "id": "REQ-BURST-DODGE-LEGACY",
+        "statement": "Omitting geometry preserves the existing explicit participant-set Area flow and does not introduce a Dodge check into the legacy manual path."
+      },
+      {
+        "id": "REQ-BURST-DODGE-ATOMICITY",
+        "statement": "A geometry use with a selected target lacking an authorized character or a valid projected Esquiva fails before any d20 roll, action consumption, encounter version update, or persistence."
+      },
+      {
+        "id": "REQ-BURST-DODGE-UI",
+        "statement": "The live encounter summary exposes each selected target's server-derived Dodge check, CD, result, and effective rank without allowing those values to be edited."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-BURST-DODGE-DOMAIN",
+        "statement": "Area engine tests prove the canonical CD, inclusive success boundary, per-target half-rank floor, full-rank failure path, deterministic roll order, and unchanged manual path.",
+        "requirements": [
+          "REQ-BURST-DODGE",
+          "REQ-BURST-DODGE-ENGINE",
+          "REQ-BURST-DODGE-LEGACY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BURST-DODGE-APPLICATION",
+        "statement": "Character-backed application tests prove projected Esquiva from ficha and session, per-target outcomes, action consumption only on accepted uses, character immutability, and rejection before rolling when the target defense source is unavailable.",
+        "requirements": [
+          "REQ-BURST-DODGE",
+          "REQ-BURST-DODGE-AUTHORITY",
+          "REQ-BURST-DODGE-ATOMICITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BURST-DODGE-BOUNDARY",
+        "statement": "Authenticated route tests prove that the request remains identifier-and-geometry-only, that Dodge fields are not client-controlled, that the result summary is returned through the transactional persistence path, and that the legacy payload remains accepted.",
+        "requirements": [
+          "REQ-BURST-DODGE-AUTHORITY",
+          "REQ-BURST-DODGE-LEGACY",
+          "REQ-BURST-DODGE-ATOMICITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BURST-DODGE-UI",
+        "statement": "UI tests prove that Burst sends no Dodge-controlled fields and renders the server response with Dodge result and effective rank information.",
+        "requirements": [
+          "REQ-BURST-DODGE-AUTHORITY",
+          "REQ-BURST-DODGE-UI"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-BURST-DODGE-CD",
+        "statement": "The Dodge target is always exactly 10 + the full Area effect rank, and matching the target is a success under the shared check resolver."
+      },
+      {
+        "id": "INV-BURST-DODGE-RANK",
+        "statement": "A successful Dodge uses max(1, floor(full effect rank / 2)) for that target's Nullify opposition; no other target's rank changes."
+      },
+      {
+        "id": "INV-BURST-DODGE-SERVER",
+        "statement": "Defense projection, session adjustments, Dodge roll, Dodge result, and effective rank are derived from authorized server state."
+      },
+      {
+        "id": "INV-BURST-DODGE-LEGACY",
+        "statement": "Manual explicit target-set Area execution has the same roll count, resistance, and effective full rank behavior as before this contract."
+      },
+      {
+        "id": "INV-BURST-DODGE-IMMUTABILITY",
+        "statement": "The use changes only encounter/session projections and returned resolution evidence; character sheets, powers, effects, and defenses remain unchanged."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-DODGE-CLIENT-RULES",
+        "statement": "Client input cannot choose or forge Esquiva, the Dodge CD, d20, outcome, half-rank result, effective rank, or target modifiers."
+      },
+      {
+        "id": "FORBID-DODGE-PARTIAL",
+        "statement": "A selected target cannot skip the Dodge check, receive a default defense, or continue after an unavailable authorized character/defense projection."
+      },
+      {
+        "id": "FORBID-DODGE-LEGACY-DRIFT",
+        "statement": "The manual explicit target-set path cannot silently gain geometry-only Dodge semantics in this slice."
+      },
+      {
+        "id": "FORBID-DODGE-SCOPE",
+        "statement": "This slice does not claim to implement cover, concealment, line of effect, Cloud, Cone, Cylinder, Line, Shapeable, Perception, medium/long range, extra Area ranks, Selective, or other unimplemented modifiers."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-BURST-DODGE-EXISTING",
+        "statement": "The existing strict Burst geometry and target effect identifiers remain the only client-provided inputs."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-BURST-DODGE-TARGET",
+        "statement": "Each selected target result reports its Dodge d20, Esquiva modifier total, CD, total, outcome, full effect rank, and effective rank; outside and unaffected targets do not receive a Dodge check."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-BURST-DODGE-STATE",
+        "statement": "Missing or invalid authorized target character/defense state fails before rolling or consuming the action."
+      },
+      {
+        "id": "FAIL-BURST-DODGE-MANUAL",
+        "statement": "Omitting geometry keeps the prior manual Area resolution and response shape compatible."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "474cfe3f9763abf0f3f262e254c3e398f53912c3",
+    "base_tree": "5f41f9ddde419e40132aba25a3bf571d3cb047af",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "b94b9c57517f807208fa2262007ce7556010d4b7daa2a3b455663b5c10744cd3"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/power-uses/domain/execute-power-nullify.test.ts src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts src/app/api/encounters/[encounterId]/nullify-area/route.test.ts src/components/pages/encounter/encounter-nullify-area-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/power-uses/domain/execute-power-nullify.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('PowerNullifyAreaDodgeResult') \u0026\u0026 s.includes('resolveAreaDodge')) process.exit(0); console.error('ENCOUNTER_BURST_AREA_DODGE_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_BURST_AREA_DODGE_IMPLEMENTATION_MISSING"
+    ]
+  }
+}
+

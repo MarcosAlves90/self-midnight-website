@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import {
   AlertTriangle,
+  BadgeCheck,
+  Clock3,
   Plus,
   Trash2,
   Info,
@@ -15,6 +17,10 @@ import { useIdentityActions } from "@/contexts/IdentityContext";
 import type { Complication } from "@/lib/types/character";
 import { useIdentityField } from "@/hooks/use-identity-field";
 import { cn } from "@/lib/utils";
+import {
+  evaluateCharacterApproval,
+  MINIMUM_VALID_COMPLICATIONS,
+} from "@/modules/character-approval";
 
 const COMPLICATION_TYPES = [
   "Motivação: Aceitação",
@@ -156,10 +162,7 @@ const ComplicationsSectionInner: React.FC = () => {
     }
   };
 
-  const hasMotivation = complications.some((c) =>
-    c.name.startsWith("Motivação"),
-  );
-  const hasMinCount = complications.length >= 2;
+  const approval = evaluateCharacterApproval(complications);
 
   return (
     <div className="bg-muted/50 rounded-none p-4 border border-white/5">
@@ -189,6 +192,44 @@ const ComplicationsSectionInner: React.FC = () => {
             Complicações
           </h3>
         </Tip>
+      </div>
+
+      <div
+        className={cn(
+          "mb-4 flex items-center justify-between gap-3 rounded-md border px-3 py-2",
+          approval.isApproved
+            ? "border-emerald-500/25 bg-emerald-500/5"
+            : "border-amber-500/20 bg-amber-500/5",
+        )}
+        role="status"
+        aria-label="Status da aprovação da ficha"
+        data-approval-status={approval.status}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          {approval.isApproved ? (
+            <BadgeCheck
+              className="h-4 w-4 shrink-0 text-emerald-500"
+              aria-hidden="true"
+            />
+          ) : (
+            <Clock3
+              className="h-4 w-4 shrink-0 text-amber-500"
+              aria-hidden="true"
+            />
+          )}
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider">
+              {approval.isApproved ? "Ficha aprovada" : "Ficha pendente"}
+            </p>
+            <p className="truncate text-[10px] text-muted-foreground">
+              {approval.validComplicationCount}/{MINIMUM_VALID_COMPLICATIONS}{" "}
+              complicações válidas
+              {approval.hasMotivation
+                ? " · Motivação presente"
+                : " · Motivação ausente"}
+            </p>
+          </div>
+        </div>
       </div>
 
       <div className="space-y-3 mb-4 bg-muted/10 p-3 rounded-lg border border-border/20">
@@ -328,13 +369,16 @@ const ComplicationsSectionInner: React.FC = () => {
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2">
-        {!hasMinCount && (
+        {approval.missing.includes("minimum-complications") && (
           <div className="flex items-center gap-1.5 text-amber-500 text-[10px] bg-amber-500/5 px-2 py-1 rounded border border-amber-500/10">
             <Info className="w-3 h-3" />
-            <span>Mínimo 2 complicações ({complications.length}/2)</span>
+            <span>
+              Mínimo {MINIMUM_VALID_COMPLICATIONS} complicações válidas (
+              {approval.validComplicationCount}/{MINIMUM_VALID_COMPLICATIONS})
+            </span>
           </div>
         )}
-        {!hasMotivation && (
+        {approval.missing.includes("motivation") && (
           <div className="flex items-center gap-1.5 text-amber-500 text-[10px] bg-amber-500/5 px-2 py-1 rounded border border-amber-500/10">
             <Info className="w-3 h-3" />
             <span>Adicione uma Motivação</span>

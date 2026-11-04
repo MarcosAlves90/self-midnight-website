@@ -1,0 +1,881 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { User } from "firebase/auth";
+import type { UserProfile } from "@/services/user-service";
+import { useAuth } from "@/contexts/AuthContext";
+import { useAdmin } from "@/contexts/AdminContext";
+import { isLocalMode } from "@/lib/runtime-mode";
+import type { EncounterEventCommand } from "@/modules/encounter-state";
+import type {
+  EncounterAfflictionAttackSummary,
+  EncounterAfflictionAreaSummary,
+  EncounterAfflictionMultiattackSummary,
+  EncounterAfflictionSplitSummary,
+  EncounterCureSummary,
+  EncounterDamageSummary,
+  EncounterNullifySummary,
+  EncounterNullifyAreaSummary,
+  EncounterNullifySimultaneousSummary,
+  EncounterTeamAfflictionSummary,
+  EncounterTeamDamageSummary,
+  EncounterTeamWeakenSummary,
+  EncounterWeakenAttackSummary,
+  EncounterWeakenMultiattackSummary,
+  EncounterWeakenSplitSummary,
+} from "@/modules/encounter-session-state";
+import { LazyEncounterRepository } from "@/services/repository/lazy-encounter-repo";
+import type {
+  CreateEncounterInput,
+  EncounterComplicationExecution,
+  EncounterComplicationOptions,
+  EncounterDocument,
+  EncounterNaturalDamageRecoverySummary,
+  ExecuteEncounterAfflictionInput,
+  ExecuteEncounterCureInput,
+  ExecuteEncounterComplicationInput,
+  ExecuteEncounterDamageInput,
+  ExecuteEncounterNaturalDamageRecoveryInput,
+  ExecuteEncounterNullifyInput,
+  ExecuteEncounterNullifyAreaInput,
+  ExecuteEncounterNullifySimultaneousInput,
+  ExecuteEncounterTeamAfflictionInput,
+  ExecuteEncounterTeamDamageInput,
+  ExecuteEncounterTeamWeakenInput,
+  ExecuteEncounterWeakenInput,
+} from "@/services/repository/encounter-repo";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { EncounterConsole } from "./encounter-console";
+import { EncounterLiveConsole } from "./encounter-live-console";
+import { EncounterSkeleton } from "./encounter-skeleton";
+
+function localUserProfile(user: User): UserProfile {
+  return {
+    id: user.uid,
+    email: user.email,
+    displayName: user.displayName,
+    photoURL: user.photoURL,
+    updatedAt: new Date(),
+  };
+}
+
+export function EncounterPage() {
+  const { user, isAdmin, loading: authLoading } = useAuth();
+  const { users, fetchUsers, isLoadingUsers } = useAdmin();
+  const [encounters, setEncounters] = useState<EncounterDocument[]>([]);
+  const [subscriptionStatus, setSubscriptionStatus] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
+  const [error, setError] = useState<string | null>(null);
+  const [isCreating, setIsCreating] = useState(false);
+  const [isDuplicating, setIsDuplicating] = useState(false);
+  const [isApplying, setIsApplying] = useState(false);
+  const [isConfiguring, setIsConfiguring] = useState(false);
+  const [activeEncounterId, setActiveEncounterId] = useState<string | null>(
+    null,
+  );
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
+  const requestedUsers = useRef(false);
+
+  const repository = useMemo(
+    () => (user ? new LazyEncounterRepository(user.uid, isAdmin) : null),
+    [isAdmin, user],
+  );
+
+  useEffect(() => {
+    if (!repository || !user) return;
+
+    let subscribed = true;
+    const unsubscribe = repository.onAvailableEncounters(
+      (nextEncounters) => {
+        if (!subscribed) return;
+        setEncounters(nextEncounters);
+        setLoadedUserId(user.uid);
+        setSubscriptionStatus("ready");
+        setError(null);
+      },
+      (cause) => {
+        if (!subscribed) return;
+        setLoadedUserId(user.uid);
+        setSubscriptionStatus("error");
+        setError(cause.message || "Não foi possível acompanhar o encontro.");
+      },
+    );
+
+    return () => {
+      subscribed = false;
+      unsubscribe();
+    };
+  }, [repository, user]);
+
+  useEffect(() => {
+    setActiveEncounterId((currentId) => {
+      if (currentId && encounters.some((item) => item.id === currentId)) {
+        return currentId;
+      }
+      return encounters[0]?.id ?? null;
+    });
+  }, [encounters]);
+
+  useEffect(() => {
+    if (
+      !isAdmin ||
+      isLocalMode ||
+      requestedUsers.current ||
+      users.length > 0 ||
+      isLoadingUsers
+    ) {
+      return;
+    }
+    requestedUsers.current = true;
+    void fetchUsers();
+  }, [fetchUsers, isAdmin, isLoadingUsers, users.length]);
+
+  const participantUsers = useMemo(() => {
+    if (!user) return users;
+
+    const fallback = localUserProfile(user);
+    const byId = new Map<string, UserProfile>([
+      ...users.map((candidate) => [candidate.id, candidate] as const),
+      [fallback.id, fallback],
+    ]);
+    return [...byId.values()].sort((left, right) =>
+      (left.displayName ?? left.email ?? left.id).localeCompare(
+        right.displayName ?? right.email ?? right.id,
+        "pt-BR",
+      ),
+    );
+  }, [user, users]);
+
+  const activeEncounter =
+    encounters.find((item) => item.id === activeEncounterId) ?? encounters[0];
+  const isLoading =
+    authLoading ||
+    !user ||
+    subscriptionStatus === "loading" ||
+    loadedUserId !== user?.uid;
+
+  const createEncounter = async (input: CreateEncounterInput) => {
+    if (!repository) return;
+    setIsCreating(true);
+    setError(null);
+    try {
+      const created = await repository.createEncounter(input);
+      setEncounters((current) => [
+        created,
+        ...current.filter((item) => item.id !== created.id),
+      ]);
+      setActiveEncounterId(created.id);
+      setIsConfiguring(false);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível criar o encontro.",
+      );
+      throw cause;
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  const duplicateEncounter = async (title: string) => {
+    if (!repository || !activeEncounter) return;
+    setIsDuplicating(true);
+    setError(null);
+    try {
+      const duplicated = await repository.duplicateEncounter(
+        activeEncounter.id,
+        {
+          title,
+        },
+      );
+      setEncounters((current) => [
+        duplicated,
+        ...current.filter((item) => item.id !== duplicated.id),
+      ]);
+      setActiveEncounterId(duplicated.id);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível duplicar o mapa.",
+      );
+      throw cause;
+    } finally {
+      setIsDuplicating(false);
+    }
+  };
+
+  const loadEncounterCharacters = async (participantUserId: string) => {
+    if (!repository) {
+      throw new Error("Repositório de encontros indisponível.");
+    }
+    return repository.listAvailableCharacters(participantUserId);
+  };
+
+  const applyEvent = async (
+    event: EncounterEventCommand,
+  ): Promise<EncounterDocument | undefined> => {
+    if (!repository || !activeEncounter) return;
+    setIsApplying(true);
+    setError(null);
+    try {
+      const updated = await repository.applyEvent(activeEncounter.id, event);
+      setEncounters((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      return updated;
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível aplicar o evento.",
+      );
+    } finally {
+      setIsApplying(false);
+    }
+  };
+
+
+  const loadDamageAttackOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error("Encontro indisponível para executar Dano.");
+    }
+    return repository.listDamageAttackOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeDamageAttack = useCallback(
+    async (
+      input: ExecuteEncounterDamageInput,
+    ): Promise<EncounterDamageSummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error("Encontro indisponível para executar Dano.");
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeDamageAttack(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar o ataque de Dano.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const loadCureOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error("Encontro indisponível para executar Cura.");
+    }
+    return repository.listCureOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeCure = useCallback(
+    async (input: ExecuteEncounterCureInput): Promise<EncounterCureSummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error("Encontro indisponível para executar Cura.");
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeCure(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar Cura.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const loadNaturalDamageRecoveryOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error(
+        "Encontro indisponível para executar recuperação natural de Dano.",
+      );
+    }
+    return repository.listNaturalDamageRecoveryOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeNaturalDamageRecovery = useCallback(
+    async (
+      input: ExecuteEncounterNaturalDamageRecoveryInput,
+    ): Promise<EncounterNaturalDamageRecoverySummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error(
+          "Encontro indisponível para executar recuperação natural de Dano.",
+        );
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeNaturalDamageRecovery(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar recuperação natural de Dano.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const loadComplicationOptions = useCallback(async (): Promise<EncounterComplicationOptions> => {
+    if (!repository || !activeEncounter) {
+      throw new Error("Encontro indisponível para registrar uma complicação.");
+    }
+    return repository.listComplicationOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeComplication = useCallback(
+    async (
+      input: ExecuteEncounterComplicationInput,
+    ): Promise<EncounterComplicationExecution> => {
+      if (!repository || !activeEncounter) {
+        throw new Error("Encontro indisponível para registrar uma complicação.");
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeComplication(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível registrar a complicação.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const loadNullifyAttackOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error("Encontro indisponível para executar Nulificar.");
+    }
+    return repository.listNullifyAttackOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeNullifyAttack = useCallback(
+    async (
+      input: ExecuteEncounterNullifyInput,
+    ): Promise<EncounterNullifySummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error("Encontro indisponível para executar Nulificar.");
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeNullifyAttack(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar Nulificar.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const loadNullifyAreaOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error("Encontro indisponível para executar Nulificar em Área.");
+    }
+    return repository.listNullifyAreaOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeNullifyArea = useCallback(
+    async (
+      input: ExecuteEncounterNullifyAreaInput,
+    ): Promise<EncounterNullifyAreaSummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error(
+          "Encontro indisponível para executar Nulificar em Área.",
+        );
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeNullifyArea(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar Nulificar em Área.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const loadNullifySimultaneousOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error(
+        "Encontro indisponível para executar Nulificar Simultâneo.",
+      );
+    }
+    return repository.listNullifySimultaneousOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeNullifySimultaneous = useCallback(
+    async (
+      input: ExecuteEncounterNullifySimultaneousInput,
+    ): Promise<EncounterNullifySimultaneousSummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error(
+          "Encontro indisponível para executar Nulificar Simultâneo.",
+        );
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeNullifySimultaneous(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar Nulificar Simultâneo.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const loadAfflictionAttackOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error("Encontro indisponível para executar Aflição.");
+    }
+    return repository.listAfflictionAttackOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeAfflictionAttack = useCallback(
+    async (
+      input: ExecuteEncounterAfflictionInput,
+    ): Promise<
+      | EncounterAfflictionAttackSummary
+      | EncounterAfflictionAreaSummary
+      | EncounterAfflictionMultiattackSummary
+      | EncounterAfflictionSplitSummary
+    > => {
+      if (!repository || !activeEncounter) {
+        throw new Error("Encontro indisponível para executar Aflição.");
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeAfflictionAttack(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar a Aflição.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const loadWeakenAttackOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error("Encontro indisponível para executar Enfraquecer.");
+    }
+    return repository.listWeakenAttackOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeWeakenAttack = useCallback(
+    async (
+      input: ExecuteEncounterWeakenInput,
+    ): Promise<
+      | EncounterWeakenAttackSummary
+      | EncounterWeakenMultiattackSummary
+      | EncounterWeakenSplitSummary
+    > => {
+      if (!repository || !activeEncounter) {
+        throw new Error("Encontro indisponível para executar Enfraquecer.");
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeWeakenAttack(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar o ataque de Enfraquecer.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const loadTeamDamageAttackOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error(
+        "Encontro indisponível para executar Team Attack com Dano.",
+      );
+    }
+    return repository.listTeamDamageAttackOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeTeamDamageAttack = useCallback(
+    async (
+      input: ExecuteEncounterTeamDamageInput,
+    ): Promise<EncounterTeamDamageSummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error(
+          "Encontro indisponível para executar Team Attack com Dano.",
+        );
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeTeamDamageAttack(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar o Team Attack com Dano.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const loadTeamAfflictionAttackOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error(
+        "Encontro indisponível para executar Team Attack com Aflição.",
+      );
+    }
+    return repository.listTeamAfflictionAttackOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeTeamAfflictionAttack = useCallback(
+    async (
+      input: ExecuteEncounterTeamAfflictionInput,
+    ): Promise<EncounterTeamAfflictionSummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error(
+          "Encontro indisponível para executar Team Attack com Aflição.",
+        );
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeTeamAfflictionAttack(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar o Team Attack com Aflição.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const loadTeamWeakenAttackOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) {
+      throw new Error(
+        "Encontro indisponível para executar Team Attack com Enfraquecer.",
+      );
+    }
+    return repository.listTeamWeakenAttackOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
+  const executeTeamWeakenAttack = useCallback(
+    async (
+      input: ExecuteEncounterTeamWeakenInput,
+    ): Promise<EncounterTeamWeakenSummary> => {
+      if (!repository || !activeEncounter) {
+        throw new Error(
+          "Encontro indisponível para executar Team Attack com Enfraquecer.",
+        );
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeTeamWeakenAttack(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution.summary;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível executar o Team Attack com Enfraquecer.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  if (isLoading) return <EncounterSkeleton />;
+
+  if (!user) return <EncounterSkeleton />;
+
+  if (!isAdmin && !activeEncounter) {
+    return (
+      <Card>
+        <CardContent className="space-y-2 p-6">
+          <h1 className="text-lg font-semibold">Nenhum encontro publicado</h1>
+          <p className="text-sm text-muted-foreground">
+            Quando um administrador incluir sua conta em uma sessão, ela
+            aparecerá aqui automaticamente.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (isAdmin && !activeEncounter) {
+    return (
+      <EncounterConsole
+        users={participantUsers}
+        currentUserId={user.uid}
+        error={error}
+        isCreating={isCreating}
+        onCreate={createEncounter}
+        onLoadCharacters={loadEncounterCharacters}
+        onCancel={activeEncounter ? () => setIsConfiguring(false) : undefined}
+      />
+    );
+  }
+
+  if (!activeEncounter) return <EncounterSkeleton />;
+
+  return (
+    <>
+      <EncounterLiveConsole
+        key={activeEncounter.id}
+        currentUserId={user.uid}
+        encounter={activeEncounter}
+        availableMaps={encounters}
+        error={error}
+        isAdministrator={isAdmin}
+        isApplying={isApplying}
+        isDuplicating={isDuplicating}
+        onApplyEvent={async (event) => {
+          await applyEvent(event);
+        }}
+        onApplyEventWithResult={applyEvent}
+        onLoadDamageAttackOptions={loadDamageAttackOptions}
+        onExecuteDamageAttack={executeDamageAttack}
+        onLoadCureOptions={loadCureOptions}
+        onExecuteCure={executeCure}
+        onLoadNaturalDamageRecoveryOptions={loadNaturalDamageRecoveryOptions}
+        onExecuteNaturalDamageRecovery={executeNaturalDamageRecovery}
+        onLoadComplicationOptions={loadComplicationOptions}
+        onExecuteComplication={executeComplication}
+        onLoadNullifyAttackOptions={loadNullifyAttackOptions}
+        onExecuteNullifyAttack={executeNullifyAttack}
+        onLoadNullifyAreaOptions={loadNullifyAreaOptions}
+        onExecuteNullifyArea={executeNullifyArea}
+        onLoadNullifySimultaneousOptions={loadNullifySimultaneousOptions}
+        onExecuteNullifySimultaneous={executeNullifySimultaneous}
+        onLoadAfflictionAttackOptions={loadAfflictionAttackOptions}
+        onExecuteAfflictionAttack={executeAfflictionAttack}
+        onLoadWeakenAttackOptions={loadWeakenAttackOptions}
+        onExecuteWeakenAttack={executeWeakenAttack}
+        onLoadTeamDamageAttackOptions={loadTeamDamageAttackOptions}
+        onExecuteTeamDamageAttack={executeTeamDamageAttack}
+        onLoadTeamAfflictionAttackOptions={loadTeamAfflictionAttackOptions}
+        onExecuteTeamAfflictionAttack={executeTeamAfflictionAttack}
+        onLoadTeamWeakenAttackOptions={loadTeamWeakenAttackOptions}
+        onExecuteTeamWeakenAttack={executeTeamWeakenAttack}
+        onSelectMap={setActiveEncounterId}
+        onDuplicateMap={isAdmin ? duplicateEncounter : undefined}
+        onConfigureAnother={isAdmin ? () => setIsConfiguring(true) : undefined}
+      />
+
+      {isAdmin && (
+        <Sheet
+          open={isConfiguring}
+          onOpenChange={(open) => {
+            if (!open && !isCreating) setIsConfiguring(false);
+          }}
+        >
+          <SheetContent
+            side="right"
+            className="w-full overflow-y-auto sm:max-w-3xl"
+          >
+            <SheetHeader>
+              <SheetTitle>Configurar novo mapa</SheetTitle>
+              <SheetDescription>
+                O mapa atual permanece disponível enquanto você publica outra
+                sessão.
+              </SheetDescription>
+            </SheetHeader>
+            <div className="px-4 pb-6">
+              <EncounterConsole
+                users={participantUsers}
+                currentUserId={user.uid}
+                error={error}
+                isCreating={isCreating}
+                onCreate={createEncounter}
+                onLoadCharacters={loadEncounterCharacters}
+                onCancel={() => setIsConfiguring(false)}
+              />
+            </div>
+          </SheetContent>
+        </Sheet>
+      )}
+    </>
+  );
+}

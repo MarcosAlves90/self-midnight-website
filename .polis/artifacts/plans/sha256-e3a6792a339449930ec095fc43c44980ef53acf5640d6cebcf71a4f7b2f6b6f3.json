@@ -1,0 +1,565 @@
+{
+  "schema_version": 1,
+  "change_contract_sha256": "dfcb50fe86619dd8e8c502c68222f0747e4d2a1a1e389455b1cef1e8353cd08b",
+  "git_object_format": "sha1",
+  "base_commit": "acace51dc5c840e1a26076950864b273ea07f3ca",
+  "base_tree": "114d8b1f21d7c1f449c2257228eda40763d15237",
+  "strategy": "red_green",
+  "steps": [
+    {
+      "id": "PLAN-001",
+      "kind": "test",
+      "objective": "Add or update tests for AC-STAND-MOVE",
+      "requirements": [
+        "REQ-CANON",
+        "REQ-PRONE",
+        "REQ-MOVE-ACTION",
+        "REQ-ATOMIC"
+      ],
+      "acceptance_criteria": [
+        "AC-STAND-MOVE"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/encounter-session-state/application/execute-stand-up.test.ts",
+        "src/modules/encounter-state/domain/encounter-state.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.test.tsx"
+      ]
+    },
+    {
+      "id": "PLAN-002",
+      "kind": "test",
+      "objective": "Add or update tests for AC-ACROBATICS",
+      "requirements": [
+        "REQ-CANON",
+        "REQ-CHECK",
+        "REQ-ATOMIC"
+      ],
+      "acceptance_criteria": [
+        "AC-ACROBATICS"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/encounter-session-state/application/execute-stand-up.test.ts",
+        "src/modules/encounter-state/domain/encounter-state.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-001"
+      ]
+    },
+    {
+      "id": "PLAN-003",
+      "kind": "test",
+      "objective": "Add or update tests for AC-INSTANT-UP",
+      "requirements": [
+        "REQ-CANON",
+        "REQ-INSTANT-UP",
+        "REQ-ATOMIC"
+      ],
+      "acceptance_criteria": [
+        "AC-INSTANT-UP"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/encounter-session-state/application/execute-stand-up.test.ts",
+        "src/modules/encounter-state/domain/encounter-state.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-002"
+      ]
+    },
+    {
+      "id": "PLAN-004",
+      "kind": "test",
+      "objective": "Add or update tests for AC-INVALID",
+      "requirements": [
+        "REQ-PRONE",
+        "REQ-MOVE-ACTION",
+        "REQ-ATOMIC",
+        "REQ-COMPAT"
+      ],
+      "acceptance_criteria": [
+        "AC-INVALID"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/encounter-session-state/application/execute-stand-up.test.ts",
+        "src/modules/encounter-state/domain/encounter-state.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-003"
+      ]
+    },
+    {
+      "id": "PLAN-005",
+      "kind": "test",
+      "objective": "Add or update tests for AC-FULL-STACK",
+      "requirements": [
+        "REQ-ATOMIC",
+        "REQ-UI",
+        "REQ-COMPAT"
+      ],
+      "acceptance_criteria": [
+        "AC-FULL-STACK"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/encounter-session-state/application/execute-stand-up.test.ts",
+        "src/modules/encounter-state/domain/encounter-state.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-004"
+      ]
+    },
+    {
+      "id": "PLAN-006",
+      "kind": "test",
+      "objective": "Add or update tests for AC-POLIS",
+      "requirements": [
+        "REQ-POLIS"
+      ],
+      "acceptance_criteria": [
+        "AC-POLIS"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/encounter-session-state/application/execute-stand-up.test.ts",
+        "src/modules/encounter-state/domain/encounter-state.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-005"
+      ]
+    },
+    {
+      "id": "PLAN-007",
+      "kind": "proof",
+      "objective": "Capture the contract's Red regression proof",
+      "depends_on": [
+        "PLAN-006"
+      ],
+      "contract_proofs": [
+        "regression"
+      ]
+    },
+    {
+      "id": "PLAN-008",
+      "kind": "implementation",
+      "objective": "Implement REQ-CANON",
+      "requirements": [
+        "REQ-CANON"
+      ],
+      "acceptance_criteria": [
+        "AC-STAND-MOVE",
+        "AC-ACROBATICS",
+        "AC-INSTANT-UP"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/modules/encounter-state/domain/encounter-state.ts",
+        "src/modules/encounter-state/domain/encounter-state.test.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.test.ts",
+        "src/modules/encounter-session-state/index.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.test.tsx",
+        "src/components/pages/encounter/index.ts"
+      ],
+      "depends_on": [
+        "PLAN-007"
+      ]
+    },
+    {
+      "id": "PLAN-009",
+      "kind": "implementation",
+      "objective": "Implement REQ-PRONE",
+      "requirements": [
+        "REQ-PRONE"
+      ],
+      "acceptance_criteria": [
+        "AC-STAND-MOVE",
+        "AC-INVALID"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/modules/encounter-state/domain/encounter-state.ts",
+        "src/modules/encounter-state/domain/encounter-state.test.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.test.ts",
+        "src/modules/encounter-session-state/index.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.test.tsx",
+        "src/components/pages/encounter/index.ts"
+      ],
+      "depends_on": [
+        "PLAN-008"
+      ]
+    },
+    {
+      "id": "PLAN-010",
+      "kind": "implementation",
+      "objective": "Implement REQ-CHECK",
+      "requirements": [
+        "REQ-CHECK"
+      ],
+      "acceptance_criteria": [
+        "AC-ACROBATICS"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/modules/encounter-state/domain/encounter-state.ts",
+        "src/modules/encounter-state/domain/encounter-state.test.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.test.ts",
+        "src/modules/encounter-session-state/index.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.test.tsx",
+        "src/components/pages/encounter/index.ts"
+      ],
+      "depends_on": [
+        "PLAN-009"
+      ]
+    },
+    {
+      "id": "PLAN-011",
+      "kind": "implementation",
+      "objective": "Implement REQ-INSTANT-UP",
+      "requirements": [
+        "REQ-INSTANT-UP"
+      ],
+      "acceptance_criteria": [
+        "AC-INSTANT-UP"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/modules/encounter-state/domain/encounter-state.ts",
+        "src/modules/encounter-state/domain/encounter-state.test.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.test.ts",
+        "src/modules/encounter-session-state/index.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.test.tsx",
+        "src/components/pages/encounter/index.ts"
+      ],
+      "depends_on": [
+        "PLAN-010"
+      ]
+    },
+    {
+      "id": "PLAN-012",
+      "kind": "implementation",
+      "objective": "Implement REQ-MOVE-ACTION",
+      "requirements": [
+        "REQ-MOVE-ACTION"
+      ],
+      "acceptance_criteria": [
+        "AC-STAND-MOVE",
+        "AC-INVALID"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/modules/encounter-state/domain/encounter-state.ts",
+        "src/modules/encounter-state/domain/encounter-state.test.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.test.ts",
+        "src/modules/encounter-session-state/index.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.test.tsx",
+        "src/components/pages/encounter/index.ts"
+      ],
+      "depends_on": [
+        "PLAN-011"
+      ]
+    },
+    {
+      "id": "PLAN-013",
+      "kind": "implementation",
+      "objective": "Implement REQ-ATOMIC",
+      "requirements": [
+        "REQ-ATOMIC"
+      ],
+      "acceptance_criteria": [
+        "AC-STAND-MOVE",
+        "AC-ACROBATICS",
+        "AC-INSTANT-UP",
+        "AC-INVALID",
+        "AC-FULL-STACK"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/modules/encounter-state/domain/encounter-state.ts",
+        "src/modules/encounter-state/domain/encounter-state.test.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.test.ts",
+        "src/modules/encounter-session-state/index.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.test.tsx",
+        "src/components/pages/encounter/index.ts"
+      ],
+      "depends_on": [
+        "PLAN-012"
+      ]
+    },
+    {
+      "id": "PLAN-014",
+      "kind": "implementation",
+      "objective": "Implement REQ-UI",
+      "requirements": [
+        "REQ-UI"
+      ],
+      "acceptance_criteria": [
+        "AC-FULL-STACK"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/modules/encounter-state/domain/encounter-state.ts",
+        "src/modules/encounter-state/domain/encounter-state.test.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.test.ts",
+        "src/modules/encounter-session-state/index.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.test.tsx",
+        "src/components/pages/encounter/index.ts"
+      ],
+      "depends_on": [
+        "PLAN-013"
+      ]
+    },
+    {
+      "id": "PLAN-015",
+      "kind": "implementation",
+      "objective": "Implement REQ-COMPAT",
+      "requirements": [
+        "REQ-COMPAT"
+      ],
+      "acceptance_criteria": [
+        "AC-INVALID",
+        "AC-FULL-STACK"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/modules/encounter-state/domain/encounter-state.ts",
+        "src/modules/encounter-state/domain/encounter-state.test.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.test.ts",
+        "src/modules/encounter-session-state/index.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.test.tsx",
+        "src/components/pages/encounter/index.ts"
+      ],
+      "depends_on": [
+        "PLAN-014"
+      ]
+    },
+    {
+      "id": "PLAN-016",
+      "kind": "implementation",
+      "objective": "Implement REQ-POLIS",
+      "requirements": [
+        "REQ-POLIS"
+      ],
+      "acceptance_criteria": [
+        "AC-POLIS"
+      ],
+      "allowed_paths": [
+        ".polis/artifacts/",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/modules/encounter-state/domain/encounter-state.ts",
+        "src/modules/encounter-state/domain/encounter-state.test.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.ts",
+        "src/modules/encounter-session-state/application/execute-stand-up.test.ts",
+        "src/modules/encounter-session-state/index.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.tsx",
+        "src/components/pages/encounter/encounter-stand-up-action.test.tsx",
+        "src/components/pages/encounter/index.ts"
+      ],
+      "depends_on": [
+        "PLAN-015"
+      ]
+    },
+    {
+      "id": "PLAN-017",
+      "kind": "validation",
+      "objective": "Run the locked proof commands and enabled Project Policy gates",
+      "depends_on": [
+        "PLAN-016"
+      ],
+      "contract_proofs": [
+        "regression",
+        "behavior",
+        "affected"
+      ],
+      "project_gates": [
+        "test.complete",
+        "lint",
+        "typecheck",
+        "build"
+      ]
+    }
+  ]
+}

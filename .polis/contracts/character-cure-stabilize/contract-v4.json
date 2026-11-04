@@ -1,0 +1,246 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-stabilize/",
+      "src/modules/encounter-session-state/application/execute-character-cure.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-stabilize.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-stabilize.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-stabilize-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/cure/",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.tsx",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-stabilize/",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-stabilize.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-stabilize-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose the canonical Cure Stabilize extra through the character-backed encounter boundary without rolling, mutating character sheets, or adding persistent recovery state.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-CURE-STABILIZE-OPTIONS",
+        "statement": "The encounter boundary lists only the active participant's Standard/Close/Instant Cure powers with Estabilizar applied alone and lists linked character-backed session targets eligible for stabilization."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-STABILIZE-RESOLUTION",
+        "statement": "The application validates the active actor, linked target, Cure profile, Estabilizar modifier, and Moribundo state, then delegates to executePowerCureStabilize without a roller."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-STABILIZE-ACTION",
+        "statement": "A valid character-backed stabilization consumes one standard action atomically, removes only Moribundo through the canonical session event, and preserves all other target conditions."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-STABILIZE-BOUNDARY",
+        "statement": "The repository, authenticated API, and live encounter UI accept only powerId, effectId, targetId, and the explicit stabilization mode, resolve linked authorized sheets and session membership server-side, and reject altered profiles or malformed input."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-STABILIZE-COMPATIBILITY",
+        "statement": "Existing ordinary Cure and all other encounter, power, repository, API, and UI behavior remains compatible outside the new stabilization mode."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-CURE-STABILIZE-RESOLUTION",
+        "statement": "The live encounter flow exposes an eligible Stabilize Cure and Moribundo target, executes automatic stabilization without a roll, consumes the standard action, removes Moribundo, and displays the remaining target conditions.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-STABILIZE-OPTIONS",
+          "REQ-CHARACTER-CURE-STABILIZE-RESOLUTION",
+          "REQ-CHARACTER-CURE-STABILIZE-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-STABILIZE-BOUNDARY",
+        "statement": "Unknown or unlinked participants, non-Moribundo targets, forged or modified powers, invalid mode, and malformed API input are rejected without a partial persisted update.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-STABILIZE-BOUNDARY",
+          "REQ-CHARACTER-CURE-STABILIZE-OPTIONS",
+          "REQ-CHARACTER-CURE-STABILIZE-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-STABILIZE-COMPATIBILITY",
+        "statement": "Focused and full project validations remain green for existing behavior, while ordinary Cure continues to roll through its existing Treatment path and unsupported Cure variants remain outside this contract.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-STABILIZE-COMPATIBILITY",
+          "REQ-CHARACTER-CURE-STABILIZE-RESOLUTION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-CURE-STABILIZE-AUTHORIZED-SHEETS",
+        "statement": "The actor character is loaded from the active encounter participant's own authorized sheet and the target is a current encounter/session participant with a linked authorized character sheet."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-STABILIZE-ORDINARY-PROFILE",
+        "statement": "Only effect cura with Standard action, Close range, Instant duration, and Estabilizar applied alone is exposed by this mode."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-STABILIZE-TARGET",
+        "statement": "The target must have a current Moribundo condition before action consumption; stabilization removes that condition and leaves unrelated conditions untouched."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-STABILIZE-ATOMIC-ACTION",
+        "statement": "Validation failures do not persist an encounter update; a valid attempt consumes one standard action through executePowerCureStabilize and persists only the resulting transient encounter/session state."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-STABILIZE-SHEET-IMMUTABILITY",
+        "statement": "Character documents are read-only inputs; no character document or new persistent recovery ledger is written."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-CURE-STABILIZE-ADVANCED",
+        "statement": "The new boundary must not expose Cure variants other than Standard/Close/Instant with Estabilizar alone, including Area, Ranged, Perception, Energizing, Restorative, Persistent, Resurrection, Empathic, object-only, affliction-recovery, retry, or multiple-target variants."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-STABILIZE-FORGED-DATA",
+        "statement": "A client must not choose or override the actor's power profile, rank, modifier, target condition, character ownership, or session membership; permanent character documents must not be mutated."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-CURE-STABILIZE-SESSION",
+        "statement": "The encounter and session are active, consistent, include the active character-backed participant, and include the selected linked character-backed target with Moribundo."
+      },
+      {
+        "id": "IN-CHARACTER-CURE-STABILIZE-SELECTION",
+        "statement": "The action selection identifies one Cure power/effect with the explicit Estabilizar modifier and one target participant from the encounter session."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-CURE-STABILIZE-SUMMARY",
+        "statement": "The result reports the selected Cure, target, automatic stabilization status, remaining target conditions, and final encounter/session state without fabricating a check result."
+      },
+      {
+        "id": "OUT-CHARACTER-CURE-STABILIZE-HTTP",
+        "statement": "The repository, authenticated API, and live encounter console expose validated stabilization options and execution through the Cure boundary."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-CURE-STABILIZE-VALIDATION",
+        "statement": "Malformed, unauthorized, incompatible, unsupported, unlinked, non-Moribundo, or inconsistent requests fail before persistence and before consuming the standard action."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-STABILIZE-ACTION",
+        "statement": "A valid stabilization consumes exactly one standard action through the canonical Cure stabilization engine and removes only the target's Moribundo condition."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-STABILIZE-NO-ROLL",
+        "statement": "The stabilization path performs no Treatment or Healing check and does not expose fabricated check total, difficulty, or degree fields."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "ea303897df0f2d3d1ec066806c70839bdb316139",
+    "base_tree": "88f106c8b0e2f8b81aebe8231b1301ba7dcc5345",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "37385d9d5a583f6e45edd3b2ed086a0798f72c0aae075336fdd8744b2c2aff47"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-stabilize.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-stabilize-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); if (fs.existsSync('src/modules/encounter-session-state/application/execute-character-cure-stabilize.ts')) process.exit(0); console.error('CHARACTER_CURE_STABILIZE_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_CURE_STABILIZE_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

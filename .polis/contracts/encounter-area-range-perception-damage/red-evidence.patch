@@ -1,0 +1,657 @@
+diff --git a/src/app/api/encounters/[encounterId]/damage/route.test.ts b/src/app/api/encounters/[encounterId]/damage/route.test.ts
+index 64d60eacd41630d307cd7b508626baf86a12621d..86604a8ba66cd2339e286542748647028b522297 100644
+--- a/src/app/api/encounters/[encounterId]/damage/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/damage/route.test.ts
+@@ -81,3 +81,35 @@ describe("character Burst Area Damage route", () => {
+     expect(source).toContain("targetCharacters");
+   });
+ });
++
++describe("character Range Perception Burst Damage route", () => {
++  it("allowlists the origin and perception evidence without accepting client targets", () => {
++    expect(source).toContain('input.mode === "area-perception"');
++    const perceptionParser = source.slice(
++      source.indexOf('if (input.mode === "area-perception")'),
++      source.indexOf('if (input.mode === "area-burst")'),
++    );
++    for (const field of [
++      '"powerId"',
++      '"effectId"',
++      '"mode"',
++      '"geometry"',
++      '"perception"',
++    ]) {
++      expect(perceptionParser).toContain(field);
++    }
++    expect(perceptionParser).not.toContain('"targetIds"');
++    expect(source).toContain('mode: "area-perception"');
++    expect(source).toContain("targetEvidence");
++    expect(source).toContain("geometry");
++    expect(source).toContain("perception");
++  });
++
++  it("derives the roster inside the transaction and invokes the no-Dodge character bridge", () => {
++    expect(source).toContain("getAreaPerceptionTargetIds");
++    expect(source).toContain("executeCharacterDamagePerceptionArea(");
++    expect(source).toContain("stableAreaPerceptionRoller");
++    expect(source).toContain("targetCharacterReferences");
++    expect(source).toContain("transaction.update(encounterReference");
++  });
++});
+diff --git a/src/components/pages/encounter/encounter-damage-action.test.tsx b/src/components/pages/encounter/encounter-damage-action.test.tsx
+index c3f843fa784279b29ddb1fa5621a0d982a3ffdc0..737f26f19ef2d06adf371b08b274c9346405a471 100644
+--- a/src/components/pages/encounter/encounter-damage-action.test.tsx
++++ b/src/components/pages/encounter/encounter-damage-action.test.tsx
+@@ -48,4 +48,17 @@ describe("EncounterDamageAction", () => {
+     expect(source).toContain("Toughness");
+     expect(source).not.toContain("selectedAreaTargetIds");
+   });
++
++  it("exposes Range Perception Burst Damage with declared evidence and no Dodge", () => {
++    expect(source).toContain("areaPerceptions");
++    expect(source).toContain("Range Perception");
++    expect(source).toContain('mode: "area-perception"');
++    expect(source).toContain("targetEvidence");
++    expect(source).toContain("Origem X");
++    expect(source).toContain("Origem Y");
++    expect(source).toContain("sem teste de ataque ou Dodge");
++    expect(source).toContain("areaPerceptionTargets");
++    expect(source).not.toContain("selectedAreaPerceptionTargetIds");
++    expect(source).not.toContain("Math.random");
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c6a319895b3d992956b527ad8fd29aec4f7934f9
+--- /dev/null
++++ b/src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts
+@@ -0,0 +1,310 @@
++import { describe, expect, it, vi } from "vitest";
++import type { CharacterDocument } from "@/lib/types/character";
++import {
++  applyEncounterEvent,
++  createEncounterState,
++} from "@/modules/encounter-state";
++import { applySessionEvent, createSessionState } from "@/modules/session-state";
++import type { Power } from "@/modules/powers";
++import {
++  executeCharacterDamagePerceptionArea,
++  listCharacterDamagePerceptionAreaOptions,
++} from "./execute-character-damage-perception-area";
++
++const attributes = [
++  ["FOR", 1],
++  ["VIG", 2],
++  ["AGI", 3],
++  ["DES", 4],
++  ["LUT", 5],
++  ["INT", 3],
++  ["PRO", 1],
++  ["PRE", 0],
++].map(([id, value]) => ({
++  id: String(id),
++  name: String(id),
++  abbreviation: String(id),
++  color: "",
++  value: Number(value),
++  type: "attribute" as const,
++}));
++
++function perceptionPower(blockMode: "concealment" | "cover" = "cover"): Power {
++  return {
++    id: "perception-damage",
++    name: "Pulso Percebido",
++    rank: 5,
++    descriptors: [],
++    modifiers: [
++      {
++        id: "area-1",
++        modifierId: "area",
++        modifier: {
++          id: "area",
++          name: "Área",
++          type: "extra",
++          costPerRank: 1,
++          description: "",
++        },
++        options: {
++          areaShape: "burst",
++          perceptionSense: "visual",
++          perceptionBlockMode: blockMode,
++        },
++      },
++    ],
++    effects: [
++      {
++        id: "dano",
++        name: "Dano",
++        baseCost: 1,
++        description: "",
++        category: "ataque",
++        action: "padrao",
++        range: "percepcao",
++        duration: "instantaneo",
++      },
++    ],
++  };
++}
++
++function character(
++  id: string,
++  powers: readonly Power[] = [],
++): CharacterDocument {
++  return {
++    id: `char-${id}`,
++    userId: id,
++    createdAt: new Date(0),
++    updatedAt: new Date(0),
++    version: 1,
++    identity: { name: id, heroName: id } as CharacterDocument["identity"],
++    attributes: structuredClone(attributes),
++    skills: [],
++    powers: [...powers],
++    advantages: [],
++    status: { powerLevel: 10, extraPoints: 0 },
++    defenses: {
++      aparar: 5,
++      esquiva: 5,
++      fortitude: 5,
++      resistencia: 5,
++      vontade: 5,
++    },
++    customDescriptors: [],
++  };
++}
++
++function encounter(
++  blockMode: "concealment" | "cover" = "cover",
++  omitPosition?: string,
++) {
++  let state = createEncounterState("encounter");
++  for (const [id, initiative] of [
++    ["actor", 50],
++    ["near", 40],
++    ["boundary", 30],
++    ["blocked", 20],
++    ["far", 10],
++  ] as const) {
++    state = applyEncounterEvent(state, {
++      type: "add-participant",
++      participant: {
++        id,
++        label: id,
++        initiative,
++        characterId: `char-${id}`,
++        ...(omitPosition !== id
++          ? {
++              position: {
++                x:
++                  id === "actor"
++                    ? 0
++                    : id === "near"
++                      ? 10
++                      : id === "boundary"
++                        ? 0
++                        : id === "blocked"
++                          ? 20
++                          : 100,
++                y: id === "boundary" ? 30 : 0,
++              },
++            }
++          : {}),
++      },
++    }).state;
++  }
++  if (blockMode === "cover") {
++    state = applyEncounterEvent(state, {
++      type: "add-line-of-effect-blocker",
++      blocker: {
++        id: "wall",
++        start: { x: 15, y: -10 },
++        end: { x: 15, y: 10 },
++      },
++    }).state;
++  } else {
++    state = applyEncounterEvent(state, {
++      type: "add-perception-blocker",
++      participantId: "blocked",
++      sense: "visual",
++    }).state;
++  }
++  return applyEncounterEvent(state, { type: "start-encounter" }).state;
++}
++
++function session() {
++  let state = createSessionState();
++  for (const id of ["actor", "near", "boundary", "blocked", "far"]) {
++    state = applySessionEvent(state, {
++      type: "register-participant",
++      participantId: id,
++      kind: "character",
++    }).state;
++  }
++  return state;
++}
++
++function request(
++  power: Power,
++  overrides: Partial<
++    Parameters<typeof executeCharacterDamagePerceptionArea>[2]
++  > = {},
++) {
++  const targetIds = ["actor", "near", "boundary", "blocked", "far"];
++  return {
++    actorId: "actor",
++    powerId: power.id,
++    effectId: "dano",
++    origin: { x: 0, y: 0 },
++    perception: {
++      sense: "visual",
++      originPerceived: true as const,
++      targetEvidence: targetIds.map((targetId) => ({
++        targetId,
++        sense: "visual",
++        targetPointPerceived: true as const,
++      })),
++    },
++    actorCharacter: character("actor", [power]),
++    targetCharacters: Object.fromEntries(
++      targetIds
++        .filter((targetId) => targetId !== "actor")
++        .map((targetId) => [targetId, character(targetId)]),
++    ),
++    ...overrides,
++  };
++}
++
++describe("character Damage Range Perception Area integration", () => {
++  it("derives inclusive Burst selection, includes the actor when eligible, blocks by cover and rolls only selected targets", () => {
++    const power = perceptionPower("cover");
++    const roll = vi.fn<() => number>().mockReturnValue(1);
++    const result = executeCharacterDamagePerceptionArea(
++      encounter("cover"),
++      session(),
++      request(power),
++      roll,
++    );
++    const byTarget = new Map(
++      result.summary.targets.map((target) => [target.targetId, target]),
++    );
++
++    expect(
++      listCharacterDamagePerceptionAreaOptions(character("actor", [power])),
++    ).toEqual([
++      {
++        powerId: "perception-damage",
++        effectId: "dano",
++        label: "Pulso Percebido",
++        rank: 5,
++        range: "perception",
++        areaShape: "burst",
++        radiusFeet: 30,
++        perceptionSense: "visual",
++        perceptionBlockMode: "cover",
++      },
++    ]);
++    expect(roll).toHaveBeenCalledTimes(3);
++    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
++    expect(result.summary).toMatchObject({
++      mode: "area-perception",
++      origin: { x: 0, y: 0 },
++      radiusFeet: 30,
++      perceptionSense: "visual",
++      perceptionBlockMode: "cover",
++    });
++    expect(
++      ["actor", "near", "boundary", "blocked", "far"].map((id) => [
++        id,
++        byTarget.get(id)?.selected,
++      ]),
++    ).toEqual([
++      ["actor", true],
++      ["near", true],
++      ["boundary", true],
++      ["blocked", false],
++      ["far", false],
++    ]);
++    expect(byTarget.get("near")).toMatchObject({
++      selected: true,
++      resistance: { outcome: "failed" },
++    });
++    expect(byTarget.get("near")).not.toHaveProperty("dodge");
++  });
++
++  it("uses the configured concealment blocker instead of cover geometry", () => {
++    const power = perceptionPower("concealment");
++    const result = executeCharacterDamagePerceptionArea(
++      encounter("concealment"),
++      session(),
++      request(power),
++      vi.fn().mockReturnValue(1),
++    );
++
++    expect(
++      result.summary.targets.find((target) => target.targetId === "blocked"),
++    ).toMatchObject({ selected: false });
++    expect(
++      result.summary.targets.find((target) => target.targetId === "near"),
++    ).toMatchObject({ selected: true });
++  });
++
++  it("rejects incomplete evidence or a missing derived position before consuming or rolling", () => {
++    const power = perceptionPower();
++    const roll = vi.fn().mockReturnValue(1);
++    const incomplete = request(power, {
++      perception: {
++        sense: "visual",
++        originPerceived: true,
++        targetEvidence: [
++          {
++            targetId: "near",
++            sense: "visual",
++            targetPointPerceived: true,
++          },
++        ],
++      },
++    });
++
++    expect(() =>
++      executeCharacterDamagePerceptionArea(
++        encounter(),
++        session(),
++        incomplete,
++        roll,
++      ),
++    ).toThrow(/evidence|evidência/i);
++    expect(roll).not.toHaveBeenCalled();
++
++    expect(() =>
++      executeCharacterDamagePerceptionArea(
++        encounter("cover", "far"),
++        session(),
++        request(power),
++        roll,
++      ),
++    ).toThrow(/position|posição/i);
++    expect(roll).not.toHaveBeenCalled();
++  });
++});
+diff --git a/src/modules/power-uses/domain/execute-power-saving-damage-perception-area.test.ts b/src/modules/power-uses/domain/execute-power-saving-damage-perception-area.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a0bf11ffebc220a1f78d79cc1cec526f5658f831
+--- /dev/null
++++ b/src/modules/power-uses/domain/execute-power-saving-damage-perception-area.test.ts
+@@ -0,0 +1,273 @@
++import { describe, expect, it, vi } from "vitest";
++import type { CharacterDocument } from "@/lib/types/character";
++import {
++  applyEncounterEvent,
++  createEncounterState,
++} from "@/modules/encounter-state";
++import { applySessionEvent, createSessionState } from "@/modules/session-state";
++import type { Power } from "@/modules/powers";
++import { executePowerSavingThrowWithDamagePerceptionArea } from "./execute-power-saving-damage-perception-area";
++
++const attributes = [
++  ["FOR", 1],
++  ["VIG", 2],
++  ["AGI", 3],
++  ["DES", 4],
++  ["LUT", 5],
++  ["INT", 0],
++  ["PRO", 1],
++  ["PRE", 0],
++].map(([id, value]) => ({
++  id: String(id),
++  name: String(id),
++  abbreviation: String(id),
++  color: "",
++  value: Number(value),
++  type: "attribute" as const,
++}));
++
++function perceptionPower(rank = 5): Power {
++  return {
++    id: "perception-damage",
++    name: "Pulso Percebido",
++    rank,
++    descriptors: [],
++    modifiers: [
++      {
++        id: "area-1",
++        modifierId: "area",
++        modifier: {
++          id: "area",
++          name: "Área",
++          type: "extra",
++          costPerRank: 1,
++          description: "",
++        },
++        options: {
++          areaShape: "burst",
++          perceptionSense: "visual",
++          perceptionBlockMode: "cover",
++        },
++      },
++    ],
++    effects: [
++      {
++        id: "dano",
++        name: "Dano",
++        baseCost: 1,
++        description: "",
++        category: "ataque",
++        action: "padrao",
++        range: "percepcao",
++        duration: "instantaneo",
++      },
++    ],
++  };
++}
++
++const imperviousProtectionPower: Power = {
++  id: "impervious-protection",
++  name: "Armadura impenetrável",
++  rank: 4,
++  descriptors: [],
++  modifiers: [
++    {
++      id: "impervious-1",
++      modifierId: "impenetravel",
++      modifier: {
++        id: "impenetravel",
++        name: "Impenetrável",
++        type: "extra",
++        costPerRank: 1,
++        description: "Ignora dano de baixa graduação.",
++      },
++      options: { rank: 9 },
++    },
++  ],
++  effects: [
++    {
++      id: "protecao",
++      name: "Proteção",
++      baseCost: 1,
++      description: "Bônus de Toughness",
++      category: "defesa",
++      action: "nenhuma",
++      range: "pessoal",
++      duration: "permanente",
++    },
++  ],
++  effectOptions: { protecao: { rank: 4 } },
++};
++
++function character(id: string): CharacterDocument {
++  return {
++    id: `char-${id}`,
++    userId: id,
++    createdAt: new Date(0),
++    updatedAt: new Date(0),
++    version: 1,
++    identity: { name: id, heroName: id } as CharacterDocument["identity"],
++    attributes: structuredClone(attributes),
++    skills: [],
++    powers: [],
++    advantages: [],
++    status: { powerLevel: 10, extraPoints: 0 },
++    defenses: {
++      aparar: 0,
++      esquiva: 0,
++      fortitude: 0,
++      resistencia: 0,
++      vontade: 0,
++    },
++    customDescriptors: [],
++  };
++}
++
++function startedEncounter() {
++  let state = createEncounterState("encounter");
++  for (const [id, initiative] of [
++    ["actor", 20],
++    ["target", 10],
++  ] as const) {
++    state = applyEncounterEvent(state, {
++      type: "add-participant",
++      participant: {
++        id,
++        label: id,
++        initiative,
++        characterId: `char-${id}`,
++      },
++    }).state;
++  }
++  return applyEncounterEvent(state, { type: "start-encounter" }).state;
++}
++
++function session() {
++  let state = createSessionState();
++  for (const id of ["actor", "target"]) {
++    state = applySessionEvent(state, {
++      type: "register-participant",
++      participantId: id,
++      kind: "character",
++    }).state;
++  }
++  return state;
++}
++
++describe("Power Damage Range Perception Area", () => {
++  it("applies one normal Toughness resistance per selected target without attack or Dodge", () => {
++    const power = perceptionPower();
++    const roll = vi.fn<() => number>().mockReturnValue(1);
++    const result = executePowerSavingThrowWithDamagePerceptionArea(
++      startedEncounter(),
++      session(),
++      {
++        power,
++        actorId: "actor",
++        rule: { effectId: "dano", actionType: "standard" },
++        modifiers: [],
++        targets: [
++          {
++            targetId: "actor",
++            selected: true,
++            targetCharacter: character("actor"),
++          },
++          {
++            targetId: "target",
++            selected: true,
++            targetCharacter: character("target"),
++          },
++        ],
++      },
++      roll,
++    );
++
++    expect(roll).toHaveBeenCalledTimes(2);
++    expect(result).not.toHaveProperty("attack");
++    expect(result.targets).toHaveLength(2);
++    expect(result.targets[0]).toMatchObject({
++      kind: "resolved",
++      targetId: "actor",
++      selected: true,
++      resistance: {
++        outcome: "failed",
++        request: { difficulty: { value: 20 } },
++      },
++    });
++    expect(result.targets[0]).not.toHaveProperty("dodge");
++    expect(result.targets[1]).toMatchObject({
++      kind: "resolved",
++      targetId: "target",
++      selected: true,
++      resistance: {
++        outcome: "failed",
++        request: { difficulty: { value: 20 } },
++      },
++    });
++    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
++  });
++
++  it("rejects the Close-range profile instead of silently importing Close Area semantics", () => {
++    const power = perceptionPower();
++    power.effects[0] = { ...power.effects[0], range: "perto" };
++
++    expect(() =>
++      executePowerSavingThrowWithDamagePerceptionArea(
++        startedEncounter(),
++        session(),
++        {
++          power,
++          actorId: "actor",
++          rule: { effectId: "dano", actionType: "standard" },
++          modifiers: [],
++          targets: [
++            {
++              targetId: "target",
++              selected: true,
++              targetCharacter: character("target"),
++            },
++          ],
++        },
++        vi.fn(),
++      ),
++    ).toThrow(/range|supported/i);
++  });
++
++  it("preserves Impervious behavior for each selected target", () => {
++    const roll = vi.fn<() => number>();
++    const result = executePowerSavingThrowWithDamagePerceptionArea(
++      startedEncounter(),
++      session(),
++      {
++        power: perceptionPower(),
++        actorId: "actor",
++        rule: { effectId: "dano", actionType: "standard" },
++        modifiers: [],
++        targets: [
++          {
++            targetId: "actor",
++            selected: false,
++          },
++          {
++            targetId: "target",
++            selected: true,
++            targetCharacter: {
++              ...character("target"),
++              powers: [imperviousProtectionPower],
++            },
++          },
++        ],
++      },
++      roll,
++    );
++
++    expect(roll).not.toHaveBeenCalled();
++    expect(result.targets[1]).toMatchObject({
++      kind: "resolved",
++      targetId: "target",
++      selected: true,
++      resistance: null,
++      consequence: null,
++    });
++  });
++});

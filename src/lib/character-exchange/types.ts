@@ -1,8 +1,8 @@
-import type {
-  CharacterData,
-  IdentityData,
-} from "@/lib/types/character";
+import type { CharacterData, IdentityData } from "@/lib/types/character";
 import type { Power } from "@/modules/powers/domain/types";
+import type { AdvantageInstance } from "@/modules/advantages/domain/types";
+import type { CharacterAsset } from "@/modules/character-assets";
+import type { CharacterConstructProfile } from "@/modules/constructs";
 import {
   CHARACTER_PACK_FORMAT,
   CURRENT_CHARACTER_PACK_VERSION,
@@ -11,7 +11,8 @@ import {
 export type CharacterImportFields = Omit<
   CharacterData,
   "userId" | "createdAt" | "updatedAt" | "version" | "adminHidden" | "folderId"
->;
+> &
+  Record<string, unknown>;
 
 export interface PortableFolder {
   key: string;
@@ -28,6 +29,7 @@ export interface PortableSkill {
 }
 
 export interface PortableCharacter {
+  [key: string]: unknown;
   folderKey?: string;
   identity: Omit<IdentityData, "complications"> & {
     complications: Array<{ name: string; description: string }>;
@@ -35,6 +37,9 @@ export interface PortableCharacter {
   attributes: Record<string, number>;
   skills: PortableSkill[];
   powers: Power[];
+  advantages: AdvantageInstance[];
+  assets?: CharacterAsset[];
+  constructProfile?: CharacterConstructProfile;
   status: Record<string, unknown>;
   defenses?: Record<string, number>;
   customDescriptors: string[];
@@ -55,6 +60,18 @@ export interface CharacterPackAiGuide {
   workflow: string[];
   rules: string[];
   fieldReference: Record<string, CharacterPackGuideEntry>;
+  advantageCatalog: Record<
+    string,
+    {
+      id: string;
+      name: string;
+      category: string;
+      ranked: boolean;
+      maxRanks?: number;
+      costPerRank: 1;
+      summary: string;
+    }
+  >;
   examples: Record<string, string>;
 }
 
@@ -66,8 +83,9 @@ export interface CharacterPackMeta {
 }
 
 export interface CharacterPack {
+  [key: string]: unknown;
   format: typeof CHARACTER_PACK_FORMAT;
-  version: typeof CURRENT_CHARACTER_PACK_VERSION;
+  version: 2;
   meta?: CharacterPackMeta;
   folders: PortableFolder[];
   characters: PortableCharacter[];

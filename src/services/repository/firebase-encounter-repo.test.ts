@@ -1,0 +1,104 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { EncounterEventCommand } from "@/modules/encounter-state";
+
+const authState = vi.hoisted(() => ({
+  getIdToken: vi.fn(async () => "test-token"),
+}));
+
+vi.mock("firebase/auth", () => ({
+  getAuth: () => ({ currentUser: { getIdToken: authState.getIdToken } }),
+}));
+vi.mock("firebase/firestore", () => ({
+  collection: vi.fn(),
+  onSnapshot: vi.fn(),
+  query: vi.fn(),
+  where: vi.fn(),
+}));
+vi.mock("@/lib/firebase", () => ({ db: {} }));
+
+import { FirebaseEncounterRepository } from "./firebase-encounter-repo";
+
+const event: EncounterEventCommand = {
+  type: "stand-up",
+  participantId: "character:owner%3A1:hero%2F1",
+  method: "acrobatics",
+};
+
+function responseBody(standUpCheck: unknown) {
+  return {
+    encounter: {
+      id: "encounter-1",
+      adminId: "admin-1",
+      title: "Levantar-se",
+      participantUserIds: ["owner:1"],
+      state: { participants: {}, initiativeOrder: [], actionsByParticipant: {} },
+      status: "active",
+      version: 2,
+      createdAt: "2026-09-29T12:00:00.000Z",
+      updatedAt: "2026-09-29T12:01:00.000Z",
+    },
+    standUpCheck,
+  };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  authState.getIdToken.mockReset().mockResolvedValue("test-token");
+});
+
+describe("FirebaseEncounterRepository stand-up response", () => {
+  it("attaches the validated server check to the returned encounter only", async () => {
+    const check = {
+      outcome: "success",
+      difficultyClass: 20,
+      d20: 15,
+      modifierTotal: 8,
+      total: 23,
+      explanation: "Sucesso por três pontos.",
+    };
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify(responseBody(check)), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const repository = new FirebaseEncounterRepository("owner:1", false);
+    const updated = await repository.applyEvent("encounter-1", event);
+
+    expect(updated.standUpCheck).toEqual(check);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/encounters/encounter-1/events",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ event }),
+        headers: expect.objectContaining({
+          Authorization: "Bearer test-token",
+        }),
+      }),
+    );
+  });
+
+  it("rejects an internally inconsistent server roll summary", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify(
+          responseBody({
+            outcome: "success",
+            difficultyClass: 20,
+            d20: 11,
+            modifierTotal: 8,
+            total: 19,
+            explanation: "Inválido.",
+          }),
+        ),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const repository = new FirebaseEncounterRepository("owner:1", false);
+    await expect(repository.applyEvent("encounter-1", event)).rejects.toThrow(
+      /resultado do teste para ficar de pé é inválido/,
+    );
+  });
+});

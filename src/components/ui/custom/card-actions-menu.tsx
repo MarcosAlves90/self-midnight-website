@@ -220,13 +220,15 @@ export function CardActionsMenu({
   children,
   title,
   actions,
+  modal = true,
 }: {
   children: ReactNode;
   title: string;
   actions: CardAction[];
+  modal?: boolean;
 }) {
   return (
-    <ContextMenu>
+    <ContextMenu modal={modal}>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent className="w-56 p-1.5">
         <ActionMenuItems actions={actions} title={title} kind="context" />

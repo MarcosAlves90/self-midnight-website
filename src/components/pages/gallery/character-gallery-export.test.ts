@@ -40,6 +40,7 @@ function character(
     attributes: [],
     skills: [],
     powers: [],
+    advantages: [],
     status: { powerLevel: 1, extraPoints: 0 },
     customDescriptors: [],
   };

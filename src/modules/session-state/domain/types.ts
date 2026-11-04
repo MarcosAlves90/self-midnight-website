@@ -1,0 +1,296 @@
+import type {
+  CheckKind,
+  CheckModifier,
+} from "../../check-resolution/domain/types";
+import type {
+  AbilityId,
+  BaseAbilityRankSnapshot,
+} from "./ability-rank-snapshot";
+import type { CharacterAsset } from "../../character-assets";
+import type {
+  EquipmentRepairCheck,
+  EquipmentLifecycleEvent,
+  EquipmentLifecycleState,
+} from "../../equipment-lifecycle";
+
+export type ConditionDuration =
+  | { kind: "rounds"; remaining: number }
+  | { kind: "turns"; remaining: number }
+  | { kind: "scene" }
+  | { kind: "until-recovery" }
+  | { kind: "permanent" };
+
+export type SessionParticipantKind = "character" | "object";
+
+export type InanimateObjectMaterial =
+  | "paper"
+  | "soil"
+  | "glass"
+  | "ice"
+  | "rope"
+  | "wood"
+  | "stone"
+  | "iron"
+  | "reinforced-concrete"
+  | "steel"
+  | "titanium"
+  | "super-alloy";
+
+export interface InanimateObjectProfile {
+  material: InanimateObjectMaterial;
+  /** Canonical material rank at approximately one inch of thickness. */
+  baseToughness: number;
+  /** Rank adjustment from the one-inch reference: +1 per doubling, -1 per halving. */
+  thicknessRankAdjustment: number;
+}
+
+export type InanimateObjectStructuralState = "intact" | "broken" | "destroyed";
+
+export interface InanimateObjectDamageState {
+  structuralState: InanimateObjectStructuralState;
+}
+
+export type InanimateObjectDamageIntent = "damage" | "bend-break-destroy";
+
+export interface RegenerationProfile {
+  powerId: string;
+  effectId: string;
+  rank: number;
+  persistent?: boolean;
+  source?: string;
+}
+
+export interface RegenerationState extends RegenerationProfile {
+  penaltyProgress: number;
+  conditionProgress: number;
+  sourceAvailable?: boolean;
+}
+
+export interface ConditionInstance {
+  id: string;
+  participantId: string;
+  conditionId: string;
+  label: string;
+  components: readonly string[];
+  source?: string;
+  effectSource?: string;
+  incurable?: boolean;
+  duration?: ConditionDuration;
+  stage?: number;
+  failureDegrees?: number;
+}
+
+export interface ParticipantSessionState {
+  kind?: SessionParticipantKind;
+  /** Constructs are characters without Stamina and therefore do not recover naturally from damage. */
+  noStamina?: boolean;
+  objectProfile?: InanimateObjectProfile;
+  objectDamageState?: InanimateObjectDamageState;
+  baseAbilityRanks?: BaseAbilityRankSnapshot;
+  absentAbilities?: readonly AbilityId[];
+  regeneration?: RegenerationState;
+  /** Frozen common Equipment catalog for this participant; Devices are excluded. */
+  equipmentAssets?: readonly CharacterAsset[];
+  conditions: readonly ConditionInstance[];
+  damage: number;
+  fatigue: number;
+  heroPoints: number;
+  onHandAssetIds?: readonly string[];
+  extraEffort: ExtraEffortState;
+  temporaryModifiers: readonly TemporaryModifier[];
+  weakenedTraits?: readonly WeakenedTrait[];
+}
+
+export type HeroPointPurpose =
+  | "reroll"
+  | "inspiration"
+  | "edit-scene"
+  | "negate-effect"
+  | "recovery"
+  | "equipment-on-hand"
+  | "seize-initiative";
+
+export type ExtraEffortBenefit =
+  | "action"
+  | "bonus"
+  | "power"
+  | "power-stunt"
+  | "save"
+  | "reroll"
+  | "cure-retry"
+  | "nullify-retry"
+  | "nullify-reactivation"
+  | "speed"
+  | "strength";
+
+export interface ExtraEffortState {
+  usedTurnKey: string | null;
+  pendingFatigue: number;
+}
+
+export interface TemporaryModifier {
+  id: string;
+  participantId: string;
+  label: string;
+  value: number;
+  appliesTo?: readonly CheckKind[];
+  appliesToDescriptors?: readonly string[];
+  consumption?: "next-applicable-check";
+  source?: string;
+  effectSource?: string;
+  incurable?: boolean;
+  duration?: ConditionDuration;
+}
+
+export type WeakenedTraitRecoveryPolicy = "automatic" | "manual";
+
+export function isWeakenedTraitRecoveryPolicy(
+  value: unknown,
+): value is WeakenedTraitRecoveryPolicy {
+  return value === "automatic" || value === "manual";
+}
+
+export interface WeakenedTrait {
+  id: string;
+  participantId: string;
+  traitId: string;
+  /** Raw lost power points, never pre-converted trait ranks. */
+  points: number;
+  /** Source budget in PP (numerically set by the effective Weaken rank). */
+  maximum: number;
+  source?: string;
+  descriptors?: readonly string[];
+  incurable?: boolean;
+  progressive?: boolean;
+  concentration?: boolean;
+  recoveryPolicy?: WeakenedTraitRecoveryPolicy;
+}
+
+export interface SessionCheckModifierConsumption {
+  state: SessionState;
+  modifiers: readonly CheckModifier[];
+  events: readonly SessionEvent[];
+}
+
+export interface ComplicationOccurrence {
+  id: string;
+  sceneId: string;
+  participantId: string;
+  complicationId: string;
+  complicationName: string;
+  complicationDescription: string;
+  description: string;
+  heroPointAwarded: true;
+}
+
+export interface SessionState {
+  participants: Readonly<Record<string, ParticipantSessionState>>;
+  /** Equipment lifecycle is keyed by participant because asset ids are ficha-local. */
+  equipmentLifecycle?: Readonly<Record<string, EquipmentLifecycleState>>;
+  complicationOccurrences?: readonly ComplicationOccurrence[];
+}
+
+export interface SessionRestRecoveryRequest {
+  participantId: string;
+  hours: number;
+  comfortable: boolean;
+}
+
+export type SessionEvent =
+  | {
+      type: "register-participant";
+      participantId: string;
+      kind: SessionParticipantKind;
+      noStamina?: boolean;
+      objectProfile?: InanimateObjectProfile;
+      baseAbilityRanks?: BaseAbilityRankSnapshot;
+      absentAbilities?: readonly AbilityId[];
+      regeneration?: RegenerationProfile;
+      equipmentAssets?: readonly CharacterAsset[];
+    }
+  | {
+      type: "set-regeneration-source";
+      participantId: string;
+      available: boolean;
+    }
+  | {
+      type: "repair-construct";
+      participantId: string;
+      check: EquipmentRepairCheck;
+      source: "technology-check";
+    }
+  | {
+      type: "adjudicate-object-damage";
+      participantId: string;
+      intent: InanimateObjectDamageIntent;
+      failureDegrees: number;
+      source: "toughness-check";
+    }
+  | {
+      type: "repair-object";
+      participantId: string;
+      check: EquipmentRepairCheck;
+      source: "technology-check";
+    }
+  | { type: "apply-condition"; condition: ConditionInstance }
+  | {
+      type: "remove-condition";
+      participantId: string;
+      conditionInstanceId: string;
+    }
+  | {
+      type: "record-damage";
+      participantId: string;
+      amount: number;
+      source?: string;
+    }
+  | { type: "recover-natural-damage"; participantId: string }
+  | {
+      type: "record-fatigue";
+      participantId: string;
+      amount: number;
+      source?: string;
+    }
+  | {
+      type: "record-complication";
+      occurrenceId: string;
+      sceneId: string;
+      participantId: string;
+      complicationId: string;
+      complicationName: string;
+      complicationDescription: string;
+      description: string;
+      source: "gm-complication";
+    }
+  | { type: "grant-hero-point"; participantId: string; source: "complication" }
+  | {
+      type: "spend-hero-point";
+      participantId: string;
+      purpose: HeroPointPurpose;
+    }
+  | {
+      type: "grant-equipment-on-hand";
+      participantId: string;
+      assetId: string;
+    }
+  | {
+      type: "use-extra-effort";
+      participantId: string;
+      turnKey: string;
+      benefit: ExtraEffortBenefit;
+    }
+  | { type: "cancel-extra-effort-fatigue"; participantId: string }
+  | { type: "apply-extra-effort-fatigue"; participantId: string }
+  | { type: "apply-temporary-modifier"; modifier: TemporaryModifier }
+  | { type: "apply-weakened-trait"; weakenedTrait: WeakenedTrait }
+  | {
+      type: "remove-weakened-trait";
+      participantId: string;
+      weakenedTraitId: string;
+    }
+  | {
+      type: "remove-temporary-modifier";
+      participantId: string;
+      modifierId: string;
+    }
+  | EquipmentLifecycleEvent;

@@ -10,10 +10,15 @@ import type {
   CharacterImportResult,
 } from "@/lib/character-exchange";
 import {
+  remapImportedAssets,
   remapImportedPowers,
   sanitizeImportedIdentity,
 } from "@/lib/character-exchange";
 import { normalizeIdentity } from "@/lib/mappers/character-mapper";
+import {
+  projectCampaignVehicleFunding,
+  stripProjectedCampaignAssets,
+} from "./campaign-repo";
 
 type Unsubscribe = () => void;
 type CharacterListener = (characters: CharacterDocument[]) => void;
@@ -44,6 +49,15 @@ function canUseStorage() {
 function clone<T>(value: T): T {
   if (typeof structuredClone === "function") return structuredClone(value);
   return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function hydrateCharacterEconomy<T extends { advantages?: unknown }>(
+  character: T,
+): T & { advantages: NonNullable<T["advantages"]> | [] } {
+  return {
+    ...character,
+    advantages: character.advantages ?? [],
+  } as T & { advantages: NonNullable<T["advantages"]> | [] };
 }
 
 function storageKey(prefix: string, userId: string) {
@@ -98,7 +112,7 @@ function writeStorageTransaction(entries: Array<[string, unknown]>) {
 function reviveCharacter(value: unknown): CharacterDocument | null {
   if (!value || typeof value !== "object") return null;
 
-  const character = clone(value as CharacterDocument);
+  const character = hydrateCharacterEconomy(clone(value as CharacterDocument));
   character.createdAt = new Date(character.createdAt);
   character.updatedAt = new Date(character.updatedAt);
   character.version = Number(character.version ?? 1);
@@ -161,9 +175,17 @@ function emitCharacters(userId: string) {
   if (!listeners && !recentListeners) return;
 
   const characters = sortCharacters(charactersByUser.get(userId) ?? []);
-  listeners?.forEach((listener) => listener(characters.map(clone)));
+  const projected = characters.map(projectCharacter);
+  listeners?.forEach((listener) => listener(projected.map(clone)));
   recentListeners?.forEach(({ count, callback }) =>
-    callback(characters.slice(0, Math.max(0, count)).map(clone)),
+    callback(projected.slice(0, Math.max(0, count)).map(clone)),
+  );
+}
+
+function projectCharacter(character: CharacterDocument): CharacterDocument {
+  return projectCampaignVehicleFunding(
+    clone(character),
+    character.campaignVehicleFunding ?? [],
   );
 }
 
@@ -190,6 +212,13 @@ function mergeCharacter(
   updates: Partial<CharacterData>,
 ): CharacterDocument {
   const updateRecord = updates as Record<string, unknown>;
+  const {
+    campaignVehicleFunding: _clientFunding,
+    ...safeUpdates
+  } = updates as Partial<CharacterData> & {
+    campaignVehicleFunding?: unknown;
+  };
+  void _clientFunding;
   const identityUpdates = updateRecord.identity as
     | Partial<CharacterDocument["identity"]>
     | undefined;
@@ -209,7 +238,12 @@ function mergeCharacter(
 
   return {
     ...clone(current),
-    ...clone(updates),
+    ...clone(safeUpdates),
+    assets:
+      safeUpdates.assets === undefined
+        ? clone(current.assets)
+        : stripProjectedCampaignAssets(safeUpdates.assets),
+    campaignVehicleFunding: clone(current.campaignVehicleFunding ?? []),
     identity: identityUpdates
       ? { ...clone(current.identity), ...clone(identityUpdates) }
       : clone(current.identity),
@@ -241,13 +275,15 @@ export class LocalCharacterRepository implements CharacterRepository {
     const current = characters.find((character) => character.id === id);
     const now = new Date();
     const character: CharacterDocument = {
-      ...clone(data),
+      ...hydrateCharacterEconomy(clone(data)),
       id,
       userId: this.userId,
       createdAt: current?.createdAt ?? data.createdAt ?? now,
       updatedAt: now,
       version: current?.version ?? data.version ?? 1,
       adminHidden: data.adminHidden ?? false,
+      assets: stripProjectedCampaignAssets(data.assets),
+      campaignVehicleFunding: clone(current?.campaignVehicleFunding ?? []),
     };
 
     const nextCharacters = characters.filter((item) => item.id !== id);
@@ -299,8 +335,18 @@ export class LocalCharacterRepository implements CharacterRepository {
       if (character.folderKey && !folderId) {
         throw new Error("Invalid import plan character folder");
       }
+      const powerIdMap = new Map<string, string>();
+      const powers = remapImportedPowers(
+        character.data.powers ?? [],
+        createId,
+        powerIdMap,
+      );
+      const assets = remapImportedAssets(character.data.assets, powerIdMap);
+      const { campaignVehicleFunding: _campaignFunding, ...importedData } =
+        character.data;
+      void _campaignFunding;
       return {
-        ...clone(character.data),
+        ...hydrateCharacterEconomy(clone(importedData)),
         id: createId("character"),
         userId: this.userId,
         createdAt: now,
@@ -310,7 +356,11 @@ export class LocalCharacterRepository implements CharacterRepository {
         identity: sanitizeImportedIdentity(
           normalizeIdentity(clone(character.data.identity)),
         ),
-        powers: remapImportedPowers(character.data.powers ?? [], createId),
+        powers,
+        ...(assets === undefined
+          ? {}
+          : { assets: stripProjectedCampaignAssets(assets) }),
+        campaignVehicleFunding: [],
         folderId,
       } as CharacterDocument;
     });
@@ -342,11 +392,11 @@ export class LocalCharacterRepository implements CharacterRepository {
     const character = charactersByUser
       .get(this.userId)
       ?.find((item) => item.id === characterId);
-    return character ? clone(character) : null;
+    return character ? projectCharacter(character) : null;
   }
 
   async listCharacters(): Promise<CharacterDocument[]> {
-    return sortCharacters(charactersByUser.get(this.userId) ?? []).map(clone);
+    return sortCharacters(charactersByUser.get(this.userId) ?? []).map(projectCharacter);
   }
 
   async updateCharacter(
@@ -364,7 +414,7 @@ export class LocalCharacterRepository implements CharacterRepository {
       typeof options?.baseVersion === "number" &&
       options.baseVersion !== current.version
     ) {
-      return { success: false, conflict: clone(current) };
+      return { success: false, conflict: projectCharacter(current) };
     }
 
     const updated: CharacterDocument = {
@@ -435,7 +485,7 @@ export class LocalCharacterRepository implements CharacterRepository {
       if (listeners.has(listener)) {
         const recent = sortCharacters(charactersByUser.get(this.userId) ?? [])
           .slice(0, Math.max(0, count))
-          .map(clone);
+          .map(projectCharacter);
         callback(recent);
       }
     });
@@ -582,4 +632,66 @@ export class LocalCharacterRepository implements CharacterRepository {
     );
     emitFolders(this.userId);
   }
+}
+
+export interface LocalCampaignCharacterChange {
+  userId: string;
+  characterId: string;
+  updates: Partial<CharacterData>;
+}
+
+/** Commits campaign state and all affected local character records in one storage transaction. */
+export function commitLocalCampaignTransaction(input: {
+  storageKey: string;
+  campaignState: unknown;
+  characterChanges: readonly LocalCampaignCharacterChange[];
+}): void {
+  const mergedChanges = new Map<string, LocalCampaignCharacterChange>();
+  for (const change of input.characterChanges) {
+    const key = `${change.userId}/${change.characterId}`;
+    const existing = mergedChanges.get(key);
+    mergedChanges.set(key, {
+      ...change,
+      updates: { ...existing?.updates, ...change.updates },
+    });
+  }
+
+  const nextByUser = new Map<string, CharacterDocument[]>();
+  for (const change of mergedChanges.values()) {
+    ensureLoaded(change.userId);
+    const existing = nextByUser.get(change.userId) ?? [
+      ...(charactersByUser.get(change.userId) ?? []),
+    ];
+    const current = existing.find((character) => character.id === change.characterId);
+    if (!current) {
+      throw new Error("Um personagem ligado à campanha não foi encontrado.");
+    }
+    const updated = mergeCharacter(current, change.updates);
+    if (Object.hasOwn(change.updates, "campaignVehicleFunding")) {
+      updated.campaignVehicleFunding = clone(
+        change.updates.campaignVehicleFunding ?? [],
+      );
+    }
+    updated.version = current.version + 1;
+    updated.updatedAt = new Date();
+    nextByUser.set(
+      change.userId,
+      existing.map((character) =>
+        character.id === updated.id ? updated : character,
+      ),
+    );
+  }
+
+  const entries: Array<[string, unknown]> = [
+    [input.storageKey, input.campaignState],
+    ...[...nextByUser].map(([userId, characters]) => [
+      storageKey(CHARACTERS_STORAGE_PREFIX, userId),
+      characters,
+    ] as [string, unknown]),
+  ];
+  writeStorageTransaction(entries);
+  for (const [userId, characters] of nextByUser) {
+    charactersByUser.set(userId, characters);
+  }
+  nextByUser.forEach((_characters, userId) => emitCharacters(userId));
 }

@@ -1,12 +1,38 @@
 "use client";
 
-import { FC, memo, useState, useMemo, useCallback, useDeferredValue, useEffect } from "react";
-import { Modifier, ModifierInstance } from "./types";
+import {
+  FC,
+  memo,
+  useState,
+  useMemo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+} from "react";
+import {
+  ActionType,
+  Effect,
+  EffectOptions,
+  Modifier,
+  ModifierInstance,
+} from "./types";
 import { Tip } from "@/components/ui/tip";
 import { Plus, Trash2, Search, X, ArrowRight, Minus } from "lucide-react";
+import { filterModifiersForEffectAction } from "../application/modifier-filter";
+import {
+  getModifierEffectPricingDomain,
+  getPowerModifierCostPerRankDomain,
+  getPowerModifierIsFlatDomain,
+  getPowerModifierRankBasisDomain,
+  getPowerModifierRankDomain,
+} from "../domain/power-cost";
 
 interface EffectModifierManagerProps {
   effectId: string;
+  effect: Effect;
+  effectRank: number;
+  effectOptions: EffectOptions;
+  effectiveAction?: ActionType;
   selectedModifierInstances: ModifierInstance[];
   onAddModifier: (modifier: Modifier, effectId: string) => void;
   onRemoveModifier: (id: string) => void;
@@ -23,6 +49,10 @@ type IndexedModifier = Modifier & {
 export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
   ({
     effectId,
+    effect,
+    effectRank,
+    effectOptions,
+    effectiveAction,
     selectedModifierInstances,
     onAddModifier,
     onRemoveModifier,
@@ -34,15 +64,22 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
     const [search, setSearch] = useState("");
     const [activeTab, setActiveTab] = useState<"extra" | "falha">("extra");
     const deferredSearch = useDeferredValue(search);
+    const effectAction =
+      effectiveAction ?? effectOptions.action ?? effect.action;
+
+    const compatibleExtras = useMemo(
+      () => filterModifiersForEffectAction(availableExtras, effectAction),
+      [availableExtras, effectAction],
+    );
 
     const indexedExtras = useMemo<IndexedModifier[]>(
       () =>
-        availableExtras.map((modifier) => ({
+        compatibleExtras.map((modifier) => ({
           ...modifier,
           searchName: modifier.name.toLowerCase(),
           searchDescription: modifier.description.toLowerCase(),
         })),
-      [availableExtras],
+      [compatibleExtras],
     );
 
     const indexedFlaws = useMemo<IndexedModifier[]>(
@@ -72,13 +109,15 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
       setIsAdding(false);
     }, []);
 
-    const effectModifiers = useMemo(() =>
-      selectedModifierInstances.filter((inst) => {
-        const targets = inst.appliesTo || inst.modifier.appliesTo;
-        if (!targets || targets.length === 0) return false; // Modificadores gerais ficam no Step 3
-        return targets.includes(effectId);
-      }),
-    [selectedModifierInstances, effectId]);
+    const effectModifiers = useMemo(
+      () =>
+        selectedModifierInstances.filter((inst) => {
+          const targets = inst.appliesTo || inst.modifier.appliesTo;
+          if (!targets || targets.length === 0) return false; // Modificadores gerais ficam no Step 3
+          return targets.includes(effectId);
+        }),
+      [selectedModifierInstances, effectId],
+    );
 
     const searchQuery = useMemo(
       () => deferredSearch.trim().toLowerCase(),
@@ -124,10 +163,13 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
       setSearch(value);
     }, []);
 
-    const handlePickModifier = useCallback((modifier: Modifier) => {
-      onAddModifier(modifier, effectId);
-      setSearch("");
-    }, [onAddModifier, effectId]);
+    const handlePickModifier = useCallback(
+      (modifier: Modifier) => {
+        onAddModifier(modifier, effectId);
+        setSearch("");
+      },
+      [onAddModifier, effectId],
+    );
 
     return (
       <div className="space-y-2.5">
@@ -182,6 +224,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
                   {/* Coluna da Esquerda: Catálogo */}
                   <ModifierPickerPanel
                     activeTab={activeTab}
+                    effect={effect}
                     search={search}
                     onSelectTab={handleSelectTab}
                     onSearchChange={handleSearchChange}
@@ -203,6 +246,9 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
                     </div>
                     <div className="bg-background/40 border border-emerald-500/20 p-3 min-h-50">
                       <SelectedModifiersList
+                        effect={effect}
+                        effectRank={effectRank}
+                        effectOptions={effectOptions}
                         modifiers={effectModifiers}
                         onRemove={onRemoveModifier}
                         onUpdateModifierOptions={onUpdateModifierOptions}
@@ -233,6 +279,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
 EffectModifierManager.displayName = "EffectModifierManager";
 
 interface ModifierPickButtonProps {
+  effect: Effect;
   modifier: Modifier;
   onPick: (modifier: Modifier) => void;
   tone: "extra" | "falha";
@@ -240,50 +287,53 @@ interface ModifierPickButtonProps {
 }
 
 const ModifierPickButton = memo(
-  ({ modifier, onPick, tone, variant }: ModifierPickButtonProps) => (
-    <Tip
-      content={
-        <div className="max-w-xs text-[10px]">
-          {modifier.description}
-        </div>
-      }
-      side="right"
-    >
-      <button
-        onClick={() => onPick(modifier)}
-        className={
-          variant === "specific"
-            ? "w-full text-left p-2 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 transition-all group"
-            : "w-full text-left p-2 bg-muted/20 hover:bg-emerald-500/10 border border-transparent hover:border-emerald-500/20 transition-all group"
+  ({ effect, modifier, onPick, tone, variant }: ModifierPickButtonProps) => {
+    const pricing = getModifierEffectPricingDomain(effect, modifier);
+
+    return (
+      <Tip
+        content={
+          <div className="max-w-xs text-[10px]">{modifier.description}</div>
         }
+        side="right"
       >
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-black uppercase tracking-widest group-hover:text-emerald-300 cursor-help underline decoration-dotted underline-offset-2">
-            {modifier.name}
-          </span>
-          <div className="flex flex-col items-end">
-            <span
-              className={`text-[10px] font-mono font-black leading-none ${
-                tone === "extra" ? "text-emerald-400" : "text-rose-400"
-              }`}
-            >
-              {modifier.costPerRank > 0 ? "+" : ""}
-              {modifier.costPerRank}
+        <button
+          onClick={() => onPick(modifier)}
+          className={
+            variant === "specific"
+              ? "w-full text-left p-2 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 transition-all group"
+              : "w-full text-left p-2 bg-muted/20 hover:bg-emerald-500/10 border border-transparent hover:border-emerald-500/20 transition-all group"
+          }
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-widest group-hover:text-emerald-300 cursor-help underline decoration-dotted underline-offset-2">
+              {modifier.name}
             </span>
-            <span className="text-[8px] font-black uppercase tracking-widest opacity-50 text-white">
-              {modifier.isFlat ? "PF" : "PP"}
-            </span>
+            <div className="flex flex-col items-end">
+              <span
+                className={`text-[10px] font-mono font-black leading-none ${
+                  tone === "extra" ? "text-emerald-400" : "text-rose-400"
+                }`}
+              >
+                {pricing.costPerRank > 0 ? "+" : ""}
+                {pricing.costPerRank}
+              </span>
+              <span className="text-[8px] font-black uppercase tracking-widest opacity-50 text-white">
+                {pricing.isFlat ? "PF" : "PP"}
+              </span>
+            </div>
           </div>
-        </div>
-      </button>
-    </Tip>
-  ),
+        </button>
+      </Tip>
+    );
+  },
 );
 
 ModifierPickButton.displayName = "ModifierPickButton";
 
 interface ModifierPickerPanelProps {
   activeTab: "extra" | "falha";
+  effect: Effect;
   search: string;
   specific: Modifier[];
   normal: Modifier[];
@@ -295,6 +345,7 @@ interface ModifierPickerPanelProps {
 const ModifierPickerPanel = memo(
   ({
     activeTab,
+    effect,
     search,
     specific,
     normal,
@@ -309,7 +360,8 @@ const ModifierPickerPanel = memo(
           Catálogo de Modificadores
         </h5>
         <p className="text-[10px] text-emerald-200/60 leading-relaxed max-w-2xl pl-3 border-l border-emerald-500/20">
-          Selecione extras para melhorar o efeito ou falhas para reduzir seu custo.
+          Selecione extras para melhorar o efeito ou falhas para reduzir seu
+          custo.
         </p>
       </div>
 
@@ -356,6 +408,7 @@ const ModifierPickerPanel = memo(
                 {specific.map((m) => (
                   <ModifierPickButton
                     key={m.id}
+                    effect={effect}
                     modifier={m}
                     onPick={onPick}
                     tone={activeTab === "extra" ? "extra" : "falha"}
@@ -375,6 +428,7 @@ const ModifierPickerPanel = memo(
                 {normal.map((m) => (
                   <ModifierPickButton
                     key={m.id}
+                    effect={effect}
                     modifier={m}
                     onPick={onPick}
                     tone={activeTab === "extra" ? "extra" : "falha"}
@@ -399,6 +453,9 @@ const ModifierPickerPanel = memo(
 ModifierPickerPanel.displayName = "ModifierPickerPanel";
 
 interface SelectedModifiersListProps {
+  effect: Effect;
+  effectRank: number;
+  effectOptions: EffectOptions;
   modifiers: ModifierInstance[];
   onRemove: (id: string) => void;
   onUpdateModifierOptions: (id: string, opts: Record<string, unknown>) => void;
@@ -406,24 +463,85 @@ interface SelectedModifiersListProps {
 }
 
 interface SelectedModifierRowProps {
+  effect: Effect;
+  effectRank: number;
+  effectOptions: EffectOptions;
   inst: ModifierInstance;
   onRemove: (id: string) => void;
   onUpdateModifierOptions: (id: string, opts: Record<string, unknown>) => void;
 }
 
 const SelectedModifierRow = memo(
-  ({ inst, onRemove, onUpdateModifierOptions }: SelectedModifierRowProps) => {
+  ({
+    effect,
+    effectRank,
+    effectOptions,
+    inst,
+    onRemove,
+    onUpdateModifierOptions,
+  }: SelectedModifierRowProps) => {
     const isExtra = inst.modifier.type === "extra";
-    const isPerRank = !inst.modifier.isFlat;
-    const modifierRank = Math.max(1, Number(inst.options?.rank ?? 1) || 1);
-    const displayedCost = inst.modifier.costPerRank * modifierRank;
+    const isPerRank = !getPowerModifierIsFlatDomain(effect, inst);
+    const isEffectRankPriced =
+      getPowerModifierRankBasisDomain(effect, inst) === "effect";
+    const modifierRank = getPowerModifierRankDomain(
+      effect,
+      effectOptions,
+      inst,
+      effectRank,
+    );
+    const areaShape =
+      inst.options?.areaShape === "line" ||
+      inst.options?.areaShape === "cone" ||
+      inst.options?.areaShape === "cylinder" ||
+      inst.options?.areaShape === "cloud" ||
+      inst.options?.areaShape === "perception" ||
+      inst.options?.areaShape === "shapeable"
+        ? inst.options.areaShape
+        : "burst";
+    const perceptionSense =
+      typeof inst.options?.perceptionSense === "string"
+        ? inst.options.perceptionSense
+        : "";
+    const rangePerception =
+      effectOptions?.range === "percepcao" ||
+      (effectOptions?.range === undefined && effect.range === "percepcao");
+    const perceptionBlockMode =
+      inst.options?.perceptionBlockMode === "cover" ? "cover" : "concealment";
+    const source =
+      typeof inst.options?.source === "string" ? inst.options.source : "";
+    const lineWidthRankBudget = Number.isSafeInteger(modifierRank)
+      ? Math.max(0, modifierRank - 1)
+      : 0;
+    const configuredLineWidthRank = Number(inst.options?.widthRank ?? 0);
+    const lineWidthRank =
+      Number.isSafeInteger(configuredLineWidthRank) &&
+      configuredLineWidthRank >= 0 &&
+      configuredLineWidthRank <= lineWidthRankBudget
+        ? configuredLineWidthRank
+        : 0;
+    const displayedCost =
+      getPowerModifierCostPerRankDomain(effect, effectOptions, inst) *
+      modifierRank;
 
     const handleDecrease = useCallback(() => {
+      const nextRank = Math.max(1, modifierRank - 1);
       onUpdateModifierOptions(inst.id, {
         ...(inst.options || {}),
-        rank: Math.max(1, modifierRank - 1),
+        rank: nextRank,
+        ...(inst.modifierId === "area" && areaShape === "line"
+          ? { widthRank: Math.min(lineWidthRank, Math.max(0, nextRank - 1)) }
+          : {}),
       });
-    }, [inst.id, inst.options, modifierRank, onUpdateModifierOptions]);
+    }, [
+      areaShape,
+      inst.id,
+      inst.modifierId,
+      inst.options,
+      lineWidthRank,
+      modifierRank,
+      onUpdateModifierOptions,
+    ]);
 
     const handleIncrease = useCallback(() => {
       onUpdateModifierOptions(inst.id, {
@@ -453,15 +571,146 @@ const SelectedModifierRow = memo(
               {inst.modifier.name}
             </span>
             <span className="text-[8px] text-zinc-500 font-medium truncate uppercase">
-              {inst.modifier.isFlat
-                ? "PF (Ponto Fixo)"
-                : "PP (Por Graduação)"}
+              {isPerRank ? "PP (Por Graduação)" : "PF (Ponto Fixo)"}
             </span>
+            {inst.modifierId === "fonte" && (
+              <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
+                Fonte
+                <input
+                  aria-label="Fonte da Regeneração"
+                  required
+                  aria-invalid={source.trim() === ""}
+                  placeholder="ex.: sangue"
+                  className="h-6 min-w-0 border border-rose-500/20 bg-black/30 px-1.5 text-[8px] font-bold normal-case tracking-normal text-amber-100 placeholder:text-zinc-600"
+                  value={source}
+                  onChange={(event) => {
+                    onUpdateModifierOptions(inst.id, {
+                      ...(inst.options || {}),
+                      source: event.target.value,
+                    });
+                  }}
+                />
+              </label>
+            )}
+            {inst.modifierId === "area" && (
+              <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
+                Forma
+                <select
+                  aria-label="Forma da Área"
+                  className="h-6 border border-emerald-500/20 bg-black/30 px-1.5 text-[8px] font-bold uppercase tracking-widest text-emerald-200"
+                  value={areaShape}
+                  onChange={(event) => {
+                    onUpdateModifierOptions(inst.id, {
+                      ...(inst.options || {}),
+                      areaShape:
+                        event.target.value === "line" ||
+                        event.target.value === "cone" ||
+                        event.target.value === "cylinder" ||
+                        event.target.value === "cloud" ||
+                        event.target.value === "perception" ||
+                        event.target.value === "shapeable"
+                          ? event.target.value
+                          : "burst",
+                    });
+                  }}
+                >
+                  <option value="burst">Burst</option>
+                  <option value="line">Line</option>
+                  <option value="cone">Cone</option>
+                  <option value="cylinder">Cylinder</option>
+                  <option value="cloud">Cloud</option>
+                  <option value="perception">Perception</option>
+                  <option value="shapeable">Shapeable</option>
+                </select>
+              </label>
+            )}
+            {inst.modifierId === "area" && areaShape === "shapeable" && (
+              <span className="mt-1 text-[8px] font-bold uppercase tracking-widest text-emerald-200">
+                30 cubic feet · ground-level participant projection
+              </span>
+            )}
+            {inst.modifierId === "area" &&
+              (areaShape === "perception" || rangePerception) && (
+                <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
+                  Sentido
+                  <input
+                    aria-label={
+                      rangePerception
+                        ? "Sentido da Range Perception"
+                        : "Sentido da Perception"
+                    }
+                    className="h-6 min-w-0 border border-emerald-500/20 bg-black/30 px-1.5 text-[8px] font-bold uppercase tracking-widest text-emerald-200"
+                    value={perceptionSense}
+                    onChange={(event) => {
+                      onUpdateModifierOptions(inst.id, {
+                        ...(inst.options || {}),
+                        perceptionSense: event.target.value,
+                      });
+                    }}
+                  />
+                </label>
+              )}
+            {inst.modifierId === "area" && rangePerception && (
+              <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
+                Bloqueio da Range Perception
+                <select
+                  aria-label="Bloqueio da Range Perception"
+                  className="h-6 border border-emerald-500/20 bg-black/30 px-1.5 text-[8px] font-bold uppercase tracking-widest text-emerald-200"
+                  value={perceptionBlockMode}
+                  onChange={(event) => {
+                    onUpdateModifierOptions(inst.id, {
+                      ...(inst.options || {}),
+                      perceptionBlockMode:
+                        event.target.value === "cover"
+                          ? "cover"
+                          : "concealment",
+                    });
+                  }}
+                >
+                  <option value="concealment">Ocultação</option>
+                  <option value="cover">Cobertura total</option>
+                </select>
+              </label>
+            )}
+            {inst.modifierId === "area" && areaShape === "line" && (
+              <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
+                Largura
+                <select
+                  aria-label="Graduações de largura da Line"
+                  className="h-6 border border-emerald-500/20 bg-black/30 px-1.5 text-[8px] font-bold uppercase tracking-widest text-emerald-200"
+                  value={lineWidthRank}
+                  disabled={lineWidthRankBudget === 0}
+                  onChange={(event) => {
+                    onUpdateModifierOptions(inst.id, {
+                      ...(inst.options || {}),
+                      widthRank: Number(event.target.value),
+                    });
+                  }}
+                >
+                  {Array.from(
+                    { length: lineWidthRankBudget + 1 },
+                    (_, rank) => (
+                      <option key={rank} value={rank}>
+                        G {rank}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </label>
+            )}
           </div>
         </div>
 
         <div className="flex items-center gap-3">
-          {isPerRank && (
+          {isPerRank && isEffectRankPriced && (
+            <span
+              className="min-w-7 text-center text-[9px] font-black uppercase tracking-widest text-zinc-300"
+              title="Calculado pela graduação do efeito"
+            >
+              G {modifierRank}
+            </span>
+          )}
+          {isPerRank && !isEffectRankPriced && (
             <div className="flex items-center gap-1 border border-white/10 bg-black/20 px-1 py-0.5">
               <button
                 type="button"
@@ -508,11 +757,22 @@ const SelectedModifierRow = memo(
 SelectedModifierRow.displayName = "SelectedModifierRow";
 
 const SelectedModifiersList = memo(
-  ({ modifiers, onRemove, onUpdateModifierOptions, showEmpty }: SelectedModifiersListProps) => (
+  ({
+    effect,
+    effectRank,
+    effectOptions,
+    modifiers,
+    onRemove,
+    onUpdateModifierOptions,
+    showEmpty,
+  }: SelectedModifiersListProps) => (
     <div className="grid grid-cols-1 gap-1.5">
       {modifiers.map((inst) => (
         <SelectedModifierRow
           key={inst.id}
+          effect={effect}
+          effectRank={effectRank}
+          effectOptions={effectOptions}
           inst={inst}
           onRemove={onRemove}
           onUpdateModifierOptions={onUpdateModifierOptions}

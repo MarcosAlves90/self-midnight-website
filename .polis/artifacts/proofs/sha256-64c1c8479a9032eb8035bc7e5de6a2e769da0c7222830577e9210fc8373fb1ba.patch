@@ -1,0 +1,122 @@
+diff --git a/src/components/pages/status/skills/skill-check-dialog.test.tsx b/src/components/pages/status/skills/skill-check-dialog.test.tsx
+index cf9df73320defd8030ffeb27d5c0cfe03db92941..3fd24783025ff14cd254d46405c81533232b215c 100644
+--- a/src/components/pages/status/skills/skill-check-dialog.test.tsx
++++ b/src/components/pages/status/skills/skill-check-dialog.test.tsx
+@@ -116,6 +116,35 @@ describe("SkillCheckDialog", () => {
+     expect(markup).toContain("Teste sob pressão");
+   });
+ 
++  it("offers an accessible target mode for passive opposition", () => {
++    const markup = renderToStaticMarkup(
++      <>
++        <SkillCheckDialog
++          open
++          onOpenChange={() => undefined}
++          skill={skill}
++          attributes={attributes}
++        />
++        <SkillCheckDialog
++          open
++          onOpenChange={() => undefined}
++          skill={skill}
++          attributes={attributes}
++        />
++      </>,
++    );
++    const selectIds = Array.from(
++      markup.matchAll(/<select\b([^>]*)>/g),
++      ([, attributes]) => attributes.match(/\bid="([^"]+)"/)?.[1],
++    ).filter((id): id is string => id !== undefined);
++
++    expect(markup).toContain("Tipo de alvo");
++    expect(markup).toContain("Oposição passiva");
++    expect(selectIds).toHaveLength(2);
++    expect(new Set(selectIds).size).toBe(2);
++    selectIds.forEach((id) => expect(markup).toContain(`for="${id}"`));
++  });
++
+   it("keeps pressure and task routine eligibility checkbox IDs unique across mounted dialogs", () => {
+     const markup = renderToStaticMarkup(
+       <>
+@@ -244,6 +273,25 @@ describe("SkillCheckDialog", () => {
+     expect(markup).toContain("Testar como rotina");
+   });
+ 
++  it("parses signed integer modifiers for passive opposition", async () => {
++    type ModifierParser = (value: string) => number | null;
++    const modifierHelpers =
++      (await import("./skill-check-dialog")) as unknown as {
++        parseSkillCheckOppositionModifier?: ModifierParser;
++      };
++    const parse = modifierHelpers.parseSkillCheckOppositionModifier;
++
++    expect(typeof parse).toBe("function");
++    if (!parse)
++      throw new Error("passive-opposition modifier parser is missing");
++
++    expect(parse("+5")).toBe(5);
++    expect(parse("-2")).toBe(-2);
++    expect(parse("0")).toBe(0);
++    expect(parse("")).toBeNull();
++    expect(parse("1.5")).toBeNull();
++  });
++
+   it("normalizes only non-negative integer difficulties", () => {
+     expect(parseSkillCheckDifficulty("20")).toBe(20);
+     expect(parseSkillCheckDifficulty(" 0 ")).toBe(0);
+diff --git a/src/modules/check-resolution/domain/resolve-check.test.ts b/src/modules/check-resolution/domain/resolve-check.test.ts
+index e82405e36e75ec577d1c5bbea0c094963f64adce..8eda8efe5e2f0dfe523fbba3528cd57872321c73 100644
+--- a/src/modules/check-resolution/domain/resolve-check.test.ts
++++ b/src/modules/check-resolution/domain/resolve-check.test.ts
+@@ -355,6 +355,51 @@ describe("resolveCheck", () => {
+   });
+ });
+ 
++describe("resolveRoutineOpposedSide", () => {
++  it("resolves the passive target as ten plus the modifier", async () => {
++    type RoutineSideResolver = (request: {
++      label: string;
++      kind: "pericia";
++      modifiers: readonly { label: string; value: number }[];
++    }) => {
++      label: string;
++      modifierTotal: number;
++      total: number;
++      mode: "routine";
++    };
++    const resolverHelpers = (await import("./resolve-check")) as unknown as {
++      resolveRoutineOpposedSide?: RoutineSideResolver;
++    };
++    const resolve = resolverHelpers.resolveRoutineOpposedSide;
++
++    expect(typeof resolve).toBe("function");
++    if (!resolve) throw new Error("routine-side resolver is missing");
++
++    expect(
++      resolve({
++        label: "Percepção",
++        kind: "pericia",
++        modifiers: [{ label: "Percepção", value: 5 }],
++      }),
++    ).toEqual({
++      label: "Percepção",
++      modifierTotal: 5,
++      total: 15,
++      mode: "routine",
++    });
++    expect(
++      resolve({
++        label: "Percepção",
++        kind: "pericia",
++        modifiers: [{ label: "Percepção", value: -2 }],
++      }).total,
++    ).toBe(8);
++    expect(() =>
++      resolve({ label: " ", kind: "pericia", modifiers: [] }),
++    ).toThrow();
++  });
++});
++
+ describe("resolveRoutineOpposedCheck", () => {
+   const request: RoutineOpposedCheckRequest = {
+     active: {

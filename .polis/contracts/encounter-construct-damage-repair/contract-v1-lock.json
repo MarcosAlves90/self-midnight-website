@@ -1,0 +1,296 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-construct-damage-repair/",
+      "src/modules/session-state/domain/types.ts",
+      "src/modules/session-state/domain/session-state.ts",
+      "src/modules/session-state/domain/damage-recovery.ts",
+      "src/modules/session-state/domain/construct-damage-repair.ts",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/modules/session-state/domain/damage-recovery.test.ts",
+      "src/modules/session-state/domain/construct-damage-repair.test.ts",
+      "src/modules/session-state/domain/session-event-journal.test.ts",
+      "src/modules/session-state/index.ts",
+      "src/modules/constructs/domain/construct-session-registration.ts",
+      "src/modules/constructs/domain/construct-session-registration.test.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-construct-lifecycle.tsx",
+      "src/components/pages/encounter/encounter-construct-lifecycle.test.tsx",
+      "src/components/pages/encounter/encounter-natural-damage-recovery-action.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-construct-damage-repair/",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/modules/session-state/domain/damage-recovery.test.ts",
+      "src/modules/session-state/domain/construct-damage-repair.test.ts",
+      "src/modules/session-state/domain/session-event-journal.test.ts",
+      "src/modules/constructs/domain/construct-session-registration.test.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-construct-lifecycle.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Integrate the canonical non-living Construct damage boundary into Midnight Encounter sessions. The Deluxe Hero's Handbook PDF in Google Drive (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0) says Constructs have no Stamina, do not recover from damage, suffer damage like inanimate objects, remain capable of normal dazed/staggered action effects, and must be repaired; repairing damaged objects uses Technology (chapter 7, pages 231-233; chapter 4, page 127).",
+    "requirements": [
+      {
+        "id": "REQ-CONSTRUCT-SNAPSHOT",
+        "statement": "A Construct registration persists explicit noStamina metadata in SessionState without changing the existing character participant kind, absent ability projection, equipment snapshot, or legacy registrations."
+      },
+      {
+        "id": "REQ-NATURAL-RECOVERY-BOUNDARY",
+        "statement": "Natural character damage recovery rejects Construct participants marked noStamina, while ordinary character recovery and existing object participants remain compatible."
+      },
+      {
+        "id": "REQ-CONSTRUCT-REPAIR",
+        "statement": "An explicit successful Technology repair event clears only damage-resistance conditions and resistance penalties from a registered Construct, preserves unrelated conditions and the historical numeric damage counter, and never mutates the CharacterDocument."
+      },
+      {
+        "id": "REQ-REMOTE-BOUNDARY",
+        "statement": "The existing Encounter event boundary strictly parses repair-construct, routes it through SessionState, and authorizes it only for the Encounter administrator. Local, Firebase and lazy repositories preserve the generic event path."
+      },
+      {
+        "id": "REQ-LIVE-CONSOLE",
+        "statement": "The live console exposes persisted Construct damage state and an explicit administrator repair action. The browser never rolls Technology, derives a DC, or resolves damage."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DOMAIN",
+        "statement": "Focused domain tests prove Construct registration, no natural recovery, successful repair, unrelated-condition preservation, historical damage preservation, invalid targets, invalid checks, idempotent registration, and immutable state.",
+        "requirements": [
+          "REQ-CONSTRUCT-SNAPSHOT",
+          "REQ-NATURAL-RECOVERY-BOUNDARY",
+          "REQ-CONSTRUCT-REPAIR"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PERSISTENCE",
+        "statement": "Repository and event-route tests prove the repair event updates only persisted SessionState, increments the Encounter version through the existing path, and cannot be submitted by a participant or outsider.",
+        "requirements": [
+          "REQ-REMOTE-BOUNDARY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI",
+        "statement": "Focused UI tests prove the administrator Construct surface displays state and emits the exact successful Technology evidence without local rule resolution.",
+        "requirements": [
+          "REQ-LIVE-CONSOLE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS standard validation passes complete test, lint, typecheck and build. Coverage and Knip/dependency gates are not applicable under the explicit project instruction.",
+        "requirements": [
+          "REQ-CONSTRUCT-REPAIR",
+          "REQ-REMOTE-BOUNDARY",
+          "REQ-LIVE-CONSOLE"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-NO-STAMINA",
+        "statement": "A Construct remains a character participant for action semantics but is marked noStamina and is not eligible for natural character damage recovery."
+      },
+      {
+        "id": "INV-REPAIR-SCOPE",
+        "statement": "Construct repair removes only damage-resistance conditions and their -1 resistance modifiers; unrelated conditions, modifiers, participant identity and numeric damage history remain unchanged."
+      },
+      {
+        "id": "INV-TECHNOLOGY-EVIDENCE",
+        "statement": "Repair requires the exact successful Technology evidence shape and the source technology-check; the server accepts the adjudicated result but does not infer a DC, roll, duration or degree."
+      },
+      {
+        "id": "INV-ADMIN-ONLY",
+        "statement": "Only the authenticated Encounter administrator may submit Construct repair adjudication."
+      },
+      {
+        "id": "INV-LEGACY",
+        "statement": "Legacy participants without noStamina continue to use their previous behavior and legacy object participants remain ineligible for natural recovery."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-NATURAL-CONSTRUCT",
+        "statement": "Do not offer or apply the living-target natural recovery transition to a Construct."
+      },
+      {
+        "id": "FORBID-GENERIC-OBJECT-CLAIM",
+        "statement": "Do not claim that this Construct slice implements generic inanimate-object registration, object attack targeting, Smash/finishing attack, material Toughness, vehicle or Headquarters damage, or lasting injuries."
+      },
+      {
+        "id": "FORBID-CLIENT-RULES",
+        "statement": "Do not calculate Technology DC, degree, Toughness, damage consequences, or authorization in React."
+      },
+      {
+        "id": "FORBID-CHARACTER-MUTATION",
+        "statement": "Do not write repair state into CharacterDocument as a side effect of an Encounter event."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-REGISTRATION",
+        "statement": "Encounter creation resolves a character with a valid constructProfile and creates the existing character registration event."
+      },
+      {
+        "id": "IN-REPAIR-EVENT",
+        "statement": "An authenticated administrator submits repair-construct with participantId, successful Technology evidence, and source technology-check."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-SESSION",
+        "statement": "The persisted session keeps the Construct character participant, explicit noStamina metadata, and the repaired damage projection."
+      },
+      {
+        "id": "OUT-UI",
+        "statement": "The administrator sees the persisted Construct conditions/penalties and can submit an explicit repair adjudication."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-NON-CONSTRUCT",
+        "statement": "Repairing a normal character, an object participant, a missing participant, or a participant without noStamina is rejected without mutation."
+      },
+      {
+        "id": "FAIL-NO-DAMAGE",
+        "statement": "A Construct without a damage-resistance condition or resistance penalty cannot be repaired."
+      },
+      {
+        "id": "FAIL-INVALID-CHECK",
+        "statement": "A failed, non-Technology, malformed, or extra-field repair check is rejected without clearing damage."
+      },
+      {
+        "id": "FAIL-UNAUTHORIZED",
+        "statement": "Unauthenticated, outsider and non-administrator repair commands are rejected before state mutation."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "1e9a7c61d725c529378d8d37c39ae8d8899ddbde",
+    "base_tree": "3be396c455af883a04511e0aa2926d281b6978f4",
+    "policy_sha256": "d426a872d3ebe8c0c837fd3ba5ddca3003c21c65e872c958ee9dba261165c1eb",
+    "specification_sha256": "473638367d796e7e2b25af4e82bc80862c26dbcc16ab3a4c361c8575ce02d75b"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/modules/session-state/domain/damage-recovery.test.ts",
+      "src/modules/session-state/domain/construct-damage-repair.test.ts",
+      "src/modules/session-state/domain/session-event-journal.test.ts",
+      "src/modules/constructs/domain/construct-session-registration.test.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-construct-lifecycle.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const types=fs.readFileSync('src/modules/session-state/domain/types.ts','utf8'); const recovery=fs.readFileSync('src/modules/session-state/domain/damage-recovery.ts','utf8'); const policy=fs.readFileSync('src/modules/encounter-state/application/encounter-event-policy.ts','utf8'); if(types.includes('noStamina?:') \u0026\u0026 types.includes('repair-construct') \u0026\u0026 recovery.includes('noStamina') \u0026\u0026 policy.includes('repair-construct')) process.exit(0); console.error('ENCOUNTER_CONSTRUCT_DAMAGE_REPAIR_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_CONSTRUCT_DAMAGE_REPAIR_MISSING"
+    ]
+  }
+}

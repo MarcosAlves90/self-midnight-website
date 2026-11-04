@@ -1,0 +1,268 @@
+import type { EncounterEvent, EncounterState } from "../domain/types";
+import type { SessionEvent } from "@/modules/session-state";
+import type { EquipmentLifecycleEvent } from "@/modules/equipment-lifecycle";
+import {
+  getActiveEncounterParticipantIdForUser,
+  getEncounterParticipantUserId,
+} from "../domain/participant-identity";
+
+export type EncounterSessionEvent =
+  | Extract<SessionEvent, { type: "set-regeneration-source" }>
+  | Extract<SessionEvent, { type: "repair-construct" }>
+  | Extract<SessionEvent, { type: "adjudicate-object-damage" }>
+  | Extract<SessionEvent, { type: "repair-object" }>
+  | EquipmentLifecycleEvent;
+export interface DeployAlternateVehicleCommand {
+  type: "deploy-alternate-vehicle";
+  participantId: string;
+  assetId: string;
+}
+export interface RecoverHeroPointCommand {
+  type: "recover-hero-point";
+  participantId: string;
+  conditionInstanceId: string;
+}
+export interface SeizeInitiativeCommand {
+  type: "seize-initiative";
+  participantId: string;
+}
+export type EncounterStandUpMethod = "move" | "acrobatics" | "instant-up";
+export interface EncounterStandUpCommand {
+  type: "stand-up";
+  participantId: string;
+  method: EncounterStandUpMethod;
+}
+export type EncounterEventCommand =
+  | EncounterEvent
+  | EncounterSessionEvent
+  | DeployAlternateVehicleCommand
+  | RecoverHeroPointCommand
+  | SeizeInitiativeCommand
+  | EncounterStandUpCommand;
+
+export function isEncounterSessionEvent(
+  event: EncounterEventCommand,
+): event is EncounterSessionEvent {
+  return (
+    event.type === "set-regeneration-source" ||
+    event.type === "repair-construct" ||
+    event.type === "adjudicate-object-damage" ||
+    event.type === "repair-object" ||
+    event.type === "damage-equipment" ||
+    event.type === "repair-equipment" ||
+    event.type === "jury-rig-equipment" ||
+    event.type === "expire-jury-rigged-equipment" ||
+    event.type === "set-equipment-condition" ||
+    event.type === "restore-equipment"
+  );
+}
+
+const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
+  "add-participant",
+  "remove-participant",
+  "set-initiative",
+  "set-position",
+  "set-vehicle-position",
+  "move-vehicle",
+  "vehicle-maneuver",
+  "resolve-vehicle-pursuit",
+  "board-vehicle",
+  "leave-vehicle",
+  "set-size-rank",
+  "start-encounter",
+  "spend-action",
+  "delay-turn",
+  "spend-team-attack",
+  "add-line-of-effect-blocker",
+  "remove-line-of-effect-blocker",
+  "add-perception-blocker",
+  "remove-perception-blocker",
+  "advance-turn",
+];
+
+const PARTICIPANT_EVENT_TYPES: readonly EncounterEvent["type"][] = [
+  "spend-action",
+  "move-vehicle",
+  "vehicle-maneuver",
+  "resolve-vehicle-pursuit",
+  "board-vehicle",
+  "leave-vehicle",
+  "delay-turn",
+  "advance-turn",
+];
+
+export interface EncounterEventAuthorizationInput {
+  actorId: string;
+  isAdministrator: boolean;
+  adminId: string;
+  participantUserIds: readonly string[];
+  state: EncounterState;
+  event: EncounterEventCommand;
+}
+
+export function assertEncounterCreationAuthorized(
+  isAdministrator: boolean,
+): void {
+  if (!isAdministrator) {
+    throw new Error("somente um administrador pode criar um encontro");
+  }
+}
+
+export function assertEncounterEventAuthorized({
+  actorId,
+  isAdministrator,
+  adminId,
+  participantUserIds,
+  state,
+  event,
+}: EncounterEventAuthorizationInput): void {
+  if (!actorId || !adminId) {
+    throw new Error("o encontro exige um usuário autenticado");
+  }
+
+  if (event.type === "recover-hero-point") {
+    if (!participantUserIds.includes(actorId)) {
+      throw new Error("usuário não é participante deste encontro");
+    }
+    const participant = state.participants[event.participantId];
+    if (
+      !participant ||
+      participant.kind === "object" ||
+      getEncounterParticipantUserId(participant) !== actorId
+    ) {
+      throw new Error(
+        "participante só pode recuperar condição usando Hero Point da própria ficha",
+      );
+    }
+    return;
+  }
+
+  if (event.type === "seize-initiative") {
+    if (!participantUserIds.includes(actorId)) {
+      throw new Error("usuário não é participante deste encontro");
+    }
+    const participant = state.participants[event.participantId];
+    if (
+      !participant ||
+      participant.kind === "object" ||
+      participant.characterId === undefined ||
+      getEncounterParticipantUserId(participant) !== actorId
+    ) {
+      throw new Error(
+        "participante só pode gastar Hero Point em sua própria ficha",
+      );
+    }
+    if (participant.canSeizeInitiative !== true) {
+      throw new Error("a ficha não possui Tomar a Iniciativa");
+    }
+    return;
+  }
+
+  if (event.type === "stand-up") {
+    const participant = state.participants[event.participantId];
+    if (
+      !participant ||
+      participant.kind === "object"
+    ) {
+      throw new Error("somente um participante personagem pode ficar de pé");
+    }
+    if (
+      !isAdministrator &&
+      (!participantUserIds.includes(actorId) ||
+        getEncounterParticipantUserId(participant) !== actorId)
+    ) {
+      throw new Error("participante só pode ficar de pé com a própria ficha");
+    }
+    if (state.activeParticipantId !== event.participantId) {
+      throw new Error("participante só pode agir no próprio turno");
+    }
+    return;
+  }
+
+  if (isEncounterSessionEvent(event)) {
+    if (!isAdministrator || actorId !== adminId) {
+      throw new Error(
+        event.type === "set-regeneration-source"
+          ? "somente o administrador do encontro pode controlar a fonte da Regeneração"
+          : event.type === "repair-construct"
+            ? "somente o administrador do encontro pode adjudicar o reparo do Construct"
+            : event.type === "adjudicate-object-damage"
+              ? "somente o administrador do encontro pode adjudicar o dano do objeto"
+              : event.type === "repair-object"
+                ? "somente o administrador do encontro pode adjudicar o reparo do objeto"
+                : "somente o administrador do encontro pode adjudicar o ciclo de vida do equipamento",
+      );
+    }
+    return;
+  }
+
+  if (event.type === "deploy-alternate-vehicle") {
+    if (isAdministrator) return;
+    if (!participantUserIds.includes(actorId)) {
+      throw new Error("usuário não é participante deste encontro");
+    }
+    const participant = state.participants[event.participantId];
+    if (
+      !participant ||
+      participant.kind === "object" ||
+      participant.userId !== actorId
+    ) {
+      throw new Error("participante só pode chamar veículo da própria ficha");
+    }
+    return;
+  }
+
+  if (isAdministrator) {
+    if (!ADMIN_EVENT_TYPES.includes(event.type)) {
+      throw new Error("evento de encontro não permitido");
+    }
+    return;
+  }
+
+  if (!participantUserIds.includes(actorId)) {
+    throw new Error("usuário não é participante deste encontro");
+  }
+
+  if (!PARTICIPANT_EVENT_TYPES.includes(event.type)) {
+    throw new Error("participantes não podem configurar o encontro");
+  }
+
+  const activeParticipantId = getActiveEncounterParticipantIdForUser(
+    state,
+    actorId,
+  );
+  if (activeParticipantId === null) {
+    throw new Error("participante só pode agir no próprio turno");
+  }
+
+  if (
+    (event.type === "spend-action" ||
+      event.type === "move-vehicle" ||
+      event.type === "vehicle-maneuver" ||
+      event.type === "delay-turn") &&
+    event.participantId !== activeParticipantId
+  ) {
+    throw new Error("participante só pode agir no próprio turno");
+  }
+
+  if (
+    event.type === "resolve-vehicle-pursuit" &&
+    event.pursuerParticipantId !== activeParticipantId
+  ) {
+    throw new Error("participante só pode agir no próprio turno");
+  }
+
+  if (
+    (event.type === "board-vehicle" || event.type === "leave-vehicle") &&
+    event.passengerId !== activeParticipantId
+  ) {
+    throw new Error("participante só pode agir no próprio turno");
+  }
+
+  if (
+    event.type === "advance-turn" &&
+    state.activeParticipantId !== activeParticipantId
+  ) {
+    throw new Error("participante só pode avançar o próprio turno");
+  }
+}

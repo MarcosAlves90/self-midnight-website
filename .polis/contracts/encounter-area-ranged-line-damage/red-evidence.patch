@@ -1,0 +1,451 @@
+diff --git a/src/app/api/encounters/[encounterId]/damage/route.test.ts b/src/app/api/encounters/[encounterId]/damage/route.test.ts
+index 15822c16e4d981cdb53a135302849c2fb295640f..72eeac148d0085fe6b7b7710419fd07c9ae9f4b6 100644
+--- a/src/app/api/encounters/[encounterId]/damage/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/damage/route.test.ts
+@@ -204,3 +204,35 @@ describe("character Close Line Area Damage route", () => {
+     expect(source).toContain("transaction.update(encounterReference");
+   });
+ });
++
++describe("character Ranged Line Area Damage route", () => {
++  it("allowlists line origin and direction without client targets or dimensions", () => {
++    expect(source).toContain('input.mode === "area-ranged-line"');
++    const lineParser = source.slice(
++      source.indexOf('if (input.mode === "area-ranged-line")'),
++      source.indexOf('if (input.mode === "secondary")'),
++    );
++    expect(lineParser).toContain(
++      'new Set(["powerId", "effectId", "mode", "geometry"])',
++    );
++    expect(lineParser).toContain(
++      'hasExactFields(input.geometry, ["shape", "origin", "direction"])',
++    );
++    expect(lineParser).toContain('geometry.shape !== "line"');
++    expect(lineParser).toContain("parseDamageAreaPosition");
++    expect(lineParser).toContain("parseDamageAreaDirection");
++    expect(lineParser).not.toContain('"targetIds"');
++    expect(lineParser).not.toContain("widthFeet");
++    expect(lineParser).not.toContain("lengthFeet");
++    expect(source).toContain('mode: "area-ranged-line"');
++  });
++
++  it("derives the actor-inclusive Ranged roster and dispatches the Line bridge transactionally", () => {
++    expect(source).toContain("getAreaPerceptionTargetIds");
++    expect(source).toContain("isAreaRangedLineInput");
++    expect(source).toContain("executeCharacterDamageRangedLineArea(");
++    expect(source).toContain("targetCharacterIds");
++    expect(source).toContain("stableAreaRoller");
++    expect(source).toContain("transaction.update(encounterReference");
++  });
++});
+diff --git a/src/components/pages/encounter/encounter-damage-action.test.tsx b/src/components/pages/encounter/encounter-damage-action.test.tsx
+index f96ecc00b7fd665d6d37e6284c159d3543c4ec9f..5c3cf71e92eb3976ed750f428ac1e8fa8c17619c 100644
+--- a/src/components/pages/encounter/encounter-damage-action.test.tsx
++++ b/src/components/pages/encounter/encounter-damage-action.test.tsx
+@@ -119,3 +119,34 @@ describe("EncounterDamageAction", () => {
+     expect(lineExecution).not.toContain("lengthFeet");
+   });
+ });
++
++describe("EncounterDamageAction Ranged Line seam", () => {
++  it("exposes server-derived Ranged Line controls without client geometry", () => {
++    expect(source).toContain("areaRangedLines");
++    expect(source).toContain("Dano em Área Line à distância");
++    expect(source).toContain('mode: "area-ranged-line"');
++    expect(source).toContain('shape: "line"');
++    expect(source).toContain("rangedLineAreaOriginX");
++    expect(source).toContain("rangedLineAreaOriginY");
++    expect(source).toContain("rangedLineDirectionX");
++    expect(source).toContain("rangedLineDirectionY");
++    expect(source).toContain("areaApplications");
++    expect(source).toContain("widthRank");
++    expect(source).toContain("lengthRank");
++    expect(source).toContain("widthFeet");
++    expect(source).toContain("lengthFeet");
++    expect(source).toContain("rangeFeet");
++    expect(source).toContain("incluindo o usuário");
++
++    const lineExecution = source.slice(
++      source.indexOf("const executeRangedLineArea"),
++      source.indexOf("const executePerceptionArea"),
++    );
++    expect(lineExecution).not.toContain("areaApplications");
++    expect(lineExecution).not.toContain("widthRank");
++    expect(lineExecution).not.toContain("lengthRank");
++    expect(lineExecution).not.toContain("widthFeet");
++    expect(lineExecution).not.toContain("lengthFeet");
++    expect(lineExecution).not.toContain("targetIds");
++  });
++});
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9c031b4095dc1897f51b03edbae1d224c8b6e140
+--- /dev/null
++++ b/src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts
+@@ -0,0 +1,366 @@
++import { describe, expect, it, vi } from "vitest";
++import type { CharacterDocument } from "@/lib/types/character";
++import {
++  applyEncounterEvent,
++  createEncounterState,
++  type EncounterPosition,
++} from "@/modules/encounter-state";
++import type { Power } from "@/modules/powers";
++import {
++  applySessionEvent,
++  createSessionState,
++  type SessionParticipantKind,
++} from "@/modules/session-state";
++import {
++  executeCharacterDamageRangedLineArea,
++  listCharacterDamageRangedLineAreaOptions,
++} from "./execute-character-damage-ranged-line-area";
++
++const attributes = [
++  ["FOR", 1],
++  ["VIG", 2],
++  ["AGI", 3],
++  ["DES", 4],
++  ["LUT", 5],
++  ["INT", 0],
++  ["PRO", 1],
++  ["PRE", 0],
++].map(([id, value]) => ({
++  id: String(id),
++  name: String(id),
++  abbreviation: String(id),
++  color: "",
++  value: Number(value),
++  type: "attribute" as const,
++}));
++
++function rangedLineDamagePower(
++  areaApplications = 1,
++  widthRank?: number,
++  overrides: Partial<Power> = {},
++): Power {
++  return {
++    id: "ranged-line-damage",
++    name: "Raio Linear Distante",
++    rank: 5,
++    descriptors: [],
++    modifiers: [
++      {
++        id: "area-1",
++        modifierId: "area",
++        modifier: {
++          id: "area",
++          name: "Área",
++          type: "extra",
++          costPerRank: 1,
++          description: "",
++        },
++        options: {
++          areaShape: "line",
++          ...(areaApplications === 1 ? {} : { rank: areaApplications }),
++          ...(widthRank === undefined ? {} : { widthRank }),
++        },
++      },
++    ],
++    effects: [
++      {
++        id: "dano",
++        name: "Dano",
++        baseCost: 1,
++        description: "",
++        category: "ataque",
++        action: "padrao",
++        range: "distancia",
++        duration: "instantaneo",
++      },
++    ],
++    ...overrides,
++  };
++}
++
++function character(
++  id: string,
++  powers: readonly Power[] = [],
++): CharacterDocument {
++  return {
++    id: `char-${id}`,
++    userId: id,
++    createdAt: new Date(0),
++    updatedAt: new Date(0),
++    version: 1,
++    identity: { name: id, heroName: id } as CharacterDocument["identity"],
++    attributes: structuredClone(attributes),
++    skills: [],
++    powers: [...powers],
++    advantages: [],
++    status: { powerLevel: 10, extraPoints: 0 },
++    defenses: {
++      aparar: 0,
++      esquiva: 0,
++      fortitude: 0,
++      resistencia: 0,
++      vontade: 0,
++    },
++    customDescriptors: [],
++  };
++}
++
++interface EncounterEntry {
++  id: string;
++  initiative: number;
++  position?: EncounterPosition;
++  kind?: SessionParticipantKind;
++}
++
++function encounterWithEntries(entries: readonly EncounterEntry[]) {
++  let encounter = createEncounterState("ranged-line-encounter");
++  for (const entry of entries) {
++    encounter = applyEncounterEvent(encounter, {
++      type: "add-participant",
++      participant: {
++        id: entry.id,
++        label: entry.id,
++        initiative: entry.initiative,
++        characterId: `char-${entry.id}`,
++        ...(entry.position === undefined ? {} : { position: entry.position }),
++      },
++    }).state;
++  }
++  return applyEncounterEvent(encounter, { type: "start-encounter" }).state;
++}
++
++function sessionWithEntries(entries: readonly EncounterEntry[]) {
++  let session = createSessionState();
++  for (const entry of entries) {
++    session = applySessionEvent(session, {
++      type: "register-participant",
++      participantId: entry.id,
++      kind: entry.kind ?? "character",
++    }).state;
++  }
++  return session;
++}
++
++function targetCharactersFor(
++  entries: readonly EncounterEntry[],
++  actorId: string,
++): Readonly<Record<string, CharacterDocument>> {
++  return Object.fromEntries(
++    entries
++      .filter((entry) => entry.id !== actorId && entry.kind !== "object")
++      .map((entry) => [entry.id, character(entry.id)]),
++  );
++}
++
++function execute(
++  entries: readonly EncounterEntry[],
++  power: Power,
++  origin: EncounterPosition,
++  direction: EncounterPosition,
++  rollD20 = vi.fn().mockReturnValue(1),
++) {
++  return {
++    encounter: encounterWithEntries(entries),
++    session: sessionWithEntries(entries),
++    result: executeCharacterDamageRangedLineArea(
++      encounterWithEntries(entries),
++      sessionWithEntries(entries),
++      {
++        actorId: "actor",
++        powerId: power.id,
++        effectId: "dano",
++        origin,
++        direction,
++        actorCharacter: character("actor", [power]),
++        targetCharacters: targetCharactersFor(entries, "actor"),
++      },
++      rollD20,
++    ),
++    rollD20,
++  };
++}
++
++const baseEntries = [
++  { id: "actor", initiative: 40, position: { x: 0, y: 0 } },
++  { id: "endpoint", initiative: 30, position: { x: 30, y: 3 } },
++  { id: "outside-width", initiative: 20, position: { x: 30, y: 4 } },
++  { id: "behind", initiative: 10, position: { x: -1, y: 0 } },
++  {
++    id: "object",
++    initiative: 5,
++    position: { x: 10, y: 0 },
++    kind: "object" as const,
++  },
++] as const;
++
++describe("character Ranged Line Damage Area", () => {
++  it("derives the ranged origin, inclusive Line membership and actor inclusion", () => {
++    const power = rangedLineDamagePower();
++    const { result, rollD20 } = execute(
++      baseEntries,
++      power,
++      { x: 0, y: 0 },
++      { x: 1, y: 0 },
++    );
++
++    expect(
++      listCharacterDamageRangedLineAreaOptions(character("actor", [power])),
++    ).toEqual([
++      {
++        powerId: power.id,
++        effectId: "dano",
++        label: "Raio Linear Distante",
++        rank: 5,
++        range: "ranged",
++        areaShape: "line",
++        rangeFeet: 125,
++        areaApplications: 1,
++        widthRank: 0,
++        lengthRank: 0,
++        widthFeet: 6,
++        lengthFeet: 30,
++      },
++    ]);
++    expect(result.summary).toMatchObject({
++      mode: "area-ranged-line",
++      origin: { x: 0, y: 0 },
++      direction: { x: 1, y: 0 },
++      rangeFeet: 125,
++      widthFeet: 6,
++      lengthFeet: 30,
++    });
++    expect(
++      result.summary.targets.map((target) => [
++        target.targetId,
++        target.selected,
++      ]),
++    ).toEqual([
++      ["actor", true],
++      ["endpoint", true],
++      ["outside-width", false],
++      ["behind", false],
++    ]);
++    expect(
++      result.summary.targets.some((target) => target.targetId === "object"),
++    ).toBe(false);
++    expect(rollD20).toHaveBeenCalledTimes(4);
++    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
++  });
++
++  it.each([
++    [1, undefined, 0, 0, 6, 30, [true, true, false, false]],
++    [3, undefined, 0, 2, 6, 120, [true, true, false, false]],
++    [3, 1, 1, 1, 12, 60, [true, true, false, false]],
++  ] as const)(
++    "derives Line dimensions from %s Area applications and width rank %s",
++    (
++      areaApplications,
++      widthRank,
++      expectedWidthRank,
++      expectedLengthRank,
++      widthFeet,
++      lengthFeet,
++      expectedSelection,
++    ) => {
++      const entries = [
++        { id: "actor", initiative: 40, position: { x: 0, y: 0 } },
++        {
++          id: "length-edge",
++          initiative: 30,
++          position: { x: lengthFeet, y: widthFeet / 2 },
++        },
++        {
++          id: "width-edge",
++          initiative: 20,
++          position: { x: Math.floor(lengthFeet / 2), y: widthFeet / 2 },
++        },
++        {
++          id: "outside-length",
++          initiative: 10,
++          position: { x: lengthFeet + 1, y: 0 },
++        },
++        {
++          id: "outside-width",
++          initiative: 5,
++          position: { x: Math.floor(lengthFeet / 2), y: widthFeet / 2 + 1 },
++        },
++      ] as const;
++      const power = rangedLineDamagePower(areaApplications, widthRank);
++      const { result } = execute(
++        entries,
++        power,
++        { x: 0, y: 0 },
++        { x: 1, y: 0 },
++      );
++
++      expect(
++        listCharacterDamageRangedLineAreaOptions(
++          character("actor", [power]),
++        )[0],
++      ).toMatchObject({
++        areaApplications,
++        widthRank: expectedWidthRank,
++        lengthRank: expectedLengthRank,
++        widthFeet,
++        lengthFeet,
++      });
++      expect(
++        result.summary.targets
++          .filter((target) => target.targetId !== "actor")
++          .map((target) => target.selected),
++      ).toEqual(expectedSelection);
++    },
++  );
++
++  it("rejects an origin outside short range and an invalid direction before rolls", () => {
++    const power = rangedLineDamagePower();
++    const initialEncounter = encounterWithEntries(baseEntries);
++    const initialSession = sessionWithEntries(baseEntries);
++    const rollD20 = vi.fn();
++
++    expect(() =>
++      executeCharacterDamageRangedLineArea(
++        initialEncounter,
++        initialSession,
++        {
++          actorId: "actor",
++          powerId: power.id,
++          effectId: "dano",
++          origin: { x: 126, y: 0 },
++          direction: { x: 1, y: 0 },
++          actorCharacter: character("actor", [power]),
++          targetCharacters: targetCharactersFor(baseEntries, "actor"),
++        },
++        rollD20,
++      ),
++    ).toThrow(/range/i);
++    expect(() =>
++      executeCharacterDamageRangedLineArea(
++        initialEncounter,
++        initialSession,
++        {
++          actorId: "actor",
++          powerId: power.id,
++          effectId: "dano",
++          origin: { x: 0, y: 0 },
++          direction: { x: 0, y: 0 },
++          actorCharacter: character("actor", [power]),
++          targetCharacters: targetCharactersFor(baseEntries, "actor"),
++        },
++        rollD20,
++      ),
++    ).toThrow(/direction/i);
++    expect(rollD20).not.toHaveBeenCalled();
++    expect(initialEncounter.actionsByParticipant.actor.standard).toBe(1);
++  });
++
++  it("rejects a width allocation outside the purchased Area budget", () => {
++    const power = rangedLineDamagePower(1, 1);
++    expect(
++      listCharacterDamageRangedLineAreaOptions(character("actor", [power])),
++    ).toEqual([]);
++    expect(() =>
++      execute(baseEntries, power, { x: 0, y: 0 }, { x: 1, y: 0 }),
++    ).toThrow(/width|budget/i);
++  });
++});

@@ -1,0 +1,167 @@
+diff --git a/src/components/pages/inventory/inventory-form.test.ts b/src/components/pages/inventory/inventory-form.test.ts
+index 96626c5944c516eabd2cf8f8760bebc21bb045fc..e2d7f1f80b2fd043342b0d546b44c3d023e27c89 100644
+--- a/src/components/pages/inventory/inventory-form.test.ts
++++ b/src/components/pages/inventory/inventory-form.test.ts
+@@ -103,6 +103,75 @@ describe("inventory asset form", () => {
+     );
+   });
+ 
++  it("charges one Equipment point for an alternate vehicle and round-trips its full cost and base", () => {
++    const baseVehicle = createCharacterAssetFromDraft(
++      {
++        ...baseDraft,
++        name: "Carro de fuga",
++        pointCost: "10",
++        vehicleProfile: {
++          kind: "vehicle",
++          size: "large",
++          strength: "4",
++          speed: [{ mode: "ground", effectId: "speed", rank: "6" }],
++          defense: "-1",
++          toughness: "7",
++          features: "",
++        },
++      },
++      "vehicle-1",
++    );
++    const alternateDraft: AssetDraft = {
++      ...baseDraft,
++      name: "Motocicleta",
++      pointCost: "1",
++      vehicleProfile: {
++        kind: "vehicle",
++        size: "medium",
++        strength: "1",
++        speed: [{ mode: "ground", effectId: "speed", rank: "6" }],
++        defense: "2",
++        toughness: "5",
++        features: "",
++      },
++      alternateVehicleBaseAssetId: "vehicle-1",
++      alternateVehicleFullPointCost: "10",
++    };
++    const alternate = createCharacterAssetFromDraft(
++      alternateDraft,
++      "vehicle-2",
++    );
++
++    expect(validateAssetDraft(alternateDraft, [baseVehicle])).toEqual({});
++    expect(alternate).toMatchObject({
++      pointCost: 1,
++      alternateVehicle: {
++        baseVehicleAssetId: "vehicle-1",
++        fullPointCost: 10,
++      },
++    });
++    expect(assetToDraft(alternate)).toMatchObject({
++      pointCost: "1",
++      alternateVehicleBaseAssetId: "vehicle-1",
++      alternateVehicleFullPointCost: "10",
++    });
++  });
++
++  it("rejects an alternate vehicle when its base is missing", () => {
++    expect(
++      validateAssetDraft(
++        {
++          ...baseDraft,
++          name: "Motocicleta",
++          vehicleProfile: createEmptyVehicleProfileDraft(),
++          alternateVehicleBaseAssetId: "missing",
++          alternateVehicleFullPointCost: "3",
++        },
++        [],
++      ).alternateVehicle,
++    ).toMatch(/base|veículo|vehicle/i);
++  });
++
+   it("starts vehicle numeric fields from the canonical size baseline", () => {
+     expect(createEmptyVehicleProfileDraft("large")).toMatchObject({
+       size: "large",
+diff --git a/src/modules/character-assets/domain/alternate-vehicles.test.ts b/src/modules/character-assets/domain/alternate-vehicles.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..fdc51eeaa725ee88b5ac5f74b35e5c82ee46620e
+--- /dev/null
++++ b/src/modules/character-assets/domain/alternate-vehicles.test.ts
+@@ -0,0 +1,81 @@
++import { describe, expect, it } from "vitest";
++import type { CharacterAsset } from "./types";
++import { getAlternateVehicleViolation } from "./alternate-vehicles";
++
++function vehicle(
++  id: string,
++  pointCost: number,
++  alternateVehicle?: CharacterAsset["alternateVehicle"],
++): CharacterAsset {
++  return {
++    id,
++    name: id,
++    kind: "equipment",
++    pointCost,
++    ...(alternateVehicle === undefined ? {} : { alternateVehicle }),
++    profile: {
++      kind: "vehicle",
++      size: "large",
++      strength: 4,
++      speed: [{ mode: "ground", effectId: "speed", rank: 6 }],
++      defense: -1,
++      toughness: 7,
++    },
++  };
++}
++
++describe("alternate vehicle equipment", () => {
++  it("accepts an additional vehicle with the same or lower normal cost for one Equipment point", () => {
++    const base = vehicle("car", 10);
++    const equalCostAlternate = vehicle("motorcycle", 1, {
++      baseVehicleAssetId: "car",
++      fullPointCost: 10,
++    });
++    const lowerCostAlternate = vehicle("boat", 1, {
++      baseVehicleAssetId: "car",
++      fullPointCost: 8,
++    });
++
++    expect(
++      getAlternateVehicleViolation(equalCostAlternate, [
++        base,
++        equalCostAlternate,
++        lowerCostAlternate,
++      ]),
++    ).toBeUndefined();
++    expect(
++      getAlternateVehicleViolation(lowerCostAlternate, [
++        base,
++        equalCostAlternate,
++        lowerCostAlternate,
++      ]),
++    ).toBeUndefined();
++  });
++
++  it("rejects an alternate whose full cost exceeds its base vehicle", () => {
++    const base = vehicle("car", 10);
++    const alternate = vehicle("jet", 1, {
++      baseVehicleAssetId: "car",
++      fullPointCost: 11,
++    });
++
++    expect(getAlternateVehicleViolation(alternate, [base, alternate])).toMatch(
++      /custo|cost/i,
++    );
++  });
++
++  it("requires one Equipment point and a non-alternate vehicle base", () => {
++    const base = vehicle("car", 10);
++    const alternate = vehicle("motorcycle", 2, {
++      baseVehicleAssetId: "missing",
++      fullPointCost: 5,
++    });
++
++    expect(getAlternateVehicleViolation(alternate, [base, alternate])).toMatch(
++      /base|veículo|vehicle/i,
++    );
++    expect(getAlternateVehicleViolation(alternate, [base, alternate])).not.toBe(
++      undefined,
++    );
++  });
++});

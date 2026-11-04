@@ -1,0 +1,1102 @@
+import { describe, expect, it } from "vitest";
+import {
+  parseCreateEncounterInput,
+  parseDuplicateEncounterInput,
+  parseEncounterComplicationInput,
+  parseEncounterEvent,
+} from "./encounter-api";
+
+describe("encounter API input", () => {
+  it("accepts only a supported stand-up method and rejects client-supplied eligibility", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "stand-up",
+          participantId: "participant-1",
+          method: "acrobatics",
+        },
+      }),
+    ).toEqual({
+      type: "stand-up",
+      participantId: "participant-1",
+      method: "acrobatics",
+    });
+
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "stand-up",
+          participantId: "participant-1",
+          method: "acrobatics",
+          standUpProfile: { agility: 20, acrobatics: { ranks: 20 } },
+        },
+      }),
+    ).toThrow(/campos inválidos/);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "stand-up",
+          participantId: "participant-1",
+          method: "flight",
+        },
+      }),
+    ).toThrow(/método/);
+  });
+
+  it("accepts multiple distinct character sheets for one account", () => {
+    expect(
+      parseCreateEncounterInput({
+        title: "Cena",
+        participants: [
+          { userId: "user-1", characterId: "character-a" },
+          { userId: "user-1", characterId: "character-b" },
+        ],
+      }),
+    ).toEqual({
+      title: "Cena",
+      participants: [
+        { userId: "user-1", characterId: "character-a" },
+        { userId: "user-1", characterId: "character-b" },
+      ],
+    });
+  });
+
+  it("accepts a vehicle attachment only on a character participant", () => {
+    expect(
+      parseCreateEncounterInput({
+        title: "Fuga",
+        participants: [
+          {
+            userId: "user-1",
+            characterId: "character-a",
+            vehicleAssetId: "vehicle-1",
+          },
+        ],
+      }),
+    ).toEqual({
+      title: "Fuga",
+      participants: [
+        {
+          userId: "user-1",
+          characterId: "character-a",
+          vehicleAssetId: "vehicle-1",
+        },
+      ],
+    });
+
+    expect(() =>
+      parseCreateEncounterInput({
+        title: "Fuga",
+        participants: [
+          {
+            userId: "user-1",
+            label: "Personagem legado",
+            initiative: 10,
+            vehicleAssetId: "vehicle-1",
+          },
+        ],
+      }),
+    ).toThrow(/veículo|vehicle/i);
+
+    expect(() =>
+      parseCreateEncounterInput({
+        title: "Fuga",
+        participants: [
+          {
+            kind: "object",
+            participantId: "object-car",
+            label: "Carro",
+            initiative: 0,
+            vehicleAssetId: "vehicle-1",
+            objectProfile: {
+              material: "steel",
+              baseToughness: 9,
+              thicknessRankAdjustment: 0,
+            },
+          },
+        ],
+      }),
+    ).toThrow(/campos inválidos/i);
+  });
+
+  it("accepts a campaign vehicle selection using identifiers only", () => {
+    expect(
+      parseCreateEncounterInput({
+        title: "Operação noturna",
+        participants: [
+          {
+            userId: "pilot-user",
+            characterId: "pilot-character",
+            vehicleAssetId: "shared-vehicle",
+            vehicleCampaignId: "campaign-1",
+          },
+        ],
+      }).participants[0],
+    ).toEqual({
+      userId: "pilot-user",
+      characterId: "pilot-character",
+      vehicleAssetId: "shared-vehicle",
+      vehicleCampaignId: "campaign-1",
+    });
+
+    expect(() =>
+      parseCreateEncounterInput({
+        title: "Operação noturna",
+        participants: [
+          {
+            userId: "pilot-user",
+            characterId: "pilot-character",
+            vehicleCampaignId: "campaign-1",
+          },
+        ],
+      }),
+    ).toThrow(/veículo/i);
+  });
+
+  it("accepts a bounded participant configuration", () => {
+    expect(
+      parseCreateEncounterInput({
+        title: " Cena ",
+        participants: [{ userId: "user-1", label: " Um ", initiative: 10 }],
+      }),
+    ).toEqual({
+      title: "Cena",
+      participants: [{ userId: "user-1", label: "Um", initiative: 10 }],
+    });
+  });
+
+  it("accepts an accountless inanimate object participant with a canonical profile", () => {
+    expect(
+      parseCreateEncounterInput({
+        title: "Laboratório",
+        participants: [
+          {
+            kind: "object",
+            participantId: " object-wall ",
+            label: "Parede de pedra",
+            initiative: 0,
+            objectProfile: {
+              material: "stone",
+              baseToughness: 5,
+              thicknessRankAdjustment: 3,
+            },
+          },
+        ],
+      }),
+    ).toEqual({
+      title: "Laboratório",
+      participants: [
+        {
+          kind: "object",
+          participantId: "object-wall",
+          label: "Parede de pedra",
+          initiative: 0,
+          objectProfile: {
+            material: "stone",
+            baseToughness: 5,
+            thicknessRankAdjustment: 3,
+          },
+        },
+      ],
+    });
+    expect(() =>
+      parseCreateEncounterInput({
+        title: "Laboratório",
+        participants: [
+          {
+            kind: "object",
+            participantId: "object-wall",
+            label: "Parede",
+            initiative: 0,
+            objectProfile: {
+              material: "stone",
+              baseToughness: 4,
+              thicknessRankAdjustment: 0,
+            },
+          },
+        ],
+      }),
+    ).toThrow(/Toughness/i);
+    expect(() =>
+      parseCreateEncounterInput({
+        title: "Laboratório",
+        participants: [
+          {
+            kind: "object",
+            participantId: "object-wall",
+            label: "Parede",
+            initiative: 0,
+            userId: "user-1",
+            objectProfile: {
+              material: "stone",
+              baseToughness: 5,
+              thicknessRankAdjustment: 0,
+            },
+          },
+        ],
+      }),
+    ).toThrow(/campos inválidos/i);
+  });
+
+  it("accepts and normalizes a persisted object holder without accepting mechanics", () => {
+    expect(
+      parseCreateEncounterInput({
+        title: "Smash",
+        participants: [
+          {
+            kind: "object",
+            participantId: "object-sword",
+            label: "Espada",
+            initiative: 0,
+            heldByParticipantId: "character:user-1:swordbearer",
+            objectProfile: {
+              material: "steel",
+              baseToughness: 9,
+              thicknessRankAdjustment: 0,
+            },
+          },
+        ],
+      }),
+    ).toEqual({
+      title: "Smash",
+      participants: [
+        {
+          kind: "object",
+          participantId: "object-sword",
+          label: "Espada",
+          initiative: 0,
+          heldByParticipantId: "character:user-1:swordbearer",
+          objectProfile: {
+            material: "steel",
+            baseToughness: 9,
+            thicknessRankAdjustment: 0,
+          },
+        },
+      ],
+    });
+    expect(() =>
+      parseCreateEncounterInput({
+        title: "Smash",
+        participants: [
+          {
+            kind: "object",
+            participantId: "object-sword",
+            label: "Espada",
+            initiative: 0,
+            heldByParticipantId: "holder",
+            attackBonus: 5,
+            objectProfile: {
+              material: "steel",
+              baseToughness: 9,
+              thicknessRankAdjustment: 0,
+            },
+          },
+        ],
+      }),
+    ).toThrow(/campos inválidos/i);
+  });
+
+  it("rejects malformed participants and unknown events", () => {
+    expect(() =>
+      parseCreateEncounterInput({
+        title: "Cena",
+        participants: [{ userId: "user-1", label: "Um", initiative: 1.5 }],
+      }),
+    ).toThrow("iniciativa");
+    expect(() =>
+      parseEncounterEvent({ event: { type: "replace-state" } }),
+    ).toThrow("evento");
+  });
+
+  it("normalizes the title used to duplicate a map", () => {
+    expect(
+      parseDuplicateEncounterInput({ title: " Mapa reutilizado " }),
+    ).toEqual({ title: "Mapa reutilizado" });
+    expect(() => parseDuplicateEncounterInput({ title: " " })).toThrow(
+      "título",
+    );
+    expect(() =>
+      parseDuplicateEncounterInput({ title: "Cópia", state: {} }),
+    ).toThrow("somente um título");
+  });
+
+  it("accepts only ids and narrative text for a complication occurrence", () => {
+    expect(
+      parseEncounterComplicationInput({
+        occurrenceId: " occurrence-1 ",
+        participantId: " hero-1 ",
+        complicationId: " complication-1 ",
+        description: " Uma ponte desabou durante a fuga. ",
+      }),
+    ).toEqual({
+      occurrenceId: "occurrence-1",
+      participantId: "hero-1",
+      complicationId: "complication-1",
+      description: "Uma ponte desabou durante a fuga.",
+    });
+    expect(() =>
+      parseEncounterComplicationInput({
+        occurrenceId: "occurrence-1",
+        participantId: "hero-1",
+        complicationId: "complication-1",
+        description: "Ocorrência",
+        complicationName: "não confiável",
+      }),
+    ).toThrow("somente ids e descrição");
+    expect(() =>
+      parseEncounterComplicationInput({
+        occurrenceId: "occurrence-1",
+        participantId: "hero-1",
+        complicationId: "complication-1",
+        description: " ",
+      }),
+    ).toThrow("descrição");
+  });
+
+  it("keeps the event payload explicit", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "spend-action",
+          participantId: "user-1",
+          actionType: "standard",
+        },
+      }),
+    ).toEqual({
+      type: "spend-action",
+      participantId: "user-1",
+      actionType: "standard",
+    });
+  });
+
+  it("strictly parses Hero Point condition recovery commands", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "recover-hero-point",
+          participantId: " hero-1 ",
+          conditionInstanceId: " condition-1 ",
+        },
+      }),
+    ).toEqual({
+      type: "recover-hero-point",
+      participantId: "hero-1",
+      conditionInstanceId: "condition-1",
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "recover-hero-point",
+          participantId: "hero-1",
+          conditionInstanceId: "condition-1",
+          heroPoints: 10,
+        },
+      }),
+    ).toThrow(/campos inválidos/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "recover-hero-point",
+          participantId: "hero-1",
+          conditionInstanceId: " ",
+        },
+      }),
+    ).toThrow(/condição/i);
+  });
+
+  it("strictly parses Seize Initiative without client-controlled eligibility or initiative", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "seize-initiative",
+          participantId: " hero-1 ",
+        },
+      }),
+    ).toEqual({
+      type: "seize-initiative",
+      participantId: "hero-1",
+    });
+    for (const injected of [
+      { canSeizeInitiative: true },
+      { initiative: 99 },
+      { heroPoints: 99 },
+    ]) {
+      expect(() =>
+        parseEncounterEvent({
+          event: {
+            type: "seize-initiative",
+            participantId: "hero-1",
+            ...injected,
+          },
+        }),
+      ).toThrow(/campos inválidos/i);
+    }
+  });
+
+  it("rejects client-supplied Seize Initiative eligibility on added participants", () => {
+    for (const field of [
+      "initiativeProfile",
+      "canSeizeInitiative",
+      "seizeInitiativeUsed",
+      "initiativeCheckSkipped",
+    ]) {
+      expect(() =>
+        parseEncounterEvent({
+          event: {
+            type: "add-participant",
+            participant: {
+              id: "npc-1",
+              label: "NPC",
+              initiative: 10,
+              [field]: true,
+            },
+          },
+        }),
+      ).toThrow(/pertence ao servidor/i);
+    }
+  });
+
+  it("strictly parses pre-resolved inanimate object lifecycle events", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "adjudicate-object-damage",
+          participantId: " object-wall ",
+          intent: "bend-break-destroy",
+          failureDegrees: 3,
+          source: "toughness-check",
+        },
+      }),
+    ).toEqual({
+      type: "adjudicate-object-damage",
+      participantId: "object-wall",
+      intent: "bend-break-destroy",
+      failureDegrees: 3,
+      source: "toughness-check",
+    });
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "repair-object",
+          participantId: "object-wall",
+          check: { skillId: "TECNOLOGIA", outcome: "success" },
+          source: "technology-check",
+        },
+      }),
+    ).toEqual({
+      type: "repair-object",
+      participantId: "object-wall",
+      check: { skillId: "TECNOLOGIA", outcome: "success" },
+      source: "technology-check",
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "adjudicate-object-damage",
+          participantId: "object-wall",
+          intent: "damage",
+          failureDegrees: 5,
+          source: "toughness-check",
+        },
+      }),
+    ).toThrow(/graus/i);
+  });
+
+  it("strictly parses and normalizes spatial position events", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "set-position",
+          participantId: " user-1 ",
+          position: { x: 30, y: -15 },
+        },
+      }),
+    ).toEqual({
+      type: "set-position",
+      participantId: "user-1",
+      position: { x: 30, y: -15 },
+    });
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "set-position",
+          participantId: "user-1",
+          position: null,
+        },
+      }),
+    ).toEqual({
+      type: "set-position",
+      participantId: "user-1",
+      position: null,
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "set-position",
+          participantId: "user-1",
+          position: { x: 1.5, y: 0 },
+        },
+      }),
+    ).toThrow("x");
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "set-position",
+          participantId: "user-1",
+          position: { x: 0, y: 0, z: 1 },
+        },
+      }),
+    ).toThrow("posição");
+  });
+
+  it("strictly parses vehicle movement events", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "move-vehicle",
+          participantId: " driver ",
+          mode: "ground",
+          position: { x: 900, y: 0 },
+        },
+      }),
+    ).toEqual({
+      type: "move-vehicle",
+      participantId: "driver",
+      mode: "ground",
+      position: { x: 900, y: 0 },
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "move-vehicle",
+          participantId: "driver",
+          mode: "hover",
+          position: { x: 30, y: 0 },
+        },
+      }),
+    ).toThrow(/modo/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "move-vehicle",
+          participantId: "driver",
+          mode: "ground",
+          position: { x: 30, y: 0 },
+          speedRank: 99,
+        },
+      }),
+    ).toThrow(/movimento|campos/i);
+  });
+
+  it("strictly parses vehicle passenger events", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "board-vehicle",
+          passengerId: " rider ",
+          vehicleParticipantId: " vehicle ",
+        },
+      }),
+    ).toEqual({
+      type: "board-vehicle",
+      passengerId: "rider",
+      vehicleParticipantId: "vehicle",
+    });
+    expect(
+      parseEncounterEvent({
+        event: { type: "leave-vehicle", passengerId: "rider" },
+      }),
+    ).toEqual({ type: "leave-vehicle", passengerId: "rider" });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "board-vehicle",
+          passengerId: "rider",
+          vehicleParticipantId: "vehicle",
+          position: { x: 0, y: 0 },
+        },
+      }),
+    ).toThrow(/campos/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: { type: "leave-vehicle", passengerId: " " },
+      }),
+    ).toThrow(/passageiro/i);
+  });
+
+  it("parses remote vehicle positions and control modes with strict fields", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "set-vehicle-position",
+          participantId: " driver ",
+          position: { x: 30, y: -15 },
+        },
+      }),
+    ).toEqual({
+      type: "set-vehicle-position",
+      participantId: "driver",
+      position: { x: 30, y: -15 },
+    });
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "set-vehicle-position",
+          participantId: "driver",
+          position: null,
+        },
+      }),
+    ).toEqual({
+      type: "set-vehicle-position",
+      participantId: "driver",
+      position: null,
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "set-vehicle-position",
+          participantId: "driver",
+          position: { x: 30, y: -15 },
+          controlMode: "remote",
+        },
+      }),
+    ).toThrow(/campos/i);
+
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "move-vehicle",
+          participantId: "driver",
+          mode: "ground",
+          controlMode: "remote",
+          position: { x: 30, y: -15 },
+        },
+      }),
+    ).toEqual({
+      type: "move-vehicle",
+      participantId: "driver",
+      mode: "ground",
+      controlMode: "remote",
+      position: { x: 30, y: -15 },
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "move-vehicle",
+          participantId: "driver",
+          mode: "ground",
+          controlMode: "telepathic",
+          position: { x: 30, y: -15 },
+        },
+      }),
+    ).toThrow(/controle/i);
+
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "vehicle-maneuver",
+          participantId: "driver",
+          mode: "ground",
+          maneuverId: "easy-turn",
+          controlMode: "remote",
+          position: { x: 30, y: -15 },
+        },
+      }),
+    ).toEqual({
+      type: "vehicle-maneuver",
+      participantId: "driver",
+      mode: "ground",
+      maneuverId: "easy-turn",
+      controlMode: "remote",
+      position: { x: 30, y: -15 },
+    });
+  });
+
+  it("strictly parses canonical vehicle maneuver events without accepting a roll", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "vehicle-maneuver",
+          participantId: " driver ",
+          mode: "ground",
+          maneuverId: "sudden-reverse-or-dodge",
+          position: { x: 30, y: 0 },
+        },
+      }),
+    ).toEqual({
+      type: "vehicle-maneuver",
+      participantId: "driver",
+      mode: "ground",
+      maneuverId: "sudden-reverse-or-dodge",
+      position: { x: 30, y: 0 },
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "vehicle-maneuver",
+          participantId: "driver",
+          mode: "ground",
+          maneuverId: "easy-turn",
+          position: { x: 30, y: 0 },
+          d20: 20,
+        },
+      }),
+    ).toThrow(/manobra|campos/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "vehicle-maneuver",
+          participantId: "driver",
+          mode: "ground",
+          maneuverId: "stunt",
+          position: { x: 30, y: 0 },
+        },
+      }),
+    ).toThrow(/manobra/i);
+  });
+
+  it("strictly parses vehicle pursuit participant IDs and rejects client rolls", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "resolve-vehicle-pursuit",
+          pursuerParticipantId: " pursuer ",
+          pursuedParticipantId: " quarry ",
+        },
+      }),
+    ).toEqual({
+      type: "resolve-vehicle-pursuit",
+      pursuerParticipantId: "pursuer",
+      pursuedParticipantId: "quarry",
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "resolve-vehicle-pursuit",
+          pursuerParticipantId: "pursuer",
+          pursuedParticipantId: "quarry",
+          d20Rolls: [20, 1, 12],
+        },
+      }),
+    ).toThrow(/perseguição|campos/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "resolve-vehicle-pursuit",
+          pursuerParticipantId: "pursuer",
+          pursuedParticipantId: "quarry",
+          outcome: "caught",
+        },
+      }),
+    ).toThrow(/perseguição|campos/i);
+  });
+
+  it("strictly parses canonical participant size events", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "set-size-rank",
+          participantId: " user-1 ",
+          sizeRank: 0,
+        },
+      }),
+    ).toEqual({
+      type: "set-size-rank",
+      participantId: "user-1",
+      sizeRank: 0,
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "set-size-rank",
+          participantId: "user-1",
+          sizeRank: 1.5,
+        },
+      }),
+    ).toThrow("rank");
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "set-size-rank",
+          participantId: "user-1",
+          sizeRank: 0,
+          scale: 2,
+        },
+      }),
+    ).toThrow("tamanho");
+  });
+
+  it("strictly parses line-of-effect blocker events", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "add-line-of-effect-blocker",
+          blocker: {
+            id: " wall-a ",
+            start: { x: 15, y: -10 },
+            end: { x: 15, y: 10 },
+          },
+        },
+      }),
+    ).toEqual({
+      type: "add-line-of-effect-blocker",
+      blocker: {
+        id: "wall-a",
+        start: { x: 15, y: -10 },
+        end: { x: 15, y: 10 },
+      },
+    });
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "remove-line-of-effect-blocker",
+          blockerId: " wall-a ",
+        },
+      }),
+    ).toEqual({
+      type: "remove-line-of-effect-blocker",
+      blockerId: "wall-a",
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "add-line-of-effect-blocker",
+          blocker: {
+            id: "wall-a",
+            start: { x: 15, y: -10 },
+            end: { x: 15, y: 10 },
+            label: "glass",
+          },
+        },
+      }),
+    ).toThrow(/blocker|campos/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "remove-line-of-effect-blocker",
+          blockerId: "wall-a",
+          extra: true,
+        },
+      }),
+    ).toThrow(/blocker|campos/i);
+  });
+
+  it("strictly parses and normalizes perception blocker events", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "add-perception-blocker",
+          participantId: " user-2 ",
+          sense: " visual ",
+        },
+      }),
+    ).toEqual({
+      type: "add-perception-blocker",
+      participantId: "user-2",
+      sense: "visual",
+    });
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "remove-perception-blocker",
+          participantId: " user-2 ",
+          sense: " visual ",
+        },
+      }),
+    ).toEqual({
+      type: "remove-perception-blocker",
+      participantId: "user-2",
+      sense: "visual",
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "add-perception-blocker",
+          participantId: "user-2",
+          sense: "visual",
+          blocked: true,
+        },
+      }),
+    ).toThrow(/perception|campos/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "remove-perception-blocker",
+          participantId: "user-2",
+          sense: " ",
+        },
+      }),
+    ).toThrow(/sense|sentido/i);
+  });
+
+  it("strictly parses source availability events", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "set-regeneration-source",
+          participantId: " user-1 ",
+          available: true,
+        },
+      }),
+    ).toEqual({
+      type: "set-regeneration-source",
+      participantId: "user-1",
+      available: true,
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "set-regeneration-source",
+          participantId: "user-1",
+          available: "yes",
+        },
+      }),
+    ).toThrow("booleana");
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "set-regeneration-source",
+          participantId: "user-1",
+          available: true,
+          source: "sangue",
+        },
+      }),
+    ).toThrow(/fonte|campos|evento/i);
+  });
+
+  it("strictly parses Equipment lifecycle adjudications without resolving rules in the API client", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "damage-equipment",
+          participantId: " hero-1 ",
+          assetId: " field-kit ",
+          mode: "feature-loss",
+          source: "gm-adjudication",
+        },
+      }),
+    ).toEqual({
+      type: "damage-equipment",
+      participantId: "hero-1",
+      assetId: "field-kit",
+      mode: "feature-loss",
+      source: "gm-adjudication",
+    });
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "repair-equipment",
+          participantId: "hero-1",
+          assetId: "field-kit",
+          check: { skillId: "TECNOLOGIA", outcome: "success" },
+          source: "technology-check",
+        },
+      }),
+    ).toEqual({
+      type: "repair-equipment",
+      participantId: "hero-1",
+      assetId: "field-kit",
+      check: { skillId: "TECNOLOGIA", outcome: "success" },
+      source: "technology-check",
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "repair-equipment",
+          participantId: "hero-1",
+          assetId: "field-kit",
+          check: { skillId: "TECNOLOGIA", outcome: "failure" },
+          source: "technology-check",
+        },
+      }),
+    ).toThrow(/sucesso|successful|check/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "damage-equipment",
+          participantId: "hero-1",
+          assetId: "field-kit",
+          mode: "feature-loss",
+          source: "gm-adjudication",
+          inferred: true,
+        },
+      }),
+    ).toThrow(/equipamento|campos|evento/i);
+  });
+
+  it("strictly parses Construct repair with successful Technology evidence", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "repair-construct",
+          participantId: " construct-1 ",
+          check: { skillId: "TECNOLOGIA", outcome: "success" },
+          source: "technology-check",
+        },
+      }),
+    ).toEqual({
+      type: "repair-construct",
+      participantId: "construct-1",
+      check: { skillId: "TECNOLOGIA", outcome: "success" },
+      source: "technology-check",
+    });
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "repair-construct",
+          participantId: "construct-1",
+          check: { skillId: "TECNOLOGIA", outcome: "failure" },
+          source: "technology-check",
+        },
+      }),
+    ).toThrow(/sucesso|Technology|check/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "repair-construct",
+          participantId: "construct-1",
+          check: { skillId: "TECNOLOGIA", outcome: "success" },
+          source: "technology-check",
+          inferred: true,
+        },
+      }),
+    ).toThrow(/Construct|campos|evento/i);
+  });
+});
+
+describe("alternate vehicle event parsing", () => {
+  it("accepts only participant and asset ids", () => {
+    expect(
+      parseEncounterEvent({
+        event: {
+          type: "deploy-alternate-vehicle",
+          participantId: " hero-1 ",
+          assetId: " motorcycle-1 ",
+        },
+      }),
+    ).toEqual({
+      type: "deploy-alternate-vehicle",
+      participantId: "hero-1",
+      assetId: "motorcycle-1",
+    });
+
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "deploy-alternate-vehicle",
+          participantId: "hero-1",
+          assetId: "motorcycle-1",
+          vehicleProfile: { kind: "vehicle" },
+        },
+      }),
+    ).toThrow(/campos|veículo alternativo/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "deploy-alternate-vehicle",
+          participantId: "hero-1",
+        },
+      }),
+    ).toThrow(/ativo/i);
+  });
+});

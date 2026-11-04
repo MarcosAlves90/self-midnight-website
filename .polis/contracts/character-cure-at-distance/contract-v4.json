@@ -1,0 +1,248 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-at-distance/",
+      "src/modules/encounter-session-state/application/execute-character-cure.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-at-distance.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-at-distance.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-at-distance-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/cure/",
+      "src/components/pages/encounter/encounter-cure-action.tsx",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-at-distance/",
+      "src/modules/encounter-session-state/application/execute-character-cure-at-distance.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-at-distance-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose canonical Cure with Distance range through the character-backed encounter boundary, resolving the explicit touch attack and the subsequent Treatment check without mutating character sheets.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-CURE-AT-DISTANCE-OPTIONS",
+        "statement": "The encounter boundary lists only the active participant's Standard/Distance/Instant Cure powers with no applied modifiers and exposes linked character-backed targets other than the actor."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-AT-DISTANCE-RESOLUTION",
+        "statement": "The application validates the active actor, linked character target, Cure profile, target recoverable damage, Treatment skill, and Destreza/Dodge touch inputs, then delegates the touch and Cure resolution to executePowerCureAtDistance."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-AT-DISTANCE-ATTACK",
+        "statement": "A distance Cure performs an explicit attack roll using the actor's Destreza against the target's projected Esquiva; a miss consumes the standard action and does not perform the Treatment check, while a hit performs the canonical Cure check."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-AT-DISTANCE-BOUNDARY",
+        "statement": "The repository, authenticated API, and live encounter UI accept only powerId, effectId, targetId, and the explicit at-distance mode; power profile, rank, descriptors, modifiers, attack inputs, target defense, ownership, and membership are resolved server-side."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-AT-DISTANCE-COMPATIBILITY",
+        "statement": "Existing ordinary Cure, Cure Stabilize, both Restorative modes, Damage, Affliction, Nullify, Team attacks, and canonical Cure domain behavior remain compatible outside the new at-distance mode."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-CURE-AT-DISTANCE-RESOLUTION",
+        "statement": "The live encounter flow exposes a compatible distance Cure and character target, reports the touch outcome, performs the canonical Cure check only after a successful touch, consumes one standard action, and reports the resulting conditions.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-AT-DISTANCE-OPTIONS",
+          "REQ-CHARACTER-CURE-AT-DISTANCE-RESOLUTION",
+          "REQ-CHARACTER-CURE-AT-DISTANCE-ATTACK"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-AT-DISTANCE-BOUNDARY",
+        "statement": "Unknown, self, unlinked, non-character, malformed, modified, non-distance, unsupported, or client-forged selections are rejected before persistence; a failed touch is recorded as an action without healing.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-AT-DISTANCE-BOUNDARY",
+          "REQ-CHARACTER-CURE-AT-DISTANCE-ATTACK"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-AT-DISTANCE-COMPATIBILITY",
+        "statement": "Focused and full project validations remain green for existing Cure modes and encounter behavior, while the new path performs no automatic cooperative touch, no geometry inference, and no character-sheet write.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-AT-DISTANCE-COMPATIBILITY",
+          "REQ-CHARACTER-CURE-AT-DISTANCE-RESOLUTION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-CURE-AT-DISTANCE-AUTHORIZED-SHEETS",
+        "statement": "The actor and target are current encounter/session participants with linked character sheets; both character documents are revalidated against the participant linkage and owning user before resolution."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-AT-DISTANCE-PROFILE",
+        "statement": "Only effect cura with Standard action, Distance range, Instant duration, and no applied modifier is exposed by this mode."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-AT-DISTANCE-TOUCH",
+        "statement": "The touch attack uses the actor's Destreza modifier and the target's projected Esquiva defense; the client cannot provide or override either value."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-AT-DISTANCE-ACTION",
+        "statement": "Validation failures do not persist an encounter update; a valid attempt consumes exactly one standard action through the canonical distance Cure engine, including a touch miss."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-AT-DISTANCE-SHEET-IMMUTABILITY",
+        "statement": "Character documents are read-only inputs; only the transient encounter/session projection may change."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-CURE-AT-DISTANCE-ADVANCED",
+        "statement": "The new boundary must not expose Area, Perception, Energizing, Restorative, Persistent, Stabilize, Resurrection, Empathic, Affects Objects, object-only, multiple-target, retry, or other modified Cure variants."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-AT-DISTANCE-FORGED-DATA",
+        "statement": "A client must not choose or override power profile, rank, descriptors, modifiers, Destreza, Esquiva, Treatment modifiers, character ownership, target linkage, or session membership."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-AT-DISTANCE-AUTOMATIC-TOUCH",
+        "statement": "The encounter boundary must not infer a cooperative immobile target or bypass the touch attack; that explicit canonical exception remains outside this feature."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-CURE-AT-DISTANCE-SESSION",
+        "statement": "The encounter and session are active and consistent, include the active character-backed actor, and include a different linked character-backed target with recoverable damage."
+      },
+      {
+        "id": "IN-CHARACTER-CURE-AT-DISTANCE-SELECTION",
+        "statement": "The action selection identifies one distance Cure power/effect, one target participant, and the explicit at-distance mode; no roll or defense values are accepted from the client."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-CURE-AT-DISTANCE-SUMMARY",
+        "statement": "The result reports the selected Cure, target, touch attack total and defense, touch hit or miss, and, only after a hit, the canonical Cure outcome, check total, difficulty, degree, healed count, and final target conditions."
+      },
+      {
+        "id": "OUT-CHARACTER-CURE-AT-DISTANCE-HTTP",
+        "statement": "The repository, authenticated API, and live encounter console expose validated distance Cure options and execution through the existing Cure boundary."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-CURE-AT-DISTANCE-VALIDATION",
+        "statement": "Malformed, unauthorized, self-targeted, incompatible, unsupported, unlinked, non-character, empty, or inconsistent requests fail before persistence and before consuming the standard action."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-AT-DISTANCE-MISS",
+        "statement": "A valid distance Cure whose touch attack misses consumes exactly one standard action, records the canonical touch miss, does not roll Treatment, and leaves target conditions unchanged."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-AT-DISTANCE-HIT",
+        "statement": "A successful touch delegates to canonical Cure resolution, consumes one standard action total, and preserves the domain's Treatment, degree, condition, and once-per-turn semantics."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "b260c52e66a049b5bfe3daab1385d3e28d531b20",
+    "base_tree": "f653663c6dda8ac67b2b8e95d08cb78509568c2b",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "2461d27e38ddc3dd857159327eb1eec605b59b9127a84ae7d896b4f83b46c52b"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-cure-at-distance.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-at-distance-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-cure-at-distance.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('executeCharacterCureAtDistance')) process.exit(0); console.error('CHARACTER_CURE_AT_DISTANCE_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_CURE_AT_DISTANCE_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

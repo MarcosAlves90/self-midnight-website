@@ -1,0 +1,289 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-pursuit-runtime/",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/encounter-state.ts",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/domain/vehicle-pursuit.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/services/repository/firebase-encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-vehicle-pursuit-action.tsx",
+      "src/components/pages/encounter/encounter-vehicle-pursuit-action.test.tsx",
+      "src/components/pages/encounter/index.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-pursuit-runtime/",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/domain/vehicle-pursuit.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/services/repository/firebase-encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-vehicle-pursuit-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Add complete encounter vehicle pursuit resolution using the canonical opposed Vehicles check and existing driver snapshots, event authorization, and action model.",
+    "requirements": [
+      {
+        "id": "REQ-CANON",
+        "statement": "Canonical authority: Deluxe Hero's Handbook p. 130 defines Vehicles as DEX-based and trained-only and calls for checks in stressful or dramatic driving; p. 13 lists winning a car race as opposed Vehicles vs. Vehicles. Opposed checks compare totals, then bonuses, then the canonical d20 tie-break. The book does not define pursuit rounds, lead tracks, map movement, or encounter action cost."
+      },
+      {
+        "id": "REQ-ELIGIBILITY",
+        "statement": "Only two distinct participants with attached vehicle profiles and frozen operator snapshots with trained Vehicles and DEX can contest. Reject missing vehicles/snapshots, untrained drivers, self-contests, unstarted encounters, inactive pursuers, and invalid state without partial mutation."
+      },
+      {
+        "id": "REQ-CHECK",
+        "statement": "Resolve one opposed Vehicles check through the existing character-skill and opposed-check rules. The active pursuer is first and the pursued driver second; higher total wins, then higher bonus, then the Handbook d20 tie-break."
+      },
+      {
+        "id": "REQ-MIDNIGHT",
+        "statement": "Midnight choices: one opposed check resolves one pursuit attempt; only the active pursuer initiates and spends one move action; pursuer wins record 'caught' and pursued driver wins record 'escaped'. Record the result without changing map positions, applying damage, or creating a multi-round lead track."
+      },
+      {
+        "id": "REQ-ACTION",
+        "statement": "Reject pursuit unless its pursuer is active and has a move action. The opponent is rolled server-side and spends no action. Spend the pursuer action only after eligibility checks and resolution succeed."
+      },
+      {
+        "id": "REQ-PERSISTENCE",
+        "statement": "Persist the latest result with stable participant labels, both check totals/modifiers, winner, and tie-break evidence when used. Validate and clone it in encounter-state normalization; preserve it through local and Firebase serialization/reload. Legacy state without the optional result remains valid."
+      },
+      {
+        "id": "REQ-API",
+        "statement": "Expose a strict event accepting only pursuer and pursued participant IDs. Reject client dice/results. Generate both d20 rolls and the possible tie-break roll server-side outside retriable Firebase transaction callbacks."
+      },
+      {
+        "id": "REQ-UI",
+        "statement": "In the vehicle action panel, let the active eligible driver choose another eligible vehicle driver and resolve the pursuit. Show action availability, caught/escaped outcome, each check and total, and the tie-break when applicable."
+      },
+      {
+        "id": "REQ-GATES",
+        "statement": "Run materially affected domain, authorization, persistence, API, route, and UI regression tests and all enabled POLIS gates; retain a validated .polis artifact and strict preflight evidence."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CANONICAL",
+        "statement": "Tests prove opposed Vehicles resolution, higher total and bonus comparison, and canonical equal-total/equal-bonus d20 tie-break.",
+        "requirements": [
+          "REQ-CANON",
+          "REQ-CHECK"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ELIGIBILITY",
+        "statement": "Domain tests cover valid driver snapshots and rejection of same participant, missing vehicle/operator, untrained Vehicles, unstarted encounter, and inactive pursuer without mutation.",
+        "requirements": [
+          "REQ-ELIGIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ACTION",
+        "statement": "Tests prove valid attempts consume one pursuer move action, opponents spend none, caught/escaped mapping is correct, and positions/damage do not change.",
+        "requirements": [
+          "REQ-MIDNIGHT",
+          "REQ-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PERSISTENCE",
+        "statement": "Normalization and repository tests prove result survives serialization and legacy state without it remains valid.",
+        "requirements": [
+          "REQ-PERSISTENCE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-API",
+        "statement": "API and route tests prove strict ID-only parsing, client roll rejection, participant authorization, and stable server-owned rolls under transaction retries.",
+        "requirements": [
+          "REQ-API"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI",
+        "statement": "Component and live-console tests prove opponent selection, unavailable action feedback, event submission, and clear result/tie-break display.",
+        "requirements": [
+          "REQ-UI"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-POLIS",
+        "statement": "POLIS build, verify, inspect, and strict preflight pass; enabled test.complete, lint, typecheck, and build gates pass.",
+        "requirements": [
+          "REQ-GATES"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-OPPOSED",
+        "statement": "Each result uses the two drivers' own frozen Vehicles and DEX snapshots, and generic opposed-check ordering decides the winner."
+      },
+      {
+        "id": "INV-ACTION-ATOMIC",
+        "statement": "A valid pursuit spends exactly one move action from the active pursuer and records its result atomically; rejected input mutates nothing."
+      },
+      {
+        "id": "INV-OUTCOME",
+        "statement": "A pursuer win records caught and a pursued-driver win records escaped without changing participant positions or damage."
+      },
+      {
+        "id": "INV-LEGACY",
+        "statement": "An absent lastVehiclePursuit field is valid for legacy encounter records."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CLIENT-ROLLS",
+        "statement": "Never trust client-supplied dice, modifiers, winners, or pursuit outcomes."
+      },
+      {
+        "id": "FORBID-SPATIAL-EFFECTS",
+        "statement": "Do not move participants or vehicles, inflict damage, or create a lead/distance progression as a consequence of this result."
+      },
+      {
+        "id": "FORBID-CANON-INVENTION",
+        "statement": "Do not describe the single-check, move-action, caught/escaped mapping as a canonical Handbook pursuit subsystem."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-ENCOUNTER",
+        "statement": "The transition reads the active pursuer, opponent, each participant's attached vehicle and frozen operator snapshot, and the pursuer's remaining move-action budget."
+      },
+      {
+        "id": "IN-ROLLS",
+        "statement": "The server supplies two d20 rolls and a third tie-break roll when the canonical opposed check requires it."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-PURSUIT",
+        "statement": "Encounter state records the latest pursuit's pursuer, pursued driver, caught/escaped outcome, both check totals/modifiers, winner, and any tie-break."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-ELIGIBILITY",
+        "statement": "Invalid encounter, vehicle, operator, driver training, participant identity, turn, or move-action state rejects the event without mutation."
+      },
+      {
+        "id": "FAIL-ROLLS",
+        "statement": "Malformed internal d20 roll input rejects before action consumption; public API input cannot provide rolls or outcomes."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "87a2965b04c329a290ee764ab3b2fb909fbb0a34",
+    "base_tree": "c970017a07e56c413d273b33b28958d868c3eac4",
+    "policy_sha256": "f9f5706a6144f865624537222e714229c1cdddf9b9b157602c3b64ac8f5210b8",
+    "specification_sha256": "549231d392e12f8685d89d0305cb9a1a60c39caa69c1b27beb5480652ce38882"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs'); const files=['src/modules/encounter-state/domain/encounter-state.ts','src/app/api/encounters/encounter-api.ts','src/components/pages/encounter/encounter-live-console.tsx']; if(!files.every(file=\u003efs.existsSync(file))) process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs'); const pkg=JSON.parse(fs.readFileSync('package.json','utf8')); if(pkg.scripts?.test!=='vitest run'||pkg.scripts?.type!=='tsc --noEmit'||pkg.scripts?.build!=='next build') process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/encounter-state/domain/vehicle-pursuit.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "vehicle-pursuit.test.ts"
+    ]
+  }
+}

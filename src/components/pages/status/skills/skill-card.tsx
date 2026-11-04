@@ -7,17 +7,18 @@ import { getColorClasses } from "@/lib/colors";
 import { useAttributesContext } from "@/contexts/AttributesContext";
 import { useStatusContext } from "@/contexts/StatusContext";
 import { useSkillsContext } from "@/contexts/SkillsContext";
-import { rollDice } from "@/lib/dice-system";
 import { DiceIcon } from "@/components/ui/icons/dice-icon";
 import { useEditableValue } from "@/hooks/use-editable-value";
 import SkillWarning from "@/components/ui/custom/warning-icon";
 import { Trash2 } from "lucide-react";
+import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
 import type { Skill } from "./types";
 
 interface SkillCardProps extends Skill {
   value?: number;
   // onChange reports which field changed: 'value' or 'others' and its new numeric value
   onChange?: (id: string, field: "value" | "others", value: number) => void;
+  onRoll?: (skill: Skill) => void;
   onRemove?: () => void;
   disabled?: boolean;
 }
@@ -32,6 +33,7 @@ function SkillCard({
   onlyTrained,
   action,
   onChange,
+  onRoll,
   onRemove,
   disabled = false,
 }: SkillCardProps) {
@@ -62,9 +64,31 @@ function SkillCard({
     [attributeColor],
   );
 
-  const attributeObj = attributes.find((a) => a.id === attribute);
-  const attrValue = attributeObj?.value ?? 0;
-  const totalBonus = attrValue + valueState.value + othersState.value;
+  const skillSnapshot = useMemo<Skill>(
+    () => ({
+      id,
+      name,
+      attribute,
+      value: valueState.value,
+      others: othersState.value,
+      onlyTrained,
+    }),
+    [id, name, attribute, valueState.value, othersState.value, onlyTrained],
+  );
+  const skillModifiers = useMemo(() => {
+    try {
+      return getCharacterSkillCheckModifiers({
+        skill: skillSnapshot,
+        attributes,
+      });
+    } catch {
+      return [];
+    }
+  }, [attributes, skillSnapshot]);
+  const totalBonus = skillModifiers.reduce(
+    (total, modifier) => total + modifier.value,
+    0,
+  );
   const skillLimit = powerLevel + 10;
   const isCombatSkill =
     id === "COMBATE_CORPO_A_CORPO" || id === "COMBATE_DISTANCIA";
@@ -73,16 +97,7 @@ function SkillCard({
   const combatLimitExceeded = isCombatSkill && totalBonus > 2 * powerLevel;
 
   const handleRollSkill = () => {
-    const modifiers = [attrValue, valueState.value];
-    if (othersState.value !== 0) modifiers.push(othersState.value);
-
-    rollDice({
-      count: 1,
-      faces: 20,
-      modifiers,
-      notify: true,
-      color: attributeColor,
-    });
+    onRoll?.(skillSnapshot);
   };
 
   return (

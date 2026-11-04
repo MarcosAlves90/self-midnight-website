@@ -1,0 +1,46 @@
+diff --git a/src/app/api/encounters/encounter-api.test.ts b/src/app/api/encounters/encounter-api.test.ts
+index 61347ef5eec432f2d26e97c3519ac4320c42763b..a7a30e96c4b293bd8ce60d7764adfd229598f921 100644
+--- a/src/app/api/encounters/encounter-api.test.ts
++++ b/src/app/api/encounters/encounter-api.test.ts
+@@ -333,6 +333,41 @@ describe("encounter API input", () => {
+     });
+   });
+ 
++  it("strictly parses Hero Point condition recovery commands", () => {
++    expect(
++      parseEncounterEvent({
++        event: {
++          type: "recover-hero-point",
++          participantId: " hero-1 ",
++          conditionInstanceId: " condition-1 ",
++        },
++      }),
++    ).toEqual({
++      type: "recover-hero-point",
++      participantId: "hero-1",
++      conditionInstanceId: "condition-1",
++    });
++    expect(() =>
++      parseEncounterEvent({
++        event: {
++          type: "recover-hero-point",
++          participantId: "hero-1",
++          conditionInstanceId: "condition-1",
++          heroPoints: 10,
++        },
++      }),
++    ).toThrow(/campos inválidos/i);
++    expect(() =>
++      parseEncounterEvent({
++        event: {
++          type: "recover-hero-point",
++          participantId: "hero-1",
++          conditionInstanceId: " ",
++        },
++      }),
++    ).toThrow(/condição/i);
++  });
++
+   it("strictly parses pre-resolved inanimate object lifecycle events", () => {
+     expect(
+       parseEncounterEvent({

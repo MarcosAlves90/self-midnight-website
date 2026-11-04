@@ -1,0 +1,189 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-line/",
+      "src/modules/encounter-state/domain/area-geometry.ts",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-line/",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Implement the canonical minimum Line shape in character-backed Area Nullify. The immutable Google Drive PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, pages 190-191, defines Area as filling its volume and Line as a straight path 6 feet wide and 30 feet long; extra Area ranks increase length and separate ranks are required to increase width.",
+    "requirements": [
+      {
+        "id": "REQ-LINE-SHAPE",
+        "statement": "The Area modifier persists areaShape as burst or line; absent legacy data resolves to burst and unsupported values fail."
+      },
+      {
+        "id": "REQ-LINE-GEOMETRY",
+        "statement": "Line uses a non-zero safe-integer direction, a canonical width of 6 feet, and a length of 30 feet doubled per additional Area application, with inclusive boundaries."
+      },
+      {
+        "id": "REQ-LINE-SELECTION",
+        "statement": "The server selects compatible character targets only when their persisted points lie in the finite Line and their origin-to-target line of effect is clear; all other eligible targets are not-selected."
+      },
+      {
+        "id": "REQ-LINE-RANGE",
+        "statement": "The origin is validated against the existing ranged short distance and dimensions are derived from the authorized power, never from request overrides."
+      },
+      {
+        "id": "REQ-LINE-AUTHORITY",
+        "statement": "The client submits only shape, origin, direction, and target identifiers; the server derives dimensions, eligible participants, positions, blockers, rolls, and outcomes from authorized state."
+      },
+      {
+        "id": "REQ-LINE-UI",
+        "statement": "The power builder persists Burst or Line selection and the encounter action exposes Line mode with integer direction controls and derived dimensions."
+      },
+      {
+        "id": "REQ-LINE-COMPATIBILITY",
+        "statement": "Burst, manual selection, blockers, Dodge, Nullify, persistence, action consumption, legacy powers, and character immutability remain compatible."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-LINE-GEOMETRY",
+        "statement": "Tests cover forward, backward, beyond-length, width boundaries, diagonal direction, zero direction, invalid coordinates, and safe-integer extremes.",
+        "requirements": ["REQ-LINE-GEOMETRY"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LINE-APPLICATION",
+        "statement": "Tests cover legacy Burst default, Line dimensions, extra length applications, shape mismatch, inside and boundary targets, blockers, outside targets, and unchanged manual/Burst paths.",
+        "requirements": ["REQ-LINE-SHAPE", "REQ-LINE-SELECTION", "REQ-LINE-COMPATIBILITY"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LINE-API",
+        "statement": "API tests cover strict Line parsing, required direction, extra-field rejection, and server-derived eligible participants.",
+        "requirements": ["REQ-LINE-RANGE", "REQ-LINE-SELECTION"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LINE-UI",
+        "statement": "UI tests cover Line controls, derived dimensions, power shape persistence callbacks, and no client-side target or roll override.",
+        "requirements": ["REQ-LINE-UI", "REQ-LINE-AUTHORITY"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-LINE-EXACT",
+        "statement": "Line inclusion uses exact integer-safe comparisons and includes origin, length endpoint, and width boundaries."
+      },
+      {
+        "id": "INV-LINE-DERIVED",
+        "statement": "Width and length are server-derived from canonical constants and Area applications."
+      },
+      {
+        "id": "INV-LINE-SHAPE",
+        "statement": "A request shape must match the authorized power's configured shape; missing legacy shape means Burst."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-LINE-CLIENT",
+        "statement": "Requests cannot contain dimensions, selected-target overrides, ranks, rolls, resistance values, or outcomes."
+      },
+      {
+        "id": "FORBID-LINE-SCOPE",
+        "statement": "This slice excludes Cone, Cylinder, Cloud, Perception, Shapeable, width-rank allocation, partial cover, concealment senses, 3D, movement collision, and medium/long range."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-LINE-POWER",
+        "statement": "The authorized Area modifier has optional areaShape burst or line and its existing rank application."
+      },
+      {
+        "id": "IN-LINE-GEOMETRY",
+        "statement": "Line geometry contains exactly shape, origin, and non-zero safe-integer direction."
+      },
+      {
+        "id": "IN-LINE-TARGETS",
+        "statement": "Targets contain only participant, power, and effect identifiers."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-LINE-OPTIONS",
+        "statement": "Options expose configured shape and server-derived Line width and length."
+      },
+      {
+        "id": "OUT-LINE-SUMMARY",
+        "statement": "The summary exposes Line shape, origin, direction, width, length, Area distance metadata, short range, and existing target outcomes."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-LINE-GEOMETRY",
+        "statement": "Malformed, zero-direction, unsupported, shape-mismatched, or out-of-range Line input fails before rolls and action consumption."
+      },
+      {
+        "id": "FAIL-LINE-STATE",
+        "statement": "Missing positions, invalid characters, malformed Area configuration, or invalid blockers preserve existing fail-before-persistence behavior."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/modules/encounter-state/domain/area-geometry.test.ts src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts src/app/api/encounters/[encounterId]/nullify-area/route.test.ts src/components/pages/encounter/encounter-nullify-area-action.test.tsx src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+    }
+  },
+  "affected": {
+    "argv": ["npm", "run", "type"],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-nullify-area.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('shape: \"line\"') && s.includes('isWithinLineArea')) process.exit(0); console.error('ENCOUNTER_AREA_LINE_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": ["ENCOUNTER_AREA_LINE_IMPLEMENTATION_MISSING"]
+  }
+}

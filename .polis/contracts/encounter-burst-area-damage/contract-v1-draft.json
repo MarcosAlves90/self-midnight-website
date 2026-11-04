@@ -1,0 +1,255 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-burst-area-damage/",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.ts",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts",
+      "src/modules/power-uses/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-area.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-burst-area-damage/",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-area.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Expose the first character-backed Damage Area slice as Close Burst Area Damage. The immutable Google Drive Manual Deluxe de Mutantes & Malfeitores PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0 defines Damage as a standard-action instantaneous effect resisted by Toughness, and Area as requiring no attack check, granting each target a Dodge resistance against DC 10 plus effect rank, halving the effect rank after a successful Dodge resistance with a minimum of 1, and then applying the normal effect resistance. This contract deliberately implements one server-authoritative 30-foot Burst form without claiming the complete Area catalog.",
+    "requirements": [
+      {
+        "id": "REQ-DAMAGE-AREA-PROFILE",
+        "statement": "The character-backed Damage Area option is exposed only when the selected effect is Damage with standard action, instantaneous duration, Close range, exactly one Area application, Burst shape (or the existing omitted-shape default), and no unsupported modifier combination. Existing single-target, Secondary, Split and Multiattack Damage options remain available through their current flows."
+      },
+      {
+        "id": "REQ-DAMAGE-AREA-SELECTION",
+        "statement": "The server derives the Burst origin from the active participant's persisted encounter position, derives the 30-foot radius from the canonical single Area application, excludes the actor by default, and selects every other character-backed session participant whose persisted position is inside or on the radius boundary. The client does not submit targets, origin, radius or geometry overrides."
+      },
+      {
+        "id": "REQ-DAMAGE-AREA-DODGE",
+        "statement": "Each server-selected target receives one Dodge resistance check against DC 10 plus the full Damage effect rank. A successful Dodge resistance halves the Damage rank using floor division with a minimum of 1; a failed Dodge resistance keeps the full rank. No attack check is executed for this Area flow."
+      },
+      {
+        "id": "REQ-DAMAGE-AREA-TOUGHNESS",
+        "statement": "After the Area Dodge resistance, each selected target receives the normal Damage Toughness resistance against the effective rank plus 15, including the existing character-derived Toughness, impervious/penetrating and consequence rules. A target that is impervious at the effective rank receives no Toughness roll, following the existing Damage resistance contract."
+      },
+      {
+        "id": "REQ-DAMAGE-AREA-ACTION",
+        "statement": "A valid Close Burst Area Damage activation consumes exactly one standard action, resolves selected targets in deterministic initiative order, preserves the actor's encounter position, and persists only the existing encounter/session projections and Damage consequences."
+      },
+      {
+        "id": "REQ-DAMAGE-AREA-API",
+        "statement": "The authenticated Damage route accepts the strict mode area-burst with only powerId, effectId and mode, loads the complete server-derived character roster inside the transaction, rejects forged target/origin/radius/rank/roll/result fields before any roll or mutation, and keeps the existing transaction and deterministic retry boundary."
+      },
+      {
+        "id": "REQ-DAMAGE-AREA-UI",
+        "statement": "The live encounter Damage action exposes a distinct Close Burst Area option, explains the Dodge-then-Toughness sequence and server-derived 30-foot radius, sends only the closed area-burst input, disables duplicate execution while pending, and renders each target's selection, Dodge result, Toughness result and persisted consequences without recomputing rules in the client."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DAMAGE-AREA-DOMAIN",
+        "statement": "Power-use and application tests prove no attack check, one Dodge check per selected target, floor/minimum rank reduction, normal Toughness resolution, impervious behavior, action consumption and ordered multi-target consequences.",
+        "requirements": [
+          "REQ-DAMAGE-AREA-DODGE",
+          "REQ-DAMAGE-AREA-TOUGHNESS",
+          "REQ-DAMAGE-AREA-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE-AREA-BOUNDARY",
+        "statement": "Application and route tests prove persisted actor/target position derivation, inclusive 30-foot membership, actor exclusion, missing-position rejection before action or rolls, strict area-burst parsing, transaction persistence and rejection of client-selected target or geometry fields.",
+        "requirements": [
+          "REQ-DAMAGE-AREA-SELECTION",
+          "REQ-DAMAGE-AREA-API"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE-AREA-FULL-STACK",
+        "statement": "Repository and encounter component tests prove the distinct area option is transported through local and Firebase-backed repository boundaries, the UI sends no target list, and single-target, Secondary, Split and Multiattack Damage flows remain compatible.",
+        "requirements": [
+          "REQ-DAMAGE-AREA-PROFILE",
+          "REQ-DAMAGE-AREA-UI"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-DAMAGE-AREA-NO-ATTACK",
+        "statement": "Close Burst Area Damage never invokes a Close or Ranged attack check and never applies attack hit, miss or critical semantics to target selection."
+      },
+      {
+        "id": "INV-DAMAGE-AREA-TWO-STAGE",
+        "statement": "Every selected target gets at most one Area Dodge resistance and at most one normal Damage Toughness resistance; a successful Dodge changes only the effective Damage rank and does not skip the normal Damage resistance."
+      },
+      {
+        "id": "INV-DAMAGE-AREA-SERVER-AUTHORITY",
+        "statement": "The server derives origin, radius, roster, selection, Dodge/Toughness DCs, rolls, effective ranks, consequences and state transitions; client input cannot authorize participants or outcomes."
+      },
+      {
+        "id": "INV-DAMAGE-AREA-LEGACY",
+        "statement": "The existing single-target, Secondary, Split, Multiattack, Affliction, Nullify, Shapeable, Range Perception and Infinity/admin behavior retain their current contracts."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-DAMAGE-AREA-CLIENT-AUTHORITY",
+        "statement": "The client cannot provide or override targetIds, origin, radius, area rank, effective rank, Dodge/Toughness rolls, DCs, resistance values, consequences or final outcomes for area-burst."
+      },
+      {
+        "id": "FORBID-DAMAGE-AREA-ATTACK-REUSE",
+        "statement": "The implementation cannot reuse the normal Damage attack executor in a way that performs a hidden attack check, adds attack modifiers, emits hit/miss/critical output or consumes more than the single Area action."
+      },
+      {
+        "id": "FORBID-DAMAGE-AREA-GEOMETRY-GUESS",
+        "statement": "Absent or invalid persisted actor/target positions cannot be treated as inside the Burst, and the actor cannot be selected merely because the actor is the origin."
+      },
+      {
+        "id": "FORBID-DAMAGE-AREA-SCOPE",
+        "statement": "This change cannot implement Ranged, Perception, Cloud, Cone, Cylinder, Line, Shapeable, Partial, Selective, Include Self, cover/line-of-effect inference, elevation/volume 3D, objects, Strength-based Damage or combined Area modifiers."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-DAMAGE-AREA-POWER",
+        "statement": "The actor owns a Damage power effect with standard action, instantaneous duration, Close range, exactly one Area application and Burst shape."
+      },
+      {
+        "id": "IN-DAMAGE-AREA-MODE",
+        "statement": "The authenticated boundary submits exactly { powerId, effectId, mode: \"area-burst\" }."
+      },
+      {
+        "id": "IN-DAMAGE-AREA-POSITIONS",
+        "statement": "Encounter state supplies the active actor and character-backed target positions as safe persisted integer coordinates."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-DAMAGE-AREA-OPTIONS",
+        "statement": "The actor option exposes Close Burst Area Damage with rank and a server-derived radius of 30 feet, without target or geometry input fields."
+      },
+      {
+        "id": "OUT-DAMAGE-AREA-RESOLUTION",
+        "statement": "The summary identifies area-burst, reports the server origin and radius, and includes ordered target entries with selected/not-selected status, Dodge result, effective rank, Toughness result and persisted Damage state."
+      },
+      {
+        "id": "OUT-DAMAGE-AREA-PERSISTENCE",
+        "statement": "Only the existing encounter/session repository projection is persisted; no client-provided geometry, roster, roll or outcome is stored as a parallel authority."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-DAMAGE-AREA-CONTRACT",
+        "statement": "Malformed area-burst input, unsupported range/shape/action/duration, missing Area application, unsupported modifier or forged field is rejected before rolls and action consumption, leaving encounter and session unchanged."
+      },
+      {
+        "id": "FAIL-DAMAGE-AREA-POSITION",
+        "statement": "Missing or invalid persisted actor position, or a character-backed target without a valid persisted position, rejects the activation before action consumption and before any Dodge/Toughness roll."
+      },
+      {
+        "id": "FAIL-DAMAGE-AREA-TARGET",
+        "statement": "Participants outside the inclusive Burst boundary are returned as not-selected without target-side rolls; selected targets resolve Dodge and then normal Toughness independently in initiative order."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-area.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/power-uses/domain/execute-power-saving-damage-area.ts','src/modules/encounter-session-state/application/execute-character-damage-area.ts','src/services/repository/encounter-repo.ts','src/app/api/encounters/[encounterId]/damage/route.ts','src/components/pages/encounter/encounter-damage-action.tsx']; const s=files.map(p=>fs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); const required=['area-burst','executePowerSavingThrowWithDamageArea','CD de Esquiva da Área']; if (required.every(token=>s.includes(token))) process.exit(0); console.error('ENCOUNTER_BURST_AREA_DAMAGE_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_BURST_AREA_DAMAGE_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

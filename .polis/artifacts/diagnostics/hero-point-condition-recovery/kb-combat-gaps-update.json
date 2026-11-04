@@ -1,0 +1,32 @@
+{
+  "id": "04-gaps-combate-condicoes-e-recursos-de-sessao",
+  "summary": "Combate mantém gaps canônicos, mas a recuperação de condições com Hero Point agora está integrada de ponta a ponta; os demais usos e Extra Effort seguem em aberto.",
+  "content": "# Gaps — Combate, Condições e Recursos De Sessão\n\n## Regra e estado\n\nO cap. 1, pp. 9–22, reúne resolução, ações, condições, Extra Effort e Hero Points. O cap. 8, pp. 235–252, expande ações/conflitos e recuperação; veículos estão nas pp. 221–225. Midnight tem fluxos funcionais, mas a auditoria não certifica todos os usos, manobras e transições canônicas.\n\n## Entregue\n\n- Condições, recuperação natural, Regeneration/Source, Equipment lifecycle, Constructs, objetos inanimados e ocorrências de Complication têm fatias persistentes.\n- Recuperação por Hero Point agora percorre Encontro, autorização de propriedade, domínio, persistência Firebase/local e interface. O domínio remove Tonto/Fatigado/Atordoado, rebaixa Exausto para Fatigado e Abatido para Impedido; cada sucesso gasta exatamente um ponto. Ver [[records/hero-point-condition-recovery-runtime|Recuperação de condições com Hero Point no Encontro]].\n- A recuperação é uma reação fora da economia de ações/turno. No Midnight, somente a conta dona da ficha pode gastar seus pontos; objetos e fichas alheias são recusados.\n- Ataques e ações selecionadas de sessão são resolvidos no servidor; runtime local de veículo inclui movimento, controle remoto, passageiros e perseguição.\n- Damage recebido pelo veículo usa Defense + 10 e Toughness. Ataque Damage montado usa Power do veículo e turno/ação padrão do operador; Inventário preserva vehiclePowers após correção.\n- Lasting injury é ocorrência narrativa separada de recuperação de dano. Aprovação automática pelo mínimo de Complications é decisão de produto.\n\n## Gaps\n\n- Hero Points cobre reroll, recuperação de condições e retirada de Equipment, mas o conjunto de usos narrativos e demais usos canônicos não está integrado por completo.\n- Extra Effort tem vários executores, mas custo de fadiga, limite por turno e consistência entre wrappers precisam de auditoria transversal.\n- Nem todo conjunto de manobras/interações do cap. 8 foi comprovado em E2E. Perícias contextualizadas, vantagens, estados NPC e consequências ainda precisam de conferência.\n- Em veículos faltam colisões, ataques montados além de Damage, armas operacionais e geometria 3D; HQ/Construct precisam de transições próprias.\n\n## Validação\n\nEm 2026-09-29, POLIS 6.9.0 aprovou `check-red-scope`, `capture-red` e os gates `test.complete`, `lint`, `typecheck` e `build` na árvore com a recuperação de Hero Point. Isso valida os gates na árvore atual, não significa que foi criado pacote consumível: `polis build` foi dispensado pelo usuário.\n\nAs validações cobrem a árvore inteira presente no momento da execução. A regra é sustentada por [[records/01-fonte-mutantes-e-malfeitores-3e.md|Deluxe Hero’s Handbook]] e a implementação da fatia está em [[records/hero-point-condition-recovery-runtime|Recuperação de condições com Hero Point no Encontro]].",
+  "references": [
+    "records/00-estado-atual-midnight.md",
+    "records/05-gaps-poderes-limites-e-resolucao.md",
+    "records/01-fonte-mutantes-e-malfeitores-3e.md",
+    "records/arquivo-historico-kb-readme.md",
+    "records/lasting-injury-complication-adjudication.md",
+    "records/encounter-complication-polis-validation.md",
+    "records/midnight-deluxe-handbook-gap-audit-2026-09-27.md",
+    "records/hero-point-condition-recovery-runtime.md"
+  ],
+  "provenance": [
+    {
+      "origin": "agent",
+      "actor": "Codex",
+      "source": "project:polis-contract:sha256-6897be66f496919d3b83594859b306577081720421e55a154ec40452c7c5f91d",
+      "captured_at": "2026-09-29T08:50:51Z",
+      "note": "Reconcilia a lacuna de sessão com o fluxo E2E de recuperação de condições e os gates POLIS aprovados."
+    }
+  ],
+  "history": [
+    {
+      "version": 5,
+      "changed_at": "2026-09-29T08:50:51Z",
+      "change": "Atualizada a recuperação de condições com Hero Point no Encontro.",
+      "reason": "A fatia agora tem autorização, persistência, interface e gates POLIS aprovados; usos restantes continuam separados."
+    }
+  ]
+}

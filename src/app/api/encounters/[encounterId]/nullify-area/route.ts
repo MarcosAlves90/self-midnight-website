@@ -1,0 +1,709 @@
+import { NextResponse } from "next/server";
+import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
+import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import type { CharacterDocument } from "@/lib/types/character";
+import {
+  getActiveEncounterParticipantIdForUser,
+  getEncounterParticipantUserId,
+  isValidEncounterDirection,
+  isValidEncounterPosition,
+  validateShapeableArea,
+  type EncounterState,
+} from "@/modules/encounter-state";
+import {
+  executeCharacterNullifyArea,
+  listCharacterNullifyAreaOptions,
+} from "@/modules/encounter-session-state";
+import type { EncounterNullifyAreaPerceptionEvidence } from "@/modules/encounter-session-state/application/execute-character-nullify-area";
+import type { SessionState } from "@/modules/session-state";
+import type {
+  EncounterDocument,
+  EncounterNullifyAreaOptions,
+  ExecuteEncounterNullifyAreaInput,
+} from "@/services/repository/encounter-repo";
+
+export const runtime = "nodejs";
+
+class EncounterNullifyAreaHttpError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function verifyRequest(request: Request) {
+  const header = request.headers.get("Authorization");
+  if (!header?.startsWith("Bearer ")) return null;
+  const token = header.slice("Bearer ".length).trim();
+  if (!token) return null;
+
+  try {
+    const decoded = await verifyIdToken(token);
+    return { uid: decoded.uid };
+  } catch {
+    return null;
+  }
+}
+
+function mapStoredEncounter(
+  id: string,
+  data: FirebaseFirestore.DocumentData,
+): EncounterDocument {
+  return {
+    id,
+    adminId: String(data.adminId ?? ""),
+    title: String(data.title ?? "Encontro"),
+    participantUserIds: Array.isArray(data.participantUserIds)
+      ? data.participantUserIds.filter(
+          (value: unknown): value is string => typeof value === "string",
+        )
+      : [],
+    state: data.state as EncounterState,
+    ...(data.session === undefined
+      ? {}
+      : { session: data.session as SessionState }),
+    status: data.status === "ended" ? "ended" : "active",
+    version: Number(data.version ?? 1),
+    createdAt: data.createdAt?.toDate?.() ?? new Date(),
+    updatedAt: data.updatedAt?.toDate?.() ?? new Date(),
+  };
+}
+
+function serializeEncounter(document: EncounterDocument) {
+  return {
+    ...document,
+    createdAt: document.createdAt.toISOString(),
+    updatedAt: document.updatedAt.toISOString(),
+  };
+}
+
+function requiredText(value: unknown, message: string): string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+  return value.trim();
+}
+
+function parseTarget(value: unknown): {
+  targetId: string;
+  targetPowerId: string;
+  targetEffectId: string;
+} {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("O alvo de Nulificar em Área é inválido");
+  }
+  const target = value as Record<string, unknown>;
+  const allowedFields = new Set([
+    "targetId",
+    "targetPowerId",
+    "targetEffectId",
+  ]);
+  if (
+    Object.keys(target).length !== allowedFields.size ||
+    Object.keys(target).some((field) => !allowedFields.has(field))
+  ) {
+    throw new Error("O alvo de Nulificar em Área contém campos não permitidos");
+  }
+  return {
+    targetId: requiredText(
+      target.targetId,
+      "O participante alvo de Nulificar em Área é obrigatório",
+    ),
+    targetPowerId: requiredText(
+      target.targetPowerId,
+      "O poder alvo de Nulificar em Área é obrigatório",
+    ),
+    targetEffectId: requiredText(
+      target.targetEffectId,
+      "O efeito alvo de Nulificar em Área é obrigatório",
+    ),
+  };
+}
+
+function parsePerceptionEvidence(
+  value: unknown,
+): EncounterNullifyAreaPerceptionEvidence[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new Error(
+      "A evidência de Perception de Nulificar em Área é inválida",
+    );
+  }
+  const evidence = value.map((entry) => {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      throw new Error("A evidência de Perception deve ser um objeto");
+    }
+    const candidate = entry as Record<string, unknown>;
+    const allowedFields = new Set([
+      "targetId",
+      "sense",
+      "targetPointPerceived",
+    ]);
+    if (
+      Object.keys(candidate).length !== allowedFields.size ||
+      Object.keys(candidate).some((field) => !allowedFields.has(field))
+    ) {
+      throw new Error("A evidência de Perception contém campos não permitidos");
+    }
+    if (candidate.targetPointPerceived !== true) {
+      throw new Error(
+        "A evidência de Perception deve confirmar o ponto percebido",
+      );
+    }
+    return {
+      targetId: requiredText(
+        candidate.targetId,
+        "O alvo da evidência de Perception é obrigatório",
+      ),
+      sense: requiredText(
+        candidate.sense,
+        "O sentido da evidência de Perception é obrigatório",
+      ),
+      targetPointPerceived: true as const,
+    };
+  });
+  if (
+    new Set(evidence.map((entry) => entry.targetId)).size !== evidence.length
+  ) {
+    throw new Error("Os alvos da evidência de Perception devem ser únicos");
+  }
+  return evidence;
+}
+
+function parseRangePerception(
+  value: unknown,
+): ExecuteEncounterNullifyAreaInput["perception"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(
+      "A configuração de Range Perception de Nulificar em Área é inválida",
+    );
+  }
+  const perception = value as Record<string, unknown>;
+  const allowedFields = new Set(["sense", "originPerceived", "targetEvidence"]);
+  if (
+    Object.keys(perception).length !== allowedFields.size ||
+    Object.keys(perception).some((field) => !allowedFields.has(field))
+  ) {
+    throw new Error(
+      "A configuração de Range Perception contém campos não permitidos",
+    );
+  }
+  if (perception.originPerceived !== true) {
+    throw new Error(
+      "A configuração de Range Perception deve confirmar a origem percebida",
+    );
+  }
+  return {
+    sense: requiredText(
+      perception.sense,
+      "O sentido de Range Perception é obrigatório",
+    ),
+    originPerceived: true,
+    targetEvidence: parsePerceptionEvidence(perception.targetEvidence),
+  };
+}
+
+function parseGeometry(
+  value: unknown,
+): ExecuteEncounterNullifyAreaInput["geometry"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("A geometria de Nulificar em Área é inválida");
+  }
+  const geometry = value as Record<string, unknown>;
+  const allowedFields =
+    geometry.shape === "line" || geometry.shape === "cone"
+      ? new Set(["shape", "origin", "direction"])
+      : geometry.shape === "shapeable"
+        ? new Set(["shape", "origin", "cells"])
+        : geometry.shape === "perception"
+          ? new Set(["shape", "origin", "evidence"])
+          : new Set(["shape", "origin"]);
+  if (
+    Object.keys(geometry).length !== allowedFields.size ||
+    Object.keys(geometry).some((field) => !allowedFields.has(field))
+  ) {
+    throw new Error(
+      "A geometria de Nulificar em Área contém campos não permitidos",
+    );
+  }
+  if (!isValidEncounterPosition(geometry.origin)) {
+    throw new Error(
+      "A origem de Nulificar em Área deve conter x e y inteiros seguros",
+    );
+  }
+  if (geometry.shape === "shapeable") {
+    const cells = geometry.cells;
+    validateShapeableArea(
+      { x: geometry.origin.x, y: geometry.origin.y },
+      cells,
+    );
+    return {
+      shape: "shapeable",
+      origin: { x: geometry.origin.x, y: geometry.origin.y },
+      cells,
+    };
+  }
+  if (
+    geometry.shape === "burst" ||
+    geometry.shape === "cylinder" ||
+    geometry.shape === "cloud"
+  ) {
+    // Cloud is planar in this slice; the domain persists its uma rodada linger.
+    return {
+      shape: geometry.shape,
+      origin: { x: geometry.origin.x, y: geometry.origin.y },
+    };
+  }
+  if (geometry.shape === "perception") {
+    return {
+      shape: "perception",
+      origin: { x: geometry.origin.x, y: geometry.origin.y },
+      evidence: parsePerceptionEvidence(geometry.evidence),
+    };
+  }
+  if (
+    geometry.shape !== "line" &&
+    geometry.shape !== "cone" &&
+    geometry.shape !== "cylinder" &&
+    geometry.shape !== "cloud"
+  ) {
+    throw new Error(
+      "A geometria de Nulificar em Área deve ser Burst, Line, Cone, Cylinder, Cloud, Perception ou Shapeable",
+    );
+  }
+  if (!isValidEncounterDirection(geometry.direction)) {
+    throw new Error(
+      "A direção de Nulificar em Área deve conter x e y inteiros seguros não nulos",
+    );
+  }
+  return {
+    shape: geometry.shape,
+    origin: { x: geometry.origin.x, y: geometry.origin.y },
+    direction: { x: geometry.direction.x, y: geometry.direction.y },
+  };
+}
+
+function parseNullifyAreaInput(
+  value: unknown,
+): ExecuteEncounterNullifyAreaInput {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Entrada de Nulificar em Área inválida");
+  }
+  const input = value as Record<string, unknown>;
+  // prettier-ignore
+  const allowedFields = new Set([
+    "powerId",
+    "effectId",
+    "targets",
+    "geometry",
+    "perception",
+  ]);
+  if (
+    Object.keys(input).length !== allowedFields.size ||
+    Object.keys(input).some((field) => !allowedFields.has(field))
+  ) {
+    throw new Error("Nulificar em Área contém campos não permitidos");
+  }
+  if (!Array.isArray(input.targets) || input.targets.length === 0) {
+    throw new Error("Nulificar em Área exige ao menos um alvo");
+  }
+  const targets = input.targets.map(parseTarget);
+  if (
+    new Set(targets.map((target) => target.targetId)).size !== targets.length
+  ) {
+    throw new Error("Os alvos de Nulificar em Área devem ser únicos");
+  }
+  return {
+    powerId: requiredText(
+      input.powerId,
+      "O poder de Nulificar em Área é obrigatório",
+    ),
+    effectId: requiredText(
+      input.effectId,
+      "O efeito de Nulificar em Área é obrigatório",
+    ),
+    targets,
+    ...(input.geometry === undefined
+      ? {}
+      : { geometry: parseGeometry(input.geometry) }),
+    ...(input.perception === undefined
+      ? {}
+      : { perception: parseRangePerception(input.perception) }),
+  };
+}
+
+function assertActionContext(
+  current: EncounterDocument,
+  userId: string,
+): asserts current is EncounterDocument & { session: SessionState } {
+  if (current.status !== "active") {
+    throw new EncounterNullifyAreaHttpError(409, "O encontro não está ativo");
+  }
+  if (!current.session) {
+    throw new EncounterNullifyAreaHttpError(
+      409,
+      "Este encontro legado não possui estado de combate persistido",
+    );
+  }
+  const actorId = getActiveEncounterParticipantIdForUser(
+    current.state,
+    userId,
+  );
+  if (!actorId) {
+    throw new EncounterNullifyAreaHttpError(
+      403,
+      "Somente o participante do turno atual pode executar Nulificar em Área",
+    );
+  }
+  if (!current.participantUserIds.includes(userId)) {
+    throw new EncounterNullifyAreaHttpError(
+      403,
+      "Participante fora do encontro",
+    );
+  }
+  const actor = current.state.participants[actorId];
+  if (!actor?.characterId) {
+    throw new EncounterNullifyAreaHttpError(
+      409,
+      "O participante ativo não possui uma ficha vinculada",
+    );
+  }
+  if (!current.session.participants[actorId]) {
+    throw new EncounterNullifyAreaHttpError(
+      409,
+      "O participante ativo não possui estado de sessão",
+    );
+  }
+}
+
+function getTargetParticipants(
+  current: EncounterDocument & { session: SessionState },
+  actorId: string,
+): Array<{ participantId: string; label: string }> {
+  return current.state.initiativeOrder.flatMap((participantId) => {
+    if (participantId === actorId) return [];
+    const participant = current.state.participants[participantId];
+    if (!participant?.characterId) return [];
+    if (!current.session.participants[participantId]) return [];
+    return [{ participantId, label: participant.label }];
+  });
+}
+
+async function loadCharacter(
+  db: FirebaseFirestore.Firestore,
+  ownerId: string,
+  characterId: string,
+): Promise<CharacterDocument> {
+  const snapshot = await db
+    .collection("users")
+    .doc(ownerId)
+    .collection("characters")
+    .doc(characterId)
+    .get();
+  if (!snapshot.exists) {
+    throw new EncounterNullifyAreaHttpError(
+      404,
+      "Ficha vinculada ao encontro não encontrada",
+    );
+  }
+  const character = mapFirestoreToCharacter(snapshot.id, snapshot.data()!);
+  if (character.id !== characterId || character.userId !== ownerId) {
+    throw new EncounterNullifyAreaHttpError(
+      409,
+      "A ficha vinculada ao encontro é inválida",
+    );
+  }
+  return character;
+}
+
+function randomD20(): number {
+  return Math.floor(Math.random() * 20) + 1;
+}
+
+function fixedRoller(values: readonly number[]) {
+  let index = 0;
+  return () => {
+    const value = values[index];
+    index += 1;
+    if (value === undefined) {
+      throw new Error(
+        "A resolução consumiu mais rolagens do que o fluxo suporta",
+      );
+    }
+    return value;
+  };
+}
+
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ encounterId: string }> },
+) {
+  const user = await verifyRequest(request);
+  if (!user) {
+    return NextResponse.json(
+      { message: "Usuário não autenticado" },
+      { status: 401 },
+    );
+  }
+
+  try {
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const encounterSnapshot = await db
+      .collection("encounters")
+      .doc(encounterId)
+      .get();
+    if (!encounterSnapshot.exists) {
+      throw new EncounterNullifyAreaHttpError(404, "Encontro não encontrado");
+    }
+
+    const current = mapStoredEncounter(
+      encounterSnapshot.id,
+      encounterSnapshot.data() ?? {},
+    );
+    assertActionContext(current, user.uid);
+    const actorId = getActiveEncounterParticipantIdForUser(
+      current.state,
+      user.uid,
+    );
+    if (!actorId)
+      throw new EncounterNullifyAreaHttpError(
+        403,
+        "Participante fora do encontro",
+      );
+    const actor = current.state.participants[actorId];
+    const actorCharacter = await loadCharacter(
+      db,
+      user.uid,
+      actor.characterId!,
+    );
+    const targets = await Promise.all(
+      getTargetParticipants(current, actorId).map(async (target) => {
+        const participant = current.state.participants[target.participantId]!;
+        return {
+          ...target,
+          character: await loadCharacter(
+            db,
+            getEncounterParticipantUserId(participant),
+            participant.characterId!,
+          ),
+        };
+      }),
+    );
+    const derived = listCharacterNullifyAreaOptions(actorCharacter, targets);
+    const options: EncounterNullifyAreaOptions = {
+      actorId,
+      attacks: derived.attacks,
+      targets: derived.targets,
+    };
+    return NextResponse.json({ options });
+  } catch (cause) {
+    if (cause instanceof EncounterNullifyAreaHttpError) {
+      return NextResponse.json(
+        { message: cause.message },
+        { status: cause.status },
+      );
+    }
+    console.error("[EncounterAPI] Nullify Area options failed", cause);
+    return NextResponse.json(
+      { message: "Não foi possível consultar os ataques de Nulificar em Área" },
+      { status: 500 },
+    );
+  }
+}
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ encounterId: string }> },
+) {
+  const user = await verifyRequest(request);
+  if (!user) {
+    return NextResponse.json(
+      { message: "Usuário não autenticado" },
+      { status: 401 },
+    );
+  }
+
+  let input: ExecuteEncounterNullifyAreaInput;
+  try {
+    input = parseNullifyAreaInput(await request.json());
+  } catch (cause) {
+    return NextResponse.json(
+      { message: cause instanceof Error ? cause.message : "Entrada inválida" },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const encounterReference = db.collection("encounters").doc(encounterId);
+    const checkRolls = Array.from(
+      { length: input.targets.length + 1 },
+      randomD20,
+    );
+
+    const execution = await db.runTransaction(async (transaction) => {
+      const encounterSnapshot = await transaction.get(encounterReference);
+      if (!encounterSnapshot.exists) {
+        throw new EncounterNullifyAreaHttpError(404, "Encontro não encontrado");
+      }
+      const current = mapStoredEncounter(
+        encounterSnapshot.id,
+        encounterSnapshot.data() ?? {},
+      );
+      assertActionContext(current, user.uid);
+
+      const actorId = getActiveEncounterParticipantIdForUser(
+        current.state,
+        user.uid,
+      );
+      if (!actorId)
+        throw new EncounterNullifyAreaHttpError(
+          403,
+          "Participante fora do encontro",
+        );
+      const actor = current.state.participants[actorId];
+      const targetParticipantIds = input.geometry
+        ? getTargetParticipants(current, actorId).map(
+            (target) => target.participantId,
+          )
+        : input.targets.map((target) => target.targetId);
+      const targetParticipants = targetParticipantIds.map((targetId) => {
+        const participant = current.state.participants[targetId];
+        if (
+          targetId === actorId ||
+          !participant?.characterId ||
+          !current.session.participants[targetId]
+        ) {
+          throw new EncounterNullifyAreaHttpError(
+            400,
+            "Alvo de Nulificar em Área inválido",
+          );
+        }
+        return participant;
+      });
+
+      const actorCharacterReference = db
+        .collection("users")
+        .doc(user.uid)
+        .collection("characters")
+        .doc(actor.characterId!);
+      const targetCharacterReferences = targetParticipants.map((participant) =>
+        db
+          .collection("users")
+          .doc(getEncounterParticipantUserId(participant))
+          .collection("characters")
+          .doc(participant.characterId!),
+      );
+      const snapshots = await Promise.all([
+        transaction.get(actorCharacterReference),
+        ...targetCharacterReferences.map((reference) =>
+          transaction.get(reference),
+        ),
+      ]);
+      if (snapshots.some((snapshot) => !snapshot.exists)) {
+        throw new EncounterNullifyAreaHttpError(
+          404,
+          "Uma das fichas vinculadas a Nulificar em Área não foi encontrada",
+        );
+      }
+
+      const actorCharacter = mapFirestoreToCharacter(
+        snapshots[0]!.id,
+        snapshots[0]!.data()!,
+      );
+      const targetCharacters = Object.fromEntries(
+        targetParticipants.map((participant, index) => {
+          const snapshot = snapshots[index + 1]!;
+          const character = mapFirestoreToCharacter(
+            snapshot.id,
+            snapshot.data()!,
+          );
+          if (
+            character.id !== participant.characterId ||
+            character.userId !== getEncounterParticipantUserId(participant)
+          ) {
+            throw new EncounterNullifyAreaHttpError(
+              409,
+              "Uma das fichas vinculadas a Nulificar em Área é inválida",
+            );
+          }
+          return [participant.id, character] as const;
+        }),
+      );
+      if (
+        actorCharacter.id !== actor.characterId ||
+        actorCharacter.userId !== user.uid
+      ) {
+        throw new EncounterNullifyAreaHttpError(
+          409,
+          "A ficha do participante ativo é inválida",
+        );
+      }
+
+      let result;
+      try {
+        result = executeCharacterNullifyArea(
+          current.state,
+          current.session,
+          {
+            actorId,
+            powerId: input.powerId,
+            effectId: input.effectId,
+            targets: input.targets,
+            actorCharacter,
+            targetCharacters,
+            ...(input.geometry === undefined
+              ? {}
+              : { geometry: input.geometry }),
+            ...(input.perception === undefined
+              ? {}
+              : { perception: input.perception }),
+          },
+          fixedRoller(checkRolls),
+        );
+      } catch (cause) {
+        throw new EncounterNullifyAreaHttpError(
+          400,
+          cause instanceof Error
+            ? cause.message
+            : "Ataque de Nulificar em Área inválido",
+        );
+      }
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      transaction.update(encounterReference, {
+        state: updated.state,
+        session: updated.session,
+        version: updated.version,
+        updatedAt: updated.updatedAt,
+      });
+      return { encounter: updated, summary: result.summary };
+    });
+
+    return NextResponse.json({
+      encounter: serializeEncounter(execution.encounter),
+      summary: execution.summary,
+    });
+  } catch (cause) {
+    if (cause instanceof EncounterNullifyAreaHttpError) {
+      return NextResponse.json(
+        { message: cause.message },
+        { status: cause.status },
+      );
+    }
+    console.error("[EncounterAPI] Nullify Area execution failed", cause);
+    return NextResponse.json(
+      { message: "Não foi possível executar Nulificar em Área" },
+      { status: 500 },
+    );
+  }
+}

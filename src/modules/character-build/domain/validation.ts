@@ -1,0 +1,380 @@
+import {
+  getAdvantageDefinition,
+  getAdvantageRankLimit,
+  validateAdvantageDefinition,
+} from "@/modules/advantages";
+import {
+  calculateEquipmentPointBreakdown,
+  getCharacterAssetValidationViolations,
+  type EquipmentPointBreakdown,
+} from "@/modules/character-assets";
+import {
+  getPowerLimitEvaluations,
+  getPowerReactionActionViolations,
+  getPowerReactionTriggerViolations,
+} from "@/modules/powers/domain/power-validation";
+import type { Power } from "@/modules/powers/domain/types";
+import { calculatePowerPointBreakdown } from "./economy";
+import type { CharacterBudgetInput, PowerPointBreakdown } from "./types";
+
+export interface RuleViolation {
+  code: string;
+  path: string;
+  severity: "error" | "warning" | "not-evaluable";
+  message: string;
+  actual?: number;
+  limit?: number;
+}
+
+export interface CharacterBuildReport {
+  budget: PowerPointBreakdown;
+  equipmentBudget: EquipmentPointBreakdown;
+  violations: RuleViolation[];
+}
+
+type PartialBudgetInput = Partial<CharacterBudgetInput>;
+
+const toNumber = (value: unknown): number =>
+  typeof value === "number" && Number.isFinite(value) ? value : 0;
+
+const normalizeInput = (input: CharacterBudgetInput): CharacterBudgetInput => {
+  const partial = input as PartialBudgetInput;
+
+  return {
+    powerLevel: toNumber(partial.powerLevel),
+    extraPoints: toNumber(partial.extraPoints),
+    attributes: Array.isArray(partial.attributes) ? partial.attributes : [],
+    defenses: {
+      aparar: toNumber(partial.defenses?.aparar),
+      esquiva: toNumber(partial.defenses?.esquiva),
+      fortitude: toNumber(partial.defenses?.fortitude),
+      resistencia: toNumber(partial.defenses?.resistencia),
+      vontade: toNumber(partial.defenses?.vontade),
+    },
+    skills: Array.isArray(partial.skills) ? partial.skills : [],
+    advantages: Array.isArray(partial.advantages) ? partial.advantages : [],
+    powers: Array.isArray(partial.powers) ? partial.powers : [],
+    assets: Array.isArray(partial.assets) ? partial.assets : [],
+  };
+};
+
+const makeViolation = (
+  code: string,
+  path: string,
+  severity: RuleViolation["severity"],
+  message: string,
+  values: Pick<RuleViolation, "actual" | "limit"> = {},
+): RuleViolation => ({ code, path, severity, message, ...values });
+
+const validateBudget = (budget: PowerPointBreakdown): RuleViolation[] => {
+  if (budget.remaining >= 0) return [];
+
+  return [
+    makeViolation(
+      "budget.exceeded",
+      "budget.remaining",
+      "error",
+      "Gastos excedem os pontos de poder disponíveis.",
+      { actual: budget.remaining, limit: 0 },
+    ),
+  ];
+};
+
+const validateIncompleteInput = (
+  input: CharacterBudgetInput,
+): RuleViolation[] => {
+  const partial = input as PartialBudgetInput;
+  const violations: RuleViolation[] = [];
+
+  if (!partial.defenses) {
+    violations.push(
+      makeViolation(
+        "input.incomplete",
+        "defenses",
+        "not-evaluable",
+        "Defesas ausentes impedem a avaliação completa da ficha.",
+      ),
+    );
+  }
+
+  return violations;
+};
+
+const validateAdvantages = (input: CharacterBudgetInput): RuleViolation[] => {
+  const violations: RuleViolation[] = [];
+  const firstByAdvantageId = new Map<string, number>();
+
+  input.advantages.forEach((advantage, index) => {
+    const definition = getAdvantageDefinition(advantage.advantageId);
+    const firstIndex = firstByAdvantageId.get(advantage.advantageId);
+    if (firstIndex === undefined) {
+      firstByAdvantageId.set(advantage.advantageId, index);
+    } else {
+      violations.push(
+        makeViolation(
+          "advantage.duplicate",
+          `advantages[${index}].advantageId`,
+          "error",
+          `Vantagem duplicada; acumule os graus na primeira ocorrência em advantages[${firstIndex}].`,
+        ),
+      );
+    }
+
+    if (!definition) {
+      violations.push(
+        makeViolation(
+          "advantage.unknown",
+          `advantages[${index}].advantageId`,
+          "warning",
+          "Vantagem não encontrada no catálogo; a instância foi preservada para revisão e não entra no custo automático.",
+        ),
+      );
+    }
+
+    if (!Number.isInteger(advantage.ranks) || advantage.ranks < 1) {
+      violations.push(
+        makeViolation(
+          "advantage.ranks-invalid",
+          `advantages[${index}].ranks`,
+          "error",
+          "Vantagem deve ter pelo menos 1 grau inteiro.",
+          { actual: advantage.ranks, limit: 1 },
+        ),
+      );
+      return;
+    }
+
+    if (!definition) return;
+
+    const definitionValidation = validateAdvantageDefinition(definition);
+    if (!definitionValidation.valid) {
+      violations.push(
+        makeViolation(
+          "advantage.definition-invalid",
+          `advantages[${index}].advantageId`,
+          "not-evaluable",
+          `Definição de vantagem inválida: ${definitionValidation.reason}.`,
+        ),
+      );
+      return;
+    }
+
+    if (!definition.ranked && advantage.ranks !== 1) {
+      violations.push(
+        makeViolation(
+          "advantage.unranked-ranks",
+          `advantages[${index}].ranks`,
+          "error",
+          "Vantagem não graduada deve ter exatamente 1 grau.",
+          { actual: advantage.ranks, limit: 1 },
+        ),
+      );
+    }
+
+    const rankLimit = getAdvantageRankLimit(definition, input.powerLevel);
+    if (rankLimit !== undefined && advantage.ranks > rankLimit) {
+      violations.push(
+        makeViolation(
+          "advantage.max-ranks",
+          `advantages[${index}].ranks`,
+          "error",
+          "Graduação excede o máximo da vantagem.",
+          { actual: advantage.ranks, limit: rankLimit },
+        ),
+      );
+    }
+  });
+
+  return violations;
+};
+
+const validateSkills = (input: CharacterBudgetInput): RuleViolation[] => {
+  const limit = input.powerLevel + 10;
+
+  return input.skills.flatMap((skill, index) => {
+    if (skill.isTemplate) return [];
+
+    const total = toNumber(skill.value) + toNumber(skill.others);
+    if (total <= limit) return [];
+
+    return [
+      makeViolation(
+        "skill.limit",
+        `skills[${index}]`,
+        "error",
+        "Perícia excede o teto de NP + 10.",
+        { actual: total, limit },
+      ),
+    ];
+  });
+};
+
+const defensePairs = [
+  ["esquiva", "resistencia"],
+  ["aparar", "resistencia"],
+  ["fortitude", "vontade"],
+] as const satisfies ReadonlyArray<
+  readonly [
+    keyof CharacterBudgetInput["defenses"],
+    keyof CharacterBudgetInput["defenses"],
+  ]
+>;
+
+const validateDefensePairs = (input: CharacterBudgetInput): RuleViolation[] => {
+  const limit = input.powerLevel * 2;
+
+  return defensePairs.flatMap(([left, right]) => {
+    const actual = input.defenses[left] + input.defenses[right];
+    if (actual <= limit) return [];
+
+    return [
+      makeViolation(
+        "defense.pair-limit",
+        `defenses.${left}+${right}`,
+        "error",
+        "Par de defesa excede o limite de 2x NP.",
+        { actual, limit },
+      ),
+    ];
+  });
+};
+
+const getUnknownEffectOptionViolations = (
+  power: Power,
+  powerIndex: number,
+): RuleViolation[] => {
+  if (!power.effectOptions) return [];
+
+  const effectIds = new Set(power.effects.map((effect) => effect.id));
+
+  return Object.keys(power.effectOptions)
+    .filter((effectId) => !effectIds.has(effectId))
+    .map((effectId) =>
+      makeViolation(
+        "power.effect-option-unknown",
+        `powers[${powerIndex}].effectOptions.${effectId}`,
+        "not-evaluable",
+        "Opções de efeito sem efeito correspondente foram preservadas para revisão.",
+      ),
+    );
+};
+
+const validatePowerLimits = (
+  input: CharacterBudgetInput,
+): {
+  limits: RuleViolation[];
+  configurations: RuleViolation[];
+  notEvaluable: RuleViolation[];
+} => {
+  const limits: RuleViolation[] = [];
+  const configurations: RuleViolation[] = [];
+  const notEvaluable: RuleViolation[] = [];
+
+  input.powers.forEach((power, powerIndex) => {
+    getPowerLimitEvaluations(power, input.powerLevel, powerIndex).forEach(
+      (evaluation) => {
+        if (evaluation.status === "exceeded") {
+          limits.push(
+            makeViolation(
+              "power.rank-limit",
+              evaluation.path,
+              "error",
+              "Graduação de poder excede o limite calculável para o alcance efetivo.",
+              { actual: evaluation.rank, limit: evaluation.limit },
+            ),
+          );
+        }
+
+        if (evaluation.status === "not-evaluable") {
+          notEvaluable.push(
+            makeViolation(
+              "power.attack-profile-missing",
+              evaluation.path,
+              "not-evaluable",
+              "Efeito de ataque exige perfil de ataque vinculado para avaliar ataque + efeito.",
+            ),
+          );
+        }
+      },
+    );
+
+    getPowerReactionActionViolations(power, powerIndex).forEach((violation) => {
+      configurations.push(
+        makeViolation(
+          "power.reaction-action-invalid",
+          violation.path,
+          "error",
+          "Extra Reaction só pode alterar uma ação padrão ou livre.",
+        ),
+      );
+    });
+
+    getPowerReactionTriggerViolations(power, powerIndex).forEach(
+      (violation) => {
+        configurations.push(
+          makeViolation(
+            "power.reaction-trigger-missing",
+            violation.path,
+            "error",
+            "Efeito Reaction exige uma circunstância de gatilho configurada.",
+          ),
+        );
+      },
+    );
+
+    notEvaluable.push(...getUnknownEffectOptionViolations(power, powerIndex));
+  });
+
+  return { limits, configurations, notEvaluable };
+};
+
+export function validateCharacterBuild(
+  input: CharacterBudgetInput,
+): CharacterBuildReport {
+  const normalized = normalizeInput(input);
+  const budget = calculatePowerPointBreakdown(normalized);
+  const equipmentBudget = calculateEquipmentPointBreakdown(
+    normalized.advantages,
+    normalized.assets,
+  );
+  const powerViolations = validatePowerLimits(normalized);
+  const assetViolations = getCharacterAssetValidationViolations(
+    normalized.assets,
+    new Set(normalized.powers.map((power) => power.id)),
+  );
+  const assetRuleViolations: RuleViolation[] = assetViolations.map(
+    (violation) => ({
+      code: violation.code,
+      path: violation.path,
+      severity: violation.severity,
+      message: violation.message,
+    }),
+  );
+  if (equipmentBudget.remaining < 0) {
+    assetRuleViolations.unshift({
+      code: "asset.equipment-budget.exceeded",
+      path: "assets.equipmentBudget.remaining",
+      severity: "error",
+      message:
+        "Equipamentos excedem os pontos concedidos pela vantagem Equipamento.",
+      actual: equipmentBudget.remaining,
+      limit: 0,
+    });
+  }
+
+  return {
+    budget,
+    equipmentBudget,
+    violations: [
+      ...validateBudget(budget),
+      ...validateAdvantages(normalized),
+      ...validateSkills(normalized),
+      ...validateDefensePairs(normalized),
+      ...powerViolations.limits,
+      ...powerViolations.configurations,
+      ...validateIncompleteInput(input),
+      ...powerViolations.notEvaluable,
+      ...assetRuleViolations,
+    ],
+  };
+}

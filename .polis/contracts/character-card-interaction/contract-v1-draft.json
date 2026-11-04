@@ -1,0 +1,212 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-card-interaction/",
+      "src/components/pages/gallery/character-card.tsx",
+      "src/components/pages/gallery/character-card-interaction.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-card-interaction/",
+      "src/components/pages/gallery/character-card-interaction.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Keep the primary character-card link clickable in the Infinity/admin gallery while preserving the independent card-actions menu.",
+    "inputs": [
+      {
+        "id": "IN-CARD-VISUALS",
+        "statement": "A character card contains non-interactive image, gradient, label, and information visuals rendered above its link layer."
+      },
+      {
+        "id": "IN-PRIMARY-LINK",
+        "statement": "The card exposes an accessible absolute link with a stable href and label for opening the character sheet."
+      },
+      {
+        "id": "IN-ACTIONS-MENU",
+        "statement": "The card may expose an independent actions trigger that must remain pointer- and keyboard-interactive."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-PRIMARY-OPEN",
+        "statement": "Clicking any non-action visual area of a visible character card reaches the primary accessible link and invokes the existing character-selection navigation."
+      },
+      {
+        "id": "OUT-ACTIONS-AVAILABLE",
+        "statement": "The card-actions trigger remains an independent interactive target and is not covered by the primary link."
+      },
+      {
+        "id": "OUT-BEHAVIOR-COMPATIBLE",
+        "statement": "Character persistence, admin target context, deletion, export, and existing card labels remain unchanged."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-NO-HIT-TEST-INTERCEPTION",
+        "statement": "Non-interactive visual descendants must not intercept pointer events intended for the primary card link."
+      },
+      {
+        "id": "FAIL-NO-LINK-REMOVAL",
+        "statement": "The fix must not remove the accessible href/link seam or replace it only with a container click handler."
+      },
+      {
+        "id": "FAIL-NO-ACTION-COVER",
+        "statement": "The fix must not make the actions trigger unreachable through the primary link overlay."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-DECORATIVE-POINTERS",
+        "statement": "A decorative image, gradient, label, or text layer remains pointer-interactive above the primary link without an independent action."
+      },
+      {
+        "id": "FORBID-ADMIN-REGRESSION",
+        "statement": "The change must not alter Infinity/admin persistence, target selection, repository listeners, or Firebase behavior."
+      }
+    ],
+    "requirements": [
+      {
+        "id": "REQ-VISUAL-HIT-TARGET",
+        "statement": "All non-interactive visual layers inside the card are excluded from pointer hit testing so the primary link can receive the click."
+      },
+      {
+        "id": "REQ-ACCESSIBLE-LINK",
+        "statement": "The primary character link keeps its existing href and accessible label and remains the navigation seam."
+      },
+      {
+        "id": "REQ-ACTIONS-SEAM",
+        "statement": "The card-actions trigger remains above the primary link and keeps its existing event isolation."
+      },
+      {
+        "id": "REQ-REGRESSION-PROOF",
+        "statement": "A focused regression test fails on the current baseline and passes only when the hit-test contract is represented in the card markup."
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ONE-PRIMARY-LINK",
+        "statement": "Each rendered character card continues to expose one accessible primary link for opening that character."
+      },
+      {
+        "id": "INV-ACTIONS-INDEPENDENT",
+        "statement": "The actions trigger remains a separate interactive control and is not disabled by the link-layer fix."
+      },
+      {
+        "id": "INV-SCOPE-MINIMAL",
+        "statement": "Only card interaction hit testing and its focused proof change; persistence, navigation destinations, and admin state remain compatible."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CARD-CLICK",
+        "statement": "The previously reproduced card-link click no longer times out because the image/visual subtree intercepts the pointer.",
+        "requirements": [
+          "REQ-VISUAL-HIT-TARGET",
+          "REQ-ACCESSIBLE-LINK"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ACTIONS-COMPATIBLE",
+        "statement": "The actions trigger and existing action labels remain present and independently interactive.",
+        "requirements": [
+          "REQ-ACTIONS-SEAM"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SCOPE-COMPATIBLE",
+        "statement": "The focused proof and project typecheck validate the scoped card change without touching admin loading or character persistence.",
+        "requirements": [
+          "REQ-REGRESSION-PROOF"
+        ],
+        "proof": "regression"
+      }
+    ]
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs'); const p='src/components/pages/gallery/character-card.tsx'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('pointer-events-none') && s.includes('Acessar ficha de')) process.exit(0); console.error('CHARACTER_CARD_INTERACTION_IMPLEMENTATION_MISSING'); process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "npm",
+        "test",
+        "--",
+        "src/components/pages/gallery/character-card-interaction.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "pointer-events-none"
+    ]
+  }
+}

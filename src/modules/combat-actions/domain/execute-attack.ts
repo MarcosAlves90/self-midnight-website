@@ -1,0 +1,209 @@
+import {
+  ATTACKED_REACTION_TRIGGER_KIND,
+  applyEncounterEvent,
+  validateEncounterActionNature,
+  type EncounterActionNature,
+  type EncounterActionType,
+  type EncounterEvent,
+  type EncounterReactionTrigger,
+  type EncounterState,
+} from "../../encounter-state";
+import {
+  resolveAttack,
+  resolveDefenselessAttack,
+  type AttackRequest,
+  type AttackResolution,
+  type DefenselessAttackMode,
+  type DefenselessAttackResolution,
+} from "../../combat-resolution";
+import type { D20Roller } from "../../check-resolution";
+import {
+  consumeTemporaryModifiersForCheck,
+  type SessionEvent,
+  type SessionState,
+} from "../../session-state";
+import { AID_SOURCE } from "./execute-aid";
+import {
+  assertEncounterActionAllowed,
+  consumeEncounterAction,
+  validateEncounterActionType,
+} from "./consume-encounter-action";
+
+export interface AttackExecutionRequest {
+  attack: AttackRequest;
+  actionType: EncounterActionType;
+  actionNature?: EncounterActionNature;
+  defenselessMode?: DefenselessAttackMode;
+  reactionTrigger?: EncounterReactionTrigger;
+  reactionTriggerId?: string;
+}
+
+export interface AttackExecutionResult {
+  request: AttackExecutionRequest;
+  resolution: AttackResolution;
+  criticalHit: boolean;
+  defenseless?: DefenselessAttackResolution;
+  emittedReactionTrigger?: EncounterReactionTrigger;
+  encounter: EncounterState;
+  action: EncounterEvent;
+  session?: SessionState;
+  sessionEvents: readonly SessionEvent[];
+}
+
+function assertOwnProperties(
+  value: object,
+  fields: readonly string[],
+  message: string,
+): void {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
+    throw new Error(message);
+  }
+}
+
+function validateRequest(request: AttackExecutionRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("attack execution request must be an object");
+  }
+  assertOwnProperties(
+    request,
+    ["attack", "actionType"],
+    "attack execution request fields must be own properties",
+  );
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "defenselessMode") &&
+    "defenselessMode" in request
+  ) {
+    throw new Error("attack execution request fields must be own properties");
+  }
+  validateEncounterActionType(
+    request.actionType,
+    "attack action type is invalid",
+  );
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "actionNature") &&
+    "actionNature" in request
+  ) {
+    throw new Error("attack execution request fields must be own properties");
+  }
+  validateEncounterActionNature(
+    request.actionNature,
+    "attack action nature is invalid",
+  );
+  if (
+    request.defenselessMode !== undefined &&
+    request.defenselessMode !== "routine" &&
+    request.defenselessMode !== "normal"
+  ) {
+    throw new Error("attack defenseless mode is invalid");
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "reactionTrigger") &&
+    "reactionTrigger" in request
+  ) {
+    throw new Error("attack execution request fields must be own properties");
+  }
+  if (
+    !Object.prototype.hasOwnProperty.call(request, "reactionTriggerId") &&
+    "reactionTriggerId" in request
+  ) {
+    throw new Error("attack execution request fields must be own properties");
+  }
+  if (
+    request.reactionTriggerId !== undefined &&
+    (typeof request.reactionTriggerId !== "string" ||
+      request.reactionTriggerId.trim() === "")
+  ) {
+    throw new Error("attack reaction trigger id must not be empty");
+  }
+}
+
+function isConfirmedNaturalCritical(resolution: AttackResolution): boolean {
+  return (
+    resolution.check.naturalResult === "attack-threat" &&
+    resolution.check.total >= resolution.check.request.target.value
+  );
+}
+
+export function executeAttack(
+  encounter: EncounterState,
+  request: AttackExecutionRequest,
+  rollD20?: D20Roller,
+  session?: SessionState,
+): AttackExecutionResult {
+  validateRequest(request);
+  assertEncounterActionAllowed(
+    encounter,
+    request.attack.attackerId,
+    request.actionType,
+    session,
+    request.reactionTrigger,
+    request.actionNature,
+  );
+  const emittedReactionTrigger =
+    request.reactionTriggerId === undefined
+      ? undefined
+      : {
+          id: request.reactionTriggerId,
+          kind: ATTACKED_REACTION_TRIGGER_KIND,
+          participantId: request.attack.targetId,
+          sourceParticipantId: request.attack.attackerId,
+        };
+  const encounterWithEmittedReactionTrigger =
+    emittedReactionTrigger === undefined
+      ? encounter
+      : applyEncounterEvent(encounter, {
+          type: "record-reaction-trigger",
+          trigger: emittedReactionTrigger,
+        }).state;
+  const temporary =
+    session === undefined
+      ? undefined
+      : consumeTemporaryModifiersForCheck(
+          session,
+          request.attack.attackerId,
+          "ataque",
+          [request.attack.targetId],
+          AID_SOURCE,
+        );
+  const attack =
+    temporary === undefined
+      ? request.attack
+      : {
+          ...request.attack,
+          modifiers: [...request.attack.modifiers, ...temporary.modifiers],
+        };
+  const targetDefense = request.attack.targetDefense;
+  const defenselessMode =
+    request.defenselessMode ??
+    (targetDefense.defenseless === true ? "normal" : undefined);
+  const defenseless =
+    defenselessMode === undefined
+      ? undefined
+      : resolveDefenselessAttack({ attack, mode: defenselessMode }, rollD20);
+  const resolution = defenseless?.attack ?? resolveAttack(attack, rollD20);
+  const criticalHit =
+    (defenseless?.criticalHit ?? false) ||
+    isConfirmedNaturalCritical(resolution);
+  const consumed = consumeEncounterAction(
+    encounterWithEmittedReactionTrigger,
+    attack.attackerId,
+    request.actionType,
+    temporary?.state,
+    request.reactionTrigger,
+    request.actionNature,
+  );
+
+  return {
+    request,
+    resolution,
+    criticalHit,
+    ...(defenseless === undefined ? {} : { defenseless }),
+    ...(emittedReactionTrigger === undefined ? {} : { emittedReactionTrigger }),
+    encounter: consumed.encounter,
+    action: consumed.action,
+    ...(temporary === undefined ? {} : { session: temporary.state }),
+    sessionEvents: temporary?.events ?? [],
+  };
+}

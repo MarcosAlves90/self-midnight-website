@@ -1,0 +1,255 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/artifacts/",
+      "src/modules/check-resolution/domain/resolve-check.ts",
+      "src/modules/check-resolution/domain/resolve-check.test.ts",
+      "src/modules/check-resolution/index.ts",
+      "src/components/pages/status/skills/skill-check-dialog.tsx",
+      "src/components/pages/status/skills/skill-check-dialog.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/artifacts/",
+      "src/modules/check-resolution/domain/resolve-check.test.ts",
+      "src/components/pages/status/skills/skill-check-dialog.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Integrate passive routine opposition into the existing skill-check dialog using one canonical domain calculation, without changing active opposed checks or other skill workflows.",
+    "requirements": [
+      {
+        "id": "REQ-RULEBOOK",
+        "statement": "Deluxe Hero's Handbook (2013), Chapter 1, p. 13: a routine/passive opponent's result is 10 plus its modifier; the active character still makes a check. This slice covers only one passive opponent, not two active rolls."
+      },
+      {
+        "id": "REQ-DOMAIN",
+        "statement": "Expose a validated pure routine-opposition-side resolver that returns modifierTotal and total=10+modifierTotal, and reuse it inside resolveRoutineOpposedCheck so there is one authoritative formula."
+      },
+      {
+        "id": "REQ-UI",
+        "statement": "The skill-check dialog keeps fixed DC as the default and offers passive routine opposition with an optional opponent display label and signed integer modifier. It derives the displayed target using the domain resolver and routes normal and eligible routine checks through existing character skill resolvers."
+      },
+      {
+        "id": "REQ-VALIDATION",
+        "statement": "Empty, fractional, or otherwise non-integer passive modifiers are rejected before resolution; negative and positive integer modifiers are accepted. The passive opponent never receives a d20 roll."
+      },
+      {
+        "id": "REQ-PRESERVE",
+        "statement": "Existing fixed-DC behavior, Trained Only eligibility, routine eligibility, pressure/Skill Mastery handling, and result presentation remain intact. New controls use accessible labels and unique IDs."
+      },
+      {
+        "id": "REQ-GATES",
+        "statement": "Focused tests and enabled POLIS gates pass on the exact target tree; no unrelated files are changed."
+      },
+      {
+        "id": "REQ-LINT",
+        "statement": "New regression tests comply with repository ESLint rules, including Next.js restricted identifiers, and the lint gate passes without suppressions."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DOMAIN",
+        "statement": "The pure routine-side resolver returns modifierTotal and 10+modifierTotal, validates the side, and requires no die roller; resolveRoutineOpposedCheck uses the same result while rolling only the active side.",
+        "requirements": [
+          "REQ-DOMAIN",
+          "REQ-RULEBOOK"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI",
+        "statement": "The dialog defaults to its existing fixed-DC mode, exposes a labeled passive-opposition mode and conditional opponent inputs, and builds the passive target through the shared domain resolver for both normal and routine actor checks.",
+        "requirements": [
+          "REQ-UI",
+          "REQ-PRESERVE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-INPUT",
+        "statement": "Signed integers are accepted; empty and fractional modifier input is rejected before a check is resolved.",
+        "requirements": [
+          "REQ-VALIDATION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-A11Y",
+        "statement": "Target-mode, optional opponent-label, and modifier controls have associated accessible labels and distinct IDs when multiple dialogs are mounted.",
+        "requirements": [
+          "REQ-PRESERVE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "All focused tests and enabled POLIS test.complete, lint, typecheck, and build gates pass on the exact target tree.",
+        "requirements": [
+          "REQ-GATES"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LINT",
+        "statement": "Both changed test files pass the configured lint gate with no rule disables or test-scope exclusions.",
+        "requirements": [
+          "REQ-LINT",
+          "REQ-GATES"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-OPPONENT-LABEL",
+        "statement": "The opponent label is optional: a supplied label appears in the passive target; empty input falls back to a clear generic label without changing the passive total.",
+        "requirements": [
+          "REQ-UI",
+          "REQ-PRESERVE"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-SINGLE-FORMULA",
+        "statement": "The UI does not duplicate the 10+modifier arithmetic; it consumes the routine-side domain result."
+      },
+      {
+        "id": "INV-PASSIVE-NO-ROLL",
+        "statement": "Only the active character rolls; the passive opponent is resolved as a routine total."
+      },
+      {
+        "id": "INV-EXISTING-CHECKS",
+        "statement": "The fixed DC path and existing character skill check/routine guards remain authoritative."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-ACTIVE-OPPOSITION",
+        "statement": "Do not present this passive mode as a two-character active opposed check or roll for the opponent."
+      },
+      {
+        "id": "FORBID-ADJACENT",
+        "statement": "Do not implement comparative checks, teamwork, encounter integration, persistence, or unrelated rule fixes in this slice."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-OPPONENT",
+        "statement": "The user supplies an optional display label and the passive opponent's signed integer skill modifier."
+      },
+      {
+        "id": "IN-ACTIVE",
+        "statement": "The selected character skill, attributes, current DC/routine eligibility, pressure state, and Skill Mastery IDs come from the existing skill-check dialog."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-TARGET",
+        "statement": "The passive opponent is represented as a displayed target with value 10 plus its modifier; the active character's existing resolver produces the check result."
+      },
+      {
+        "id": "OUT-FAILURE",
+        "statement": "Invalid passive modifier input produces a localized error and no check result."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-INVALID-MODIFIER",
+        "statement": "Blank or non-integer passive modifier input blocks resolution and is explained in Portuguese; it is never coerced to zero."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "9d46af17aea94a2ca982d4a1b10b3d3f827880d7",
+    "base_tree": "ba888143534e70c4f2c6de25096a7bcca1624ffd",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "7acb2418c9ebe8685e39a28518ed4c19266ec15b990e87701816f16dd23c5d05"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const{spawnSync}=require('node:child_process');const run=(command,args)=\u003e{const result=spawnSync(command,args,{stdio:'inherit'});if(result.status!==0)process.exit(result.status??1)};run('npm',['ci','--ignore-scripts','--no-audit','--no-fund']);run('npx',['prettier','--check','src/modules/check-resolution/domain/resolve-check.test.ts','src/components/pages/status/skills/skill-check-dialog.test.tsx']);run('npm',['test','--','src/modules/check-resolution/domain/resolve-check.test.ts','src/components/pages/status/skills/skill-check-dialog.test.tsx'])"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/check-resolution/domain/resolve-check.test.ts",
+      "src/components/pages/status/skills/skill-check-dialog.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const{spawnSync}=require('node:child_process');const run=(command,args)=\u003e{const result=spawnSync(command,args,{stdio:'inherit'});if(result.status!==0)process.exit(result.status??1)};run('npm',['ci','--ignore-scripts','--no-audit','--no-fund']);run('npx',['prettier','--check','src/modules/check-resolution/domain/resolve-check.test.ts','src/components/pages/status/skills/skill-check-dialog.test.tsx']);run('npm',['test','--','src/modules/check-resolution/domain/resolve-check.test.ts','src/components/pages/status/skills/skill-check-dialog.test.tsx'])"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "offers a labeled optional opponent name for passive opposition"
+    ]
+  }
+}

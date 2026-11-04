@@ -1,0 +1,241 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/team-attack-weaken/",
+      "src/modules/combat-actions/domain/execute-team-attack-weaken.ts",
+      "src/modules/combat-actions/domain/execute-team-attack-weaken.test.ts",
+      "src/modules/combat-actions/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-team-weaken-attack.ts",
+      "src/modules/encounter-session-state/application/execute-character-team-weaken-attack.test.ts",
+      "src/modules/encounter-session-state/application/team-weaken-attack-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/team-weaken/",
+      "src/app/api/encounters/[encounterId]/team-weaken/route.test.ts",
+      "src/components/pages/encounter/encounter-team-weaken-action.tsx",
+      "src/components/pages/encounter/encounter-team-weaken-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-page.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/team-attack-weaken/",
+      "src/modules/combat-actions/domain/execute-team-attack-weaken.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-team-weaken-attack.test.ts",
+      "src/modules/encounter-session-state/application/team-weaken-attack-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/team-weaken/route.test.ts",
+      "src/components/pages/encounter/encounter-team-weaken-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Integrate ordinary character-backed Team Attack with Weaken into the encounter session without mutating character sheets.",
+    "requirements": [
+      {
+        "id": "REQ-TEAM-WEAKEN-REQUEST",
+        "statement": "The encounter boundary accepts at least two authorized character-backed participants, one main member, one shared target, and one ordinary instant standard-action Weaken effect per member."
+      },
+      {
+        "id": "REQ-TEAM-WEAKEN-RESOLUTION",
+        "statement": "The application resolves each Team Attack member, applies the existing Team Attack supporting-degree bonus to one canonical Weaken resistance, and delegates loss, clamp, debilitation, absent-ability failure, and recovery metadata to the canonical Weaken pipeline."
+      },
+      {
+        "id": "REQ-TEAM-WEAKEN-ACTION",
+        "statement": "A valid Team Attack consumes one standard action from every member atomically and preserves Delay, session, encounter, and weakened-trait invariants."
+      },
+      {
+        "id": "REQ-TEAM-WEAKEN-BOUNDARY",
+        "statement": "The repository, API, and live encounter UI expose only the selected participants, Weaken powers, target, target trait, and resistance authorized by the current encounter and linked character sheets."
+      },
+      {
+        "id": "REQ-TEAM-WEAKEN-COMPATIBILITY",
+        "statement": "Existing single-character Weaken, ordinary Damage, and generic Team Attack flows remain behaviorally compatible; advanced Weaken variants remain unavailable in this slice."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-TEAM-WEAKEN-RESOLUTION",
+        "statement": "A coordinated character-backed Weaken attack resolves member attacks, Team Attack bonus, one resistance, weakened-trait consequence, and action consumption as one observable result.",
+        "requirements": [
+          "REQ-TEAM-WEAKEN-REQUEST",
+          "REQ-TEAM-WEAKEN-RESOLUTION",
+          "REQ-TEAM-WEAKEN-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-TEAM-WEAKEN-BOUNDARY",
+        "statement": "Unauthorized members, forged powers/ranks, mismatched effects, target traits, resistances, invalid targets, and malformed payloads are rejected before mutation.",
+        "requirements": ["REQ-TEAM-WEAKEN-BOUNDARY"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-TEAM-WEAKEN-COMPATIBILITY",
+        "statement": "Existing ordinary Weaken, Damage, and Team Attack tests remain green while unsupported Weaken variants stay out of the new flow.",
+        "requirements": ["REQ-TEAM-WEAKEN-COMPATIBILITY"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-TEAM-WEAKEN-AUTHORIZED-SHEETS",
+        "statement": "Every selected attacker and the target belongs to the encounter, has session state, and is resolved from its linked character sheet."
+      },
+      {
+        "id": "INV-TEAM-WEAKEN-SHARED-EFFECT",
+        "statement": "All Team Attack members share the same target, Weaken effect, target trait, resistance kind, and ordinary action/duration boundary, with exactly one main member."
+      },
+      {
+        "id": "INV-TEAM-WEAKEN-ATOMIC-ACTIONS",
+        "statement": "No partial Team Attack action consumption is observable when validation, Delay, action, or Weaken request checks fail."
+      },
+      {
+        "id": "INV-TEAM-WEAKEN-SHEET-IMMUTABILITY",
+        "statement": "Character documents are read-only inputs; weakened traits, resistance events, and recovery metadata are stored only in encounter and session state."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-TEAM-WEAKEN-FORGED-RANK",
+        "statement": "A caller cannot replace a selected sheet effect rank, effect identity, target trait, resistance, or power ownership with client-supplied values."
+      },
+      {
+        "id": "FORBID-TEAM-WEAKEN-MULTI-RESISTANCE",
+        "statement": "A successful Team Attack cannot apply one Weaken resistance per member; it produces at most one shared resistance and weakened-trait consequence."
+      },
+      {
+        "id": "FORBID-TEAM-WEAKEN-ADVANCED-VARIANTS",
+        "statement": "Area, Homing, Secondary Effect, Multiattack, Progressive, Concentration, Split, object-targeting, and unsupported resistance variants are not silently accepted by this ordinary Weaken flow."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-TEAM-WEAKEN-SESSION",
+        "statement": "The encounter and session are active, consistent, and include the current participant and every selected Team Attack member."
+      },
+      {
+        "id": "IN-TEAM-WEAKEN-SELECTION",
+        "statement": "The action selection identifies a target and one power/effect per participant, including exactly one main member, with the same target trait and resistance."
+      },
+      {
+        "id": "IN-TEAM-WEAKEN-ROLLER",
+        "statement": "All attack and resistance rolls are supplied by the existing d20 roller boundary."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-TEAM-WEAKEN-SUMMARY",
+        "statement": "The result reports member attack outcomes, Team Attack bonus, shared Weaken resistance when applicable, target trait loss/cap/automatic-failure details, and final encounter/session state."
+      },
+      {
+        "id": "OUT-TEAM-WEAKEN-HTTP",
+        "statement": "The repository and API expose a validated options/execute contract for the live encounter console."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-TEAM-WEAKEN-VALIDATION",
+        "statement": "Malformed, unauthorized, unsupported, or inconsistent requests fail with a domain or HTTP error before state persistence."
+      },
+      {
+        "id": "FAIL-TEAM-WEAKEN-MISS",
+        "statement": "A Team Attack miss still consumes the coordinated actions but does not execute Weaken resistance or consequences."
+      },
+      {
+        "id": "FAIL-TEAM-WEAKEN-AUTOMATIC",
+        "statement": "When the canonical target character lacks the selected resistance ability, the resistance is an automatic failure without applying weakened points, while the action and audit events remain observable."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "db13be17836d232525d32eb29e9d21822ac05b65",
+    "base_tree": "fd762d8fcce325b6764b44c093986ad5f2042b5c",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "eaa930e1a70c34c17dfd74c5c7ed1c54a1f3216725a98256d1d6887e8cc5fd43"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/combat-actions/domain/execute-team-attack-weaken.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-team-weaken-attack.test.ts",
+      "src/modules/encounter-session-state/application/team-weaken-attack-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/team-weaken/route.test.ts",
+      "src/components/pages/encounter/encounter-team-weaken-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": ["npm", "run", "type"],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); if (fs.existsSync('src/modules/encounter-session-state/application/execute-character-team-weaken-attack.ts')) process.exit(0); console.error('TEAM_WEAKEN_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": ["TEAM_WEAKEN_IMPLEMENTATION_MISSING"]
+  }
+}

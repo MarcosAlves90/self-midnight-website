@@ -1,0 +1,291 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-regeneration/",
+      "src/modules/session-state/domain/types.ts",
+      "src/modules/session-state/domain/session-state.ts",
+      "src/modules/session-state/domain/regeneration.ts",
+      "src/modules/session-state/domain/regeneration.test.ts",
+      "src/modules/session-state/index.ts",
+      "src/modules/constructs/domain/construct-session-registration.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-session-state/application/resolve-character-regeneration.ts",
+      "src/modules/encounter-session-state/application/resolve-character-regeneration.test.ts",
+      "src/modules/encounter-session-state/domain/advance-encounter-turn.ts",
+      "src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-regeneration/",
+      "src/modules/session-state/domain/regeneration.test.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-session-state/application/resolve-character-regeneration.test.ts",
+      "src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Implement the first complete automatic Regeneration slice in the character-backed Encounter flow. The immutable Google Drive Deluxe Hero's Handbook PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, page 175, defines Regeneration as a permanent personal defense effect with no action that removes Toughness penalties and then other damage conditions at a rate of the effect rank per minute, distributed across ten action rounds.",
+    "requirements": [
+      {
+        "id": "REQ-CANONICAL-PROFILE",
+        "statement": "A character-backed Encounter snapshots only a base Regeneration effect whose resolved profile is effect regeneracao, rank greater than zero, no action, personal range and permanent duration. Effects with a modifier or effect option that changes this base profile are outside this slice and are not silently treated as base Regeneration. When more than one compatible base effect exists, the highest resolved rank is selected and ties are resolved by power id for deterministic persistence."
+      },
+      {
+        "id": "REQ-SNAPSHOT",
+        "statement": "The selected Regeneration profile is persisted in the participant session registration with its power id, effect id, rank and independent minute progress counters; later character edits do not change an active Encounter's rule snapshot."
+      },
+      {
+        "id": "REQ-ROUND-TICK",
+        "statement": "The session domain advances Regeneration exactly once when an Encounter round closes, not on each individual turn. Ten action-round ticks represent one minute; rank 5 removes one eligible unit every two ticks, rank 10 one unit every tick and rank 20 up to two units every tick."
+      },
+      {
+        "id": "REQ-RECOVERY-ORDER",
+        "statement": "Each Regeneration minute removes eligible damage-resistance Toughness penalties before eligible damage conditions, and conditions are selected worst-first in the existing incapacitado, abatido, tonto order. Penalties and conditions use independent progress counters, and a phase does not pre-charge while the other phase is active. The historical numeric damage counter is never changed."
+      },
+      {
+        "id": "REQ-CANONICAL-BOUNDARIES",
+        "statement": "Base Regeneration does not remove conditions or penalties marked Incurable, does not stabilize or resurrect moribundo or morto participants, and does not run for explicit object participants in this slice. A character with absent Stamina can still use the base profile: rank 1 follows the normal one-unit-per-minute rate and additional ranks accelerate it."
+      },
+      {
+        "id": "REQ-PERSISTENCE",
+        "statement": "The existing advance-turn event path carries the domain result through local, Firebase and lazy repositories and the authenticated events route, persisting the updated session and version transactionally without accepting a client-supplied recovery result or progress."
+      },
+      {
+        "id": "REQ-UI",
+        "statement": "The live Encounter UI exposes the server-persisted Regeneration profiles and their current progress as an automatic round-based status while leaving all rule calculation in the session domain. Existing damage and condition views observe the updated session state after realtime synchronization."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-PROFILE",
+        "statement": "Focused tests prove canonical profile resolution, modifier/effect-option rejection, deterministic highest-rank selection, construct registration compatibility and immutable session snapshot behavior.",
+        "requirements": [
+          "REQ-CANONICAL-PROFILE",
+          "REQ-SNAPSHOT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DOMAIN",
+        "statement": "Focused domain tests prove round-only ticking, ten-round timing, rank scaling, penalty-before-condition ordering, worst-first conditions, Incurable/dead/object boundaries, absent-Stamina behavior, progress reset and numeric damage preservation.",
+        "requirements": [
+          "REQ-ROUND-TICK",
+          "REQ-RECOVERY-ORDER",
+          "REQ-CANONICAL-BOUNDARIES"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-FULL-STACK",
+        "statement": "Repository, authenticated events-route and live-console tests prove the persisted session path and user-visible automatic status remain connected without a parallel client-side rule engine.",
+        "requirements": [
+          "REQ-PERSISTENCE",
+          "REQ-UI"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS standard validation passes the enabled complete test, lint, typecheck and build gates. Coverage and Knip/dependency gates are intentionally not applicable under the explicit user instruction for this project.",
+        "requirements": [
+          "REQ-CANONICAL-PROFILE",
+          "REQ-RECOVERY-ORDER",
+          "REQ-PERSISTENCE",
+          "REQ-UI"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-SERVER-SESSION",
+        "statement": "The client cannot provide the selected power, rank, progress, recovered condition, recovered penalty or resulting session; all are derived from the persisted session snapshot."
+      },
+      {
+        "id": "INV-ONE-ROUND",
+        "statement": "One accepted advance-turn event can add at most one Regeneration tick, and a non-wrapping turn cannot add any Regeneration progress."
+      },
+      {
+        "id": "INV-SEQUENTIAL-PHASES",
+        "statement": "Eligible penalties block condition recovery until the penalty phase is exhausted; Incurable entries do not satisfy the eligible phase and remain unchanged."
+      },
+      {
+        "id": "INV-NO-CROSS-TARGET",
+        "statement": "A Regeneration tick changes only the participant's own progress, eligible damage-resistance penalties and eligible damage-resistance conditions."
+      },
+      {
+        "id": "INV-LEGACY",
+        "statement": "Legacy participants without a regeneration snapshot keep their existing session behavior and do not acquire a profile from client input."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CLIENT-OUTCOME",
+        "statement": "No advance-turn request may contain a Regeneration profile, rank, progress, condition id, modifier id or state patch."
+      },
+      {
+        "id": "FORBID-HEALING-DUPLICATION",
+        "statement": "Do not reimplement Healing/Cura, its CD 10 check, Persistent, Resurrection or manual activation as part of this slice."
+      },
+      {
+        "id": "FORBID-UNSUPPORTED-MODIFIERS",
+        "statement": "Do not silently apply Persistent, Source, object repair, alternate duration/range/action or other unsupported Regeneration modifiers."
+      },
+      {
+        "id": "FORBID-NUMERIC-DAMAGE",
+        "statement": "Do not decrement or otherwise rewrite the historical numeric damage counter during automatic recovery."
+      },
+      {
+        "id": "FORBID-SCOPE",
+        "statement": "Do not implement lasting injuries, general rest clocks, new combat conditions, multi-effect stacking rules or unrelated repository/API redesign in this slice."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER",
+        "statement": "Encounter creation resolves the persisted character powers and construct/session metadata."
+      },
+      {
+        "id": "IN-TURN",
+        "statement": "An authenticated, authorized advance-turn event is accepted by the existing Encounter flow."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-SESSION",
+        "statement": "The persisted session contains the updated Regeneration progress, penalties, conditions and unchanged numeric damage counter."
+      },
+      {
+        "id": "OUT-UI",
+        "statement": "The live console shows each persisted base Regeneration profile and its current minute progress."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-MALFORMED-SNAPSHOT",
+        "statement": "Malformed Regeneration profile or progress is rejected by session-state validation before it can become persisted state."
+      },
+      {
+        "id": "FAIL-UNSUPPORTED-PROFILE",
+        "statement": "A power with unsupported Regeneration modifiers or an overridden action, range or duration is omitted from the automatic base profile rather than being executed with guessed semantics."
+      },
+      {
+        "id": "FAIL-NO-ELIGIBLE-DAMAGE",
+        "statement": "A participant with no eligible penalty or condition does not recover anything and its unused phase progress is reset; unrelated state remains unchanged."
+      },
+      {
+        "id": "FAIL-LEGACY",
+        "statement": "A legacy session without a Regeneration snapshot remains valid and simply receives no automatic Regeneration tick."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "6e771f25cb31e7534f6aaaa5523c2191d2962e73",
+    "base_tree": "7789941dc1144d2f5f8735a93909e9dd79779d0b",
+    "policy_sha256": "d426a872d3ebe8c0c837fd3ba5ddca3003c21c65e872c958ee9dba261165c1eb",
+    "specification_sha256": "4ac419bee33d72d24828e3e854a5f7315d73178fbf1353fba62886e721d68d10"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/session-state/domain/regeneration.test.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-session-state/application/resolve-character-regeneration.test.ts",
+      "src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/session-state/domain/regeneration.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if(s.includes('advanceRegeneration')) process.exit(0); console.error('REGENERATION_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "REGENERATION_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

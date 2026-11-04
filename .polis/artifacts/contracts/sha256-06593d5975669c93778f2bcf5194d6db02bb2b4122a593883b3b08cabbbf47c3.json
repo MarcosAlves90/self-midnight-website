@@ -1,0 +1,298 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/artifacts/",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/encounter-state.ts",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-attack.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/artifacts/",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Complete the turn duration of the existing Power Attack tradeoff on ordinary direct Damage actions: persist a declared positive selection through subsequent supported attacks until the participant's next turn begins, with server-owned limits, safe expiry, and compatible Encounter persistence.",
+    "requirements": [
+      {
+        "id": "REQ-CANON",
+        "statement": "Follow the Deluxe Hero’s Handbook: Power Attack exchanges up to -2 attack bonus for the same effect bonus; its choice is declared before the attack check and lasts until the start of the user's next turn (printed p. 250). The Power Attack advantage permits up to -5/+5 (printed p. 139). The attack bonus cannot fall below +0, the effect bonus cannot more than double the base rank, and the maneuver applies only to effects requiring an attack check and allowing resistance."
+      },
+      {
+        "id": "REQ-SCOPE",
+        "statement": "Persist and apply the tradeoff only through the existing ordinary, standard-action, instantaneous, single-target character Damage flow. Area, Multiattack, Split, Secondary Effect, vehicle, object, other power effects, and other action flows retain their existing behavior and remain separately scoped work; this is not a canonical exclusion."
+      },
+      {
+        "id": "REQ-STATE",
+        "statement": "When a supported Damage request first declares a positive tradeoff, store that penalty on the active character participant before rolling. Keep it through subsequent participants' turns and apply it to later supported Damage attacks. Clear it exactly when that participant's next turn begins, including a round wrap. Persist it in the existing optional Encounter state without a new Firestore field or migration; legacy snapshots lacking the field remain valid."
+      },
+      {
+        "id": "REQ-APPLY",
+        "statement": "When a posture is active, an omitted request penalty reuses the server-stored value. A supplied different value cannot change or clear the posture before expiry. Apply the same -N attack modifier and +N effective Damage rank on every supported Damage action while active, including the declaration attack. A positive declaration persists even if that attack misses, because it was chosen before the check."
+      },
+      {
+        "id": "REQ-AUTHORITY",
+        "statement": "Only server-owned Encounter state and the authenticated owner's server-loaded character sheet determine the active posture, advantage limit, current power profile, and attack modifiers. Client input cannot forge, replace, or clear an active posture. Recompute the base Damage rank and available attack bonus for each supported attack."
+      },
+      {
+        "id": "REQ-VALIDATION",
+        "statement": "On every use, enforce the stored/requested penalty against the 2/5 maneuver cap, current base Damage rank, and current available attack bonus. If a stored posture is not valid for the current attack or a client attempts to change it, reject before rolling, consuming actions, changing state, or persisting."
+      },
+      {
+        "id": "REQ-FULL-STACK",
+        "statement": "Carry the active penalty from Encounter state through the local and authenticated Firebase-backed repositories, Damage options API, encounter UI, direct Damage execution, and result summary. The UI displays and locks an active choice until expiry. Keep persistence atomic with the existing repository behavior and avoid a database migration."
+      },
+      {
+        "id": "REQ-COMPAT",
+        "statement": "Existing Encounter documents without a Power Attack posture remain readable. When no posture is active, an omitted or zero tradeoff preserves the currently validated behavior."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DECLARE",
+        "statement": "A positive selection on a supported direct Damage action is stored before the roll, applies to that attack, and remains stored even if the attack misses.",
+        "requirements": [
+          "REQ-CANON",
+          "REQ-STATE",
+          "REQ-APPLY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-REUSE",
+        "statement": "A later supported Damage request that omits the penalty reuses the stored selection and applies the same attack penalty and Damage-rank bonus; a conflicting supplied value is rejected without mutation.",
+        "requirements": [
+          "REQ-APPLY",
+          "REQ-AUTHORITY",
+          "REQ-VALIDATION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-EXPIRY",
+        "statement": "The posture survives other participants' turns and is removed when its owner becomes active at the start of the next turn, including round wrap.",
+        "requirements": [
+          "REQ-CANON",
+          "REQ-STATE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CURRENT-LIMITS",
+        "statement": "Every subsequent Damage attack revalidates the active penalty against the current server-loaded advantage, Damage rank, and available attack bonus; invalid use does not roll or consume an action.",
+        "requirements": [
+          "REQ-AUTHORITY",
+          "REQ-VALIDATION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI-API",
+        "statement": "Damage options expose the server-stored active penalty; the UI displays it and prevents changing it before expiry, while the API cannot accept a client-forged active posture.",
+        "requirements": [
+          "REQ-SCOPE",
+          "REQ-AUTHORITY",
+          "REQ-FULL-STACK"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PERSIST",
+        "statement": "Local and Firebase-backed repository paths persist the posture in the existing Encounter document and reuse it after reload without a new schema migration; old snapshots remain compatible.",
+        "requirements": [
+          "REQ-STATE",
+          "REQ-FULL-STACK",
+          "REQ-COMPAT"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-TURN-DURATION",
+        "statement": "A positive Power Attack posture is immutable from declaration until its owner's next turn begins, persists across intervening turns, and is cleared at that exact turn boundary."
+      },
+      {
+        "id": "INV-TRADEOFF",
+        "statement": "One integer N is applied as -N to each supported attack check and +N to effective Damage rank; N cannot exceed 2/5, current base Damage rank, or current available attack bonus."
+      },
+      {
+        "id": "INV-SERVER",
+        "statement": "Only the server-owned Encounter state and authenticated character sheet determine posture and eligibility; request data cannot overwrite stored state."
+      },
+      {
+        "id": "INV-ATOMIC",
+        "statement": "Any rejected selection or invalid reuse leaves the Encounter, SessionState, action balances, roller, and persisted document unchanged."
+      },
+      {
+        "id": "INV-COMPAT",
+        "statement": "Legacy Encounter snapshots without the optional posture deserialize and behave as before until a positive selection is declared."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-EXPIRE-EARLY",
+        "statement": "A declared posture disappears during another participant's turn or remains after its owner's next turn begins."
+      },
+      {
+        "id": "FORBID-FORGE",
+        "statement": "A client changes or clears a server-stored posture before expiry, or claims Power Attack advantage eligibility."
+      },
+      {
+        "id": "FORBID-INVALID-ATTACK",
+        "statement": "A stored penalty makes the current attack bonus negative or exceeds the current Damage effect rank, yet the attack rolls or consumes an action."
+      },
+      {
+        "id": "FORBID-SCOPE",
+        "statement": "This slice changes or offers the posture in Area, Multiattack, Split, Secondary Effect, vehicle, object, or other unsupported flows."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-ENCOUNTER",
+        "statement": "An active Encounter with current participant/turn state, optionally including a server-stored Power Attack posture from a legacy-compatible snapshot."
+      },
+      {
+        "id": "IN-ATTACK",
+        "statement": "An ordinary supported single-target Damage attack with a valid target and an optional initial non-negative integer tradeoff."
+      },
+      {
+        "id": "IN-AUTHORITY",
+        "statement": "The authenticated user's server-loaded character sheet and current server-computed attack/session modifiers."
+      },
+      {
+        "id": "IN-ROLL",
+        "statement": "Server-owned d20 outcomes for the attack check and any required Toughness resistance check."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-POSTURE",
+        "statement": "Encounter state containing the selected tradeoff until its owner's next turn begins, with the next-turn transition clearing it."
+      },
+      {
+        "id": "OUT-RESULT",
+        "statement": "A direct Damage summary reporting the applied penalty, effective Damage rank, attack/resistance outcome, and resulting target state."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CONFLICT",
+        "statement": "A request attempting to change or clear a stored posture is rejected before rolling/action consumption and leaves persistent state unchanged."
+      },
+      {
+        "id": "FAIL-LIMIT",
+        "statement": "A stored posture exceeding current maneuver, Damage-rank, or attack-bonus limits is rejected before rolling/action consumption and leaves state unchanged."
+      },
+      {
+        "id": "FAIL-STATE",
+        "statement": "Inactive actor, invalid encounter turn, malformed persisted posture, unsupported Damage profile, or missing character uses existing validation errors without partial mutation."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "4292b071198e5a934717ceac0da1b2144f985676",
+    "base_tree": "07a8ad5cab4ecab6316b4831fbb2b667573683d3",
+    "policy_sha256": "f28138dd436a83d57938de8aa55c0b5c1df36e5f2130b489801d2dac11137fed",
+    "specification_sha256": "00e8e2b36a915cf49cfe3d4b33c525a74e0b42c43b7449ee2639204e71105bab"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/encounter-state/domain/encounter-state.test.ts src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/encounter-state/domain/encounter-state.test.ts src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts src/services/repository/local-encounter-repo.test.ts 'src/app/api/encounters/[encounterId]/damage/route.test.ts' src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/encounter-state/domain/encounter-state.test.ts src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts src/services/repository/local-encounter-repo.test.ts 'src/app/api/encounters/[encounterId]/damage/route.test.ts' src/components/pages/encounter/encounter-damage-action.test.tsx"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "Power Attack posture persists across later Damage attacks until the actor's next turn"
+    ]
+  }
+}

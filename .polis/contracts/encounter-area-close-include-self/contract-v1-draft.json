@@ -1,0 +1,239 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-close-include-self/",
+      "src/lib/powers/modifiers.ts",
+      "src/lib/powers/modifiers.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-line-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-close-include-self/",
+      "src/lib/powers/modifiers.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Implement the canonical Close Area Include Self rule for existing character-backed Damage Area Burst, Cone and Line. The immutable Google Drive Mutants & Masterminds Deluxe Hero's Handbook PDF is canonical: Close Area normally excludes its user; including the user at the same time increases cost by +1 per rank, equivalent to Affects Others.",
+    "requirements": [
+      {
+        "id": "REQ-INCLUDE-SELF-CATALOG",
+        "statement": "Expose an effect-specific Damage modifier afeta-usuario with +1 per rank and the canonical rule description."
+      },
+      {
+        "id": "REQ-INCLUDE-SELF-CLOSE",
+        "statement": "Close Burst, Cone and Line options and summaries expose includeSelf; with the persisted modifier the server includes the active actor as a character-backed target in initiative order."
+      },
+      {
+        "id": "REQ-INCLUDE-SELF-PIPELINE",
+        "statement": "The included actor uses the existing server-derived position, geometry, Dodge, Damage resistance, action and persistence pipeline, using the authenticated actorCharacter."
+      },
+      {
+        "id": "REQ-INCLUDE-SELF-GUARD",
+        "statement": "Ranged Burst/Line and Perception Burst/Line reject Include Self explicitly in this contract; absent Include Self preserves the existing Close actor exclusion."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CATALOG",
+        "statement": "Modifier tests prove ID, name, Damage application, +1 per rank and canonical description.",
+        "requirements": [
+          "REQ-INCLUDE-SELF-CATALOG"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CLOSE",
+        "statement": "Close Burst, Cone and Line tests prove actor exclusion by default, actor inclusion with the modifier, actor sheet authority, order, geometry, rolls, one action and persistence.",
+        "requirements": [
+          "REQ-INCLUDE-SELF-CLOSE",
+          "REQ-INCLUDE-SELF-PIPELINE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GUARD",
+        "statement": "Ranged and Perception tests prove unsupported Include Self is rejected or unavailable and the UI exposes derived Close metadata without a self-target payload.",
+        "requirements": [
+          "REQ-INCLUDE-SELF-GUARD"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-FULL",
+        "statement": "Focused/full tests, typecheck, lint, build, formatting and diff checks preserve the encounter stack.",
+        "requirements": [
+          "REQ-INCLUDE-SELF-GUARD"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-DEFAULT",
+        "statement": "Close Area excludes its user by default; Include Self changes only that self-eligibility boundary."
+      },
+      {
+        "id": "INV-ACTOR",
+        "statement": "The actor target is the active participant and already authenticated actorCharacter, never client data."
+      },
+      {
+        "id": "INV-SHARED",
+        "statement": "The actor follows the same Close Area resolution pipeline as other selected characters."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CLIENT",
+        "statement": "Do not accept a client includeSelf flag, target ID, character, position, dimensions, roll, CD, outcome or consequence."
+      },
+      {
+        "id": "FORBID-RANGE",
+        "statement": "Do not apply the Close Area self exception to Ranged or Perception Damage."
+      },
+      {
+        "id": "FORBID-SCOPE",
+        "statement": "Do not implement Include Self for Nullify, Cure or Affliction, Selective combinations, new shapes, 3D, duration, replay or Infinity/admin."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-POWER",
+        "statement": "The actor owns a valid Close Damage Area Burst, Cone or Line effect whose persisted modifiers determine Include Self."
+      },
+      {
+        "id": "IN-STATE",
+        "statement": "Encounter/session state supplies an active character-backed actor with a valid persisted position."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-OPTIONS",
+        "statement": "Close Damage Area options identify Include Self; unsupported Ranged/Perception profiles do not expose a usable option."
+      },
+      {
+        "id": "OUT-RESULT",
+        "statement": "Close Damage summaries include the actor only when Include Self is derived and use the shared target result shape."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-PROFILE",
+        "statement": "Malformed or unsupported profiles and missing actor/session state fail before rolls, action or persistence."
+      },
+      {
+        "id": "FAIL-RANGE",
+        "statement": "Include Self in Ranged or Perception Damage is rejected explicitly."
+      },
+      {
+        "id": "FAIL-ACTOR",
+        "statement": "A missing, non-character or invalid actor position remains rejected before resolution."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/lib/powers/modifiers.test.ts src/modules/encounter-session-state/application/execute-character-damage-area.test.ts src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.test.ts src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts src/modules/encounter-session-state/application/execute-character-damage-ranged-area.test.ts src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.test.ts src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "MNMA_INCLUDE_SELF_MISSING"
+    ],
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/lib/powers/modifiers.ts','src/modules/encounter-session-state/application/execute-character-damage-area.ts','src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.ts','src/modules/encounter-session-state/application/execute-character-damage-close-line-area.ts']; const s=files.map(p=>fs.readFileSync(p,'utf8')).join('\\\\n'); if(s.includes('afeta-usuario') && s.includes('includeSelf')) process.exit(0); console.error('MNMA_INCLUDE_SELF_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    }
+  }
+}

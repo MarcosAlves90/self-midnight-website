@@ -1,0 +1,182 @@
+{
+  "schema_version": 5,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-pursuit-typecheck/",
+      "src/modules/encounter-state/domain/vehicle-pursuit.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-pursuit-typecheck/",
+      "src/modules/encounter-state/domain/vehicle-pursuit.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Restore typecheck for the vehicle-pursuit domain tests by replacing a removed test-only type import with the exported encounter event contract.",
+    "requirements": [
+      {
+        "id": "REQ-EXPORTED-EVENT",
+        "statement": "The vehicle-pursuit tests use the exported EncounterEvent type from the domain types module; no import may refer to the nonexistent EncounterEventCommand export."
+      },
+      {
+        "id": "REQ-VALID-EVENT-SHAPES",
+        "statement": "The resolve-vehicle-pursuit event objects in the test remain type-compatible with the production EncounterEvent union."
+      },
+      {
+        "id": "REQ-NO-RUNTIME-CHANGE",
+        "statement": "Do not change production code or runtime vehicle-pursuit behavior; scope this correction to the affected test file."
+      },
+      {
+        "id": "REQ-POLIS-VALIDATION",
+        "statement": "Use POLIS capture-red to preserve the baseline typecheck failure, then use POLIS gates to validate typecheck and the full test suite. Do not build a consumable POLIS package."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-COMPILE",
+        "statement": "POLIS typecheck passes with the vehicle-pursuit tests included.",
+        "requirements": [
+          "REQ-EXPORTED-EVENT",
+          "REQ-VALID-EVENT-SHAPES"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-RUNTIME",
+        "statement": "The full POLIS test.complete gate passes and no production source file changes.",
+        "requirements": [
+          "REQ-NO-RUNTIME-CHANGE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "The enabled POLIS gates pass for the locked contract; no consumable POLIS artifact is built.",
+        "requirements": [
+          "REQ-POLIS-VALIDATION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-DOMAIN-UNION",
+        "statement": "Tests express vehicle-pursuit events through the actual EncounterEvent union exported by the domain."
+      },
+      {
+        "id": "INV-TEST-ONLY",
+        "statement": "The fix changes no production behavior."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-MISSING-TYPE",
+        "statement": "Do not add a compatibility alias solely to restore the stale EncounterEventCommand import."
+      },
+      {
+        "id": "FORBID-PRODUCTION-SCOPE",
+        "statement": "Do not modify production files for a test-only type import error."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-VEHICLE-PURSUIT-TEST",
+        "statement": "The existing vehicle-pursuit test events and the exported EncounterEvent union."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-TYPECHECK",
+        "statement": "Type-correct vehicle-pursuit tests with unchanged test behavior."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-BASELINE",
+        "statement": "Before implementation, typecheck exits nonzero and reports that EncounterEventCommand is not exported from ./types."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs'); if(!fs.existsSync('src/modules/encounter-state/domain/vehicle-pursuit.test.ts')) process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));if(p.scripts?.type!=='tsc --noEmit'||p.scripts?.test!=='vitest run')process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "baseline_exit_code": 2,
+    "baseline_output_contains": [
+      "EncounterEventCommand"
+    ],
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund && npm run type"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,703 @@
+diff --git a/src/app/api/encounters/[encounterId]/weaken/route.power-attack-direct.test.ts b/src/app/api/encounters/[encounterId]/weaken/route.power-attack-direct.test.ts
+index 612abfa48fd69c1de9e137b4941fa9ba2e51e702..31a8ea202d81dffde4eda34332dbd46a5babd6b9 100644
+--- a/src/app/api/encounters/[encounterId]/weaken/route.power-attack-direct.test.ts
++++ b/src/app/api/encounters/[encounterId]/weaken/route.power-attack-direct.test.ts
+@@ -111,6 +111,45 @@ describe("authenticated direct Weaken Power Attack", () => {
+     expect({ actor, data }).toEqual(before);
+   });
+ 
++  it("caps authenticated defense-target Weaken loss to purchased investment", async () => {
++    const { actor, target, transaction } = fixture();
++    const options = actor.powers[0].effectOptions ?? {};
++    actor.powers[0].effectOptions = {
++      ...options,
++      enfraquecer: {
++        enfraquecerResistencia: "fortitude",
++        enfraquecerAlvo: "esquiva",
++      },
++    };
++    target.defenses = {
++      aparar: target.defenses?.aparar ?? 0,
++      esquiva: 2,
++      fortitude: target.defenses?.fortitude ?? 0,
++      resistencia: target.defenses?.resistencia ?? 0,
++      vontade: target.defenses?.vontade ?? 0,
++    };
++    const random = vi.spyOn(Math, "random").mockReturnValueOnce(0.65).mockReturnValueOnce(0);
++
++    const response = await execute();
++    expect(response.status).toBe(200);
++    expect((await response.json()).summary).toMatchObject({
++      powerAttackPenalty: 2,
++      effectiveWeakenRank: 7,
++      lostPoints: 2,
++      target: { traitId: "esquiva", weakenedPoints: 2, weakenedMaximum: 7 },
++    });
++    expect(transaction.update.mock.calls[0][1]).toMatchObject({
++      session: {
++        participants: {
++          "target-participant": {
++            weakenedTraits: [expect.objectContaining({ traitId: "esquiva", points: 2, maximum: 7 })],
++          },
++        },
++      },
++    });
++    expect(random).toHaveBeenCalledTimes(2);
++  });
++
+   it("rejects N2 when one lost PP has already reduced the attack ability rank", async () => {
+     const { actor, data, transaction } = fixture();
+     actor.attributes.find((attribute) => attribute.id === "DES")!.value = 2;
+diff --git a/src/modules/character-defense/domain/project-character-defenses.test.ts b/src/modules/character-defense/domain/project-character-defenses.test.ts
+index 7bdf4df8ef6f5178e4f36dbfc249803e20fc25cb..36eedd824de1b38504d0ff197da3b4b36457bbef 100644
+--- a/src/modules/character-defense/domain/project-character-defenses.test.ts
++++ b/src/modules/character-defense/domain/project-character-defenses.test.ts
+@@ -56,6 +56,62 @@ describe("projectCharacterDefenses", () => {
+     });
+   });
+ 
++  it("projects direct Weaken PP loss onto purchased defense ranks without reducing the ability base", () => {
++    const session = applySessionEvent(createSessionState(), {
++      type: "apply-weakened-trait",
++      weakenedTrait: {
++        id: "weaken-esquiva",
++        participantId: "hero-1",
++        traitId: "esquiva",
++        points: 2,
++        maximum: 5,
++      },
++    }).state;
++    const result = projectCharacterDefenses({
++      attributes,
++      defenses: { ...defenses, esquiva: 4 },
++      session,
++      participantId: "hero-1",
++    });
++
++    expect(result.esquiva).toMatchObject({
++      base: 5,
++      invested: 4,
++      weakened: 0,
++      total: 7,
++    });
++    expect(result.aparar.total).toBe(6);
++    expect(defenses.esquiva).toBe(1);
++  });
++
++  it.each([
++    ["aparar", 5],
++    ["esquiva", 5],
++    ["fortitude", 6],
++    ["resistencia", 7],
++    ["vontade", 4],
++  ] as const)("subtracts direct Weaken PP from purchased %s ranks", (defenseId, expectedTotal) => {
++    const session = applySessionEvent(createSessionState(), {
++      type: "apply-weakened-trait",
++      weakenedTrait: {
++        id: `weaken-${defenseId}`,
++        participantId: "hero-1",
++        traitId: defenseId,
++        points: 1,
++        maximum: 5,
++      },
++    }).state;
++    const result = projectCharacterDefenses({
++      attributes,
++      defenses,
++      session,
++      participantId: "hero-1",
++    });
++
++    expect(result[defenseId].total).toBe(expectedTotal);
++    expect(result[defenseId].weakened).toBe(0);
++  });
++
+   it("sets defenses without explicit abilities to zero and preserves their evidence", () => {
+     const session = applySessionEvent(createSessionState(), {
+       type: "register-participant",
+diff --git a/src/modules/encounter-session-state/application/execute-character-weaken-attack.test.ts b/src/modules/encounter-session-state/application/execute-character-weaken-attack.test.ts
+index 8a88dd112c95ade13a789f3739ff29b4c34ccabe..de9f3c29cf7ddbfd00376fbbc86c36011755cbbd 100644
+--- a/src/modules/encounter-session-state/application/execute-character-weaken-attack.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-weaken-attack.test.ts
+@@ -279,6 +279,76 @@ describe("direct Weaken Power Attack", () => {
+     expect(roll).toHaveBeenCalledTimes(2);
+   });
+ 
++  it("caps direct defense Weaken loss at the target's purchased investment", () => {
++    const power = weakenPower({
++      effectOptions: {
++        enfraquecer: {
++          enfraquecerResistencia: "fortitude",
++          enfraquecerAlvo: "esquiva",
++        },
++      },
++    });
++    const input = request(2, power);
++    input.targetCharacter.defenses!.esquiva = 2;
++    const state = applySessionEvent(session(), {
++      type: "apply-weakened-trait",
++      weakenedTrait: {
++        id: "prior-weakened-esquiva",
++        participantId: "target",
++        traitId: "esquiva",
++        points: 1,
++        maximum: 5,
++      },
++    }).state;
++    const roll = vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1);
++
++    const result = executeCharacterWeakenAttack(
++      startedEncounter(),
++      state,
++      input,
++      roll,
++    );
++
++    expect(result.summary).toMatchObject({
++      powerAttackPenalty: 2,
++      effectiveWeakenRank: 7,
++      lostPoints: 1,
++      target: {
++        traitId: "esquiva",
++        weakenedPoints: 1,
++        weakenedMaximum: 7,
++      },
++    });
++    expect(result.session.participants.target?.weakenedTraits).toEqual(
++      expect.arrayContaining([
++        expect.objectContaining({ id: "prior-weakened-esquiva", points: 1 }),
++        expect.objectContaining({ traitId: "esquiva", points: 1, maximum: 7 }),
++      ]),
++    );
++    expect(roll).toHaveBeenCalledTimes(2);
++  });
++
++  it.each([1.5, -1])("rejects malformed direct defense investment %s before rolling", (investment) => {
++    const power = weakenPower({
++      effectOptions: {
++        enfraquecer: {
++          enfraquecerResistencia: "fortitude",
++          enfraquecerAlvo: "esquiva",
++        },
++      },
++    });
++    const input = request(2, power);
++    input.targetCharacter.defenses!.esquiva = investment;
++    const encounter = startedEncounter();
++    const state = session();
++    const before = structuredClone({ input, encounter, state });
++    const roll = vi.fn();
++
++    expect(() => executeCharacterWeakenAttack(encounter, state, input, roll)).toThrow(/defense investment/i);
++    expect(roll).not.toHaveBeenCalled();
++    expect({ input, encounter, state }).toEqual(before);
++  });
++
+   it("uses the resistance margin rather than granting N extra lost points", () => {
+     const result = executeCharacterWeakenAttack(startedEncounter(), session(), request(2),
+       vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(12));
+diff --git a/src/modules/encounter-session-state/application/execute-character-weaken-multiattack.test.ts b/src/modules/encounter-session-state/application/execute-character-weaken-multiattack.test.ts
+index bad65f0bf05a30ecbc2864bc51212b00c7f99d29..b06bf25113699cc5379bbf12f15f778ff1659aeb 100644
+--- a/src/modules/encounter-session-state/application/execute-character-weaken-multiattack.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-weaken-multiattack.test.ts
+@@ -320,6 +320,49 @@ describe("character Multiattack Weaken encounter integration", () => {
+     expect(roll).toHaveBeenCalledTimes(4);
+   });
+ 
++  it("caps each Multiattack defense Weaken loss at that target's purchased ranks", () => {
++    const power = weakenPower({
++      effectOptions: {
++        enfraquecer: {
++          enfraquecerResistencia: "fortitude",
++          enfraquecerAlvo: "esquiva",
++        },
++      },
++    });
++    const actor = character("actor", [power]);
++    const targetOne = character("target-1");
++    const targetTwo = character("target-2");
++    targetOne.defenses!.esquiva = 1;
++    targetTwo.defenses!.esquiva = 3;
++    const roll = vi.fn()
++      .mockReturnValueOnce(20)
++      .mockReturnValueOnce(20)
++      .mockReturnValueOnce(1)
++      .mockReturnValueOnce(1);
++
++    const result = executeCharacterWeakenMultiattack(
++      startedEncounter(),
++      session(),
++      request({
++        actorCharacter: actor,
++        targetCharacters: { "target-1": targetOne, "target-2": targetTwo },
++      }),
++      roll,
++    );
++
++    expect(result.summary.attacks).toMatchObject([
++      { targetId: "target-1", outcome: "hit", lostPoints: 1, target: { traitId: "esquiva", weakenedPoints: 1 } },
++      { targetId: "target-2", outcome: "hit", lostPoints: 3, target: { traitId: "esquiva", weakenedPoints: 3 } },
++    ]);
++    expect(result.session.participants["target-1"]?.weakenedTraits).toEqual([
++      expect.objectContaining({ traitId: "esquiva", points: 1, maximum: 5 }),
++    ]);
++    expect(result.session.participants["target-2"]?.weakenedTraits).toEqual([
++      expect.objectContaining({ traitId: "esquiva", points: 3, maximum: 5 }),
++    ]);
++    expect(roll).toHaveBeenCalledTimes(4);
++  });
++
+   it("rejects shared Power Attack above the minimum target bonus before rolling", () => {
+     const actor = character("actor", [weakenPower()]);
+     actor.advantages = [{ id: "power-attack", advantageId: "ataque_poderoso", ranks: 1 }];
+diff --git a/src/modules/encounter-session-state/application/execute-character-weaken-split.test.ts b/src/modules/encounter-session-state/application/execute-character-weaken-split.test.ts
+index e17604bd856c92c3b2ac4fb177c1cc40805f94a4..d7b546aabe2faa024a801ac443a8be3833194154 100644
+--- a/src/modules/encounter-session-state/application/execute-character-weaken-split.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-weaken-split.test.ts
+@@ -311,6 +311,46 @@ describe("character Split Weaken encounter integration", () => {
+     expect(roll).toHaveBeenCalledTimes(3);
+   });
+ 
++  it("caps each Split defense Weaken loss independently by purchased ranks", () => {
++    const power = splitWeakenPower({
++      effectOptions: {
++        enfraquecer: {
++          enfraquecerResistencia: "fortitude",
++          enfraquecerAlvo: "esquiva",
++        },
++      },
++    });
++    const actor = character("actor", [power]);
++    const targetOne = character("target-1");
++    const targetTwo = character("target-2");
++    targetOne.defenses!.esquiva = 1;
++    targetTwo.defenses!.esquiva = 3;
++    const roll = vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1).mockReturnValueOnce(1);
++
++    const result = executeCharacterWeakenSplit(
++      startedEncounter(),
++      session(),
++      request({
++        actorCharacter: actor,
++        targetRanks: [2, 3],
++        targetCharacters: { "target-1": targetOne, "target-2": targetTwo },
++      }),
++      roll,
++    );
++
++    expect(result.summary.attacks).toMatchObject([
++      { targetId: "target-1", rank: 2, outcome: "hit", lostPoints: 1, target: { traitId: "esquiva", weakenedPoints: 1 } },
++      { targetId: "target-2", rank: 3, outcome: "hit", lostPoints: 3, target: { traitId: "esquiva", weakenedPoints: 3 } },
++    ]);
++    expect(result.session.participants["target-1"]?.weakenedTraits).toEqual([
++      expect.objectContaining({ traitId: "esquiva", points: 1, maximum: 2 }),
++    ]);
++    expect(result.session.participants["target-2"]?.weakenedTraits).toEqual([
++      expect.objectContaining({ traitId: "esquiva", points: 3, maximum: 3 }),
++    ]);
++    expect(roll).toHaveBeenCalledTimes(3);
++  });
++
+   it("rejects an unavailable Split Power Attack bonus before rolling or mutating", () => {
+     const actor = character("actor", [splitWeakenPower()]);
+     actor.advantages = [{ id: "power-attack", advantageId: "ataque_poderoso", ranks: 1 }];
+@@ -409,4 +449,63 @@ describe("character Split Weaken encounter integration", () => {
+     ).toThrow("target count exceeds split capacity");
+     expect(roll).not.toHaveBeenCalled();
+   });
++
++  it("caps each Split target by its remaining purchased defense ranks", () => {
++    const power = splitWeakenPower({
++      effectOptions: {
++        enfraquecer: {
++          enfraquecerResistencia: "fortitude",
++          enfraquecerAlvo: "esquiva",
++        },
++      },
++    });
++    const actor = character("actor", [power]);
++    const targetOne = character("target-1", [], { esquiva: 4 });
++    const targetTwo = character("target-2", [], { esquiva: 3 });
++    const state = applySessionEvent(session(), {
++      type: "apply-weakened-trait",
++      weakenedTrait: {
++        id: "prior-source-esquiva",
++        participantId: "target-1",
++        traitId: "esquiva",
++        points: 3,
++        maximum: 5,
++        source: "power:prior:effect:enfraquecer",
++      },
++    }).state;
++    const roll = vi
++      .fn()
++      .mockReturnValueOnce(20)
++      .mockReturnValueOnce(1)
++      .mockReturnValueOnce(1);
++
++    const result = executeCharacterWeakenSplit(
++      startedEncounter(),
++      state,
++      request({
++        actorCharacter: actor,
++        targetRanks: [2, 3],
++        targetCharacters: { "target-1": targetOne, "target-2": targetTwo },
++      }),
++      roll,
++    );
++
++    expect(result.summary.attacks).toMatchObject([
++      { targetId: "target-1", rank: 2, lostPoints: 1 },
++      { targetId: "target-2", rank: 3, lostPoints: 3 },
++    ]);
++    expect(
++      result.session.participants["target-1"]?.weakenedTraits?.reduce(
++        (total, trait) => total + trait.points,
++        0,
++      ),
++    ).toBe(4);
++    expect(
++      result.session.participants["target-2"]?.weakenedTraits?.reduce(
++        (total, trait) => total + trait.points,
++        0,
++      ),
++    ).toBe(3);
++    expect(roll).toHaveBeenCalledTimes(3);
++  });
+ });
+diff --git a/src/modules/power-uses/domain/execute-power-attack-weaken.test.ts b/src/modules/power-uses/domain/execute-power-attack-weaken.test.ts
+index 0af48996fc37558757007cf48bcde9d077bae002..8497447dc44b6a3c49f5d6491824effa521cdcf8 100644
+--- a/src/modules/power-uses/domain/execute-power-attack-weaken.test.ts
++++ b/src/modules/power-uses/domain/execute-power-attack-weaken.test.ts
+@@ -7,6 +7,7 @@ import {
+ import {
+   applySessionEvent,
+   createSessionState,
++  getWeakenedTraitPoints,
+   type AbilityId,
+ } from "../../session-state";
+ import type { Effect, ModifierInstance, Power } from "../../powers";
+@@ -454,6 +455,203 @@ describe("executePowerAttackWithWeaken", () => {
+     expect(roller).toHaveBeenCalledTimes(2);
+   });
+ 
++  it("caps defense-target Weaken loss at remaining purchased ranks across sources", () => {
++    const defenseTarget = {
++      ...targetCharacter,
++      defenses: { ...targetCharacter.defenses, esquiva: 2 },
++    };
++    const state = applySessionEvent(createSessionState(), {
++      type: "apply-weakened-trait",
++      weakenedTrait: {
++        id: "legacy-defense-weaken",
++        participantId: "villain-1",
++        traitId: "esquiva",
++        points: 1,
++        maximum: 5,
++        source: "power:legacy:effect:enfraquecer",
++      },
++    }).state;
++    const result = executePowerAttackWithWeakenOutcome(
++      createStartedEncounter(),
++      state,
++      { ...request(), traitId: "esquiva", targetCharacter: defenseTarget },
++      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
++    );
++
++    expect(result.kind).toBe("resolved");
++    if (result.kind === "resolved") {
++      expect(result.use).toMatchObject({
++        status: "weakened",
++        lostPoints: 1,
++        weakenedTrait: { traitId: "esquiva", points: 1, maximum: 5 },
++      });
++      expect(result.use.session.participants["villain-1"]?.weakenedTraits).toHaveLength(2);
++    }
++  });
++
++  it("keeps the per-source defense Weaken cap when target ID casing changes", () => {
++    const defenseTarget = {
++      ...targetCharacter,
++      defenses: { ...targetCharacter.defenses, esquiva: 10 },
++    };
++    const lowerCasePower: Power = {
++      ...power,
++      effectOptions: {
++        enfraquecer: {
++          enfraquecerResistencia: "fortitude",
++          enfraquecerAlvo: "esquiva",
++        },
++      },
++    };
++    const firstBaseRequest = request({
++      traitId: "esquiva",
++      targetCharacter: defenseTarget,
++    });
++    const firstRequest: PowerAttackWithWeakenRequest = {
++      ...firstBaseRequest,
++      use: { ...firstBaseRequest.use, power: lowerCasePower },
++    };
++    const first = executePowerAttackWithWeakenOutcome(
++      createStartedEncounter(),
++      createSessionState(),
++      firstRequest,
++      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
++    );
++
++    expect(first.kind).toBe("resolved");
++    if (first.kind !== "resolved") return;
++    expect(first.use.lostPoints).toBe(5);
++
++    const upperCasePower: Power = {
++      ...lowerCasePower,
++      effectOptions: {
++        enfraquecer: {
++          enfraquecerResistencia: "fortitude",
++          enfraquecerAlvo: "ESQUIVA",
++        },
++      },
++    };
++    const secondBaseRequest = request({
++      traitId: "ESQUIVA",
++      targetCharacter: defenseTarget,
++    });
++    const secondRequest: PowerAttackWithWeakenRequest = {
++      ...secondBaseRequest,
++      use: { ...secondBaseRequest.use, power: upperCasePower },
++    };
++    const second = executePowerAttackWithWeakenOutcome(
++      createStartedEncounter(),
++      first.use.session,
++      secondRequest,
++      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
++    );
++
++    expect(second.kind).toBe("resolved");
++    if (second.kind !== "resolved") return;
++    expect(second.use).toMatchObject({
++      status: "capped",
++      lostPoints: 0,
++      weakenedTrait: {
++        traitId: "esquiva",
++        points: 5,
++        maximum: 5,
++      },
++    });
++    expect(second.use.session.participants["villain-1"]?.weakenedTraits).toHaveLength(1);
++  });
++
++  it("caps per-source defense Weaken across pre-existing mixed-case ledger entries", () => {
++    const defenseTarget = {
++      ...targetCharacter,
++      defenses: { ...targetCharacter.defenses, esquiva: 10 },
++    };
++    const source = `power:${power.id}:effect:${effect.id}`;
++    const lowerCaseTrait = {
++      id: `${source}:trait:esquiva`,
++      participantId: "villain-1",
++      traitId: "esquiva",
++      points: 3,
++      maximum: 5,
++      source,
++    };
++    const upperCaseTrait = {
++      ...lowerCaseTrait,
++      id: `${source}:trait:ESQUIVA`,
++      traitId: "ESQUIVA",
++      points: 1,
++    };
++    const legacyState = applySessionEvent(
++      applySessionEvent(createSessionState(), {
++        type: "apply-weakened-trait",
++        weakenedTrait: lowerCaseTrait,
++      }).state,
++      { type: "apply-weakened-trait", weakenedTrait: upperCaseTrait },
++    ).state;
++    const selectedPower: Power = {
++      ...power,
++      effectOptions: {
++        enfraquecer: {
++          enfraquecerResistencia: "fortitude",
++          enfraquecerAlvo: "ESQUIVA",
++        },
++      },
++    };
++    const firstBaseRequest = request({
++      traitId: "ESQUIVA",
++      targetCharacter: defenseTarget,
++    });
++    const firstRequest: PowerAttackWithWeakenRequest = {
++      ...firstBaseRequest,
++      use: { ...firstBaseRequest.use, power: selectedPower },
++    };
++    const first = executePowerAttackWithWeakenOutcome(
++      createStartedEncounter(),
++      legacyState,
++      firstRequest,
++      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
++    );
++
++    expect(first.kind).toBe("resolved");
++    if (first.kind !== "resolved") return;
++    expect(first.use).toMatchObject({ status: "weakened", lostPoints: 1 });
++    expect(
++      getWeakenedTraitPoints(first.use.session, "villain-1", "esquiva"),
++    ).toBe(5);
++    const firstLedger = first.use.session.participants["villain-1"]?.weakenedTraits ?? [];
++    expect(
++      firstLedger
++        .filter((trait) => trait.source === source)
++        .reduce((total, trait) => total + trait.points, 0),
++    ).toBe(5);
++
++    const secondBaseRequest = request({
++      traitId: "esquiva",
++      targetCharacter: defenseTarget,
++    });
++    const secondRequest: PowerAttackWithWeakenRequest = {
++      ...secondBaseRequest,
++      use: { ...secondBaseRequest.use, power },
++    };
++    const second = executePowerAttackWithWeakenOutcome(
++      createStartedEncounter(),
++      first.use.session,
++      secondRequest,
++      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
++    );
++
++    expect(second.kind).toBe("resolved");
++    if (second.kind !== "resolved") return;
++    expect(second.use).toMatchObject({ status: "capped", lostPoints: 0 });
++    expect(
++      getWeakenedTraitPoints(second.use.session, "villain-1", "esquiva"),
++    ).toBe(5);
++    expect(
++      (second.use.session.participants["villain-1"]?.weakenedTraits ?? [])
++        .filter((trait) => trait.source === source)
++        .reduce((total, trait) => total + trait.points, 0),
++    ).toBe(5);
++  });
++
+   it("detects an absent Will for Alternate Resistance", () => {
+     const roller = vi.fn(() => 15);
+     const result = executePowerAttackWithWeakenOutcome(
+@@ -1104,4 +1302,56 @@ describe("executePowerAttackWithWeaken", () => {
+       descriptors: ["sombrio"],
+     });
+   });
++
++  it("applies the source cap to a legacy defense ledger ID using source metadata", () => {
++    const defenseTarget = {
++      ...targetCharacter,
++      defenses: { ...targetCharacter.defenses, esquiva: 10 },
++    };
++    const source = `power:${power.id}:effect:${effect.id}`;
++    const state = applySessionEvent(createSessionState(), {
++      type: "apply-weakened-trait",
++      weakenedTrait: {
++        id: "legacy-weakened-esquiva",
++        participantId: "villain-1",
++        traitId: "ESQUIVA",
++        points: 4,
++        maximum: 5,
++        source,
++      },
++    }).state;
++    const selectedPower: Power = {
++      ...power,
++      effectOptions: {
++        enfraquecer: {
++          enfraquecerResistencia: "fortitude",
++          enfraquecerAlvo: "esquiva",
++        },
++      },
++    };
++    const baseRequest = request({
++      traitId: "esquiva",
++      targetCharacter: defenseTarget,
++    });
++    const selectedRequest: PowerAttackWithWeakenRequest = {
++      ...baseRequest,
++      use: { ...baseRequest.use, power: selectedPower },
++    };
++    const result = executePowerAttackWithWeakenOutcome(
++      createStartedEncounter(),
++      state,
++      selectedRequest,
++      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
++    );
++
++    expect(result.kind).toBe("resolved");
++    if (result.kind !== "resolved") return;
++    expect(result.use.lostPoints).toBe(1);
++    expect(getWeakenedTraitPoints(result.use.session, "villain-1", "esquiva")).toBe(5);
++    expect(
++      result.use.session.participants["villain-1"]?.weakenedTraits
++        ?.filter((trait) => trait.source === source)
++        .reduce((total, trait) => total + trait.points, 0),
++    ).toBe(5);
++  });
+ });
+diff --git a/src/modules/powers/ui/effect-options/enfraquecer-options.test.tsx b/src/modules/powers/ui/effect-options/enfraquecer-options.test.tsx
+index 886a52596a421d3736d34dd9a8654eb920c23f84..97b5dfca82199a645b20faf31639008360639b8a 100644
+--- a/src/modules/powers/ui/effect-options/enfraquecer-options.test.tsx
++++ b/src/modules/powers/ui/effect-options/enfraquecer-options.test.tsx
+@@ -20,4 +20,16 @@ describe("EnfraquecerOptions", () => {
+     expect(markup).toContain('placeholder="ex.: FOR"');
+     expect(markup).toContain("1 ponto retorna no fim de cada turno do alvo");
+   });
++
++  it("offers the exact purchased-defense target IDs without changing effect option values", () => {
++    const markup = renderToStaticMarkup(
++      <EnfraquecerOptions options={{ enfraquecerAlvo: "esquiva" }} rank={5} onChange={vi.fn()} />,
++    );
++
++    expect(markup).toContain('list="enfraquecer-target-options"');
++    for (const defenseId of ["aparar", "esquiva", "fortitude", "resistencia", "vontade"]) {
++      expect(markup).toContain(`value="${defenseId}"`);
++    }
++    expect(markup).toContain('placeholder="ex.: FOR"');
++  });
+ });
+diff --git a/src/services/repository/local-encounter-repo.test.ts b/src/services/repository/local-encounter-repo.test.ts
+index 9c315fd82671f9ecafb30a4969e66ea0aa4b25e0..ac198f2a2b582a11d89137155a88cccec2aeea96 100644
+--- a/src/services/repository/local-encounter-repo.test.ts
++++ b/src/services/repository/local-encounter-repo.test.ts
+@@ -1243,7 +1243,7 @@ describe("Power Attack Split local persistence", () => {
+ });
+ 
+ describe("local direct Weaken Power Attack persistence", () => {
+-  it("persists effective weakening and reloads locked posture without writes on rejection", async () => {
++  it("persists defense-target Weaken loss and reloads posture without writes on rejection", async () => {
+     const storage = new Map<string, string>();
+     vi.stubGlobal("window", { addEventListener: () => undefined });
+     vi.stubGlobal("localStorage", {
+@@ -1258,9 +1258,10 @@ describe("local direct Weaken Power Attack persistence", () => {
+     }));
+     actorData.powers = [{ id: "drain", name: "Dreno de força", rank: 5, descriptors: [], modifiers: [],
+       effects: [{ id: "enfraquecer", name: "Enfraquecer", baseCost: 1, description: "", category: "ataque", action: "padrao", range: "perto", duration: "instantaneo" }],
+-      effectOptions: { enfraquecer: { enfraquecerResistencia: "fortitude", enfraquecerAlvo: "forca" } },
++      effectOptions: { enfraquecer: { enfraquecerResistencia: "fortitude", enfraquecerAlvo: "esquiva" } },
+     }];
+     const targetData = complicationCharacterData(targetUserId);
++    targetData.defenses = { aparar: 0, esquiva: 2, fortitude: 0, resistencia: 0, vontade: 0 };
+     const random = vi.spyOn(Math, "random").mockReturnValue(0.7);
+     try {
+       const actorCharacterId = await new LocalCharacterRepository(actorUserId).saveCharacter(actorData);
+@@ -1283,13 +1284,14 @@ describe("local direct Weaken Power Attack persistence", () => {
+       random.mockReturnValueOnce(0.7).mockReturnValueOnce(0);
+       const result = await owner.executeWeakenAttack(created.id, input);
+       expect(result.summary).toMatchObject({ powerAttackPenalty: 2, effectiveWeakenRank: 7,
+-        resistance: { difficultyClass: 17 }, target: { weakenedPoints: 7, weakenedMaximum: 7 } });
++        resistance: { difficultyClass: 17 }, lostPoints: 2,
++        target: { traitId: "esquiva", weakenedPoints: 2, weakenedMaximum: 7 } });
+       const saved = JSON.parse(storage.get("midnight-local-encounters") ?? "[]") as EncounterDocument[];
+       const persisted = saved.find((item) => item.id === created.id);
+       expect(persisted?.state.participants[actorId].powerAttackManeuver).toEqual({ penalty: 2 });
+       expect(persisted?.state.actionsByParticipant[actorId].standard).toBe(0);
+       expect(persisted?.session?.participants[targetId].weakenedTraits).toEqual([
+-        expect.objectContaining({ points: 7, maximum: 7 }),
++        expect.objectContaining({ traitId: "esquiva", points: 2, maximum: 7 }),
+       ]);
+       expect(actorData.powers[0].rank).toBe(5);
+       resetLocalEncounterRepositoryForTests();

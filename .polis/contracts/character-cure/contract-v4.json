@@ -1,0 +1,249 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure/",
+      "src/modules/encounter-session-state/application/execute-character-cure.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/cure/",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.tsx",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-page.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure/",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Integrate ordinary character-backed Cure into the encounter session without mutating character sheets or adding new persistent recovery state.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-CURE-OPTIONS",
+        "statement": "The encounter boundary lists only the active participant's ordinary Standard/Close/Instant Cure powers with no modifiers applied to Cure, and lists linked character-backed session participants as valid targets including the actor."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-RESOLUTION",
+        "statement": "The application derives the actor's Tratamento skill modifiers from the authorized character and current session, delegates the Healing CD 10 check and condition recovery to executePowerCureUse, and returns the canonical resolution, healed count, events, and target conditions."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-ACTION",
+        "statement": "A valid character-backed Cure uses exactly one standard action and the existing once-per-turn Cure guard atomically, preserving encounter and session state when validation fails and leaving permanent character documents unchanged."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-BOUNDARY",
+        "statement": "The repository, authenticated API, and live encounter UI accept only powerId, effectId, and targetId, resolve those identifiers from linked character sheets and session membership, and reject altered profiles, unsupported modifiers, unknown participants, and forged powers."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-COMPATIBILITY",
+        "statement": "Existing Damage, Weaken, Affliction, Team Attack, Nullify, Cure domain, encounter-state, repository, API, and UI behavior remains compatible outside the new Cure boundary."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-CURE-RESOLUTION",
+        "statement": "The live encounter flow exposes an ordinary Cure power and a linked target, resolves the Tratamento check through the canonical Cure engine, and displays whether conditions were recovered together with the canonical check result.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-OPTIONS",
+          "REQ-CHARACTER-CURE-RESOLUTION",
+          "REQ-CHARACTER-CURE-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-BOUNDARY",
+        "statement": "Unknown or unlinked targets, forged identifiers, unsupported Cure profiles, missing Tratamento, and malformed API input are rejected without a partial persisted update.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-BOUNDARY",
+          "REQ-CHARACTER-CURE-OPTIONS",
+          "REQ-CHARACTER-CURE-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-COMPATIBILITY",
+        "statement": "Focused and full project validations remain green for the existing application, while unsupported Cure variants remain outside this contract.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-COMPATIBILITY",
+          "REQ-CHARACTER-CURE-RESOLUTION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-CURE-AUTHORIZED-SHEETS",
+        "statement": "The actor character is loaded from the active encounter participant's own authorized sheet; targets are limited to encounter/session participants with linked authorized character sheets."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-ORDINARY-PROFILE",
+        "statement": "Only effect cura with Standard action, Close range, Instant duration, and no modifier applied to that effect is exposed by this flow."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-TREATMENT-PROJECTION",
+        "statement": "The Tratamento skill and its attribute, ranks, other bonus, and session condition/weakened modifiers are projected from the authorized actor character and session; no client-supplied bonus is trusted."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-ATOMIC-ACTION",
+        "statement": "Validation failures do not persist an encounter update; a valid attempt consumes one standard action through the canonical Cure engine and the existing one-use-per-turn state."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-SHEET-IMMUTABILITY",
+        "statement": "Character documents are read-only inputs; only encounter/session transient state and the canonical action result may be persisted."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-CURE-ADVANCED",
+        "statement": "The new boundary must not expose Area, Ranged, Perception, Energizing, Restorative, Persistent, Resurrection, Stabilize, Empathic, object-only, affliction-recovery, retry, or other modified Cure variants."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-FORGED-DATA",
+        "statement": "A client must not choose or override the actor's skill, attribute, power rank, modifiers, target state, or character ownership; permanent character documents must not be mutated."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-CURE-SESSION",
+        "statement": "The encounter and session are active, consistent, and include the active participant and the selected character-backed target."
+      },
+      {
+        "id": "IN-CHARACTER-CURE-SELECTION",
+        "statement": "The action selection identifies one ordinary Cure power/effect from the actor sheet and a target participant from the encounter session."
+      },
+      {
+        "id": "IN-CHARACTER-CURE-ROLLER",
+        "statement": "The Tratamento check uses the existing d20 roller boundary supplied to the canonical Cure engine."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-CURE-SUMMARY",
+        "statement": "The result reports the selected Cure, target, canonical check, healed count, recovered conditions, and final encounter/session state."
+      },
+      {
+        "id": "OUT-CHARACTER-CURE-HTTP",
+        "statement": "The repository and API expose a validated options/execute contract for the live encounter console."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-CURE-VALIDATION",
+        "statement": "Malformed, unauthorized, incompatible, unsupported, or inconsistent requests fail without a partial persisted encounter update."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-CHECK",
+        "statement": "A failed Tratamento check consumes the standard action through the canonical Cure engine and leaves the target conditions unchanged."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-EMPTY",
+        "statement": "A target without recoverable damage or a repeated Cure in the same turn is rejected by the canonical domain guard before persistence."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "676580a735c6d6ea272c321880e288920fd4e05b",
+    "base_tree": "0dbf9371ef519961d0073a5bf75d2e3a20062c9b",
+    "policy_sha256": "7b37f9523aa5dc76d28d0d9d372d44336a89f63180910dcebded1f9f9fc36236",
+    "specification_sha256": "a87edfcc63eef8b09d0b27ff78ff1942db286a93947b9569d78ef7bbcc96fa7d"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); if (fs.existsSync('src/modules/encounter-session-state/application/execute-character-cure.ts')) process.exit(0); console.error('CHARACTER_CURE_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_CURE_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

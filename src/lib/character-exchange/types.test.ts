@@ -7,6 +7,6 @@ import {
 describe("character exchange contract", () => {
   it("keeps the public format identifier and version stable", () => {
     expect(CHARACTER_PACK_FORMAT).toBe("midnight.character-pack");
-    expect(CURRENT_CHARACTER_PACK_VERSION).toBe(1);
+    expect(CURRENT_CHARACTER_PACK_VERSION).toBe(2);
   });
 });

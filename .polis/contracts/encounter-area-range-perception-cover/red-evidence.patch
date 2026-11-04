@@ -1,0 +1,158 @@
+diff --git a/src/components/pages/encounter/encounter-nullify-area-action.test.tsx b/src/components/pages/encounter/encounter-nullify-area-action.test.tsx
+index 09433cbe4c84f9cd19fe6512c01af758f0801e6f..864e2d98ce43de1ae0e009b54a26144c42126efc 100644
+--- a/src/components/pages/encounter/encounter-nullify-area-action.test.tsx
++++ b/src/components/pages/encounter/encounter-nullify-area-action.test.tsx
+@@ -72,4 +72,10 @@ describe("EncounterNullifyAreaAction", () => {
+     expect(source).toContain("qualquer distância");
+     expect(source).toContain("perceptionSense");
+   });
++
++  it("reports the server-derived Range Perception blocking mode", () => {
++    expect(source).toContain("perceptionBlockMode");
++    expect(source).toContain("Cobertura total");
++    expect(source).toContain("ocultação");
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts b/src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts
+index 5cd8716b22ac9faee40b9ea44ba5de9804e6b271..135e336bad94c46cffff4bc161942f994a840c1c 100644
+--- a/src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts
+@@ -135,6 +135,7 @@ function shapeableAreaPower(id = "shapeable-nullify", applications = 1): Power {
+ function rangePerceptionAreaPower(
+   id = "range-perception-nullify",
+   sense = "visual",
++  perceptionBlockMode?: "concealment" | "cover" | "invalid",
+ ): Power {
+   const base = areaPower(
+     id,
+@@ -144,7 +145,14 @@ function rangePerceptionAreaPower(
+         id: `area-${id}`,
+         modifierId: "area",
+         modifier: areaModifier,
+-        options: { rank: 1, areaShape: "burst", perceptionSense: sense },
++        options: {
++          rank: 1,
++          areaShape: "burst",
++          perceptionSense: sense,
++          ...(perceptionBlockMode === undefined
++            ? {}
++            : { perceptionBlockMode }),
++        },
+       },
+     ],
+   );
+@@ -630,6 +638,97 @@ describe("character Nullify Area", () => {
+     expect(roller).toHaveBeenCalledTimes(1);
+   });
+ 
++  it("uses server-derived cover mode, ignores concealment and blocks total cover", () => {
++    let { encounter, session } = positionedSetup();
++    encounter = applyEncounterEvent(encounter, {
++      type: "set-position",
++      participantId: "target-a",
++      position: { x: 20, y: 0 },
++    }).state;
++    encounter = applyEncounterEvent(encounter, {
++      type: "set-position",
++      participantId: "target-b",
++      position: { x: 20, y: 10 },
++    }).state;
++    encounter = applyEncounterEvent(encounter, {
++      type: "add-perception-blocker",
++      participantId: "target-a",
++      sense: "visual",
++    } as unknown as import("@/modules/encounter-state").EncounterEvent).state;
++    encounter = applyEncounterEvent(encounter, {
++      type: "add-line-of-effect-blocker",
++      blocker: {
++        id: "total-cover-a",
++        start: { x: 10, y: -1 },
++        end: { x: 10, y: 1 },
++      },
++    }).state;
++    const roller = vi.fn(() => 20);
++
++    const result = executeCharacterNullifyArea(
++      encounter,
++      session,
++      {
++        actorId: "actor",
++        powerId: "range-perception-cover-nullify",
++        effectId: "nulificar",
++        geometry: { shape: "burst", origin: { x: 0, y: 0 } },
++        perception: {
++          sense: "visual",
++          originPerceived: true,
++          targetEvidence: targetInputs().map((target) => ({
++            targetId: target.targetId,
++            sense: "visual",
++            targetPointPerceived: true as const,
++          })),
++        },
++        targets: targetInputs(),
++        actorCharacter: character("actor", [
++          rangePerceptionAreaPower(
++            "range-perception-cover-nullify",
++            "visual",
++            "cover",
++          ),
++        ]),
++        targetCharacters: targetCharacters(),
++      },
++      roller,
++    );
++
++    expect(result.summary.geometry).toMatchObject({
++      shape: "burst",
++      range: "perception",
++      perceptionSense: "visual",
++      perceptionBlockMode: "cover",
++    });
++    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
++      "not-selected",
++      "nullified",
++    ]);
++    expect(result.summary.targets[0]?.dodge).toBeUndefined();
++    expect(roller).toHaveBeenCalledTimes(2);
++  });
++
++  it("defaults Range Perception to concealment and rejects an invalid blocking mode", () => {
++    expect(
++      listCharacterNullifyAreaOptions(
++        character("actor", [rangePerceptionAreaPower()]),
++      ).attacks[0],
++    ).toMatchObject({ perceptionBlockMode: "concealment" });
++
++    expect(() =>
++      listCharacterNullifyAreaOptions(
++        character("actor", [
++          rangePerceptionAreaPower(
++            "range-perception-invalid-nullify",
++            "visual",
++            "invalid",
++          ),
++        ]),
++      ),
++    ).toThrow(/blocking mode|perceptionBlockMode|bloqueio/i);
++  });
++
+   it("rejects mismatched Range Perception evidence before rolling or spending action", () => {
+     const { encounter, session } = positionedSetup();
+     const roller = vi.fn(() => 20);
+diff --git a/src/modules/powers/ui/effect-modifier-manager.test.tsx b/src/modules/powers/ui/effect-modifier-manager.test.tsx
+index 98b9861ea18e7d9cf3cbf308e1844f98e43fa7b3..13bd635e319d4146f9d7a23f45d37871f9b13cf7 100644
+--- a/src/modules/powers/ui/effect-modifier-manager.test.tsx
++++ b/src/modules/powers/ui/effect-modifier-manager.test.tsx
+@@ -42,4 +42,12 @@ describe("Area modifier shape control", () => {
+     expect(source).toContain("Sentido da Range Perception");
+     expect(source).toContain("perceptionSense");
+   });
++
++  it("configures the canonical Range Perception blocking mode", () => {
++    expect(source).toContain("perceptionBlockMode");
++    expect(source).toContain("Bloqueio da Range Perception");
++    expect(source).toContain('value="concealment"');
++    expect(source).toContain('value="cover"');
++    expect(source).toContain("Cobertura total");
++  });
+ });

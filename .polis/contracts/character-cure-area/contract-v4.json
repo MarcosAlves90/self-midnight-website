@@ -1,0 +1,252 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-area/",
+      "src/modules/encounter-session-state/application/execute-character-cure.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-area-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/cure/",
+      "src/components/pages/encounter/encounter-cure-action.tsx",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-area/",
+      "src/modules/encounter-session-state/application/execute-character-cure-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-area-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose canonical Area Cure damage recovery as an authenticated character-backed encounter action without mutating character sheets.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-CURE-AREA-OPTIONS",
+        "statement": "The encounter boundary lists only the active participant's Standard/Close/Instant Cure powers with the Area modifier and a usable Treatment skill, and exposes linked character-backed target participants for one explicit area target set."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-AREA-RESOLUTION",
+        "statement": "The application validates the active actor, linked character targets, Cure profile, Area modifier, recoverable damage, unique target set, and explicit area mode, then delegates one Area Cure operation to the canonical engine."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-AREA-ROLL",
+        "statement": "A valid Area Cure performs one server-side Treatment check against CD 10; each degree of success is applied independently to every selected target, and one standard action is consumed for the use."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-AREA-BOUNDARY",
+        "statement": "The repository, authenticated API, and live encounter UI accept only powerId, effectId, unique targetIds, and the explicit area mode; power profile, rank, descriptors, modifier identity, Treatment modifiers, roll, difficulty, membership, and action outcome are resolved server-side."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-AREA-COMPATIBILITY",
+        "statement": "Existing ordinary, distance, perception, Empathic, Energizing, disease-poison, disease-poison-area, Stabilize, Restorative, Persistent, and canonical Area Cure behavior remain compatible outside this new character-backed mode."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-CURE-AREA-RESOLUTION",
+        "statement": "The live encounter flow exposes a compatible Area Cure and explicit linked character target set, performs one server-derived Treatment check, reports the shared resolution and per-target recovery, and consumes one Standard action.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-AREA-OPTIONS",
+          "REQ-CHARACTER-CURE-AREA-RESOLUTION",
+          "REQ-CHARACTER-CURE-AREA-ROLL"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-AREA-BOUNDARY",
+        "statement": "Unknown, unlinked, non-character, malformed, incompatible, modified, non-area, duplicated, empty, unrecoverable, client-forged, or missing-mode selections are rejected before session persistence; invalid requests create no partial recovery.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-AREA-BOUNDARY",
+          "REQ-CHARACTER-CURE-AREA-RESOLUTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-AREA-COMPATIBILITY",
+        "statement": "Focused and full project validations remain green for existing Cure modes and encounter behavior; the new path adds no disease or poison protection, Treatment retry, geometry engine, object recovery, Stabilize, Resurrection, retry, combo, or character-sheet mutation.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-AREA-COMPATIBILITY",
+          "REQ-CHARACTER-CURE-AREA-RESOLUTION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-CURE-AREA-AUTHORIZED-SHEETS",
+        "statement": "The actor and every selected target are current encounter/session participants with linked character sheets; character documents are revalidated against participant linkage and owning user before execution."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-AREA-PROFILE",
+        "statement": "Only effect cura with Standard action, Close range, Instant duration, an applied Area modifier, a usable Treatment skill, and no unsupported applied Cure modifier is exposed by this mode."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-AREA-TARGET-SET",
+        "statement": "The target set is explicit, non-empty, unique, character-backed, contains recoverable damage in the current session, and is resolved from current encounter membership; target order does not create additional actions or rolls."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-AREA-ROLL-ACTION",
+        "statement": "Exactly one Treatment check is made with server-derived modifiers against CD 10 and exactly one Standard Cure action is consumed; a successful degree is applied independently to each selected target."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-AREA-SHEET-IMMUTABILITY",
+        "statement": "Character documents are read-only inputs; only the transient encounter/session projection may change."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-CURE-AREA-UNSUPPORTED",
+        "statement": "The new boundary must not expose unitary-only, Perception, Distance touch, disease-poison, disease-poison-area, Energizing, Empathic, Restorative, Persistent, Stabilize, Resurrection, Affects Objects, object-only, retry, or other modified Cure profiles."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-AREA-FORGED-DATA",
+        "statement": "A client must not choose or override power profile, rank, descriptors, modifiers, Treatment modifiers, roll, difficulty, degree, character ownership, target linkage, recoverability, or session membership."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-AREA-PARTIAL-STATE",
+        "statement": "Malformed or invalid area requests must not consume an action, roll Treatment, alter any target, or persist a partial session update."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-AREA-PERSISTENCE",
+        "statement": "The feature must not write a character sheet, invent a new condition ledger, add journal persistence, or introduce a new authorization model."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-CURE-AREA-SESSION",
+        "statement": "The encounter and session are active and consistent, include the active character-backed actor with usable Treatment, and include a non-empty set of linked character-backed targets with recoverable damage."
+      },
+      {
+        "id": "IN-CHARACTER-CURE-AREA-SELECTION",
+        "statement": "The action selection identifies one Area Cure power/effect, a unique targetIds set, and the explicit area mode; no roll, difficulty, modifier, rank, or target membership is accepted from the client."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-CURE-AREA-SUMMARY",
+        "statement": "The result reports the explicit area mode, actor/power/effect identity, selected target identities, server-derived check total, CD, degree, total recovery, per-target recovery, action outcome, and target session projections."
+      },
+      {
+        "id": "OUT-CHARACTER-CURE-AREA-HTTP",
+        "statement": "The repository, authenticated API, and live encounter console expose validated Area Cure options and execution through the existing Cure boundary."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-CURE-AREA-VALIDATION",
+        "statement": "Malformed, unauthorized, unlinked, non-character, incompatible, unsupported, empty, duplicate, unrecoverable, or inconsistent requests fail before persistence, before rolling, and before consuming the Standard action."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-AREA-ROLL",
+        "statement": "A valid Area Cure whose shared Treatment check fails consumes exactly one Standard action, reports zero recovery, leaves all selected target conditions unchanged, and does not partially apply recovery."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-AREA-COMPATIBILITY",
+        "statement": "Existing encounter/Cure flows retain their prior behavior and summaries; only the explicit area mode can select this path."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "cc435da2d1c63db228268169630fc828d00e2ee1",
+    "base_tree": "76f64b45b63532ff81b594603dc1f8e7ba9f9b46",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "1f20d7d15637e509bd2bc37f08f17905eb1e60ae9fd1336cba1e9d8ba8178025"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-cure-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-area-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-cure-area.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('executeCharacterCureArea')) process.exit(0); console.error('CHARACTER_CURE_AREA_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_CURE_AREA_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

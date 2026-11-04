@@ -1,0 +1,262 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-close-line-damage/",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.ts",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts",
+      "src/modules/power-uses/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-line-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-close-line-damage/",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Expose a character-backed Close Line Damage Area flow using the immutable Google Drive Mutants & Masterminds Deluxe Hero's Handbook PDF as the canonical rules source. The PDF defines Line Area as a straight path 6 feet wide and 30 feet long at the base application, with additional ranks increasing length and separately purchased ranks increasing width. This contract implements only the existing integer x/y planar encounter model and one base Area application.",
+    "requirements": [
+      {
+        "id": "REQ-DAMAGE-CLOSE-LINE-PROFILE",
+        "statement": "The character-backed Close Line Damage option is exposed only for Damage with standard action, instantaneous duration, Close effect range, exactly one Area application, Line shape, and no unsupported modifier combination. Existing single-target, Close Burst, Close Cone, Ranged Burst, Range Perception Burst, Secondary, Split and Multiattack options remain available through their current flows."
+      },
+      {
+        "id": "REQ-DAMAGE-CLOSE-LINE-GEOMETRY",
+        "statement": "The authenticated activation declares only a non-zero safe-integer planar direction. The server derives the origin from the active actor's persisted position and derives one-application Line dimensions as 6 feet wide and 30 feet long. The client cannot choose or override origin, dimensions, area rank or actor position."
+      },
+      {
+        "id": "REQ-DAMAGE-CLOSE-LINE-SELECTION",
+        "statement": "The server derives the complete character-backed non-object roster in deterministic initiative order, validates every required persisted x/y position and selects participants whose persisted point lies inside or on the inclusive planar Line boundary. The actor is excluded by Close Area semantics and no client target list or selection is authoritative."
+      },
+      {
+        "id": "REQ-DAMAGE-CLOSE-LINE-RESISTANCE",
+        "statement": "Each selected participant receives exactly one conventional Area Dodge resistance against DC 10 plus effect rank, followed by one normal Damage Toughness resistance using the effective rank and existing impervious, penetrating and consequence rules. A successful Dodge halves the Damage rank with a minimum of one; no attack check is executed."
+      },
+      {
+        "id": "REQ-DAMAGE-CLOSE-LINE-ACTION",
+        "statement": "A valid Close Line Damage activation consumes exactly one standard action, resolves selected participants in initiative order, persists the existing encounter/session projections and does not consume an additional action for multiple targets."
+      },
+      {
+        "id": "REQ-DAMAGE-CLOSE-LINE-FULL-STACK",
+        "statement": "Local and Firebase repository boundaries transport the distinct Close Line option and exact direction input, the authenticated route derives the actor and target character sheets inside its transaction, and the encounter UI exposes only direction declaration and renders the server summary. No client geometry, target selection, roll or consequence is trusted."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DAMAGE-CLOSE-LINE-DOMAIN",
+        "statement": "Power-use and application tests prove Line profile validation, server-derived actor origin, 6-foot width and 30-foot length, inclusive Line membership, actor exclusion, Dodge before Toughness, halved rank with minimum one, deterministic initiative order, one action and persisted consequences. Existing Burst and Cone behavior remains compatible.",
+        "requirements": [
+          "REQ-DAMAGE-CLOSE-LINE-PROFILE",
+          "REQ-DAMAGE-CLOSE-LINE-GEOMETRY",
+          "REQ-DAMAGE-CLOSE-LINE-SELECTION",
+          "REQ-DAMAGE-CLOSE-LINE-RESISTANCE",
+          "REQ-DAMAGE-CLOSE-LINE-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE-CLOSE-LINE-BOUNDARY",
+        "statement": "Route and repository tests prove strict Close Line input, rejection of forged origin, dimensions, target IDs, positions, rolls and results, server-side character loading for the derived roster and transactional dispatch.",
+        "requirements": [
+          "REQ-DAMAGE-CLOSE-LINE-GEOMETRY",
+          "REQ-DAMAGE-CLOSE-LINE-FULL-STACK"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE-CLOSE-LINE-UI",
+        "statement": "Encounter component tests prove the distinct Close Line controls send only the contracted mode and direction, display derived 6-foot by 30-foot planar dimensions, render the returned Dodge/Toughness summary and preserve existing Damage flows.",
+        "requirements": [
+          "REQ-DAMAGE-CLOSE-LINE-PROFILE",
+          "REQ-DAMAGE-CLOSE-LINE-FULL-STACK"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-DAMAGE-CLOSE-LINE-NO-ATTACK",
+        "statement": "Close Line Area Damage never performs an attack check; each selected target receives the Area Dodge resistance followed by normal Damage resistance."
+      },
+      {
+        "id": "INV-DAMAGE-CLOSE-LINE-DIMENSIONS",
+        "statement": "Exactly one Area application derives a 6-foot Line width and 30-foot length; dimensions and area rank are not client authority."
+      },
+      {
+        "id": "INV-DAMAGE-CLOSE-LINE-ORIGIN",
+        "statement": "The Line origin is always the active actor's server-persisted position, and the submitted direction must be a non-zero safe-integer planar vector."
+      },
+      {
+        "id": "INV-DAMAGE-CLOSE-LINE-ACTOR",
+        "statement": "Close Area automatically excludes the user from its own Line; this exclusion is not generalized to Ranged or Perception Area."
+      },
+      {
+        "id": "INV-DAMAGE-CLOSE-LINE-SINGLE-ACTION",
+        "statement": "One valid activation consumes one standard action, and all target rolls and consequences belong to that same action and transaction."
+      },
+      {
+        "id": "INV-DAMAGE-CLOSE-LINE-LEGACY",
+        "statement": "Existing single-target, Close Burst, Close Cone, Ranged Burst, Range Perception Burst, Secondary, Split, Multiattack, Affliction, Nullify, Shapeable and Infinity/admin behavior retain their current contracts."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-DAMAGE-CLOSE-LINE-CLIENT-AUTHORITY",
+        "statement": "The client cannot provide or override the Line origin, length, width, Area rank, actor or target positions, target eligibility, selected target ids, Dodge/Toughness DCs, rolls, effective rank, consequences or final outcomes."
+      },
+      {
+        "id": "FORBID-DAMAGE-CLOSE-LINE-3D",
+        "statement": "This slice cannot infer or claim elevation, volume or 3D behavior; participant positions remain the existing integer x/y projection on a level encounter plane."
+      },
+      {
+        "id": "FORBID-DAMAGE-CLOSE-LINE-RANGE-REUSE",
+        "statement": "The implementation cannot import Ranged origin selection, Range Perception evidence, concealment/cover selection or no-Dodge semantics into Close Line."
+      },
+      {
+        "id": "FORBID-DAMAGE-CLOSE-LINE-SCOPE",
+        "statement": "This change cannot implement Ranged Line, Perception Line, Cone, Burst, Cloud, Cylinder, Shapeable, Selective, Include Self, width-rank allocation, partial coverage, inferred cover, objects, Strength-based Damage or combined Area modifiers."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-DAMAGE-CLOSE-LINE-POWER",
+        "statement": "The actor owns a Damage power effect with standard action, instantaneous duration, Close effect range, exactly one Area application and Line shape."
+      },
+      {
+        "id": "IN-DAMAGE-CLOSE-LINE-MODE",
+        "statement": "The authenticated boundary submits exactly { powerId, effectId, mode: \"area-close-line\", geometry: { shape: \"line\", direction: { x, y } } }."
+      },
+      {
+        "id": "IN-DAMAGE-CLOSE-LINE-STATE",
+        "statement": "Encounter state supplies the active actor, character-backed session roster, safe persisted integer x/y positions and the existing action/session projections."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-DAMAGE-CLOSE-LINE-OPTIONS",
+        "statement": "The actor option exposes Close Line Damage with rank, derived 6-foot width and 30-foot planar length; target roster and origin authority remain server-side."
+      },
+      {
+        "id": "OUT-DAMAGE-CLOSE-LINE-RESOLUTION",
+        "statement": "The summary identifies area-close-line, reports the server-derived actor origin, submitted direction, 6-foot width and 30-foot length, and includes ordered target entries with selected status, Dodge result, effective rank, Toughness result and persisted Damage state."
+      },
+      {
+        "id": "OUT-DAMAGE-CLOSE-LINE-PERSISTENCE",
+        "statement": "Only the existing encounter/session repository projection is persisted; client direction is request context and no client-derived roster or outcome is stored as a parallel authority."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-DAMAGE-CLOSE-LINE-CONTRACT",
+        "statement": "Malformed input, unsupported range/shape/action/duration, missing Area application, unsupported modifier or forged field is rejected before rolls and action consumption, leaving encounter and session unchanged."
+      },
+      {
+        "id": "FAIL-DAMAGE-CLOSE-LINE-DIRECTION",
+        "statement": "A missing, zero, invalid, non-finite or unsafe direction is rejected before action consumption and before any target resistance roll."
+      },
+      {
+        "id": "FAIL-DAMAGE-CLOSE-LINE-POSITION",
+        "statement": "A missing or invalid persisted position for the actor or any derived character-backed participant rejects the activation rather than inferring geometry from client input."
+      },
+      {
+        "id": "FAIL-DAMAGE-CLOSE-LINE-TARGET",
+        "statement": "Participants outside the inclusive Line boundary are returned as not-selected without resistance rolls; selected participants resolve Dodge and normal Toughness independently in initiative order."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/modules/encounter-session-state/application/execute-character-damage-area.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_CLOSE_LINE_DAMAGE_IMPLEMENTATION_MISSING"
+    ],
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/power-uses/domain/execute-power-saving-damage-area.ts','src/modules/encounter-session-state/application/execute-character-damage-close-line-area.ts','src/services/repository/encounter-repo.ts','src/app/api/encounters/[encounterId]/damage/route.ts','src/components/pages/encounter/encounter-damage-action.tsx']; const s=files.map(p=>fs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); const required=['area-close-line','executeCharacterDamageCloseLineArea','isWithinLineArea']; if (required.every(token=>s.includes(token))) process.exit(0); console.error('ENCOUNTER_CLOSE_LINE_DAMAGE_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    }
+  }
+}

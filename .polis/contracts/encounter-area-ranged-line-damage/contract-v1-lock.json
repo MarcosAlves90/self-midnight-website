@@ -1,0 +1,300 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-ranged-line-damage/",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-ranged-line-damage/",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Implement a character-backed Ranged Line Damage Area flow using the immutable Google Drive Mutants \u0026 Masterminds Deluxe Hero's Handbook PDF as the canonical rules source. The PDF defines Line Area as a straight path 6 feet wide and 30 feet long at the base application, with additional Area ranks increasing length and separately purchased ranks increasing width. Ranged effects use a short range of rank times 25 feet. This slice uses only the existing integer x/y planar encounter model and the existing character-backed Area Dodge to Damage Toughness pipeline.",
+    "requirements": [
+      {
+        "id": "REQ-DAMAGE-RANGED-LINE-PROFILE",
+        "statement": "The character-backed Ranged Line Damage option is exposed only for Damage with standard action, instantaneous duration, Ranged effect range, at least one Area application, Line shape, and no unsupported modifier combination. The configured Area application count and optional width rank are preserved as the server-side source for Line dimensions. Existing Ranged Burst, Close Line, Close Cone, Burst, Perception, single-target, Secondary, Split and Multiattack flows remain available through their current contracts."
+      },
+      {
+        "id": "REQ-DAMAGE-RANGED-LINE-GEOMETRY",
+        "statement": "The authenticated activation declares exactly a safe-integer planar origin and a non-zero safe-integer planar direction inside geometry with shape line. The server validates the origin against the active actor's persisted position and the effect's derived short range, validates the direction, and derives width and length from the power. The client cannot choose or override Area applications, width or length ranks, dimensions, actor position, target positions or selected target ids."
+      },
+      {
+        "id": "REQ-DAMAGE-RANGED-LINE-SELECTION",
+        "statement": "The server derives the complete character-backed non-object roster in deterministic initiative order, includes the actor consistently with the existing Ranged Burst semantics, validates every required persisted x/y position and selects participants whose persisted point lies inside or on the inclusive planar Line boundary from the submitted origin and direction. No client target list or selection is authoritative."
+      },
+      {
+        "id": "REQ-DAMAGE-RANGED-LINE-DIMENSIONS",
+        "statement": "For one Area application the Line derives 6 feet of width and 30 feet of length. Additional Area applications increase the length by ranks after the width allocation; an optional width rank consumes part of the same Area budget, and the server rejects a width rank outside the purchased budget. The summary exposes the allocation and resulting dimensions without accepting them from the client."
+      },
+      {
+        "id": "REQ-DAMAGE-RANGED-LINE-RESISTANCE",
+        "statement": "Each selected participant receives exactly one conventional Area Dodge resistance against DC 10 plus effect rank, followed by one normal Damage Toughness resistance using the effective rank and existing impervious, penetrating and consequence rules. A successful Dodge halves the Damage rank with a minimum of one; no attack check is executed."
+      },
+      {
+        "id": "REQ-DAMAGE-RANGED-LINE-ACTION",
+        "statement": "A valid Ranged Line Damage activation consumes exactly one standard action, resolves selected participants in initiative order, persists the existing encounter/session projections and does not consume an additional action for multiple targets."
+      },
+      {
+        "id": "REQ-DAMAGE-RANGED-LINE-FULL-STACK",
+        "statement": "Local and Firebase repository boundaries transport the distinct Ranged Line option and exact origin/direction input, the authenticated route derives the actor and target character sheets inside its transaction, and the encounter UI exposes only origin/direction declaration and renders the server summary. No client geometry, target selection, roll or consequence is trusted."
+      },
+      {
+        "id": "REQ-DAMAGE-RANGED-LINE-STRICT-FAILURE",
+        "statement": "Malformed or unsupported mode, shape, range, action, duration or modifier, missing Area application, invalid origin, origin outside the derived short range, zero or unsafe direction, missing persisted position, missing linked sheet or forged geometry/target/dimension/result field fails before rolls, action consumption or persistence."
+      },
+      {
+        "id": "REQ-DAMAGE-RANGED-LINE-COMPATIBILITY",
+        "statement": "Existing Ranged Burst and Close Line behavior, including Ranged Burst actor inclusion, Close Line actor exclusion, server-derived rosters, Area Dodge half-rank semantics, Line rank allocation, strict API parsing, standard actions, persistence, character immutability and legacy absent-shape Burst behavior remain compatible."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DAMAGE-RANGED-LINE-APPLICATION",
+        "statement": "Application tests prove Ranged Line profile validation, selected origin range validation, non-zero direction validation, one- and three-application dimension derivation, width-rank allocation, inclusive planar membership, actor inclusion, object exclusion, deterministic initiative order, Dodge before Toughness, halved rank with minimum one, one action and persisted consequences. Invalid origin, direction, position, profile or width allocation is rejected before rolls or mutation.",
+        "requirements": [
+          "REQ-DAMAGE-RANGED-LINE-PROFILE",
+          "REQ-DAMAGE-RANGED-LINE-GEOMETRY",
+          "REQ-DAMAGE-RANGED-LINE-SELECTION",
+          "REQ-DAMAGE-RANGED-LINE-DIMENSIONS",
+          "REQ-DAMAGE-RANGED-LINE-RESISTANCE",
+          "REQ-DAMAGE-RANGED-LINE-ACTION",
+          "REQ-DAMAGE-RANGED-LINE-STRICT-FAILURE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE-RANGED-LINE-API",
+        "statement": "Route tests prove strict Ranged Line input with exactly shape line, origin and direction, rejection of target ids, positions, dimensions, ranks, radius, rolls and results, server-side linked-sheet loading for the complete roster including the actor path, stable Area rolling and transactional dispatch/persistence.",
+        "requirements": [
+          "REQ-DAMAGE-RANGED-LINE-GEOMETRY",
+          "REQ-DAMAGE-RANGED-LINE-SELECTION",
+          "REQ-DAMAGE-RANGED-LINE-FULL-STACK",
+          "REQ-DAMAGE-RANGED-LINE-STRICT-FAILURE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE-RANGED-LINE-REPOSITORIES",
+        "statement": "Repository tests or source seams prove local and Firebase option lists include the distinct Ranged Line collection and execution dispatch forwards the exact contracted origin and direction while loading target sheets from the server-side roster.",
+        "requirements": [
+          "REQ-DAMAGE-RANGED-LINE-FULL-STACK",
+          "REQ-DAMAGE-RANGED-LINE-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE-RANGED-LINE-UI",
+        "statement": "Encounter component tests prove the distinct Ranged Line controls send only the contracted mode, shape, origin and direction, display derived range and Line dimensions, render the returned actor-inclusive Dodge/Toughness summary and preserve existing Damage flows.",
+        "requirements": [
+          "REQ-DAMAGE-RANGED-LINE-PROFILE",
+          "REQ-DAMAGE-RANGED-LINE-GEOMETRY",
+          "REQ-DAMAGE-RANGED-LINE-FULL-STACK"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE-RANGED-LINE-COMPATIBILITY",
+        "statement": "Focused and full test suites prove Ranged Burst, Close Line, Close Cone, Burst, Perception, strict profile restrictions, type safety, lint, build, formatting and diff checks remain valid.",
+        "requirements": [
+          "REQ-DAMAGE-RANGED-LINE-RESISTANCE",
+          "REQ-DAMAGE-RANGED-LINE-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-DAMAGE-RANGED-LINE-NO-ATTACK",
+        "statement": "Ranged Line Area Damage never performs an attack check; each selected target receives Area Dodge followed by normal Damage Toughness."
+      },
+      {
+        "id": "INV-DAMAGE-RANGED-LINE-ORIGIN",
+        "statement": "The submitted Line origin is a safe integer position within the effect's server-derived short range from the active actor's persisted position, and the direction is non-zero safe integer planar data."
+      },
+      {
+        "id": "INV-DAMAGE-RANGED-LINE-DIMENSIONS",
+        "statement": "Line width and length are derived exclusively from the persisted Area application budget and width allocation; one application is 6 by 30 feet and no client dimension is authoritative."
+      },
+      {
+        "id": "INV-DAMAGE-RANGED-LINE-ACTOR",
+        "statement": "Ranged Area includes the actor when the actor's persisted point lies in the selected Line, matching the existing Ranged Burst implementation; Close Area exclusion is not imported into this flow."
+      },
+      {
+        "id": "INV-DAMAGE-RANGED-LINE-SINGLE-ACTION",
+        "statement": "One valid activation consumes one standard action, and all target rolls and consequences belong to that same action and transaction."
+      },
+      {
+        "id": "INV-DAMAGE-RANGED-LINE-LEGACY",
+        "statement": "Existing Ranged Burst, Close Line, Close Cone, Burst, Perception, single-target, Secondary, Split, Multiattack, Affliction, Nullify, Shapeable and Infinity/admin behavior retain their current contracts."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-DAMAGE-RANGED-LINE-CLIENT-AUTHORITY",
+        "statement": "The client cannot provide or override effect rank, Area allocation, width, length, target positions, target eligibility, selected target ids, Dodge/Toughness DCs, rolls, effective rank, consequences or final outcomes."
+      },
+      {
+        "id": "FORBID-DAMAGE-RANGED-LINE-RANGE-CONFLATION",
+        "statement": "The implementation cannot treat the selected origin as an unrestricted point, use medium/long range penalties not modeled by the existing Ranged Area flow, or import Perception Area no-Dodge semantics."
+      },
+      {
+        "id": "FORBID-DAMAGE-RANGED-LINE-3D",
+        "statement": "This slice cannot infer or claim elevation, volume, cover, concealment or three-dimensional behavior; participant positions remain the existing integer x/y projection on a level encounter plane."
+      },
+      {
+        "id": "FORBID-DAMAGE-RANGED-LINE-SCOPE",
+        "statement": "This change cannot implement Perception Line, Close Line changes, Cone, Burst, Cloud, Cylinder, Shapeable, Selective, Include Self, partial coverage, inferred line of effect, objects, Strength-based Damage, duration or combined Area modifiers."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-DAMAGE-RANGED-LINE-POWER",
+        "statement": "The actor owns a Damage power effect with standard action, instantaneous duration, Ranged effect range, one or more Area applications and Line shape."
+      },
+      {
+        "id": "IN-DAMAGE-RANGED-LINE-MODE",
+        "statement": "The authenticated boundary submits exactly { powerId, effectId, mode: \"area-ranged-line\", geometry: { shape: \"line\", origin: { x, y }, direction: { x, y } } }."
+      },
+      {
+        "id": "IN-DAMAGE-RANGED-LINE-STATE",
+        "statement": "Encounter state supplies the active actor, character-backed session roster, safe persisted integer x/y positions and the existing action/session projections; the actor sheet is loaded separately and may be used for the actor target."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-DAMAGE-RANGED-LINE-OPTIONS",
+        "statement": "The actor option exposes Ranged Line Damage with short range, Area application count, width/length rank allocation and derived feet dimensions; target roster and outcome authority remain server-side."
+      },
+      {
+        "id": "OUT-DAMAGE-RANGED-LINE-RESOLUTION",
+        "statement": "The summary identifies area-ranged-line, reports the validated origin, submitted direction, short range, Area allocation and resulting dimensions, and includes ordered actor-inclusive target entries with selected status, Dodge result, effective rank, Toughness result and persisted Damage state."
+      },
+      {
+        "id": "OUT-DAMAGE-RANGED-LINE-PERSISTENCE",
+        "statement": "Only the existing encounter/session repository projection is persisted; client geometry is request context and no client-derived roster or outcome is stored as a parallel authority."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-DAMAGE-RANGED-LINE-CONTRACT",
+        "statement": "Malformed input, unsupported range/shape/action/duration, missing Area application, unsupported modifier or forged field is rejected before rolls and action consumption, leaving encounter and session unchanged."
+      },
+      {
+        "id": "FAIL-DAMAGE-RANGED-LINE-PLACEMENT",
+        "statement": "A missing, invalid or out-of-short-range origin, or a missing, zero, non-finite or unsafe direction, is rejected before action consumption and before any target resistance roll."
+      },
+      {
+        "id": "FAIL-DAMAGE-RANGED-LINE-POSITION",
+        "statement": "A missing or invalid persisted position for the actor, the selected origin's actor reference or any derived character-backed participant rejects the activation rather than inferring geometry from client input."
+      },
+      {
+        "id": "FAIL-DAMAGE-RANGED-LINE-TARGET",
+        "statement": "Participants outside the inclusive Line boundary and character-backed objects are returned as not-selected or excluded without resistance rolls; selected participants, including the actor when inside, resolve Dodge and normal Toughness independently in initiative order."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "f882af110abf0a4c5c25cb1d948c83e07f6a2745",
+    "base_tree": "127b52056c32b13ca64ecd385f66074568ab5e0a",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "b31c68c6d16c82832b0537523df1ecc339905d1db97e89c8e860374ad75ecfc8"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/encounter-session-state/application/execute-character-damage-ranged-area.test.ts src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts src/app/api/encounters/[encounterId]/damage/route.test.ts src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.ts','src/modules/encounter-session-state/index.ts','src/services/repository/encounter-repo.ts','src/app/api/encounters/[encounterId]/damage/route.ts','src/components/pages/encounter/encounter-damage-action.tsx']; const s=files.map(p=\u003efs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); const required=['area-ranged-line','executeCharacterDamageRangedLineArea','listCharacterDamageRangedLineAreaOptions']; if (required.every(token=\u003es.includes(token))) process.exit(0); console.error('ENCOUNTER_RANGED_LINE_DAMAGE_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_RANGED_LINE_DAMAGE_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

@@ -384,6 +384,7 @@ export const AFLICAO_GRAU_1_CONDICOES = [
 
 export const AFLICAO_GRAU_2_CONDICOES = [
   { id: "vulneravel", label: "Vulnerável" },
+  { id: "indefeso", label: "Indefeso" },
   { id: "desabilitado", label: "Desabilitado" },
   { id: "exausto", label: "Exausto" },
   { id: "imovel", label: "Imóvel" },

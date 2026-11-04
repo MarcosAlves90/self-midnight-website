@@ -1,0 +1,263 @@
+import {
+  getSessionAbsentAbilityIds,
+  getWeakenedTraitPoints,
+  type AbsentAbilityId,
+  type SessionState,
+} from "../../session-state";
+import {
+  isBoundCondition,
+  isDefenselessCondition,
+  isIncapacitatingCondition,
+  isRestrainedCondition,
+  isSurprisedCondition,
+  isVulnerableCondition,
+} from "../../session-state/domain/condition-implications";
+import { isAsleepCondition } from "../../session-state/domain/sleep-condition";
+import { hasSessionDebilitatedAbility } from "../../session-state/domain/session-debilitated-ability";
+import { getWeakenedAbilityRankLoss } from "../../session-state/domain/weakened-ability-rank-loss";
+
+const DEFENSELESS_DEBILITATED_ABILITY_IDS = [
+  "FOR",
+  "VIG",
+  "AGI",
+  "DES",
+  "LUT",
+] as const;
+import {
+  CHARACTER_DEFENSE_IDS,
+  type CharacterDefenseId,
+  type CharacterDefenseProjection,
+  type CharacterDefenseProjectionInput,
+} from "./types";
+
+const DEFENSE_ATTRIBUTE_IDS: Readonly<Record<CharacterDefenseId, string>> = {
+  aparar: "LUT",
+  esquiva: "AGI",
+  fortitude: "VIG",
+  resistencia: "VIG",
+  vontade: "PRO",
+};
+
+const ACTIVE_DEFENSE_IDS = new Set<CharacterDefenseId>(["aparar", "esquiva"]);
+
+const ABSENT_ABILITY_BY_DEFENSE: Readonly<
+  Record<CharacterDefenseId, readonly AbsentAbilityId[]>
+> = {
+  aparar: [],
+  esquiva: ["AGI"],
+  fortitude: ["VIG"],
+  resistencia: [],
+  vontade: ["INT", "PRO", "PRE"],
+};
+
+type ActiveDefenseCondition = "normal" | "vulneravel" | "indefeso";
+
+function assertSessionPair(
+  session: SessionState | undefined,
+  participantId: string | undefined,
+): void {
+  if ((session === undefined) !== (participantId === undefined)) {
+    throw new Error("defense projection requires session and participant id");
+  }
+}
+
+export function getWeakenDefenseTargetInvestment(
+  traitId: string,
+  targetCharacter:
+    | { defenses?: Partial<Record<CharacterDefenseId, number>> }
+    | undefined,
+): { defenseId: CharacterDefenseId; investment: number } | undefined {
+  if (typeof traitId !== "string" || traitId.trim() === "") {
+    throw new Error("Weaken defense target trait must be a non-empty string");
+  }
+  const normalized = traitId.trim().toLocaleLowerCase();
+  const defenseId = CHARACTER_DEFENSE_IDS.find(
+    (candidate) => candidate === normalized,
+  );
+  if (defenseId === undefined) return undefined;
+  if (
+    typeof targetCharacter !== "object" ||
+    targetCharacter === null ||
+    Array.isArray(targetCharacter)
+  ) {
+    throw new Error("Weaken defense target requires a character sheet");
+  }
+  const defenses = targetCharacter.defenses;
+  if (
+    defenses !== undefined &&
+    (typeof defenses !== "object" || defenses === null || Array.isArray(defenses))
+  ) {
+    throw new Error("Weaken defense investment object is invalid");
+  }
+  const stored = defenses?.[defenseId];
+  const investment = stored === undefined ? 0 : stored;
+  if (
+    typeof investment !== "number" ||
+    !Number.isInteger(investment) ||
+    investment < 0
+  ) {
+    throw new Error("Weaken defense investment must be a non-negative integer");
+  }
+  return { defenseId, investment };
+}
+
+function getWeakenedAbilityRanks(
+  session: SessionState | undefined,
+  participantId: string | undefined,
+  attributeId: string,
+): number {
+  if (session === undefined || participantId === undefined) return 0;
+  return getWeakenedAbilityRankLoss(
+    getWeakenedTraitPoints(session, participantId, attributeId),
+  );
+}
+
+export function getActiveDefenseCondition(
+  session: SessionState | undefined,
+  participantId: string | undefined,
+): ActiveDefenseCondition {
+  if (session === undefined || participantId === undefined) return "normal";
+
+  const conditions = session.participants[participantId]?.conditions ?? [];
+  if (
+    conditions.some(
+      (condition) =>
+        isDefenselessCondition(condition.conditionId) ||
+        isBoundCondition(condition.conditionId) ||
+        isAsleepCondition(condition.conditionId) ||
+        isIncapacitatingCondition(condition.conditionId),
+    ) ||
+    DEFENSELESS_DEBILITATED_ABILITY_IDS.some((abilityId) =>
+      hasSessionDebilitatedAbility(session, participantId, abilityId),
+    )
+  ) {
+    return "indefeso";
+  }
+  if (
+    conditions.some(
+      (condition) =>
+        isVulnerableCondition(condition.conditionId) ||
+        isRestrainedCondition(condition.conditionId) ||
+        isSurprisedCondition(condition.conditionId),
+    )
+  ) {
+    return "vulneravel";
+  }
+  return "normal";
+}
+
+function applyActiveDefenseCondition(
+  defenseId: CharacterDefenseId,
+  total: number,
+  condition: ActiveDefenseCondition,
+): number {
+  if (!ACTIVE_DEFENSE_IDS.has(defenseId)) return total;
+  if (condition === "indefeso") return 0;
+  if (condition === "vulneravel") return Math.ceil(total / 2);
+  return total;
+}
+
+function getAttributeValue(
+  input: CharacterDefenseProjectionInput,
+  attributeId: string,
+): number {
+  const attribute = input.attributes.find(
+    (candidate) => candidate.id === attributeId,
+  );
+  return attribute?.value ?? 0;
+}
+
+function getAbsentAbilitiesForDefense(
+  session: SessionState | undefined,
+  participantId: string | undefined,
+  defenseId: CharacterDefenseId,
+): readonly AbsentAbilityId[] {
+  if (session === undefined || participantId === undefined) return [];
+  const absentAbilities = new Set(
+    getSessionAbsentAbilityIds(session, participantId),
+  );
+  return ABSENT_ABILITY_BY_DEFENSE[defenseId].filter((abilityId) =>
+    absentAbilities.has(abilityId),
+  );
+}
+
+export function projectCharacterDefenses(
+  input: CharacterDefenseProjectionInput,
+): CharacterDefenseProjection {
+  if (typeof input !== "object" || input === null) {
+    throw new Error("defense projection input must be an object");
+  }
+  if (!Array.isArray(input.attributes)) {
+    throw new Error("defense projection attributes must be a list");
+  }
+  for (const attribute of input.attributes) {
+    if (
+      typeof attribute.id !== "string" ||
+      attribute.id.trim() === "" ||
+      !Number.isFinite(attribute.value)
+    ) {
+      throw new Error("defense projection attributes are invalid");
+    }
+  }
+  if (
+    input.defenses !== undefined &&
+    (typeof input.defenses !== "object" || input.defenses === null)
+  ) {
+    throw new Error("defense projection defenses must be an object");
+  }
+  for (const defenseId of CHARACTER_DEFENSE_IDS) {
+    const invested = input.defenses?.[defenseId] ?? 0;
+    if (!Number.isFinite(invested)) {
+      throw new Error("defense projection investment must be finite");
+    }
+  }
+  assertSessionPair(input.session, input.participantId);
+  const activeDefenseCondition = getActiveDefenseCondition(
+    input.session,
+    input.participantId,
+  );
+
+  const projection = Object.fromEntries(
+    CHARACTER_DEFENSE_IDS.map((id) => {
+      const attributeId = DEFENSE_ATTRIBUTE_IDS[id];
+      const base = getAttributeValue(input, attributeId);
+      const invested = input.defenses?.[id] ?? 0;
+      const weakened = getWeakenedAbilityRanks(
+        input.session,
+        input.participantId,
+        attributeId,
+      );
+      const weakenedDefensePoints =
+        input.session === undefined || input.participantId === undefined
+          ? 0
+          : getWeakenedTraitPoints(input.session, input.participantId, id);
+      const appliedDefenseLoss = Math.min(
+        Math.max(0, invested),
+        weakenedDefensePoints,
+      );
+      const absentAbilities = getAbsentAbilitiesForDefense(
+        input.session,
+        input.participantId,
+        id,
+      );
+      const total = base - weakened + invested - appliedDefenseLoss;
+      return [
+        id,
+        {
+          id,
+          attributeId,
+          base,
+          invested,
+          weakened,
+          ...(absentAbilities.length === 0 ? {} : { absentAbilities }),
+          total:
+            absentAbilities.length === 0
+              ? applyActiveDefenseCondition(id, total, activeDefenseCondition)
+              : 0,
+        },
+      ];
+    }),
+  );
+
+  return projection as CharacterDefenseProjection;
+}

@@ -1,0 +1,184 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-sharing-custody/",
+      "src/modules/campaigns/",
+      "src/modules/vehicle-sharing/",
+      "src/modules/character-assets/domain/",
+      "src/lib/types/character.ts",
+      "src/services/repository/",
+      "src/services/repository/campaign-repo.ts",
+      "src/services/repository/local-campaign-repo.ts",
+      "src/services/repository/firebase-campaign-repo.ts",
+      "src/services/repository/lazy-campaign-repo.ts",
+      "src/services/repository/character-repo.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/campaigns/",
+      "src/app/api/encounters/",
+      "src/app/campaigns/",
+      "src/components/pages/campaign/",
+      "src/components/pages/inventory/",
+      "src/components/pages/encounter/",
+      "src/modules/encounter-state/",
+      "src/modules/encounter-session-state/",
+      "firebase/firestore.rules"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-sharing-custody/",
+      "src/modules/campaigns/",
+      "src/modules/vehicle-sharing/",
+      "src/modules/character-assets/domain/asset-budget.test.ts",
+      "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+      "src/services/repository/",
+      "src/app/api/campaigns/",
+      "src/app/api/encounters/",
+      "src/components/pages/campaign/",
+      "src/components/pages/inventory/",
+      "src/components/pages/encounter/",
+      "src/modules/encounter-state/",
+      "src/modules/encounter-session-state/"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Allow a vehicle to move between personal ownership, persistent campaign custody, and encounter-specific operation without duplicating its identity or confusing those roles, while keeping Equipment costs and access control consistent.",
+    "requirements": [
+      {
+        "id": "REQ-CAMPAIGN-MEMBERSHIP",
+        "statement": "An authenticated user can create a campaign, invite another user through a revocable single-use join link, accept or decline an invitation, and manage campaign members. The campaign creator is its administrator. Only campaign members can read its roster and vehicle registry."
+      },
+      {
+        "id": "REQ-VEHICLE-IDENTITY",
+        "statement": "Each vehicle has one stable asset id and one current owning character. A campaign registry references the owner's vehicle or stores a campaign-shared cost allocation; it never copies the character profile into a second editable source. The UI separately displays owner, campaign, custodian, funders, and current encounter operator."
+      },
+      {
+        "id": "REQ-PERSISTENT-CUSTODY",
+        "statement": "A vehicle owner may place a vehicle in campaign storage or lend it to one campaign member. Custody persists across encounters until the current custodian or campaign administrator returns it. At most one custody assignment is active, and a loan does not transfer ownership or Equipment cost."
+      },
+      {
+        "id": "REQ-SHARED-EQUIPMENT-COST",
+        "statement": "A campaign may record members' Equipment-point contributions for a team vehicle. Contributions are non-negative integers and sum exactly to the canonical Equipment cost; each linked character inventory and remaining Equipment budget reflects its contribution. A personal vehicle that is only loaned remains fully charged to its owner."
+      },
+      {
+        "id": "REQ-ALTERNATE-VEHICLES",
+        "statement": "An Alternate Vehicles group remains a single cost group when shared with a campaign: the base retains its full Equipment cost and each equal-or-lower-cost alternate contributes 1 point before the group contribution is split. Moving an individual alternate out of the group makes it a normal vehicle at its stored fullPointCost; no stale base reference or discount may remain."
+      },
+      {
+        "id": "REQ-OWNERSHIP-TRANSFER",
+        "statement": "The current owner can offer a vehicle transfer to a campaign member's character. The recipient must accept. Acceptance atomically moves the canonical asset and its current cost responsibility, preserves its stable id and operational profile, and records the transfer. A vehicle with an active loan must be returned before transfer."
+      },
+      {
+        "id": "REQ-ENCOUNTER-OPERATOR",
+        "statement": "When a campaign vehicle is deployed, the encounter administrator may assign a campaign-member character participant as its operator. The assignment applies only to that encounter and does not change ownership, custody, or cost. The operator's frozen Vehicles skill and Dexterity are used for vehicle maneuvers, and their action budget is consumed; the vehicle remains attached to that participant's encounter position and does not receive independent initiative."
+      },
+      {
+        "id": "REQ-ATOMIC-AUTHORIZATION",
+        "statement": "Server-side operations verify authenticated ownership, campaign membership, custody state, recipient acceptance, encounter membership, asset identity, and version before writing. A rejected, stale, or unauthorized request changes neither character documents, campaign records, encounter state, nor Equipment contributions. Client requests contain identifiers and choices only, never authoritative profiles, costs, owner ids, or balances."
+      },
+      {
+        "id": "REQ-CAMPAIGN-INTERFACE",
+        "statement": "The interface exposes campaign creation and invitations, vehicle registration and custody actions, contribution editing, transfer offer and acceptance, and current status. Each operation reports authorization, stale-version, missing-asset, cost-total, and active-loan failures without optimistic state changes."
+      },
+      {
+        "id": "REQ-ENCOUNTER-INTERFACE",
+        "statement": "Encounter setup can select an eligible personal or campaign vehicle and an eligible operator from its character participants. The live encounter displays the owner and operator separately; changing the operator does not alter campaign custody, ownership, Equipment cost, position, or another participant's action budget."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CAMPAIGN-ACCESS",
+        "statement": "Repository and API tests prove campaign creation, single-use invitation acceptance and revocation, member-only reads, administrator-only membership changes, and rejection of nonmember reads and mutations.",
+        "requirements": ["REQ-CAMPAIGN-MEMBERSHIP", "REQ-ATOMIC-AUTHORIZATION"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CUSTODY-AND-TRANSFER",
+        "statement": "Domain and persistence tests prove owner-to-campaign storage, one active borrower, return, transfer offer/accept, transfer rejection during an active loan, stable asset identity, and all-or-nothing updates across source character, destination character, and campaign.",
+        "requirements": ["REQ-VEHICLE-IDENTITY", "REQ-PERSISTENT-CUSTODY", "REQ-OWNERSHIP-TRANSFER", "REQ-ATOMIC-AUTHORIZATION"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-EQUIPMENT-ACCOUNTING",
+        "statement": "Inventory and domain tests prove personal loans remain charged to the owner, team contribution totals must equal the current Equipment cost, contributions appear in each contributor's budget, Alternate Vehicles retain the full-base-plus-one-per-alternate cost, and detaching one alternate restores its full cost.",
+        "requirements": ["REQ-SHARED-EQUIPMENT-COST", "REQ-ALTERNATE-VEHICLES"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ENCOUNTER-OPERATOR",
+        "statement": "Encounter creation, repository, API, and component tests prove an eligible campaign vehicle can be assigned to a present campaign character, maneuvers use that operator's frozen skill and Dexterity, only that operator's action budget is consumed, and owner/custody/cost remain unchanged.",
+        "requirements": ["REQ-ENCOUNTER-OPERATOR", "REQ-ENCOUNTER-INTERFACE"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PERSISTENCE-AND-SECURITY",
+        "statement": "Local and Firebase repository tests prove campaign, custody, transfer, funding, and encounter assignments round-trip; Firestore/API authorization rejects access outside the campaign and leaves all records unchanged after failures.",
+        "requirements": ["REQ-CAMPAIGN-MEMBERSHIP", "REQ-ATOMIC-AUTHORIZATION", "REQ-VEHICLE-IDENTITY"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-POLIS-GATES",
+        "statement": "POLIS validates RED/GREEN regression evidence and the enabled policy gates test.complete, lint, typecheck, and build, followed by verify, inspect, and preflight against the clean baseline. Disabled policy gates remain not_applicable.",
+        "requirements": ["REQ-CAMPAIGN-INTERFACE", "REQ-ENCOUNTER-INTERFACE", "REQ-ATOMIC-AUTHORIZATION"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {"id": "INV-SINGLE-VEHICLE-IDENTITY", "statement": "A vehicle is never represented by two independently editable profiles; owner, custodian, funding, and encounter operator are separate relationships to one asset id."},
+      {"id": "INV-SINGLE-CUSTODIAN", "statement": "A vehicle has at most one active campaign custodian and at most one operator in each encounter."},
+      {"id": "INV-COST-CONSERVATION", "statement": "For a campaign-shared vehicle group, integer Equipment contributions sum exactly to its canonical group cost; every contribution is reflected in the corresponding character budget."},
+      {"id": "INV-TRANSFER-ATOMIC", "statement": "Ownership transfer changes source and destination inventories, cost responsibility, and campaign references in one transaction or changes none of them."},
+      {"id": "INV-ENCOUNTER-SNAPSHOT", "statement": "Encounter operation uses frozen vehicle and operator data; it does not reload mutable character sheets during a maneuver."},
+      {"id": "INV-OPERATOR-ACTION", "statement": "A vehicle maneuver consumes the assigned operator's action budget and leaves the former owner or custodian's budget unchanged."}
+    ],
+    "forbidden_states": [
+      {"id": "FORBID-DUPLICATED-ASSET", "statement": "The same vehicle id cannot be editable on two character sheets or as both a personal and campaign-owned vehicle."},
+      {"id": "FORBID-ORPHANED-ALTERNATE", "statement": "An Alternate Vehicle cannot remain discounted after its base relationship is removed or point to an asset outside its valid group."},
+      {"id": "FORBID-UNBALANCED-COST", "statement": "A campaign-shared vehicle group cannot be saved with contributions that do not sum to its canonical Equipment cost."},
+      {"id": "FORBID-UNAUTHORIZED-CUSTODY", "statement": "A nonowner, noncustodian, nonmember, or unaccepted recipient cannot change the vehicle's owner, custody, funding, or operator."},
+      {"id": "FORBID-PARTIAL-TRANSFER", "statement": "A failed transfer or custody update cannot persist only one side of the change."}
+    ],
+    "inputs": [
+      {"id": "IN-CAMPAIGN", "statement": "Authenticated campaign owner and members, with campaign invite and character membership records."},
+      {"id": "IN-VEHICLE", "statement": "An Equipment vehicle asset with stable id, validated profile, current owner character, point cost, and optional Alternate Vehicles group metadata."},
+      {"id": "IN-ENCOUNTER", "statement": "An encounter containing campaign character participants and a server-frozen eligible vehicle catalog."}
+    ],
+    "outputs": [
+      {"id": "OUT-VEHICLE-LIFECYCLE", "statement": "One persisted vehicle identity with current owner, campaign association, custody, funding contributions, and accepted transfer history."},
+      {"id": "OUT-ENCOUNTER-VEHICLE", "statement": "The encounter freezes one eligible operator and vehicle snapshot; maneuvers charge the operator's action budget while persistent vehicle ownership and custody remain unchanged."}
+    ],
+    "failure_semantics": [
+      {"id": "FAIL-ACCESS", "statement": "A nonmember or unauthorized actor is rejected before any character, campaign, or encounter state changes."},
+      {"id": "FAIL-COST", "statement": "A contribution total mismatch or invalid Alternate Vehicles group rejects without changing any contributor's budget."},
+      {"id": "FAIL-TRANSFER", "statement": "An unaccepted, stale, unauthorized, active-loan, or invalid-group transfer rejects without moving the asset or changing cost responsibility."},
+      {"id": "FAIL-OPERATOR", "statement": "An operator outside the campaign or encounter, or an asset unavailable to the campaign, cannot be assigned; the encounter remains unchanged."}
+    ]
+  },
+  "behavior": {
+    "argv": ["node", "-e", "const fs=require('node:fs'); if(!fs.existsSync('src/modules/encounter-state/domain/types.ts')||!fs.existsSync('firebase/firestore.rules')) process.exit(1)"],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {"mode": "clean", "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]}
+  },
+  "affected": {
+    "argv": ["node", "-e", "const fs=require('node:fs'); const p=JSON.parse(fs.readFileSync('package.json','utf8')); if(p.scripts?.test!=='vitest run'||p.scripts?.type!=='tsc --noEmit'||!p.scripts?.lint||!p.scripts?.build) process.exit(1)"],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {"mode": "clean", "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]}
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": ["sh", "-c", "if test -f src/modules/campaigns/domain/types.ts && test -f src/modules/vehicle-sharing/domain/vehicle-lifecycle.ts && test -f src/app/api/campaigns/route.ts; then exit 0; else printf '%s\\n' VEHICLE_SHARING_CUSTODY_MISSING; exit 1; fi"],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {"mode": "clean", "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]}
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": ["VEHICLE_SHARING_CUSTODY_MISSING"]
+  }
+}

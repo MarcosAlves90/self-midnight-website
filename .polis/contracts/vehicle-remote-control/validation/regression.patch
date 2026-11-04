@@ -1,0 +1,1384 @@
+diff --git a/.polis/contracts/vehicle-remote-control/contract-v1-draft.json b/.polis/contracts/vehicle-remote-control/contract-v1-draft.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..c7c5ce28e372ba2ae28c061fcd9657d62c5a3063
+--- /dev/null
++++ b/.polis/contracts/vehicle-remote-control/contract-v1-draft.json
+@@ -0,0 +1,301 @@
++{
++  "schema_version": 3,
++  "kind": "feature",
++  "scope": {
++    "allowed_paths": [
++      ".polis/contracts/vehicle-remote-control/",
++      "src/modules/character-assets/domain/vehicle-features.ts",
++      "src/modules/character-assets/domain/vehicle-features.test.ts",
++      "src/modules/character-assets/index.ts",
++      "src/modules/encounter-state/domain/types.ts",
++      "src/modules/encounter-state/domain/vehicle-control.ts",
++      "src/modules/encounter-state/domain/vehicle-control.test.ts",
++      "src/modules/encounter-state/domain/encounter-state.ts",
++      "src/modules/encounter-state/domain/encounter-state.test.ts",
++      "src/modules/encounter-state/domain/vehicle-movement.ts",
++      "src/modules/encounter-state/domain/vehicle-movement.test.ts",
++      "src/modules/encounter-state/index.ts",
++      "src/modules/encounter-state/application/encounter-event-policy.ts",
++      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
++      "src/services/repository/encounter-repo.ts",
++      "src/services/repository/encounter-repo.test.ts",
++      "src/services/repository/local-encounter-repo.ts",
++      "src/services/repository/local-encounter-repo.test.ts",
++      "src/services/repository/firebase-encounter-repo.ts",
++      "src/services/repository/firebase-encounter-repo.test.ts",
++      "src/app/api/encounters/encounter-api.ts",
++      "src/app/api/encounters/encounter-api.test.ts",
++      "src/app/api/encounters/[encounterId]/events/route.ts",
++      "src/app/api/encounters/[encounterId]/events/route.test.ts",
++      "src/components/pages/encounter/encounter-vehicle-move-action.tsx",
++      "src/components/pages/encounter/encounter-vehicle-move-action.test.tsx",
++      "src/components/pages/encounter/encounter-spatial-position.tsx",
++      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
++      "src/components/pages/encounter/encounter-live-console.tsx",
++      "src/components/pages/encounter/encounter-live-console.test.tsx",
++      "src/components/pages/inventory/inventory.tsx",
++      "src/components/pages/inventory/inventory.test.tsx"
++    ]
++  },
++  "test_scope": {
++    "allowed_paths": [
++      ".polis/contracts/vehicle-remote-control/",
++      "src/modules/character-assets/domain/vehicle-features.test.ts",
++      "src/modules/encounter-state/domain/vehicle-control.test.ts",
++      "src/modules/encounter-state/domain/encounter-state.test.ts",
++      "src/modules/encounter-state/domain/vehicle-movement.test.ts",
++      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
++      "src/services/repository/encounter-repo.test.ts",
++      "src/services/repository/local-encounter-repo.test.ts",
++      "src/services/repository/firebase-encounter-repo.test.ts",
++      "src/app/api/encounters/encounter-api.test.ts",
++      "src/app/api/encounters/[encounterId]/events/route.test.ts",
++      "src/components/pages/encounter/encounter-vehicle-move-action.test.tsx",
++      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
++      "src/components/pages/encounter/encounter-live-console.test.tsx",
++      "src/components/pages/inventory/inventory.test.tsx"
++    ]
++  },
++  "development_method": "strict_sdd_tdd_v1",
++  "specification": {
++    "objective": "Implement canonical remote operation for an equipped encounter vehicle without giving it an independent participant, initiative entry, or action budget. The Deluxe Hero's Handbook (Google Drive file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, Chapter 7, pp. 221-225) says the vehicle owner may operate it remotely using a transmitter and control device, using the same kind of action as operation behind the wheel. The app's existing selected encounter vehicle operator remains the authorized controller; campaign custody and ownership snapshots remain unchanged. Remote movement stores a separate vehicle position while keeping the controller's position and shared turn.",
++    "requirements": [
++      {
++        "id": "REQ-CANONICAL-REMOTE",
++        "statement": "Vehicle operation in remote mode is available only when the frozen vehicle profile contains the exact canonical Remote Control feature (case-insensitive comparison after trimming). The owner can operate it using a transmitter/control device; no numeric transmitter range is invented because the canonical text does not define one."
++      },
++      {
++        "id": "REQ-EXISTING-CONTROLLER",
++        "statement": "The participant already authorized as the encounter vehicle operator is the controller. Personal vehicle ownership and campaign custody/assignment are not changed by remote operation, and the standard active-turn actor authorization still applies."
++      },
++      {
++        "id": "REQ-REMOTE-POSITION",
++        "statement": "Remote movement and dramatic maneuvers use the vehicle's own persisted vehiclePosition. On the first remote command without a saved remote position, its origin is the controller's current position. A successful move changes only vehiclePosition; the controller's character position is unchanged."
++      },
++      {
++        "id": "REQ-REMOTE-MANEUVER",
++        "statement": "Remote ordinary movement uses the existing selected Speed and action rules. Remote dramatic maneuvers use the existing frozen Vehicles/Dexterity snapshot and canonical Vehicle Difficulties; a valid failure consumes one move action, preserves the vehicle's position and records the server-owned result."
++      },
++      {
++        "id": "REQ-REMOTE-RETURN",
++        "statement": "A remote vehicle can return to attached operation only when its position equals the controller position. An attached movement then moves the character and vehicle together; attempting to attach while apart is rejected before action consumption."
++      },
++      {
++        "id": "REQ-ADMIN-POSITION",
++        "statement": "Administrators can set or clear a remote vehicle's position through the encounter map. Setting a position establishes remote mode; clearing is accepted only when the vehicle and controller are co-located. Positions must be safe integer encounter coordinates."
++      },
++      {
++        "id": "REQ-STATE-COMPATIBILITY",
++        "statement": "Control mode and remote position are optional frozen participant fields. Legacy encounter participants without them keep current attached-vehicle behavior, and serialization, Firebase/local repositories, validation, and projections preserve remote fields."
++      },
++      {
++        "id": "REQ-SHARED-TURN",
++        "statement": "A remote vehicle remains nested on its controlling character participant, shares that participant's initiative and action budget, and does not create an independent participant, initiative entry, or turn."
++      },
++      {
++        "id": "REQ-UI",
++        "statement": "The movement panel offers remote operation only for an equipped vehicle, labels the remote state and uses vehiclePosition for distance and destination feedback. The map renders the remote vehicle separately, permits administrator positioning, and does not move the character token with it."
++      },
++      {
++        "id": "REQ-DAMAGE-COMPATIBILITY",
++        "statement": "Existing vehicle damage targeting continues to resolve the same attached vehicle asset and participant identity while the map stores a separate remote position."
++      }
++    ],
++    "acceptance_criteria": [
++      {
++        "id": "AC-DOMAIN",
++        "statement": "Focused tests cover exact Remote Control feature recognition, first remote origin, remote position updates, unchanged controller position, canonical maneuver checks, action consumption, invalid mode/feature/position/range rejection, and safe return to attached operation.",
++        "requirements": [
++          "REQ-CANONICAL-REMOTE",
++          "REQ-REMOTE-POSITION",
++          "REQ-REMOTE-MANEUVER",
++          "REQ-REMOTE-RETURN",
++          "REQ-SHARED-TURN"
++        ],
++        "proof": "regression"
++      },
++      {
++        "id": "AC-BOUNDARY",
++        "statement": "Focused policy/API/route/repository tests prove authorized active-turn control, administrator-only vehicle positioning, strict input parsing, and preserved local/Firebase state.",
++        "requirements": [
++          "REQ-EXISTING-CONTROLLER",
++          "REQ-ADMIN-POSITION",
++          "REQ-STATE-COMPATIBILITY"
++        ],
++        "proof": "regression"
++      },
++      {
++        "id": "AC-UI",
++        "statement": "Focused component tests prove remote mode availability only for the canonical feature, independent vehicle token positioning, correct move origin, and attached behavior preservation.",
++        "requirements": [
++          "REQ-UI",
++          "REQ-REMOTE-RETURN"
++        ],
++        "proof": "regression"
++      },
++      {
++        "id": "AC-DAMAGE",
++        "statement": "Repository/session tests prove the existing vehicle damage target continues to identify and update the same asset after remote movement.",
++        "requirements": [
++          "REQ-DAMAGE-COMPATIBILITY"
++        ],
++        "proof": "regression"
++      },
++      {
++        "id": "AC-GATES",
++        "statement": "POLIS validation passes the required focused regression, test.complete, lint, typecheck, and build gates.",
++        "requirements": [
++          "REQ-STATE-COMPATIBILITY",
++          "REQ-UI"
++        ],
++        "proof": "regression"
++      }
++    ],
++    "invariants": [
++      {
++        "id": "INV-REMOTE-REQUIRES-FEATURE",
++        "statement": "Remote control mode cannot be persisted or executed unless the frozen vehicle profile contains Remote Control."
++      },
++      {
++        "id": "INV-CONTROLLER-POSITION",
++        "statement": "Remote movement never changes the controller's character position."
++      },
++      {
++        "id": "INV-ATOMIC-ACTION",
++        "statement": "Action decrement, mode transition, vehicle position and maneuver result change in one validated event transition; rejected input changes nothing."
++      },
++      {
++        "id": "INV-SHARED-ACTION",
++        "statement": "The controller spends the existing move action; the vehicle has no separate initiative or action budget."
++      },
++      {
++        "id": "INV-LEGACY-ATTACHED",
++        "statement": "Legacy participants without control mode or vehiclePosition retain existing attached movement semantics."
++      }
++    ],
++    "forbidden_states": [
++      {
++        "id": "FORBID-VEHICLE-TURN",
++        "statement": "Do not create a vehicle participant, initiative entry, independent action budget, passenger, pursuit, collision, or mounted-weapon subsystem in this slice."
++      },
++      {
++        "id": "FORBID-CLIENT-AUTH",
++        "statement": "The client must not set maneuver outcomes, submit d20 results, consume actions, or bypass active-turn/admin authorization."
++      },
++      {
++        "id": "FORBID-RANGE-INVENTION",
++        "statement": "Do not invent a numeric transmitter range or claim the Handbook defines one."
++      },
++      {
++        "id": "FORBID-CANONICAL-DRIFT",
++        "statement": "Do not change the Handbook's Remote Control action rule or Vehicle Difficulties."
++      }
++    ],
++    "inputs": [
++      {
++        "id": "IN-REMOTE-VEHICLE",
++        "statement": "The event uses the participant's frozen vehicle profile, frozen Vehicles/Dexterity snapshot, existing controller assignment, current character/vehicle positions, selected Speed mode, and started move-action budget."
++      }
++    ],
++    "outputs": [
++      {
++        "id": "OUT-REMOTE-PROJECTION",
++        "statement": "The persisted encounter state and map projection show vehiclePosition separately from the controller position while retaining the same participant, initiative, custody, damage target, and action budget."
++      }
++    ],
++    "failure_semantics": [
++      {
++        "id": "FAIL-REMOTE-INVALID",
++        "statement": "Missing Remote Control, malformed control mode, missing/non-safe position, unauthorized actor, inactive turn, unavailable movement mode, or out-of-range destination is rejected before action or position mutation."
++      },
++      {
++        "id": "FAIL-REMOTE-MANEUVER",
++        "statement": "A valid failed maneuver consumes the move action, leaves vehiclePosition unchanged, and stores the failed server-owned check."
++      },
++      {
++        "id": "FAIL-REMOTE-REATTACH",
++        "statement": "Attempting attached operation while vehiclePosition differs from controller position is rejected without consuming an action."
++      }
++    ]
++  },
++  "behavior": {
++    "argv": [
++      "node",
++      "-e",
++      "const fs=require('node:fs'); const files=['src/modules/encounter-state/domain/encounter-state.ts','src/modules/encounter-state/domain/vehicle-movement.ts','src/components/pages/encounter/encounter-spatial-position.tsx']; if(!files.every(file=>fs.existsSync(file))) process.exit(1)"
++    ],
++    "cwd": ".",
++    "timeout_seconds": 1200,
++    "environment": {
++      "mode": "clean",
++      "pass": [
++        "PATH",
++        "HOME",
++        "TMPDIR",
++        "TMP",
++        "TEMP",
++        "SystemRoot",
++        "COMSPEC",
++        "PATHEXT",
++        "USERPROFILE",
++        "LOCALAPPDATA"
++      ]
++    }
++  },
++  "affected": {
++    "argv": [
++      "node",
++      "-e",
++      "const fs=require('node:fs'); const pkg=JSON.parse(fs.readFileSync('package.json','utf8')); if(pkg.scripts?.test!=='vitest run'||pkg.scripts?.type!=='tsc --noEmit') process.exit(1)"
++    ],
++    "cwd": ".",
++    "timeout_seconds": 1200,
++    "environment": {
++      "mode": "clean",
++      "pass": [
++        "PATH",
++        "HOME",
++        "TMPDIR",
++        "TMP",
++        "TEMP",
++        "SystemRoot",
++        "COMSPEC",
++        "PATHEXT",
++        "USERPROFILE",
++        "LOCALAPPDATA"
++      ]
++    }
++  },
++  "regression": {
++    "mode": "red_green",
++    "command": {
++      "argv": [
++        "npm",
++        "test",
++        "--",
++        "src/modules/encounter-state/domain/vehicle-control.test.ts"
++      ],
++      "cwd": ".",
++      "timeout_seconds": 1200,
++      "environment": {
++        "mode": "clean",
++        "pass": [
++          "PATH",
++          "HOME",
++          "TMPDIR",
++          "TMP",
++          "TEMP",
++          "SystemRoot",
++          "COMSPEC",
++          "PATHEXT",
++          "USERPROFILE",
++          "LOCALAPPDATA"
++        ]
++      }
++    },
++    "baseline_exit_code": 1,
++    "baseline_output_contains": [
++      "vehicle-control.test.ts"
++    ]
++  }
++}
+diff --git a/.polis/contracts/vehicle-remote-control/contract-v1-lock.json b/.polis/contracts/vehicle-remote-control/contract-v1-lock.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..c737015b81180bbb80056b554387cbcf55bc9cd3
+--- /dev/null
++++ b/.polis/contracts/vehicle-remote-control/contract-v1-lock.json
+@@ -0,0 +1,308 @@
++{
++  "schema_version": 4,
++  "kind": "feature",
++  "scope": {
++    "allowed_paths": [
++      ".polis/contracts/vehicle-remote-control/",
++      "src/modules/character-assets/domain/vehicle-features.ts",
++      "src/modules/character-assets/domain/vehicle-features.test.ts",
++      "src/modules/character-assets/index.ts",
++      "src/modules/encounter-state/domain/types.ts",
++      "src/modules/encounter-state/domain/vehicle-control.ts",
++      "src/modules/encounter-state/domain/vehicle-control.test.ts",
++      "src/modules/encounter-state/domain/encounter-state.ts",
++      "src/modules/encounter-state/domain/encounter-state.test.ts",
++      "src/modules/encounter-state/domain/vehicle-movement.ts",
++      "src/modules/encounter-state/domain/vehicle-movement.test.ts",
++      "src/modules/encounter-state/index.ts",
++      "src/modules/encounter-state/application/encounter-event-policy.ts",
++      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
++      "src/services/repository/encounter-repo.ts",
++      "src/services/repository/encounter-repo.test.ts",
++      "src/services/repository/local-encounter-repo.ts",
++      "src/services/repository/local-encounter-repo.test.ts",
++      "src/services/repository/firebase-encounter-repo.ts",
++      "src/services/repository/firebase-encounter-repo.test.ts",
++      "src/app/api/encounters/encounter-api.ts",
++      "src/app/api/encounters/encounter-api.test.ts",
++      "src/app/api/encounters/[encounterId]/events/route.ts",
++      "src/app/api/encounters/[encounterId]/events/route.test.ts",
++      "src/components/pages/encounter/encounter-vehicle-move-action.tsx",
++      "src/components/pages/encounter/encounter-vehicle-move-action.test.tsx",
++      "src/components/pages/encounter/encounter-spatial-position.tsx",
++      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
++      "src/components/pages/encounter/encounter-live-console.tsx",
++      "src/components/pages/encounter/encounter-live-console.test.tsx",
++      "src/components/pages/inventory/inventory.tsx",
++      "src/components/pages/inventory/inventory.test.tsx"
++    ]
++  },
++  "test_scope": {
++    "allowed_paths": [
++      ".polis/contracts/vehicle-remote-control/",
++      "src/modules/character-assets/domain/vehicle-features.test.ts",
++      "src/modules/encounter-state/domain/vehicle-control.test.ts",
++      "src/modules/encounter-state/domain/encounter-state.test.ts",
++      "src/modules/encounter-state/domain/vehicle-movement.test.ts",
++      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
++      "src/services/repository/encounter-repo.test.ts",
++      "src/services/repository/local-encounter-repo.test.ts",
++      "src/services/repository/firebase-encounter-repo.test.ts",
++      "src/app/api/encounters/encounter-api.test.ts",
++      "src/app/api/encounters/[encounterId]/events/route.test.ts",
++      "src/components/pages/encounter/encounter-vehicle-move-action.test.tsx",
++      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
++      "src/components/pages/encounter/encounter-live-console.test.tsx",
++      "src/components/pages/inventory/inventory.test.tsx"
++    ]
++  },
++  "development_method": "strict_sdd_tdd_v2",
++  "specification": {
++    "objective": "Implement canonical remote operation for an equipped encounter vehicle without giving it an independent participant, initiative entry, or action budget. The Deluxe Hero's Handbook (Google Drive file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, Chapter 7, pp. 221-225) says the vehicle owner may operate it remotely using a transmitter and control device, using the same kind of action as operation behind the wheel. The app's existing selected encounter vehicle operator remains the authorized controller; campaign custody and ownership snapshots remain unchanged. Remote movement stores a separate vehicle position while keeping the controller's position and shared turn.",
++    "requirements": [
++      {
++        "id": "REQ-CANONICAL-REMOTE",
++        "statement": "Vehicle operation in remote mode is available only when the frozen vehicle profile contains the exact canonical Remote Control feature (case-insensitive comparison after trimming). The owner can operate it using a transmitter/control device; no numeric transmitter range is invented because the canonical text does not define one."
++      },
++      {
++        "id": "REQ-EXISTING-CONTROLLER",
++        "statement": "The participant already authorized as the encounter vehicle operator is the controller. Personal vehicle ownership and campaign custody/assignment are not changed by remote operation, and the standard active-turn actor authorization still applies."
++      },
++      {
++        "id": "REQ-REMOTE-POSITION",
++        "statement": "Remote movement and dramatic maneuvers use the vehicle's own persisted vehiclePosition. On the first remote command without a saved remote position, its origin is the controller's current position. A successful move changes only vehiclePosition; the controller's character position is unchanged."
++      },
++      {
++        "id": "REQ-REMOTE-MANEUVER",
++        "statement": "Remote ordinary movement uses the existing selected Speed and action rules. Remote dramatic maneuvers use the existing frozen Vehicles/Dexterity snapshot and canonical Vehicle Difficulties; a valid failure consumes one move action, preserves the vehicle's position and records the server-owned result."
++      },
++      {
++        "id": "REQ-REMOTE-RETURN",
++        "statement": "A remote vehicle can return to attached operation only when its position equals the controller position. An attached movement then moves the character and vehicle together; attempting to attach while apart is rejected before action consumption."
++      },
++      {
++        "id": "REQ-ADMIN-POSITION",
++        "statement": "Administrators can set or clear a remote vehicle's position through the encounter map. Setting a position establishes remote mode; clearing is accepted only when the vehicle and controller are co-located. Positions must be safe integer encounter coordinates."
++      },
++      {
++        "id": "REQ-STATE-COMPATIBILITY",
++        "statement": "Control mode and remote position are optional frozen participant fields. Legacy encounter participants without them keep current attached-vehicle behavior, and serialization, Firebase/local repositories, validation, and projections preserve remote fields."
++      },
++      {
++        "id": "REQ-SHARED-TURN",
++        "statement": "A remote vehicle remains nested on its controlling character participant, shares that participant's initiative and action budget, and does not create an independent participant, initiative entry, or turn."
++      },
++      {
++        "id": "REQ-UI",
++        "statement": "The movement panel offers remote operation only for an equipped vehicle, labels the remote state and uses vehiclePosition for distance and destination feedback. The map renders the remote vehicle separately, permits administrator positioning, and does not move the character token with it."
++      },
++      {
++        "id": "REQ-DAMAGE-COMPATIBILITY",
++        "statement": "Existing vehicle damage targeting continues to resolve the same attached vehicle asset and participant identity while the map stores a separate remote position."
++      }
++    ],
++    "acceptance_criteria": [
++      {
++        "id": "AC-DOMAIN",
++        "statement": "Focused tests cover exact Remote Control feature recognition, first remote origin, remote position updates, unchanged controller position, canonical maneuver checks, action consumption, invalid mode/feature/position/range rejection, and safe return to attached operation.",
++        "requirements": [
++          "REQ-CANONICAL-REMOTE",
++          "REQ-REMOTE-POSITION",
++          "REQ-REMOTE-MANEUVER",
++          "REQ-REMOTE-RETURN",
++          "REQ-SHARED-TURN"
++        ],
++        "proof": "regression"
++      },
++      {
++        "id": "AC-BOUNDARY",
++        "statement": "Focused policy/API/route/repository tests prove authorized active-turn control, administrator-only vehicle positioning, strict input parsing, and preserved local/Firebase state.",
++        "requirements": [
++          "REQ-EXISTING-CONTROLLER",
++          "REQ-ADMIN-POSITION",
++          "REQ-STATE-COMPATIBILITY"
++        ],
++        "proof": "regression"
++      },
++      {
++        "id": "AC-UI",
++        "statement": "Focused component tests prove remote mode availability only for the canonical feature, independent vehicle token positioning, correct move origin, and attached behavior preservation.",
++        "requirements": [
++          "REQ-UI",
++          "REQ-REMOTE-RETURN"
++        ],
++        "proof": "regression"
++      },
++      {
++        "id": "AC-DAMAGE",
++        "statement": "Repository/session tests prove the existing vehicle damage target continues to identify and update the same asset after remote movement.",
++        "requirements": [
++          "REQ-DAMAGE-COMPATIBILITY"
++        ],
++        "proof": "regression"
++      },
++      {
++        "id": "AC-GATES",
++        "statement": "POLIS validation passes the required focused regression, test.complete, lint, typecheck, and build gates.",
++        "requirements": [
++          "REQ-STATE-COMPATIBILITY",
++          "REQ-UI"
++        ],
++        "proof": "regression"
++      }
++    ],
++    "invariants": [
++      {
++        "id": "INV-REMOTE-REQUIRES-FEATURE",
++        "statement": "Remote control mode cannot be persisted or executed unless the frozen vehicle profile contains Remote Control."
++      },
++      {
++        "id": "INV-CONTROLLER-POSITION",
++        "statement": "Remote movement never changes the controller's character position."
++      },
++      {
++        "id": "INV-ATOMIC-ACTION",
++        "statement": "Action decrement, mode transition, vehicle position and maneuver result change in one validated event transition; rejected input changes nothing."
++      },
++      {
++        "id": "INV-SHARED-ACTION",
++        "statement": "The controller spends the existing move action; the vehicle has no separate initiative or action budget."
++      },
++      {
++        "id": "INV-LEGACY-ATTACHED",
++        "statement": "Legacy participants without control mode or vehiclePosition retain existing attached movement semantics."
++      }
++    ],
++    "forbidden_states": [
++      {
++        "id": "FORBID-VEHICLE-TURN",
++        "statement": "Do not create a vehicle participant, initiative entry, independent action budget, passenger, pursuit, collision, or mounted-weapon subsystem in this slice."
++      },
++      {
++        "id": "FORBID-CLIENT-AUTH",
++        "statement": "The client must not set maneuver outcomes, submit d20 results, consume actions, or bypass active-turn/admin authorization."
++      },
++      {
++        "id": "FORBID-RANGE-INVENTION",
++        "statement": "Do not invent a numeric transmitter range or claim the Handbook defines one."
++      },
++      {
++        "id": "FORBID-CANONICAL-DRIFT",
++        "statement": "Do not change the Handbook's Remote Control action rule or Vehicle Difficulties."
++      }
++    ],
++    "inputs": [
++      {
++        "id": "IN-REMOTE-VEHICLE",
++        "statement": "The event uses the participant's frozen vehicle profile, frozen Vehicles/Dexterity snapshot, existing controller assignment, current character/vehicle positions, selected Speed mode, and started move-action budget."
++      }
++    ],
++    "outputs": [
++      {
++        "id": "OUT-REMOTE-PROJECTION",
++        "statement": "The persisted encounter state and map projection show vehiclePosition separately from the controller position while retaining the same participant, initiative, custody, damage target, and action budget."
++      }
++    ],
++    "failure_semantics": [
++      {
++        "id": "FAIL-REMOTE-INVALID",
++        "statement": "Missing Remote Control, malformed control mode, missing/non-safe position, unauthorized actor, inactive turn, unavailable movement mode, or out-of-range destination is rejected before action or position mutation."
++      },
++      {
++        "id": "FAIL-REMOTE-MANEUVER",
++        "statement": "A valid failed maneuver consumes the move action, leaves vehiclePosition unchanged, and stores the failed server-owned check."
++      },
++      {
++        "id": "FAIL-REMOTE-REATTACH",
++        "statement": "Attempting attached operation while vehiclePosition differs from controller position is rejected without consuming an action."
++      }
++    ]
++  },
++  "baseline_lock": {
++    "git_object_format": "sha1",
++    "base_commit": "5a1c56ce98fdb2f9d015aa87c4cc88c7931ef713",
++    "base_tree": "bd7601ee9e1077a5bdb34b7abc7f294a4ed1da0a",
++    "policy_sha256": "f9f5706a6144f865624537222e714229c1cdddf9b9b157602c3b64ac8f5210b8",
++    "specification_sha256": "213c042b17e13ec39c4f28f2c037667711eb8a093c49bd5ecef5c61b02d56386"
++  },
++  "behavior": {
++    "argv": [
++      "node",
++      "-e",
++      "const fs=require('node:fs'); const files=['src/modules/encounter-state/domain/encounter-state.ts','src/modules/encounter-state/domain/vehicle-movement.ts','src/components/pages/encounter/encounter-spatial-position.tsx']; if(!files.every(file=\u003efs.existsSync(file))) process.exit(1)"
++    ],
++    "cwd": ".",
++    "timeout_seconds": 1200,
++    "environment": {
++      "mode": "clean",
++      "pass": [
++        "PATH",
++        "HOME",
++        "TMPDIR",
++        "TMP",
++        "TEMP",
++        "SystemRoot",
++        "COMSPEC",
++        "PATHEXT",
++        "USERPROFILE",
++        "LOCALAPPDATA"
++      ]
++    }
++  },
++  "affected": {
++    "argv": [
++      "node",
++      "-e",
++      "const fs=require('node:fs'); const pkg=JSON.parse(fs.readFileSync('package.json','utf8')); if(pkg.scripts?.test!=='vitest run'||pkg.scripts?.type!=='tsc --noEmit') process.exit(1)"
++    ],
++    "cwd": ".",
++    "timeout_seconds": 1200,
++    "environment": {
++      "mode": "clean",
++      "pass": [
++        "PATH",
++        "HOME",
++        "TMPDIR",
++        "TMP",
++        "TEMP",
++        "SystemRoot",
++        "COMSPEC",
++        "PATHEXT",
++        "USERPROFILE",
++        "LOCALAPPDATA"
++      ]
++    }
++  },
++  "regression": {
++    "mode": "red_green",
++    "command": {
++      "argv": [
++        "npm",
++        "test",
++        "--",
++        "src/modules/encounter-state/domain/vehicle-control.test.ts"
++      ],
++      "cwd": ".",
++      "timeout_seconds": 1200,
++      "environment": {
++        "mode": "clean",
++        "pass": [
++          "PATH",
++          "HOME",
++          "TMPDIR",
++          "TMP",
++          "TEMP",
++          "SystemRoot",
++          "COMSPEC",
++          "PATHEXT",
++          "USERPROFILE",
++          "LOCALAPPDATA"
++        ]
++      }
++    },
++    "baseline_exit_code": 1,
++    "baseline_output_contains": [
++      "vehicle-control.test.ts"
++    ]
++  }
++}
+diff --git a/src/app/api/encounters/[encounterId]/events/route.test.ts b/src/app/api/encounters/[encounterId]/events/route.test.ts
+index c6793d09b9d57c67e14483f75ee41a7b541db396..a6e506453f826af881ab3b8d4d6bae9c77cf2647 100644
+--- a/src/app/api/encounters/[encounterId]/events/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/events/route.test.ts
+@@ -1,5 +1,9 @@
+ import { readFileSync } from "node:fs";
+ import { describe, expect, it } from "vitest";
++import {
++  mapStoredEncounter,
++  serializeEncounter,
++} from "../../encounter-document";
+ 
+ const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
+ 
+@@ -76,4 +80,39 @@ describe("alternate vehicle deployment transaction", () => {
+     expect(source).toContain("executeAlternateVehicleDeployment(");
+     expect(source).toContain("current.session");
+   });
++
++  it("persists the reducer state to Firestore and returns the serialized encounter", () => {
++    expect(source).toContain("transaction.update(reference");
++    expect(source).toContain("state: nextState");
++    expect(source).toContain("serializeEncounter(execution.document)");
++  });
++});
++
++describe("remote vehicle state persistence", () => {
++  it("preserves the vehicle position in the stored encounter document", () => {
++    const document = mapStoredEncounter("encounter-remote-vehicle", {
++      adminId: "admin-1",
++      title: "Veículo remoto",
++      participantUserIds: ["user-1"],
++      state: {
++        participants: {
++          driver: {
++            id: "driver",
++            label: "Piloto",
++            initiative: 10,
++            vehicleControlMode: "remote",
++            vehiclePosition: { x: 30, y: -15 },
++          },
++        },
++      },
++      createdAt: new Date("2026-01-01T00:00:00.000Z"),
++      updatedAt: new Date("2026-01-01T00:00:00.000Z"),
++    });
++
++    const serialized = serializeEncounter(document);
++    expect(serialized.state.participants.driver).toMatchObject({
++      vehicleControlMode: "remote",
++      vehiclePosition: { x: 30, y: -15 },
++    });
++  });
+ });
+diff --git a/src/app/api/encounters/encounter-api.test.ts b/src/app/api/encounters/encounter-api.test.ts
+index 7b3b9073610df63412333fd0b73d9be7868b94f2..2655ca2afdc3b46fb8fd10cbd1bb394fec19d82a 100644
+--- a/src/app/api/encounters/encounter-api.test.ts
++++ b/src/app/api/encounters/encounter-api.test.ts
+@@ -465,6 +465,94 @@ describe("encounter API input", () => {
+     ).toThrow(/movimento|campos/i);
+   });
+ 
++  it("parses remote vehicle positions and control modes with strict fields", () => {
++    expect(
++      parseEncounterEvent({
++        event: {
++          type: "set-vehicle-position",
++          participantId: " driver ",
++          position: { x: 30, y: -15 },
++        },
++      }),
++    ).toEqual({
++      type: "set-vehicle-position",
++      participantId: "driver",
++      position: { x: 30, y: -15 },
++    });
++    expect(
++      parseEncounterEvent({
++        event: {
++          type: "set-vehicle-position",
++          participantId: "driver",
++          position: null,
++        },
++      }),
++    ).toEqual({
++      type: "set-vehicle-position",
++      participantId: "driver",
++      position: null,
++    });
++    expect(() =>
++      parseEncounterEvent({
++        event: {
++          type: "set-vehicle-position",
++          participantId: "driver",
++          position: { x: 30, y: -15 },
++          controlMode: "remote",
++        },
++      }),
++    ).toThrow(/campos/i);
++
++    expect(
++      parseEncounterEvent({
++        event: {
++          type: "move-vehicle",
++          participantId: "driver",
++          mode: "ground",
++          controlMode: "remote",
++          position: { x: 30, y: -15 },
++        },
++      }),
++    ).toEqual({
++      type: "move-vehicle",
++      participantId: "driver",
++      mode: "ground",
++      controlMode: "remote",
++      position: { x: 30, y: -15 },
++    });
++    expect(() =>
++      parseEncounterEvent({
++        event: {
++          type: "move-vehicle",
++          participantId: "driver",
++          mode: "ground",
++          controlMode: "telepathic",
++          position: { x: 30, y: -15 },
++        },
++      }),
++    ).toThrow(/controle/i);
++
++    expect(
++      parseEncounterEvent({
++        event: {
++          type: "vehicle-maneuver",
++          participantId: "driver",
++          mode: "ground",
++          maneuverId: "easy-turn",
++          controlMode: "remote",
++          position: { x: 30, y: -15 },
++        },
++      }),
++    ).toEqual({
++      type: "vehicle-maneuver",
++      participantId: "driver",
++      mode: "ground",
++      maneuverId: "easy-turn",
++      controlMode: "remote",
++      position: { x: 30, y: -15 },
++    });
++  });
++
+   it("strictly parses canonical vehicle maneuver events without accepting a roll", () => {
+     expect(
+       parseEncounterEvent({
+diff --git a/src/components/pages/encounter/encounter-spatial-position.test.tsx b/src/components/pages/encounter/encounter-spatial-position.test.tsx
+index 5bbfe2d32a4bbf1245c51561ff402c87ac3e55ef..2c5006bac6c01a610568632af6b50dd8e076b8bf 100644
+--- a/src/components/pages/encounter/encounter-spatial-position.test.tsx
++++ b/src/components/pages/encounter/encounter-spatial-position.test.tsx
+@@ -96,6 +96,16 @@ describe("EncounterSpatialPosition", () => {
+     expect(source).not.toContain("radius");
+   });
+ 
++  it("shows remote vehicles separately and configures them through the encounter event boundary", () => {
++    expect(source).toContain("remoteVehicleParticipants");
++    expect(source).toContain("participant.vehiclePosition");
++    expect(source).toContain('key={participant.id + ":remote-vehicle"}');
++    expect(source).toContain('type: "set-vehicle-position"');
++    expect(source).toContain("Definir posição remota");
++    expect(source).toContain("Anexar ao personagem");
++    expect(source).toContain("vehiclePosition?.x");
++  });
++
+   it("keeps size changes in the canonical encounter event boundary", () => {
+     expect(source).toContain('type: "set-size-rank"');
+     expect(source).toContain("getEffectiveCharacterSizeRank");
+diff --git a/src/components/pages/encounter/encounter-vehicle-move-action.test.tsx b/src/components/pages/encounter/encounter-vehicle-move-action.test.tsx
+index 7241bf0c96bf2f017094792b95e046e196a8c6b4..6ea0bf399098103d1bc67eab077044442f74d41a 100644
+--- a/src/components/pages/encounter/encounter-vehicle-move-action.test.tsx
++++ b/src/components/pages/encounter/encounter-vehicle-move-action.test.tsx
+@@ -33,6 +33,21 @@ describe("EncounterVehicleMoveAction", () => {
+     expect(source).toContain("Executar manobra");
+   });
+ 
++  it("offers remote control only for the canonical feature and uses the vehicle origin", () => {
++    expect(source).toContain("hasRemoteControlVehicleFeature");
++    expect(source).toContain('value="remote"');
++    expect(source).toContain("vehiclePosition");
++    expect(source).toContain("controlMode");
++    expect(source).toContain("posição atual");
++    expect(source).toContain("não define alcance numérico");
++  });
++
++  it("keeps attached return disabled while the vehicle is separated", () => {
++    expect(source).toContain("vehicleIsCoLocated");
++    expect(source).toContain("canAttach");
++    expect(source).toContain("Retorne o veículo à posição do personagem");
++  });
++
+   it("does not resolve range or consume actions in the client", () => {
+     expect(source).not.toContain("actionsByParticipant");
+     expect(source).not.toContain("isWithinVehicleMovementRange");
+diff --git a/src/modules/character-assets/domain/vehicle-features.test.ts b/src/modules/character-assets/domain/vehicle-features.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..877b962661509962414697c37e2558bdbb16616b
+--- /dev/null
++++ b/src/modules/character-assets/domain/vehicle-features.test.ts
+@@ -0,0 +1,28 @@
++import { describe, expect, it } from "vitest";
++import { hasRemoteControlVehicleFeature } from "./vehicle-features";
++import type { EquipmentVehicleProfile } from "./types";
++
++const profile = (features?: readonly string[]): EquipmentVehicleProfile => ({
++  kind: "vehicle",
++  size: "medium",
++  strength: 0,
++  speed: [],
++  defense: 0,
++  toughness: 5,
++  ...(features === undefined ? {} : { features }),
++});
++
++describe("remote control vehicle feature", () => {
++  it("matches the canonical feature name after trimming and ignoring case", () => {
++    expect(hasRemoteControlVehicleFeature(profile([" Remote Control "]))).toBe(true);
++    expect(hasRemoteControlVehicleFeature(profile(["remote control"]))).toBe(true);
++    expect(hasRemoteControlVehicleFeature(profile(["REMOTE CONTROL"]))).toBe(true);
++  });
++
++  it("does not treat similar feature names as Remote Control", () => {
++    expect(hasRemoteControlVehicleFeature(profile(["Remote Controls"]))).toBe(false);
++    expect(hasRemoteControlVehicleFeature(profile(["Remote"])) ).toBe(false);
++    expect(hasRemoteControlVehicleFeature(profile([""]))).toBe(false);
++    expect(hasRemoteControlVehicleFeature(profile())).toBe(false);
++  });
++});
+diff --git a/src/modules/encounter-state/application/encounter-event-policy.test.ts b/src/modules/encounter-state/application/encounter-event-policy.test.ts
+index aa03c89c5dbd36bbf8ffbacd8674734ec538b3d7..c0296e7715e63b21ab7268f0323bf5a6ce88f7ef 100644
+--- a/src/modules/encounter-state/application/encounter-event-policy.test.ts
++++ b/src/modules/encounter-state/application/encounter-event-policy.test.ts
+@@ -177,6 +177,36 @@ describe("encounter event authorization policy", () => {
+     ).toThrow("configurar");
+   });
+ 
++  it("allows only administrators to configure a remote vehicle position", () => {
++    const event: EncounterEvent = {
++      type: "set-vehicle-position",
++      participantId: "user-2",
++      position: { x: 30, y: -15 },
++    };
++
++    expect(() =>
++      assertEncounterEventAuthorized({
++        actorId: "admin-1",
++        isAdministrator: true,
++        adminId: "admin-1",
++        participantUserIds: ["user-1", "user-2"],
++        state: activeState(),
++        event,
++      }),
++    ).not.toThrow();
++
++    expect(() =>
++      assertEncounterEventAuthorized({
++        actorId: "user-1",
++        isAdministrator: false,
++        adminId: "admin-1",
++        participantUserIds: ["user-1", "user-2"],
++        state: activeState(),
++        event,
++      }),
++    ).toThrow("configurar");
++  });
++
+   it("allows the active participant to move an attached vehicle only on their own turn", () => {
+     const event: EncounterEventCommand = {
+       type: "move-vehicle",
+diff --git a/src/modules/encounter-state/domain/vehicle-control.test.ts b/src/modules/encounter-state/domain/vehicle-control.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d9a17074c89a27aa7a78bf56667be1f3ee241471
+--- /dev/null
++++ b/src/modules/encounter-state/domain/vehicle-control.test.ts
+@@ -0,0 +1,113 @@
++import { describe, expect, it } from "vitest";
++import type { EncounterParticipant } from "./types";
++import {
++  resolveVehicleControl,
++  withVehicleControlPosition,
++} from "./vehicle-control";
++
++const participant = (
++  overrides: Partial<EncounterParticipant> = {},
++): EncounterParticipant => ({
++  id: "pilot",
++  userId: "user-1",
++  characterId: "character-1",
++  label: "Piloto",
++  initiative: 10,
++  position: { x: 0, y: 0 },
++  vehicleAssetId: "vehicle-1",
++  vehicleLabel: "Carro",
++  vehicleProfile: {
++    kind: "vehicle",
++    size: "medium",
++    strength: 0,
++    speed: [{ mode: "ground", effectId: "speed", rank: 5 }],
++    defense: 0,
++    toughness: 5,
++    features: ["Remote Control"],
++  },
++  ...overrides,
++});
++
++describe("encounter vehicle control", () => {
++  it("keeps legacy participants attached at their character position", () => {
++    expect(resolveVehicleControl(participant())).toEqual({
++      mode: "attached",
++      origin: { x: 0, y: 0 },
++    });
++  });
++
++  it("uses the controller position as the first remote origin", () => {
++    expect(resolveVehicleControl(participant(), "remote")).toEqual({
++      mode: "remote",
++      origin: { x: 0, y: 0 },
++    });
++  });
++
++  it("uses the stored vehicle position for later remote actions", () => {
++    const remote = participant({
++      vehicleControlMode: "remote",
++      vehiclePosition: { x: 30, y: -15 },
++      position: { x: 100, y: 100 },
++    });
++    expect(resolveVehicleControl(remote)).toEqual({
++      mode: "remote",
++      origin: { x: 30, y: -15 },
++    });
++  });
++
++  it("requires the exact Remote Control feature for remote mode", () => {
++    const noFeature = participant({
++      vehicleProfile: {
++        ...participant().vehicleProfile!,
++        features: ["Remote Controls"],
++      },
++    });
++    expect(() => resolveVehicleControl(noFeature, "remote")).toThrow(
++      /Remote Control/i,
++    );
++  });
++
++  it("rejects attaching while the remote vehicle is separated", () => {
++    expect(() =>
++      resolveVehicleControl(
++        participant({
++          vehicleControlMode: "remote",
++          vehiclePosition: { x: 30, y: 0 },
++        }),
++        "attached",
++      ),
++    ).toThrow(/co-located|posição|posição/i);
++  });
++
++  it("allows attaching when the vehicle has returned to the controller", () => {
++    expect(
++      resolveVehicleControl(
++        participant({
++          vehicleControlMode: "remote",
++          vehiclePosition: { x: 0, y: 0 },
++        }),
++        "attached",
++      ),
++    ).toEqual({ mode: "attached", origin: { x: 0, y: 0 } });
++  });
++
++  it("moves only the remote vehicle and rejoins character movement when attached", () => {
++    const remote = withVehicleControlPosition(
++      participant({ position: { x: 100, y: 100 } }),
++      "remote",
++      { x: 30, y: -15 },
++    );
++    expect(remote.position).toEqual({ x: 100, y: 100 });
++    expect(remote.vehicleControlMode).toBe("remote");
++    expect(remote.vehiclePosition).toEqual({ x: 30, y: -15 });
++
++    const attached = withVehicleControlPosition(
++      remote,
++      "attached",
++      { x: 130, y: 85 },
++    );
++    expect(attached.position).toEqual({ x: 130, y: 85 });
++    expect(attached.vehicleControlMode).toBe("attached");
++    expect(attached).not.toHaveProperty("vehiclePosition");
++  });
++});
+diff --git a/src/modules/encounter-state/domain/vehicle-movement.test.ts b/src/modules/encounter-state/domain/vehicle-movement.test.ts
+index b30c652fe1c9c10d1611757a80a68d78cf422996..e03be67ac49aad8bfdd51cb17d37235f95412666 100644
+--- a/src/modules/encounter-state/domain/vehicle-movement.test.ts
++++ b/src/modules/encounter-state/domain/vehicle-movement.test.ts
+@@ -238,4 +238,220 @@ describe("vehicle movement", () => {
+       }),
+     ).toThrow(/operador|Veículos|snapshot/i);
+   });
++
++  it("moves a remote vehicle without moving its controller or adding a turn", () => {
++    let state = startedVehicleState();
++    const participant = state.participants.driver;
++    state = {
++      ...state,
++      participants: {
++        driver: {
++          ...participant,
++          vehicleProfile: {
++            ...participant.vehicleProfile!,
++            features: ["Remote Control"],
++          },
++        },
++      },
++    };
++
++    const result = applyEncounterEvent(state, {
++      type: "move-vehicle",
++      participantId: "driver",
++      mode: "ground",
++      controlMode: "remote",
++      position: { x: 900, y: 0 },
++    });
++
++    expect(result.state.participants.driver.position).toEqual({ x: 0, y: 0 });
++    expect(result.state.participants.driver.vehiclePosition).toEqual({
++      x: 900,
++      y: 0,
++    });
++    expect(result.state.participants.driver.vehicleControlMode).toBe("remote");
++    expect(result.state.actionsByParticipant.driver.move).toBe(0);
++    expect(result.state.initiativeOrder).toEqual(["driver"]);
++    expect(Object.keys(result.state.participants)).toEqual(["driver"]);
++  });
++
++  it("sets, updates, and clears the remote vehicle position through encounter events", () => {
++    expect(() =>
++      applyEncounterEvent(startedVehicleState(), {
++        type: "set-vehicle-position",
++        participantId: "driver",
++        position: { x: 30, y: -15 },
++      }),
++    ).toThrow(/Remote Control/i);
++
++    let state = startedVehicleState();
++    const participant = state.participants.driver;
++    state = {
++      ...state,
++      participants: {
++        driver: {
++          ...participant,
++          vehicleProfile: {
++            ...participant.vehicleProfile!,
++            features: ["Remote Control"],
++          },
++        },
++      },
++    };
++
++    const positioned = applyEncounterEvent(state, {
++      type: "set-vehicle-position",
++      participantId: "driver",
++      position: { x: 30, y: -15 },
++    });
++    expect(positioned.state.participants.driver.vehicleControlMode).toBe("remote");
++    expect(positioned.state.participants.driver.vehiclePosition).toEqual({
++      x: 30,
++      y: -15,
++    });
++    expect(positioned.state.participants.driver.position).toEqual({ x: 0, y: 0 });
++    expect(positioned.state.actionsByParticipant.driver.move).toBe(1);
++    expect(() =>
++      applyEncounterEvent(positioned.state, {
++        type: "set-vehicle-position",
++        participantId: "driver",
++        position: { x: 30.5, y: -15 },
++      }),
++    ).toThrow(/position/i);
++
++    expect(() =>
++      applyEncounterEvent(positioned.state, {
++        type: "set-vehicle-position",
++        participantId: "driver",
++        position: null,
++      }),
++    ).toThrow(/co-located/i);
++
++    const returned = applyEncounterEvent(positioned.state, {
++      type: "set-vehicle-position",
++      participantId: "driver",
++      position: { x: 0, y: 0 },
++    });
++    const attached = applyEncounterEvent(returned.state, {
++      type: "set-vehicle-position",
++      participantId: "driver",
++      position: null,
++    });
++    expect(attached.state.participants.driver.vehicleControlMode).toBe("attached");
++    expect(attached.state.participants.driver.vehiclePosition).toBeUndefined();
++  });
++
++  it("rejects remote operation without the exact feature and keeps the action", () => {
++    const state = startedVehicleState();
++    expect(() =>
++      applyEncounterEvent(state, {
++        type: "move-vehicle",
++        participantId: "driver",
++        mode: "ground",
++        controlMode: "remote",
++        position: { x: 30, y: 0 },
++      }),
++    ).toThrow(/Remote Control/i);
++    expect(state.actionsByParticipant.driver.move).toBe(1);
++  });
++
++  it("uses the remote origin for range checks and does not invent a control range", () => {
++    let state = startedVehicleState();
++    state = {
++      ...state,
++      participants: {
++        driver: {
++          ...state.participants.driver!,
++          position: { x: 100000, y: 100000 },
++          vehicleProfile: {
++            ...state.participants.driver!.vehicleProfile!,
++            features: ["Remote Control"],
++          },
++          vehicleControlMode: "remote",
++          vehiclePosition: { x: 0, y: 0 },
++        },
++      },
++    };
++
++    const result = applyEncounterEvent(state, {
++      type: "move-vehicle",
++      participantId: "driver",
++      mode: "ground",
++      position: { x: 30, y: 0 },
++    });
++    expect(result.state.participants.driver.vehiclePosition).toEqual({
++      x: 30,
++      y: 0,
++    });
++    expect(result.state.participants.driver.position).toEqual({
++      x: 100000,
++      y: 100000,
++    });
++  });
++
++  it("records remote maneuver failures against the stored vehicle position", () => {
++    let state = startedVehicleState();
++    state = {
++      ...state,
++      participants: {
++        driver: {
++          ...state.participants.driver!,
++          vehicleProfile: {
++            ...state.participants.driver!.vehicleProfile!,
++            features: ["Remote Control"],
++          },
++          vehicleControlMode: "remote",
++          vehiclePosition: { x: 30, y: 0 },
++        },
++      },
++    };
++
++    const result = applyEncounterEvent(state, {
++      type: "vehicle-maneuver",
++      participantId: "driver",
++      mode: "ground",
++      maneuverId: "high-speed-jump-or-obstacles",
++      position: { x: 60, y: 0 },
++      d20: 1,
++    });
++    expect(result.state.participants.driver.position).toEqual({ x: 0, y: 0 });
++    expect(result.state.participants.driver.vehiclePosition).toEqual({
++      x: 30,
++      y: 0,
++    });
++    expect(result.state.participants.driver.vehicleControlMode).toBe("remote");
++    expect(result.state.actionsByParticipant.driver.move).toBe(0);
++    expect(result.state.lastVehicleManeuver).toMatchObject({
++      from: { x: 30, y: 0 },
++      moved: false,
++    });
++  });
++
++  it("attaches only after the remote vehicle returns to the controller", () => {
++    let state = startedVehicleState();
++    const participant = state.participants.driver;
++    state = {
++      ...state,
++      participants: {
++        driver: {
++          ...participant,
++          vehicleProfile: {
++            ...participant.vehicleProfile!,
++            features: ["Remote Control"],
++          },
++          vehicleControlMode: "remote",
++          vehiclePosition: { x: 0, y: 0 },
++        },
++      },
++    };
++    const result = applyEncounterEvent(state, {
++      type: "move-vehicle",
++      participantId: "driver",
++      mode: "ground",
++      controlMode: "attached",
++      position: { x: 30, y: 0 },
++    });
++    expect(result.state.participants.driver.position).toEqual({ x: 30, y: 0 });
++    expect(result.state.participants.driver.vehicleControlMode).toBe("attached");
++    expect(result.state.participants.driver).not.toHaveProperty("vehiclePosition");
++  });
+ });
+diff --git a/src/services/repository/encounter-repo.test.ts b/src/services/repository/encounter-repo.test.ts
+index bcbd2a46434f545e0b844df7f890c3224d0a9db9..1e15596746071b4a57c240f0428a216c5d6d5a79 100644
+--- a/src/services/repository/encounter-repo.test.ts
++++ b/src/services/repository/encounter-repo.test.ts
+@@ -594,7 +594,7 @@ describe("LocalEncounterRepository", () => {
+     ).toBe(0);
+   });
+ 
+-  it("lists attached vehicles and resolves Damage through the local repository", async () => {
++  it("lists and damages the same vehicle asset after remote movement", async () => {
+     const actorUserId = "vehicle-attacker-user";
+     const actorCharacterId = "vehicle-attacker-character";
+     const targetUserId = "vehicle-target-user";
+@@ -611,6 +611,7 @@ describe("LocalEncounterRepository", () => {
+         speed: [{ mode: "ground", effectId: "speed", rank: 6 }],
+         defense: 0,
+         toughness: 5,
++        features: ["Remote Control"],
+       },
+     };
+     const actorBase = character(actorUserId, actorCharacterId);
+@@ -652,6 +653,33 @@ describe("LocalEncounterRepository", () => {
+       userId: targetUserId,
+       characterId: targetCharacterId,
+     });
++    created = await admin.applyEvent(created.id, {
++      type: "set-vehicle-position",
++      participantId: targetId,
++      position: { x: 0, y: 0 },
++    });
++    for (
++      let attempts = 0;
++      created.state.activeParticipantId !== targetId && attempts < 4;
++      attempts += 1
++    ) {
++      created = await admin.applyEvent(created.id, { type: "advance-turn" });
++    }
++    expect(created.state.activeParticipantId).toBe(targetId);
++
++    created = await admin.applyEvent(created.id, {
++      type: "move-vehicle",
++      participantId: targetId,
++      mode: "ground",
++      controlMode: "remote",
++      position: { x: 30, y: 0 },
++    });
++    expect(created.state.participants[targetId]).toMatchObject({
++      vehicleAssetId: vehicle.id,
++      vehicleControlMode: "remote",
++      vehiclePosition: { x: 30, y: 0 },
++    });
++
+     for (
+       let attempts = 0;
+       created.state.activeParticipantId !== actorId && attempts < 4;
+diff --git a/src/services/repository/local-encounter-repo.test.ts b/src/services/repository/local-encounter-repo.test.ts
+index 23255dc8f5b7e818be2f2401d531d873ec3a8a6c..8fd853b946b3e62a0e50c95160b357550062f9e8 100644
+--- a/src/services/repository/local-encounter-repo.test.ts
++++ b/src/services/repository/local-encounter-repo.test.ts
+@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
+ 
+ import { createEncounterState } from "@/modules/encounter-state";
+ import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
++import type { CharacterAsset } from "@/modules/character-assets";
+ import type { CharacterData } from "@/lib/types/character";
+ import { LocalCharacterRepository } from "./local-character-repo";
+ import {
+@@ -282,4 +283,76 @@ describe("local encounter Cloud persistence", () => {
+       vi.unstubAllGlobals();
+     }
+   });
++
++  it("rehydrates a remotely controlled vehicle position from local storage", async () => {
++    const storage = new Map<string, string>();
++    const storageListeners = new Set<(event: { key: string | null }) => void>();
++    vi.stubGlobal("window", {
++      addEventListener: (
++        _eventName: string,
++        listener: (event: { key: string | null }) => void,
++      ) => storageListeners.add(listener),
++    });
++    vi.stubGlobal("localStorage", {
++      getItem: (key: string) => storage.get(key) ?? null,
++      setItem: (key: string, value: string) => storage.set(key, value),
++      removeItem: (key: string) => storage.delete(key),
++    });
++
++    try {
++      const userId = `remote-vehicle-user-${Date.now()}`;
++      const vehicle: CharacterAsset = {
++        id: "local-remote-vehicle",
++        name: "Carro remoto",
++        kind: "equipment",
++        pointCost: 10,
++        profile: {
++          kind: "vehicle",
++          size: "medium",
++          strength: 0,
++          speed: [{ mode: "ground", effectId: "speed", rank: 6 }],
++          defense: 0,
++          toughness: 5,
++          features: ["Remote Control"],
++        },
++      };
++      const characterId = await new LocalCharacterRepository(userId).saveCharacter(
++        { ...complicationCharacterData(userId), assets: [vehicle] },
++      );
++      const admin = new LocalEncounterRepository("admin-1", true);
++      const participant = new LocalEncounterRepository(userId, false);
++      const updates: EncounterDocument[][] = [];
++      const stop = participant.onAvailableEncounters((items) =>
++        updates.push(items),
++      );
++      const created = await admin.createEncounter({
++        title: "Veículo remoto persistido",
++        participants: [{ userId, characterId, vehicleAssetId: vehicle.id }],
++      });
++
++      const positioned = await admin.applyEvent(created.id, {
++        type: "set-vehicle-position",
++        participantId: created.state.initiativeOrder[0],
++        position: { x: 40, y: -15 },
++      });
++      expect(storage.has("midnight-local-encounters")).toBe(true);
++
++      for (const listener of storageListeners) {
++        listener({ key: "midnight-local-encounters" });
++      }
++
++      const recovered = updates.at(-1)?.find((item) => item.id === positioned.id);
++      expect(recovered?.state.participants[created.state.initiativeOrder[0]]).toMatchObject(
++        {
++          vehicleAssetId: vehicle.id,
++          vehicleControlMode: "remote",
++          vehiclePosition: { x: 40, y: -15 },
++        },
++      );
++      stop();
++    } finally {
++      resetLocalEncounterRepositoryForTests();
++      vi.unstubAllGlobals();
++    }
++  });
+ });

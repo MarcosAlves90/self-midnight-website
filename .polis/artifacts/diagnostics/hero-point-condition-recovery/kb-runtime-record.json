@@ -1,0 +1,47 @@
+{
+  "kind": "record",
+  "schema_version": "1.0",
+  "id": "hero-point-condition-recovery-runtime",
+  "title": "Recuperação de condições com Hero Point no Encontro",
+  "record_type": "decision",
+  "status": "active",
+  "audience": "both",
+  "summary": "O Encontro agora executa e persiste a recuperação canônica de condições por Hero Point, autorizada somente para a pessoa dona da ficha.",
+  "content": "## Regra canônica — Deluxe Hero’s Handbook, pp. 20–21\n\nGastar um Hero Point é uma reação que não consome tempo nem ação. O benefício de recuperação remove imediatamente Dazed, Fatigued ou Stunned; Exhausted passa a Fatigued; Staggered passa a Hindered. As serializações `tonto`/`dazed`, `fatigado`/`fatigued`, `atordoado`/`stunned`, `exausto`/`exhausted` e `abatido`/`staggered` mapeiam essas condições no motor.\n\n## Decisão específica do Midnight\n\nNo Encontro, cada conta pode gastar Hero Points somente da própria ficha vinculada. Essa reação pode ser acionada fora do turno ativo. Um administrador não ganha permissão para gastar Hero Points de outra pessoa. Objetos inanimados não são alvos válidos.\n\n## Comportamento entregue\n\n`recover-hero-point` aceita somente `participantId` e `conditionInstanceId` além de `type`. A política verifica a propriedade do participante; o domínio valida personagem, condição recuperável e saldo, depois gasta exatamente um ponto e remove a condição ou aplica o downgrade canônico.\n\nA API executa o domínio dentro da transação Firestore e persiste a sessão, o estado do Encontro e a versão juntos. O repositório local aplica o mesmo domínio e persiste a sessão com a atualização de versão. Não foi necessária migração: a sessão já faz parte do documento de Encontro. A interface oferece a ação apenas no token próprio com saldo positivo e condição elegível, permite selecionar a instância, mostra saldo/resultado e comunica falhas.\n\nEntradas malformadas são rejeitadas pelo parser; conta não proprietária recebe negação de autorização; sessão ausente, condição obsoleta, alvo objeto ou saldo vazio falham sem persistir gasto parcial.\n\n## Evidência\n\nPOLIS 6.9.0: `check-red-scope` aprovou os testes afetados; `capture-red` capturou a regressão do parser antes da implementação; `polis gates --repo . --format json` aprovou `test.complete`, `lint`, `typecheck` e `build` na árvore desta fatia. `polis build` não foi executado conforme decisão do usuário de não gerar pacote consumível. A saída de `polis gates` informa `delivery_artifact_built: false`.\n\n## Limites ainda abertos\n\nEsta entrega integra somente a recuperação de condições com Hero Point. Outros usos canônicos, incluindo inspiração, edição de cena e negação de efeitos, e o fluxo completo de Extra Effort permanecem itens separados. A decisão de autorização por conta/ficha é específica do Midnight; não é regra do Handbook.",
+  "tags": ["midnight", "mutants-and-masterminds", "hero-points", "condition-recovery", "encounter", "polis"],
+  "aliases": ["Hero Point recovery in encounter", "recuperação com ponto heroico"],
+  "references": [
+    "records/01-fonte-mutantes-e-malfeitores-3e.md",
+    "records/04-gaps-combate-condicoes-e-recursos-de-sessao.md",
+    "records/midnight-deluxe-handbook-gap-audit-2026-09-27.md",
+    "records/10-backlog-priorizado-plataforma-m-m.md"
+  ],
+  "sources": [
+    "https://drive.google.com/file/d/1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0/view?usp=drive_link",
+    "project:src/modules/hero-point-uses/domain/execute-hero-point-recovery.ts",
+    "project:src/modules/encounter-state/application/encounter-event-policy.ts",
+    "project:src/app/api/encounters/[encounterId]/events/route.ts",
+    "project:src/services/repository/local-encounter-repo.ts",
+    "project:src/components/pages/encounter/encounter-hero-point-recovery-action.tsx",
+    "project:.polis/artifacts/contracts/sha256-6897be66f496919d3b83594859b306577081720421e55a154ec40452c7c5f91d.json",
+    "project:.polis/artifacts/proofs/sha256-6ecb1c23c1038ffa930579f171e6a1ec1fddc0ee1e9885ce56be6a6d821ec0f4.patch",
+    "project:polis-gates:6.9.0:2026-09-29"
+  ],
+  "epistemic_status": "sourced",
+  "confidence": 0.96,
+  "priority": "high",
+  "retrieval_hints": ["Hero Point", "recover condition", "Dazed", "Fatigued", "Stunned", "Staggered", "recovery", "Encounter API", "Hero Point own character"],
+  "created_at": "2026-09-29T08:50:51Z",
+  "updated_at": "2026-09-29T08:50:51Z",
+  "verified_at": "2026-09-29T08:50:51Z",
+  "provenance": [
+    {
+      "origin": "agent",
+      "actor": "Codex",
+      "source": "project:polis-contract:sha256-6897be66f496919d3b83594859b306577081720421e55a154ec40452c7c5f91d",
+      "captured_at": "2026-09-29T08:50:51Z",
+      "note": "Documenta uma fatia E2E executada contra o PDF canônico e validada pelos gates oficiais POLIS 6.9.0."
+    }
+  ],
+  "history": []
+}

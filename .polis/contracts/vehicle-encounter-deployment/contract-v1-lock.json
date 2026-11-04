@@ -1,0 +1,248 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-encounter-deployment/",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/encounter-state.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/route.ts",
+      "src/components/pages/encounter/encounter-console.tsx",
+      "src/components/pages/encounter/encounter-console.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-encounter-deployment/",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/components/pages/encounter/encounter-console.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Deploy an optional canonical vehicle operational profile with a character-backed Midnight encounter participant. The Deluxe Hero's Handbook PDF in Google Drive (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, Chapter 7, pp. 221-225) defines vehicle Size, Strength, Speed, Defense, Toughness and Features. This slice must expose the already persisted Equipment vehicle profile at encounter setup, validate ownership on the server, freeze the selected profile into the encounter state, and show its declarative summary during turn projection. The PDF describes vehicles primarily as transportation and does not establish an independent encounter initiative contract for this application; Midnight therefore attaches the selected vehicle to its character participant and shares that participant's initiative and turn. This is a Midnight product boundary, not a new claim about the canonical rules.",
+    "requirements": [
+      {
+        "id": "REQ-VEHICLE-OPTION",
+        "statement": "The character option returned by both local and Firebase repositories exposes only valid Equipment assets whose operational profile kind is vehicle, including stable asset id, label and the canonical profile fields."
+      },
+      {
+        "id": "REQ-VEHICLE-SELECTION",
+        "statement": "The administrator can select zero or one vehicle for each selected character sheet; omitting the selection preserves the existing character participant flow."
+      },
+      {
+        "id": "REQ-SERVER-AUTHORITY",
+        "statement": "The create API accepts vehicleAssetId only on a character participant and the trusted character resolver verifies that the asset belongs to the resolved character, is Equipment, and has a valid vehicle profile."
+      },
+      {
+        "id": "REQ-ENCOUNTER-SNAPSHOT",
+        "statement": "A selected vehicle is persisted in the EncounterParticipant as vehicleAssetId, vehicleLabel and a cloned vehicleProfile snapshot; changing the character inventory later cannot change the published encounter snapshot."
+      },
+      {
+        "id": "REQ-TURN-PROJECTION",
+        "statement": "The active turn and initiative projections display the vehicle label and declarative Size, movement modes, Defense and Toughness summary without resolving vehicle movement, attacks, passenger rules or resistance mechanics."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-PARSER",
+        "statement": "Focused API tests accept a character vehicleAssetId, normalize it, and reject vehicleAssetId on legacy or object participants.",
+        "requirements": [
+          "REQ-SERVER-AUTHORITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-REPOSITORY",
+        "statement": "Focused repository tests prove a valid vehicle is resolved from the character asset, stored in encounter state and cloned independently, while missing, foreign or non-vehicle assets are rejected.",
+        "requirements": [
+          "REQ-SERVER-AUTHORITY",
+          "REQ-ENCOUNTER-SNAPSHOT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI",
+        "statement": "Focused encounter UI tests prove the vehicle selector, submission vehicleAssetId and live declarative vehicle summary are present while object, legacy and no-vehicle flows remain available.",
+        "requirements": [
+          "REQ-VEHICLE-SELECTION",
+          "REQ-TURN-PROJECTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS standard validation passes focused tests, complete test, lint, typecheck and build. Coverage and dependency/Knip-style gates remain waived or not applicable under the explicit project instruction.",
+        "requirements": [
+          "REQ-VEHICLE-OPTION",
+          "REQ-ENCOUNTER-SNAPSHOT",
+          "REQ-TURN-PROJECTION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-ONLY",
+        "statement": "A vehicle attachment requires a characterId and cannot be attached to an accountless object or a legacy participant without a character sheet."
+      },
+      {
+        "id": "INV-ASSET-OWNERSHIP",
+        "statement": "The server never trusts a client vehicle label or profile; vehicleAssetId is resolved against the selected character owned by the selected user."
+      },
+      {
+        "id": "INV-VALID-PROFILE",
+        "statement": "The existing character-asset operational profile validator remains authoritative for vehicle size baseline, movement modes, Strength, Defense and Toughness validity."
+      },
+      {
+        "id": "INV-SNAPSHOT",
+        "statement": "The encounter owns a deep-enough immutable-by-convention snapshot of the vehicle label and profile; the vehicle does not share a mutable reference with the source character asset."
+      },
+      {
+        "id": "INV-SHARED-TURN",
+        "statement": "The selected vehicle does not create a second initiative entry or action budget; it shares its character participant's initiative and turn for this product boundary."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-INDEPENDENT-VEHICLE",
+        "statement": "Do not introduce vehicle as a new independent participant kind, initiative entry, action budget or token."
+      },
+      {
+        "id": "FORBID-RUNTIME-MECHANICS",
+        "statement": "Do not implement vehicle movement distances, chase resolution, vehicle attacks, passenger/control rules or vehicle Toughness resistance in this slice."
+      },
+      {
+        "id": "FORBID-CLIENT-TRUST",
+        "statement": "Do not persist a vehicle profile supplied only by the client or allow the client to bypass character asset ownership validation."
+      },
+      {
+        "id": "FORBID-DATABASE-MIGRATION",
+        "statement": "Do not add a parallel vehicle collection or migration; optional fields on the existing encounter state document are the persistence contract."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-ASSET",
+        "statement": "The existing CharacterDocument.assets catalog and Equipment vehicle profile persisted by the inventory slice."
+      },
+      {
+        "id": "IN-CANONICAL-RULES",
+        "statement": "Google Drive Deluxe Hero's Handbook, Chapter 7, pp. 221-225, as the normative rule source for vehicle trait vocabulary and baselines."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-ENCOUNTER",
+        "statement": "An encounter participant with optional server-derived vehicleAssetId, vehicleLabel and vehicleProfile snapshot."
+      },
+      {
+        "id": "OUT-API-UI",
+        "statement": "Repository/API vehicle options, administrator selection and live turn/initiative summary."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-INVALID-ASSET",
+        "statement": "A missing, foreign, non-Equipment or invalid vehicle asset rejects encounter creation with an actionable boundary error and does not write an encounter document."
+      },
+      {
+        "id": "FAIL-LEGACY",
+        "statement": "Legacy participant inputs without vehicleAssetId continue to create the existing participant shape without vehicle fields."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "6f32c3cb40a2c16136d294c9864dc88c670497d0",
+    "base_tree": "e094781fbf551ca52ec598b59667ae9c82e7bb3f",
+    "policy_sha256": "f28138dd436a83d57938de8aa55c0b5c1df36e5f2130b489801d2dac11137fed",
+    "specification_sha256": "0e73c60f87f01fd109e6ed19110ecd01767143e5d8be5bfe8c28a36d97860e95"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/services/repository/encounter-repo.test.ts src/app/api/encounters/encounter-api.test.ts src/components/pages/encounter/encounter-console.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm run type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/services/repository/encounter-repo.ts','src/components/pages/encounter/encounter-console.tsx']; const text=files.map(file=\u003efs.existsSync(file)?fs.readFileSync(file,'utf8'):'').join('\\n'); if(text.includes('vehicleAssetId') \u0026\u0026 text.includes('vehicleProfile')) process.exit(0); console.error('VEHICLE_ENCOUNTER_DEPLOYMENT_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "VEHICLE_ENCOUNTER_DEPLOYMENT_MISSING"
+    ]
+  }
+}

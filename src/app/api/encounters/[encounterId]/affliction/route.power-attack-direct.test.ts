@@ -1,0 +1,281 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CharacterDocument } from "@/lib/types/character";
+import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
+import type { Power } from "@/modules/powers";
+
+const mocks = vi.hoisted(() => ({
+  verifyIdToken: vi.fn(),
+  getAdminDb: vi.fn(),
+  mapFirestoreToCharacter: vi.fn(),
+}));
+vi.mock("@/lib/firebaseAdmin", () => ({
+  verifyIdToken: mocks.verifyIdToken,
+  getAdminDb: mocks.getAdminDb,
+}));
+vi.mock("@/lib/mappers/character-mapper", () => ({
+  mapFirestoreToCharacter: mocks.mapFirestoreToCharacter,
+}));
+import { POST } from "./route";
+
+function afflictionPower(): Power {
+  return {
+    id: "stun",
+    name: "Pulso Neural",
+    rank: 5,
+    descriptors: [],
+    modifiers: [],
+    effects: [{
+      id: "aflicao",
+      name: "Aflição",
+      baseCost: 1,
+      description: "",
+      category: "ataque",
+      action: "padrao",
+      range: "distancia",
+      duration: "instantaneo",
+    }],
+    effectOptions: {
+      aflicao: {
+        aflicaoResistencia: "vontade",
+        aflicaoGrau1: "tonto",
+        aflicaoGrau2: "atordoado",
+        aflicaoGrau3: "incapacitado",
+      },
+    },
+  };
+}
+
+function sheet(id: string, userId: string, powers: Power[] = []): CharacterDocument {
+  return {
+    id,
+    userId,
+    powers,
+    advantages: [],
+    skills: [],
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+    version: 1,
+    identity: { name: userId, heroName: userId } as CharacterDocument["identity"],
+    attributes: [
+      ["FOR", 1], ["VIG", 2], ["AGI", 3], ["DES", 4],
+      ["LUT", 5], ["INT", 0], ["PRO", 1], ["PRE", 0],
+    ].map(([key, value]) => ({
+      id: String(key),
+      name: String(key),
+      abbreviation: String(key),
+      color: "",
+      value: Number(value),
+      type: "attribute" as const,
+    })),
+    defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
+    status: { powerLevel: 10, extraPoints: 0 },
+    customDescriptors: [],
+  };
+}
+
+interface Reference {
+  path: string;
+  id: string;
+  collection: (name: string) => { doc: (id: string) => Reference };
+}
+function collection(path: string): { doc: (id: string) => Reference } {
+  return {
+    doc: (id) => ({
+      path: `${path}/${id}`,
+      id,
+      collection: (name) => collection(`${path}/${id}/${name}`),
+    }),
+  };
+}
+
+function fixture(activePenalty?: number) {
+  const actor = sheet("actor-sheet", "actor-owner", [afflictionPower()]);
+  const target = sheet("target-sheet", "target-owner");
+  let state = createEncounterState("affliction-api");
+  let session = createSessionState();
+  for (const [id, character, initiative] of [
+    ["actor-participant", actor, 30],
+    ["target-participant", target, 20],
+  ] as const) {
+    state = applyEncounterEvent(state, {
+      type: "add-participant",
+      participant: {
+        id,
+        userId: character.userId,
+        characterId: character.id,
+        label: id,
+        initiative,
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "register-participant",
+      participantId: id,
+      kind: "character",
+    }).state;
+  }
+  state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+  if (activePenalty !== undefined) {
+    state.participants["actor-participant"].powerAttackManeuver = {
+      penalty: activePenalty,
+    };
+  }
+  const data = {
+    adminId: "admin",
+    title: "Aflição API",
+    participantUserIds: [actor.userId, target.userId],
+    state,
+    session,
+    status: "active",
+    version: 1,
+  };
+  const snapshots = new Map<string, { id: string; exists: boolean; data: () => object }>();
+  snapshots.set("encounters/affliction-api", {
+    id: "affliction-api",
+    exists: true,
+    data: () => data,
+  });
+  for (const character of [actor, target]) {
+    snapshots.set(`users/${character.userId}/characters/${character.id}`, {
+      id: character.id,
+      exists: true,
+      data: () => character,
+    });
+  }
+  const transaction = {
+    get: vi.fn(async (reference: Reference) => snapshots.get(reference.path) ?? {
+      id: reference.id,
+      exists: false,
+      data: () => ({}),
+    }),
+    update: vi.fn(),
+  };
+  const database: any = {
+    collection,
+    runTransaction: vi.fn(async (callback: (tx: typeof transaction) => Promise<unknown>) => callback(transaction)),
+  };
+  mocks.verifyIdToken.mockResolvedValue({ uid: actor.userId });
+  mocks.getAdminDb.mockReturnValue(database);
+  mocks.mapFirestoreToCharacter.mockImplementation((_id: string, stored: CharacterDocument) => stored);
+  return { data, transaction, database };
+}
+
+const payload = {
+  powerId: "stun",
+  effectId: "aflicao",
+  targetId: "target-participant",
+  powerAttackPenalty: 2,
+};
+function execute(input: object = payload, authenticated = true) {
+  return POST(new Request("http://localhost/api/encounters/affliction-api/affliction", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(authenticated ? { Authorization: "Bearer test-token" } : {}),
+    },
+    body: JSON.stringify(input),
+  }), { params: Promise.resolve({ encounterId: "affliction-api" }) });
+}
+
+beforeEach(() => {
+  mocks.verifyIdToken.mockReset();
+  mocks.getAdminDb.mockReset();
+  mocks.mapFirestoreToCharacter.mockReset();
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("authenticated direct Affliction Power Attack POST", () => {
+  it("applies Power Attack to the direct Affliction attack and resistance", async () => {
+    const { transaction } = fixture();
+    const random = vi.spyOn(Math, "random").mockReturnValueOnce(0.55).mockReturnValueOnce(0.35);
+    const response = await execute();
+    expect(response.status).toBe(200);
+    expect((await response.json()).summary).toMatchObject({
+      powerAttackPenalty: 2,
+      effectiveAfflictionRank: 7,
+      attackTotal: 14,
+      resistance: { total: 9, difficultyClass: 17, outcome: "failed", degree: -2 },
+      appliedStage: 2,
+    });
+    expect(transaction.update).toHaveBeenCalledTimes(1);
+    expect(transaction.update.mock.calls[0][1]).toMatchObject({
+      version: 2,
+      state: {
+        participants: { "actor-participant": { powerAttackManeuver: { penalty: 2 } } },
+        actionsByParticipant: { "actor-participant": { standard: 0 } },
+      },
+    });
+    expect(random).toHaveBeenCalledTimes(2);
+  });
+
+  it("persists consumed server-owned Aid alongside the Affliction conditions", async () => {
+    const { transaction, data } = fixture();
+    data.session = applySessionEvent(data.session, {
+      type: "apply-temporary-modifier",
+      modifier: {
+        id: "aid:actor-participant:target-participant:1",
+        participantId: "actor-participant",
+        label: "Auxílio",
+        value: 2,
+        appliesTo: ["ataque"],
+        appliesToDescriptors: ["target-participant"],
+        consumption: "next-applicable-check",
+        source: "aid",
+      },
+    }).state;
+    vi.spyOn(Math, "random").mockReturnValueOnce(0.55).mockReturnValueOnce(0.35);
+    const response = await execute();
+    expect(response.status).toBe(200);
+    expect((await response.json()).summary.attackTotal).toBe(12 + 4 + 2 - 2);
+    expect(transaction.update).toHaveBeenCalledTimes(1);
+    expect(transaction.update.mock.calls[0][1]).toMatchObject({
+      session: { participants: {
+        "actor-participant": { temporaryModifiers: [] },
+        "target-participant": { conditions: [expect.objectContaining({
+          conditionId: "atordoado", stage: 2,
+        })] },
+      } },
+    });
+  });
+
+  it("reuses cached dice and posture when the transaction callback retries", async () => {
+    const { transaction, database } = fixture();
+    const random = vi.spyOn(Math, "random").mockReturnValueOnce(0.55).mockReturnValueOnce(0.35);
+    const attempts: unknown[] = [];
+    database.runTransaction.mockImplementation(async (callback: (tx: typeof transaction) => Promise<unknown>) => {
+      attempts.push(await callback(transaction));
+      const result = await callback(transaction);
+      attempts.push(result);
+      return result;
+    });
+    const response = await execute();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    for (const attempt of attempts) expect(attempt).toMatchObject({ summary: body.summary });
+    expect(transaction.update).toHaveBeenCalledTimes(2);
+    expect(random).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects malformed selections before database access and rejects posture reset before rolls", async () => {
+    fixture();
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.55);
+    for (const penalty of [-1, 6, 1.5, "2", null]) {
+      expect((await execute({ ...payload, powerAttackPenalty: penalty })).status).toBe(400);
+    }
+    expect(mocks.getAdminDb).not.toHaveBeenCalled();
+    expect(random).not.toHaveBeenCalled();
+
+    const { transaction } = fixture(2);
+    expect((await execute({ ...payload, powerAttackPenalty: 0 })).status).toBe(400);
+    expect(transaction.update).not.toHaveBeenCalled();
+    expect(random).not.toHaveBeenCalled();
+  });
+
+  it("rejects client claims of effective rank and unauthenticated requests", async () => {
+    const { transaction } = fixture();
+    expect((await execute({ ...payload, effectiveAfflictionRank: 99 })).status).toBe(400);
+    expect((await execute(payload, false)).status).toBe(401);
+    expect(mocks.getAdminDb).not.toHaveBeenCalled();
+    expect(transaction.update).not.toHaveBeenCalled();
+  });
+});

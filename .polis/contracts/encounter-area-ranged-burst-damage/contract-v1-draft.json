@@ -1,0 +1,261 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-ranged-burst-damage/",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.ts",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts",
+      "src/modules/power-uses/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-area.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-ranged-burst-damage/",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-area.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Expose a character-backed Ranged Burst Damage Area flow. The immutable Google Drive Manual Deluxe de Mutantes & Malfeitores PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0 defines Area as requiring no attack check, with a Dodge resistance check against DC 10 plus effect rank for conventional Area, and defines Ranged Area as placeable anywhere within the effect's range. This contract adds only the Ranged plus Burst slice and does not claim the complete Area catalog.",
+    "requirements": [
+      {
+        "id": "REQ-DAMAGE-RANGED-PROFILE",
+        "statement": "The character-backed Ranged Burst Damage option is exposed only for Damage with standard action, instantaneous duration, ranged effect range, exactly one Area application, Burst shape (or the existing omitted-shape default), and no unsupported modifier combination. Existing single-target, Close Burst, Range Perception Burst, Secondary, Split and Multiattack options remain available through their current flows."
+      },
+      {
+        "id": "REQ-DAMAGE-RANGED-ORIGIN",
+        "statement": "The authenticated activation declares an integer Burst origin. The server validates that the origin is within the effect's derived short range from the actor's persisted position; the client cannot choose or override the range, rank, radius or actor position."
+      },
+      {
+        "id": "REQ-DAMAGE-RANGED-SELECTION",
+        "statement": "The server derives the complete character-backed session roster in deterministic initiative order, validates every required persisted position, derives the Burst radius from Area applications and selects participants inside or on the inclusive radius boundary. No client target list or selection is authoritative."
+      },
+      {
+        "id": "REQ-DAMAGE-RANGED-RESISTANCE",
+        "statement": "Each selected participant receives exactly one conventional Area Dodge resistance against DC 10 plus effect rank, followed by one normal Damage Toughness resistance using the effective rank and existing impervious, penetrating and consequence rules. A successful Dodge halves the Damage rank with a minimum of one; no attack check is executed."
+      },
+      {
+        "id": "REQ-DAMAGE-RANGED-ACTOR",
+        "statement": "The automatic self-immunity described for Close Area is not imported into Ranged Area. The actor is included in the server-derived roster and is resolved when inside the Burst, subject to the same Dodge and Damage rules."
+      },
+      {
+        "id": "REQ-DAMAGE-RANGED-ACTION",
+        "statement": "A valid Ranged Burst Damage activation consumes exactly one standard action, resolves selected participants in initiative order, persists the existing encounter/session projections and does not consume an additional action for multiple targets."
+      },
+      {
+        "id": "REQ-DAMAGE-RANGED-FULL-STACK",
+        "statement": "Local and Firebase repository boundaries transport the distinct Ranged Burst option and exact origin input, the authenticated route derives roster and character sheets inside its transaction, and the encounter UI exposes only the origin declaration and renders the server summary. No client geometry, target selection, roll or consequence is trusted."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DAMAGE-RANGED-DOMAIN",
+        "statement": "Power-use and application tests prove one action, server-derived ranged origin validation, actor inclusion, inclusive Burst membership, Dodge before Toughness, halved rank with minimum one, impervious behavior, deterministic initiative order and persisted consequences. Close Burst and Perception Burst behavior remains compatible.",
+        "requirements": [
+          "REQ-DAMAGE-RANGED-ORIGIN",
+          "REQ-DAMAGE-RANGED-SELECTION",
+          "REQ-DAMAGE-RANGED-RESISTANCE",
+          "REQ-DAMAGE-RANGED-ACTOR",
+          "REQ-DAMAGE-RANGED-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE-RANGED-BOUNDARY",
+        "statement": "Route and repository tests prove strict Ranged Burst input, rejection of forged target IDs/radius/range/positions/rolls/results, server-side character loading for the actor and derived roster, and deterministic transaction dispatch.",
+        "requirements": [
+          "REQ-DAMAGE-RANGED-ORIGIN",
+          "REQ-DAMAGE-RANGED-FULL-STACK"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE-RANGED-UI",
+        "statement": "Encounter component tests prove the distinct Ranged Burst controls send only the contracted mode and origin, display derived range/radius, render the returned Dodge/Toughness summary and preserve the existing Damage flows.",
+        "requirements": [
+          "REQ-DAMAGE-RANGED-PROFILE",
+          "REQ-DAMAGE-RANGED-FULL-STACK"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-DAMAGE-RANGED-NO-ATTACK",
+        "statement": "Ranged Burst Area Damage never performs an attack check; each selected target receives the Area Dodge resistance followed by normal Damage resistance."
+      },
+      {
+        "id": "INV-DAMAGE-RANGED-RANGE",
+        "statement": "The origin must be within the server-derived short range of the actor, and the Burst radius is derived from the Area applications; neither value is client authority."
+      },
+      {
+        "id": "INV-DAMAGE-RANGED-SINGLE-ACTION",
+        "statement": "One valid activation consumes at most one standard action, and all target rolls and consequences belong to that same action and transaction."
+      },
+      {
+        "id": "INV-DAMAGE-RANGED-ACTOR",
+        "statement": "Ranged Area does not inherit Close Area self-immunity; the actor is evaluated as a normal derived target when inside the Burst."
+      },
+      {
+        "id": "INV-DAMAGE-RANGED-LEGACY",
+        "statement": "Existing single-target, Close Burst, Range Perception Burst, Secondary, Split, Multiattack, Affliction, Nullify, Shapeable, Shape Perception and Infinity/admin behavior retain their current contracts."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-DAMAGE-RANGED-CLIENT-AUTHORITY",
+        "statement": "The client cannot provide or override target IDs, target selection, range, rangeFeet, radius, area rank, actor or target positions, Dodge/Toughness DCs, rolls, effective rank, consequences or final outcomes."
+      },
+      {
+        "id": "FORBID-DAMAGE-RANGED-PERCEPTION-REUSE",
+        "statement": "The implementation cannot import Perception evidence, concealment/cover selection or the no-Dodge semantics of Range Perception into Ranged Area."
+      },
+      {
+        "id": "FORBID-DAMAGE-RANGED-CLOSE-REUSE",
+        "statement": "The implementation cannot import Close Area origin-at-actor semantics or automatic actor exclusion into Ranged Area."
+      },
+      {
+        "id": "FORBID-DAMAGE-RANGED-SCOPE",
+        "statement": "This change cannot implement other Area shapes, Shapeable, Partial, Selective, Include Self, inferred cover/line of effect, elevation/volume 3D, medium/long range, objects, Strength-based Damage or combined Area modifiers."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-DAMAGE-RANGED-POWER",
+        "statement": "The actor owns a Damage power effect with standard action, instantaneous duration, ranged effect range, exactly one Area application and Burst shape."
+      },
+      {
+        "id": "IN-DAMAGE-RANGED-MODE",
+        "statement": "The authenticated boundary submits exactly { powerId, effectId, mode: \"area-ranged-burst\", geometry: { shape: \"burst\", origin: { x, y } } }."
+      },
+      {
+        "id": "IN-DAMAGE-RANGED-STATE",
+        "statement": "Encounter state supplies the active actor, character-backed session roster, safe persisted integer positions and the existing action/session projections."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-DAMAGE-RANGED-OPTIONS",
+        "statement": "The actor option exposes Ranged Burst Damage with rank, derived short range and Burst radius; target roster and geometry authority remain server-side."
+      },
+      {
+        "id": "OUT-DAMAGE-RANGED-RESOLUTION",
+        "statement": "The summary identifies area-ranged-burst, reports the validated origin, range and radius, and includes ordered target entries with selected status, Dodge result, effective rank, Toughness result and persisted Damage state."
+      },
+      {
+        "id": "OUT-DAMAGE-RANGED-PERSISTENCE",
+        "statement": "Only the existing encounter/session repository projection is persisted; client origin is request context and no client-derived roster or outcome is stored as a parallel authority."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-DAMAGE-RANGED-CONTRACT",
+        "statement": "Malformed input, unsupported range/shape/action/duration, missing Area application, unsupported modifier or forged field is rejected before rolls and action consumption, leaving encounter and session unchanged."
+      },
+      {
+        "id": "FAIL-DAMAGE-RANGED-ORIGIN",
+        "statement": "An invalid, missing, out-of-range or actor-position-dependent origin is rejected before action consumption and before any target resistance roll."
+      },
+      {
+        "id": "FAIL-DAMAGE-RANGED-POSITION",
+        "statement": "A missing or invalid persisted position for the actor or any derived character-backed participant rejects the activation rather than inferring geometry from client input."
+      },
+      {
+        "id": "FAIL-DAMAGE-RANGED-TARGET",
+        "statement": "Participants outside the inclusive Burst boundary are returned as not-selected without resistance rolls; selected participants resolve Dodge and normal Toughness independently in initiative order."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/modules/encounter-session-state/application/execute-character-damage-area.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": ["npm", "run", "type"],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/power-uses/domain/execute-power-saving-damage-area.ts','src/modules/encounter-session-state/application/execute-character-damage-ranged-area.ts','src/services/repository/encounter-repo.ts','src/app/api/encounters/[encounterId]/damage/route.ts','src/components/pages/encounter/encounter-damage-action.tsx']; const s=files.map(p=>fs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); const required=['area-ranged-burst','executeCharacterDamageRangedArea']; if (required.every(token=>s.includes(token))) process.exit(0); console.error('ENCOUNTER_RANGED_BURST_DAMAGE_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_RANGED_BURST_DAMAGE_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

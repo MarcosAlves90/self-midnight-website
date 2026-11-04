@@ -20,15 +20,37 @@ import type {
   Skill,
 } from "@/lib/types/character";
 import type { Power } from "@/modules/powers/domain/types";
+import type { AdvantageInstance } from "@/modules/advantages/domain/types";
+import type { CharacterAsset } from "@/modules/character-assets";
+import {
+  validateCharacterBuild,
+  type CharacterBuildReport,
+} from "@/modules/character-build";
 import { SheetManager } from "@/services/sheet-manager";
 import { getCheapFingerprint } from "@/lib/utils";
 
-const buildCharacterFingerprint = (data: CharacterDocument): string =>
+const createSheetStateFromDocument = (
+  document: CharacterDocument,
+): CharacterSheetState => ({
+  identity: document.identity,
+  attributes: document.attributes,
+  skills: document.skills,
+  powers: document.powers,
+  advantages: document.advantages,
+  assets: document.assets ?? [],
+  status: document.status,
+  defenses: document.defenses,
+  customDescriptors: document.customDescriptors,
+});
+
+export const buildCharacterFingerprint = (data: CharacterDocument): string =>
   [
     getCheapFingerprint(data.identity),
     getCheapFingerprint(data.attributes),
     getCheapFingerprint(data.skills),
     getCheapFingerprint(data.powers),
+    getCheapFingerprint(data.advantages),
+    getCheapFingerprint(data.assets ?? []),
     getCheapFingerprint(data.status),
     getCheapFingerprint(data.defenses),
     getCheapFingerprint(data.customDescriptors),
@@ -118,7 +140,7 @@ const applySectionUpdate = <T extends Record<string, unknown>>(
   return nextState;
 };
 
-const applyListSectionUpdate = <T,>(
+export const applyListSectionUpdate = <T,>(
   prevSection: T,
   nextSection: T,
   key: keyof CharacterSheetState,
@@ -145,18 +167,21 @@ const applyListSectionUpdate = <T,>(
   return nextState;
 };
 
-interface CharacterSheetState {
+export interface CharacterSheetState {
   identity: IdentityData;
   attributes: Attribute[];
   skills: Skill[];
   powers: Power[];
+  advantages: AdvantageInstance[];
+  assets: CharacterAsset[];
   status: CharacterDocument["status"];
   defenses?: CharacterDocument["defenses"];
   customDescriptors: string[];
 }
 
-interface CharacterSheetContextType {
+export interface CharacterSheetContextType {
   state: CharacterSheetState | null;
+  buildReport: CharacterBuildReport | null;
   isSyncing: boolean;
   isReady: boolean;
   dirtyFields: Set<string>;
@@ -176,6 +201,14 @@ interface CharacterSheetContextType {
   ) => void;
   updateSkills: (updater: Skill[] | ((prev: Skill[]) => Skill[])) => void;
   updatePowers: (updater: Power[] | ((prev: Power[]) => Power[])) => void;
+  updateAdvantages: (
+    updater:
+      | AdvantageInstance[]
+      | ((prev: AdvantageInstance[]) => AdvantageInstance[]),
+  ) => void;
+  updateAssets: (
+    updater: CharacterAsset[] | ((prev: CharacterAsset[]) => CharacterAsset[]),
+  ) => void;
   updateStatus: (status: Partial<CharacterSheetState["status"]>) => void;
   updateDefenses: (
     updater:
@@ -205,7 +238,9 @@ export function CharacterSheetProvider({
   const { user } = useAuth();
   const { selectedCharacter } = useCharacter();
 
-  const [state, setState] = useState<CharacterSheetState | null>(null);
+  const [state, setState] = useState<CharacterSheetState | null>(() =>
+    selectedCharacter ? createSheetStateFromDocument(selectedCharacter) : null,
+  );
   const [isSyncing, setIsSyncing] = useState(false);
   const [dirtyFields, setDirtyFields] = useState<Set<string>>(new Set());
   const [conflict, setConflict] = useState<null | {
@@ -283,15 +318,7 @@ export function CharacterSheetProvider({
 
   const resolveUseServer = useCallback(() => {
     if (!conflict) return;
-    setState({
-      identity: conflict.server.identity,
-      attributes: conflict.server.attributes,
-      skills: conflict.server.skills,
-      powers: conflict.server.powers,
-      status: conflict.server.status,
-      defenses: conflict.server.defenses,
-      customDescriptors: conflict.server.customDescriptors,
-    });
+    setState(createSheetStateFromDocument(conflict.server));
     setDirtyFields(new Set());
     setConflict(null);
   }, [conflict]);
@@ -331,15 +358,7 @@ export function CharacterSheetProvider({
 
       setState((prev) => {
         if (!prev || idChanged) {
-          return {
-            identity: selectedCharacter.identity,
-            attributes: selectedCharacter.attributes,
-            skills: selectedCharacter.skills,
-            powers: selectedCharacter.powers,
-            status: selectedCharacter.status,
-            defenses: selectedCharacter.defenses,
-            customDescriptors: selectedCharacter.customDescriptors,
-          };
+          return createSheetStateFromDocument(selectedCharacter);
         }
 
         return {
@@ -361,6 +380,18 @@ export function CharacterSheetProvider({
             selectedCharacter.powers,
             dirtyFields,
             "powers",
+          ),
+          advantages: mergeSection(
+            prev.advantages,
+            selectedCharacter.advantages,
+            dirtyFields,
+            "advantages",
+          ),
+          assets: mergeSection(
+            prev.assets,
+            selectedCharacter.assets ?? [],
+            dirtyFields,
+            "assets",
           ),
           customDescriptors: mergeSection(
             prev.customDescriptors,
@@ -536,6 +567,58 @@ export function CharacterSheetProvider({
     [scheduleAutoSave],
   );
 
+  const updateAdvantages = useCallback(
+    (
+      updater:
+        | AdvantageInstance[]
+        | ((prev: AdvantageInstance[]) => AdvantageInstance[]),
+    ) => {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextAdvantages =
+          typeof updater === "function" ? updater(prev.advantages) : updater;
+
+        return applyListSectionUpdate(
+          prev.advantages,
+          nextAdvantages,
+          "advantages",
+          scheduleAutoSave,
+          setDirtyFields,
+          setIsSyncing,
+          stateRef,
+          (nextSection) => ({ ...prev, advantages: nextSection }),
+        );
+      });
+    },
+    [scheduleAutoSave],
+  );
+
+  const updateAssets = useCallback(
+    (
+      updater:
+        | CharacterAsset[]
+        | ((prev: CharacterAsset[]) => CharacterAsset[]),
+    ) => {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextAssets =
+          typeof updater === "function" ? updater(prev.assets) : updater;
+
+        return applyListSectionUpdate(
+          prev.assets,
+          nextAssets,
+          "assets",
+          scheduleAutoSave,
+          setDirtyFields,
+          setIsSyncing,
+          stateRef,
+          (nextSection) => ({ ...prev, assets: nextSection }),
+        );
+      });
+    },
+    [scheduleAutoSave],
+  );
+
   const updateCustomDescriptors = useCallback(
     (updater: string[] | ((prev: string[]) => string[])) => {
       setState((prev) => {
@@ -611,6 +694,8 @@ export function CharacterSheetProvider({
       updateAttributes,
       updateSkills,
       updatePowers,
+      updateAdvantages,
+      updateAssets,
       updateStatus,
       updateDefenses,
       markFieldDirty,
@@ -624,6 +709,8 @@ export function CharacterSheetProvider({
       updateAttributes,
       updateSkills,
       updatePowers,
+      updateAdvantages,
+      updateAssets,
       updateStatus,
       markFieldDirty,
       updateDefenses,
@@ -634,16 +721,38 @@ export function CharacterSheetProvider({
     ],
   );
 
+  const buildReport = useMemo(() => {
+    if (!state) return null;
+
+    return validateCharacterBuild({
+      powerLevel: state.status.powerLevel,
+      extraPoints: state.status.extraPoints,
+      attributes: state.attributes,
+      defenses: {
+        aparar: state.defenses?.aparar ?? 0,
+        esquiva: state.defenses?.esquiva ?? 0,
+        fortitude: state.defenses?.fortitude ?? 0,
+        resistencia: state.defenses?.resistencia ?? 0,
+        vontade: state.defenses?.vontade ?? 0,
+      },
+      skills: state.skills,
+      advantages: state.advantages,
+      powers: state.powers,
+      assets: state.assets,
+    });
+  }, [state]);
+
   const value = useMemo(
     () => ({
       state,
+      buildReport,
       isSyncing,
       isReady,
       dirtyFields,
       conflict,
       ...actions,
     }),
-    [state, isSyncing, isReady, dirtyFields, conflict, actions],
+    [state, buildReport, isSyncing, isReady, dirtyFields, conflict, actions],
   );
 
   return (

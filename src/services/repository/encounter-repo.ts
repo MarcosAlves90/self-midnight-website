@@ -1,0 +1,1802 @@
+import type { CharacterDocument } from "@/lib/types/character";
+import {
+  getAlternateVehicleGroup,
+  getCharacterAssetOperationalProfileViolations,
+  type EquipmentVehicleProfile,
+} from "@/modules/character-assets";
+import { projectCharacterDefenses } from "@/modules/character-defense";
+import {
+  createCharacterEncounterSessionRegistration,
+  createInanimateObjectEncounterSessionRegistration,
+  createEncounterSession,
+  type EncounterCureEmpatheticOption,
+  type EncounterCureEnergizingOption,
+  type EncounterCureAtDistanceOption,
+  type EncounterCureAtPerceptionOption,
+  type EncounterCureDiseasePoisonOption,
+  type EncounterCureDiseasePoisonAreaOption,
+  type EncounterCureAreaOption,
+  type EncounterCureStabilizeAreaOption,
+  type EncounterCureAfflictionRecoveryOption,
+  type EncounterCureResurrectionOption,
+  type EncounterCureOption,
+  type EncounterCureRestorativeOption,
+  type EncounterCureStabilizeOption,
+  type EncounterCureSummary,
+  type EncounterCureTargetOption,
+  type EncounterAfflictionAttackOption,
+  type EncounterAfflictionAttackSummary,
+  type EncounterAfflictionAreaOption,
+  type EncounterAfflictionAreaTargetOption,
+  type EncounterAfflictionAreaSummary,
+  type EncounterAfflictionSecondaryOption,
+  type EncounterAfflictionSecondarySummary,
+  type EncounterAfflictionMultiattackOption,
+  type EncounterAfflictionMultiattackSummary,
+  type EncounterAfflictionSplitOption,
+  type EncounterAfflictionSplitSummary,
+  type EncounterDamageAttackOption,
+  type EncounterDamageAttackSummary,
+  type EncounterVehicleDamageAttackSummary,
+  type EncounterVehicleDamageTargetOption,
+  type EncounterObjectAttackMode,
+  type EncounterObjectDamageAttackSummary,
+  type EncounterDamageAreaOption,
+  type EncounterDamageAreaSummary,
+  type EncounterDamageRangedAreaOption,
+  type EncounterDamageRangedAreaSummary,
+  type EncounterDamageRangedLineAreaOption,
+  type EncounterDamageRangedLineAreaSummary,
+  type EncounterDamageCloseConeAreaOption,
+  type EncounterDamageCloseConeAreaSummary,
+  type EncounterDamageCloseLineAreaOption,
+  type EncounterDamageCloseLineAreaSummary,
+  type EncounterDamagePerceptionAreaOption,
+  type EncounterDamagePerceptionAreaSummary,
+  type EncounterDamagePerceptionLineAreaOption,
+  type EncounterDamagePerceptionLineAreaSummary,
+  type EncounterDamageMultiattackOption,
+  type EncounterDamageMultiattackSummary,
+  type EncounterDamageSplitOption,
+  type EncounterDamageSplitSummary,
+  type EncounterDamageSecondaryOption,
+  type EncounterDamageSecondarySummary,
+  type EncounterNullifyAttackOption,
+  type EncounterNullifySummary,
+  type EncounterNullifyTargetOption,
+  type EncounterNullifySimultaneousAttackOption,
+  type EncounterNullifySimultaneousSummary,
+  type EncounterNullifySimultaneousTargetOption,
+  type EncounterNullifyAreaAttackOption,
+  type EncounterNullifyAreaGeometryInput,
+  type EncounterNullifyAreaSummary,
+  type EncounterNullifyAreaTargetOption,
+  type EncounterSessionRegistration,
+  type EncounterTeamDamageParticipantOption,
+  type EncounterTeamDamageSummary,
+  type EncounterTeamDamageTargetOption,
+  type EncounterTeamAfflictionParticipantOption,
+  type EncounterTeamAfflictionSummary,
+  type EncounterTeamAfflictionTargetOption,
+  type EncounterTeamWeakenParticipantOption,
+  type EncounterTeamWeakenSummary,
+  type EncounterTeamWeakenTargetOption,
+  type EncounterWeakenAttackOption,
+  type EncounterWeakenAttackSummary,
+  type EncounterWeakenMultiattackOption,
+  type EncounterWeakenMultiattackSummary,
+  type EncounterWeakenSplitOption,
+  type EncounterWeakenSplitSummary,
+  type StandUpCheckSummary,
+} from "@/modules/encounter-session-state";
+import type { EncounterNullifyAreaRangePerceptionInput } from "@/modules/encounter-session-state/application/execute-character-nullify-area";
+import type { TeamAttackMemberRole } from "@/modules/combat-resolution";
+import type {
+  ComplicationOccurrence,
+  NaturalDamageRecoveryStep,
+  InanimateObjectDamageIntent,
+  InanimateObjectProfile,
+  SessionState,
+} from "@/modules/session-state";
+import {
+  applyEncounterEvent,
+  assertEncounterCreationAuthorized,
+  createCharacterEncounterParticipantId,
+  resolveInitiativeCheck,
+  resolveInitiativeTies,
+  type EncounterEventCommand,
+  type EncounterState,
+  type EncounterVehicleOperatorSnapshot,
+  type EncounterVehicleCampaignContext,
+  type EncounterStandUpProfile,
+  type InitiativeRoller,
+  type InitiativeProfile,
+  type InitiativeResolvedParticipant,
+  createEncounterState,
+  getEffectiveCharacterSizeRank,
+  attachVehicleToEncounterParticipant,
+} from "@/modules/encounter-state";
+import { applySessionEvent } from "@/modules/session-state";
+
+export interface LegacyEncounterParticipantDraft {
+  kind?: never;
+  userId: string;
+  label: string;
+  initiative: number;
+  tiebreaker?: number;
+  characterId?: never;
+  vehicleAssetId?: never;
+}
+
+export interface CharacterEncounterParticipantDraft {
+  kind?: never;
+  userId: string;
+  characterId: string;
+  vehicleAssetId?: string;
+  /** Campaign registry source for a shared vehicle; absent for personal assets. */
+  vehicleCampaignId?: string;
+  label?: never;
+  initiative?: never;
+  tiebreaker?: never;
+}
+
+export interface ObjectEncounterParticipantDraft {
+  kind: "object";
+  participantId: string;
+  label: string;
+  initiative: number;
+  objectProfile: InanimateObjectProfile;
+  heldByParticipantId?: string;
+  tiebreaker?: number;
+  userId?: never;
+  characterId?: never;
+  vehicleAssetId?: never;
+}
+
+export type EncounterParticipantDraft =
+  | LegacyEncounterParticipantDraft
+  | CharacterEncounterParticipantDraft
+  | ObjectEncounterParticipantDraft;
+
+export interface ResolvedEncounterParticipant {
+  userId?: string;
+  participantId?: string;
+  kind?: "object";
+  label: string;
+  initiative: number;
+  sizeRank?: number;
+  characterId?: string;
+  vehicleAssetId?: string;
+  vehicleLabel?: string;
+  vehicleProfile?: EquipmentVehicleProfile;
+  vehicleOperator?: EncounterVehicleOperatorSnapshot;
+  vehicleCampaignContext?: EncounterVehicleCampaignContext;
+  objectProfile?: InanimateObjectProfile;
+  heldByParticipantId?: string;
+  profileImage?: string;
+  sessionRegistration?: EncounterSessionRegistration;
+  initiativeProfile?: InitiativeProfile;
+  canSeizeInitiative?: boolean;
+  standUpProfile?: EncounterStandUpProfile;
+  canStandUpInstantly?: boolean;
+  initiativeTieBreak?: {
+    dodge: number;
+    agility: number;
+    awareness: number;
+    rolls: readonly number[];
+  };
+  tiebreaker?: number;
+}
+
+export function getResolvedEncounterParticipantId(
+  participant: Pick<
+    ResolvedEncounterParticipant,
+    "userId" | "characterId" | "participantId"
+  >,
+): string {
+  if (participant.participantId !== undefined) {
+    return participant.participantId.trim();
+  }
+  if (participant.characterId !== undefined) {
+    if (participant.userId === undefined) {
+      throw new Error("a character participant requires an owning user");
+    }
+    return createCharacterEncounterParticipantId(
+      participant.userId,
+      participant.characterId,
+    );
+  }
+  return participant.userId?.trim() ?? "";
+}
+
+export interface EncounterCharacterOption {
+  id: string;
+  userId: string;
+  label: string;
+  vehicles: readonly EncounterVehicleOption[];
+}
+
+export interface EncounterVehicleOption {
+  id: string;
+  label: string;
+  profile: EquipmentVehicleProfile;
+  campaignId?: string;
+}
+
+export type EncounterCharacterResolver = (
+  userId: string,
+  characterId: string,
+) => Promise<CharacterDocument | null>;
+
+export interface EncounterCampaignVehicleSnapshot {
+  ownerCharacter: CharacterDocument;
+  context: EncounterVehicleCampaignContext;
+}
+
+export type EncounterCampaignVehicleResolver = (
+  campaignId: string,
+  vehicleAssetId: string,
+  operator: { userId: string; characterId: string },
+) => Promise<EncounterCampaignVehicleSnapshot | null>;
+
+export type EncounterStatus = "active" | "ended";
+
+export interface EncounterDocument {
+  id: string;
+  adminId: string;
+  title: string;
+  participantUserIds: readonly string[];
+  state: EncounterState;
+  session?: SessionState;
+  status: EncounterStatus;
+  version: number;
+  createdAt: Date;
+  updatedAt: Date;
+  /** Transient check result returned by stand-up actions; not persisted. */
+  standUpCheck?: StandUpCheckSummary;
+  naturalDamageRecoveryLedger?: Readonly<
+    Record<string, EncounterNaturalDamageRecoverySummary>
+  >;
+}
+
+export interface CreateEncounterInput {
+  title: string;
+  participants: readonly EncounterParticipantDraft[];
+}
+
+export interface DuplicateEncounterInput {
+  title: string;
+}
+
+export interface EncounterNaturalDamageRecoveryTargetOption {
+  participantId: string;
+  label: string;
+  step: NaturalDamageRecoveryStep;
+  damage: number;
+  damageResistancePenalty: number;
+  conditions: readonly string[];
+}
+
+export type EncounterNaturalDamageRecoverySummary =
+  EncounterNaturalDamageRecoveryTargetOption;
+
+export interface EncounterNaturalDamageRecoveryOptions {
+  targets: readonly EncounterNaturalDamageRecoveryTargetOption[];
+}
+
+export interface ExecuteEncounterNaturalDamageRecoveryInput {
+  targetId: string;
+  idempotencyKey: string;
+}
+
+export interface EncounterNaturalDamageRecoveryExecution {
+  encounter: EncounterDocument;
+  summary: EncounterNaturalDamageRecoverySummary;
+}
+
+export interface EncounterStandUpExecution {
+  encounter: EncounterDocument;
+  check?: StandUpCheckSummary;
+}
+
+export interface EncounterComplicationOption {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface EncounterComplicationTargetOption {
+  participantId: string;
+  label: string;
+  complications: readonly EncounterComplicationOption[];
+}
+
+export interface EncounterComplicationOptions {
+  targets: readonly EncounterComplicationTargetOption[];
+}
+
+export interface ExecuteEncounterComplicationInput {
+  occurrenceId: string;
+  participantId: string;
+  complicationId: string;
+  description: string;
+}
+
+export interface EncounterComplicationExecution {
+  encounter: EncounterDocument;
+  occurrence: ComplicationOccurrence;
+  duplicate: boolean;
+}
+
+export interface EncounterDamageTargetOption {
+  participantId: string;
+  label: string;
+}
+
+export type EncounterDamageVehicleTargetOption =
+  EncounterVehicleDamageTargetOption;
+
+export interface EncounterDamageObjectTargetOption {
+  participantId: string;
+  label: string;
+  objectAttackModes: readonly EncounterObjectAttackMode[];
+  heldByParticipantId?: string;
+  holderLabel?: string;
+}
+
+export interface EncounterDamageAttackOptions {
+  actorId: string;
+  /** Server-resolved per-character cap: 2 for the basic maneuver, 5 with Power Attack. */
+  maxPowerAttackPenalty?: number;
+  /** Active server-stored tradeoff, locked until the actor's next turn. */
+  activePowerAttackPenalty?: number;
+  attacks: readonly EncounterDamageAttackOption[];
+  areaBursts: readonly EncounterDamageAreaOption[];
+  areaCloseCones: readonly EncounterDamageCloseConeAreaOption[];
+  areaCloseLines: readonly EncounterDamageCloseLineAreaOption[];
+  areaRangedBursts: readonly EncounterDamageRangedAreaOption[];
+  areaRangedLines: readonly EncounterDamageRangedLineAreaOption[];
+  areaPerceptions: readonly EncounterDamagePerceptionAreaOption[];
+  areaPerceptionLines: readonly EncounterDamagePerceptionLineAreaOption[];
+  multiattacks: readonly EncounterDamageMultiattackOption[];
+  splits: readonly EncounterDamageSplitOption[];
+  secondaries: readonly EncounterDamageSecondaryOption[];
+  targets: readonly EncounterDamageTargetOption[];
+  vehicleTargets: readonly EncounterDamageVehicleTargetOption[];
+  objectTargets: readonly EncounterDamageObjectTargetOption[];
+  areaPerceptionTargets: readonly EncounterDamageTargetOption[];
+}
+
+export interface EncounterCureOptions {
+  actorId: string;
+  cures: readonly EncounterCureOption[];
+  empatheticCures: readonly EncounterCureEmpatheticOption[];
+  energizingCures: readonly EncounterCureEnergizingOption[];
+  diseasePoisonCures: readonly EncounterCureDiseasePoisonOption[];
+  diseasePoisonAreaCures: readonly EncounterCureDiseasePoisonAreaOption[];
+  areaCures: readonly EncounterCureAreaOption[];
+  stabilizeAreaCures: readonly EncounterCureStabilizeAreaOption[];
+  afflictionRecoveryCures: readonly EncounterCureAfflictionRecoveryOption[];
+  resurrections: readonly EncounterCureResurrectionOption[];
+  distanceCures: readonly EncounterCureAtDistanceOption[];
+  perceptionCures: readonly EncounterCureAtPerceptionOption[];
+  stabilizations: readonly EncounterCureStabilizeOption[];
+  restorations: readonly EncounterCureRestorativeOption[];
+  persistentRestorations: readonly EncounterCureRestorativeOption[];
+  targets: readonly EncounterCureTargetOption[];
+  empatheticTargets: readonly EncounterCureTargetOption[];
+  energizingTargets: readonly EncounterCureTargetOption[];
+  diseasePoisonTargets: readonly EncounterCureTargetOption[];
+  diseasePoisonAreaTargets: readonly EncounterCureTargetOption[];
+  areaTargets: readonly EncounterCureTargetOption[];
+  stabilizeAreaTargets: readonly EncounterCureTargetOption[];
+  distanceTargets: readonly EncounterCureTargetOption[];
+  perceptionTargets: readonly EncounterCureTargetOption[];
+  stabilizationTargets: readonly EncounterCureTargetOption[];
+  resurrectionTargets: readonly EncounterCureTargetOption[];
+}
+
+export interface ExecuteEncounterCureSingleInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+  traitId?: string;
+  mode?:
+    | "stabilize"
+    | "restorative"
+    | "restorative-persistent"
+    | "at-distance"
+    | "at-perception"
+    | "empathetic"
+    | "energizing"
+    | "disease-poison";
+}
+
+export interface ExecuteEncounterCureDiseasePoisonAreaInput {
+  powerId: string;
+  effectId: string;
+  targetIds: readonly string[];
+  mode: "disease-poison-area";
+}
+
+export interface ExecuteEncounterCureAreaInput {
+  powerId: string;
+  effectId: string;
+  targetIds: readonly string[];
+  mode: "area";
+}
+
+export interface ExecuteEncounterCureStabilizeAreaInput {
+  powerId: string;
+  effectId: string;
+  targetIds: readonly string[];
+  mode: "stabilize-area";
+}
+
+export interface ExecuteEncounterCureAfflictionRecoveryInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+  afflictionSourceParticipantId: string;
+  afflictionPowerId: string;
+  afflictionEffectId: string;
+  mode: "affliction-recovery";
+}
+
+export interface ExecuteEncounterCureResurrectionInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+  minutesSinceDeath: number;
+  mode: "resurrection";
+}
+
+export type ExecuteEncounterCureInput =
+  | ExecuteEncounterCureSingleInput
+  | ExecuteEncounterCureDiseasePoisonAreaInput
+  | ExecuteEncounterCureAreaInput
+  | ExecuteEncounterCureStabilizeAreaInput
+  | ExecuteEncounterCureAfflictionRecoveryInput
+  | ExecuteEncounterCureResurrectionInput;
+
+export interface EncounterCureExecution {
+  encounter: EncounterDocument;
+  summary: EncounterCureSummary;
+}
+
+export interface ExecuteEncounterDamageAttackInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+  powerAttackPenalty?: number;
+}
+
+export interface ExecuteEncounterDamageVehicleInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+  vehicleAssetId: string;
+  mode: "vehicle";
+  damageMode: "feature-loss" | "circumstance-penalty";
+}
+
+export interface ExecuteEncounterDamageObjectInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+  mode: "object";
+  objectAttackMode: EncounterObjectAttackMode;
+  intent: InanimateObjectDamageIntent;
+}
+
+export interface ExecuteEncounterDamageAreaInput {
+  powerId: string;
+  effectId: string;
+  mode: "area-burst";
+}
+
+export interface ExecuteEncounterDamageRangedAreaInput {
+  powerId: string;
+  effectId: string;
+  mode: "area-ranged-burst";
+  geometry: {
+    shape: "burst";
+    origin: { x: number; y: number };
+  };
+}
+
+export interface ExecuteEncounterDamageRangedLineAreaInput {
+  powerId: string;
+  effectId: string;
+  mode: "area-ranged-line";
+  geometry: {
+    shape: "line";
+    origin: { x: number; y: number };
+    direction: { x: number; y: number };
+  };
+}
+
+export interface ExecuteEncounterDamageCloseConeAreaInput {
+  powerId: string;
+  effectId: string;
+  mode: "area-close-cone";
+  geometry: {
+    shape: "cone";
+    direction: { x: number; y: number };
+  };
+}
+
+export interface ExecuteEncounterDamageCloseLineAreaInput {
+  powerId: string;
+  effectId: string;
+  mode: "area-close-line";
+  geometry: {
+    shape: "line";
+    direction: { x: number; y: number };
+  };
+}
+
+export interface ExecuteEncounterDamagePerceptionAreaInput {
+  powerId: string;
+  effectId: string;
+  mode: "area-perception";
+  geometry: {
+    shape: "burst";
+    origin: { x: number; y: number };
+  };
+  perception: {
+    sense: string;
+    originPerceived: true;
+    targetEvidence: readonly {
+      targetId: string;
+      sense: string;
+      targetPointPerceived: true;
+    }[];
+  };
+  selection?: {
+    mode: "selective";
+    targetIds: readonly string[];
+  };
+}
+
+export interface ExecuteEncounterDamagePerceptionLineAreaInput {
+  powerId: string;
+  effectId: string;
+  mode: "area-perception-line";
+  geometry: {
+    shape: "line";
+    origin: { x: number; y: number };
+    direction: { x: number; y: number };
+  };
+  perception: {
+    sense: string;
+    originPerceived: true;
+    targetEvidence: readonly {
+      targetId: string;
+      sense: string;
+      targetPointPerceived: true;
+    }[];
+  };
+  selection?: {
+    mode: "selective";
+    targetIds: readonly string[];
+  };
+}
+
+export interface ExecuteEncounterDamageMultiattackInput {
+  powerId: string;
+  effectId: string;
+  targetIds: readonly string[];
+  mode: "multiattack";
+  powerAttackPenalty?: number;
+}
+
+export interface ExecuteEncounterDamageSplitInput {
+  powerId: string;
+  effectId: string;
+  targetIds: readonly string[];
+  targetRanks: readonly number[];
+  mode: "split";
+  powerAttackPenalty?: number;
+}
+
+export interface ExecuteEncounterDamageSecondaryInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+  mode: "secondary";
+}
+
+export type ExecuteEncounterDamageInput =
+  | ExecuteEncounterDamageAttackInput
+  | ExecuteEncounterDamageVehicleInput
+  | ExecuteEncounterDamageObjectInput
+  | ExecuteEncounterDamageAreaInput
+  | ExecuteEncounterDamageCloseConeAreaInput
+  | ExecuteEncounterDamageCloseLineAreaInput
+  | ExecuteEncounterDamageRangedAreaInput
+  | ExecuteEncounterDamageRangedLineAreaInput
+  | ExecuteEncounterDamagePerceptionAreaInput
+  | ExecuteEncounterDamagePerceptionLineAreaInput
+  | ExecuteEncounterDamageMultiattackInput
+  | ExecuteEncounterDamageSplitInput
+  | ExecuteEncounterDamageSecondaryInput;
+
+export interface EncounterDamageAttackExecution {
+  encounter: EncounterDocument;
+  summary:
+    | EncounterDamageAttackSummary
+    | EncounterVehicleDamageAttackSummary
+    | EncounterObjectDamageAttackSummary;
+}
+
+export interface EncounterDamageAreaExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageAreaSummary;
+}
+
+export interface EncounterDamageRangedAreaExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageRangedAreaSummary;
+}
+
+export interface EncounterDamageRangedLineAreaExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageRangedLineAreaSummary;
+}
+
+export interface EncounterDamageCloseConeAreaExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageCloseConeAreaSummary;
+}
+
+export interface EncounterDamageCloseLineAreaExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageCloseLineAreaSummary;
+}
+
+export interface EncounterDamagePerceptionAreaExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamagePerceptionAreaSummary;
+}
+
+export interface EncounterDamagePerceptionLineAreaExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamagePerceptionLineAreaSummary;
+}
+
+export interface EncounterDamageMultiattackExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageMultiattackSummary;
+}
+
+export interface EncounterDamageSplitExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageSplitSummary;
+}
+
+export interface EncounterDamageSecondaryExecution {
+  encounter: EncounterDocument;
+  summary: EncounterDamageSecondarySummary;
+}
+
+export interface EncounterDamageExecution {
+  encounter: EncounterDocument;
+  summary:
+    | EncounterDamageAttackSummary
+    | EncounterVehicleDamageAttackSummary
+    | EncounterObjectDamageAttackSummary
+    | EncounterDamageAreaSummary
+    | EncounterDamageCloseConeAreaSummary
+    | EncounterDamageCloseLineAreaSummary
+    | EncounterDamageRangedAreaSummary
+    | EncounterDamageRangedLineAreaSummary
+    | EncounterDamagePerceptionAreaSummary
+    | EncounterDamagePerceptionLineAreaSummary
+    | EncounterDamageMultiattackSummary
+    | EncounterDamageSplitSummary
+    | EncounterDamageSecondarySummary;
+}
+
+export interface EncounterNullifyAttackOptions {
+  actorId: string;
+  attacks: readonly EncounterNullifyAttackOption[];
+  targets: readonly EncounterNullifyTargetOption[];
+}
+
+export interface ExecuteEncounterNullifyInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+  targetPowerId: string;
+  targetEffectId: string;
+}
+
+export interface EncounterNullifyAttackExecution {
+  encounter: EncounterDocument;
+  summary: EncounterNullifySummary;
+}
+
+export interface EncounterNullifySimultaneousOptions {
+  actorId: string;
+  attacks: readonly EncounterNullifySimultaneousAttackOption[];
+  targets: readonly EncounterNullifySimultaneousTargetOption[];
+}
+
+export interface ExecuteEncounterNullifySimultaneousInput {
+  powerId: string;
+  effectId: string;
+  targetId: string;
+  targetEffectIds?: readonly string[];
+}
+
+export interface EncounterNullifySimultaneousExecution {
+  encounter: EncounterDocument;
+  summary: EncounterNullifySimultaneousSummary;
+}
+
+export interface EncounterNullifyAreaOptions {
+  actorId: string;
+  attacks: readonly EncounterNullifyAreaAttackOption[];
+  targets: readonly EncounterNullifyAreaTargetOption[];
+}
+
+export interface ExecuteEncounterNullifyAreaInput {
+  powerId: string;
+  effectId: string;
+  geometry?: EncounterNullifyAreaGeometryInput;
+  perception?: EncounterNullifyAreaRangePerceptionInput;
+  targets: readonly {
+    targetId: string;
+    targetPowerId: string;
+    targetEffectId: string;
+  }[];
+}
+
+export interface EncounterNullifyAreaExecution {
+  encounter: EncounterDocument;
+  summary: EncounterNullifyAreaSummary;
+}
+
+export interface EncounterAfflictionTargetOption {
+  participantId: string;
+  label: string;
+}
+
+export interface EncounterAfflictionAttackOptions {
+  actorId: string;
+  attacks: readonly EncounterAfflictionAttackOption[];
+  secondaries: readonly EncounterAfflictionSecondaryOption[];
+  multiattacks: readonly EncounterAfflictionMultiattackOption[];
+  splits: readonly EncounterAfflictionSplitOption[];
+  targets: readonly EncounterAfflictionTargetOption[];
+  areaPerceptions: readonly EncounterAfflictionAreaOption[];
+  areaTargets: readonly EncounterAfflictionAreaTargetOption[];
+  maxPowerAttackPenalty?: number;
+  activePowerAttackPenalty?: number;
+}
+
+export interface ExecuteEncounterAfflictionAttackInput {
+  mode?: "single";
+  powerId: string;
+  effectId: string;
+  targetId: string;
+  powerAttackPenalty?: number;
+}
+
+export interface ExecuteEncounterAfflictionAreaInput {
+  mode: "area-perception";
+  powerId: string;
+  effectId: string;
+  geometry: {
+    shape: "burst";
+    origin: { x: number; y: number };
+  };
+  perception: {
+    sense: string;
+    originPerceived: true;
+    targetEvidence: readonly {
+      targetId: string;
+      sense: string;
+      targetPointPerceived: true;
+    }[];
+  };
+}
+
+export interface ExecuteEncounterAfflictionMultiattackInput {
+  mode: "multiattack";
+  powerId: string;
+  effectId: string;
+  targetIds: readonly string[];
+  powerAttackPenalty?: number;
+}
+
+export interface ExecuteEncounterAfflictionSecondaryInput {
+  mode: "secondary";
+  powerId: string;
+  effectId: string;
+  targetId: string;
+}
+
+export interface ExecuteEncounterAfflictionSplitInput {
+  mode: "split";
+  powerId: string;
+  effectId: string;
+  targetIds: readonly string[];
+  targetRanks: readonly number[];
+  powerAttackPenalty?: number;
+}
+
+export type ExecuteEncounterAfflictionInput =
+  | ExecuteEncounterAfflictionAttackInput
+  | ExecuteEncounterAfflictionAreaInput
+  | ExecuteEncounterAfflictionSecondaryInput
+  | ExecuteEncounterAfflictionMultiattackInput
+  | ExecuteEncounterAfflictionSplitInput;
+
+export interface EncounterAfflictionAttackExecution {
+  encounter: EncounterDocument;
+  summary:
+    | EncounterAfflictionAttackSummary
+    | EncounterAfflictionAreaSummary
+    | EncounterAfflictionSecondarySummary
+    | EncounterAfflictionMultiattackSummary
+    | EncounterAfflictionSplitSummary;
+}
+
+export interface EncounterTeamDamageAttackOptions {
+  actorId: string;
+  participants: readonly EncounterTeamDamageParticipantOption[];
+  targets: readonly EncounterTeamDamageTargetOption[];
+}
+
+export interface ExecuteEncounterTeamDamageMemberInput {
+  participantId: string;
+  powerId: string;
+  effectId: string;
+  role: TeamAttackMemberRole;
+}
+
+export interface ExecuteEncounterTeamDamageInput {
+  targetId: string;
+  members: readonly ExecuteEncounterTeamDamageMemberInput[];
+}
+
+export interface EncounterTeamDamageAttackExecution {
+  encounter: EncounterDocument;
+  summary: EncounterTeamDamageSummary;
+}
+
+export interface EncounterTeamWeakenAttackOptions {
+  actorId: string;
+  participants: readonly EncounterTeamWeakenParticipantOption[];
+  targets: readonly EncounterTeamWeakenTargetOption[];
+}
+
+export interface ExecuteEncounterTeamWeakenMemberInput {
+  participantId: string;
+  powerId: string;
+  effectId: string;
+  role: TeamAttackMemberRole;
+}
+
+export interface ExecuteEncounterTeamWeakenInput {
+  targetId: string;
+  members: readonly ExecuteEncounterTeamWeakenMemberInput[];
+}
+
+export interface EncounterTeamWeakenAttackExecution {
+  encounter: EncounterDocument;
+  summary: EncounterTeamWeakenSummary;
+}
+
+export interface EncounterTeamAfflictionAttackOptions {
+  actorId: string;
+  participants: readonly EncounterTeamAfflictionParticipantOption[];
+  targets: readonly EncounterTeamAfflictionTargetOption[];
+}
+
+export interface ExecuteEncounterTeamAfflictionMemberInput {
+  participantId: string;
+  powerId: string;
+  effectId: string;
+  role: TeamAttackMemberRole;
+}
+
+export interface ExecuteEncounterTeamAfflictionInput {
+  targetId: string;
+  members: readonly ExecuteEncounterTeamAfflictionMemberInput[];
+}
+
+export interface EncounterTeamAfflictionAttackExecution {
+  encounter: EncounterDocument;
+  summary: EncounterTeamAfflictionSummary;
+}
+
+export interface EncounterWeakenTargetOption {
+  participantId: string;
+  label: string;
+}
+
+export interface EncounterWeakenAttackOptions {
+  actorId: string;
+  attacks: readonly EncounterWeakenAttackOption[];
+  multiattacks: readonly EncounterWeakenMultiattackOption[];
+  splits: readonly EncounterWeakenSplitOption[];
+  targets: readonly EncounterWeakenTargetOption[];
+  maxPowerAttackPenalty?: number;
+  activePowerAttackPenalty?: number;
+}
+
+export interface ExecuteEncounterWeakenAttackInput {
+  mode?: "single";
+  powerId: string;
+  effectId: string;
+  targetId: string;
+  powerAttackPenalty?: number;
+}
+
+export interface ExecuteEncounterWeakenMultiattackInput {
+  mode: "multiattack";
+  powerId: string;
+  effectId: string;
+  targetIds: readonly string[];
+  powerAttackPenalty?: number;
+}
+
+export interface ExecuteEncounterWeakenSplitInput {
+  mode: "split";
+  powerId: string;
+  effectId: string;
+  targetIds: readonly string[];
+  targetRanks: readonly number[];
+  powerAttackPenalty?: number;
+}
+
+export type ExecuteEncounterWeakenInput =
+  | ExecuteEncounterWeakenAttackInput
+  | ExecuteEncounterWeakenMultiattackInput
+  | ExecuteEncounterWeakenSplitInput;
+
+export interface EncounterWeakenAttackExecution {
+  encounter: EncounterDocument;
+  summary:
+    | EncounterWeakenAttackSummary
+    | EncounterWeakenMultiattackSummary
+    | EncounterWeakenSplitSummary;
+}
+
+export type EncounterUnsubscribe = () => void;
+
+export interface EncounterRepository {
+  createEncounter(input: CreateEncounterInput): Promise<EncounterDocument>;
+  duplicateEncounter(
+    encounterId: string,
+    input: DuplicateEncounterInput,
+  ): Promise<EncounterDocument>;
+  listAvailableCharacters(userId: string): Promise<EncounterCharacterOption[]>;
+  onAvailableEncounters(
+    callback: (encounters: EncounterDocument[]) => void,
+    onError?: (error: Error) => void,
+  ): EncounterUnsubscribe;
+  applyEvent(
+    encounterId: string,
+    event: EncounterEventCommand,
+  ): Promise<EncounterDocument>;
+  listNaturalDamageRecoveryOptions(
+    encounterId: string,
+  ): Promise<EncounterNaturalDamageRecoveryOptions>;
+  executeNaturalDamageRecovery(
+    encounterId: string,
+    input: ExecuteEncounterNaturalDamageRecoveryInput,
+  ): Promise<EncounterNaturalDamageRecoveryExecution>;
+  listComplicationOptions(
+    encounterId: string,
+  ): Promise<EncounterComplicationOptions>;
+  executeComplication(
+    encounterId: string,
+    input: ExecuteEncounterComplicationInput,
+  ): Promise<EncounterComplicationExecution>;
+  listDamageAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterDamageAttackOptions>;
+  executeDamageAttack(
+    encounterId: string,
+    input: ExecuteEncounterDamageInput,
+  ): Promise<EncounterDamageExecution>;
+  listCureOptions(encounterId: string): Promise<EncounterCureOptions>;
+  executeCure(
+    encounterId: string,
+    input: ExecuteEncounterCureInput,
+  ): Promise<EncounterCureExecution>;
+  listNullifyAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifyAttackOptions>;
+  executeNullifyAttack(
+    encounterId: string,
+    input: ExecuteEncounterNullifyInput,
+  ): Promise<EncounterNullifyAttackExecution>;
+  listNullifySimultaneousOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifySimultaneousOptions>;
+  executeNullifySimultaneous(
+    encounterId: string,
+    input: ExecuteEncounterNullifySimultaneousInput,
+  ): Promise<EncounterNullifySimultaneousExecution>;
+  listNullifyAreaOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifyAreaOptions>;
+  executeNullifyArea(
+    encounterId: string,
+    input: ExecuteEncounterNullifyAreaInput,
+  ): Promise<EncounterNullifyAreaExecution>;
+  listAfflictionAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterAfflictionAttackOptions>;
+  executeAfflictionAttack(
+    encounterId: string,
+    input: ExecuteEncounterAfflictionInput,
+  ): Promise<EncounterAfflictionAttackExecution>;
+  listTeamDamageAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamDamageAttackOptions>;
+  executeTeamDamageAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamDamageInput,
+  ): Promise<EncounterTeamDamageAttackExecution>;
+  listTeamWeakenAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamWeakenAttackOptions>;
+  executeTeamWeakenAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamWeakenInput,
+  ): Promise<EncounterTeamWeakenAttackExecution>;
+  listTeamAfflictionAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamAfflictionAttackOptions>;
+  executeTeamAfflictionAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamAfflictionInput,
+  ): Promise<EncounterTeamAfflictionAttackExecution>;
+  listWeakenAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterWeakenAttackOptions>;
+  executeWeakenAttack(
+    encounterId: string,
+    input: ExecuteEncounterWeakenInput,
+  ): Promise<EncounterWeakenAttackExecution>;
+}
+
+function assertNonEmptyString(value: unknown, message: string): string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+  return value.trim();
+}
+
+function assertFiniteInteger(value: unknown, message: string): number {
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    !Number.isInteger(value)
+  ) {
+    throw new Error(message);
+  }
+  return value;
+}
+
+export function isCharacterEncounterParticipantDraft(
+  participant: EncounterParticipantDraft,
+): participant is CharacterEncounterParticipantDraft {
+  return "characterId" in participant && participant.characterId !== undefined;
+}
+
+export function getEncounterCharacterLabel(
+  character: CharacterDocument,
+): string {
+  const heroName = character.identity.heroName.trim();
+  if (heroName) return heroName;
+  const name = character.identity.name.trim();
+  if (name) return name;
+  return "Personagem";
+}
+
+function cloneVehicleProfile(
+  profile: EquipmentVehicleProfile,
+): EquipmentVehicleProfile {
+  return {
+    ...profile,
+    speed: profile.speed.map((movement) => ({ ...movement })),
+    ...(profile.features === undefined
+      ? {}
+      : { features: [...profile.features] }),
+  };
+}
+
+function getVehicleProfileViolation(asset: unknown): string | undefined {
+  return getCharacterAssetOperationalProfileViolations(asset, "asset").find(
+    (violation) => violation.severity === "error",
+  )?.message;
+}
+
+export function getEncounterVehicleOptions(
+  character: Pick<CharacterDocument, "assets">,
+): EncounterVehicleOption[] {
+  return (character.assets ?? []).flatMap((asset) => {
+    if (
+      !asset.id.trim() ||
+      !asset.name.trim() ||
+      asset.kind !== "equipment" ||
+      asset.profile?.kind !== "vehicle"
+    ) {
+      return [];
+    }
+    if (getVehicleProfileViolation(asset) !== undefined) return [];
+    if (
+      asset.alternateVehicle !== undefined &&
+      getAlternateVehicleGroup(character.assets ?? [], asset.id) === undefined
+    ) {
+      return [];
+    }
+    return [
+      {
+        id: asset.id,
+        label: asset.name.trim(),
+        profile: cloneVehicleProfile(asset.profile),
+      },
+    ];
+  });
+}
+
+function resolveVehicleAttachment(
+  character: CharacterDocument,
+  vehicleAssetId: string | undefined,
+):
+  | Pick<
+      ResolvedEncounterParticipant,
+      "vehicleAssetId" | "vehicleLabel" | "vehicleProfile" | "vehicleOperator"
+    >
+  | undefined {
+  if (vehicleAssetId === undefined) return undefined;
+  const normalizedAssetId = assertNonEmptyString(
+    vehicleAssetId,
+    "o veículo exige um ativo estável",
+  );
+  const asset = character.assets?.find(
+    (candidate) => candidate.id === normalizedAssetId,
+  );
+  if (!asset) {
+    throw new Error("o veículo selecionado não pertence à ficha");
+  }
+  if (asset.kind !== "equipment" || asset.profile?.kind !== "vehicle") {
+    throw new Error("o ativo selecionado não é um veículo de Equipment");
+  }
+  if (
+    asset.alternateVehicle !== undefined &&
+    getAlternateVehicleGroup(character.assets ?? [], asset.id) === undefined
+  ) {
+    throw new Error("o veículo pertence a um grupo alternativo inválido");
+  }
+  const violation = getVehicleProfileViolation(asset);
+  if (violation !== undefined) {
+    throw new Error(`o perfil do veículo é inválido: ${violation}`);
+  }
+  const label = assertNonEmptyString(
+    asset.name,
+    "o veículo exige um nome não vazio",
+  );
+  return {
+    vehicleAssetId: asset.id,
+    vehicleLabel: label,
+    vehicleProfile: cloneVehicleProfile(asset.profile),
+  };
+}
+
+function resolveVehicleOperatorSnapshot(
+  character: CharacterDocument,
+): EncounterVehicleOperatorSnapshot | undefined {
+  const vehicleSkill = character.skills.find(
+    (skill) => skill.id === "VEICULOS",
+  );
+  const dexterity = character.attributes.find(
+    (attribute) => attribute.id === "DES",
+  );
+  return vehicleSkill === undefined || dexterity === undefined
+    ? undefined
+    : { skill: { ...vehicleSkill }, attribute: { ...dexterity } };
+}
+
+function getEncounterProfileImage(
+  character: CharacterDocument,
+): string | undefined {
+  const value = character.identity.profileImage?.trim();
+  if (!value) return undefined;
+
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:"
+      ? value
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function getCharacterAttributeValue(
+  character: CharacterDocument,
+  attributeId: "AGI" | "PRO",
+): number {
+  const attribute = character.attributes.find(
+    (candidate) => candidate.id === attributeId,
+  );
+  if (!attribute) {
+    throw new Error(`a ficha não possui o atributo ${attributeId}`);
+  }
+  return assertFiniteInteger(
+    attribute.value,
+    `o atributo ${attributeId} da ficha deve ser um número inteiro`,
+  );
+}
+
+function getImprovedInitiativeRanks(character: CharacterDocument): number {
+  let total = 0;
+  for (const advantage of character.advantages) {
+    if (advantage.advantageId !== "iniciativa_aprimorada") continue;
+    const ranks = assertFiniteInteger(
+      advantage.ranks,
+      "as graduações de Iniciativa Aprimorada devem ser inteiras",
+    );
+    if (ranks < 0) {
+      throw new Error(
+        "as graduações de Iniciativa Aprimorada não podem ser negativas",
+      );
+    }
+    total += ranks;
+  }
+  return total;
+}
+
+function defaultInitiativeRoller(): number {
+  return Math.floor(Math.random() * 20) + 1;
+}
+
+export async function resolveEncounterParticipantDrafts(
+  participants: readonly EncounterParticipantDraft[],
+  characterResolver?: EncounterCharacterResolver,
+  roller: InitiativeRoller = defaultInitiativeRoller,
+  campaignVehicleResolver?: EncounterCampaignVehicleResolver,
+): Promise<ResolvedEncounterParticipant[]> {
+  const resolvedByIndex: Array<ResolvedEncounterParticipant | undefined> =
+    new Array(participants.length);
+  const participantIds = new Set<string>();
+  const characterEntries: Array<{
+    index: number;
+    participantId: string;
+    userId: string;
+    characterId: string;
+    label: string;
+    profileImage?: string;
+    vehicleAssetId?: string;
+    vehicleLabel?: string;
+    vehicleProfile?: EquipmentVehicleProfile;
+    vehicleOperator?: EncounterVehicleOperatorSnapshot;
+    vehicleCampaignContext?: EncounterVehicleCampaignContext;
+    initiativeProfile: InitiativeProfile;
+    canSeizeInitiative: boolean;
+    standUpProfile?: EncounterStandUpProfile;
+    canStandUpInstantly: boolean;
+    sessionRegistration: EncounterSessionRegistration;
+  }> = [];
+
+  for (let index = 0; index < participants.length; index += 1) {
+    const participant = participants[index];
+    if (participant.kind === "object") {
+      const participantId = assertNonEmptyString(
+        participant.participantId,
+        "o objeto exige um identificador estável",
+      );
+      if (participantIds.has(participantId)) {
+        throw new Error("os participantes devem ser únicos");
+      }
+      participantIds.add(participantId);
+      resolvedByIndex[index] = {
+        kind: "object",
+        participantId,
+        label: assertNonEmptyString(
+          participant.label,
+          "o objeto exige um nome",
+        ),
+        initiative: assertFiniteInteger(
+          participant.initiative,
+          "a iniciativa do objeto deve ser um número inteiro",
+        ),
+        objectProfile: participant.objectProfile,
+        ...(participant.heldByParticipantId === undefined
+          ? {}
+          : { heldByParticipantId: participant.heldByParticipantId }),
+        ...(participant.tiebreaker === undefined
+          ? {}
+          : {
+              tiebreaker: assertFiniteInteger(
+                participant.tiebreaker,
+                "o desempate do objeto deve ser um número inteiro",
+              ),
+            }),
+        sessionRegistration: createInanimateObjectEncounterSessionRegistration(
+          participantId,
+          participant.objectProfile,
+        ),
+      };
+      continue;
+    }
+    const userId = assertNonEmptyString(
+      participant.userId,
+      "o participante exige um usuário",
+    );
+    if (!isCharacterEncounterParticipantDraft(participant)) {
+      if (participantIds.has(userId)) {
+        throw new Error("os participantes devem ser únicos");
+      }
+      participantIds.add(userId);
+      resolvedByIndex[index] = {
+        userId,
+        label: assertNonEmptyString(
+          participant.label,
+          "o participante exige um nome",
+        ),
+        initiative: assertFiniteInteger(
+          participant.initiative,
+          "a iniciativa do participante deve ser um número inteiro",
+        ),
+        ...(participant.tiebreaker === undefined
+          ? {}
+          : {
+              tiebreaker: assertFiniteInteger(
+                participant.tiebreaker,
+                "o desempate do participante deve ser um número inteiro",
+              ),
+            }),
+      };
+      continue;
+    }
+
+    if (!characterResolver) {
+      throw new Error(
+        "a criação com ficha exige um resolvedor de personagem confiável",
+      );
+    }
+
+    const characterId = assertNonEmptyString(
+      participant.characterId,
+      "o participante exige uma ficha",
+    );
+    const participantId = getResolvedEncounterParticipantId({
+      userId,
+      characterId,
+    });
+    if (participantIds.has(participantId)) {
+      throw new Error("os participantes devem ser únicos");
+    }
+    participantIds.add(participantId);
+    const character = await characterResolver(userId, characterId);
+    if (
+      !character ||
+      character.id !== characterId ||
+      character.userId !== userId
+    ) {
+      throw new Error(
+        "a ficha selecionada não pôde ser resolvida para o usuário",
+      );
+    }
+
+    const agility = getCharacterAttributeValue(character, "AGI");
+    const awareness = getCharacterAttributeValue(character, "PRO");
+    const defenses = projectCharacterDefenses({
+      attributes: character.attributes,
+      defenses: character.defenses,
+    });
+    const dodge = assertFiniteInteger(
+      defenses.esquiva.total,
+      "a Esquiva da ficha deve resultar em um número inteiro",
+    );
+    const initiativeProfile: InitiativeProfile = {
+      id: participantId,
+      agility,
+      dodge,
+      awareness,
+      improvedInitiativeRanks: getImprovedInitiativeRanks(character),
+      // Persisted powers do not yet expose an unambiguous initiative modifier
+      // contract. Do not infer one from names or incidental power structure.
+      powerModifier: 0,
+    };
+    const canSeizeInitiative = character.advantages.some(
+      (advantage) => advantage.advantageId === "tomar_iniciativa",
+    );
+    const acrobaticsSkill = character.skills.find(
+      (skill) => skill.id === "ACRO",
+    );
+    const acrobaticsRanks = assertFiniteInteger(
+      acrobaticsSkill?.value ?? 0,
+      "as graduações de Acrobacia devem ser um número inteiro",
+    );
+    const standUpProfile: EncounterStandUpProfile | undefined =
+      acrobaticsRanks > 0
+        ? {
+            agility,
+            acrobatics: {
+              ranks: acrobaticsRanks,
+              ...(acrobaticsSkill?.others === undefined
+                ? {}
+                : {
+                    otherBonus: assertFiniteInteger(
+                      acrobaticsSkill.others,
+                      "o bônus de Acrobacia deve ser um número inteiro",
+                    ),
+                  }),
+            },
+          }
+        : undefined;
+    const canStandUpInstantly = character.advantages.some(
+      (advantage) => advantage.advantageId === "levantar_instantaneamente",
+    );
+    const profileImage = getEncounterProfileImage(character);
+    let vehicleCharacter = character;
+    let vehicleCampaignContext: EncounterVehicleCampaignContext | undefined;
+    if (participant.vehicleCampaignId !== undefined) {
+      const campaignId = assertNonEmptyString(
+        participant.vehicleCampaignId,
+        "a campanha do veículo deve ter um identificador",
+      );
+      if (participant.vehicleAssetId === undefined) {
+        throw new Error("a seleção de campanha exige um veículo");
+      }
+      if (!campaignVehicleResolver) {
+        throw new Error("o veículo da campanha exige uma resolução autorizada");
+      }
+      const snapshot = await campaignVehicleResolver(
+        campaignId,
+        participant.vehicleAssetId,
+        { userId, characterId },
+      );
+      if (!snapshot) {
+        throw new Error("o veículo não está disponível para este operador e campanha");
+      }
+      if (
+        snapshot.context.campaignId !== campaignId ||
+        snapshot.ownerCharacter.userId !== snapshot.context.owner.userId ||
+        snapshot.ownerCharacter.id !== snapshot.context.owner.characterId
+      ) {
+        throw new Error("o registro do veículo da campanha está inconsistente");
+      }
+      vehicleCharacter = snapshot.ownerCharacter;
+      vehicleCampaignContext = snapshot.context;
+    }
+    const vehicle = resolveVehicleAttachment(
+      vehicleCharacter,
+      participant.vehicleAssetId,
+    );
+    const vehicleOperator = resolveVehicleOperatorSnapshot(character);
+
+    characterEntries.push({
+      index,
+      participantId,
+      userId,
+      characterId,
+      label: getEncounterCharacterLabel(character),
+      ...(profileImage === undefined ? {} : { profileImage }),
+      ...(vehicle === undefined ? {} : vehicle),
+      ...(vehicleOperator === undefined ? {} : { vehicleOperator }),
+      ...(vehicleCampaignContext === undefined
+        ? {}
+        : { vehicleCampaignContext }),
+      initiativeProfile,
+      canSeizeInitiative,
+      ...(standUpProfile === undefined ? {} : { standUpProfile }),
+      canStandUpInstantly,
+      sessionRegistration: createCharacterEncounterSessionRegistration(
+        participantId,
+        character,
+      ),
+    });
+  }
+
+  const deferInitiativeChecks = characterEntries.some(
+    (entry) => entry.canSeizeInitiative,
+  );
+  const initiativeById = new Map<string, InitiativeResolvedParticipant>();
+  if (!deferInitiativeChecks) {
+    const checks = characterEntries.map((entry) =>
+      resolveInitiativeCheck(entry.initiativeProfile, roller),
+    );
+    for (const resolved of resolveInitiativeTies(checks, roller)) {
+      initiativeById.set(resolved.id, resolved);
+    }
+  }
+
+  for (const entry of characterEntries) {
+    const initiative = initiativeById.get(entry.participantId);
+    if (!deferInitiativeChecks && !initiative) {
+      throw new Error("não foi possível resolver a iniciativa do participante");
+    }
+    resolvedByIndex[entry.index] = {
+      userId: entry.userId,
+      characterId: entry.characterId,
+      label: entry.label,
+      ...(entry.profileImage === undefined
+        ? {}
+        : { profileImage: entry.profileImage }),
+      ...(entry.vehicleAssetId === undefined
+        ? {}
+        : {
+            vehicleAssetId: entry.vehicleAssetId,
+            vehicleLabel: entry.vehicleLabel,
+            vehicleProfile: entry.vehicleProfile,
+          }),
+      ...(entry.vehicleOperator === undefined
+        ? {}
+        : { vehicleOperator: entry.vehicleOperator }),
+      ...(entry.vehicleCampaignContext === undefined
+        ? {}
+        : { vehicleCampaignContext: entry.vehicleCampaignContext }),
+      initiative: initiative?.initiative ?? 0,
+      ...(deferInitiativeChecks
+        ? { initiativeProfile: entry.initiativeProfile }
+        : { initiativeTieBreak: initiative!.initiativeTieBreak }),
+      ...(entry.canSeizeInitiative ? { canSeizeInitiative: true } : {}),
+      ...(entry.standUpProfile === undefined
+        ? {}
+        : { standUpProfile: entry.standUpProfile }),
+      ...(entry.canStandUpInstantly
+        ? { canStandUpInstantly: true }
+        : {}),
+      sessionRegistration: entry.sessionRegistration,
+    };
+  }
+
+  return resolvedByIndex.map((participant) => {
+    if (!participant) {
+      throw new Error("não foi possível resolver o participante do encontro");
+    }
+    return participant;
+  });
+}
+
+export function createPublishedEncounterState(
+  encounterId: string,
+  participants: readonly ResolvedEncounterParticipant[],
+): EncounterState {
+  if (participants.length === 0) {
+    throw new Error("o encontro exige ao menos um participante");
+  }
+
+  const participantIds = new Set<string>();
+  let state = createEncounterState(encounterId);
+
+  for (const participant of participants) {
+    if (participant.kind === "object") {
+      if (participant.userId !== undefined) {
+        throw new Error("um objeto não pode ter um usuário proprietário");
+      }
+      if (participant.objectProfile === undefined) {
+        throw new Error("o objeto exige um perfil de material");
+      }
+    }
+    if (participant.kind !== "object" && !participant.userId?.trim()) {
+      throw new Error("o participante exige um usuário");
+    }
+    if (participant.vehicleAssetId !== undefined) {
+      if (
+        participant.kind === "object" ||
+        participant.characterId === undefined
+      ) {
+        throw new Error("um veículo exige um participante com ficha vinculada");
+      }
+      if (
+        participant.vehicleLabel === undefined ||
+        participant.vehicleProfile === undefined
+      ) {
+        throw new Error("o veículo exige um rótulo e um perfil congelados");
+      }
+    }
+    if (
+      participant.vehicleLabel !== undefined ||
+      participant.vehicleProfile !== undefined
+    ) {
+      if (participant.vehicleAssetId === undefined) {
+        throw new Error("o perfil do veículo exige um ativo vinculado");
+      }
+    }
+    if (!participant.label.trim()) {
+      throw new Error("o participante exige um nome");
+    }
+    const participantId = getResolvedEncounterParticipantId(participant);
+    if (participantIds.has(participantId)) {
+      throw new Error("os participantes devem ser únicos");
+    }
+
+    participantIds.add(participantId);
+    state = applyEncounterEvent(state, {
+      type: "add-participant",
+      participant: {
+        id: participantId,
+        label: participant.label.trim(),
+        initiative: participant.initiative,
+        sizeRank: getEffectiveCharacterSizeRank(participant.sizeRank),
+        ...(participant.kind === "object" ? { kind: "object" as const } : {}),
+        ...(participant.characterId === undefined
+          ? {}
+          : { characterId: participant.characterId }),
+        ...(participant.characterId === undefined
+          ? {}
+          : { userId: participant.userId }),
+        ...(participant.profileImage === undefined
+          ? {}
+          : { profileImage: participant.profileImage }),
+        ...(participant.vehicleAssetId === undefined
+          ? {}
+          : {
+              vehicleAssetId: participant.vehicleAssetId,
+              vehicleLabel: participant.vehicleLabel,
+              vehicleProfile: participant.vehicleProfile,
+            }),
+        ...(participant.vehicleOperator === undefined
+          ? {}
+          : { vehicleOperator: participant.vehicleOperator }),
+        ...(participant.vehicleCampaignContext === undefined
+          ? {}
+          : { vehicleCampaignContext: participant.vehicleCampaignContext }),
+        ...(participant.initiativeProfile === undefined
+          ? {}
+          : { initiativeProfile: participant.initiativeProfile }),
+        ...(participant.canSeizeInitiative === undefined
+          ? {}
+          : { canSeizeInitiative: participant.canSeizeInitiative }),
+        ...(participant.standUpProfile === undefined
+          ? {}
+          : { standUpProfile: participant.standUpProfile }),
+        ...(participant.canStandUpInstantly === undefined
+          ? {}
+          : { canStandUpInstantly: participant.canStandUpInstantly }),
+        ...(participant.initiativeTieBreak === undefined
+          ? {}
+          : { initiativeTieBreak: participant.initiativeTieBreak }),
+        ...(participant.tiebreaker === undefined
+          ? {}
+          : { tiebreaker: participant.tiebreaker }),
+        ...(participant.heldByParticipantId === undefined
+          ? {}
+          : { heldByParticipantId: participant.heldByParticipantId }),
+      },
+    }).state;
+  }
+
+  for (const participant of participants) {
+    if (
+      participant.kind !== "object" ||
+      participant.heldByParticipantId === undefined
+    ) {
+      continue;
+    }
+    const objectId = getResolvedEncounterParticipantId(participant);
+    const holder = state.participants[participant.heldByParticipantId];
+    if (holder === undefined) {
+      throw new Error("o portador do objeto não pertence ao encontro");
+    }
+    if (holder.kind === "object") {
+      throw new Error("o portador do objeto deve ser um personagem");
+    }
+    if (holder.characterId === undefined) {
+      throw new Error("o portador do objeto exige uma ficha vinculada");
+    }
+    if (holder.id === objectId) {
+      throw new Error("o objeto não pode ser portado por si mesmo");
+    }
+  }
+
+  return participants.some(
+    (participant) => participant.canSeizeInitiative === true,
+  )
+    ? state
+    : applyEncounterEvent(state, { type: "start-encounter" }).state;
+}
+
+export function assertEncounterTitle(title: string): string {
+  const normalized = title.trim();
+  if (!normalized) throw new Error("o encontro exige um título");
+  return normalized;
+}
+
+function cloneEncounterDocument<T>(value: T): T {
+  if (typeof structuredClone === "function") return structuredClone(value);
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+export function duplicateEncounterDocument(
+  source: EncounterDocument,
+  id: string,
+  input: DuplicateEncounterInput,
+  now = new Date(),
+): EncounterDocument {
+  const duplicate = cloneEncounterDocument(source);
+  const title = assertEncounterTitle(input.title);
+
+  return {
+    ...duplicate,
+    id,
+    title,
+    participantUserIds: [...duplicate.participantUserIds],
+    state: {
+      ...duplicate.state,
+      id,
+    },
+    status: "active",
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+    naturalDamageRecoveryLedger: {},
+  };
+}
+
+export function createEncounterDocument(
+  input: {
+    title: string;
+    participants: readonly ResolvedEncounterParticipant[];
+  },
+  id: string,
+  adminId: string,
+  now = new Date(),
+): EncounterDocument {
+  const title = assertEncounterTitle(input.title);
+  const state = createPublishedEncounterState(id, input.participants);
+  const participantUserIds = [
+    ...new Set(
+      input.participants.flatMap((participant) =>
+        participant.userId === undefined ? [] : [participant.userId],
+      ),
+    ),
+  ];
+  let session = createEncounterSession(
+    input.participants.map((participant) => ({
+      participantId: getResolvedEncounterParticipantId(participant),
+      ...(participant.sessionRegistration !== undefined
+        ? { registration: participant.sessionRegistration }
+        : participant.kind === "object" &&
+            participant.objectProfile !== undefined
+          ? {
+              registration: createInanimateObjectEncounterSessionRegistration(
+                getResolvedEncounterParticipantId(participant),
+                participant.objectProfile,
+              ),
+            }
+          : {}),
+    })),
+  );
+  for (const participant of input.participants) {
+    if (
+      participant.kind === "object" ||
+      participant.vehicleAssetId === undefined
+    ) {
+      continue;
+    }
+    session = applySessionEvent(session, {
+      type: "grant-equipment-on-hand",
+      participantId: getResolvedEncounterParticipantId(participant),
+      assetId: participant.vehicleAssetId,
+    }).state;
+  }
+
+  return {
+    id,
+    adminId,
+    title,
+    participantUserIds,
+    state,
+    session,
+    status: "active",
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export { assertEncounterCreationAuthorized };

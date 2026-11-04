@@ -1,0 +1,1983 @@
+"use client";
+
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type PointerEvent as ReactPointerEvent,
+  type WheelEvent as ReactWheelEvent,
+} from "react";
+import {
+  AlertTriangle,
+  Ban,
+  HeartPulse,
+  LocateFixed,
+  Move,
+  Swords,
+  Users,
+  WandSparkles,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import type {
+  EncounterEventCommand,
+  EncounterLineOfEffectBlocker,
+  EncounterParticipant,
+  EncounterPosition,
+} from "@/modules/encounter-state";
+import { getEncounterParticipantUserId } from "@/modules/encounter-state";
+import { isHeroPointRecoverableConditionId } from "@/modules/hero-point-uses";
+import { hasRemoteControlVehicleFeature } from "@/modules/character-assets";
+import {
+  getEffectiveCharacterSizeRank,
+  getVehiclePassengerParticipantIds,
+  getTokenFootprint,
+  MAX_SUPPORTED_CHARACTER_SIZE_RANK,
+  MIN_SUPPORTED_CHARACTER_SIZE_RANK,
+} from "@/modules/encounter-state";
+import { getEncounterActorParticipantId } from "./encounter-ui";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { CharacterImage } from "@/components/ui/custom/character-image";
+import {
+  CardActionsButton,
+  CardActionsMenu,
+  type CardAction,
+} from "@/components/ui/custom/card-actions-menu";
+
+export type EncounterActionPanel =
+  | "damage"
+  | "cure"
+  | "natural-damage-recovery"
+  | "hero-point-recovery"
+  | "complication"
+  | "nullify"
+  | "nullify-area"
+  | "nullify-simultaneous"
+  | "team-damage"
+  | "team-affliction"
+  | "team-weaken"
+  | "affliction"
+  | "weaken"
+  | "vehicle-move";
+
+export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
+  Record<EncounterActionPanel, string>
+> = {
+  damage: "Dano",
+  cure: "Cura",
+  "natural-damage-recovery": "Recuperação natural de Dano",
+  "hero-point-recovery": "Recuperação com Hero Point",
+  complication: "Complicação / lesão duradoura",
+  nullify: "Nulificar",
+  "nullify-area": "Nulificar em Área",
+  "nullify-simultaneous": "Nulificar Simultâneo",
+  "team-damage": "Team Attack · Dano",
+  "team-affliction": "Team Attack · Aflição",
+  "team-weaken": "Team Attack · Enfraquecer",
+  affliction: "Aflição",
+  weaken: "Enfraquecer",
+  "vehicle-move": "Mover veículo",
+};
+
+export interface EncounterSpatialPositionProps {
+  encounter: EncounterDocument;
+  currentUserId: string;
+  isAdministrator: boolean;
+  isApplying?: boolean;
+  onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
+  onSelectParticipant?: (participantId: string) => void;
+  onOpenAction?: (action: EncounterActionPanel) => void;
+}
+
+interface PositionDraft {
+  x: string;
+  y: string;
+}
+
+interface LineOfEffectBlockerDraft {
+  id: string;
+  startX: string;
+  startY: string;
+  endX: string;
+  endY: string;
+}
+
+interface PerceptionBlockerDraft {
+  participantId: string;
+  sense: string;
+}
+
+interface MapCamera {
+  offsetX: number;
+  offsetY: number;
+  zoom: number;
+}
+
+interface CanvasViewport {
+  width: number;
+  height: number;
+}
+
+interface VisibleSquareCell {
+  column: number;
+  row: number;
+  x: number;
+  y: number;
+  left: number;
+  top: number;
+  size: number;
+}
+
+interface VisibleSquareMap {
+  cells: VisibleSquareCell[];
+  cellSize: number;
+  originX: number;
+  originY: number;
+  firstColumn: number;
+  lastColumn: number;
+  firstRow: number;
+  lastRow: number;
+}
+
+interface TokenDragPreview {
+  participantId: string;
+  column: number;
+  row: number;
+}
+
+interface ActiveTokenDrag extends TokenDragPreview {
+  pointerId: number;
+  captureTarget: HTMLButtonElement;
+}
+
+const EMPTY_BLOCKER_DRAFT: LineOfEffectBlockerDraft = {
+  id: "",
+  startX: "",
+  startY: "",
+  endX: "",
+  endY: "",
+};
+
+const EMPTY_PERCEPTION_BLOCKER_DRAFT: PerceptionBlockerDraft = {
+  participantId: "",
+  sense: "",
+};
+
+const MAP_CELL_FEET = 5;
+const BASE_CELL_SIZE = 64;
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 2.5;
+const DEFAULT_VIEWPORT = { width: 1280, height: 720 };
+
+function draftsFromEncounter(
+  encounter: EncounterDocument,
+): Record<string, PositionDraft> {
+  return Object.fromEntries(
+    encounter.state.initiativeOrder.map((participantId) => {
+      const position = encounter.state.participants[participantId]?.position;
+      return [
+        participantId,
+        position === undefined
+          ? { x: "", y: "" }
+          : { x: String(position.x), y: String(position.y) },
+      ];
+    }),
+  );
+}
+
+function formatPosition(position: EncounterPosition | undefined): string {
+  return position === undefined
+    ? "posição não definida"
+    : "x: " + position.x + " pés · y: " + position.y + " pés";
+}
+
+function isSafeCoordinate(value: number): boolean {
+  return Number.isSafeInteger(value);
+}
+
+function parseSafeCoordinate(value: string): number | null {
+  if (!value.trim()) return null;
+  const parsed = Number(value);
+  return isSafeCoordinate(parsed) ? parsed : null;
+}
+
+function formatBlocker(blocker: EncounterLineOfEffectBlocker): string {
+  return (
+    "(" +
+    blocker.start.x +
+    ", " +
+    blocker.start.y +
+    ") → (" +
+    blocker.end.x +
+    ", " +
+    blocker.end.y +
+    ")"
+  );
+}
+
+function getInitials(label: string): string {
+  const words = label.trim().split(/\s+/).filter(Boolean);
+  return (
+    words
+      .slice(0, 2)
+      .map((word) => word[0])
+      .join("")
+      .toUpperCase() || "?"
+  );
+}
+
+function getSafeProfileImageSource(
+  profileImage: string | undefined,
+): string | undefined {
+  if (!profileImage) return undefined;
+  try {
+    const url = new URL(profileImage);
+    return url.protocol === "http:" || url.protocol === "https:"
+      ? profileImage
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+function getVisibleSquareMap(
+  viewport: CanvasViewport,
+  camera: MapCamera,
+): VisibleSquareMap {
+  const width = viewport.width || DEFAULT_VIEWPORT.width;
+  const height = viewport.height || DEFAULT_VIEWPORT.height;
+  const cellSize = BASE_CELL_SIZE * camera.zoom;
+  const originX = width / 2 + camera.offsetX;
+  const originY = height / 2 + camera.offsetY;
+  const firstColumn = Math.floor(-originX / cellSize) - 1;
+  const lastColumn = Math.ceil((width - originX) / cellSize) + 1;
+  const firstRow = Math.floor(-originY / cellSize) - 1;
+  const lastRow = Math.ceil((height - originY) / cellSize) + 1;
+  const cells: VisibleSquareCell[] = [];
+
+  for (let row = firstRow; row <= lastRow; row += 1) {
+    for (let column = firstColumn; column <= lastColumn; column += 1) {
+      cells.push({
+        column,
+        row,
+        x: column * MAP_CELL_FEET,
+        y: row * MAP_CELL_FEET,
+        left: originX + column * cellSize,
+        top: originY + row * cellSize,
+        size: cellSize,
+      });
+    }
+  }
+
+  return {
+    cells,
+    cellSize,
+    originX,
+    originY,
+    firstColumn,
+    lastColumn,
+    firstRow,
+    lastRow,
+  };
+}
+
+function getPositionCell(position: EncounterPosition): {
+  column: number;
+  row: number;
+} {
+  return {
+    column: Math.round(position.x / MAP_CELL_FEET),
+    row: Math.round(position.y / MAP_CELL_FEET),
+  };
+}
+
+export { getVisibleSquareMap, getPositionCell };
+
+function createTokenActions(
+  onOpenAction: (action: EncounterActionPanel) => void,
+  allowNaturalDamageRecovery = false,
+  allowComplication = false,
+  allowVehicleMove = false,
+  allowHeroPointRecovery = false,
+): CardAction[] {
+  const nullifyActions: CardAction[] = [
+    {
+      id: "nullify",
+      label: ENCOUNTER_ACTION_PANEL_LABELS.nullify,
+      icon: Ban,
+      onSelect: () => onOpenAction("nullify"),
+    },
+    {
+      id: "nullify-area",
+      label: ENCOUNTER_ACTION_PANEL_LABELS["nullify-area"],
+      icon: Ban,
+      onSelect: () => onOpenAction("nullify-area"),
+    },
+    {
+      id: "nullify-simultaneous",
+      label: ENCOUNTER_ACTION_PANEL_LABELS["nullify-simultaneous"],
+      icon: Ban,
+      onSelect: () => onOpenAction("nullify-simultaneous"),
+    },
+  ];
+  const teamAttackActions: CardAction[] = [
+    {
+      id: "team-damage",
+      label: ENCOUNTER_ACTION_PANEL_LABELS["team-damage"],
+      icon: Users,
+      onSelect: () => onOpenAction("team-damage"),
+    },
+    {
+      id: "team-affliction",
+      label: ENCOUNTER_ACTION_PANEL_LABELS["team-affliction"],
+      icon: Users,
+      onSelect: () => onOpenAction("team-affliction"),
+    },
+    {
+      id: "team-weaken",
+      label: ENCOUNTER_ACTION_PANEL_LABELS["team-weaken"],
+      icon: Users,
+      onSelect: () => onOpenAction("team-weaken"),
+    },
+  ];
+
+  return [
+    ...(allowVehicleMove
+      ? [
+          {
+            id: "vehicle-move",
+            label: ENCOUNTER_ACTION_PANEL_LABELS["vehicle-move"],
+            icon: Move,
+            onSelect: () => onOpenAction("vehicle-move"),
+            separatorBefore: true,
+          } satisfies CardAction,
+        ]
+      : []),
+    {
+      id: "damage",
+      label: ENCOUNTER_ACTION_PANEL_LABELS.damage,
+      icon: Swords,
+      onSelect: () => onOpenAction("damage"),
+    },
+    {
+      id: "cure",
+      label: ENCOUNTER_ACTION_PANEL_LABELS.cure,
+      icon: HeartPulse,
+      onSelect: () => onOpenAction("cure"),
+    },
+    ...(allowNaturalDamageRecovery
+      ? [
+          {
+            id: "natural-damage-recovery",
+            label: ENCOUNTER_ACTION_PANEL_LABELS["natural-damage-recovery"],
+            icon: HeartPulse,
+            onSelect: () => onOpenAction("natural-damage-recovery"),
+          } satisfies CardAction,
+        ]
+      : []),
+    ...(allowHeroPointRecovery
+      ? [
+          {
+            id: "hero-point-recovery",
+            label: ENCOUNTER_ACTION_PANEL_LABELS["hero-point-recovery"],
+            icon: HeartPulse,
+            onSelect: () => onOpenAction("hero-point-recovery"),
+            separatorBefore: true,
+          } satisfies CardAction,
+        ]
+      : []),
+    ...(allowComplication
+      ? [
+          {
+            id: "complication",
+            label: ENCOUNTER_ACTION_PANEL_LABELS.complication,
+            icon: AlertTriangle,
+            onSelect: () => onOpenAction("complication"),
+            separatorBefore: true,
+          } satisfies CardAction,
+        ]
+      : []),
+    {
+      id: "affliction",
+      label: ENCOUNTER_ACTION_PANEL_LABELS.affliction,
+      icon: WandSparkles,
+      onSelect: () => onOpenAction("affliction"),
+      separatorBefore: true,
+    },
+    {
+      id: "weaken",
+      label: ENCOUNTER_ACTION_PANEL_LABELS.weaken,
+      icon: WandSparkles,
+      onSelect: () => onOpenAction("weaken"),
+    },
+    {
+      id: "nullify-group",
+      label: "Nulificar",
+      icon: Ban,
+      submenu: nullifyActions,
+      separatorBefore: true,
+    },
+    {
+      id: "team-attack-group",
+      label: "Team Attack",
+      icon: Users,
+      submenu: teamAttackActions,
+      separatorBefore: true,
+    },
+  ];
+}
+
+function EncounterToken({
+  participant,
+  cellSize,
+  isSelected,
+  isApplying,
+  canDrag,
+  onSelect,
+  onOpenAction,
+  onPointerDown,
+  isDragging,
+  allowNaturalDamageRecovery,
+  allowComplication,
+  allowVehicleMove,
+  allowHeroPointRecovery,
+  passengerCarrierLabel,
+}: {
+  participant: EncounterParticipant;
+  cellSize: number;
+  isSelected: boolean;
+  isApplying: boolean;
+  canDrag: boolean;
+  onSelect: () => void;
+  onOpenAction: (action: EncounterActionPanel) => void;
+  onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+  isDragging: boolean;
+  allowNaturalDamageRecovery: boolean;
+  allowComplication: boolean;
+  allowVehicleMove: boolean;
+  allowHeroPointRecovery: boolean;
+  passengerCarrierLabel?: string;
+}) {
+  const footprint = getTokenFootprint(participant.sizeRank);
+  const tokenSize = cellSize * footprint.scale;
+  const openAction = (action: EncounterActionPanel) => {
+    onSelect();
+    onOpenAction(action);
+  };
+
+  return (
+    <CardActionsMenu
+      title={"Ações de " + participant.label}
+      actions={createTokenActions(
+        openAction,
+        allowNaturalDamageRecovery,
+        allowComplication,
+        allowVehicleMove,
+        allowHeroPointRecovery,
+      )}
+      modal={false}
+    >
+      <div
+        className="group relative flex items-center justify-center rounded-lg"
+        data-encounter-token="true"
+        style={{ width: tokenSize, height: tokenSize }}
+      >
+        <button
+          type="button"
+          className={
+            "relative aspect-square cursor-grab overflow-visible rounded-md border bg-background/95 text-left shadow-xl backdrop-blur transition focus-visible:z-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
+            (isSelected
+              ? "border-primary ring-2 ring-primary/40"
+              : "border-border/80 hover:border-primary/60") +
+            (isDragging ? " cursor-grabbing" : "")
+          }
+          style={{ width: tokenSize, height: tokenSize }}
+          aria-label={
+            passengerCarrierLabel
+              ? `${participant.label}, a bordo de ${passengerCarrierLabel}; abrir ações disponíveis`
+              : "Mover " +
+                participant.label +
+                " pelo mapa; rank de tamanho " +
+                footprint.sizeRank +
+                "; informações disponíveis ao passar o cursor"
+          }
+          aria-pressed={isSelected}
+          draggable={false}
+          onPointerDown={
+            canDrag && !isApplying && passengerCarrierLabel === undefined
+              ? onPointerDown
+              : undefined
+          }
+          onClick={onSelect}
+        >
+          <span className="absolute inset-0 overflow-hidden rounded-[0.35rem] border border-primary/30 bg-muted">
+            <CharacterImage
+              src={getSafeProfileImageSource(participant.profileImage)}
+              alt=""
+              fill
+              sizes={Math.max(1, Math.round(tokenSize)) + "px"}
+              className="object-cover"
+              fallback={
+                <span className="flex size-full items-center justify-center bg-primary/10 text-xs font-semibold text-primary">
+                  {getInitials(participant.label)}
+                </span>
+              }
+            />
+          </span>
+          <span className="pointer-events-none absolute inset-x-[-0.45rem] top-full z-50 mt-2 w-max max-w-52 -translate-y-1 rounded-md border border-primary/30 bg-slate-950/95 px-2.5 py-2 text-left opacity-0 shadow-xl transition-opacity group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100">
+            <span className="block truncate text-xs font-semibold text-slate-100">
+              {participant.label}
+            </span>
+            <span className="block truncate text-[10px] text-slate-300">
+              Iniciativa {participant.initiative}
+              {participant.characterId ? " · ficha vinculada" : ""}
+            </span>
+            {passengerCarrierLabel && (
+              <span className="block truncate text-[10px] text-amber-200">
+                A bordo de {passengerCarrierLabel} · mantém turno e ações próprios
+              </span>
+            )}
+            <span className="block truncate text-[10px] text-slate-400">
+              Tamanho {footprint.sizeRank} · {footprint.cellsPerSide}×
+              {footprint.cellsPerSide} célula(s)
+            </span>
+          </span>
+        </button>
+        <span className="absolute -right-2 -top-2 z-30">
+          <CardActionsButton
+            menuTitle="Ações contextuais"
+            ariaLabel={"Abrir ações de " + participant.label}
+            actions={createTokenActions(
+              openAction,
+              allowNaturalDamageRecovery,
+              allowComplication,
+              allowVehicleMove,
+              allowHeroPointRecovery,
+            )}
+            isBusy={isApplying}
+          />
+        </span>
+      </div>
+    </CardActionsMenu>
+  );
+}
+
+export function EncounterSpatialPosition({
+  encounter,
+  currentUserId,
+  isAdministrator,
+  isApplying = false,
+  onApplyEvent,
+  onSelectParticipant,
+  onOpenAction,
+}: EncounterSpatialPositionProps) {
+  const participantIds =
+    encounter.state.initiativeOrder.length > 0
+      ? encounter.state.initiativeOrder
+      : Object.keys(encounter.state.participants);
+  const [drafts, setDrafts] = useState(() => draftsFromEncounter(encounter));
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [blockerDraft, setBlockerDraft] =
+    useState<LineOfEffectBlockerDraft>(EMPTY_BLOCKER_DRAFT);
+  const [perceptionBlockerDraft, setPerceptionBlockerDraft] =
+    useState<PerceptionBlockerDraft>(EMPTY_PERCEPTION_BLOCKER_DRAFT);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const panRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    offsetX: number;
+    offsetY: number;
+  } | null>(null);
+  const tokenDragRef = useRef<ActiveTokenDrag | null>(null);
+  const [viewportSize, setViewportSize] = useState<CanvasViewport>({
+    width: 0,
+    height: 0,
+  });
+  const [camera, setCamera] = useState<MapCamera>({
+    offsetX: 0,
+    offsetY: 0,
+    zoom: 1,
+  });
+  const [isPanning, setIsPanning] = useState(false);
+  const [tokenDragPreview, setTokenDragPreview] =
+    useState<TokenDragPreview | null>(null);
+  const [selectedParticipantId, setSelectedParticipantId] = useState<
+    string | null
+  >(() => encounter.state.activeParticipantId ?? participantIds[0] ?? null);
+  const lineOfEffectBlockers = encounter.state.lineOfEffectBlockers ?? [];
+  const perceptionBlockers = encounter.state.perceptionBlockers ?? [];
+  const selectedId =
+    selectedParticipantId && participantIds.includes(selectedParticipantId)
+      ? selectedParticipantId
+      : (participantIds[0] ?? null);
+  const selectedParticipant = selectedId
+    ? encounter.state.participants[selectedId]
+    : undefined;
+  const actorParticipantId = getEncounterActorParticipantId(
+    encounter.state,
+    currentUserId,
+  );
+  const canMoveVehicle = (participant: EncounterParticipant): boolean =>
+    encounter.state.started === true &&
+    participant.id === encounter.state.activeParticipantId &&
+    (isAdministrator || participant.id === actorParticipantId) &&
+    (participant.position !== undefined ||
+      (participant.vehicleControlMode === "remote" &&
+        participant.vehiclePosition !== undefined)) &&
+    participant.vehicleProfile?.kind === "vehicle" &&
+    (encounter.state.actionsByParticipant[participant.id]?.move ?? 0) > 0;
+  const selectedSizeRank = selectedParticipant
+    ? getEffectiveCharacterSizeRank(selectedParticipant.sizeRank)
+    : null;
+  const selectedFootprint =
+    selectedSizeRank === null ? undefined : getTokenFootprint(selectedSizeRank);
+  const positionedParticipants = participantIds.filter(
+    (participantId) =>
+      encounter.state.participants[participantId]?.position !== undefined,
+  );
+  const unpositionedParticipants = participantIds.filter(
+    (participantId) =>
+      encounter.state.participants[participantId]?.position === undefined,
+  );
+  const remoteVehicleParticipants = participantIds.flatMap((participantId) => {
+    const participant = encounter.state.participants[participantId];
+    return participant?.vehicleControlMode === "remote" &&
+      participant.vehiclePosition !== undefined
+      ? [participant]
+      : [];
+  });
+  const visibleMap = useMemo(
+    () => getVisibleSquareMap(viewportSize, camera),
+    [camera, viewportSize],
+  );
+  const draggedParticipant = tokenDragPreview
+    ? encounter.state.participants[tokenDragPreview.participantId]
+    : undefined;
+  const draggedFootprint = draggedParticipant
+    ? getTokenFootprint(draggedParticipant.sizeRank)
+    : undefined;
+  const visibleParticipantIds = useMemo(() => {
+    const visible = positionedParticipants.filter((participantId) => {
+      const position = encounter.state.participants[participantId]?.position;
+      if (!position) return false;
+      const cell = getPositionCell(position);
+      const footprint = getTokenFootprint(
+        encounter.state.participants[participantId]?.sizeRank,
+      );
+      const occupiedCells = Math.max(1, Math.ceil(footprint.cellsPerSide));
+      const lastOccupiedColumn = cell.column + occupiedCells - 1;
+      const lastOccupiedRow = cell.row + occupiedCells - 1;
+      return (
+        lastOccupiedColumn >= visibleMap.firstColumn &&
+        cell.column <= visibleMap.lastColumn &&
+        lastOccupiedRow >= visibleMap.firstRow &&
+        cell.row <= visibleMap.lastRow
+      );
+    });
+    if (tokenDragPreview && !visible.includes(tokenDragPreview.participantId)) {
+      visible.push(tokenDragPreview.participantId);
+    }
+    return visible;
+  }, [
+    encounter.state.participants,
+    positionedParticipants,
+    tokenDragPreview,
+    visibleMap,
+  ]);
+
+  useEffect(() => {
+    setDrafts(draftsFromEncounter(encounter));
+  }, [encounter]);
+
+  useEffect(() => {
+    const element = viewportRef.current;
+    if (!element) return;
+
+    const updateViewport = () => {
+      setViewportSize({
+        width: element.clientWidth,
+        height: element.clientHeight,
+      });
+    };
+    updateViewport();
+
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(updateViewport);
+      observer.observe(element);
+      return () => observer.disconnect();
+    }
+
+    window.addEventListener("resize", updateViewport);
+    return () => window.removeEventListener("resize", updateViewport);
+  }, []);
+
+  const selectParticipant = (participantId: string) => {
+    setSelectedParticipantId(participantId);
+    onSelectParticipant?.(participantId);
+  };
+
+  const isMapInteractionTarget = (target: EventTarget | null): boolean => {
+    return (
+      target instanceof HTMLElement &&
+      Boolean(
+        target.closest(
+          '[data-map-cell="true"], [data-encounter-token="true"], [data-map-control="true"], button, details',
+        ),
+      )
+    );
+  };
+
+  const getPointerCell = (
+    clientX: number,
+    clientY: number,
+  ): { column: number; row: number } | null => {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect || visibleMap.cellSize <= 0) return null;
+    return {
+      column: Math.floor(
+        (clientX - rect.left - visibleMap.originX) / visibleMap.cellSize,
+      ),
+      row: Math.floor(
+        (clientY - rect.top - visibleMap.originY) / visibleMap.cellSize,
+      ),
+    };
+  };
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || isMapInteractionTarget(event.target)) return;
+    panRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      offsetX: camera.offsetX,
+      offsetY: camera.offsetY,
+    };
+    setIsPanning(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handleTokenPointerDown = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+    participantId: string,
+  ) => {
+    if (event.button !== 0 || !isAdministrator || isApplying) return;
+    const participant = encounter.state.participants[participantId];
+    if (!participant) return;
+    const startCell = participant.position
+      ? getPositionCell(participant.position)
+      : getPointerCell(event.clientX, event.clientY);
+    if (!startCell) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    tokenDragRef.current = {
+      participantId,
+      pointerId: event.pointerId,
+      column: startCell.column,
+      row: startCell.row,
+      captureTarget: event.currentTarget,
+    };
+    setTokenDragPreview({
+      participantId,
+      column: startCell.column,
+      row: startCell.row,
+    });
+    selectParticipant(participantId);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const tokenDrag = tokenDragRef.current;
+    if (tokenDrag?.pointerId === event.pointerId) {
+      event.preventDefault();
+      const nextCell = getPointerCell(event.clientX, event.clientY);
+      if (
+        !nextCell ||
+        (nextCell.column === tokenDrag.column && nextCell.row === tokenDrag.row)
+      ) {
+        return;
+      }
+      tokenDrag.column = nextCell.column;
+      tokenDrag.row = nextCell.row;
+      setTokenDragPreview({
+        participantId: tokenDrag.participantId,
+        column: nextCell.column,
+        row: nextCell.row,
+      });
+      return;
+    }
+
+    const pan = panRef.current;
+    if (!pan || pan.pointerId !== event.pointerId) return;
+    setCamera((current) => ({
+      ...current,
+      offsetX: pan.offsetX + event.clientX - pan.startX,
+      offsetY: pan.offsetY + event.clientY - pan.startY,
+    }));
+  };
+
+  const clearTokenDrag = (pointerId: number): ActiveTokenDrag | null => {
+    const tokenDrag = tokenDragRef.current;
+    if (!tokenDrag || tokenDrag.pointerId !== pointerId) return null;
+    tokenDragRef.current = null;
+    setTokenDragPreview(null);
+    if (tokenDrag.captureTarget.hasPointerCapture(pointerId)) {
+      tokenDrag.captureTarget.releasePointerCapture(pointerId);
+    }
+    return tokenDrag;
+  };
+
+  const stopPanning = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (panRef.current?.pointerId !== event.pointerId) return;
+    panRef.current = null;
+    setIsPanning(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const tokenDrag = clearTokenDrag(event.pointerId);
+    if (tokenDrag) {
+      event.preventDefault();
+      const participant = encounter.state.participants[tokenDrag.participantId];
+      const previousPosition = participant?.position;
+      const nextX = tokenDrag.column * MAP_CELL_FEET;
+      const nextY = tokenDrag.row * MAP_CELL_FEET;
+      if (
+        participant &&
+        (!previousPosition ||
+          getPositionCell(previousPosition).column !== tokenDrag.column ||
+          getPositionCell(previousPosition).row !== tokenDrag.row)
+      ) {
+        moveParticipant(tokenDrag.participantId, nextX, nextY);
+      }
+      return;
+    }
+    stopPanning(event);
+  };
+
+  const handlePointerCancel = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (clearTokenDrag(event.pointerId)) {
+      event.preventDefault();
+      return;
+    }
+    stopPanning(event);
+  };
+
+  const handleWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    if (event.ctrlKey || event.metaKey) {
+      const pointerX = event.clientX - rect.left;
+      const pointerY = event.clientY - rect.top;
+      setCamera((current) => {
+        const nextZoom = clamp(
+          current.zoom * (event.deltaY > 0 ? 0.9 : 1.1),
+          MIN_ZOOM,
+          MAX_ZOOM,
+        );
+        const worldX =
+          (pointerX - rect.width / 2 - current.offsetX) /
+          (BASE_CELL_SIZE * current.zoom);
+        const worldY =
+          (pointerY - rect.height / 2 - current.offsetY) /
+          (BASE_CELL_SIZE * current.zoom);
+        return {
+          zoom: nextZoom,
+          offsetX:
+            pointerX - rect.width / 2 - worldX * BASE_CELL_SIZE * nextZoom,
+          offsetY:
+            pointerY - rect.height / 2 - worldY * BASE_CELL_SIZE * nextZoom,
+        };
+      });
+      return;
+    }
+
+    setCamera((current) => ({
+      ...current,
+      offsetX: current.offsetX - event.deltaX,
+      offsetY: current.offsetY - event.deltaY,
+    }));
+  };
+
+  const resetCamera = () =>
+    setCamera({
+      offsetX: 0,
+      offsetY: 0,
+      zoom: 1,
+    });
+
+  const zoomBy = (factor: number) => {
+    setCamera((current) => ({
+      ...current,
+      zoom: clamp(current.zoom * factor, MIN_ZOOM, MAX_ZOOM),
+    }));
+  };
+
+  const updateDraft = (
+    participantId: string,
+    field: keyof PositionDraft,
+    value: string,
+  ) => {
+    setDrafts((current) => ({
+      ...current,
+      [participantId]: {
+        ...(current[participantId] ?? { x: "", y: "" }),
+        [field]: value,
+      },
+    }));
+  };
+
+  const moveParticipant = (participantId: string, x: number, y: number) => {
+    if (
+      !isAdministrator ||
+      isApplying ||
+      !participantIds.includes(participantId) ||
+      !isSafeCoordinate(x) ||
+      !isSafeCoordinate(y)
+    ) {
+      return;
+    }
+    updateDraft(participantId, "x", String(x));
+    updateDraft(participantId, "y", String(y));
+    setValidationError(null);
+    void onApplyEvent({
+      type: "set-position",
+      participantId,
+      position: { x, y },
+    });
+  };
+
+  const savePosition = (
+    event: FormEvent<HTMLFormElement>,
+    participantId: string,
+  ) => {
+    event.preventDefault();
+    const draft = drafts[participantId] ?? { x: "", y: "" };
+    const x = Number(draft.x);
+    const y = Number(draft.y);
+    if (!isSafeCoordinate(x) || !isSafeCoordinate(y)) {
+      setValidationError(
+        "Informe coordenadas inteiras e seguras para salvar a posição.",
+      );
+      return;
+    }
+    moveParticipant(participantId, x, y);
+  };
+
+  const clearPosition = (participantId: string) => {
+    if (!isAdministrator || isApplying) return;
+    setValidationError(null);
+    void onApplyEvent({
+      type: "set-position",
+      participantId,
+      position: null,
+    });
+  };
+
+  const saveVehiclePosition = (
+    event: FormEvent<HTMLFormElement>,
+    participantId: string,
+  ) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const x = parseSafeCoordinate(String(form.get("vehicleX") ?? ""));
+    const y = parseSafeCoordinate(String(form.get("vehicleY") ?? ""));
+    if (x === null || y === null) {
+      setValidationError(
+        "Informe coordenadas inteiras e seguras para a posição do veículo.",
+      );
+      return;
+    }
+    setValidationError(null);
+    void onApplyEvent({
+      type: "set-vehicle-position",
+      participantId,
+      position: { x, y },
+    });
+  };
+
+  const clearVehiclePosition = (participantId: string) => {
+    if (!isAdministrator || isApplying) return;
+    setValidationError(null);
+    void onApplyEvent({
+      type: "set-vehicle-position",
+      participantId,
+      position: null,
+    });
+  };
+
+  const changeParticipantSize = (delta: -1 | 1) => {
+    if (
+      !isAdministrator ||
+      isApplying ||
+      !selectedParticipant ||
+      selectedSizeRank === null
+    ) {
+      return;
+    }
+    const nextSizeRank = selectedSizeRank + delta;
+    if (
+      nextSizeRank < MIN_SUPPORTED_CHARACTER_SIZE_RANK ||
+      nextSizeRank > MAX_SUPPORTED_CHARACTER_SIZE_RANK
+    ) {
+      setValidationError(
+        `O rank de tamanho deve ficar entre ${MIN_SUPPORTED_CHARACTER_SIZE_RANK} e ${MAX_SUPPORTED_CHARACTER_SIZE_RANK}.`,
+      );
+      return;
+    }
+    setValidationError(null);
+    void onApplyEvent({
+      type: "set-size-rank",
+      participantId: selectedParticipant.id,
+      sizeRank: nextSizeRank,
+    });
+  };
+
+  const updateBlockerDraft = (
+    field: keyof LineOfEffectBlockerDraft,
+    value: string,
+  ) => {
+    setBlockerDraft((current) => ({ ...current, [field]: value }));
+  };
+
+  const saveBlocker = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const id = blockerDraft.id.trim();
+    const startX = parseSafeCoordinate(blockerDraft.startX);
+    const startY = parseSafeCoordinate(blockerDraft.startY);
+    const endX = parseSafeCoordinate(blockerDraft.endX);
+    const endY = parseSafeCoordinate(blockerDraft.endY);
+    if (
+      !id ||
+      startX === null ||
+      startY === null ||
+      endX === null ||
+      endY === null
+    ) {
+      setValidationError(
+        "Informe um identificador e quatro coordenadas inteiras e seguras para salvar a barreira.",
+      );
+      return;
+    }
+    if (startX === endX && startY === endY) {
+      setValidationError(
+        "Os pontos inicial e final da barreira precisam ser diferentes.",
+      );
+      return;
+    }
+    setValidationError(null);
+    void onApplyEvent({
+      type: "add-line-of-effect-blocker",
+      blocker: {
+        id,
+        start: { x: startX, y: startY },
+        end: { x: endX, y: endY },
+      },
+    });
+    setBlockerDraft(EMPTY_BLOCKER_DRAFT);
+  };
+
+  const clearBlocker = (blockerId: string) => {
+    if (!isAdministrator || isApplying) return;
+    setValidationError(null);
+    void onApplyEvent({
+      type: "remove-line-of-effect-blocker",
+      blockerId,
+    });
+  };
+
+  const updatePerceptionBlockerDraft = (
+    field: keyof PerceptionBlockerDraft,
+    value: string,
+  ) => {
+    setPerceptionBlockerDraft((current) => ({ ...current, [field]: value }));
+  };
+
+  const savePerceptionBlocker = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const participantId = perceptionBlockerDraft.participantId.trim();
+    const sense = perceptionBlockerDraft.sense.trim();
+    if (!participantId || !sense) {
+      setValidationError(
+        "Selecione um participante e informe um sentido não vazio para bloquear a percepção.",
+      );
+      return;
+    }
+    setValidationError(null);
+    void onApplyEvent({
+      type: "add-perception-blocker",
+      participantId,
+      sense,
+    });
+    setPerceptionBlockerDraft(EMPTY_PERCEPTION_BLOCKER_DRAFT);
+  };
+
+  const clearPerceptionBlocker = (participantId: string, sense: string) => {
+    if (!isAdministrator || isApplying) return;
+    setValidationError(null);
+    void onApplyEvent({
+      type: "remove-perception-blocker",
+      participantId,
+      sense,
+    });
+  };
+
+  const tokenProps = (
+    participant: EncounterParticipant,
+    cellSize = BASE_CELL_SIZE,
+  ) => {
+    const sessionParticipant = encounter.session?.participants[participant.id];
+    const allowHeroPointRecovery =
+      currentUserId.length > 0 &&
+      participant.kind !== "object" &&
+      getEncounterParticipantUserId(participant) === currentUserId &&
+      sessionParticipant !== undefined &&
+      sessionParticipant.kind !== "object" &&
+      (sessionParticipant.heroPoints ?? 1) > 0 &&
+      sessionParticipant.conditions.some((condition) =>
+        isHeroPointRecoverableConditionId(condition.conditionId),
+      );
+
+    return {
+    participant,
+    cellSize,
+    isSelected: selectedId === participant.id,
+    isApplying,
+    canDrag: isAdministrator,
+    allowNaturalDamageRecovery: isAdministrator,
+    allowComplication: isAdministrator,
+    allowHeroPointRecovery,
+    allowVehicleMove: canMoveVehicle(participant),
+    isDragging: tokenDragPreview?.participantId === participant.id,
+    onSelect: () => selectParticipant(participant.id),
+    onOpenAction: (action: EncounterActionPanel) => {
+      selectParticipant(participant.id);
+      onOpenAction?.(action);
+    },
+    onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) =>
+      handleTokenPointerDown(event, participant.id),
+    };
+  };
+
+  return (
+    <section
+      className="relative h-full min-h-0 w-full overflow-hidden bg-slate-950 text-slate-100"
+      aria-labelledby="encounter-spatial-position-title"
+    >
+      <h1 id="encounter-spatial-position-title" className="sr-only">
+        Coordenadas espaciais
+      </h1>
+      <div
+        ref={viewportRef}
+        className={
+          "absolute inset-0 touch-none select-none " +
+          (tokenDragPreview || isPanning ? "cursor-grabbing" : "cursor-grab")
+        }
+        role="application"
+        aria-label="Canvas do mapa quadrado infinito"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
+        onContextMenu={(event) => event.preventDefault()}
+        onWheel={handleWheel}
+      >
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.16),transparent_68%)]" />
+        <div
+          className="absolute inset-0"
+          role="grid"
+          aria-label="Grade quadrada infinita do mapa"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, rgba(100,116,139,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(100,116,139,0.18) 1px, transparent 1px)",
+            backgroundSize:
+              visibleMap.cellSize + "px " + visibleMap.cellSize + "px",
+            backgroundPosition:
+              visibleMap.originX + "px " + visibleMap.originY + "px",
+          }}
+        >
+          {tokenDragPreview && draggedFootprint && (
+            <div
+              className="pointer-events-none absolute z-10 rounded-md border-2 border-primary/70 bg-primary/10 transition-[left,top] duration-75 ease-out"
+              data-map-drag-preview="true"
+              style={{
+                left:
+                  visibleMap.originX +
+                  tokenDragPreview.column * visibleMap.cellSize,
+                top:
+                  visibleMap.originY +
+                  tokenDragPreview.row * visibleMap.cellSize,
+                width:
+                  visibleMap.cellSize *
+                  Math.max(1, Math.ceil(draggedFootprint.cellsPerSide)),
+                height:
+                  visibleMap.cellSize *
+                  Math.max(1, Math.ceil(draggedFootprint.cellsPerSide)),
+              }}
+            />
+          )}
+
+          {visibleMap.cells.map((cell) => (
+            <button
+              key={cell.column + ":" + cell.row}
+              type="button"
+              role="gridcell"
+              data-map-cell="true"
+              className="absolute border border-slate-700/30 bg-slate-900/10 transition hover:bg-primary/15 focus-visible:z-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              style={{
+                left: cell.left,
+                top: cell.top,
+                width: cell.size,
+                height: cell.size,
+              }}
+              aria-label={
+                "Célula quadrada em " + cell.x + " pés por " + cell.y + " pés"
+              }
+              tabIndex={isAdministrator ? 0 : -1}
+            />
+          ))}
+
+          {visibleParticipantIds.map((participantId) => {
+            const participant = encounter.state.participants[participantId];
+            const position = participant?.position;
+            const dragPreview =
+              tokenDragPreview?.participantId === participantId
+                ? tokenDragPreview
+                : null;
+            if (!participant || (!position && !dragPreview)) return null;
+            const cell =
+              dragPreview ?? (position ? getPositionCell(position) : null);
+            if (!cell) return null;
+            const footprint = getTokenFootprint(participant.sizeRank);
+            const occupiedCells = Math.max(
+              1,
+              Math.ceil(footprint.cellsPerSide),
+            );
+            const carrier = participant.ridingVehicleParticipantId
+              ? encounter.state.participants[
+                  participant.ridingVehicleParticipantId
+                ]
+              : undefined;
+            const passengerIds = participant.ridingVehicleParticipantId
+              ? getVehiclePassengerParticipantIds(
+                  encounter.state.participants,
+                  participant.ridingVehicleParticipantId,
+                )
+              : [];
+            const passengerIndex = passengerIds.indexOf(participantId);
+            const passengerRing = Math.floor(passengerIndex / 8) + 1;
+            const passengerAngle =
+              ((passengerIndex % 8) * Math.PI) / 4;
+            const passengerOffsetX =
+              passengerIndex < 0
+                ? 0
+                : Math.cos(passengerAngle) * visibleMap.cellSize * passengerRing;
+            const passengerOffsetY =
+              passengerIndex < 0
+                ? 0
+                : Math.sin(passengerAngle) * visibleMap.cellSize * passengerRing;
+            const left =
+              visibleMap.originX + cell.column * visibleMap.cellSize;
+            const top = visibleMap.originY + cell.row * visibleMap.cellSize;
+            return (
+              <div
+                key={participant.id}
+                className="absolute z-20 -translate-x-1/2 -translate-y-1/2 transition-[left,top] duration-75 ease-out"
+                style={{
+                  left:
+                    left +
+                    (visibleMap.cellSize * occupiedCells) / 2 +
+                    passengerOffsetX,
+                  top:
+                    top +
+                    (visibleMap.cellSize * occupiedCells) / 2 +
+                    passengerOffsetY,
+                }}
+              >
+                <EncounterToken
+                  {...tokenProps(participant, visibleMap.cellSize)}
+                  passengerCarrierLabel={
+                    carrier?.vehicleLabel ?? carrier?.label
+                  }
+                />
+              </div>
+            );
+          })}
+          {remoteVehicleParticipants.map((participant) => {
+            const vehiclePosition = participant.vehiclePosition;
+            if (!vehiclePosition) return null;
+            const cell = getPositionCell(vehiclePosition);
+            if (!cell) return null;
+            return (
+              <div
+                key={participant.id + ":remote-vehicle"}
+                className="absolute z-30 -translate-x-1/2 -translate-y-1/2"
+                style={{
+                  left: visibleMap.originX + cell.column * visibleMap.cellSize +
+                    visibleMap.cellSize / 2,
+                  top: visibleMap.originY + cell.row * visibleMap.cellSize +
+                    visibleMap.cellSize / 2,
+                }}
+              >
+                <button
+                  type="button"
+                  data-encounter-token="true"
+                  className={
+                    "flex items-center justify-center rounded-full border-2 border-amber-300 bg-amber-950 text-xs font-bold text-amber-100 shadow-lg " +
+                    (selectedId === participant.id
+                      ? "ring-2 ring-amber-200"
+                      : "")
+                  }
+                  style={{
+                    width: visibleMap.cellSize * 0.72,
+                    height: visibleMap.cellSize * 0.72,
+                  }}
+                  aria-label={
+                    "Veículo remoto " +
+                    (participant.vehicleLabel ?? participant.label) +
+                    " de " +
+                    participant.label
+                  }
+                  aria-pressed={selectedId === participant.id}
+                  onClick={() => selectParticipant(participant.id)}
+                >
+                  V
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="pointer-events-none absolute inset-0">
+        <div className="pointer-events-none absolute bottom-16 left-3 max-w-[calc(100%-1.5rem)] text-slate-400">
+          <p className="text-[10px]">
+            {Math.round(camera.zoom * 100)}% · {visibleMap.cells.length} células
+            visíveis · {MAP_CELL_FEET} pés
+          </p>
+        </div>
+
+        <div
+          className="pointer-events-auto absolute bottom-3 left-3 flex items-center gap-1 rounded-lg border border-border/70 bg-slate-950/90 p-1.5 shadow-xl backdrop-blur"
+          role="group"
+          aria-label="Controles do canvas"
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-map-control="true"
+            aria-label="Aumentar zoom"
+            onClick={() => zoomBy(1.1)}
+          >
+            <ZoomIn className="size-4" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-map-control="true"
+            aria-label="Reduzir zoom"
+            onClick={() => zoomBy(0.9)}
+          >
+            <ZoomOut className="size-4" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-map-control="true"
+            aria-label="Centralizar canvas"
+            onClick={resetCamera}
+          >
+            <LocateFixed className="size-4" aria-hidden="true" />
+          </Button>
+          <span className="hidden items-center gap-1 px-2 text-[10px] text-slate-400 md:flex">
+            <Move className="size-3" aria-hidden="true" /> roda: navegar ·
+            Ctrl/Cmd + roda: zoom
+          </span>
+        </div>
+
+        <details className="pointer-events-auto absolute right-3 top-3 z-30 w-[min(25rem,calc(100%-1.5rem))] rounded-lg border border-border/70 bg-slate-950/95 shadow-2xl backdrop-blur">
+          <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium text-slate-100">
+            <span className="flex items-center justify-between gap-3">
+              <span>Ferramentas do mapa</span>
+              <span className="text-[10px] uppercase tracking-[0.14em] text-primary">
+                {isAdministrator ? "administrador" : "visualização"}
+              </span>
+            </span>
+          </summary>
+          <div className="max-h-[min(70vh,42rem)] space-y-4 overflow-y-auto border-t border-border/60 p-3">
+            {validationError && (
+              <p
+                role="alert"
+                className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              >
+                {validationError}
+              </p>
+            )}
+
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
+                Inspetor do token
+              </p>
+              {selectedParticipant ? (
+                <div className="space-y-3 rounded-md border border-border/60 bg-background/30 p-3">
+                  <div>
+                    <p className="font-medium text-slate-100">
+                      {selectedParticipant.label}
+                    </p>
+                    <p className="text-sm text-slate-400">
+                      {formatPosition(selectedParticipant.position)}
+                    </p>
+                  </div>
+                  {selectedParticipant.characterId && (
+                    <p className="text-xs text-slate-400">
+                      Ficha: {selectedParticipant.characterId}
+                    </p>
+                  )}
+                  <div className="space-y-2 border-t border-border/60 pt-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">
+                          Tamanho canônico
+                        </p>
+                        <p className="text-xs text-slate-400">
+                          Rank {selectedSizeRank} ·{" "}
+                          {selectedFootprint?.cellsPerSide}×
+                          {selectedFootprint?.cellsPerSide} célula(s)
+                        </p>
+                      </div>
+                      <output
+                        className="font-mono text-lg text-slate-100"
+                        aria-live="polite"
+                        aria-label="Rank de tamanho atual"
+                      >
+                        {selectedSizeRank}
+                      </output>
+                    </div>
+                    {isAdministrator && (
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          aria-label="Reduzir tamanho"
+                          title="Reduzir tamanho"
+                          disabled={
+                            isApplying ||
+                            selectedSizeRank === null ||
+                            selectedSizeRank <=
+                              MIN_SUPPORTED_CHARACTER_SIZE_RANK
+                          }
+                          onClick={() => changeParticipantSize(-1)}
+                        >
+                          −
+                        </Button>
+                        <span className="min-w-0 flex-1 text-center text-xs text-slate-400">
+                          O token acompanha este rank e a escala da grade.
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          aria-label="Aumentar tamanho"
+                          title="Aumentar tamanho"
+                          disabled={
+                            isApplying ||
+                            selectedSizeRank === null ||
+                            selectedSizeRank >=
+                              MAX_SUPPORTED_CHARACTER_SIZE_RANK
+                          }
+                          onClick={() => changeParticipantSize(1)}
+                        >
+                          +
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                  {isAdministrator &&
+                    selectedParticipant.vehicleProfile?.kind === "vehicle" &&
+                    hasRemoteControlVehicleFeature(
+                      selectedParticipant.vehicleProfile,
+                    ) && (
+                      <form
+                        key={
+                          "vehicle-position-" +
+                          selectedParticipant.id +
+                          ":" +
+                          (selectedParticipant.vehiclePosition?.x ??
+                            selectedParticipant.position?.x ??
+                            "unset") +
+                          ":" +
+                          (selectedParticipant.vehiclePosition?.y ??
+                            selectedParticipant.position?.y ??
+                            "unset")
+                        }
+                        className="space-y-3 border-t border-border/60 pt-3"
+                        onSubmit={(event) =>
+                          saveVehiclePosition(event, selectedParticipant.id)
+                        }
+                      >
+                        <div>
+                          <p className="text-xs font-semibold text-amber-200">
+                            Posição do veículo remoto
+                          </p>
+                          <p className="text-xs text-slate-400">
+                            Ajuste a posição separada do token do personagem.
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="space-y-1">
+                            <Label htmlFor={"vehicle-position-x-" + selectedParticipant.id}>
+                              X (pés)
+                            </Label>
+                            <Input
+                              id={"vehicle-position-x-" + selectedParticipant.id}
+                              name="vehicleX"
+                              type="number"
+                              step="1"
+                              defaultValue={
+                                selectedParticipant.vehiclePosition?.x ??
+                                selectedParticipant.position?.x ??
+                                ""
+                              }
+                              disabled={isApplying}
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label htmlFor={"vehicle-position-y-" + selectedParticipant.id}>
+                              Y (pés)
+                            </Label>
+                            <Input
+                              id={"vehicle-position-y-" + selectedParticipant.id}
+                              name="vehicleY"
+                              type="number"
+                              step="1"
+                              defaultValue={
+                                selectedParticipant.vehiclePosition?.y ??
+                                selectedParticipant.position?.y ??
+                                ""
+                              }
+                              disabled={isApplying}
+                            />
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button type="submit" disabled={isApplying}>
+                            Definir posição remota
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={
+                              isApplying ||
+                              selectedParticipant.vehicleControlMode !== "remote" ||
+                              selectedParticipant.position?.x !==
+                                selectedParticipant.vehiclePosition?.x ||
+                              selectedParticipant.position?.y !==
+                                selectedParticipant.vehiclePosition?.y
+                            }
+                            onClick={() =>
+                              clearVehiclePosition(selectedParticipant.id)
+                            }
+                          >
+                            Anexar ao personagem
+                          </Button>
+                        </div>
+                      </form>
+                    )}
+                  {isAdministrator && (
+                    <form
+                      className="space-y-3 border-t border-border/60 pt-3"
+                      onSubmit={(event) =>
+                        savePosition(event, selectedParticipant.id)
+                      }
+                    >
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <Label
+                            htmlFor={"position-x-" + selectedParticipant.id}
+                          >
+                            X (pés)
+                          </Label>
+                          <Input
+                            id={"position-x-" + selectedParticipant.id}
+                            type="number"
+                            step="1"
+                            value={drafts[selectedParticipant.id]?.x ?? ""}
+                            onChange={(event) =>
+                              updateDraft(
+                                selectedParticipant.id,
+                                "x",
+                                event.target.value,
+                              )
+                            }
+                            disabled={isApplying}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label
+                            htmlFor={"position-y-" + selectedParticipant.id}
+                          >
+                            Y (pés)
+                          </Label>
+                          <Input
+                            id={"position-y-" + selectedParticipant.id}
+                            type="number"
+                            step="1"
+                            value={drafts[selectedParticipant.id]?.y ?? ""}
+                            onChange={(event) =>
+                              updateDraft(
+                                selectedParticipant.id,
+                                "y",
+                                event.target.value,
+                              )
+                            }
+                            disabled={isApplying}
+                          />
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="submit" disabled={isApplying}>
+                          Salvar posição
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={
+                            isApplying ||
+                            selectedParticipant.position === undefined
+                          }
+                          onClick={() => clearPosition(selectedParticipant.id)}
+                        >
+                          Limpar posição
+                        </Button>
+                      </div>
+                    </form>
+                  )}
+                  <p className="text-xs text-slate-400">
+                    {isAdministrator
+                      ? "Arraste tokens livres diretamente para uma célula. Passageiros a bordo acompanham o veículo e podem abrir suas próprias ações."
+                      : "A visualização é compartilhada; somente o administrador pode arrastar ou alterar posições."}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-sm text-slate-400">
+                  Nenhum participante disponível.
+                </p>
+              )}
+            </div>
+
+            {unpositionedParticipants.length > 0 && (
+              <div className="space-y-2 border-t border-border/60 pt-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
+                    Fichas em espera
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    Arraste uma ficha diretamente para qualquer célula do
+                    canvas.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {unpositionedParticipants.map((participantId) => {
+                    const participant =
+                      encounter.state.participants[participantId];
+                    if (!participant) return null;
+                    return (
+                      <EncounterToken
+                        key={participant.id}
+                        {...tokenProps(participant)}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {positionedParticipants.length > visibleParticipantIds.length && (
+              <p className="border-t border-border/60 pt-3 text-xs text-slate-400">
+                {positionedParticipants.length - visibleParticipantIds.length}{" "}
+                token(s) fora da viewport atual. Navegue pelo canvas para
+                encontrá-los.
+              </p>
+            )}
+
+            <details className="border-t border-border/60 pt-3">
+              <summary className="cursor-pointer text-sm font-medium text-slate-100">
+                Configurações e regras de cobertura
+              </summary>
+              <div className="mt-3 space-y-4">
+                <div
+                  className="space-y-3"
+                  aria-labelledby="encounter-line-of-effect-title"
+                >
+                  <div>
+                    <p
+                      id="encounter-line-of-effect-title"
+                      className="font-medium"
+                    >
+                      Barreiras de linha de efeito
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Segmentos sólidos persistidos. Um Burst não alcança um
+                      alvo quando a linha entre a origem e a posição dele cruza
+                      uma barreira.
+                    </p>
+                  </div>
+                  {lineOfEffectBlockers.length === 0 ? (
+                    <p className="text-sm text-slate-400">
+                      Nenhuma barreira configurada.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {lineOfEffectBlockers.map((blocker) => (
+                        <div
+                          key={blocker.id}
+                          className="flex flex-col gap-2 rounded-md border border-border/60 p-2 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div>
+                            <p className="font-medium">{blocker.id}</p>
+                            <p className="text-xs text-slate-400">
+                              {formatBlocker(blocker)}
+                            </p>
+                          </div>
+                          {isAdministrator && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={isApplying}
+                              onClick={() => clearBlocker(blocker.id)}
+                            >
+                              Remover barreira
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {isAdministrator && (
+                    <form
+                      className="grid gap-2 rounded-md border border-border/60 p-2 sm:grid-cols-2"
+                      onSubmit={saveBlocker}
+                    >
+                      <div className="space-y-1 sm:col-span-2">
+                        <Label htmlFor="line-of-effect-blocker-id">
+                          Identificador
+                        </Label>
+                        <Input
+                          id="line-of-effect-blocker-id"
+                          value={blockerDraft.id}
+                          onChange={(event) =>
+                            updateBlockerDraft("id", event.target.value)
+                          }
+                          disabled={isApplying}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="line-of-effect-blocker-start-x">
+                          Ponto inicial X (pés)
+                        </Label>
+                        <Input
+                          id="line-of-effect-blocker-start-x"
+                          type="number"
+                          step="1"
+                          value={blockerDraft.startX}
+                          onChange={(event) =>
+                            updateBlockerDraft("startX", event.target.value)
+                          }
+                          disabled={isApplying}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="line-of-effect-blocker-start-y">
+                          Ponto inicial Y (pés)
+                        </Label>
+                        <Input
+                          id="line-of-effect-blocker-start-y"
+                          type="number"
+                          step="1"
+                          value={blockerDraft.startY}
+                          onChange={(event) =>
+                            updateBlockerDraft("startY", event.target.value)
+                          }
+                          disabled={isApplying}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="line-of-effect-blocker-end-x">
+                          Ponto final X (pés)
+                        </Label>
+                        <Input
+                          id="line-of-effect-blocker-end-x"
+                          type="number"
+                          step="1"
+                          value={blockerDraft.endX}
+                          onChange={(event) =>
+                            updateBlockerDraft("endX", event.target.value)
+                          }
+                          disabled={isApplying}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="line-of-effect-blocker-end-y">
+                          Ponto final Y (pés)
+                        </Label>
+                        <Input
+                          id="line-of-effect-blocker-end-y"
+                          type="number"
+                          step="1"
+                          value={blockerDraft.endY}
+                          onChange={(event) =>
+                            updateBlockerDraft("endY", event.target.value)
+                          }
+                          disabled={isApplying}
+                        />
+                      </div>
+                      <Button
+                        type="submit"
+                        disabled={isApplying}
+                        className="sm:col-span-2"
+                      >
+                        Adicionar barreira
+                      </Button>
+                    </form>
+                  )}
+                </div>
+
+                <div
+                  className="space-y-3 border-t border-border/60 pt-3"
+                  aria-labelledby="encounter-perception-blocker-title"
+                >
+                  <div>
+                    <p
+                      id="encounter-perception-blocker-title"
+                      className="font-medium"
+                    >
+                      Ocultação por sentido
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Estado manual do encontro: um participante bloqueado para
+                      o sentido configurado não é selecionado pela Shape
+                      Perception.
+                    </p>
+                  </div>
+                  {perceptionBlockers.length === 0 ? (
+                    <p className="text-sm text-slate-400">
+                      Nenhum bloqueio de percepção configurado.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {perceptionBlockers.map((blocker) => (
+                        <div
+                          key={blocker.participantId + ":" + blocker.sense}
+                          className="flex flex-col gap-2 rounded-md border border-border/60 p-2 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div>
+                            <p className="font-medium">
+                              {encounter.state.participants[
+                                blocker.participantId
+                              ]?.label ?? blocker.participantId}
+                            </p>
+                            <p className="text-xs text-slate-400">
+                              Sentido bloqueado: {blocker.sense}
+                            </p>
+                          </div>
+                          {isAdministrator && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={isApplying}
+                              onClick={() =>
+                                clearPerceptionBlocker(
+                                  blocker.participantId,
+                                  blocker.sense,
+                                )
+                              }
+                            >
+                              Remover bloqueio
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {isAdministrator && (
+                    <form
+                      className="grid gap-2 rounded-md border border-border/60 p-2 sm:grid-cols-2"
+                      onSubmit={savePerceptionBlocker}
+                    >
+                      <div className="space-y-1">
+                        <Label htmlFor="perception-blocker-participant">
+                          Participante
+                        </Label>
+                        <select
+                          id="perception-blocker-participant"
+                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                          value={perceptionBlockerDraft.participantId}
+                          onChange={(event) =>
+                            updatePerceptionBlockerDraft(
+                              "participantId",
+                              event.target.value,
+                            )
+                          }
+                          disabled={isApplying}
+                        >
+                          <option value="">Selecione um participante</option>
+                          {participantIds.map((participantId) => (
+                            <option key={participantId} value={participantId}>
+                              {encounter.state.participants[participantId]
+                                ?.label ?? participantId}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="perception-blocker-sense">
+                          Sentido
+                        </Label>
+                        <Input
+                          id="perception-blocker-sense"
+                          value={perceptionBlockerDraft.sense}
+                          onChange={(event) =>
+                            updatePerceptionBlockerDraft(
+                              "sense",
+                              event.target.value,
+                            )
+                          }
+                          disabled={isApplying}
+                        />
+                      </div>
+                      <Button
+                        type="submit"
+                        disabled={isApplying}
+                        className="sm:col-span-2"
+                      >
+                        Bloquear percepção
+                      </Button>
+                    </form>
+                  )}
+                </div>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </section>
+  );
+}

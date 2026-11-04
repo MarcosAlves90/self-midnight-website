@@ -1,7 +1,11 @@
 "use client";
 
-import { FC, useMemo } from "react";
+import { FC, useEffect, useMemo } from "react";
 import { EffectOptions } from "../types";
+import {
+  normalizeAfflictionExtraConditions,
+  updateAfflictionExtraCondition,
+} from "./aflicao-option-values";
 import {
   AFLICAO_GRAU_1_CONDICOES,
   AFLICAO_GRAU_2_CONDICOES,
@@ -13,6 +17,8 @@ interface AflicaoOptionsProps {
   options: EffectOptions;
   rank: number;
   onChange: (opts: EffectOptions) => void;
+  extraConditionCount?: number;
+  maxAfflictionDegree?: number;
 }
 
 const TESTE_LABEL_BY_ID = Object.fromEntries(
@@ -22,16 +28,19 @@ const TESTE_LABEL_BY_ID = Object.fromEntries(
 const DEGREE_CONFIG = [
   {
     key: "aflicaoGrau1",
+    extraKey: "aflicaoGrau1Extras",
     title: "Falha (1 grau)",
     options: AFLICAO_GRAU_1_CONDICOES,
   },
   {
     key: "aflicaoGrau2",
+    extraKey: "aflicaoGrau2Extras",
     title: "Falha (2 graus)",
     options: AFLICAO_GRAU_2_CONDICOES,
   },
   {
     key: "aflicaoGrau3",
+    extraKey: "aflicaoGrau3Extras",
     title: "Falha (3 graus)",
     options: AFLICAO_GRAU_3_CONDICOES,
   },
@@ -41,6 +50,8 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
   options,
   rank,
   onChange,
+  extraConditionCount = 0,
+  maxAfflictionDegree = 3,
 }) => {
   const resistenciaId =
     (options.aflicaoResistencia as string | undefined) || "fortitude";
@@ -50,6 +61,41 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
   const setField = (field: string, value: string) => {
     onChange({ ...options, [field]: value });
   };
+
+  useEffect(() => {
+    const nextOptions = { ...options };
+    let changed = false;
+
+    for (const degree of DEGREE_CONFIG) {
+      if (extraConditionCount === 0) {
+        if (
+          Object.prototype.hasOwnProperty.call(nextOptions, degree.extraKey)
+        ) {
+          delete nextOptions[degree.extraKey];
+          changed = true;
+        }
+        continue;
+      }
+
+      const normalized = normalizeAfflictionExtraConditions(
+        options,
+        degree,
+        extraConditionCount,
+      );
+      const current = options[degree.extraKey];
+      const isCurrent =
+        Array.isArray(current) &&
+        current.length === normalized.length &&
+        current.every((value, index) => value === normalized[index]);
+
+      if (!isCurrent) {
+        nextOptions[degree.extraKey] = normalized;
+        changed = true;
+      }
+    }
+
+    if (changed) onChange(nextOptions);
+  }, [extraConditionCount, onChange, options]);
 
   return (
     <div className="space-y-2.5">
@@ -92,7 +138,7 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
       </div>
 
       <div className="grid grid-cols-1 gap-2">
-        {DEGREE_CONFIG.map((degree) => {
+        {DEGREE_CONFIG.slice(0, maxAfflictionDegree).map((degree) => {
           const selectedValue =
             (options[degree.key] as string | undefined) || degree.options[0].id;
 
@@ -116,6 +162,56 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
                   </option>
                 ))}
               </select>
+
+              {extraConditionCount > 0 && (
+                <div className="space-y-1.5 border-t border-white/5 pt-2">
+                  <p className="text-[9px] font-bold uppercase tracking-[0.08em] text-amber-200/80">
+                    Condições extras por aplicação
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {Array.from({ length: extraConditionCount }, (_, index) => {
+                      const values = normalizeAfflictionExtraConditions(
+                        options,
+                        degree,
+                        extraConditionCount,
+                      );
+                      const selectedValue =
+                        values[index] ?? degree.options[0].id;
+
+                      return (
+                        <label
+                          key={`${degree.extraKey}-${index}`}
+                          className="space-y-1"
+                        >
+                          <span className="text-[8px] font-bold uppercase tracking-[0.08em] text-zinc-500">
+                            Extra {index + 1}
+                          </span>
+                          <select
+                            value={selectedValue}
+                            onChange={(e) =>
+                              onChange(
+                                updateAfflictionExtraCondition(
+                                  options,
+                                  degree.extraKey,
+                                  index,
+                                  e.target.value,
+                                ),
+                              )
+                            }
+                            className="w-full h-7 px-2 bg-background/50 border border-amber-500/20 text-[11px] text-foreground outline-none focus:border-amber-500/40"
+                          >
+                            {degree.options.map((item) => (
+                              <option key={item.id} value={item.id}>
+                                {item.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           );
         })}
