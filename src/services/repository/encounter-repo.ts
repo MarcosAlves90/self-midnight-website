@@ -5,6 +5,10 @@ import {
   type EquipmentVehicleProfile,
 } from "@/modules/character-assets";
 import { projectCharacterDefenses } from "@/modules/character-defense";
+import type {
+  HeroPointGrantOccurrence,
+  HeroPointGrantSource,
+} from "@/modules/session-state/domain/types";
 import {
   createCharacterEncounterSessionRegistration,
   createInanimateObjectEncounterSessionRegistration,
@@ -325,6 +329,24 @@ export interface ExecuteEncounterComplicationInput {
 export interface EncounterComplicationExecution {
   encounter: EncounterDocument;
   occurrence: ComplicationOccurrence;
+  duplicate: boolean;
+}
+
+export type EncounterHeroPointGrantSource = Exclude<
+  HeroPointGrantSource,
+  "complication"
+>;
+
+export interface ExecuteEncounterHeroPointGrantInput {
+  occurrenceId: string;
+  participantId: string;
+  source: EncounterHeroPointGrantSource;
+  reason: string;
+}
+
+export interface EncounterHeroPointGrantExecution {
+  encounter: EncounterDocument;
+  grant: HeroPointGrantOccurrence;
   duplicate: boolean;
 }
 
@@ -997,6 +1019,10 @@ export interface EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterComplicationInput,
   ): Promise<EncounterComplicationExecution>;
+  executeHeroPointGrant(
+    encounterId: string,
+    input: ExecuteEncounterHeroPointGrantInput,
+  ): Promise<EncounterHeroPointGrantExecution>;
   listDamageAttackOptions(
     encounterId: string,
   ): Promise<EncounterDamageAttackOptions>;
