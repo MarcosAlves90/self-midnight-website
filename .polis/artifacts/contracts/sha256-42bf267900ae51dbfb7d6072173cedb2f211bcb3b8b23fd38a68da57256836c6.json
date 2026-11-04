@@ -1,0 +1,162 @@
+{
+  "schema_version": 6,
+  "kind": "behavior_preserving",
+  "scope": {
+    "allowed_paths": [
+      ".github/ISSUE_TEMPLATE/standard.md"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".github/ISSUE_TEMPLATE/standard.md"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Add a concise Portuguese GitHub Issue template that helps contributors report bugs and propose improvements with actionable context.",
+    "requirements": [
+      {
+        "id": "REQ-ISSUE-TEMPLATE",
+        "statement": "The repository provides a standard Markdown issue template under GitHub's .github/ISSUE_TEMPLATE directory, with valid GitHub template front matter and concise Portuguese prompts for issue type, summary, context, expected outcome, reproduction/details, and evidence."
+      },
+      {
+        "id": "REQ-ISSUE-FLEXIBILITY",
+        "statement": "The template supports bug reports and feature, improvement, documentation, or other requests without requiring irrelevant fields or assigning unsupported labels."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-GITHUB-TEMPLATE",
+        "statement": "GitHub can discover the Markdown template from .github/ISSUE_TEMPLATE/standard.md; its YAML front matter has a non-empty name and about, and its body is written in Portuguese with the requested report sections.",
+        "requirements": [
+          "REQ-ISSUE-TEMPLATE",
+          "REQ-ISSUE-FLEXIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-NO-APP-REGRESSION",
+        "statement": "The existing project test suite and configured policy gates pass unchanged on the locked baseline and target.",
+        "requirements": [
+          "REQ-ISSUE-TEMPLATE"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-SCOPE",
+        "statement": "Only the standard Issue template is added; application behavior, dependencies, labels, repository settings, and existing user work remain unchanged."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-UNSUPPORTED-LABELS",
+        "statement": "The template must not reference labels that have not been verified to exist in the repository."
+      },
+      {
+        "id": "FORBID-OUT-OF-SCOPE",
+        "statement": "No application code, package manifests, repository settings, or unrelated files are modified."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-REPOSITORY",
+        "statement": "The clean isolated worktree is based on the user-authorized commit 56f08caf0969a00a49e008a92d409df22be8621f."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-ISSUE-TEMPLATE",
+        "statement": "A single reusable Markdown Issue template available at .github/ISSUE_TEMPLATE/standard.md."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-VALIDATION",
+        "statement": "If the template's GitHub front matter, scope, whitespace, or configured project gates fail validation, do not claim the template is complete."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "56f08caf0969a00a49e008a92d409df22be8621f",
+    "base_tree": "a83132b8c09adcc5715d4d75683339b9e7f4024f",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "2212862a122296fb595df992460c5f28f15642a83ab35b075db6060039361b07"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1800,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "git",
+      "diff",
+      "--check"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "green_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm test"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1800,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    }
+  }
+}

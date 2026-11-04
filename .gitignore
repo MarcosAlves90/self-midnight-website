@@ -26,6 +26,11 @@
 *.pem
 /.idea/
 .github
+!/.github/
+.github/*
+!/.github/ISSUE_TEMPLATE/
+.github/ISSUE_TEMPLATE/*
+!/.github/ISSUE_TEMPLATE/standard.md
 AGENTS.md
 set-admin.ts
 
